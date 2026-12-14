@@ -12,7 +12,7 @@
  *
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
- * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
+ * harness turns (`n` enqueues one, `x` cancels a queued one, `p` bumps a queued turn's\n * priority, `X` interrupts a running one). Tab cycles the Up/Down cursor
  * through runs, pending asks, the turn queue, escalations, read-only models,
  * the read-only admin settings view, the raw usage ledger and the selected
  * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
@@ -43,6 +43,13 @@ import {
   type SettingsView,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+import {
+  emptyEnqueueDraft,
+  ENQUEUE_FIELDS,
+  type EnqueueField,
+  enqueuePromptLabel,
+  isAcceptedEffort,
+} from "./enqueue-form";
 import { PendingEscalations, } from "./escalations";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
 import { HarnessLedger, } from "./harness-ledger";
@@ -51,7 +58,7 @@ import { HarnessReports, } from "./harness-reports";
 import { HarnessSettings, } from "./harness-settings";
 import { HarnessTail, } from "./harness-tail";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
-import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
+import { CANCEL_KEY, ENQUEUE_KEY, INTERRUPT_KEY, PRIORITY_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
@@ -80,71 +87,10 @@ export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 export { FILES_KEY, } from "./harness-files";
 export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
-export { CANCEL_KEY, ENQUEUE_KEY, } from "./turn-queue";
+export { CANCEL_KEY, ENQUEUE_KEY, INTERRUPT_KEY, PRIORITY_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
-/** Required fields first, then optional fields (empty = omitted). */
-const ENQUEUE_FIELDS = [
-  "profile",
-  "chatId",
-  "actorId",
-  "prompt",
-  "model",
-  "effort",
-  "priority",
-  "worktreeRef",
-  "turnKey",
-  "deadline",
-  "batchId",
-] as const;
-
-type EnqueueField = typeof ENQUEUE_FIELDS[number];
-const ENQUEUE_REQUIRED: Record<EnqueueField, boolean> = {
-  profile: true,
-  chatId: true,
-  actorId: true,
-  prompt: true,
-  model: false,
-  effort: false,
-  priority: false,
-  worktreeRef: false,
-  turnKey: false,
-  deadline: false,
-  batchId: false,
-};
-
-const ENQUEUE_EFFORTS: Record<string, true> = { low: true, medium: true, high: true, };
-
-function enqueuePromptLabel(field: EnqueueField,): string {
-  const hint = ENQUEUE_REQUIRED[field]
-    ? "required"
-    : field === "effort"
-    ? "optional: low|medium|high"
-    : field === "priority"
-    ? "optional: integer"
-    : field === "deadline"
-    ? "optional: ISO date-time"
-    : "optional";
-
-  return `${field} (${hint}): `;
-}
-
-function emptyEnqueueDraft(): Record<EnqueueField, string> {
-  return {
-    profile: "",
-    chatId: "",
-    actorId: "",
-    prompt: "",
-    model: "",
-    effort: "",
-    priority: "",
-    worktreeRef: "",
-    turnKey: "",
-    deadline: "",
-    batchId: "",
-  };
-}
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -283,7 +229,7 @@ export class HarnessView implements Component, Focusable {
     const field = ENQUEUE_FIELDS[this.enqueueField];
     if (field === undefined) { return; }
     const value = this.enqueueInput.getValue();
-    if (field === "effort" && value !== "" && !ENQUEUE_EFFORTS[value]) {
+    if (field === "effort" && value !== "" && !isAcceptedEffort(value,)) {
       this.enqueueError = "effort must be one of: low, medium, high (or empty)";
       this.enqueueInput.setValue("",);
       return;
@@ -529,6 +475,16 @@ export class HarnessView implements Component, Focusable {
       else if (this.queue.hasItems()) {
         if (data === CANCEL_KEY) {
           void this.cancelQueued();
+          return;
+        }
+
+        if (data === PRIORITY_KEY) {
+          void this.bumpQueuedPriority();
+          return;
+        }
+
+        if (data === INTERRUPT_KEY) {
+          void this.interruptQueued();
           return;
         }
 
@@ -795,6 +751,24 @@ export class HarnessView implements Component, Focusable {
    */
   private async cancelQueued(): Promise<void> {
     await this.queue.cancel(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Bump the highlighted queued turn's priority, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async bumpQueuedPriority(): Promise<void> {
+    await this.queue.bumpPriority(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Interrupt the highlighted running turn, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async interruptQueued(): Promise<void> {
+    await this.queue.interrupt(this.sessionToken,);
     this.requestRender();
   }
 

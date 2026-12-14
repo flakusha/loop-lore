@@ -363,6 +363,18 @@ const HarnessQueueTurnBaseFields = {
  * discriminated union on `status`, one shape per state, so a completed turn
  * cannot carry an error and a failed one cannot lack one.
  */
+/**
+ * The canonical queue-turn status vocabulary, shared by the wire union below
+ * and by `GET /api/v1/harness/queue?status=` filtering.
+ */
+export const HarnessQueueTurnStatusSchema = Type.Union([
+  Type.Literal("queued",),
+  Type.Literal("running",),
+  Type.Literal("completed",),
+  Type.Literal("failed",),
+  Type.Literal("cancelled",),
+],);
+
 export const HarnessQueuedTurnSchema = Type.Union([
   Type.Object({
     ...HarnessQueueTurnBaseFields,

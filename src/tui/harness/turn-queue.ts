@@ -3,18 +3,25 @@
 
 /**
  * Harness turn queue for the overlay: read-only rows plus cancel for turns
- * that have not started. Pure client state — the HTTP calls live in ./api;
- * this stays a block inside the existing harness screen, not a second one.
+ * that have not started, a priority bump for queued rows and an interrupt
+ * for running ones. Pure client state — the HTTP calls live in ./api; this
+ * stays a block inside the existing harness screen, not a second one.
  */
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { cancelQueueTurn, loadQueue, type QueuedTurn, } from "./api";
+import { cancelQueueTurn, interruptQueueTurn, loadQueue, type QueuedTurn, setQueueTurnPriority, } from "./api";
 
 /** Key that cancels the highlighted queued turn. */
 export const CANCEL_KEY = "x";
+/** Key that bumps the highlighted queued turn's priority by one step. */
+export const PRIORITY_KEY = "p";
+/** Key that interrupts the highlighted running turn. */
+export const INTERRUPT_KEY = "X";
 /** Key that opens the enqueue prompt from the queue pane. */
 export const ENQUEUE_KEY = "n";
 const MAX_VISIBLE = 5;
+/** The fixed bump ladder — small positive integers the enqueue form accepts too. */
+const PRIORITY_STEPS = [1, 2, 3,] as const;
 const MAX_PROMPT_PREVIEW = 40;
 
 /**
@@ -40,8 +47,8 @@ export class TurnQueue {
   private items: QueuedTurn[] = [];
   /** Last load/action failure, rendered as a message, never thrown. */
   private error: string | null = null;
-  /** True while a cancel is in flight — a second keypress must not re-post it. */
-  private cancelling = false;
+  /** True while a queue POST (cancel/priority/interrupt) is in flight — a second keypress must not re-post it. */
+  private acting = false;
   private readonly menu: MenuList;
 
   constructor() {
@@ -99,23 +106,82 @@ export class TurnQueue {
    */
   async cancel(sessionToken: string | undefined,): Promise<void> {
     const target = this.highlighted();
-    if (!target || this.cancelling) { return; }
+    if (!target || this.acting) { return; }
     if (target.status !== "queued") {
       this.error = "only queued turns can be cancelled";
       return;
     }
 
-    this.cancelling = true;
+    await this.act(sessionToken, () => cancelQueueTurn(target.id, sessionToken,),);
+  }
+
+  /**
+   * Bump the highlighted queued turn's priority by one step, then reload.
+   * @param sessionToken - admin session token
+   * @throws never — a refusal lands on the rendered message
+   */
+  async bumpPriority(sessionToken: string | undefined,): Promise<void> {
+    const target = this.highlighted();
+    if (!target || this.acting) { return; }
+    if (target.status !== "queued") {
+      this.error = "only queued turns can be re-prioritised";
+      return;
+    }
+
+    await this.act(sessionToken, () => setQueueTurnPriority(target.id, this.nextPriorityStep(), sessionToken,),);
+  }
+
+  /**
+   * The wire rows do not carry priority, so the bump cycles a fixed ladder
+   * (the same integers the enqueue form accepts) instead of a relative step.
+   */
+  private priorityStep = 0;
+
+  /** @returns the next value on the bump ladder, wrapping to the start */
+  private nextPriorityStep(): number {
+    const step = PRIORITY_STEPS[this.priorityStep % PRIORITY_STEPS.length]!;
+    this.priorityStep++;
+    return step;
+  }
+
+  /**
+   * Interrupt the highlighted running turn — the hard stop that reaches
+   * another instance's turn too — then reload.
+   * @param sessionToken - admin session token
+   * @throws never — a refusal lands on the rendered message
+   */
+  async interrupt(sessionToken: string | undefined,): Promise<void> {
+    const target = this.highlighted();
+    if (!target || this.acting) { return; }
+    if (target.status !== "running") {
+      this.error = "only running turns can be interrupted";
+      return;
+    }
+
+    await this.act(sessionToken, () => interruptQueueTurn(target.id, sessionToken,),);
+  }
+
+  /**
+   * Run one queue POST under the shared in-flight guard, surfacing the
+   * server's refusal the way cancel always has.
+   * @param sessionToken - admin session token
+   * @param post - the mutating call to run
+   */
+  private async act(
+    sessionToken: string | undefined,
+    post: () => Promise<{ ok: boolean; error?: string }>,
+  ): Promise<void> {
+    this.acting = true;
     try {
-      const result = await cancelQueueTurn(target.id, sessionToken,);
+      const result = await post();
       if (!result.ok) {
-        this.error = result.error;
+        this.error = result.error ?? "the queue action failed";
         return;
       }
 
       await this.load(sessionToken,);
     } finally {
-      this.cancelling = false;
+      this.acting = false;
     }
   }
 
@@ -152,7 +218,7 @@ export class TurnQueue {
     }
 
     lines.push(
-      `{gray-fg}[${ENQUEUE_KEY}] enqueue  [${CANCEL_KEY}] cancel queued  [Tab] switch list{/gray-fg}`,
+      `{gray-fg}[${ENQUEUE_KEY}] enqueue  [${CANCEL_KEY}] cancel queued  [${PRIORITY_KEY}] bump priority  [${INTERRUPT_KEY}] interrupt running  [Tab] switch list{/gray-fg}`,
     );
 
     return lines;

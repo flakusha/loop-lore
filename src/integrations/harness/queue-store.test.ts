@@ -37,6 +37,7 @@ import {
   type QueuedTurnRow,
   queueOccupancy,
   recoverInterruptedTurns,
+  setQueuedTurnPriority,
 } from "./queue-store";
 
 // Two-instance cases open a second connection to the same file DB; IO contention dominates.
@@ -726,5 +727,79 @@ describe("multi-instance queue (two connections, one DB)", () => {
 
     expect(await recoverInterruptedTurns(dbA, { now: T3, instanceSlug: "instance-a", },),).toBe(0,);
     expect((await getQueuedTurn(dbA, "legacy",))?.status,).toBe(HarnessQueueTurnStatus.Running,);
+  });
+});
+
+describe("setQueuedTurnPriority", () => {
+  it("lands on a queued row", async () => {
+    await insertQueuedTurns(db, [turn("t1", { priority: 0, },),],);
+
+    expect(await setQueuedTurnPriority(db, "t1", 7,),).toBe(1,);
+    expect((await getQueuedTurn(db, "t1",))?.priority,).toBe(7,);
+  });
+
+  it("refuses a running row", async () => {
+    await insertQueuedTurns(db, [turn("t1",),],);
+    await db
+      .updateTable("harness_queue_turns",)
+      .set({ status: HarnessQueueTurnStatus.Running, },)
+      .where("id", "=", "t1",)
+      .execute();
+
+    expect(await setQueuedTurnPriority(db, "t1", 7,),).toBe(0,);
+    expect((await getQueuedTurn(db, "t1",))?.priority,).toBe(0,);
+  });
+
+  it("refuses a terminal row", async () => {
+    await insertQueuedTurns(db, [turn("t1",),],);
+    expect(await cancelQueuedTurn(db, "t1", T1,),).toBe(1,);
+
+    expect(await setQueuedTurnPriority(db, "t1", 7,),).toBe(0,);
+    expect((await getQueuedTurn(db, "t1",))?.priority,).toBe(0,);
+  });
+});
+
+describe("listQueuedTurns status filter", () => {
+  it("applies the status filter before the limit", async () => {
+    await insertQueuedTurns(db, [
+      turn("t1", { createdAt: T0, },),
+      turn("t2", { createdAt: T1, },),
+      turn("t3", { createdAt: T2, },),
+    ],);
+
+    expect(await cancelQueuedTurn(db, "t2", T1,),).toBe(1,);
+    await db
+      .updateTable("harness_queue_turns",)
+      .set({ status: HarnessQueueTurnStatus.Running, },)
+      .where("id", "=", "t3",)
+      .execute();
+
+    // Newest queued first is t1; the limit must not pull in other statuses.
+    expect(
+      (await listQueuedTurns(db, { status: HarnessQueueTurnStatus.Queued, limit: 1, },)).map((row,) => row.id),
+    ).toEqual(["t1",],);
+
+    expect((await listQueuedTurns(db, { status: HarnessQueueTurnStatus.Cancelled, },)).map((row,) => row.id),)
+      .toEqual(["t2",],);
+
+    expect((await listQueuedTurns(db, { status: HarnessQueueTurnStatus.Running, },)).map((row,) => row.id),)
+      .toEqual(["t3",],);
+
+    expect(await listQueuedTurns(db, { status: HarnessQueueTurnStatus.Completed, },),).toEqual([],);
+  });
+
+  it("combines with the batch filter", async () => {
+    await insertQueuedTurns(db, [turn("t1",), turn("t2",),],);
+    await db
+      .updateTable("harness_queue_turns",)
+      .set({ status: HarnessQueueTurnStatus.Cancelled, },)
+      .where("id", "=", "t2",)
+      .execute();
+
+    const batchId = (await getQueuedTurn(db, "t1",))?.batch_id as string;
+
+    expect(
+      (await listQueuedTurns(db, { batchId, status: HarnessQueueTurnStatus.Queued, },)).map((row,) => row.id),
+    ).toEqual(["t1",],);
   });
 });

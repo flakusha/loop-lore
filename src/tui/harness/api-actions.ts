@@ -95,6 +95,38 @@ export async function cancelQueueTurn(
 }
 
 /**
+ * Move one still-queued turn to a new priority — the queue claims
+ * highest-priority first.
+ * @param id - the turn row id
+ * @param priority - the new priority (higher claims sooner)
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the acknowledgement
+ */
+export async function setQueueTurnPriority(
+  id: string,
+  priority: number,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueCancelResponse>> {
+  const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/priority`;
+  return buildResult(await postAction<OkResponse>(url, sessionToken, { priority, },),);
+}
+
+/**
+ * Interrupt one turn — unlike {@link cancelQueueTurn} this also stops a
+ * running turn owned by another instance.
+ * @param id - the turn row id
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the interruption acknowledgement
+ */
+export async function interruptQueueTurn(
+  id: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueCancelResponse>> {
+  const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/interrupt`;
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
+}
+
+/**
  * Decide one escalation request — approving grants one later root change.
  * @param id - the request row id
  * @param decision - `approve` or `deny`

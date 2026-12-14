@@ -15,7 +15,9 @@ export {
   decidePermission,
   enqueueQueueTurn,
   enqueueTurns,
+  interruptQueueTurn,
   saveSettings,
+  setQueueTurnPriority,
 } from "./api-actions";
 export {
   loadEscalations,

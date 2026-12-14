@@ -77,6 +77,7 @@ import {
   type QueuedTurnRow,
   queueOccupancy,
   recoverInterruptedTurns,
+  setQueuedTurnPriority,
 } from "./queue-store";
 import { type HarnessQueueTurnView, rowToView, } from "./queue-views";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
@@ -153,6 +154,11 @@ export type HarnessQueueCancelResult =
   | { ok: true }
   | { ok: false; code: "unknown_turn" | "not_cancellable"; reason: string };
 
+/** The outcome of a reprioritise attempt — the same Result shape as cancel. */
+export type HarnessQueueReprioritiseResult =
+  | { ok: true }
+  | { ok: false; code: "unknown_turn" | "not_queued"; reason: string };
+
 /** The queue service: enqueue batches, observe, cancel, drain. */
 export interface HarnessTurnQueue {
   /**
@@ -179,8 +185,16 @@ export interface HarnessTurnQueue {
    * @param options - reason kept in `error_message`
    */
   interrupt(turnId: string, options?: { reason?: string },): Promise<HarnessQueueCancelResult>;
-  /** List turns, newest first, optionally scoped to one batch. */
-  listTurns(options?: { batchId?: string; limit?: number },): Promise<HarnessQueueTurnView[]>;
+  /**
+   * Move a still-`queued` turn to a new priority (the claim order honours
+   * `priority desc`). A claimed, running or finished turn is refused
+   * (`not_queued`); an unknown id reads `unknown_turn`.
+   */
+  reprioritise(turnId: string, priority: number,): Promise<HarnessQueueReprioritiseResult>;
+  /** List turns, newest first, optionally scoped to one batch and one state. */
+  listTurns(options?: { batchId?: string; limit?: number; status?: HarnessQueueTurnStatus },): Promise<
+    HarnessQueueTurnView[]
+  >;
   /** Live read-only occupancy facts; no ceiling policy or scheduling change. */
   occupancy(): Promise<HarnessQueueOccupancy>;
   /**
@@ -646,6 +660,22 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       },);
 
       return { ok: true, };
+    },
+
+    async reprioritise(turnId, priority,) {
+      const row = await getQueuedTurn(options.database, turnId,);
+      if (!row) {
+        return { ok: false, code: "unknown_turn", reason: `queue turn "${turnId}" is unknown`, };
+      }
+
+      if (row.status !== HarnessQueueTurnStatus.Queued) {
+        return { ok: false, code: "not_queued", reason: `the turn is already ${row.status}`, };
+      }
+
+      const changed = await setQueuedTurnPriority(options.database, turnId, priority,);
+      return changed > 0
+        ? { ok: true, }
+        : { ok: false, code: "not_queued", reason: "the turn was already claimed by a pump", };
     },
 
     async listTurns(listOptions = {},) {

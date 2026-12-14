@@ -1041,3 +1041,82 @@ describe("worktree ref round-trip", () => {
     }
   });
 });
+
+describe("reprioritise", () => {
+  it("reads unknown_turn for a missing id", async () => {
+    const result = await queue.reprioritise("no-such-turn", 5,);
+
+    expect(result,).toEqual({
+      ok: false,
+      code: "unknown_turn",
+      reason: 'queue turn "no-such-turn" is unknown',
+    },);
+  });
+
+  it("moves a queued turn and persists the new priority", async () => {
+    // Three turns on one profile: the pump claims at most 2, so one stays queued.
+    const batch = await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "p1",), spec("omp", "p2",), spec("omp", "p3",),],
+    },);
+
+    await flush();
+
+    const result = await queue.reprioritise(batch.turnIds[2]!, 9,);
+    expect(result,).toEqual({ ok: true, },);
+    const row = await fixture.db
+      .selectFrom("harness_queue_turns",)
+      .select("priority",)
+      .where("id", "=", batch.turnIds[2]!,)
+      .executeTakeFirst();
+
+    expect(row?.priority,).toBe(9,);
+
+    // One profile: the pump claims exactly one turn at a time, so settle
+    // serially, letting each completion release the profile for the next.
+    // The bump made p3 highest priority, so the NEXT claim is p3 — the
+    // reprioritise is observable in the claim order itself.
+    stub.settle("p1", "m1",);
+    await flush();
+    expect(stub.calls.at(-1,)?.prompt,).toBe("p3",);
+    stub.settle("p3", "m3",);
+    await flush();
+    stub.settle("p2", "m2",);
+    await queue.idle();
+  });
+
+  it("refuses a claimed turn with not_queued", async () => {
+    const batch = await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "claimed",),],
+    },);
+
+    await flush();
+    expect((await rowsByPrompt()).get("claimed",)?.status,).toBe("running",);
+
+    const result = await queue.reprioritise(batch.turnIds[0]!, 9,);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.code,).toBe("not_queued",); }
+
+    stub.settle("claimed", "m1",);
+    await queue.idle();
+  });
+
+  it("refuses a terminal turn with not_queued", async () => {
+    const batch = await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "done",),],
+    },);
+
+    await flush();
+    stub.settle("done", "m-done",);
+    await queue.idle();
+
+    const result = await queue.reprioritise(batch.turnIds[0]!, 9,);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.code,).toBe("not_queued",); }
+  });
+});

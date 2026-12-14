@@ -16,6 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
+import { HarnessQueueTurnStatus, } from "../../db/enums";
 import { type HarnessQueueOccupancy, } from "../../frontend/alpine/admin-harness-schema";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
 import { type DispatchHarnessTurnOptions, type DispatchHarnessTurnOutcome, } from "../../integrations/harness/dispatch";
@@ -25,6 +26,7 @@ import {
   initHarnessTurnQueue,
   resetHarnessTurnQueue,
 } from "../../integrations/harness/queue";
+import { insertQueuedTurns, } from "../../integrations/harness/queue-store";
 import { type HarnessRuntime, } from "../../integrations/harness/runtime";
 import {
   createSharedAdmissionBudget,
@@ -431,6 +433,145 @@ describe("harnessQueueRoutes", () => {
       expect(queued.status,).toBe(200,);
       // jsonResponse wraps the data with the API-version meta envelope.
       expect(await queued.json(),).toMatchObject({ ok: true, },);
+
+      stub.settle("head", "m1",);
+    });
+  });
+
+  describe("priority", () => {
+    async function enqueuePair(): Promise<{ turnIds: string[]; settle: (prompt: string, messageId: string,) => void }> {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch, 1,);
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [
+          { profile: "omp", prompt: "head", chatId: CHAT_ID, actorId: ACTOR_ID, },
+          { profile: "omp", prompt: "tail", chatId: CHAT_ID, actorId: ACTOR_ID, },
+        ],
+      },);
+
+      const { turnIds, } = await res.json() as { turnIds: string[] };
+      await flush();
+      return { turnIds, settle: stub.settle, };
+    }
+
+    it("200s a queued turn, 409s a running one, 404s an unknown id", async () => {
+      const { turnIds: [head, tail,], settle, } = await enqueuePair();
+
+      const queued = await hit("admin", "POST", `/api/v1/harness/queue/turns/${tail}/priority`, { priority: 5, },);
+      expect(queued.status,).toBe(200,);
+      expect(await queued.json(),).toMatchObject({ ok: true, },);
+      const row = await fixture.db
+        .selectFrom("harness_queue_turns",)
+        .select("priority",)
+        .where("id", "=", tail!,)
+        .executeTakeFirst();
+
+      expect(row?.priority,).toBe(5,);
+
+      const running = await hit("admin", "POST", `/api/v1/harness/queue/turns/${head}/priority`, { priority: 5, },);
+      expect(running.status,).toBe(409,);
+
+      const missing = await hit("admin", "POST", "/api/v1/harness/queue/turns/no-such/priority", { priority: 5, },);
+      expect(missing.status,).toBe(404,);
+
+      settle("head", "m1",);
+    });
+
+    it("rejects a non-integer priority at the schema boundary", async () => {
+      composeQueue(stubDispatch().dispatch,);
+      const res = await hit("admin", "POST", "/api/v1/harness/queue/turns/some-id/priority", { priority: 1.5, },);
+      expect(res.status,).toBe(422,);
+    });
+
+    it("denies a non-admin", async () => {
+      composeQueue(stubDispatch().dispatch,);
+      const res = await hit("user", "POST", "/api/v1/harness/queue/turns/some-id/priority", { priority: 5, },);
+      expect(res.status,).toBe(403,);
+    });
+  });
+
+  describe("interrupt", () => {
+    /** Seed a running row owned by ANOTHER instance, outside this queue's in-flight map. */
+    async function seedForeignRunning(): Promise<string> {
+      const id = "foreign-running";
+      await insertQueuedTurns(fixture.db, [{
+        id,
+        batchId: "batch-foreign",
+        profile: "omp",
+        prompt: "foreign",
+        chatId: CHAT_ID,
+        actorId: ACTOR_ID,
+        requestedBy: USER_ID,
+        requestedRole: "admin",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },],);
+
+      await fixture.db
+        .updateTable("harness_queue_turns",)
+        .set({
+          status: HarnessQueueTurnStatus.Running,
+          started_at: "2026-01-01T00:00:01.000Z",
+          owner_slug: "other-instance",
+        },)
+        .where("id", "=", id,)
+        .execute();
+
+      // Compose AFTER the row is already running: the boot pump is detached,
+      // so composing first could claim the row between insert and update.
+      composeQueue(stubDispatch().dispatch,);
+      return id;
+    }
+
+    it("interrupts a running turn cancel refuses, 404s an unknown id, denies a non-admin", async () => {
+      const id = await seedForeignRunning();
+
+      const denied = await hit("user", "POST", `/api/v1/harness/queue/turns/${id}/interrupt`,);
+      expect(denied.status,).toBe(403,);
+
+      const cancelled = await hit("admin", "POST", `/api/v1/harness/queue/turns/${id}/cancel`,);
+      expect(cancelled.status,).toBe(409,);
+
+      const interrupted = await hit("admin", "POST", `/api/v1/harness/queue/turns/${id}/interrupt`, {
+        reason: "operator stop",
+      },);
+      expect(interrupted.status,).toBe(200,);
+      expect(await interrupted.json(),).toMatchObject({ ok: true, },);
+
+      const missing = await hit("admin", "POST", "/api/v1/harness/queue/turns/no-such/interrupt",);
+      expect(missing.status,).toBe(404,);
+    });
+  });
+
+  describe("status filter", () => {
+    it("filters queued-only, rejects an unknown status, combines with batchId", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch, 1,);
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [
+          { profile: "omp", prompt: "head", chatId: CHAT_ID, actorId: ACTOR_ID, },
+          { profile: "omp", prompt: "tail", chatId: CHAT_ID, actorId: ACTOR_ID, },
+        ],
+      },);
+
+      const { batchId, turnIds, } = await res.json() as { batchId: string; turnIds: string[] };
+      await flush();
+
+      const queued = await hit("admin", "GET", "/api/v1/harness/queue?status=queued",);
+      expect(queued.status,).toBe(200,);
+      const queuedBody = await queued.json() as { items: { id: string; status: string }[] };
+      expect(queuedBody.items.map((item,) => item.id),).toEqual([turnIds[1]!,],);
+
+      const bad = await hit("admin", "GET", "/api/v1/harness/queue?status=bogus",);
+      expect(bad.status,).toBe(422,);
+
+      const combined = await hit(
+        "admin",
+        "GET",
+        `/api/v1/harness/queue?batchId=${batchId}&status=running&limit=1`,
+      );
+
+      const combinedBody = await combined.json() as { items: { id: string }[] };
+      expect(combinedBody.items.map((item,) => item.id),).toEqual([turnIds[0]!,],);
 
       stub.settle("head", "m1",);
     });

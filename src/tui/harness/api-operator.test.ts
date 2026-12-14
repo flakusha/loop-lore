@@ -14,12 +14,14 @@ import {
   cancelQueueTurn,
   decideEscalation,
   enqueueTurns,
+  interruptQueueTurn,
   loadEscalations,
   loadQueue,
   loadRunFiles,
   loadSettings,
   saveSettings,
   setFetch,
+  setQueueTurnPriority,
 } from "./api";
 
 const originalFetch = globalThis.fetch;
@@ -132,6 +134,27 @@ describe("queue wrappers", () => {
       expect(result.error,).toBe("turn already running",);
       expect(result.status,).toBe(409,);
     }
+  });
+
+  it("posts a priority bump with the id encoded into the path", async () => {
+    const calls = writeRoute({ ok: true, },);
+
+    const result = await setQueueTurnPriority("turn/a", 3, "tok",);
+
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.path,).toBe("/api/v1/harness/queue/turns/turn%2Fa/priority",);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(calls[0]?.body,).toEqual({ priority: 3, },);
+  });
+
+  it("posts an interrupt with the id encoded into the path", async () => {
+    const calls = writeRoute({ ok: true, },);
+
+    const result = await interruptQueueTurn("turn/a", "tok",);
+
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.path,).toBe("/api/v1/harness/queue/turns/turn%2Fa/interrupt",);
+    expect(calls[0]?.method,).toBe("POST",);
   });
 });
 

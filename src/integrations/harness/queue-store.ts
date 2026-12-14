@@ -23,6 +23,7 @@ import { type Generated, type Kysely, sql, type Transaction, } from "kysely";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, type HarnessQueueTurns, } from "../../db/schema";
 import { type HarnessEffortLevel, } from "./adapter-types";
+import { listInterruptedTurns, } from "./queue-store-reads";
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
 export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key";
@@ -258,6 +259,26 @@ export async function cancelQueuedTurn(
   return Number(result[0]?.numUpdatedRows ?? 0,);
 }
 
+/**
+ * Move a still-`queued` turn to a new priority. CAS on `queued`: a claimed,
+ * running or terminal row keeps its recorded verdict and its priority.
+ * @returns 1 when the queued row's priority changed, else 0.
+ */
+export async function setQueuedTurnPriority(
+  database: Kysely<DB>,
+  id: string,
+  priority: number,
+): Promise<number> {
+  const result = await database
+    .updateTable("harness_queue_turns",)
+    .set({ priority, },)
+    .where("id", "=", id,)
+    .where("status", "=", HarnessQueueTurnStatus.Queued,)
+    .execute();
+
+  return Number(result[0]?.numUpdatedRows ?? 0,);
+}
+
 /** Options for cancelling a running turn this instance can still signal. */
 export interface CancelRunningTurnOptions {
   /** The running turn's id. */
@@ -303,30 +324,6 @@ export interface RecoverInterruptedTurnsOptions {
 }
 
 /**
- * Ids of the `running` rows owned by exactly `instanceSlug`. This is the
- * boot-recovery predicate: `recoverInterruptedTurns` fails exactly these
- * rows, and an operator preview reports `length` so count and write cannot
- * drift. Turns owned by another instance and ownerless pre-105 rows are
- * never listed.
- * @param database - the queue's database
- * @param options - the owning instance's slug
- * @returns the ids, unordered
- */
-export async function listInterruptedTurns(
-  database: Kysely<DB>,
-  options: { instanceSlug: string },
-): Promise<string[]> {
-  const rows = await database
-    .selectFrom("harness_queue_turns",)
-    .select("id",)
-    .where("status", "=", HarnessQueueTurnStatus.Running,)
-    .where("owner_slug", "=", options.instanceSlug,)
-    .execute();
-
-  return rows.map((row,) => row.id);
-}
-
-/**
  * Boot recovery: fail this instance's `running` rows `interrupted`. A turn
  * owned by another instance is still live there; a pre-105 row has no owner
  * and cannot be attributed, so neither is touched. Provider completion is
@@ -364,74 +361,16 @@ export async function recoverInterruptedTurns(
   return Number(result[0]?.numUpdatedRows ?? 0,);
 }
 
-/** One turn row by id, or null. */
-export async function getQueuedTurn(
-  database: Kysely<DB>,
-  id: string,
-): Promise<QueuedTurnRow | null> {
-  const rows = await database
-    .selectFrom("harness_queue_turns",)
-    .selectAll()
-    .where("id", "=", id,)
-    .limit(1,)
-    .execute();
+// The read/list surface (getQueuedTurn, listQueuedTurns + its options,
+// MAX_QUEUE_LIMIT, listInterruptedTurns, queueOccupancy) lives in
+// ./queue-store-reads and is re-exported here, keeping this module the
+// single import point for the store.
 
-  return rows[0] ?? null;
-}
-
-/** Hard ceiling on a caller-supplied queue page size. */
-export const MAX_QUEUE_LIMIT = 500;
-
-/** Listing options: newest first, optional batch filter, bounded page. */
-export interface ListQueuedTurnsOptions {
-  /** Restrict to one batch's turns. */
-  batchId?: string;
-  /** Page size; default 100, hard-capped at {@link MAX_QUEUE_LIMIT}. */
-  limit?: number;
-}
-
-/** List turns, newest first. */
-export async function listQueuedTurns(
-  database: Kysely<DB>,
-  options: ListQueuedTurnsOptions = {},
-): Promise<QueuedTurnRow[]> {
-  const requested = options.limit ?? 100;
-  const limit = Number.isFinite(requested,) && requested > 0
-    ? Math.min(Math.trunc(requested,), MAX_QUEUE_LIMIT,)
-    : 100;
-
-  return await database
-    .selectFrom("harness_queue_turns",)
-    .selectAll()
-    .$if(options.batchId !== undefined, (qb,) => qb.where("batch_id", "=", options.batchId!,),)
-    .orderBy("created_at", "desc",)
-    .orderBy("id", "desc",)
-    .limit(limit,)
-    .execute();
-}
-
-/**
- * Live occupancy: queued and running rows only, grouped by profile. Reads
- * two narrow columns — never prompts, credentials or DB-internal ids.
- * @param database - queue database
- * @returns one row per profile with a live turn, sorted by profile.
- */
-export async function queueOccupancy(
-  database: Kysely<DB>,
-): Promise<Array<{ profile: string; queued: number; running: number }>> {
-  const rows = await database
-    .selectFrom("harness_queue_turns",)
-    .select(["profile", "status",],)
-    .where("status", "in", [HarnessQueueTurnStatus.Queued, HarnessQueueTurnStatus.Running,],)
-    .execute();
-
-  // ponytail: counts live rows in JS; move to grouped DB counts if the live set grows.
-  const byProfile = new Map<string, { profile: string; queued: number; running: number }>();
-  for (const row of rows) {
-    const entry = byProfile.get(row.profile,) ?? { profile: row.profile, queued: 0, running: 0, };
-    entry[row.status === HarnessQueueTurnStatus.Queued ? "queued" : "running"]++;
-    byProfile.set(row.profile, entry,);
-  }
-
-  return [...byProfile.values(),].sort((a, b,) => a.profile < b.profile ? -1 : a.profile > b.profile ? 1 : 0);
-}
+export {
+  getQueuedTurn,
+  listInterruptedTurns,
+  listQueuedTurns,
+  type ListQueuedTurnsOptions,
+  MAX_QUEUE_LIMIT,
+  queueOccupancy,
+} from "./queue-store-reads";

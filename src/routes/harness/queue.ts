@@ -10,11 +10,13 @@
  * auto-anything.
  */
 import { Elysia, t, } from "elysia";
+import { type HarnessQueueTurnStatus, } from "../../db/enums";
 import {
   HarnessQueueCancelResponse,
   HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessQueueTurnStatusSchema,
 } from "../../frontend/alpine/admin-harness-schema";
 import { type HarnessEffortLevel, } from "../../integrations/harness/adapter-types";
 import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
@@ -149,6 +151,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           const limit = parseIntOr(q.limit ?? "", Number.NaN,);
           const items = await queue.listTurns({
             batchId: q.batchId,
+            status: q.status as HarnessQueueTurnStatus | undefined,
             limit: Number.isFinite(limit,) && limit > 0
               ? Math.min(Math.trunc(limit,), MAX_QUEUE_LIMIT,)
               : undefined,
@@ -160,6 +163,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           query: t.Object({
             batchId: t.Optional(t.String({},),),
             limit: t.Optional(t.String({},),),
+            status: t.Optional(HarnessQueueTurnStatusSchema,),
           },),
           response: { 200: HarnessQueueResponse, ...denied, },
         },)
@@ -184,6 +188,56 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             },);
         }, {
           params: t.Object({ id: t.String({ minLength: 1, },), },),
+          response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
+        },)
+        .post(`${prefix}/harness/queue/turns/:id/priority`, async (ctx,) => {
+          const queue = getHarnessTurnQueue();
+          if (!queue) { return jsonError(NOT_COMPOSED,); }
+
+          const { id, } = ctx.params as { id: string };
+          const { priority, } = ctx.body as { priority: number };
+          const result = await queue.reprioritise(id, priority,);
+          if (result.ok) { return jsonResponse({ ok: true, },); }
+
+          return result.code === "unknown_turn"
+            ? jsonError({
+              message: `Queue turn "${id}" not found`,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },)
+            : jsonError({
+              message: result.reason,
+              status: HttpStatus.Conflict,
+              code: ErrorCode.Conflict,
+            },);
+        }, {
+          params: t.Object({ id: t.String({ minLength: 1, },), },),
+          body: t.Object({ priority: t.Integer({},), },),
+          response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
+        },)
+        .post(`${prefix}/harness/queue/turns/:id/interrupt`, async (ctx,) => {
+          const queue = getHarnessTurnQueue();
+          if (!queue) { return jsonError(NOT_COMPOSED,); }
+
+          const { id, } = ctx.params as { id: string };
+          const body = ctx.body as { reason?: string } | undefined;
+          const result = await queue.interrupt(id, body?.reason === undefined ? undefined : { reason: body.reason, },);
+          if (result.ok) { return jsonResponse({ ok: true, },); }
+
+          return result.code === "unknown_turn"
+            ? jsonError({
+              message: `Queue turn "${id}" not found`,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },)
+            : jsonError({
+              message: result.reason,
+              status: HttpStatus.Conflict,
+              code: ErrorCode.Conflict,
+            },);
+        }, {
+          params: t.Object({ id: t.String({ minLength: 1, },), },),
+          body: t.Optional(t.Object({ reason: t.Optional(t.String({},),), },),),
           response: { 200: HarnessQueueCancelResponse, 404: ErrorResponse, 409: ErrorResponse, ...denied, },
         },),);
 }

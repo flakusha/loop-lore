@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { enqueueQueueTurn, type QueuedTurn, type QueueEnqueuePayload, setFetch, } from "./api";
-import { CANCEL_KEY, ENQUEUE_KEY, formatQueuedTurn, TurnQueue, } from "./turn-queue";
+import { CANCEL_KEY, ENQUEUE_KEY, formatQueuedTurn, INTERRUPT_KEY, PRIORITY_KEY, TurnQueue, } from "./turn-queue";
 
 const originalFetch = globalThis.fetch;
 
@@ -219,6 +219,84 @@ describe("enqueueQueueTurn", () => {
 
   it("pins the enqueue key shown in the queue footer", () => {
     expect(ENQUEUE_KEY,).toBe("n",);
+  });
+});
+
+describe("TurnQueue priority + interrupt", () => {
+  it("bump posts the highlighted queued id with the next ladder value, then reloads", async () => {
+    route({ items: [QUEUED,], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.bumpPriority("tok",);
+
+    expect(posts[0],).toEqual({ path: "/api/v1/harness/queue/turns/turn-1/priority", method: "POST", },);
+    expect(queue.render(60, true,),).toBeDefined();
+  });
+
+  it("bump refuses a running turn without posting", async () => {
+    route({ items: [RUNNING,], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.bumpPriority("tok",);
+
+    expect(posts,).toEqual([],);
+    expect(queue.render(60, true,).join("\n",),).toContain("only queued turns can be re-prioritised",);
+  });
+
+  it("interrupt posts the highlighted running id to its own endpoint", async () => {
+    route({ items: [RUNNING,], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.interrupt("tok",);
+
+    expect(posts[0],).toEqual({ path: "/api/v1/harness/queue/turns/turn-2/interrupt", method: "POST", },);
+  });
+
+  it("interrupt encodes the turn id and renders the server refusal", async () => {
+    route({ items: [{ ...RUNNING, id: "a/b", },], },);
+    routeDecision({ error: "the harness refused cancel", }, 409,);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.interrupt("tok",);
+
+    expect(queue.render(60, true,).join("\n",),).toContain("the harness refused cancel",);
+  });
+
+  it("ignores a second bump while the first is in flight", async () => {
+    const { promise: inFlight, resolve: started, } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release, } = Promise.withResolvers<void>();
+    route({ items: [QUEUED,], },);
+    const posts: Call[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      posts.push({ path: new URL(String(input,),).pathname, method: init?.method ?? "GET", },);
+      started();
+      await gate;
+      return new Response(JSON.stringify({ ok: true, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    const first = queue.bumpPriority("tok",);
+    await inFlight;
+    const second = queue.bumpPriority("tok",);
+    expect(posts.filter((call,) => call.method === "POST"),).toHaveLength(1,);
+
+    release();
+    await first;
+    await second;
+  });
+
+  it("pins the new keys shown in the queue footer", () => {
+    expect(PRIORITY_KEY,).toBe("p",);
+    expect(INTERRUPT_KEY,).toBe("X",);
   });
 });
 
