@@ -200,6 +200,7 @@ export class SettingsOverlay implements Component, Focusable {
     this.sessionToken = undefined;
     this.clearToken();
     this.onSessionTokenChange?.();
+    if (!this.visibleFlag || open !== this.openSeq) { return; } // never touch rows while hidden/reopened
     await this.refresh();
     if (!this.visibleFlag || open !== this.openSeq) { return; }
     // The state file is gone, but a stale [tui].sessionToken still resolves.

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import { setFetch, } from "./account-api";
+import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { SettingsOverlay, } from "./settings-overlay";
 
 const flush = (): Promise<void> => {
@@ -244,6 +245,10 @@ describe("SettingsOverlay", () => {
 
     expect(cleared,).toBe(1,);
     expect(notified,).toBe(1,);
+    expect(meResponses.length,).toBe(1,); // sign-out fired no /auth/me while hidden
+    const hiddenRows = overlay.render(70,).join("\n",);
+    expect(hiddenRows,).not.toContain(LOCAL_SERVER_STARTING,);
+    expect(hiddenRows,).not.toContain("Signed out",);
 
     overlay.show();
     await flush();
