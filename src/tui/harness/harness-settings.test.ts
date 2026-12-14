@@ -179,6 +179,19 @@ describe("HarnessSettings", () => {
     expect(settings.hasPendingChanges(),).toBe(true,);
   });
 
+  it("names subscription-backed profiles in the ToS save confirmation", async () => {
+    route({ ...VIEW, profiles: [{ ...LIVE, tosGrayzoneAcknowledged: false, }, BROKEN,], },);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    settings.toggleSelectedAck();
+    expect(settings.beginSaveConfirm(),).toBe(true,);
+    expect(settings.render(80, true,).join("\n",),).toContain("Acknowledge ToS for omp-main? y: confirm | n: cancel",);
+
+    settings.cancelSaveConfirm();
+    expect(settings.buildPatch(),).toEqual({ acknowledgements: { "omp-main": true, }, },);
+  });
+
   it("markSaved applies server view and clears dirty/save state", async () => {
     route(VIEW,);
     const settings = new HarnessSettings();

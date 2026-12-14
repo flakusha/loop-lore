@@ -158,6 +158,18 @@ export class HarnessSettings {
     this.saveConfirmPending = false;
   }
 
+  /** Subscription-backed profiles whose ack this draft turns ON, named in the save confirmation so the ToS consequence is explicit before PUT. */
+  pendingSubscriptionAcks(): string[] {
+    if (this.view === null) { return []; }
+    return this.view.profiles
+      .filter((profile,) =>
+        profile.subscriptionBacked &&
+        !profile.tosGrayzoneAcknowledged &&
+        (this.draftAcks[profile.name] ?? profile.tosGrayzoneAcknowledged)
+      )
+      .map((profile,) => profile.name);
+  }
+
   /** @returns true while a save confirmation is pending */
   awaitingSaveConfirm(): boolean {
     return this.saveConfirmPending;
@@ -241,8 +253,11 @@ export class HarnessSettings {
       lines.push(`{red-fg}Save failed: ${escapeMarkup(this.saveError,)}{/red-fg}`,);
     }
 
+    const ackNames = this.saveConfirmPending ? this.pendingSubscriptionAcks() : [];
     const hint = this.saveConfirmPending
-      ? "Save settings? y: confirm | n: cancel"
+      ? ackNames.length > 0
+        ? `Acknowledge ToS for ${ackNames.map((name,) => escapeMarkup(name,)).join(", ",)}? y: confirm | n: cancel`
+        : "Save settings? y: confirm | n: cancel"
       : focused
       ? "[e] toggle enabled  [space] toggle ack  [s] save  [Tab] switch list"
       : "[Tab] switch list";
