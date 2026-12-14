@@ -184,6 +184,19 @@ async function handleDemoLogin(
     return forbiddenResponse(undefined, t,);
   }
 
+  // Solo mode auto-authenticates every request as the solo user
+  // (authenticate.ts solo fallback), so entering via demo needs no session.
+  // Without a JWT secret the session creator cannot sign one; redirect
+  // instead of failing the entry point. Required mode is refused above.
+  // ponytail: stateless redirect; mint a real session once a persisted
+  // auto-generated JWT secret exists.
+  if (!config.auth.jwtSecret) {
+    return new Response("OK", {
+      status: HttpStatus.OK,
+      headers: { "HX-Redirect": "/views/chat", },
+    },);
+  }
+
   const ip = getClientIp(request, config, peerIp ?? null,);
   // BUG-demo-login-endpoint-bypasses-rate-limiter: enforce the same per-IP
   // gate as /api/auth/login. Without this, an attacker can spam session

@@ -419,7 +419,8 @@ describe("handleDemoLogin", () => {
     expect(soloUser?.username,).toBe("demo",);
   });
 
-  test("returns 500 when the JWT secret is missing", async () => {
+  test("redirects without a session when the JWT secret is missing", async () => {
+    const before = await db.selectFrom("sessions",).select("id",).execute();
     const res = await handleDemoLogin(
       makeRequest(),
       db,
@@ -429,7 +430,11 @@ describe("handleDemoLogin", () => {
       demoLimiter,
     );
 
-    expect(res.status,).toBe(500,);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("HX-Redirect",),).toBe("/views/chat",);
+    expect(res.headers.get("Set-Cookie",),).toBeNull();
+    const after = await db.selectFrom("sessions",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
   });
 
   // BUG-demo-login-endpoint-bypasses-rate-limiter
