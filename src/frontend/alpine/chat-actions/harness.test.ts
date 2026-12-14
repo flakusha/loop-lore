@@ -19,7 +19,7 @@ test("harness-open navigates to the admin harness tab by default", () => {
     (globalThis as Record<string, unknown>).window = original;
   }
 
-  expect(assigned,).toEqual(["/admin?tab=harness", "/admin?tab=harnessQueue", "/admin?tab=harness",],);
+  expect(assigned,).toEqual(["/views/admin#harness", "/views/admin#harnessQueue", "/views/admin#harness",],);
 });
 
 test("review-entity is a display-only no-op that does not throw", () => {

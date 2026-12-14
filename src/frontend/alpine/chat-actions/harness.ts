@@ -17,7 +17,9 @@ const log = rootLog.child({ module: "chat-actions", },);
 export const harnessActionHandlers: Record<string, HarnessActionHandler> = {
   "harness-open": (_ctx, payload,) => {
     const tab = payload?.tab === "harnessQueue" ? "harnessQueue" : "harness";
-    window.location.assign(`/admin?tab=${encodeURIComponent(tab,)}`,);
+    // Admin selects its tab from the hash (admin.ts reads location.hash), and
+    // the view lives at /views/admin - /admin is not a route.
+    window.location.assign(`/views/admin#${encodeURIComponent(tab,)}`,);
   },
 
   "review-entity": (_ctx, payload,) => {

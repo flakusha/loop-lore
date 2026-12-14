@@ -9,7 +9,7 @@
   x-show="!setupOk && !dismissed"
   class="setup-banner"
 >
-  <p>First-run setup incomplete. <a href="/admin">Open provider wizard</a> or run <code>/doctor</code>.</p>
+  <p>First-run setup incomplete. <a href="/views/admin">Open provider wizard</a> or run <code>/doctor</code>.</p>
   <button @click="dismissed=true; localStorage.setItem('ll-setup-banner-dismissed','1')">Dismiss</button>
 </div>
 <!-- Header: moved to #header-slot by htmx:after:init handler -->
