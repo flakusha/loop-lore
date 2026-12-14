@@ -59345,7 +59345,7 @@
       "scope"
     ],
     "source": ".plan/tickets/TASK-probe-unscoped-rtk-host-read-escape.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-PRODUCTION-TLS-MODES-BYO-CERTS-ACME-AND-PROXY-TERMINATION": {
     "epic": "epic-certificate-and-tls-management",
