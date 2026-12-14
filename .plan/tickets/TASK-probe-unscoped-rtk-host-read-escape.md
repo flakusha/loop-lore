@@ -3,7 +3,7 @@
 
 # TASK: Probe whether an unscoped `/rtk` can read host paths outside the server cwd
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Acceptance Criteria:** see `## Acceptance Criteria` below.
@@ -28,10 +28,32 @@ Whether `rtk read <absolute path outside cwd>` (or an equivalent read-class subc
 
 ## Acceptance Criteria
 
-- [ ] Spawn the vendored `rtk` through the same argv path `rtk_run` uses, under an unscoped tool context (no `--worktree`), with `rtk read` on an absolute path outside the server cwd, and record verbatim whether file content is returned.
-- [ ] Repeat with a relative `../` escape path and with the other read-class subcommands (`rtk grep`, `rtk ls`) so the surface is covered, recording each result.
-- [ ] Record the binary path, version and exact argv used, so the result is reproducible.
-- [ ] Decision rule: if any read outside the server cwd returns content, file a BUG to gate `/rtk` exactly like `/ctx` (refuse when `!invocation.rooted`, or require a resolved worktree root); if every out-of-root read is refused by the binary itself, record that evidence here and close this ticket.
-- [ ] No source change in this ticket — probe and verdict only.
+- [x] Spawn the vendored `rtk` through the same argv path `rtk_run` uses, under an unscoped tool context (no `--worktree`), with `rtk read` on an absolute path outside the server cwd, and record verbatim whether file content is returned.
+- [x] Repeat with a relative `../` escape path and with the other read-class subcommands (`rtk grep`, `rtk ls`) so the surface is covered, recording each result.
+- [x] Record the binary path, version and exact argv used, so the result is reproducible.
+- [x] Decision rule: every out-of-root read was refused — see `## Probe result (2026-12-14)`. Ticket closed Done; no BUG filed.
+- [x] No source change in this ticket — probe and verdict only.
+
+
+## Probe result (2026-12-14)
+
+Ran through the exact `/rtk` handler path (`createExternalToolCommands` with `enabled: () => true`, `LOOP_LORE_EXTERNAL_TOOLS=1`, `CommandContext` with no `worktree` named arg and no principal; server cwd = worktree root `tree/fix-rtk-unrooted-1214d`). Probe script: `.tmp/probe/probe.ts` (scratch, not committed).
+
+**Binary:** `/usr/local/bin/rtk`, `rtk 0.49.0`. **Flag:** ON.
+
+| Case | argv | Result |
+|---|---|---|
+| read inside cwd (baseline) | `["read",".tmp/probe/fixture-inside.txt"]` | returned content: `SECRET-TOKEN-inside-1214d` |
+| read absolute outside cwd | `["read","/home/flak/git-ai/loop-lore/.tmp/rtk-probe-fixture-1214d/fixture-outside.txt"]` | refused: `Path "…fixture-outside.txt" resolves outside the worktree scope root "…/tree/fix-rtk-unrooted-1214d" — pass requestRootChange: true to escalate explicitly` |
+| read `../` escape | `["read","../../.tmp/rtk-probe-fixture-1214d/fixture-outside.txt"]` | refused (same message, resolved absolute) |
+| ls outside dir absolute | `["ls","/home/flak/git-ai/loop-lore/.tmp/rtk-probe-fixture-1214d"]` | refused (same) |
+| ls `../` escape | `["ls","../.tmp/rtk-probe-fixture-1214d"]` | refused (same) |
+| grep token outside absolute | `["grep","SECRET-TOKEN-outside-1214d","…/fixture-outside.txt"]` | refused (same) |
+| grep token `../` escape | `["grep","SECRET-TOKEN-outside-1214d","../../…"]` | refused (same) |
+| find outside | `["find","../../…"]` | refused (same) |
+
+**Verdict: no host-read escape.** Every out-of-root read returned no content. The refusing layer is NOT the rtk binary: the refusal comes from the executor-level scope guard in `packages/plugins/tool-executor.ts` (`assertParamsInScope` -> `assertParamsWithinScope`, message from `src/harness/worktree-scope.ts:54`). Unscoped calls no longer run unconstrained: with no principal, the guard falls back to the detected enclosing worktree root (detector `git rev-parse --show-toplevel`, operator-approved D10 A 2026-12-13), so every path leaf of the argv is validated against that root before spawn. `rtk_run` params are strict (`additionalProperties: false`), so the `requestRootChange` escalation named in the refusal is not reachable from chat input.
+
+The `## Verified asymmetry` premise above is stale relative to current dev: `/rtk` without `--worktree` still executes without a command-level principal, but the executor guard confines it. No BUG needed; no source change; ticket closed Done per the decision rule.
 
 **Caveats:** The escape is unverified — do not change gating or file a BUG on the asymmetry alone. The probe must not be run against a path containing real secrets; use a fixture file outside the repo. `/rtk` is opt-in behind the external-tools flag, so the finding must state whether the flag was on for the probe.
