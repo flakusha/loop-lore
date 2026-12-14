@@ -42,6 +42,7 @@ beforeEach(async () => {
   await testDb.insertInto("users",).values(
     { id: USER, username: "u", display_name: "U", role: "user", status: "active", settings: "{}", },
   ).execute();
+
   await testDb.insertInto("actors",).values({
     id: USER,
     actor_type: "user",
@@ -51,6 +52,7 @@ beforeEach(async () => {
     row_version: 0,
     import_spec: "{}",
   },).execute();
+
   await testDb.insertInto("chats",).values({
     id: CHAT,
     name: "C",
@@ -58,12 +60,14 @@ beforeEach(async () => {
     mode: "direct",
     created_by: USER,
   },).execute();
+
   await insertChatOwners(testDb, CHAT, USER,);
   await testDb.insertInto("chat_participants",).values({
     chat_id: CHAT,
     actor_id: USER,
     role_in_chat: "owner",
   },).execute();
+
   await Promise.all(["s1", "s2", "s3",].map((id, i,) =>
     testDb.insertInto("chat_sections",).values({
       id,
@@ -84,6 +88,7 @@ describe("chat sections reorder", () => {
         body: JSON.stringify({ sectionIds: ["s1", "s2",], },),
       },),
     );
+
     expect(res.status,).toBe(400,);
   });
 
@@ -96,6 +101,7 @@ describe("chat sections reorder", () => {
         body: JSON.stringify({ sectionIds: ["s1", "s1", "s2",], },),
       },),
     );
+
     expect(res.status,).toBe(400,);
   });
 
@@ -108,9 +114,11 @@ describe("chat sections reorder", () => {
         body: JSON.stringify({ sectionIds: ["s3", "s1", "s2",], },),
       },),
     );
+
     expect(res.status,).toBe(200,);
     const rows = await testDb.selectFrom("chat_sections",).select(["id", "sort_index",],).where("chat_id", "=", CHAT,)
       .orderBy("sort_index", "asc",).execute();
+
     expect(rows.map((r,) => r.id),).toEqual(["s3", "s1", "s2",],);
   });
 });
