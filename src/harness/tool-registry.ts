@@ -21,6 +21,7 @@
 import { SKILLS, skillsTool, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
+import { HARNESS_RUN_READ, harnessRunReadTool, } from "../integrations/harness/run-history-tools";
 import type { ToolDefinition, } from "../plugins/types";
 import { ASK_USER, askUserTool, } from "./ask-user-tool";
 import { AST_GREP_BINARY, } from "./ast-grep-executor";
@@ -200,6 +201,16 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     vendor: null,
   },
   {
+    name: HARNESS_RUN_READ,
+    domain: "jobs",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
     name: ASK_USER,
     domain: "interaction",
     cost: "free",
@@ -288,6 +299,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [MEMORY_RECALL]: memoryRecallTool,
   [MEMORY_REMEMBER]: memoryRememberTool,
   [HARNESS_JOB_UPDATE]: harnessJobUpdateTool,
+  [HARNESS_RUN_READ]: harnessRunReadTool,
   [ASK_USER]: askUserTool,
 };
 
