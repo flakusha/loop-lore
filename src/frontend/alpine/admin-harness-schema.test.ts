@@ -113,6 +113,7 @@ describe("admin harness turn-queue schemas", () => {
     for (const status of ["queued", "running", "completed", "failed", "cancelled",]) {
       expect(Value.Check(HarnessQueueTurnStatusSchema, status,),).toBe(true,);
     }
+
     expect(Value.Check(HarnessQueueTurnStatusSchema, "moribund",),).toBe(false,);
     expect(Value.Check(HarnessQueueTurnStatusSchema, "",),).toBe(false,);
   });
