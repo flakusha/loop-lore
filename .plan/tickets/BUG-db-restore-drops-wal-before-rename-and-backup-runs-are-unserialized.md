@@ -3,7 +3,8 @@
 
 # BUG: DB restore drops the WAL before the rename, and overlapping backup triggers are unserialized
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** 2026-12-14 fixed in worktree `db-backup-fix-1214` commit `12509f66f` (`fix(db): harden backup restore and serialize snapshots`, finalization pending). Restore now checkpoints WAL (`PRAGMA wal_checkpoint(TRUNCATE)`) before `closeDb()`, removes stale `-wal`/`-shm` after close, and atomically renames a fsynced temp + fsynced dir into place (`src/db/backup-restore.ts`). `createDbBackup` writes `VACUUM INTO` to a randomUUID `.tmp` name then atomic rename+fsync (`src/db/backup-restore.ts`). Backup/prune runs are serialized by a process-local promise queue singleflight (`src/resource/backup-scheduler.ts`). Targeted verification (task evidence): `bun test src/db/backup-restore.test.ts src/resource/backup-scheduler.test.ts` => 34 pass, 0 fail; `bun run typecheck:backend` PASS.
 **Priority:** High
 **Effort:** Medium
 **Acceptance Criteria:** see `## Acceptance Criteria` below.
@@ -39,11 +40,11 @@ Restore is a documented operator recovery path: a crash in the rename window los
 
 ## Acceptance Criteria
 
-- [ ] The live `-wal` / `-shm` sidecars are removed only after the replacement database is in place (or the sequence is made crash-safe: temp file fsynced before the rename, unlink ordered after it).
-- [ ] A crash between the copy and the rename leaves either the pre-restore database with its WAL intact or the fully restored database — never a live file without its committed WAL frames — and a test simulates that interruption.
-- [ ] Overlapping backup triggers are serialized (at most one in-flight snapshot per process) so two runs cannot pick the same snapshot name.
-- [ ] Retention pruning never deletes a snapshot another run is still writing.
-- [ ] With `keepSnapshots = 1` a truncated or in-flight file can never become the only remaining backup.
-- [ ] Tests plus `bun run typecheck:backend` green.
+- [x] The live `-wal` / `-shm` sidecars are removed only after the replacement database is in place (or the sequence is made crash-safe: temp file fsynced before the rename, unlink ordered after it). Evidence: `backup-restore.ts` fsyncs temp+dir, checkpoints WAL before close, removes sidecars after close, then renames fsynced temp into place.
+- [x] A crash between the copy and the rename leaves either the pre-restore database with its WAL intact or the fully restored database — never a live file without its committed WAL frames — and a test simulates that interruption. Evidence: `restoreDbBackup checkpoints WAL and keeps live DB intact when closeDb fails before rename` + `restoreDbBackup removes stale WAL sidecars and does not apply them to restored DB` in `src/db/backup-restore.test.ts`.
+- [x] Overlapping backup triggers are serialized (at most one in-flight snapshot per process) so two runs cannot pick the same snapshot name. Evidence: process-local `dbSnapshotQueue` singleflight in `src/resource/backup-scheduler.ts`; `createDbBackup` also uses randomUUID `.tmp` name; test `concurrent createDbBackup calls produce distinct valid snapshots (no name collision)`.
+- [x] Retention pruning never deletes a snapshot another run is still writing. Evidence: `createDbBackup` writes `.tmp` then atomic rename+fsync; `listDbBackups`/prune consider only `.db`; test `pruneDbSnapshots ignores .tmp in-flight files so keepSnapshots=1 keeps valid snapshot`.
+- [x] With `keepSnapshots = 1` a truncated or in-flight file can never become the only remaining backup. Evidence: atomic `.tmp`->`.db` rename means no truncated final `.db`; in-flight `.tmp` ignored by prune (same test as above).
+- [x] Tests plus `bun run typecheck:backend` green. Evidence (task verification): `bun test src/db/backup-restore.test.ts src/resource/backup-scheduler.test.ts` => 34 pass, 0 fail; `bun run typecheck:backend` PASS.
 
 **Caveats:** Restore already returns `restartRequired: true` and keeps a pre-restore snapshot as the rollback path — the fix must not remove either. The restore path is process-local and closes the live handles, so any fsync/ordering change must stay inside that window; the serialization fix must not introduce a second timer or an HTTP trigger (the scheduler's trust boundary is process-local by design).
