@@ -340,10 +340,10 @@ export class ChatPicker implements Component, Focusable {
       },);
 
       if (!this.visibleFlag || seq !== this.templateSeq || !result.ok) { return; }
-      this.requestRender();
       this.templates = Array.isArray(result.data,) ? result.data : [];
       this.templateRows = this.templates.map((template,) => escapeMarkup(template.name,) || "(unnamed)");
       this.templateMenu.resetCursor();
+      this.requestRender();
     } catch {
       /* ignore — creation still works without templates */
     }
