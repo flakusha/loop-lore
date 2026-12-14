@@ -534,11 +534,20 @@ describe("harnessQueueRoutes", () => {
       const interrupted = await hit("admin", "POST", `/api/v1/harness/queue/turns/${id}/interrupt`, {
         reason: "operator stop",
       },);
+
       expect(interrupted.status,).toBe(200,);
       expect(await interrupted.json(),).toMatchObject({ ok: true, },);
 
       const missing = await hit("admin", "POST", "/api/v1/harness/queue/turns/no-such/interrupt",);
       expect(missing.status,).toBe(404,);
+    });
+
+    it("interrupts a running turn with NO body (the TUI interruptQueueTurn shape)", async () => {
+      const id = await seedForeignRunning();
+
+      const res = await hit("admin", "POST", `/api/v1/harness/queue/turns/${id}/interrupt`,);
+      expect(res.status,).toBe(200,);
+      expect(await res.json(),).toMatchObject({ ok: true, },);
     });
   });
 
