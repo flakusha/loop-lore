@@ -211,80 +211,85 @@
           <span>{{{t("harnessQueue.colReason")}}}</span>
           <span>{{{t("harnessQueue.colActions")}}}</span>
         </div>
-        <template x-for="row in rows" :key="row.id">
-          <div
-            style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px minmax(160px, 1fr) 110px; gap: var(--space-2); font-size: 12px; padding: var(--space-2) 0; border-top: 1px solid var(--border-default, #e9ecef); min-width: 1060px"
-            data-testid="harness-queue-row"
-          >
-            <span class="status-badge" x-text="row.status" data-testid="harness-queue-status"></span>
-            <span x-text="row.profile"></span>
-            <div>
-              <span x-text="row.prompt" style="overflow-wrap: anywhere"></span>
-              <div
-                x-show="row.details !== ''"
-                x-text="row.details"
-                style="font-size: 10px; color: var(--text-secondary); overflow-wrap: anywhere"
-                data-testid="harness-queue-details"
-              >
-              </div>
-            </div>
-            <span x-text="row.chatId" style="overflow-wrap: anywhere"></span>
-            <span x-text="row.actorId" style="overflow-wrap: anywhere"></span>
-            <span x-text="row.createdAt"></span>
-            <span
-              x-text="row.errorMessage || ''"
-              :title="row.errorCode || ''"
-              style="overflow-wrap: anywhere"
-              data-testid="harness-queue-reason"
+        <template x-for="group in groupedRows" :key="group.chatId">
+          <div style="font-size: 12px; font-weight: 600; margin-top: var(--space-2)" data-testid="harness-queue-group">
+            <span x-text="group.chatId"></span> · <span x-text="group.turns.length"></span>
+          </div>
+          <template x-for="row in group.turns" :key="row.id">
+            <div
+              style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px minmax(160px, 1fr) 110px; gap: var(--space-2); font-size: 12px; padding: var(--space-2) 0; border-top: 1px solid var(--border-default, #e9ecef); min-width: 1060px"
+              data-testid="harness-queue-row"
             >
-            </span>
-            <div style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
-              <button
-                class="btn btn-secondary btn-xs"
-                @click="cancel(row.id)"
-                :disabled="!canCancel(row) || cancellingId !== null"
-                data-testid="harness-queue-cancel"
+              <span class="status-badge" x-text="row.status" data-testid="harness-queue-status"></span>
+              <span x-text="row.profile"></span>
+              <div>
+                <span x-text="row.prompt" style="overflow-wrap: anywhere"></span>
+                <div
+                  x-show="row.details !== ''"
+                  x-text="row.details"
+                  style="font-size: 10px; color: var(--text-secondary); overflow-wrap: anywhere"
+                  data-testid="harness-queue-details"
+                >
+                </div>
+              </div>
+              <span x-text="row.chatId" style="overflow-wrap: anywhere"></span>
+              <span x-text="row.actorId" style="overflow-wrap: anywhere"></span>
+              <span x-text="row.createdAt"></span>
+              <span
+                x-text="row.errorMessage || ''"
+                :title="row.errorCode || ''"
+                style="overflow-wrap: anywhere"
+                data-testid="harness-queue-reason"
               >
-                <span x-show="canCancel(row)">{{{t("harnessQueue.cancel")}}}</span>
-                <span x-show="!canCancel(row)">{{{t("harnessQueue.notCancellable")}}}</span>
-              </button>
-              <span x-show="canPrioritise(row)" style="display: flex; gap: 4px; align-items: center">
-                <input
-                  type="number"
-                  step="1"
-                  :value="row.priority"
-                  :id="'harness-queue-priority-' + row.id"
-                  :aria-label="t('harnessQueue.priority')"
-                  style="width: 64px; font-size: 12px"
-                  data-testid="harness-queue-priority-input"
-                />
+              </span>
+              <div style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center">
                 <button
                   class="btn btn-secondary btn-xs"
-                  @click="setPriority(row.id, document.getElementById('harness-queue-priority-' + row.id).value)"
-                  :disabled="actingId !== null"
-                  data-testid="harness-queue-priority"
+                  @click="cancel(row.id)"
+                  :disabled="!canCancel(row) || cancellingId !== null"
+                  data-testid="harness-queue-cancel"
                 >
-                  {{{t("harnessQueue.priority")}}}
+                  <span x-show="canCancel(row)">{{{t("harnessQueue.cancel")}}}</span>
+                  <span x-show="!canCancel(row)">{{{t("harnessQueue.notCancellable")}}}</span>
                 </button>
-              </span>
-              <span
-                x-show="!canPrioritise(row)"
-                x-text="row.priority"
-                :aria-label="t('harnessQueue.priority')"
-                data-testid="harness-queue-priority-value"
-              >
-              </span>
-              <button
-                x-show="canInterrupt(row)"
-                class="btn btn-secondary btn-xs"
-                @click="interrupt(row.id)"
-                :disabled="actingId !== null"
-                data-testid="harness-queue-interrupt"
-              >
-                {{{t("harnessQueue.interrupt")}}}
-              </button>
+                <span x-show="canPrioritise(row)" style="display: flex; gap: 4px; align-items: center">
+                  <input
+                    type="number"
+                    step="1"
+                    :value="row.priority"
+                    :id="'harness-queue-priority-' + row.id"
+                    :aria-label="t('harnessQueue.priority')"
+                    style="width: 64px; font-size: 12px"
+                    data-testid="harness-queue-priority-input"
+                  />
+                  <button
+                    class="btn btn-secondary btn-xs"
+                    @click="setPriority(row.id, document.getElementById('harness-queue-priority-' + row.id).value)"
+                    :disabled="actingId !== null"
+                    data-testid="harness-queue-priority"
+                  >
+                    {{{t("harnessQueue.priority")}}}
+                  </button>
+                </span>
+                <span
+                  x-show="!canPrioritise(row)"
+                  x-text="row.priority"
+                  :aria-label="t('harnessQueue.priority')"
+                  data-testid="harness-queue-priority-value"
+                >
+                </span>
+                <button
+                  x-show="canInterrupt(row)"
+                  class="btn btn-secondary btn-xs"
+                  @click="interrupt(row.id)"
+                  :disabled="actingId !== null"
+                  data-testid="harness-queue-interrupt"
+                >
+                  {{{t("harnessQueue.interrupt")}}}
+                </button>
+              </div>
             </div>
-          </div>
+          </template>
         </template>
       </div>
     </template>

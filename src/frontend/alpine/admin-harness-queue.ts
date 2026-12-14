@@ -33,6 +33,7 @@ import {
   formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
+  groupHarnessQueueRowsByChat,
   HARNESS_QUEUE_STATUSES,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
@@ -60,6 +61,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     statusLine: "",
     profileOptions: [],
     profileOptionsLoaded: false,
+    groupedRows: [],
     _harnessStream: null,
     loading: false,
     submitting: false,
@@ -108,6 +110,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
 
         this.rows = data.items.map(toHarnessQueueRow,);
         this.statusLine = formatHarnessQueueStatusLine(this.rows,);
+        this.groupedRows = groupHarnessQueueRowsByChat(this.rows,);
         this.sharedAdmission = formatSharedAdmission(data.occupancy,);
         this.profileAdmission = formatProfileOccupancy(data.occupancy,);
       } catch (error) {
@@ -265,8 +268,10 @@ export {
   formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
+  groupHarnessQueueRowsByChat,
   HARNESS_QUEUE_STATUSES,
   type HarnessProfileOption,
+  type HarnessQueueGroup,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
   toHarnessProfileOptions,

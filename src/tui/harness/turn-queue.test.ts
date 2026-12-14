@@ -15,6 +15,7 @@ import {
   ENQUEUE_KEY,
   formatQueuedTurn,
   formatQueueStatusLine,
+  groupQueuedTurnsByChat,
   INTERRUPT_KEY,
   PRIORITY_KEY,
   TurnQueue,
@@ -354,6 +355,27 @@ describe("TurnQueue priority + interrupt", () => {
   it("pins the new keys shown in the queue footer", () => {
     expect(PRIORITY_KEY,).toBe("p",);
     expect(INTERRUPT_KEY,).toBe("X",);
+  });
+});
+
+describe("TurnQueue grouping", () => {
+  it("groups by chat in first-appearance order, stable within groups", () => {
+    const c2 = { ...QUEUED, id: "turn-x", chatId: "chat-2", };
+    const grouped = groupQueuedTurnsByChat([QUEUED, c2, RUNNING,],);
+    expect(grouped.map((t,) => t.id),).toEqual(["turn-1", "turn-2", "turn-x",],);
+    expect(groupQueuedTurnsByChat([],),).toEqual([],);
+  });
+
+  it("prefixes only the first row of each chat group in render", async () => {
+    const queue = new TurnQueue();
+    const c2 = { ...QUEUED, id: "turn-x", chatId: "chat-2", };
+    route({ items: [QUEUED, c2, RUNNING,], },);
+    await queue.load("tok",);
+    expect(queue.getItems().map((t,) => t.chatId),).toEqual(["chat-1", "chat-1", "chat-2",],);
+    const lines = queue.render(100, false,);
+    // MenuList renders blessed markup to ANSI, so assert on visible text.
+    expect(lines.filter((l,) => l.includes("chat-1",)).length,).toBe(1,);
+    expect(lines.filter((l,) => l.includes("chat-2",)).length,).toBe(1,);
   });
 });
 

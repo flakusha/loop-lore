@@ -48,7 +48,10 @@ import {
   ENQUEUE_FIELDS,
   type EnqueueField,
   enqueuePromptLabel,
+  formatProfilePickerLines,
   isAcceptedEffort,
+  resolveProfilePick,
+  sortedProfileOptions,
 } from "./enqueue-form";
 import { PendingEscalations, } from "./escalations";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
@@ -87,7 +90,14 @@ export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 export { FILES_KEY, } from "./harness-files";
 export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
-export { CANCEL_KEY, ENQUEUE_KEY, formatQueueStatusLine, INTERRUPT_KEY, PRIORITY_KEY, } from "./turn-queue";
+export {
+  CANCEL_KEY,
+  ENQUEUE_KEY,
+  formatQueueStatusLine,
+  groupQueuedTurnsByChat,
+  INTERRUPT_KEY,
+  PRIORITY_KEY,
+} from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
@@ -228,7 +238,13 @@ export class HarnessView implements Component, Focusable {
     if (this.enqueueField === null) { return; }
     const field = ENQUEUE_FIELDS[this.enqueueField];
     if (field === undefined) { return; }
-    const value = this.enqueueInput.getValue();
+    const value = field === "profile"
+      ? resolveProfilePick(
+        this.enqueueInput.getValue(),
+        sortedProfileOptions(this.settings.getView()?.profiles ?? [],),
+      )
+      : this.enqueueInput.getValue();
+
     if (field === "effort" && value !== "" && !isAcceptedEffort(value,)) {
       this.enqueueError = "effort must be one of: low, medium, high (or empty)";
       this.enqueueInput.setValue("",);
@@ -339,6 +355,10 @@ export class HarnessView implements Component, Focusable {
     }
 
     if (this.enqueueField !== null) {
+      if (ENQUEUE_FIELDS[this.enqueueField] === "profile") {
+        body.push(...formatProfilePickerLines(sortedProfileOptions(this.settings.getView()?.profiles ?? [],),),);
+      }
+
       body.push("", ...this.enqueueInput.render(Math.max(1, inner - 2,),),);
     }
 

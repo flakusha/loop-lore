@@ -17,6 +17,7 @@ import {
   formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
+  groupHarnessQueueRowsByChat,
   HARNESS_QUEUE_STATUSES,
   harnessQueueErrorMessage,
   type HarnessQueueTurn,
@@ -225,6 +226,17 @@ test("profile suggestions sort by flavor then name and fetch only once", async (
   },);
 
   expect(toHarnessProfileOptions([],),).toEqual([],);
+});
+
+test("groupHarnessQueueRowsByChat groups by chat in first-appearance order", () => {
+  const a = { ...queued("a",), chatId: "chat-1", };
+  const b = { ...queued("b",), chatId: "chat-2", };
+  const c = { ...queued("c",), chatId: "chat-1", };
+  const groups = groupHarnessQueueRowsByChat([a, b, c,],);
+  expect(groups.map((g,) => g.chatId),).toEqual(["chat-1", "chat-2",],);
+  expect(groups[0]?.turns.map((t,) => t.id),).toEqual(["a", "c",],);
+  expect(groups[1]?.turns.map((t,) => t.id),).toEqual(["b",],);
+  expect(groupHarnessQueueRowsByChat([],),).toEqual([],);
 });
 
 test("load reports an unexpected response shape instead of an empty table", async () => {

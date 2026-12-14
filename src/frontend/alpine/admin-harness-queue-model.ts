@@ -139,6 +139,35 @@ export function formatHarnessQueueStatusLine(rows: readonly HarnessQueueTurn[],)
     .join(" · ",);
 }
 
+/** Turns sharing one chat, in first-appearance order (queue tree level). */
+export interface HarnessQueueGroup {
+  chatId: string;
+  turns: HarnessQueueTurn[];
+}
+
+/**
+ * Group loaded turns by chat for the tree-grouped queue list. Group order
+ * is first appearance; turns keep their loaded order inside the group.
+ * @param rows - the loaded turns
+ * @returns one group per chatId, in order
+ */
+export function groupHarnessQueueRowsByChat(rows: readonly HarnessQueueTurn[],): HarnessQueueGroup[] {
+  const groups: HarnessQueueGroup[] = [];
+  const byChat = new Map<string, HarnessQueueGroup>();
+  for (const row of rows) {
+    let group = byChat.get(row.chatId,);
+    if (!group) {
+      group = { chatId: row.chatId, turns: [], };
+      byChat.set(row.chatId, group,);
+      groups.push(group,);
+    }
+
+    group.turns.push(row,);
+  }
+
+  return groups;
+}
+
 /** One enqueue-form profile suggestion (name offered, flavor as label). */
 export interface HarnessProfileOption {
   name: string;
@@ -219,6 +248,8 @@ export interface AdminHarnessQueueState {
   profileOptions: HarnessProfileOption[];
   /** True once the lazy profile-suggestion fetch has run (focus-triggered). */
   profileOptionsLoaded: boolean;
+  /** Loaded turns grouped by chat for the tree-grouped list. */
+  groupedRows: HarnessQueueGroup[];
   /** Internal: the one open EventSource (null when the panel is hidden). */
   _harnessStream: EventSource | null;
   loading: boolean;

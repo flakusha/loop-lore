@@ -54,6 +54,24 @@ export function formatQueueStatusLine(turns: readonly QueuedTurn[],): string {
     .join(" · ",);
 }
 
+/**
+ * Stable-group turns by chat (first-appearance group order, loaded order
+ * inside each group) so the queue reads as a tree. Cursor mapping stays
+ * 1:1 because grouping only reorders at load time.
+ * @param turns - the loaded turns
+ * @returns the same turns reordered group-first
+ */
+export function groupQueuedTurnsByChat(turns: readonly QueuedTurn[],): QueuedTurn[] {
+  const groups = new Map<string, QueuedTurn[]>();
+  for (const turn of turns) {
+    const group = groups.get(turn.chatId,) ?? [];
+    group.push(turn,);
+    groups.set(turn.chatId, group,);
+  }
+
+  return [...groups.values(),].flat();
+}
+
 /** The queued turns plus the operator's cancel key. */
 export class TurnQueue {
   private items: QueuedTurn[] = [];
@@ -111,7 +129,7 @@ export class TurnQueue {
     this.error = null;
     // The TUI does not re-validate the wire body; a malformed one must not
     // leave the list undefined.
-    this.items = Array.isArray(result.data.items,) ? result.data.items : [];
+    this.items = groupQueuedTurnsByChat(Array.isArray(result.data.items,) ? result.data.items : [],);
     this.menu.resetCursor();
   }
 
@@ -240,6 +258,12 @@ export class TurnQueue {
   }
 
   private rows(): string[] {
-    return this.items.map((item,) => formatQueuedTurn(item,));
+    let previousChat: string | null = null;
+    return this.items.map((item,) => {
+      const line = formatQueuedTurn(item,);
+      if (item.chatId === previousChat) { return line; }
+      previousChat = item.chatId;
+      return "{bold}" + escapeMarkup(item.chatId,) + "{/bold}  " + line;
+    },);
   }
 }
