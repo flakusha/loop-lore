@@ -147,6 +147,10 @@ export class ChatPicker implements Component, Focusable {
   focused = false;
   private chats: ChatSummary[] = [];
   private rows: string[] = [];
+  /** Bumped on every chat-list load/hide; in-flight responses with older values are stale. */
+  private loadSeq = 0;
+  /** Same contract as {@link loadSeq} for the template fetch. */
+  private templateSeq = 0;
   /** Rendered in place of the list when loading failed. */
   private failure: string | null = null;
   private visibleFlag = false;
@@ -302,6 +306,9 @@ export class ChatPicker implements Component, Focusable {
   /** Hide the overlay without touching the bound chat. */
   hide(): void {
     this.visibleFlag = false;
+    // Drop any in-flight loader response so it cannot write hidden state.
+    this.loadSeq += 1;
+    this.templateSeq += 1;
     this.pendingName = null;
     this.cancelCreate();
     this.requestRender();
@@ -325,13 +332,14 @@ export class ChatPicker implements Component, Focusable {
    * plain name-only creation, never blocking the prompt.
    */
   private async loadTemplates(): Promise<void> {
+    const seq = ++this.templateSeq;
     try {
       const result = await _fetch<ChatPickerTemplate[]>(`${API_BASE}/api/v1/chat-setup-templates`, {
         auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
         handle401: false,
       },);
 
-      if (!result.ok) { return; }
+      if (!this.visibleFlag || seq !== this.templateSeq || !result.ok) { return; }
       this.templates = Array.isArray(result.data,) ? result.data : [];
       this.templateRows = this.templates.map((template,) => escapeMarkup(template.name,) || "(unnamed)");
       this.templateMenu.resetCursor();
@@ -474,8 +482,10 @@ export class ChatPicker implements Component, Focusable {
    * create flow already in progress.
    */
   async refresh(): Promise<void> {
+    const seq = ++this.loadSeq;
     const result = await loadChats(this.sessionToken,);
 
+    if (!this.visibleFlag || seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.chats = [];
       this.rows = [];

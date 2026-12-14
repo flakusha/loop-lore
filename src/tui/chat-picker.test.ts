@@ -375,4 +375,99 @@ describe("ChatPicker", () => {
     expect(seen,).toEqual([{ name: "q", templateId: undefined, },],);
     expect(picked,).toEqual(["new-fallback",],);
   });
+
+  it("drops a stale earlier chat-list response that lands after a newer one", async () => {
+    const older = Promise.withResolvers<FetchResult<{ data: ChatSummary[] }>>();
+    const newer = Promise.withResolvers<FetchResult<{ data: ChatSummary[] }>>();
+    let chatCalls = 0;
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/api/v1/chat-setup-templates",)) {
+          return Promise.resolve({ ok: true, data: [] as T, status: 200, headers: new Headers(), },);
+        }
+
+        chatCalls += 1;
+        const pending = chatCalls === 1 ? older : newer;
+        return pending.promise as Promise<FetchResult<T>>;
+      },
+    );
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+    void picker.refresh();
+    await tick(2,);
+
+    const newerChat: ChatSummary = { id: "22222222-2222-2222-2222-222222222222", name: "Beta", is_pinned: null, };
+    newer.resolve({ ok: true, data: { data: [newerChat,], }, status: 200, headers: new Headers(), },);
+    await tick(2,);
+    expect(stripRows(picker.render(70,),).join("\n",),).toContain("Beta",);
+
+    const olderChat: ChatSummary = { id: "11111111-1111-1111-1111-111111111111", name: "Alpha", is_pinned: null, };
+    older.resolve({ ok: true, data: { data: [olderChat,], }, status: 200, headers: new Headers(), },);
+    await tick(2,);
+    const rendered = stripRows(picker.render(70,),).join("\n",);
+    expect(rendered,).toContain("Beta",);
+    expect(rendered,).not.toContain("Alpha",);
+  });
+
+  it("does not apply a chat-list response that lands after hide()", async () => {
+    const pending = Promise.withResolvers<FetchResult<{ data: ChatSummary[] }>>();
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/api/v1/chat-setup-templates",)) {
+          return Promise.resolve({ ok: true, data: [] as T, status: 200, headers: new Headers(), },);
+        }
+
+        return pending.promise as Promise<FetchResult<T>>;
+      },
+    );
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+    picker.hide();
+    pending.resolve({ ok: true, data: { data: CHATS, }, status: 200, headers: new Headers(), },);
+    await tick(2,);
+
+    expect(picker.isVisible(),).toBe(false,);
+    expect(stripRows(picker.render(70,),).join("\n",),).not.toContain("Alpha",);
+  });
+
+  it("does not apply a templates response that lands after hide()", async () => {
+    const pending = Promise.withResolvers<FetchResult<ChatPickerTemplate[]>>();
+    let templateCalls = 0;
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/api/v1/chat-setup-templates",)) {
+          templateCalls += 1;
+          const result = templateCalls === 1
+            ? pending.promise
+            : Promise.resolve({ ok: true, data: [] as ChatPickerTemplate[], status: 200, headers: new Headers(), },);
+
+          return result as Promise<FetchResult<T>>;
+        }
+
+        return Promise.resolve({ ok: true, data: { data: CHATS, } as T, status: 200, headers: new Headers(), },);
+      },
+    );
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+    picker.hide();
+    pending.resolve({ ok: true, data: TEMPLATES, status: 200, headers: new Headers(), },);
+    await tick(2,);
+
+    picker.show();
+    await tick(2,);
+    picker.handleInput("c",);
+    picker.handleInput("x",);
+    picker.handleInput("\r",);
+    await tick(2,);
+
+    // Templates never loaded for the visible session: plain name commit.
+    expect(picker.isTemplateStepOpen(),).toBe(false,);
+    expect(picker.isCreating(),).toBe(true,);
+  });
 });

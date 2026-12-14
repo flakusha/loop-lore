@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 280
+// Single cohesive overlay class (list + add form + delete); the stale-response
+// guards add the lines past the default budget.
+
 /**
  * BYOK provider keys: list, add, delete. The server never returns a stored key,
  * so rows only show provider + timestamps; the add form's secret input is
@@ -41,6 +45,8 @@ export class UserKeysOverlay implements Component, Focusable {
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private keys: StoredKey[] = [];
+  /** Bumped on every load/hide; in-flight responses with older values are stale. */
+  private loadSeq = 0;
   private providers: string[] = [];
   private providerFailure: string | null = null;
   private selectedProvider = "";
@@ -184,6 +190,8 @@ export class UserKeysOverlay implements Component, Focusable {
   /** Hide the overlay, dropping any in-progress secret. */
   hide(): void {
     this.visibleFlag = false;
+    // Drop any in-flight loader response so it cannot write hidden state.
+    this.loadSeq += 1;
     this.cancelAdd();
     this.requestRender();
   }
@@ -202,8 +210,11 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** Load keys from the server. */
   async refresh(): Promise<void> {
+    const seq = ++this.loadSeq;
     const keys = await listUserKeys(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.loadSeq) { return; }
     const providers = await listUserKeyProviders(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.loadSeq) { return; }
 
     if (!keys.ok) {
       this.rows = [];
@@ -278,6 +289,7 @@ export class UserKeysOverlay implements Component, Focusable {
     }
 
     const result = await addUserKey({ provider, apiKey, sessionToken: this.sessionToken, },);
+    if (!this.visibleFlag) { return; }
     this.apiKey.setValue("",);
     this.addOpen = false;
     this.selectedProvider = "";
@@ -297,6 +309,7 @@ export class UserKeysOverlay implements Component, Focusable {
     const provider = this.keys[this.menu.getCursor()]?.provider_name;
     if (!provider) { return; }
     const result = await deleteUserKey({ provider, sessionToken: this.sessionToken, },);
+    if (!this.visibleFlag) { return; }
     if (result.ok) {
       await this.refresh();
       this.status = `Deleted ${escapeMarkup(provider,)} | ${HINT}`;

@@ -233,4 +233,68 @@ describe("UserKeysOverlay", () => {
     overlay.handleInput("a",);
     expect(overlay.render(70,).join("\n",),).toContain("No providers configured",);
   });
+
+  it("drops a stale pre-delete list response that lands after the delete reload", async () => {
+    const keys = [{ provider_name: "openai", created_at: "2026-01-01", },];
+    const oldList = Promise.withResolvers<FetchResult<unknown>>();
+    let keysCalls = 0;
+    stub((url, options,) => {
+      if (options.method === "DELETE") {
+        return Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), },);
+      }
+
+      if (url.includes("/providers",)) {
+        return Promise.resolve({ ok: true, data: { providers: ["openai",], }, status: 200, headers: new Headers(), },);
+      }
+
+      keysCalls += 1;
+      // The refresh issued while the DELETE was still in flight returns the
+      // pre-delete list and resolves last.
+      if (keysCalls === 2) { return oldList.promise; }
+      return Promise.resolve({ ok: true, data: keysCalls === 1 ? keys : [], status: 200, headers: new Headers(), },);
+    },);
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    expect(overlay.render(70,).join("\n",),).toContain("openai",);
+
+    overlay.handleInput("r",);
+    await flush();
+    overlay.handleInput("d",);
+    await flush();
+    oldList.resolve({ ok: true, data: keys, status: 200, headers: new Headers(), },);
+    await flush();
+
+    // "openai" still appears in the Deleted status line; the row must be gone.
+    expect(overlay.render(70,).join("\n",),).not.toContain("2026-01-01",);
+  });
+
+  it("does not apply a list response that lands after hide()", async () => {
+    const pending = Promise.withResolvers<FetchResult<unknown>>();
+    stub((url,) => {
+      if (url.includes("/providers",)) {
+        return Promise.resolve({ ok: true, data: { providers: ["openai",], }, status: 200, headers: new Headers(), },);
+      }
+
+      return pending.promise;
+    },);
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.hide();
+    pending.resolve({
+      ok: true,
+      data: [{ provider_name: "openai", created_at: "2026-01-01", },],
+      status: 200,
+      headers: new Headers(),
+    },);
+
+    await flush();
+    expect(overlay.isVisible(),).toBe(false,);
+
+    const rendered = overlay.render(70,).join("\n",);
+    expect(rendered,).not.toContain("openai",);
+  });
 });
