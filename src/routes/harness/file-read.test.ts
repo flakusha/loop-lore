@@ -12,8 +12,9 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { join, resolve, } from "node:path";
+import type { HarnessRunRecord, } from "../../harness/types";
 import { setTurnWorktreeListerForTests, } from "../../integrations/harness/repo-access/principal-scope";
-import { MAX_READ_BYTES, readSandboxFile, } from "./file-read";
+import { harnessRunFile, MAX_READ_BYTES, readSandboxFile, } from "./file-read";
 
 const TMP_ROOT = ".tmp/harness-file-read";
 const BRANCH = "file-read-fixture";
@@ -105,5 +106,76 @@ describe("readSandboxFile", () => {
       path: "win\\leaf.txt",
       text: "win text",
     },);
+  });
+});
+
+describe("harnessRunFile", () => {
+  /** A run whose worktreeRef points at the fixture sandbox (or nowhere). */
+  function run(worktreeRef: string | null,): HarnessRunRecord {
+    return {
+      runId: "run-1",
+      ts: "2026-12-14T00:00:00Z",
+      runMs: 10,
+      task: "chat",
+      taskType: "chat",
+      model: "gpt-test",
+      tools: [],
+      toolCount: 0,
+      pattern: "none",
+      patternDetail: "",
+      result: "ok",
+      error: null,
+      toolingGap: null,
+      costUsd: null,
+      tokensIn: 0,
+      tokensOut: 0,
+      branch: worktreeRef ?? "dev",
+      pid: 1,
+      gitSha: null,
+      msg: null,
+      turnId: null,
+      profile: null,
+      worktreeRef,
+    };
+  }
+
+  /** Resolve one file through the full run-lookup + sandbox-root path. */
+  function read(relPath: string, record: HarnessRunRecord,): Promise<unknown> {
+    return harnessRunFile({
+      runId: record.runId,
+      relPath,
+      repoRoot: fixture,
+      getRun: (runId,) => Promise.resolve(runId === record.runId ? record : null,),
+    },);
+  }
+
+  it("reports a run the log does not know as no-run", async () => {
+    expect(
+      await harnessRunFile({
+        runId: "ghost",
+        relPath: "a.txt",
+        repoRoot: fixture,
+        getRun: () => Promise.resolve(null,),
+      },),
+    ).toEqual({ kind: "no-run", },);
+  });
+
+  it("reports a run whose worktree resolves to nothing as no-sandbox", async () => {
+    // A boot-branch run carries no worktreeRef, and the lister stub only knows
+    // the fixture branch — so both resolution paths refuse.
+    expect(await read("a.txt", run(null,),),).toEqual({ kind: "no-sandbox", },);
+    expect(await read("a.txt", run("ghost-branch",),),).toEqual({ kind: "no-sandbox", },);
+  });
+
+  it("reads a real file inside the resolved sandbox end to end", async () => {
+    expect(await read("sub/inner.txt", run(BRANCH,),),).toEqual({
+      path: "sub/inner.txt",
+      text: "inner text",
+      truncated: false,
+    },);
+  });
+
+  it("refuses a traversal escape from the run's sandbox", async () => {
+    expect(await read("../outside.txt", run(BRANCH,),),).toEqual({ kind: "escape", },);
   });
 });
