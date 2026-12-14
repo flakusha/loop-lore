@@ -21,7 +21,7 @@ import {
   type HarnessAvailabilityView,
   HarnessSettingsNullable,
 } from "./admin-harness-schema";
-import { trapFocus, } from "./focus";
+import { FocusPortal, trapFocus, } from "./focus";
 import { t, } from "./i18n";
 import { safeJsonStringify, } from "./json";
 import { parseOr, } from "./validation";
@@ -162,28 +162,35 @@ export function hasSubscriptionBacked(state: HarnessSettingsState,): boolean {
   return state.harnessProfileRows.some((row,) => row.subscriptionBacked);
 }
 
+/** Focus portal for the ack modal: remembers the opener and restores it on close. */
+const ackModalPortal = new FocusPortal();
 /** Cleanup for the ack modal focus trap; null while the modal is closed. */
 let ackModalTrapCleanup: (() => void) | null = null;
+/** Cancel for the deferred focus install; null once it ran or was released. */
+let ackModalFocusCancel: (() => void) | null = null;
 
 /**
  * Move focus into the just-opened ack modal and trap Tab there (Escape is
  * handled declaratively in the panel markup). Runs a tick after the open so
- * Alpine has flushed `x-show`; a missing modal (tests, other surfaces) is a
- * no-op.
+ * Alpine has flushed `x-show`; a closed modal or a missing one (tests, other
+ * surfaces) is a no-op.
+ * @param state - Live tab state
  */
-function focusAckModal(): void {
-  if (typeof document === "undefined") { return; }
+function focusAckModal(state: HarnessSettingsState,): void {
+  if (!state.harnessAckModalOpen || typeof document === "undefined") { return; }
   const modal = document.querySelector('[data-testid="harness-ack-modal"]',);
-  if (modal === null) { return; }
-  ackModalTrapCleanup?.();
+  if (modal === null || ackModalTrapCleanup !== null) { return; }
+  ackModalPortal.enter(modal,);
   ackModalTrapCleanup = trapFocus(modal,);
-  modal.querySelector<HTMLElement>('[data-testid="harness-ack-decline"]',)?.focus();
 }
 
-/** Release the ack modal focus trap (confirm/decline close paths). */
+/** Release the ack modal focus trap and restore the opener (confirm/decline). */
 function releaseAckModalTrap(): void {
+  ackModalFocusCancel?.();
+  ackModalFocusCancel = null;
   ackModalTrapCleanup?.();
   ackModalTrapCleanup = null;
+  ackModalPortal.exit();
 }
 
 /**
@@ -198,7 +205,12 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
   if (turningOn && hasSubscriptionBacked(state,)) {
     state.harnessToggleIntent = true;
     state.harnessAckModalOpen = true;
-    setTimeout(focusAckModal, 0,);
+    const timer = setTimeout(() => {
+      ackModalFocusCancel = null;
+      focusAckModal(state,);
+    }, 0,);
+
+    ackModalFocusCancel = () => clearTimeout(timer,);
     return;
   }
 

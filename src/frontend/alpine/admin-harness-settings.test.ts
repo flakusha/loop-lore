@@ -373,6 +373,139 @@ describe("enable toggle + ToS modal", () => {
   });
 });
 
+describe("ack modal focus trap", () => {
+  interface FakeFocusable {
+    focusCalls: number;
+    focus: () => void;
+    addEventListener: () => void;
+    removeEventListener: () => void;
+    contains: () => boolean;
+    querySelectorAll: () => FakeFocusable[];
+    querySelector: () => FakeFocusable | null;
+  }
+
+  function fakeFocusable(): FakeFocusable {
+    return {
+      focusCalls: 0,
+      focus() {
+        this.focusCalls += 1;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      contains() {
+        return true;
+      },
+      querySelectorAll() {
+        return [];
+      },
+      querySelector() {
+        return null;
+      },
+    };
+  }
+
+  /** Minimal document seam for the modal: two buttons plus the opener. */
+  function installFakeAckDocument() {
+    const decline = fakeFocusable();
+    const confirm = fakeFocusable();
+    const opener = fakeFocusable();
+    let keydown: unknown = null;
+    const modal = {
+      addEventListener(_type: string, listener: unknown,) {
+        keydown = listener;
+      },
+      removeEventListener(_type: string, listener: unknown,) {
+        if (keydown === listener) { keydown = null; }
+      },
+      contains() {
+        return true;
+      },
+      querySelectorAll() {
+        return [decline, confirm,];
+      },
+      querySelector(selector: string,) {
+        return selector.includes("harness-ack-decline",) ? decline : null;
+      },
+    };
+
+    const fakeDocument = {
+      activeElement: opener,
+      querySelector(selector: string,) {
+        return selector.includes("harness-ack-modal",) ? modal : null;
+      },
+    };
+
+    const globals = globalThis as unknown as { document?: unknown };
+    const original = globals.document;
+    globals.document = fakeDocument;
+
+    return {
+      decline,
+      opener,
+      trapped: () => keydown !== null,
+      restore: () => {
+        globals.document = original;
+      },
+    };
+  }
+
+  async function nextTick(): Promise<void> {
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+  }
+
+  test("opening traps focus on the decline button and declining restores the opener", async () => {
+    const dom = installFakeAckDocument();
+    try {
+      const state = await loadedState();
+      onHarnessToggle(state,);
+      await nextTick();
+
+      expect(dom.trapped(),).toBe(true,);
+      expect(dom.decline.focusCalls,).toBe(1,);
+
+      declineHarnessAck(state,);
+
+      expect(dom.trapped(),).toBe(false,);
+      expect(dom.opener.focusCalls,).toBe(1,);
+      expect(state.harnessAckModalOpen,).toBe(false,);
+    } finally {
+      dom.restore();
+    }
+  });
+
+  test("confirming releases the trap and restores focus", async () => {
+    const dom = installFakeAckDocument();
+    try {
+      const state = await loadedState();
+      onHarnessToggle(state,);
+      await nextTick();
+      handler = async () => Response.json({ ...SETTINGS, enabled: true, },);
+
+      await confirmHarnessAck(state,);
+
+      expect(dom.trapped(),).toBe(false,);
+      expect(dom.opener.focusCalls,).toBe(1,);
+      expect(state.harnessAckModalOpen,).toBe(false,);
+    } finally {
+      dom.restore();
+    }
+  });
+
+  test("closing before the deferred focus install does not re-trap", async () => {
+    const dom = installFakeAckDocument();
+    try {
+      const state = await loadedState();
+      onHarnessToggle(state,);
+      declineHarnessAck(state,);
+      await nextTick();
+
+      expect(dom.trapped(),).toBe(false,);
+      expect(dom.decline.focusCalls,).toBe(0,);
+    } finally {
+      dom.restore();
+    }
+  });
+});
 describe("profile CRUD form", () => {
   test("adds a draft with redacted fields only", async () => {
     const state = emptyHarnessSettingsState();
