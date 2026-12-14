@@ -7,20 +7,14 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import { checkChatAccess, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveProvider, } from "../../generation/providers/registry";
 import { getLogger, type Logger, } from "../../logger";
 import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
-import { forbidden, } from "../../validation/middleware";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import {
-  enforceAgeGate,
-  enforceNsfwConsentForChatActors,
-  listChatNonUserActorIds,
-} from "../messages/guards";
+import { guardVnGenerateChat, } from "./guards";
 import type { ChoiceGenerationResult, GenerateChoicesBody, VnGenerateRouteOpts, } from "./types";
 
 /** */
@@ -152,30 +146,15 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
           if (typeof userId !== "string") { return userId; }
 
           const { id: chatId, } = ctx.params as { id: string };
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
-          if (!access.ok) { return forbidden(); }
-
-          // Send-time gates, same order as messages/send-intake.ts: age,
-          // then NSFW consent for every participating character — before any
-          // generation or persistence. A chat with no character participants
-          // has nothing to generate against (the assembler would throw).
-          const ageRejection = await enforceAgeGate(database, userId,);
-          if (ageRejection) { return ageRejection; }
-
-          const participantActorIds = await listChatNonUserActorIds(database, chatId, userId,);
-          if (participantActorIds.length === 0) {
-            return jsonError("Chat has no participants", 400,);
-          }
-
-          const consentRejection = await enforceNsfwConsentForChatActors({
+          const rejection = await guardVnGenerateChat({
             database,
             config: opts.config,
-            userId,
             chatId,
-            surface: "send",
+            userId,
+            userRole: ctx.userRole as string | null,
           },);
 
-          if (consentRejection) { return consentRejection; }
+          if (rejection) { return rejection; }
 
           const body = ctx.body as GenerateChoicesBody;
 

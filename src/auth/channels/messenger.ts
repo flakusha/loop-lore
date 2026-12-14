@@ -17,8 +17,9 @@ import type { ChallengePurpose, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { MessageBridge, } from "../../integrations/bridge";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
-import { fail, issueChallenge, } from "../factors/challenge";
+import { fail, } from "../factors/challenge";
 import type { ChallengeResult, IssuedChallenge, } from "../factors/types";
+import { deliverMfaChallenge, } from "./mfa-delivery";
 
 /** `system_config` key holding the messenger bot token (admin-override layer). */
 export const MFA_MESSENGER_BOT_TOKEN_KEY = "integrations.messenger.mfa_bot_token";
@@ -147,8 +148,6 @@ export async function sendMfaMessenger(
 ): Promise<ChallengeResult<IssuedChallenge>> {
   const { database, bridge, userId, factorId, purpose, toHandle, ttlMs, now = Date.now, } = options;
   const limiter = options.limiter ?? (await createMfaMessengerLimiter({ database, },)).limiter;
-  const at = now();
-  const key = `mfa-messenger:${userId}`;
 
   // The configured bot token selects the ONLY adapter allowed to deliver.
   // No token (or a bridge without token binding) fails closed before any
@@ -159,75 +158,26 @@ export async function sendMfaMessenger(
     return fail("delivery_failed", "MFA messenger token is not bound to a delivery adapter",);
   }
 
-  if (!limiter.peek(key, at,).allowed) {
-    return fail("rate_limited", "MFA code already sent — try again shortly",);
-  }
-
-  limiter.record(key, at,);
-
-  // The open challenge superseded below — re-activated if delivery fails, so
-  // a failed resend never strands a user holding a delivered code.
-  const prior = await database
-    .selectFrom("auth_challenges",)
-    .select("id",)
-    .where("user_id", "=", userId,)
-    .where("factor_id", "=", factorId,)
-    .where("purpose", "=", purpose,)
-    .where("consumed", "=", 0,)
-    .orderBy("created_at", "desc",)
-    .executeTakeFirst();
-
-  const issued = await issueChallenge({
+  return deliverMfaChallenge({
     database,
     userId,
     factorId,
     purpose,
-    ...(ttlMs === undefined ? {} : { ttlMs, }),
+    limiter,
+    rateLimitKey: `mfa-messenger:${userId}`,
+    ttlMs,
     now,
+    send: async ({ body, at, },) => {
+      const sent = await sendBound(token, toHandle, {
+        id: randomUUID(),
+        author: await readMfaMessengerSender({ database, },),
+        target: toHandle,
+        body,
+        timestamp: at,
+      },);
+
+      return sent.ok ? { ok: true, } : { ok: false, message: sent.message, };
+    },
+    deliveryFailedMessage: (message,) => `MFA messenger delivery failed: ${message}`,
   },);
-
-  if (!issued.ok) {
-    limiter.refund(key,);
-    return issued;
-  }
-
-  const minutes = Math.round((issued.value.expiresAt - at) / 60_000,);
-  const body = `Your verification code is: ${issued.value.code}\nIt expires in ${minutes} minute${
-    minutes === 1 ? "" : "s"
-  }. If you did not request this, ignore this message.`;
-
-  const sent = await sendBound(token, toHandle, {
-    id: randomUUID(),
-    author: await readMfaMessengerSender({ database, },),
-    target: toHandle,
-    body,
-    timestamp: at,
-  },);
-
-  if (!sent.ok) {
-    limiter.refund(key,);
-    // Delivery failed: the new code never arrived, so consume it and
-    // re-activate the challenge it superseded — the user's delivered code
-    // still verifies.
-    await database.transaction().execute(async (trx,) => {
-      await trx
-        .updateTable("auth_challenges",)
-        .set({ consumed: 1, },)
-        .where("id", "=", issued.value.id,)
-        .execute();
-
-      if (prior) {
-        await trx
-          .updateTable("auth_challenges",)
-          .set({ consumed: 0, },)
-          .where("id", "=", prior.id,)
-          .where("consumed", "=", 1,)
-          .execute();
-      }
-    },);
-
-    return fail("delivery_failed", `MFA messenger delivery failed: ${sent.message}`,);
-  }
-
-  return issued;
 }

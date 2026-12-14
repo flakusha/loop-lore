@@ -7,6 +7,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+- **jscpd dedupe pass 2** — extracted shared MFA challenge-delivery flow for email/messenger channels, reused the existing VN generation guard across choices/questions/story routes, and collapsed repeated sd-templates/nsfw-moderation action boilerplate into local helpers (jscpd 3854→3832, baseline 3822 unchanged).
+
 ### Added
 
 - **Per-instance config file and env-array config values** — `LOOP_LORE_CONFIG=<path>` loads that file as the main config instead of the cwd search (a missing path fails loud), domain configs and the hot-reload watcher follow the file directory, so two instances can run from one checkout with different ports and federation peers; array-typed config paths (`FEDERATION_PEERS`, `FEDERATION_SEEDS`, `FEDERATION_WORKLOADOFFLOAD_CLASSES`, …) can now be set from the environment as JSON arrays or comma lists, with malformed JSON rejected instead of stored as a string.
