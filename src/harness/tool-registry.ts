@@ -24,7 +24,6 @@ import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harne
 import { HARNESS_RUN_READ, harnessRunReadTool, } from "../integrations/harness/run-history-tools";
 import type { ToolDefinition, } from "../plugins/types";
 import { ASK_USER, askUserTool, } from "./ask-user-tool";
-import { AST_GREP_BINARY, } from "./ast-grep-executor";
 import {
   AST_GREP_REWRITE,
   AST_GREP_SEARCH,
@@ -36,7 +35,6 @@ import {
   ctxCallTool,
   RTK_RUN,
   rtkRunTool,
-  VENDOR_COMMANDS,
 } from "./external-tools";
 import {
   MEMORY_RECALL,
@@ -44,6 +42,7 @@ import {
   memoryRecallTool,
   memoryRememberTool,
 } from "./memory-tools";
+import { TOOL_REGISTRY, } from "./tool-registry-data";
 import {
   SANDBOX_RUN,
   sandboxRunTool,
@@ -93,134 +92,6 @@ const ROLE_RANK: Record<ChatParticipantRole, number> = {
   gm: 3,
   owner: 4,
 };
-
-// ponytail: static VENDOR declarations only — no discovery/install; add a real dependency-tier resolver when a third vendored tool arrives.
-/** The registry — one row per registered external tool. */
-export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
-  {
-    name: RTK_RUN,
-    domain: "source-code",
-    cost: "cheap",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Guest,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: { level: "VENDOR", command: VENDOR_COMMANDS.rtk, },
-  },
-  {
-    name: CTX_CALL,
-    domain: "source-code",
-    cost: "cheap",
-    sideEffects: "write",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: { level: "VENDOR", command: VENDOR_COMMANDS.leanCtx, },
-  },
-  {
-    name: WEB_SEARCH,
-    domain: "web-search",
-    cost: "cheap",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Guest,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: SANDBOX_RUN,
-    domain: "sandbox",
-    cost: "cheap",
-    // Fail closed: ctx_execute runs code, so it mutates sandbox state exactly
-    // like ctx_call does — a scoped subagent needs an explicit write grant.
-    sideEffects: "write",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: AST_GREP_SEARCH,
-    domain: "ast-grep",
-    cost: "cheap",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Guest,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: { level: "VENDOR", command: AST_GREP_BINARY, },
-  },
-  {
-    name: AST_GREP_REWRITE,
-    domain: "ast-grep",
-    cost: "cheap",
-    sideEffects: "write",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: true,
-    discoveryOnly: false,
-    vendor: { level: "VENDOR", command: AST_GREP_BINARY, },
-  },
-  {
-    // Native deferred catalog: list/load/read, no external binary.
-    name: SKILLS,
-    domain: "skills",
-    cost: "free",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Guest,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: MEMORY_RECALL,
-    domain: "memory",
-    cost: "free",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: MEMORY_REMEMBER,
-    domain: "memory",
-    cost: "free",
-    sideEffects: "write",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: HARNESS_JOB_UPDATE,
-    domain: "jobs",
-    cost: "free",
-    sideEffects: "write",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: HARNESS_RUN_READ,
-    domain: "jobs",
-    cost: "free",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Member,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-  {
-    name: ASK_USER,
-    domain: "interaction",
-    cost: "free",
-    sideEffects: "none",
-    minRole: ChatParticipantRole.Guest,
-    requiresExternalTools: false,
-    discoveryOnly: false,
-    vendor: null,
-  },
-];
 
 /** Filter inputs shared by registry queries. */
 export interface RegistryFilter {
@@ -337,4 +208,5 @@ export function subagentSubset(allowWrite = false,): readonly ToolRegistryEntry[
   return TOOL_REGISTRY.filter((entry,) => allowWrite || entry.sideEffects === "none");
 }
 
+export { TOOL_REGISTRY, };
 export { type McpDiscoveryOptions, mcpRegistryEntries, mcpToolDefinitions, } from "../integrations/mcp/client";

@@ -16,6 +16,7 @@ import {
   formatHarnessQueueDetails,
   formatProfileOccupancy,
   formatSharedAdmission,
+  HARNESS_QUEUE_STATUSES,
   harnessQueueErrorMessage,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
@@ -492,6 +493,19 @@ test("load composes the status filter with the limit", async () => {
       "/api/v1/harness/queue?limit=200&status=running",
     ],);
   },);
+});
+
+test("every offered status filter round-trips into the queue query", async () => {
+  for (const status of HARNESS_QUEUE_STATUSES) {
+    await withFetch(async () => Response.json({ items: [], },), async (calls,) => {
+      const state = createAdminHarnessQueue();
+      state.statusFilter = status;
+      await state.load();
+      expect(calls.map((call,) => call.url),).toEqual([
+        `/api/v1/harness/queue?limit=200&status=${status}`,
+      ],);
+    },);
+  }
 });
 
 test("setPriority posts the integer priority and reloads", async () => {

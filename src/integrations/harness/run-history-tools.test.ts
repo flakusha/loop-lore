@@ -14,6 +14,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/crea
 import {
   HARNESS_RUN_READ,
   harnessRunReadTool,
+  MAX_HARNESS_RUN_FIELD_CHARS,
   MAX_HARNESS_RUN_TEXT_CHARS,
 } from "./run-history-tools";
 import { getOwnHarnessRun, recordHarnessRunAndCall, } from "./run-log-db";
@@ -103,6 +104,23 @@ describe("harnessRunReadTool (own-run history read)", () => {
     expect(parsed.error,).toBe("boom with spaces",);
     expect((parsed.task as string).length,).toBe(MAX_HARNESS_RUN_TEXT_CHARS,);
     expect(parsed,).not.toHaveProperty("tools",);
+  });
+
+  it("caps short identifier fields at MAX_HARNESS_RUN_FIELD_CHARS", async () => {
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-long", model: "m".repeat(MAX_HARNESS_RUN_FIELD_CHARS + 50,), },),
+      { chatId: scope.chatId, actorId: scope.actorId, },
+    );
+
+    const result = await harnessRunReadTool.handler(
+      { id: "run-long", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(result.isError,).not.toBe(true,);
+    const parsed = JSON.parse(result.content,) as Record<string, unknown>;
+    expect(parsed.model,).toBe("m".repeat(MAX_HARNESS_RUN_FIELD_CHARS,),);
   });
 
   it("refuses foreign actor/chat and unknown ids as not found, scope smuggling is inert", async () => {
