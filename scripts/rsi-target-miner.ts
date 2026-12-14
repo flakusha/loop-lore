@@ -11,9 +11,9 @@
  */
 import { mkdirSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
-import type { IndexEntry, } from "../node_modules/giwt/src/tickets/sync-ticket-types";
 import { argument, object, runScript, string, withDefault, } from "../src/cli/parser";
+import { readTicketIndex, } from "./giwt-adapter";
+import type { IndexEntry, } from "./giwt-adapter";
 
 const ROOT = import.meta.dir + "/..";
 const INDEX_PATH = join(ROOT, ".plan", "tickets", "index.json",);

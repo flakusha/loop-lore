@@ -20,7 +20,7 @@
 
 import { existsSync, readdirSync, } from "node:fs";
 import { join, } from "node:path";
-import { scanHeaderStatusLines, STATUS_ENUM, } from "../node_modules/giwt/src/plan/status-vocab";
+import { scanHeaderStatusLines, STATUS_ENUM, } from "./giwt-adapter";
 
 const PLAN_SUBDIRS = ["tickets", "epics",] as const;
 

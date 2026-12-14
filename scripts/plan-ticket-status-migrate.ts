@@ -16,7 +16,7 @@
 
 import { readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { scanHeaderStatusLines, STATUS_ENUM, } from "../node_modules/giwt/src/plan/status-vocab";
+import { scanHeaderStatusLines, STATUS_ENUM, } from "./giwt-adapter";
 /**
  * Legacy spellings with exactly one sensible meaning, keyed lower-cased with
  * leading emoji/symbol decoration removed. Deliberately absent: `open`,

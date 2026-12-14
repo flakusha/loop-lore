@@ -16,7 +16,7 @@ import {
   effectiveCacheTtl,
   probeCachedPassphrase,
   warmAgentCache,
-} from "../../../node_modules/giwt/src/utils/gpg-cache";
+} from "../../giwt-adapter";
 import { PROJECT_ROOT, } from "./config.mjs";
 
 // ── GPG pre-flight ──────────────────────────────────────────────

@@ -26,13 +26,13 @@
 import { existsSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { flag, object, runScript, withDefault, } from "../src/cli/parser";
-// Deep-path imports of the pinned giwt (idiom: scripts/check/parallel/gpg.mjs).
-import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
-import { collectEpics, } from "../node_modules/giwt/src/plan/gen-docs";
-import type { Epic, } from "../node_modules/giwt/src/plan/gen-docs";
-import { normalizeStatus, } from "../node_modules/giwt/src/tickets/sync-ticket";
-import type { IndexEntry, } from "../node_modules/giwt/src/tickets/sync-ticket-types";
-import { generatedHeader, } from "../node_modules/giwt/src/utils/reuse-toml";
+import {
+  collectEpics,
+  generatedHeader,
+  normalizeStatus,
+  readTicketIndex,
+} from "./giwt-adapter";
+import type { Epic, IndexEntry, } from "./giwt-adapter";
 
 const ROOT = import.meta.dir + "/..";
 const OUT_PATH = join(ROOT, ".plan", "priority-matrix.md",);

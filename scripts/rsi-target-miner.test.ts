@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { expect, test, } from "bun:test";
-import type { IndexEntry, } from "../node_modules/giwt/src/tickets/sync-ticket-types";
+import type { IndexEntry, } from "./giwt-adapter";
 import { rankTargets, renderMarkdown, } from "./rsi-target-miner";
 
 /**

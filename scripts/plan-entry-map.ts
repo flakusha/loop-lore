@@ -20,11 +20,13 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
-import { collectEpics, } from "../node_modules/giwt/src/plan/gen-docs";
-import { linesOutsideFences, } from "../node_modules/giwt/src/plan/status-vocab";
-import { generatedHeader, } from "../node_modules/giwt/src/utils/reuse-toml";
 import { flag, object, runScript, withDefault, } from "../src/cli/parser";
+import {
+  collectEpics,
+  generatedHeader,
+  linesOutsideFences,
+  readTicketIndex,
+} from "./giwt-adapter";
 
 const ROOT = import.meta.dir + "/..";
 const TICKETS_DIR = join(ROOT, ".plan", "tickets",);
