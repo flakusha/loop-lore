@@ -14,6 +14,17 @@ const flush = (): Promise<void> => {
   return promise;
 };
 
+function meOk(username: string, display: string,): FetchResult<unknown> {
+  return {
+    ok: true,
+    data: { id: "u1", username, display_name: display, role: "admin", },
+    status: 200,
+    headers: new Headers(),
+  };
+}
+
+const offline: FetchResult<unknown> = { ok: false, error: new Error("offline",), status: 401, headers: new Headers(), };
+
 function stub(result: (url: string, options: SafeFetchOptions,) => Promise<FetchResult<unknown>>,): void {
   setFetch(
     <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
@@ -160,5 +171,84 @@ describe("SettingsOverlay", () => {
     expect(overlay.isVisible(),).toBe(true,);
     expect(overlay.dismiss(),).toBe(true,);
     expect(overlay.isVisible(),).toBe(false,);
+  });
+
+  it("a stale /auth/me response loses to the newer one after hide + reopen", async () => {
+    const pending: Promise<FetchResult<unknown>>[] = [];
+    stub(() => {
+      const next = pending.shift();
+      return (next ?? Promise.resolve(offline,)) as Promise<FetchResult<unknown>>;
+    },);
+
+    const slow = Promise.withResolvers<FetchResult<unknown>>();
+    const fast = Promise.withResolvers<FetchResult<unknown>>();
+    pending.push(slow.promise, fast.promise,);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    await flush(); // refresh #1 has issued its /auth/me -> slow response
+    overlay.hide();
+    overlay.show();
+    await flush(); // refresh #2 has issued its /auth/me -> fast response
+    slow.resolve(meOk("alice", "Alice",),);
+    fast.resolve(meOk("bob", "Bob",),);
+    await flush();
+
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("Signed in as Bob (admin)",);
+    expect(rows,).not.toContain("Alice",);
+  });
+
+  it("an /auth/me response arriving after hide does not write account or status", async () => {
+    const me = Promise.withResolvers<FetchResult<unknown>>();
+    stub(() => me.promise as Promise<FetchResult<unknown>>);
+
+    const { overlay, } = makeOverlay();
+    overlay.show();
+    overlay.hide();
+    me.resolve(meOk("alice", "Alice",),);
+    await flush();
+
+    expect(overlay.isVisible(),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).not.toContain("Signed in as",);
+  });
+
+  it("sign-out resolved after hide still revokes locally but leaves the reopen status intact", async () => {
+    const logoutCall = Promise.withResolvers<FetchResult<unknown>>();
+    const meResponses: FetchResult<unknown>[] = [meOk("alice", "Alice",), offline,];
+    stub((_url, options,) => {
+      if (options.method === "POST") {
+        return logoutCall.promise as Promise<FetchResult<unknown>>;
+      }
+
+      return Promise.resolve(meResponses.shift() ?? offline,);
+    },);
+
+    let cleared = 0;
+    let notified = 0;
+    const { overlay, } = makeOverlay({
+      clearToken: () => cleared++,
+      readToken: () => undefined,
+      onSessionTokenChange: () => notified++,
+    },);
+
+    overlay.show();
+    await flush();
+    expect(overlay.render(70,).join("\n",),).toContain("Signed in as Alice",);
+
+    overlay.handleInput("o",);
+    overlay.hide();
+    logoutCall.resolve({ ok: true, data: true, status: 200, headers: new Headers(), },);
+    await flush();
+    await flush();
+
+    expect(cleared,).toBe(1,);
+    expect(notified,).toBe(1,);
+
+    overlay.show();
+    await flush();
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("i: Sign in",); // fresh /auth/me after reopen
+    expect(rows,).not.toContain("Signed out",);
   });
 });

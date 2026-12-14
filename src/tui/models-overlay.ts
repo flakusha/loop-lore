@@ -77,6 +77,9 @@ export class ModelsOverlay implements Component, Focusable {
   focused = false;
   private sessionToken: string | undefined;
   private visibleFlag = false;
+  /** Generation counters: stale captures after hide/reopen (`openSeq`) or a newer load (`loadSeq`) must not write. */
+  private openSeq = 0;
+  private loadSeq = 0;
   private level: OverlayLevel = "roles";
   private rows: string[] = [];
   /** Rendered in place of the list when loading failed. */
@@ -165,6 +168,8 @@ export class ModelsOverlay implements Component, Focusable {
   /** Show the overlay at the roles level and load them. */
   show(): void {
     this.visibleFlag = true;
+    this.openSeq += 1;
+    this.loadSeq += 1;
     this.level = "roles";
     this.menu.resetCursor();
     this.targetRole = undefined;
@@ -176,6 +181,8 @@ export class ModelsOverlay implements Component, Focusable {
   /** Hide the overlay without changing any assignment. */
   hide(): void {
     this.visibleFlag = false;
+    this.openSeq += 1;
+    this.loadSeq += 1;
     this.requestRender();
   }
 
@@ -206,7 +213,9 @@ export class ModelsOverlay implements Component, Focusable {
 
   /** Load roles and render them with their `source`. */
   private async refreshRoles(): Promise<void> {
+    const [open, seq,] = [this.openSeq, ++this.loadSeq,];
     const result = await loadRoles(this.sessionToken,);
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.renderFailure(result.error,);
       return;
@@ -218,7 +227,9 @@ export class ModelsOverlay implements Component, Focusable {
 
   /** Load providers with their health snapshot and render them. */
   private async refreshProviders(): Promise<void> {
+    const [open, seq,] = [this.openSeq, ++this.loadSeq,];
     const result = await loadProviders(this.sessionToken,);
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.renderFailure(result.error,);
       return;
@@ -233,7 +244,9 @@ export class ModelsOverlay implements Component, Focusable {
    * @param provider - provider whose catalogue to list
    */
   private async refreshModels(provider: string,): Promise<void> {
+    const [open, seq,] = [this.openSeq, ++this.loadSeq,];
     const result = await loadProviderModels({ provider, sessionToken: this.sessionToken, },);
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.renderFailure(result.error,);
       return;
@@ -293,7 +306,7 @@ export class ModelsOverlay implements Component, Focusable {
     const role = this.targetRole;
     const provider = this.targetProvider;
     if (!role || !provider) { return; }
-
+    const open = this.openSeq;
     const result = await assignRole({
       role,
       provider,
@@ -301,6 +314,7 @@ export class ModelsOverlay implements Component, Focusable {
       sessionToken: this.sessionToken,
     },);
 
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     if (!result.ok) {
       this.showStatus(result.error,);
       return;
@@ -311,6 +325,7 @@ export class ModelsOverlay implements Component, Focusable {
     this.targetRole = undefined;
     this.targetProvider = undefined;
     await this.refreshRoles();
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     this.showStatus(`${role} -> ${provider} / ${model}`,);
   }
 
@@ -321,13 +336,16 @@ export class ModelsOverlay implements Component, Focusable {
     const role = this.roles[this.menu.getCursor()]?.role;
     if (!role) { return; }
 
+    const open = this.openSeq;
     const result = await clearRole({ role, sessionToken: this.sessionToken, },);
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     if (!result.ok) {
       this.showStatus(result.error,);
       return;
     }
 
     await this.refreshRoles();
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     this.showStatus(`${role} override cleared`,);
   }
 
@@ -343,7 +361,9 @@ export class ModelsOverlay implements Component, Focusable {
 
   /** POST a provider re-scan and refresh the provider list in place. */
   private async onRescan(): Promise<void> {
+    const open = this.openSeq;
     const result = await rescanProviders(this.sessionToken,);
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     if (!result.ok) {
       this.showStatus(result.error,);
       return;
@@ -352,6 +372,7 @@ export class ModelsOverlay implements Component, Focusable {
     if (this.level === "providers") { await this.refreshProviders(); }
     else { await this.refreshRoles(); }
 
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     this.showStatus("providers rescanned",);
   }
 
@@ -376,11 +397,14 @@ export class ModelsOverlay implements Component, Focusable {
       return;
     }
 
+    const [open, seq,] = [this.openSeq, ++this.loadSeq,];
     this.showStatus(`pinging ${provider.name}...`,);
     const result = await testProviderConnection({
       provider: provider.name,
       sessionToken: this.sessionToken,
     },);
+
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
 
     // A failed health check still answers HTTP 200 with ok:false, so reaching
     // this branch means the request completed — read the verdict, not `ok`.

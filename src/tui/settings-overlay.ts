@@ -44,6 +44,9 @@ const noop = (): undefined => undefined;
 export class SettingsOverlay implements Component, Focusable {
   focused = false;
   private visibleFlag = false;
+  /** Generation counters: stale captures after hide/reopen (`openSeq`) or a newer load (`loadSeq`) must not write. */
+  private openSeq = 0;
+  private loadSeq = 0;
   private sessionToken: string | undefined;
   private rows: string[] = [];
   private account = "Not signed in — i: sign in";
@@ -134,6 +137,7 @@ export class SettingsOverlay implements Component, Focusable {
   /** Show the menu and refresh account state. */
   show(): void {
     this.visibleFlag = true;
+    this.openSeq += 1;
     this.menu.resetCursor();
     void this.refresh();
   }
@@ -141,6 +145,8 @@ export class SettingsOverlay implements Component, Focusable {
   /** Hide the menu. */
   hide(): void {
     this.visibleFlag = false;
+    this.openSeq += 1;
+    this.loadSeq += 1;
     this.requestRender();
   }
 
@@ -158,12 +164,16 @@ export class SettingsOverlay implements Component, Focusable {
 
   /** Fetch /auth/me so the sign-in/out row reflects the stored token. */
   async refresh(): Promise<void> {
+    const open = this.openSeq;
+    const seq = ++this.loadSeq;
     this.account = LOCAL_SERVER_STARTING;
     this.status = LOCAL_SERVER_STARTING;
     this.buildRows();
     this.requestRender();
     await this.whenServerReady();
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
     const result = await loadMe(this.sessionToken,);
+    if (!this.visibleFlag || open !== this.openSeq || seq !== this.loadSeq) { return; }
     this.account = result.ok
       ? `Signed in as ${result.data.display_name || result.data.username} (${result.data.role})`
       : "Not signed in — i: sign in";
@@ -175,17 +185,23 @@ export class SettingsOverlay implements Component, Focusable {
 
   /** Revoke the server session first; only then clear the local token. */
   private async signOut(): Promise<void> {
+    const open = this.openSeq;
     const result = await logout(this.sessionToken,);
     if (!result.ok) {
-      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
-      this.requestRender();
+      if (this.visibleFlag && open === this.openSeq) {
+        this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+        this.requestRender();
+      }
+
       return;
     }
 
+    // The server already revoked the session: clear locally and notify even if hidden.
     this.sessionToken = undefined;
     this.clearToken();
     this.onSessionTokenChange?.();
     await this.refresh();
+    if (!this.visibleFlag || open !== this.openSeq) { return; }
     // The state file is gone, but a stale [tui].sessionToken still resolves.
     this.status = this.readToken()
       ? "Signed out — remove [tui].sessionToken from config to stay signed out"
