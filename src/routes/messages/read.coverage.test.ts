@@ -338,6 +338,7 @@ describe("readRoutes coverage", () => {
       "a",
       { id: sA, parent_id: p, swipe_index: 1, } as never,
     );
+
     await insertMessages(
       db,
       ownChat,
