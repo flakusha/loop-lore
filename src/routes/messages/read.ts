@@ -222,6 +222,14 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
         const message = msgResult;
+        const parentId = message.parent_id as string | null;
+
+        // BUG-get-messages-id-variants-toctou: re-authorize the parent's
+        // CURRENT chat_id (same guard as the /variants list endpoint above).
+        if (parentId) {
+          const recheck = await getMessageWithAccess(database, parentId, userId, userRole,);
+          if (isServiceError(recheck,)) { return serviceErrorToResponse(recheck,); }
+        }
 
         const variants = await database
           .selectFrom("messages",)

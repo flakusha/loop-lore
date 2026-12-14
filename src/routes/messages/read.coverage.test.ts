@@ -316,6 +316,51 @@ describe("readRoutes coverage", () => {
     expect(res.status,).toBe(404,);
   });
 
+  // BUG-get-messages-id-variants-toctou: singular selector must re-authorize
+  // the parent's CURRENT chat, same as the /variants list endpoint.
+  test("variant endpoints deny when parent was moved to an unreadable chat", async () => {
+    const ownChat = uid();
+    const foreignChat = uid();
+    await insertChats(db, "Own Chat", owner, { id: ownChat, } as never,);
+    await insertChats(db, "Foreign Chat", stranger, { id: foreignChat, visibility: "private", } as never,);
+
+    const p = uid();
+    // Parent authored by stranger so the caller (owner) cannot pass the
+    // author shortcut when the parent is re-authorized after the move.
+    await insertMessages(db, ownChat, stranger, MessageRole.User, "parent", { id: p, swipe_index: 0, } as never,);
+    const sA = uid();
+    const sB = uid();
+    await insertMessages(
+      db,
+      ownChat,
+      owner,
+      MessageRole.Assistant,
+      "a",
+      { id: sA, parent_id: p, swipe_index: 1, } as never,
+    );
+    await insertMessages(
+      db,
+      ownChat,
+      owner,
+      MessageRole.Assistant,
+      "b",
+      { id: sB, parent_id: p, swipe_index: 2, } as never,
+    );
+
+    const app = makeApp(db, owner, "user",);
+    expect((await app.handle(new Request(`http://localhost/api/messages/${sA}/variants`,),)).status,).toBe(200,);
+    expect((await app.handle(new Request(`http://localhost/api/messages/${sA}/variant?variantIndex=0`,),)).status,)
+      .toBe(200,);
+
+    // Move parent to a chat the caller cannot read.
+    await db.updateTable("messages",).set({ chat_id: foreignChat, },).where("id", "=", p,).execute();
+
+    const list = await app.handle(new Request(`http://localhost/api/messages/${sA}/variants`,),);
+    expect(list.status,).toBe(404,);
+    const single = await app.handle(new Request(`http://localhost/api/messages/${sA}/variant?variantIndex=0`,),);
+    expect(single.status,).toBe(404,);
+  });
+
   test("assistant messages carry the board ranking rendered in the bubble badge", async () => {
     const rankedModel = uid();
     await recordRanking(db, {
