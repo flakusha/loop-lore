@@ -363,6 +363,36 @@ describe("HarnessFiles file view", () => {
     expect(files.render(60, true,).join("\n",),).toContain("fresh",);
   });
 
+  it("closing the file invalidates an in-flight read", async () => {
+    const pending: { resolve: (r: FetchResult<unknown>,) => void }[] = [];
+    const fetchStub = (url: string,) => {
+      const parsed = new URL(url,);
+      if (parsed.pathname.endsWith("/file",)) {
+        return new Promise<FetchResult<unknown>>((resolve,) => {
+          pending.push({ resolve, },);
+        },);
+      }
+
+      return Promise.resolve(sandboxPage(ROOT,),);
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",);
+    files.handleInput("\r",); // read 1 held pending
+    files.handleInput("\r",); // read 2 held pending, newer seq
+    pending[1]?.resolve(sandboxPage({ path: "notes.md", text: "now", truncated: false, },),);
+    await tick(2,);
+    files.handleInput("\x7f",); // Backspace closes the opened file
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
+    pending[0]?.resolve(sandboxPage({ path: "notes.md", text: "late", truncated: false, },),);
+    await tick(2,);
+    expect(files.render(60, true,).join("\n",),).not.toContain("late",);
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
+  });
+
   it("ignores a malformed or refused file body instead of painting it", async () => {
     routeFile({ path: "notes.md", },);
     const files = new HarnessFiles();

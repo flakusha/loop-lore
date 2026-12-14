@@ -114,6 +114,8 @@ export class HarnessFiles {
     this.sessionToken = sessionToken;
     this.runId = runId;
     this.requestedPath = relPath;
+    // A new listing invalidates any in-flight file read for the old view.
+    this.fileSeq += 1;
     this.fileView = null;
     const seq = ++this.loadSeq;
 
@@ -185,6 +187,8 @@ export class HarnessFiles {
   }
 
   private closeFile(): void {
+    // Invalidate any in-flight read so a late response cannot reopen the file.
+    this.fileSeq += 1;
     this.fileView = null;
     this.requestRender();
   }
