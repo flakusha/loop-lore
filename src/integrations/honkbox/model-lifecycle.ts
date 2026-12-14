@@ -180,6 +180,7 @@ export function createHonkboxModelLifecycleBridge(
   const hasAdvertisedDownload = topLevelDownloads.some((provider,) =>
     provider.implemented && provider.provider.length > 0
   );
+
   const downloadsGate = (lifecycle?.downloads.providers.length ?? 0) > 0 || hasAdvertisedDownload
     ? undefined
     : absent ?? "honkbox model downloads not advertised";
