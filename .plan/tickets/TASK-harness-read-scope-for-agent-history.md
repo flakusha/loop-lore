@@ -5,6 +5,8 @@
 
 **Status:** Not Started
 
+**Status Note:** 2026-12-14 — own-run-by-id slice built in worktree harness-lolo-p1p2-1214 (commit c555e762c, tool harness_run_read, scoped id+actor_id+chat_id). Ticket NOT Done: transcript peek and bounded exec-log tail remain (Slice B follow-up assessment in .tmp/intercom/FIXED-lolo-p1p2-followups-1214.md).
+
 **Priority:** Medium
 
 **Effort:** Medium

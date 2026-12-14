@@ -5,6 +5,8 @@
 
 **Status:** Not Started
 
+**Status Note:** 2026-12-14 — status-card deep-link AC built in worktree harness-lolo-p1p2-1214 (commit 67306c7e5, admin-gated link at src/components/chat/assistant-panel.html). Status NOT flipped: the full-check AC remains unticked (no full bun run check run in that lane; targeted frontend suites only).
+
 **Priority:** Medium
 
 **Effort:** Medium
@@ -24,7 +26,7 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 web row, 
 **Acceptance Criteria:**
 
 - [ ] Assistant tab shows harness status (queue depth, last run verdict) from existing admin-gated routes; hidden/503-inert when disabled.
-- [ ] Deep-link from the section to the matching admin harness pane.
+- [x] Deep-link from the section to the matching admin harness pane.
 - [ ] No new backend routes; no chat-side enqueue (HWA-3 stays operator-gated).
 - [ ] Frontend tests for render + disabled states; coverage floor held. `bun run check` green.
 
