@@ -98,6 +98,7 @@ export function resetBackupScheduling(): void {
     onDbSnapshot: true,
     keepSnapshots: BACKUP_PRUNE_KEEP_DEFAULT,
   };
+
   const noop = async (): Promise<void> => {/* reset: hooks persist nothing */};
   for (const h of ["onChatEnd", "onAssetUpload", "onWorldSave", "onDbSnapshot",] as const) {
     registerBackupHook(h, noop,);

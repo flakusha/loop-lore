@@ -127,6 +127,7 @@ export function validateSqliteSnapshot(p: string,): void {
 
     const applied = db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM kysely_migration;",).get()?.count ??
       0;
+
     if (applied === 0) { throw new InvalidSnapshotError("Snapshot has no applied migrations",); }
   } catch (err) {
     if (err instanceof InvalidSnapshotError) { throw err; }
@@ -162,6 +163,7 @@ export async function createDbBackup(opts: CreateDbBackupOpts,): Promise<CreateD
   const name = `loop-lore-${resolveInstanceSlug(process.env,)}-${stamp}-${
     randomUUID().slice(0, 8,)
   }${BACKUP_EXTENSION}`;
+
   const target = path.join(dir, name,);
   const tmpTarget = `${target}.tmp`;
   sqlite.run("VACUUM INTO ?", tmpTarget,);
@@ -218,6 +220,7 @@ export function pruneDbSnapshots(dir: string, keep: number,): number {
       deleted += 1;
     } catch { /* file vanished between list and unlink — nothing to do */ }
   }
+
   return deleted;
 }
 
@@ -320,5 +323,6 @@ export async function restoreDbBackup(opts: RestoreDbBackupOpts,): Promise<{ pre
     backup: path.basename(backupPath,),
     preRestoreBackup: pre.name,
   },);
+
   return { preRestoreBackup: pre.name, };
 }
