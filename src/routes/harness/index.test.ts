@@ -41,6 +41,7 @@ import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import * as realFileRead from "./file-read";
 import { harnessRoutes, } from "./index";
+import { profileRoutes, } from "./settings-profiles";
 
 /**
  * Fixtures live under the repo's .tmp/, matching src/harness/query.test.ts:
@@ -920,5 +921,31 @@ describe("harnessRoutes", () => {
 
       expect(stored,).toBeUndefined();
     });
+  });
+});
+
+describe("profileRoutes", () => {
+  it("keeps the admin guard when the sub-plugin is mounted alone", async () => {
+    const standalone = new Elysia({},)
+      .derive(() => ({ userId: "u1", userRole: "user", }))
+      .use(profileRoutes({ database: db, }, "/api/v1",),);
+
+    const res = await (standalone as unknown as Elysia).handle(
+      new Request("http://localhost/api/v1/harness/settings/profiles", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          action: "add",
+          name: "draft",
+          changes: {
+            flavor: "omp",
+            transport: "acp",
+            tiers: { good: { model: "provider/model", capabilities: ["tools",], }, },
+          },
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
   });
 });

@@ -9,7 +9,7 @@
  * binary payloads are refused instead of dumped.
  */
 
-import fs, { promises as fsPromises, } from "node:fs";
+import fs from "node:fs";
 import { isAbsolute, resolve, sep, } from "node:path";
 import type { HarnessRunRecord, } from "../../harness/types";
 import { isWithin, } from "../../utils/is-within";
@@ -69,7 +69,7 @@ export async function readSandboxFile(
 
     let info;
     try {
-      info = await fsPromises.stat(abs,);
+      info = await fs.promises.stat(abs,);
     } catch (error: unknown) {
       failure = error;
       continue;
@@ -106,7 +106,7 @@ async function readCapped(
 ): Promise<SandboxFileReadBody | SandboxFileReadError> {
   let handle: fs.promises.FileHandle;
   try {
-    handle = await fsPromises.open(abs, "r",);
+    handle = await fs.promises.open(abs, "r",);
   } catch (error: unknown) {
     if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
       return { kind: "not-found", };

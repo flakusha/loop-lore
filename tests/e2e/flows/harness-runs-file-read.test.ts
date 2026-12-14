@@ -22,7 +22,7 @@
  * `afterAll` removes both — no fixture dir is ever left behind.
  */
 
-import { appendExecLog, resetExecLogCounters, resetExecLogPath, setExecLogPath, } from "@/harness/exec-log";
+import { appendExecLog, resetExecLogCounters, setExecLogPath, } from "@/harness/exec-log";
 import type { HarnessRunRecord, } from "@/harness/types";
 import { setTurnWorktreeListerForTests, } from "@/integrations/harness/repo-access/principal-scope";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";

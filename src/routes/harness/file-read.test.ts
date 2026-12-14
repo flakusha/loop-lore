@@ -14,7 +14,15 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "nod
 import { join, resolve, } from "node:path";
 import type { HarnessRunRecord, } from "../../harness/types";
 import { setTurnWorktreeListerForTests, } from "../../integrations/harness/repo-access/principal-scope";
-import { harnessRunFile, MAX_READ_BYTES, readSandboxFile, } from "./file-read";
+import { ErrorCode, HttpStatus, type HttpStatusCode, } from "../http-utils";
+import {
+  fileReadErrorCode,
+  fileReadErrorStatus,
+  harnessRunFile,
+  MAX_READ_BYTES,
+  readSandboxFile,
+  type SandboxFileReadError,
+} from "./file-read";
 
 const TMP_ROOT = ".tmp/harness-file-read";
 const BRANCH = "file-read-fixture";
@@ -177,5 +185,24 @@ describe("harnessRunFile", () => {
 
   it("refuses a traversal escape from the run's sandbox", async () => {
     expect(await read("../outside.txt", run(BRANCH,),),).toEqual({ kind: "escape", },);
+  });
+});
+
+describe("fileReadErrorStatus / fileReadErrorCode", () => {
+  const cases: Array<[SandboxFileReadError, HttpStatusCode, ErrorCode,]> = [
+    [{ kind: "escape", }, HttpStatus.BadRequest, ErrorCode.BadRequest,],
+    [{ kind: "is-dir", }, HttpStatus.BadRequest, ErrorCode.BadRequest,],
+    [{ kind: "binary", }, HttpStatus.BadRequest, ErrorCode.BadRequest,],
+    [{ kind: "no-run", }, HttpStatus.NotFound, ErrorCode.NotFound,],
+    [{ kind: "no-sandbox", }, HttpStatus.NotFound, ErrorCode.NotFound,],
+    [{ kind: "not-found", }, HttpStatus.NotFound, ErrorCode.NotFound,],
+    [{ kind: "io", message: "boom", }, HttpStatus.InternalServerError, ErrorCode.ServerError,],
+  ];
+
+  it("maps every refusal kind to its documented status and code", () => {
+    for (const [refusal, status, code,] of cases) {
+      expect(fileReadErrorStatus(refusal,),).toBe(status,);
+      expect(fileReadErrorCode(refusal,),).toBe(code,);
+    }
   });
 });

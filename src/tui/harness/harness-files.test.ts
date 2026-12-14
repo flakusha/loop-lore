@@ -11,7 +11,7 @@ import { safeFetch, } from "../../utils";
 import { formatTime, } from "../../utils/date";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { tick, } from "../test-support";
-import { loadSandboxFiles, type SandboxEntry, type SandboxFilesView, setFetch, } from "./api";
+import { loadSandboxFileContent, loadSandboxFiles, type SandboxEntry, type SandboxFilesView, setFetch, } from "./api";
 import { FILES_KEY, formatSandboxEntry, HarnessFiles, } from "./harness-files";
 
 const MTIME = Date.parse("2026-01-01T00:00:00.000Z",);
@@ -418,5 +418,36 @@ describe("loadSandboxFiles", () => {
     },);
 
     expect(result,).toEqual({ ok: true, data: ROOT, },);
+  });
+});
+
+describe("loadSandboxFileContent", () => {
+  it("reads the run-file endpoint with the encoded run id and path", async () => {
+    const calls: Call[] = [];
+    const fetchStub = async (url: string, opts?: SafeFetchOptions,) => {
+      const parsed = new URL(url,);
+      calls.push({
+        path: parsed.pathname,
+        query: parsed.searchParams.get("path",),
+        method: opts?.method ?? "GET",
+      },);
+
+      return {
+        ok: true,
+        data: { path: "notes ?.md", text: "hello", truncated: false, },
+        status: 200,
+        headers: new Headers(),
+      } as FetchResult<unknown>;
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+    const result = await loadSandboxFileContent("tok", "run/1", "notes ?.md",);
+
+    expect(calls[0],).toEqual({
+      path: "/api/v1/harness/runs/run%2F1/file",
+      query: "notes ?.md",
+      method: "GET",
+    },);
+    expect(result,).toEqual({ ok: true, data: { path: "notes ?.md", text: "hello", truncated: false, }, },);
   });
 });

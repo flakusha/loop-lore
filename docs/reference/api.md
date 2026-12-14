@@ -52,6 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 424 of 1125 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
@@ -650,6 +651,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/harness/reports | Store a tooling failure report |
 | GET | /api/v1/harness/runs | — |
 | GET | /api/v1/harness/runs/{runId} | — |
+| GET | /api/v1/harness/runs/{runId}/file | — |
 | GET | /api/v1/harness/runs/{runId}/files | — |
 | GET | /api/v1/harness/settings | — |
 | PUT | /api/v1/harness/settings | — |

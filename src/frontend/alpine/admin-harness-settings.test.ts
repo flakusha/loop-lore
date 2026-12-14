@@ -13,6 +13,7 @@ import type { ApiFetchMock, } from "../tests/test-types";
 import { SETTINGS_URL, } from "./admin-harness-detail";
 import {
   HarnessProfileSettingsSchema,
+  HarnessSandboxFileReadSchema,
   HarnessSettingsNullable,
   HarnessSettingsResponse,
 } from "./admin-harness-schema";
@@ -203,6 +204,14 @@ describe("buildProfileRows", () => {
     // Nullable schema accepts the plain payload and null.
     expect(parseOr(HarnessSettingsNullable, SETTINGS, null, () => {},),).not.toBeNull();
     expect(parseOr(HarnessSettingsNullable, null, null, () => {},),).toBeNull();
+  });
+
+  test("sandbox file read schema accepts the wire body and rejects a wrong field type", () => {
+    const fallback = { path: "", text: "", truncated: false, };
+    expect(parseOr(HarnessSandboxFileReadSchema, { path: "a.txt", text: "hi", truncated: true, }, fallback,),)
+      .toEqual({ path: "a.txt", text: "hi", truncated: true, },);
+    expect(parseOr(HarnessSandboxFileReadSchema, { path: "a.txt", text: 1, truncated: true, }, fallback,),)
+      .toEqual(fallback,);
   });
 
   test("applySettings rebuilds rows and hasSubscriptionBacked reflects the rows", () => {
