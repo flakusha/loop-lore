@@ -362,7 +362,7 @@ describe("IVSS fragment run route", () => {
     expect(offloadCalls,).toBe(0,);
   });
 
-  test("honkbox opt-in surfaces the named offload error", async () => {
+  test("honkbox opt-in surfaces the named offload error without claiming the fragment", async () => {
     const { app, } = makeApp(ownerId,);
 
     const res = await app.handle(postRequest(fragmentId, { videoBackend: "honkbox", },),);
@@ -371,5 +371,14 @@ describe("IVSS fragment run route", () => {
     const body = (await res.json()) as { error: string; data?: { error?: string } };
     expect(body.error,).toContain("no video job route",);
     expect(body.data?.error,).toBe(HonkboxVideoOffloadError.name,);
+
+    const row = await fixture.db
+      .selectFrom("scenario_fragments",)
+      .select(["status", "prompt_snapshot", "owner_slug",],)
+      .where("id", "=", fragmentId,)
+      .executeTakeFirstOrThrow();
+    expect(row.status,).toBe(FragmentStatus.Planned,);
+    expect(row.prompt_snapshot,).toBeNull();
+    expect(row.owner_slug,).toBeNull();
   });
 });

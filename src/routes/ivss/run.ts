@@ -98,6 +98,13 @@ export function ivssRunRoutes(opts: {
       if (!video && !honkboxSelected) {
         return jsonError("No ComfyUI video provider configured", HttpStatus.ServiceUnavailable,);
       }
+      if (honkboxSelected && !opts.honkboxOffloadAdapter) {
+        return jsonError({
+          message: "honkbox has no video job route in the landed contract; live offload is unavailable",
+          status: HttpStatus.ServiceUnavailable,
+          data: { error: HonkboxVideoOffloadError.name, },
+        },);
+      }
 
       const resumeFromFragmentId = ctx.body.resumeFromFragmentId;
       let assetUrl: ((assetId: string,) => Promise<string>) | undefined;
