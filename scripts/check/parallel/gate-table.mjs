@@ -275,6 +275,10 @@ export const checks = {
   // per-module/per-file lcov floor couples two unrelated contracts.
   "check - roots": "bun test scripts/check/parallel/roots.test.ts",
 
+  // Giwt pin coherence: lock commit vs installed .bun-tag provenance (+ local HEAD info).
+  // ADVISORY: reports drift; does not block normal flows.
+  "giwt - pin coherence": "bun run scripts/check/giwt-pin-check.mjs",
+
   // Branch hygiene: classify local branches vs a base ref (delete vs review).
   // ADVISORY. The verdict depends on the branch topology of the moment — a
   // branch that reads REVIEW today becomes PATCH-EQ once dev lands its work,
@@ -324,6 +328,8 @@ export const ADVISORY_GATES = new Set([
   // Config-surface manifest is hand-maintained and drifts when dev merges
   // config keys concurrently; failures are reported but never block finalize.
   "config - surface manifest",
+  // Giwt pin drift: lock vs installed provenance; informational local HEAD.
+  "giwt - pin coherence",
   // e2e - browser (qa subset) is BLOCKING (see its entry in `checks`).
 ],);
 
