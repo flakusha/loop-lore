@@ -352,19 +352,29 @@ export async function votePoll(
   }
 
   if (poll.multi === 0) {
-    // Single choice: replace the voter's previous option.
+    // Single choice: replace the voter's previous option atomically so two
+    // concurrent votes cannot both land or drop a vote (the unique constraint
+    // on (poll_id, user_id, option_idx) makes the insert the sole authority).
+    await database.transaction().execute(async (trx,) => {
+      await trx
+        .deleteFrom("poll_votes",)
+        .where("poll_id", "=", poll.id,)
+        .where("user_id", "=", userId,)
+        .execute();
+
+      await trx
+        .insertInto("poll_votes",)
+        .values({ id: uid(), poll_id: poll.id, user_id: userId, option_idx: optionIdx, },)
+        .onConflict((oc,) => oc.doNothing())
+        .execute();
+    },);
+  } else {
     await database
-      .deleteFrom("poll_votes",)
-      .where("poll_id", "=", poll.id,)
-      .where("user_id", "=", userId,)
+      .insertInto("poll_votes",)
+      .values({ id: uid(), poll_id: poll.id, user_id: userId, option_idx: optionIdx, },)
+      .onConflict((oc,) => oc.doNothing())
       .execute();
   }
-
-  await database
-    .insertInto("poll_votes",)
-    .values({ id: uid(), poll_id: poll.id, user_id: userId, option_idx: optionIdx, },)
-    .onConflict((oc,) => oc.doNothing())
-    .execute();
 
   const hydrated = await hydratePoll(database, poll.id, messageId, userId,);
   if (!hydrated) {
