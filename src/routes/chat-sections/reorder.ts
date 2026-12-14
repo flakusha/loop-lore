@@ -35,6 +35,9 @@ export function reorderRoutes(opts: HandlerOpts, prefix = "/api",) {
             .execute();
 
           const existingIds = new Set(Array.from(existing, (s,) => s.id,),);
+          if (sectionIds.length !== existingIds.size || new Set(sectionIds,).size !== sectionIds.length) {
+            return jsonResponse({ error: "sectionIds must contain every section exactly once", }, 400,);
+          }
           if (sectionIds.some((id,) => !existingIds.has(id,))) {
             return jsonResponse({ error: "sectionIds contains an unknown section", }, 400,);
           }

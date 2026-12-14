@@ -49,6 +49,7 @@
     {
       "name": "reply_without_any_message_row",
       "body": {
+        "id": "msg-1",
         "context": {
           "usedTokens": 42,
           "maxTokens": 100

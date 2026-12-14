@@ -54,7 +54,7 @@ export async function createResponse(
       return jsonCreated({ ...(body as Record<string, unknown>), context, },);
     }
 
-    return jsonCreated({ context, },);
+    return jsonCreated({ id, context, },);
   }
 
   return jsonCreated({ id, context, },);

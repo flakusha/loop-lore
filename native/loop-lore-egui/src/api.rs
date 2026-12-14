@@ -375,7 +375,7 @@ pub fn parse_messages_page(raw: &str) -> Result<MessagesPage, String> {
 ///
 /// - `{id, context, meta}` — a non-replied send echoes the user row;
 /// - `{assistantMessage, context, meta}` — the assistant row, nothing else;
-/// - `{context, meta}` — no rows at all (a replied send whose generation
+/// - `{id, context, meta}` — no rows at all (a replied send whose generation
 ///   body carried none).
 ///
 /// Roles are inferred from position rather than required: the top-level row
