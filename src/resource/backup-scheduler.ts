@@ -51,13 +51,23 @@ let config: BackupSchedulerConfig = {
   keepSnapshots: BACKUP_PRUNE_KEEP_DEFAULT,
 };
 
+// ponytail: process-local singleflight — serializes backup+prune so concurrent
+// triggers never race on name/partial-file/prune (single-instance app; no cross-process lock).
+let dbSnapshotQueue: Promise<void> = Promise.resolve();
+
 /** Process-local DB snapshot hook: VACUUM INTO the server-derived dir, then prune. */
 const persistDbSnapshotHook: BackupHook = async () => {
   const sqlite = getSqliteDatabase();
   if (!sqlite) { return; }
   const dir = dbBackupDir();
-  await createDbBackup({ sqlite, dir, },);
-  pruneDbSnapshots(dir, config.keepSnapshots,);
+  const run = dbSnapshotQueue.then(async () => {
+    await createDbBackup({ sqlite, dir, },);
+    pruneDbSnapshots(dir, config.keepSnapshots,);
+  },);
+
+  // Keep chain alive after failure so one failed run does not deadlock the next.
+  dbSnapshotQueue = run.catch(() => undefined);
+  await run;
 };
 
 /** Flip scheduling toggles; enabling wires the persisting hook into all seams. */

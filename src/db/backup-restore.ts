@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { Database, } from "bun:sqlite";
+import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveDbPath, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
@@ -143,6 +144,15 @@ export function validateSqliteSnapshot(p: string,): void {
   }
 }
 
+function fsyncPath(targetPath: string,): void {
+  const fd = fs.openSync(targetPath, "r",);
+  try {
+    fs.fsyncSync(fd,);
+  } finally {
+    fs.closeSync(fd,);
+  }
+}
+
 function log(): Logger {
   return getLogger().child({ module: "db-backup", },);
 }
@@ -160,21 +170,20 @@ export async function createDbBackup(opts: CreateDbBackupOpts,): Promise<CreateD
   fs.mkdirSync(dir, { recursive: true, },);
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, "-",);
   // The slug keeps two instances' snapshots apart even when they share a
-  // backup volume.
+  // backup volume; random suffix makes the name race-safe (no existsSync TOCTOU).
   const slug = resolveInstanceSlug(process.env,);
-  let name = `loop-lore-${slug}-${stamp}${BACKUP_EXTENSION}`;
-  let seq = 0;
-  while (fs.existsSync(path.join(dir, name,),)) {
-    seq += 1;
-    name = `loop-lore-${slug}-${stamp}-${String(seq,).padStart(2, "0",)}${BACKUP_EXTENSION}`;
-  }
-
+  const name = `loop-lore-${slug}-${stamp}-${randomUUID().slice(0, 8,)}${BACKUP_EXTENSION}`;
   const target = path.join(dir, name,);
-  sqlite.run("VACUUM INTO ?", target,);
-  if (!hasSqliteHeader(target,)) {
+  const tmpTarget = `${target}.tmp`;
+  sqlite.run("VACUUM INTO ?", tmpTarget,);
+  if (!hasSqliteHeader(tmpTarget,)) {
+    fs.rmSync(tmpTarget, { force: true, },);
     throw new Error(`Backup file ${name} failed SQLite header verification`,);
   }
 
+  fsyncPath(tmpTarget,);
+  fs.renameSync(tmpTarget, target,);
+  fsyncPath(dir,);
   const sizeBytes = fs.statSync(target,).size;
   log().info("Database backup written", { name, sizeBytes, },);
   return { name, path: target, sizeBytes, };
@@ -312,13 +321,25 @@ export async function restoreDbBackup(opts: RestoreDbBackupOpts,): Promise<{ pre
   // copyFileSync overwrites, so a stale temp from a previous run is harmless.
   const tmp = `${livePath}.restore-tmp`;
   fs.copyFileSync(backupPath, tmp,);
+  fsyncPath(tmp,);
+  fsyncPath(path.dirname(livePath,),);
 
+  // Invariant: old -wal/-shm must never sit next to the restored main DB
+  // (SQLite would apply old WAL frames to the restored file / reject on salt
+  // mismatch). But deleting sidecars after close can discard frames committed
+  // to WAL but not checkpointed into the main DB. So checkpoint the live
+  // handle first (while still open) to fold WAL into the main DB, then close,
+  // then remove sidecars. A crash between sidecar removal and rename leaves
+  // the old main DB intact (checkpointed) + the durable temp — no data loss,
+  // restore is incomplete and retryable.
+  sqlite.run("PRAGMA wal_checkpoint(TRUNCATE);",);
   await closeDb();
   for (const sidecar of [`${livePath}-wal`, `${livePath}-shm`,]) {
-    if (fs.existsSync(sidecar,)) { fs.unlinkSync(sidecar,); }
+    fs.rmSync(sidecar, { force: true, },);
   }
 
   fs.renameSync(tmp, livePath,);
+  fsyncPath(path.dirname(livePath,),);
   log().info("Database restored from backup", { backup: path.basename(backupPath,), preRestoreBackup: pre.name, },);
   return { preRestoreBackup: pre.name, };
 }

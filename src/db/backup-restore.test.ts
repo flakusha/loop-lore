@@ -364,4 +364,116 @@ describe("db backup/restore service", () => {
     expect(() => validateSqliteSnapshot(foreign,)).toThrow(InvalidSnapshotError,);
     expect(() => validateSqliteSnapshot(foreign,)).toThrow(/loop-lore database/,);
   });
+
+  test("restoreDbBackup checkpoints WAL and keeps live DB intact when closeDb fails before rename", async () => {
+    insertUser(db, 1, "original",);
+    const backup = await createDbBackup({ sqlite: db, dir, },);
+
+    const otherDir = mkdtempSync(path.join(os.tmpdir(), "db-restore-crash-",),);
+    try {
+      const otherLive = path.join(otherDir, "live.db",);
+      const otherDb = makeDb(otherLive,);
+      otherDb.exec("PRAGMA journal_mode = WAL;",);
+      otherDb.exec("PRAGMA wal_autocheckpoint = 0;",);
+      insertUser(otherDb, 99, "wal-row",);
+
+      let sawTempValid = false;
+      let sawLiveIntact = false;
+      await expect(restoreDbBackup({
+        backupPath: backup.path,
+        livePath: otherLive,
+        sqlite: otherDb,
+        dir,
+        closeDb: async () => {
+          // Temp must be durable/valid before close; live DB still present.
+          sawTempValid = hasSqliteHeader(`${otherLive}.restore-tmp`,);
+          sawLiveIntact = hasSqliteHeader(otherLive,);
+          throw new Error("simulated crash after checkpoint",);
+        },
+      },),).rejects.toThrow(/simulated crash/,);
+
+      expect(sawTempValid,).toBe(true,);
+      expect(sawLiveIntact,).toBe(true,);
+      // closeDb threw before sidecar removal/rename: live DB file is intact and
+      // checkpointed, so committed rows survive even without -wal.
+      otherDb.close();
+      expect(readUsers(otherLive,),).toEqual([{ id: 99, name: "wal-row", },],);
+      // Restore did not swap in the snapshot.
+      expect(existsSync(`${otherLive}.restore-tmp`,),).toBe(true,);
+    } finally {
+      rmSync(otherDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("restoreDbBackup removes stale WAL sidecars and does not apply them to restored DB", async () => {
+    insertUser(db, 1, "original",);
+    const backup = await createDbBackup({ sqlite: db, dir, },);
+
+    const otherDir = mkdtempSync(path.join(os.tmpdir(), "db-restore-wal-",),);
+    try {
+      const otherLive = path.join(otherDir, "live.db",);
+      const otherDb = makeDb(otherLive,);
+      otherDb.exec("PRAGMA journal_mode = WAL;",);
+      otherDb.exec("PRAGMA wal_autocheckpoint = 0;",);
+      insertUser(otherDb, 99, "wal-only",);
+      expect(existsSync(`${otherLive}-wal`,),).toBe(true,);
+
+      await restoreDbBackup({
+        backupPath: backup.path,
+        livePath: otherLive,
+        sqlite: otherDb,
+        dir,
+        closeDb: async () => {
+          otherDb.close();
+        },
+      },);
+
+      expect(readUsers(otherLive,),).toEqual([{ id: 1, name: "original", },],);
+      expect(existsSync(`${otherLive}-wal`,),).toBe(false,);
+      expect(existsSync(`${otherLive}-shm`,),).toBe(false,);
+    } finally {
+      rmSync(otherDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("concurrent createDbBackup calls produce distinct valid snapshots (no name collision)", async () => {
+    insertUser(db, 1, "ada",);
+    const results = await Promise.all(Array.from({ length: 8, }, () => createDbBackup({ sqlite: db, dir, },),),);
+    const names = new Set(results.map((r,) => r.name),);
+    expect(names.size,).toBe(8,);
+    for (const r of results) {
+      expect(hasSqliteHeader(r.path,),).toBe(true,);
+      expect(existsSync(r.path,),).toBe(true,);
+      expect(readUsers(r.path,),).toEqual([{ id: 1, name: "ada", },],);
+    }
+  });
+
+  test("createDbBackup leaves no .tmp file behind on success", async () => {
+    insertUser(db, 1, "ada",);
+    await createDbBackup({ sqlite: db, dir, },);
+    const files = readdirSync(dir,);
+    expect(files.some((f,) => f.endsWith(".tmp",)),).toBe(false,);
+    expect(files.filter((f,) => f.endsWith(".db",)).length,).toBe(1,);
+  });
+
+  test("pruneDbSnapshots ignores .tmp in-flight files so keepSnapshots=1 keeps valid snapshot", () => {
+    const pruneDir = mkdtempSync(path.join(os.tmpdir(), "db-snap-inflight-",),);
+    try {
+      const good = path.join(pruneDir, "good.db",);
+      writeFileSync(good, "x",);
+      const old = new Date(2026, 0, 1,).getTime() / 1000;
+      utimesSync(good, old, old,);
+      // Newer in-flight temp must be invisible to prune.
+      const inflight = path.join(pruneDir, "good2.db.tmp",);
+      writeFileSync(inflight, "partial",);
+      const newer = new Date(2026, 0, 2,).getTime() / 1000;
+      utimesSync(inflight, newer, newer,);
+
+      expect(pruneDbSnapshots(pruneDir, 1,),).toBe(0,);
+      expect(existsSync(good,),).toBe(true,);
+      expect(existsSync(inflight,),).toBe(true,);
+    } finally {
+      rmSync(pruneDir, { recursive: true, force: true, },);
+    }
+  });
 });
