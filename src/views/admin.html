@@ -158,6 +158,21 @@
       <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
       </div>
 
+      <!-- Federation Tab (TASK-federation-admin-usage-dashboard-ui) -->
+      <div x-show="activeTab === 'federation'">
+        {{> federation/admin-federation-panel.html }}
+      </div>
+
+      <!-- Database Backups Tab (R6) -->
+      <div x-show="activeTab === 'backups'">
+        {{> admin/db-backup-panel.html }}
+      </div>
+
+      <!-- MFA Tab -->
+      <div x-show="activeTab === 'mfa'">
+        {{> admin/mfa-panel.html }}
+      </div>
+
       <!--
         FE-017/FE-021: Harness and Local Models belong inside .chat-area
         with every other tab panel; outside it they were flex siblings
