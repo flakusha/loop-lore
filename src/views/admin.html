@@ -186,10 +186,27 @@
       <div x-show="activeTab === 'mfa'">
         {{> admin/mfa-panel.html }}
       </div>
+
+      <!--
+        FE-017/FE-021: Harness and Local Models belong inside .chat-area
+        with every other tab panel; outside it they were flex siblings
+        of the scroll container in .main-content (full-width, clipped /
+        overlapping the tab bar instead of scrolling with the tabs).
+      -->
+      <div x-show="activeTab === 'harness'">
+        {{> harness/admin-harness-panel.html }}
+      </div>
+
+      <div x-show="activeTab === 'localModels'">
+        {{> admin/local-models-panel.html }} {{> admin/honkbox-status-panel.html }}
+      </div>
     </div>
 
     <!-- Shadow grading: escaped panels inside the existing Analytics/Harness tabs -->
     <div x-show="activeTab === 'harness'" x-html="harnessGradingMarkup()" data-testid="harness-grading-panel"></div>
+
+
+    </div>
 
     <!-- Provider Connection Wizard (TASK-provider-connection-wizard-core-first-run-provider-connectio) -->
     {{> setup/provider-wizard.html }}
