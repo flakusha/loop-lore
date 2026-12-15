@@ -12,6 +12,7 @@ import { type Static, } from "@sinclair/typebox";
 import {
   HarnessQueuedTurnSchema,
   type HarnessQueueOccupancy,
+  type HarnessSettingsView,
 } from "./admin-harness-schema";
 import { t, } from "./i18n";
 
@@ -126,6 +127,37 @@ export function formatHarnessQueueDetails(row: HarnessQueueTurn,): string {
 }
 
 /**
+ * Format the queue status-line counts (present statuses only, fixed order).
+ * @param rows - the loaded turns
+ * @returns e.g. "queued 2 · running 1 · failed 1", or "" when none
+ */
+export function formatHarnessQueueStatusLine(rows: readonly HarnessQueueTurn[],): string {
+  const counts = new Map<string, number>();
+  for (const row of rows) { counts.set(row.status, (counts.get(row.status,) ?? 0) + 1,); }
+  return HARNESS_QUEUE_STATUSES.filter((status,) => counts.has(status,))
+    .map((status,) => `${status} ${counts.get(status,)}`)
+    .join(" · ",);
+}
+
+/** One enqueue-form profile suggestion (name offered, flavor as label). */
+export interface HarnessProfileOption {
+  name: string;
+  flavor: string;
+}
+
+/**
+ * Shape settings profiles into enqueue-form suggestions, grouped by flavor
+ * then name so the picker reads provider-first (omp model-browser pattern).
+ * @param profiles - profiles from the settings response
+ * @returns sorted suggestions; the form input stays free-text regardless
+ */
+export function toHarnessProfileOptions(profiles: HarnessSettingsView["profiles"],): HarnessProfileOption[] {
+  return profiles
+    .map((p,) => ({ name: p.name, flavor: p.flavor, }))
+    .sort((a, b,) => a.flavor.localeCompare(b.flavor,) || a.name.localeCompare(b.name,));
+}
+
+/**
  * Whether the panel may offer cancel for a row.
  *
  * The guard mirrors the backend's queued-only rule; the route remains the
@@ -181,6 +213,12 @@ export interface AdminHarnessQueueState {
   profileAdmission: string;
   /** Latest compact line from the read-only harness SSE tail. */
   liveFrame: string;
+  /** Per-status counts line for the loaded rows ("" when none loaded). */
+  statusLine: string;
+  /** Enqueue-form profile suggestions from the settings view (flavor-grouped). */
+  profileOptions: HarnessProfileOption[];
+  /** True once the lazy profile-suggestion fetch has run (focus-triggered). */
+  profileOptionsLoaded: boolean;
   /** Internal: the one open EventSource (null when the panel is hidden). */
   _harnessStream: EventSource | null;
   loading: boolean;
@@ -206,6 +244,8 @@ export interface AdminHarnessQueueState {
   init(): Promise<void>;
   /** Reload the queue. */
   load(): Promise<void>;
+  /** Load enqueue-form profile suggestions on first focus (best-effort; failure leaves free text). */
+  loadProfileOptions(): Promise<void>;
   /** Enqueue the form's single turn. */
   enqueue(): Promise<void>;
   /** Cancel one queued turn. */

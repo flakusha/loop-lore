@@ -87,7 +87,7 @@ export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 export { FILES_KEY, } from "./harness-files";
 export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
-export { CANCEL_KEY, ENQUEUE_KEY, INTERRUPT_KEY, PRIORITY_KEY, } from "./turn-queue";
+export { CANCEL_KEY, ENQUEUE_KEY, formatQueueStatusLine, INTERRUPT_KEY, PRIORITY_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;

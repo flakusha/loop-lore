@@ -10,7 +10,15 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { enqueueQueueTurn, type QueuedTurn, type QueueEnqueuePayload, setFetch, } from "./api";
-import { CANCEL_KEY, ENQUEUE_KEY, formatQueuedTurn, INTERRUPT_KEY, PRIORITY_KEY, TurnQueue, } from "./turn-queue";
+import {
+  CANCEL_KEY,
+  ENQUEUE_KEY,
+  formatQueuedTurn,
+  formatQueueStatusLine,
+  INTERRUPT_KEY,
+  PRIORITY_KEY,
+  TurnQueue,
+} from "./turn-queue";
 
 const originalFetch = globalThis.fetch;
 
@@ -362,6 +370,16 @@ describe("TurnQueue render", () => {
     expect(rows,).toContain("prio 6",);
     expect(rows,).toContain("check the gate",);
     expect(rows,).toContain(`[${CANCEL_KEY}] cancel queued`,);
+  });
+
+  it("counts statuses for the header status line", async () => {
+    expect(formatQueueStatusLine([QUEUED, RUNNING, FAILED, QUEUED,],),).toBe("queued 2 · running 1 · failed 1",);
+    expect(formatQueueStatusLine([],),).toBe("",);
+
+    route({ items: [QUEUED, RUNNING,], },);
+    const queue = new TurnQueue();
+    await queue.load("tok",);
+    expect(queue.render(60, false,)[0],).toContain("queued 1 · running 1",);
   });
 
   it("formats a prompt preview and escapes braces from the wire body", () => {

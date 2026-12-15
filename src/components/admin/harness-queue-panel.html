@@ -44,6 +44,14 @@
       >
       </div>
 
+      <div
+        x-show="statusLine !== ''"
+        style="font-size: 12px; font-weight: 600; color: var(--text-secondary)"
+        x-text="statusLine"
+        data-testid="harness-queue-status-line"
+      >
+      </div>
+
       <label style="font-size: 12px; display: flex; align-items: center; gap: 4px">
         <span>{{{t("harnessQueue.colStatus")}}}</span>
         <select
@@ -78,8 +86,20 @@
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2)">
         <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
           <span>{{{t("harnessQueue.profile")}}}</span>
-          <input class="form-input" style="font-size: 12px" x-model="profile" data-testid="harness-queue-profile" />
+          <input
+            class="form-input"
+            style="font-size: 12px"
+            x-model="profile"
+            list="harness-queue-profiles"
+            @focus="loadProfileOptions()"
+            data-testid="harness-queue-profile"
+          />
         </label>
+        <datalist id="harness-queue-profiles" aria-busy="true">
+          <template x-for="option in profileOptions" :key="option.name">
+            <option :value="option.name" :label="option.flavor"></option>
+          </template>
+        </datalist>
         <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
           <span>{{{t("harnessQueue.chatId")}}}</span>
           <input class="form-input" style="font-size: 12px" x-model="chatId" data-testid="harness-queue-chat" />

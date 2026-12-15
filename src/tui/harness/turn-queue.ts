@@ -40,6 +40,20 @@ export function formatQueuedTurn(turn: QueuedTurn,): string {
   }${escapeMarkup(detail,)}`;
 }
 
+/**
+ * Compact per-status counts for the queue header (status-line pattern).
+ * @param turns - the loaded turns
+ * @returns e.g. "queued 2 · running 1 · failed 1", or "" when empty
+ */
+export function formatQueueStatusLine(turns: readonly QueuedTurn[],): string {
+  const counts = new Map<string, number>();
+  for (const turn of turns) { counts.set(turn.status, (counts.get(turn.status,) ?? 0) + 1,); }
+  return ["queued", "running", "failed", "cancelled", "completed",]
+    .filter((status,) => counts.has(status,))
+    .map((status,) => `${status} ${counts.get(status,)}`)
+    .join(" · ",);
+}
+
 /** The queued turns plus the operator's cancel key. */
 export class TurnQueue {
   private items: QueuedTurn[] = [];
@@ -210,7 +224,7 @@ export class TurnQueue {
 
     const marker = focused ? " ←" : "";
     const lines: string[] = [
-      `{bold}Turn queue${marker}{/bold}`,
+      `{bold}Turn queue${marker}{/bold}  ${formatQueueStatusLine(this.items,)}`,
       ...this.menu.render(width,),
     ];
 

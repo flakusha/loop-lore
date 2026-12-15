@@ -14,12 +14,14 @@ import {
   canPrioritiseHarnessQueueTurn,
   createAdminHarnessQueue,
   formatHarnessQueueDetails,
+  formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
   HARNESS_QUEUE_STATUSES,
   harnessQueueErrorMessage,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
+  toHarnessProfileOptions,
   toHarnessQueueRow,
 } from "./admin-harness-queue";
 import {
@@ -158,6 +160,71 @@ test("load lists turns from the read route", async () => {
       expect(state.loading,).toBe(false,);
     },
   );
+});
+
+test("status line counts present statuses in fixed order", () => {
+  const rows = [
+    queued("qf-status-1",),
+    { ...queued("qf-status-2",), status: "running" as const, },
+    { ...queued("qf-status-3",), status: "failed" as const, },
+    queued("qf-status-4",),
+  ];
+
+  expect(formatHarnessQueueStatusLine(rows,),).toBe("queued 2 · running 1 · failed 1",);
+  expect(formatHarnessQueueStatusLine([],),).toBe("",);
+});
+
+test("load fills the status line from the loaded rows", async () => {
+  await withFetch(
+    async () => Response.json({ items: [{ ...queued("qf-load-status",), priority: 1, },], },),
+    async () => {
+      const state = createAdminHarnessQueue();
+      await state.load();
+      expect(state.statusLine,).toBe("queued 1",);
+    },
+  );
+});
+
+test("profile suggestions sort by flavor then name and fetch only once", async () => {
+  const settings = {
+    enabled: true,
+    profiles: [
+      {
+        name: "omp-main",
+        flavor: "omp",
+        transport: "acp",
+        usageClasses: ["api",],
+        subscriptionBacked: false,
+        noteKey: "harness.tos.note.omp",
+        tosGrayzoneAcknowledged: false,
+        availability: { available: true, version: "omp 1.2.3", },
+      },
+      {
+        name: "cc-sub",
+        flavor: "claude-code",
+        transport: "acp",
+        usageClasses: ["api",],
+        subscriptionBacked: true,
+        noteKey: "harness.tos.note.claude-code",
+        tosGrayzoneAcknowledged: true,
+        availability: { available: true, version: "cc 2.0", },
+      },
+    ],
+  };
+
+  await withFetch(async () => Response.json(settings,), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    await state.loadProfileOptions();
+    await state.loadProfileOptions();
+    expect(state.profileOptions,).toEqual([
+      { name: "cc-sub", flavor: "claude-code", },
+      { name: "omp-main", flavor: "omp", },
+    ],);
+
+    expect(calls.filter((call,) => call.url === "/api/v1/harness/settings"),).toHaveLength(1,);
+  },);
+
+  expect(toHarnessProfileOptions([],),).toEqual([],);
 });
 
 test("load reports an unexpected response shape instead of an empty table", async () => {

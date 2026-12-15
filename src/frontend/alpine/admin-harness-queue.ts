@@ -20,6 +20,7 @@
  * rather than crashing the panel.
  */
 import { safeResponseJson, } from "../../utils";
+import { JSON_HEADERS, SETTINGS_URL, } from "./admin-harness-detail";
 import {
   buildHarnessQueueEnqueuePayload,
   harnessQueueErrorMessage,
@@ -29,15 +30,17 @@ import {
   canCancelHarnessQueueTurn,
   canInterruptHarnessQueueTurn,
   canPrioritiseHarnessQueueTurn,
+  formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
   HARNESS_QUEUE_STATUSES,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
   type QueuedTurn,
+  toHarnessProfileOptions,
   toHarnessQueueRow,
 } from "./admin-harness-queue-model";
-import { HarnessQueueResponse, } from "./admin-harness-schema";
+import { HarnessQueueResponse, HarnessSettingsNullable, } from "./admin-harness-schema";
 import { connectHarnessStream, disconnectHarnessStream, } from "./admin-harness-stream";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -54,6 +57,9 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     sharedAdmission: "",
     profileAdmission: "",
     liveFrame: "",
+    statusLine: "",
+    profileOptions: [],
+    profileOptionsLoaded: false,
     _harnessStream: null,
     loading: false,
     submitting: false,
@@ -101,6 +107,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
         },);
 
         this.rows = data.items.map(toHarnessQueueRow,);
+        this.statusLine = formatHarnessQueueStatusLine(this.rows,);
         this.sharedAdmission = formatSharedAdmission(data.occupancy,);
         this.profileAdmission = formatProfileOccupancy(data.occupancy,);
       } catch (error) {
@@ -108,6 +115,18 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
         // Keep the last good frame: a failed manual refresh must not blank the panel.
       } finally {
         this.loading = false;
+      }
+    },
+
+    async loadProfileOptions() {
+      if (this.profileOptionsLoaded) { return; }
+      this.profileOptionsLoaded = true;
+      try {
+        const res = await apiFetch(SETTINGS_URL, JSON_HEADERS,);
+        const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => undefined,);
+        this.profileOptions = data === null ? [] : toHarnessProfileOptions(data.profiles,);
+      } catch {
+        this.profileOptions = [];
       }
     },
 
@@ -243,11 +262,14 @@ export {
   canInterruptHarnessQueueTurn,
   canPrioritiseHarnessQueueTurn,
   formatHarnessQueueDetails,
+  formatHarnessQueueStatusLine,
   formatProfileOccupancy,
   formatSharedAdmission,
   HARNESS_QUEUE_STATUSES,
+  type HarnessProfileOption,
   type HarnessQueueTurn,
   parseHarnessQueuePriority,
+  toHarnessProfileOptions,
   toHarnessQueueRow,
 } from "./admin-harness-queue-model";
 
