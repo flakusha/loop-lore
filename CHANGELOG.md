@@ -111,6 +111,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Admin Templates/System/Analytics/Users/Agent Actions tabs render correctly (FE-013–FE-016, FE-011)** — the templates grid null-guards `editingTemplate` before dereferencing it, the System tab body is a single `x-if` root so Alpine no longer drops everything after the restart banner, the Analytics shadow-grading/LLM-usage panel sits inside the centered tab container instead of spanning the viewport, admin tables use fixed layout so they fill the row, and the Agent Actions filter inputs use the shared form-input styling.
 - **Docs gain a back-to-app link and dead Go-template partials are removed** — the VitePress theme now extends the default layout with a `← App` link to `/` in the nav bar, and the unused Go-template partials (`character-growth-editor.html`, `character-journey.html`, `planning-todo.html`) under `src/views/partials/` are deleted.
 - **Unbundled dead frontend modules removed** — deleted the never-bundled, never-imported frontend modules and their orphaned tests: chat selectors, device-tier, gguf-probe, model-viewer-lazy, tunnel-connector with its tunnel protocol/types helpers, battle-summary (which imported a backend module from the frontend tree), and gallery-upload. The harness test fixtures and the egui stream module were kept: the fixtures are used by live admin-harness tests and the egui stream is imported by the bundled egui bridge.
 

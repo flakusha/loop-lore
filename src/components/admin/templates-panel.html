@@ -105,7 +105,9 @@
                         x-text="formatMode(mode)"
                       >
                       </div>
-                      <template x-if="editingTemplate.detail === detail && editingTemplate.mode === mode">
+                      <template
+                        x-if="editingTemplate && editingTemplate.detail === detail && editingTemplate.mode === mode"
+                      >
                         <div style="flex: 1; display: flex; gap: var(--space-2)">
                           <textarea
                             class="form-input"
@@ -124,7 +126,9 @@
                           </div>
                         </div>
                       </template>
-                      <template x-if="editingTemplate.detail !== detail || editingTemplate.mode !== mode">
+                      <template
+                        x-if="!editingTemplate || editingTemplate.detail !== detail || editingTemplate.mode !== mode"
+                      >
                         <div style="flex: 1; display: flex; gap: var(--space-2); align-items: flex-start">
                           <div
                             style="flex: 1; font-size: 11px; font-family: monospace; padding: 6px 8px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef); border-radius: 4px; white-space: pre-wrap; max-height: 80px; overflow-y: auto"

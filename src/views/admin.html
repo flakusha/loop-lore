@@ -155,11 +155,11 @@
       admin/health-panel.html }} {{> admin/templates-panel.html }} {{> admin/lora-panel.html }} {{>
       admin/workflows-panel.html }} {{> admin/builder-panel.html }} {{> admin/harness-queue-panel.html }} {{>
       admin/watchdog-panel.html }} {{> admin/agent-actions-panel.html }}
+      <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
+      </div>
     </div>
 
     <!-- Shadow grading: escaped panels inside the existing Analytics/Harness tabs -->
-    <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
-    </div>
     <div x-show="activeTab === 'harness'" x-html="harnessGradingMarkup()" data-testid="harness-grading-panel"></div>
 
     <!-- Harness Tab (TASK-harness-frontend-consolidation) -->

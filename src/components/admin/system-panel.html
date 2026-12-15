@@ -5,20 +5,20 @@
     <div class="title">Loading configuration...</div>
   </div>
   <template x-if="!loadingSystemConfig">
-    <!-- Restart-required banner (TASK-restart-required-indicator) -->
-    <div
-      x-show="hasPendingRestart() && !restartBannerDismissed"
-      style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; margin-bottom: 12px; font-size: 13px; color: #6b5400"
-      role="alert"
-    >
-      <span style="font-size: 18px">⚠️</span>
-      <span style="flex: 1">
-        One or more saved values require a server restart to take effect. The new values are stored, but handlers
-        continue using the previous values until the process restarts.
-      </span>
-      <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()">Dismiss</button>
-    </div>
     <div style="padding: var(--space-6)">
+      <!-- Restart-required banner (TASK-restart-required-indicator) -->
+      <div
+        x-show="hasPendingRestart() && !restartBannerDismissed"
+        style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; margin-bottom: 12px; font-size: 13px; color: #6b5400"
+        role="alert"
+      >
+        <span style="font-size: 18px">⚠️</span>
+        <span style="flex: 1">
+          One or more saved values require a server restart to take effect. The new values are stored, but handlers
+          continue using the previous values until the process restarts.
+        </span>
+        <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()">Dismiss</button>
+      </div>
       <div style="display: grid; gap: var(--space-4)">
         <template x-for="c in systemConfig" :key="c.key">
           <div style="display: grid; grid-template-columns: 200px 1fr auto auto; gap: var(--space-3); align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--border-default, #e9ecef)">

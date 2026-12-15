@@ -24,11 +24,11 @@
     <div style="display: flex; gap: var(--space-4); margin-bottom: var(--space-4); flex-wrap: wrap">
       <label style="font-size: 12px; display: flex; gap: var(--space-2); align-items: center">
         Token or digest prefix
-        <input type="text" x-model="token" @change="load()" data-testid="agent-actions-token" />
+        <input class="form-input" type="text" x-model="token" @change="load()" data-testid="agent-actions-token" />
       </label>
       <label style="font-size: 12px; display: flex; gap: var(--space-2); align-items: center">
         Action
-        <input type="text" x-model="action" @change="load()" data-testid="agent-actions-action" />
+        <input class="form-input" type="text" x-model="action" @change="load()" data-testid="agent-actions-action" />
       </label>
     </div>
 
