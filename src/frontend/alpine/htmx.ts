@@ -71,6 +71,15 @@ document.addEventListener("htmx:before:swap", (e: Event,) => {
   if (departing) {
     destroyGameCanvasRoots(departing as HTMLElement,);
   }
+
+  // FE-001: a header hoisted out of #app-root (htmx-header.ts) survives the swap.
+  const appRoot = document.querySelector<HTMLElement>("#app-root",);
+  const swapTarget = swapEvent.detail?.target ?? swapEvent.detail?.elt;
+  if (appRoot && (swapTarget === appRoot || (swapTarget as HTMLElement | undefined)?.id === "app-root")) {
+    for (const h of document.querySelectorAll<HTMLElement>("#header-slot",)) {
+      if (!appRoot.contains(h,)) { h.remove(); }
+    }
+  }
 },);
 
 // Trigger page-specific loaders on htmx content swaps (for pages still using JS)

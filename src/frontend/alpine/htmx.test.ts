@@ -56,6 +56,8 @@ class FakeElement {
   clicked = false;
   allChildren: FakeElement[] = [];
   isCanvasRoot = false;
+  removed = false;
+  id = "";
   constructor(tag: string,) {
     this.tagName = tag.toUpperCase();
   }
@@ -65,7 +67,9 @@ class FakeElement {
   setAttribute(name: string, value: string,): void {
     this.attrs[name] = value;
   }
-  remove(): void {}
+  remove(): void {
+    this.removed = true;
+  }
   matches(selector: string,): boolean {
     return this.isCanvasRoot && selector === "[x-data='gameCanvas()']";
   }
@@ -74,8 +78,8 @@ class FakeElement {
       ? this.allChildren.filter((el,) => el.isCanvasRoot)
       : [];
   }
-  contains(_other: unknown,): boolean {
-    return false;
+  contains(other: unknown,): boolean {
+    return [...this.children, ...this.allChildren,].some((el,) => el === other || el.contains(other,));
   }
   insertBefore(_node: FakeElement, _ref: FakeElement | null,): void {}
   focus(): void {
@@ -91,6 +95,7 @@ class FakeElement {
 }
 
 const elements = new Map<string, FakeElement>();
+const headerSlots: FakeElement[] = [];
 const docListeners = new Map<string, Set<Listener>>();
 const dispatched: { type: string; detail?: unknown }[] = [];
 
@@ -125,6 +130,7 @@ const fakeDocument = {
     return elements.get(selector,) ?? null;
   },
   querySelectorAll(selector: string,): FakeElement[] {
+    if (selector === "#header-slot") { return headerSlots.filter((el,) => !el.removed); }
     const el = elements.get(selector,);
     return el ? [el,] : [];
   },
@@ -214,6 +220,7 @@ async function flushLogQueue(): Promise<void> {
 
 beforeEach(() => {
   elements.clear();
+  headerSlots.length = 0;
   docListeners.clear();
   globalListeners.clear();
   dispatched.length = 0;
@@ -490,6 +497,26 @@ describe("htmx:before:swap", () => {
     expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
     expect(alpineCalls.length,).toBe(0,);
     globalObj.Alpine = savedAlpine;
+  });
+
+  it("drops stale hoisted #header-slot on #app-root swap (FE-001)", async () => {
+    await importHtmx("swap-stale-header",);
+    const appRoot = new FakeElement("main",);
+    appRoot.id = "app-root";
+    const fresh = new FakeElement("header",);
+    const stale = new FakeElement("header",);
+    appRoot.children.push(fresh,);
+    headerSlots.push(stale, fresh,);
+    elements.set("#app-root", appRoot,);
+
+    fireDoc("htmx:before:swap", { target: appRoot, },);
+    expect(stale.removed,).toBe(true,);
+    expect(fresh.removed,).toBe(false,);
+
+    const stale2 = new FakeElement("header",);
+    headerSlots.push(stale2,);
+    fireDoc("htmx:before:swap", { target: new FakeElement("div",), },);
+    expect(stale2.removed,).toBe(false,);
   });
 });
 
