@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import DefaultTheme from 'vitepress/theme'
+import Layout from './Layout.vue'
 import 'vitepress-mermaid-renderer/css'
 import { createMermaidRenderer } from 'vitepress-mermaid-renderer'
 import './styles/custom.css'
 
 export default {
   extends: DefaultTheme,
+  Layout,
   enhanceApp({ router }) {
     // vitepress-mermaid-renderer's API is a runtime singleton; bootstrap on first
     // client navigation. The singleton attaches a MutationObserver and renders

@@ -111,6 +111,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Docs gain a back-to-app link and dead Go-template partials are removed** — the VitePress theme now extends the default layout with a `← App` link to `/` in the nav bar, and the unused Go-template partials (`character-growth-editor.html`, `character-journey.html`, `planning-todo.html`) under `src/views/partials/` are deleted.
 - **Solo-mode demo login works without a JWT secret** - `POST /api/demo-login` (and its `/api/v1` alias) no longer answers 500 when `AUTH_JWT_SECRET` is unset: solo mode auto-authenticates every request as the solo user, so the demo entry redirects into the app without minting a session, and the session creator reports a missing secret before writing or evicting any session row.
 - **Views resolve hashed bundles from the served asset root** — the view renderer's hashed-asset rewrite now reads the same per-instance public directory the static handler serves (resolved per render via `resolveAssetRoots()`) instead of the checkout's `dist/public`, so an instance whose assets live under its own state dir (for example a config-file port) no longer renders `alpine-init`/`pages`/`locale-init` hashes that 404 and leave Alpine uninitialized.
 - **Admin deep links point at the real route** — the first-run banner, the harness open-admin link and the harness-open chat action now target `/views/admin` (the harness tab via `#harness`, which the admin page actually reads) instead of the non-existent `/admin?tab=` path.
