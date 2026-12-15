@@ -521,6 +521,7 @@
         class="notif-dropdown"
         x-show="open"
         @click.outside="open = false"
+        @keydown.escape.window="open = false"
         role="region"
         aria-label="Notification list"
         data-testid="notifications-bell-dropdown"

@@ -37,9 +37,16 @@ export const OmniAssetHit = t.Object({
   matchScore: t.Number(),
 },);
 
+export const OmniCharacterHit = t.Object({
+  characterId: t.String(),
+  name: t.String(),
+  avatarAssetId: t.Union([t.String(), t.Null(),],),
+},);
+
 export const OmniSearchResponse = t.Object({
   query: t.String(),
   chats: t.Array(OmniChatHit,),
   messages: t.Array(OmniMessageHit,),
   assets: t.Array(OmniAssetHit,),
+  characters: t.Array(OmniCharacterHit,),
 },);

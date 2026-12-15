@@ -217,7 +217,10 @@ export async function seedWorkflowLibrary(
   }
 
   const loaded = await loadWorkflowBindings(dir,);
-  if (!loaded.ok) { log.warn("ignoring invalid bindings config", { dir, errors: loaded.errors, },); }
+  if (!loaded.ok) {
+    log.warn(`ignoring invalid bindings config: ${join(dir, BINDINGS_FILE,)}`, { dir, errors: loaded.errors, },);
+  }
+
   const config = loaded.ok ? loaded.config : null;
 
   const owner = await resolveOwner(database,);
@@ -263,7 +266,7 @@ export async function seedWorkflowLibrary(
     );
 
     if (!read.ok) {
-      log.warn("skipping workflow file", { id, reason: read.reason, },);
+      log.warn(`skipping workflow file: ${join(dir, entry,)}`, { id, reason: read.reason, },);
       outcome.skipped.push({ id, reason: read.reason, },);
       continue;
     }

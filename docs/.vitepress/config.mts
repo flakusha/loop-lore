@@ -308,8 +308,8 @@ export default withMermaid(defineConfig({
     },
 
     footer: {
-      message: 'Released under the AGPL-3.0 License.',
-      copyright: 'Copyright © 2024-present Loop Lore Contributors',
+      message: 'Released under the LGPL-3.0-or-later License.',
+      copyright: `Copyright © 2024-${new Date().getFullYear()} Loop Lore Contributors`,
     },
   },
 

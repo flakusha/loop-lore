@@ -132,6 +132,23 @@ globalThis.personasPage = function() {
     },
 
     /**
+     * @returns {void}
+     */
+    newPersona() {
+      if (!globalThis.Alpine) { return; }
+      const ui = Alpine.store("ui",);
+      ui.activePersona = null;
+      this.formName = "";
+      this.formTitle = "";
+      this.formDescription = "";
+      this.formIsDefault = false;
+      this.formModel = "";
+      this.formMaxTokens = "";
+      this.formTemperature = "";
+      ui.showPersonaForm = true;
+    },
+
+    /**
      * @param {PersonaItem} p
      * @returns {void}
      */

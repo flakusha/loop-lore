@@ -177,7 +177,7 @@ function warnOnLegacyData(dbPath: string,): void {
   // (getDatabase runs during boot and in logger-less tests).
   // eslint-disable-next-line no-console
   console.warn(
-    `[loop-lore] Legacy repo-local database found at ${legacyDb} — runtime state now lives under the XDG state dir (${dbPath}). ` +
+    `[loop-lore] Legacy repo-local database found at ${legacyDb} but NOT in use — the live database is opened at the XDG path (${dbPath}) and the legacy file will not be updated. ` +
       `Move it with: cp -a ${legacyDb} ${dbPath} (then remove the legacy copy). No auto-migration is performed.`,
   );
 }

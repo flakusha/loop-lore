@@ -1,7 +1,6 @@
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
-
 <script setup>
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import DefaultTheme from 'vitepress/theme'
 
 const { Layout } = DefaultTheme

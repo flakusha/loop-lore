@@ -102,6 +102,6 @@ export const plugin: PluginManifest = {
       tools: ["play_rps"],
     });
 
-    context.logger.info("RPS game routes and tools registered");
+    context.logger.info("RPS game routes and tools registered", { plugin: "rps", });
   },
 };

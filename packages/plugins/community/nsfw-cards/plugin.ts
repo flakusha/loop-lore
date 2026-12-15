@@ -117,6 +117,6 @@ export const plugin: PluginManifest = {
       tools: ["play_seduction_card"],
     });
 
-    context.logger.info("NSFW cards routes and tools registered");
+    context.logger.info("NSFW cards routes and tools registered", { plugin: "nsfw-cards", });
   },
 };

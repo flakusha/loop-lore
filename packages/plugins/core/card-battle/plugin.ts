@@ -127,6 +127,6 @@ export const plugin: PluginManifest = {
       tools: ["play_card_battle"],
     });
 
-    context.logger.info("Card battle routes, tools, and agent role registered");
+    context.logger.info("Card battle routes, tools, and agent role registered", { plugin: "card-battle", });
   },
 };

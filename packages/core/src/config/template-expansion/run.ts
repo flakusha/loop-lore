@@ -48,7 +48,7 @@ export function runTemplateExpansion(
   // Find expansion file
   const expansionPath = findExpansionFile(cwd,);
   if (!expansionPath) {
-    log.debug("No expansion config found, using base config",);
+    log.debug(`No expansion config found under ${cwd}, using base config`,);
     return { config: avatarConfig, result, };
   }
 

@@ -139,6 +139,6 @@ export const plugin: PluginManifest = {
       tools: ["play_trivia"],
     });
 
-    context.logger.info("Trivia routes, tools, and host role registered");
+    context.logger.info("Trivia routes, tools, and host role registered", { plugin: "trivia", });
   },
 };

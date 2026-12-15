@@ -134,7 +134,11 @@ export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealth
   for (const p of updated) { if (p.status === "healthy") { healthy++; } }
   const failed = updated.length - healthy;
   if (failed > 0) {
-    getChildLogger("provider-health",)?.warn("Some providers unreachable", { healthy, failed, },);
+    getChildLogger("provider-health",)?.warn("Some providers unreachable", {
+      healthy,
+      failed,
+      failedProviders: updated.filter((p,) => p.status !== "healthy").map((p,) => p.name),
+    },);
   } else {
     getChildLogger("provider-health",)?.info("All providers healthy", { count: healthy, },);
   }

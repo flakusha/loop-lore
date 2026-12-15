@@ -2429,7 +2429,7 @@
   },
   "search": {
     "title": "Search",
-    "placeholder": "Search chats, messages, and assets…",
+    "placeholder": "Search chats, messages, characters, and assets…",
     "searching": "Searching…",
     "error": "Something went wrong while searching. Try again.",
     "noResults": "No results for \"{query}\"",
@@ -2437,8 +2437,10 @@
     "chats": "Chats",
     "messages": "Messages",
     "assets": "Assets",
+    "characters": "Characters",
     "openChat": "Open chat",
-    "openAsset": "Preview asset"
+    "openAsset": "Preview asset",
+    "openCharacter": "Open character"
   },
   "reminders": {
     "menu": "Remind me",

@@ -203,11 +203,19 @@ export interface OmniAssetHit {
   matchScore: number;
 }
 
+/** One character (actor) hit from the unified `/api/search` route. */
+export interface OmniCharacterHit {
+  characterId: string;
+  name: string;
+  avatarAssetId: string | null;
+}
+
 /** Grouped response payload of the unified `/api/search` route. */
 export interface OmniSearchResults {
   chats: OmniChatHit[];
   messages: OmniMessageHit[];
   assets: OmniAssetHit[];
+  characters: OmniCharacterHit[];
 }
 
 /** Omni-search page component (`/views/search`, unified cross-surface search). */
@@ -223,4 +231,5 @@ export interface OmniSearchState {
   run: () => Promise<void>;
   openChat: (chatId: string,) => void;
   openAsset: (assetId: string,) => void;
+  openCharacter: (characterId: string,) => void;
 }

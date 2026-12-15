@@ -44,6 +44,7 @@ interface OmniBody {
   chats: { chatId: string; chatName: string }[];
   messages: { messageId: string; chatId: string; snippet: string }[];
   assets: { assetId: string; filename: string; matchScore: number }[];
+  characters: { characterId: string; name: string; avatarAssetId: string | null }[];
 }
 
 beforeAll(async () => {
@@ -95,6 +96,13 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
     expect(body.messages.length,).toBeGreaterThan(0,);
     expect(body.assets.map((a,) => a.filename),).toContain("Tavern interior.png",);
+  });
+
+  test("returns characters matching the query (FE-034)", async () => {
+    const res = await get(app(userId,), "/api/search?q=barkeep",);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.characters.map((c,) => c.name),).toContain("Barkeep",);
   });
 
   test("401 when no userId is derived", async () => {
