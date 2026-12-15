@@ -2242,6 +2242,12 @@ describe("OmniAssetHit", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniAssetHit,));
 });
 
+describe("OmniCharacterHit", () => {
+  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniCharacterHit,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniCharacterHit,));
+});
+
 describe("OmniChatHit", () => {
   test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniChatHit,));
 
@@ -3168,4 +3174,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 504 schemas discovered across 623 module(s).
+// 505 schemas discovered across 623 module(s).

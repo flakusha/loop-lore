@@ -2904,6 +2904,8 @@
     "chats": "Chats",
     "messages": "Messages",
     "assets": "Assets",
+    "characters": "الشخصيات",
+    "openCharacter": "فتح الشخصية",
     "openChat": "Open chat",
     "openAsset": "Preview asset"
   },

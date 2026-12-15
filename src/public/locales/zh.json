@@ -2904,6 +2904,8 @@
     "chats": "Chats",
     "messages": "Messages",
     "assets": "Assets",
+    "characters": "角色",
+    "openCharacter": "打开角色",
     "openChat": "Open chat",
     "openAsset": "Preview asset"
   },

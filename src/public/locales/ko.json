@@ -2904,6 +2904,8 @@
     "chats": "Chats",
     "messages": "Messages",
     "assets": "Assets",
+    "characters": "캐릭터",
+    "openCharacter": "캐릭터 열기",
     "openChat": "Open chat",
     "openAsset": "Preview asset"
   },

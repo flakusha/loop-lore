@@ -2904,6 +2904,8 @@
     "chats": "Chats",
     "messages": "Messages",
     "assets": "Assets",
+    "characters": "Personajes",
+    "openCharacter": "Abrir personaje",
     "openChat": "Open chat",
     "openAsset": "Preview asset"
   },
