@@ -14,6 +14,7 @@ interface PendingReviewRow {
   owner_id: string | null;
   review_state: string;
   created_at: string;
+  avatar_asset_id: string | null;
 }
 
 export const adminApprovals = {

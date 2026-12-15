@@ -155,7 +155,21 @@
       admin/health-panel.html }} {{> admin/templates-panel.html }} {{> admin/lora-panel.html }} {{>
       admin/workflows-panel.html }} {{> admin/builder-panel.html }} {{> admin/harness-queue-panel.html }} {{>
       admin/watchdog-panel.html }} {{> admin/agent-actions-panel.html }}
-      <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
+      <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel"></div>
+
+      <!-- Federation Tab (TASK-federation-admin-usage-dashboard-ui) -->
+      <div x-show="activeTab === 'federation'">
+        {{> federation/admin-federation-panel.html }}
+      </div>
+
+      <!-- Database Backups Tab (R6) -->
+      <div x-show="activeTab === 'backups'">
+        {{> admin/db-backup-panel.html }}
+      </div>
+
+      <!-- MFA Tab -->
+      <div x-show="activeTab === 'mfa'">
+        {{> admin/mfa-panel.html }}
       </div>
     </div>
 
@@ -167,24 +181,9 @@
       {{> harness/admin-harness-panel.html }}
     </div>
 
-    <!-- Federation Tab (TASK-federation-admin-usage-dashboard-ui) -->
-    <div x-show="activeTab === 'federation'">
-      {{> federation/admin-federation-panel.html }}
-    </div>
-
-    <!-- Database Backups Tab (R6) -->
-    <div x-show="activeTab === 'backups'">
-      {{> admin/db-backup-panel.html }}
-    </div>
-
     <!-- Local Models Tab (R7/R8) -->
     <div x-show="activeTab === 'localModels'">
       {{> admin/local-models-panel.html }} {{> admin/honkbox-status-panel.html }}
-    </div>
-
-    <!-- MFA Tab -->
-    <div x-show="activeTab === 'mfa'">
-      {{> admin/mfa-panel.html }}
     </div>
 
     <!-- Provider Connection Wizard (TASK-provider-connection-wizard-core-first-run-provider-connectio) -->
