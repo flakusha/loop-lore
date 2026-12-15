@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
+<!--
+  FE-010: header actions use text glyphs (like the emoji toggles below),
+  not {{icon:*}} Tabler SVGs — @tabler/icons is not a dependency, so
+  copy-icons skips every icon and those buttons rendered empty.
+-->
 <header id="header-slot" class="main-header" data-testid="chat-header">
   <button
     class="hamburger"
@@ -31,7 +36,7 @@
       @click="$store.ui.showChatList = !$store.ui.showChatList"
       data-testid="toggle-chat-list"
     >
-      {{icon:messages}}
+      💬
     </button>
     <button
       class="btn-icon"
@@ -41,7 +46,7 @@
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-gallery"
     >
-      {{icon:photo}}
+      🖼️
     </button>
     <button
       class="btn-icon"
@@ -51,7 +56,7 @@
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-character-info"
     >
-      {{icon:info-circle}}
+      ℹ️
     </button>
     <button
       class="btn-icon"
@@ -61,7 +66,7 @@
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-memory-panel"
     >
-      {{icon:brain}}
+      🧠
     </button>
     <button
       class="btn-icon"
@@ -131,7 +136,7 @@
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-chat-settings"
     >
-      {{icon:settings}}
+      ⚙️
     </button>
     <button
       class="btn-icon"
@@ -140,7 +145,7 @@
       @click="window.dispatchEvent(new CustomEvent('settings-modal'))"
       data-testid="toggle-user-preferences"
     >
-      {{icon:adjustments}}
+      🎛️
     </button>
     <button
       class="btn-icon"
@@ -151,8 +156,8 @@
       :style="window.isChatPaused($store.chat?.currentChat) ? 'color: #f59e0b' : ''"
       data-testid="toggle-group-pause"
     >
-      <span x-show="!window.isChatPaused($store.chat?.currentChat)">{{icon:player-pause}}</span>
-      <span x-show="window.isChatPaused($store.chat?.currentChat)">{{icon:player-play}}</span>
+      <span x-show="!window.isChatPaused($store.chat?.currentChat)">⏸️</span>
+      <span x-show="window.isChatPaused($store.chat?.currentChat)">▶️</span>
     </button>
     <button
       class="btn-icon"

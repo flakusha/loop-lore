@@ -173,6 +173,14 @@ document.addEventListener("htmx:response:error", (e: Event,) => {
 // Also trigger page loaders on initial page load (for direct navigation, not htmx)
 document.addEventListener("DOMContentLoaded", triggerPageLoaders,);
 
+// FE-008: normalizeHeaderSlot ran only on htmx:after:init, so a direct
+// (non-htmx) load kept the view header nested in #app-root instead of
+// hoisted above it like a SPA swap. Deferred like the after:init path
+// so Alpine binds the header to its scope first.
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(normalizeHeaderSlot, 0,);
+},);
+
 // ── hx-on::after-request replacements (success events) ──────
 document.addEventListener("htmx:after:request", (e: Event,) => {
   const detail = (e as CustomEvent<{ successful?: boolean; elt?: HTMLElement }>)?.detail;

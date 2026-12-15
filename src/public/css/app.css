@@ -1691,6 +1691,14 @@ body {
   transition: all var(--transition-fast);
 }
 
+/* FE-010: inline SVG icons inherit the button text color (theme-aware)
+   instead of any fixed stroke baked into the asset. */
+.btn-icon svg,
+.hamburger svg {
+  stroke: currentcolor;
+  fill: none;
+}
+
 .btn-icon:hover,
 /* Focus-visible styles for keyboard navigation */
 .btn:focus-visible,
@@ -2533,7 +2541,7 @@ body {
   position: relative;
   min-width: 0;
   --ambience-accent: #8fa3b8;
-  --ambience-glow: rgba(143, 163, 184, 0.08);
+  --ambience-glow: rgb(143 163 184 / 8%);
 }
 
 /* Location ambience: subtle mood tint driven by data-location-mood / CSS vars. */
@@ -2878,23 +2886,25 @@ html {
   .battle-combatant {
     min-height: 44px;
   }
+
   /* WCAG 2.5.5: icon-only and compact controls must also be 44px wide. */
   .btn,
   .btn-icon,
   .hamburger,
-  .notification-bell__btn,
+  .notification-bell-btn,
   .skip-to-content {
     min-width: 44px;
   }
+
   /* Native controls without a component class (setup banner dismiss, file
      inputs, meters) still need a 44px tap target on touch. */
   button,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]),
   select,
   textarea {
     min-height: 44px;
   }
-  .notification-bell__btn,
+  .notification-bell-btn,
   .skip-to-content {
     min-height: 44px;
   }
