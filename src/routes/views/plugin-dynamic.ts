@@ -223,7 +223,13 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       const viewer = characterViewer(ctx,);
       if (viewer instanceof Response) { return viewer; }
 
-      return await serveCharacterEditForm(ctx.params.id, database, viewer, ctx.request,);
+      return await serveCharacterEditForm(
+        ctx.params.id,
+        database,
+        viewer,
+        ctx.request,
+        (ctx as { t?: (key: string,) => string }).t,
+      );
     }, {
       response: { 200: SuccessResponse, },
     },)

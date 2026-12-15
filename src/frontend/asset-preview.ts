@@ -97,7 +97,7 @@ async function renderPreviewBody(
       // eslint-disable-next-line no-restricted-syntax -- mediaSrc and filename escapeHtml-d; only static img markup otherwise
       body.innerHTML = `<img src="${escapeHtml(mediaSrc,)}" alt="${
         escapeHtml(a.filename ?? "",)
-      }" style="width:100%;display:block" />`;
+      }" style="width:100%;max-height:70vh;object-fit:contain;display:block" />`;
 
       mountPreviewAnchorEditor(body, a.id,);
       break;
@@ -114,9 +114,10 @@ async function renderPreviewBody(
 
     case "video": {
       // eslint-disable-next-line no-restricted-syntax -- mediaSrc escapeHtml-d; only static video markup otherwise
-      body.innerHTML = `<video controls style="width:100%;display:block"><source src="${
-        escapeHtml(mediaSrc,)
-      }" /></video>`;
+      body.innerHTML =
+        `<video controls style="width:100%;max-height:70vh;object-fit:contain;display:block"><source src="${
+          escapeHtml(mediaSrc,)
+        }" /></video>`;
 
       break;
     }

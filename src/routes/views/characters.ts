@@ -12,7 +12,7 @@ import { checkActorOwnership, } from "../actor-auth";
 import { readVoiceBinding, } from "../characters/voice";
 import { type ViewsViewer, visibleCharactersTo, visibleChatsTo, } from "./access";
 import { buildEditFormHtml, } from "./character-edit-form";
-import { escapeHtml, htmlResponse, } from "./layout";
+import { applyI18n, escapeHtml, htmlResponse, } from "./layout";
 import type { CharactersGridViewModel, } from "./view-models/characters-grid";
 import { buildCharactersGridViewModel, } from "./view-models/characters-grid";
 
@@ -99,6 +99,7 @@ async function serveCharactersGrid(database: Kysely<DB>, viewer: ViewsViewer,): 
  * @param viewer - who is asking; the form renders prompts and scenario, so it
  *   is owner-only (`admin.character` aside, per `checkActorOwnership`)
  * @param request - incoming request (CSP nonce source)
+ * @param t - request translator; resolves the journal section {{{t(...)}}} directives (FE-027)
  * @returns the edit form HTML response
  */
 async function serveCharacterEditForm(
@@ -106,6 +107,7 @@ async function serveCharacterEditForm(
   database: Kysely<DB>,
   viewer: ViewsViewer,
   request?: Request,
+  t?: (key: string,) => string,
 ): Promise<Response> {
   // A foreign character and a missing one render the same state, so the
   // response never reveals whether the id exists (banned-patterns: 404,
@@ -178,39 +180,42 @@ async function serveCharacterEditForm(
   const rawNonce = request ? getNonce(request,) : null;
   const cspNonce = rawNonce ?? undefined;
   const voice = await readVoiceBinding({ database, actorId: characterId, },);
-  return htmlResponse(buildEditFormHtml({
-    name,
-    desc,
-    systemPrompt,
-    personality,
-    appearance,
-    defaultOutfit,
-    welcome,
-    scenario,
-    mesExample,
-    postHistory,
-    avatarHtml,
-    avatarId,
-    avatarRemoveBtn,
-    characterId,
-    contentRating,
-    contentVersion: actor.row_version,
-    avatarFocusX,
-    avatarFocusY,
-    growthMode,
-    llmAssistEnabled,
-    arcStage: arc?.current_stage ?? "introduction",
-    arcDescription: arc?.stage_description ?? "",
-    recentEntries: recentRows.map((r,) => ({
-      axis: r.axis,
-      reason: r.reason,
-      recordedAt: r.recorded_at,
-    })),
-    voiceDescription: voice.description ?? "",
-    voiceSampleAssetId: voice.sampleAssetId ?? "",
-    voiceSampleMimeType: voice.sampleMimeType,
-    voiceSampleFilename: voice.sampleFilename,
-  }, { cspNonce, },),);
+  return htmlResponse(applyI18n(
+    buildEditFormHtml({
+      name,
+      desc,
+      systemPrompt,
+      personality,
+      appearance,
+      defaultOutfit,
+      welcome,
+      scenario,
+      mesExample,
+      postHistory,
+      avatarHtml,
+      avatarId,
+      avatarRemoveBtn,
+      characterId,
+      contentRating,
+      contentVersion: actor.row_version,
+      avatarFocusX,
+      avatarFocusY,
+      growthMode,
+      llmAssistEnabled,
+      arcStage: arc?.current_stage ?? "introduction",
+      arcDescription: arc?.stage_description ?? "",
+      recentEntries: recentRows.map((r,) => ({
+        axis: r.axis,
+        reason: r.reason,
+        recordedAt: r.recorded_at,
+      })),
+      voiceDescription: voice.description ?? "",
+      voiceSampleAssetId: voice.sampleAssetId ?? "",
+      voiceSampleMimeType: voice.sampleMimeType,
+      voiceSampleFilename: voice.sampleFilename,
+    }, { cspNonce, },),
+    t,
+  ),);
 }
 
 /**

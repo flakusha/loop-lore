@@ -2113,6 +2113,101 @@ body {
   border-top: 1px solid var(--border-default);
 }
 
+/* FE-024: the avatar-centerer anchors absolutely at the stage center;
+   without a positioned, height-bounded stage it anchors to the modal
+   and the preview image overlays the header/footer. */
+.asset-preview-stage {
+  position: relative;
+  height: min(70vh, 640px);
+  overflow: hidden;
+}
+
+.avatar-centerer {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.avatar-centerer img,
+.avatar-centerer video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* FE-029: Growth & Arc editor (character-growth-section.ts) classes;
+   previously unstyled, so the section rendered as bare fieldsets. */
+.growth-mode-fieldset,
+.arc-editor {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin: 0 0 var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.growth-mode-fieldset legend,
+.arc-editor legend {
+  font-weight: 600;
+  padding: 0 var(--space-2);
+}
+
+.growth-mode-fieldset label,
+.llm-assist-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.llm-assist-toggle {
+  margin-bottom: var(--space-4);
+}
+
+.arc-editor select,
+.arc-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.arc-editor button,
+.growth-mode-fieldset button {
+  align-self: flex-start;
+}
+
+.growth-recent-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.growth-recent-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.growth-recent-entry .entry-axis {
+  font-weight: 600;
+}
+
+.growth-recent-entry .entry-time,
+.growth-recent-empty {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.growth-editor-message {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
 /* ============================================================
    TOAST / NOTIFICATION
    ============================================================ */

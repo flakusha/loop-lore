@@ -3,6 +3,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { buildEditFormHtml, type EditFormValues, } from "./character-edit-form";
+import { INTERNAL_TRAITS_SECTION, } from "./character-edit-sections";
 
 const BASE: EditFormValues = {
   name: "Aria",
@@ -116,6 +117,12 @@ describe("views/character-edit-form", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain("internal-traits-section",);
     expect(html,).toContain("add-aspiration",);
+  });
+
+  test("internal traits section has balanced div nesting (FE-028)", () => {
+    const opens = INTERNAL_TRAITS_SECTION.match(/<div[\s>]/g,)?.length ?? 0;
+    const closes = INTERNAL_TRAITS_SECTION.match(/<\/div>/g,)?.length ?? 0;
+    expect(opens,).toBe(closes,);
   });
 
   test("embeds avatar html and remove button", () => {

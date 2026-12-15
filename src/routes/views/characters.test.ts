@@ -162,6 +162,18 @@ describe("views/characters", () => {
       expect(html,).toContain("hi",);
     });
 
+    test("resolves journal {{{t(...)}}} directives when a translator is passed (FE-027)", async () => {
+      const id = uid();
+      await insertActors(db, "Journalled", {
+        id: id as never,
+        actor_type: "character" as never,
+      },);
+
+      const html = await (await serveCharacterEditForm(id, db, ADMIN, undefined, (key,) => `T:${key}`,)).text();
+      expect(html,).toContain("T:journalKeyphrases.title",);
+      expect(html,).not.toContain("{{{",);
+    });
+
     test("includes avatar image and remove button when avatar set", async () => {
       const id = uid();
       await insertAssets(db, "u-owner", "pic.png", "image/png", "image", 100, "path", {

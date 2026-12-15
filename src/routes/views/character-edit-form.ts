@@ -149,8 +149,8 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
         <input type="hidden" id="char-avatar-id" value="${escapeAttr(v.avatarId,)}" />
         <input type="hidden" id="char-data-version" value="${v.contentVersion}" />
         <div class="form-group" style="display:flex;align-items:flex-start;gap:var(--space-4)">
-          <div style="width:80px;height:80px;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:36px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
-            <div id="avatar-preview">${v.avatarHtml}</div>
+          <div style="width:128px;height:128px;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:56px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
+            <div id="avatar-preview" style="width:100%;height:100%">${v.avatarHtml}</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-2)">
             <label class="btn btn-secondary" style="cursor:pointer">
