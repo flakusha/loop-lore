@@ -263,8 +263,9 @@ describeOrSkip("openAssetPreview", () => {
     expect(modal.querySelector("[data-field='filename']",)!.textContent,).toBe("cat.png",);
     expect(modal.querySelector("[data-field='mime']",)!.textContent,).toBe("image/png",);
     expect(modal.querySelector("[data-field='size']",)!.textContent,).toBe("2.0 KB",);
-    expect(modal.querySelector("[data-field='preview-body']",)!.innerHTML,)
-      .toBe(`<img src="http://localhost:3000/signed/raw" alt="cat.png" style="width:100%;display:block" />`,);
+    expect(modal.querySelector("[data-field='preview-body']",)!.innerHTML,).toBe(
+      `<img src="http://localhost:3000/signed/raw" alt="cat.png" style="width:100%;max-height:70vh;object-fit:contain;display:block" />`,
+    );
 
     expect(previewHost.__previewAsset?.id,).toBe("a1",);
   });
@@ -278,7 +279,7 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     const body = doc.querySelector("#preview-modal",)!.querySelector("[data-field='preview-body']",)!;
     expect(body.innerHTML,).toBe(
-      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#x27;x" style="width:100%;display:block" />`,
+      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#x27;x" style="width:100%;max-height:70vh;object-fit:contain;display:block" />`,
     );
   });
 
