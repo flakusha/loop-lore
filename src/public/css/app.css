@@ -38,6 +38,13 @@ body {
   overflow: hidden;
 }
 
+.story-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 /* --- Sidebar (hamburger drawer on all viewports) --- */
 .sidebar {
   position: fixed;

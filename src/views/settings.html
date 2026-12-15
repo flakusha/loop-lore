@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!-- Settings Page -->
-<div class="app-layout" x-data="settingsPage()" x-init="init(); loadWorkflowSelections()">
+<div x-data="settingsPage()" x-init="init(); loadWorkflowSelections()">
   <!--
     No id="header-slot": this header is server-rendered inside the
     settingsPage() x-data tree and its action buttons bind settingsPage
@@ -47,179 +47,181 @@
     </div>
   </header>
 
-  <main class="main-content">
-    <div class="chat-area" style="max-width: 960px; margin: 0 auto; width: 100%">
-      {{> settings/_restart-banner.html }}
-      <!-- Tab Bar -->
-      <div class="world-edit-tabs" role="tablist" aria-label="Settings tabs">
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'general' }"
-          @click="activeTab = 'general'"
-          role="tab"
-          :aria-selected="activeTab === 'general'"
-          id="tab-general"
+  <div class="app-layout">
+    <main class="main-content">
+      <div class="chat-area" style="max-width: 960px; margin: 0 auto; width: 100%">
+        {{> settings/_restart-banner.html }}
+        <!-- Tab Bar -->
+        <div class="world-edit-tabs" role="tablist" aria-label="Settings tabs">
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'general' }"
+            @click="activeTab = 'general'"
+            role="tab"
+            :aria-selected="activeTab === 'general'"
+            id="tab-general"
+          >
+            {{{t("settings.general")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'chat' }"
+            @click="activeTab = 'chat'"
+            role="tab"
+            :aria-selected="activeTab === 'chat'"
+            id="tab-chat"
+          >
+            {{{t("settings.chat")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'workflows' }"
+            @click="activeTab = 'workflows'"
+            role="tab"
+            :aria-selected="activeTab === 'workflows'"
+            id="tab-workflows"
+            data-testid="settings-tab-workflows"
+          >
+            {{{t("settings.workflows") || "Workflows"}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'api' }"
+            @click="activeTab = 'api'"
+            role="tab"
+            :aria-selected="activeTab === 'api'"
+            id="tab-api"
+          >
+            {{{t("settings.api")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'notifications' }"
+            @click="activeTab = 'notifications'"
+            role="tab"
+            :aria-selected="activeTab === 'notifications'"
+            id="tab-notifications"
+          >
+            {{{t("settings.notifications")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'data' }"
+            @click="activeTab = 'data'"
+            role="tab"
+            :aria-selected="activeTab === 'data'"
+            id="tab-data"
+          >
+            {{{t("settings.data")}}}
+          </button>
+          <button class="world-edit-tab" :class="{ active: activeTab === 'keys' }" @click="activeTab = 'keys'">
+            {{{t("settings.keys")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'sessions' }"
+            @click="activeTab = 'sessions'"
+            role="tab"
+            :aria-selected="activeTab === 'sessions'"
+            id="tab-sessions"
+            data-testid="settings-tab-sessions"
+          >
+            {{{t("settings.sessions")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'quota' }"
+            @click="activeTab = 'quota'; loadQuotaState()"
+            role="tab"
+            :aria-selected="activeTab === 'quota'"
+            id="tab-quota"
+            data-testid="settings-tab-quota"
+          >
+            {{{t("settings.quota")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'backup' }"
+            @click="activeTab = 'backup'; loadBackupPrefs(); refreshBackupDashboard([])"
+            role="tab"
+            :aria-selected="activeTab === 'backup'"
+            id="tab-backup"
+            data-testid="settings-tab-backup"
+          >
+            {{{t("settings.backup")}}}
+          </button>
+          <button
+            class="world-edit-tab"
+            :class="{ active: activeTab === 'keynav' }"
+            @click="activeTab = 'keynav'; loadKeymapSection()"
+            role="tab"
+            :aria-selected="activeTab === 'keynav'"
+            id="tab-keynav"
+            data-testid="settings-tab-keynav"
+          >
+            {{{t("frontend.keynav.tab")}}}
+          </button>
+          <button class="world-edit-tab" :class="{ active: activeTab === 'models' }" @click="activeTab = 'models'">
+            {{{t("settings.models")}}}
+          </button>
+        </div>
+
+        <!-- General Tab -->
+        <div
+          x-show="activeTab === 'general'"
+          class="settings-tab-content"
+          data-testid="settings-general"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          tabindex="0"
         >
-          {{{t("settings.general")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'chat' }"
-          @click="activeTab = 'chat'"
-          role="tab"
-          :aria-selected="activeTab === 'chat'"
-          id="tab-chat"
+          {{> settings/general-panel.html }}
+        </div>
+
+        <!-- Chat Tab -->
+        {{> settings/chat-panel.html }} {{> settings/workflows-panel.html }}
+
+        <!-- API Tab -->
+        {{> settings/api-panel.html }}
+
+        <!-- BYOK provider keys (API tab) -->
+        {{> settings/byok-panel.html }}
+
+        <!-- Quota Tab -->
+        {{> settings/quota-panel.html }}
+
+        <!-- Backup Tab -->
+        {{> settings/backup-panel.html }}
+
+        <!-- Notifications Tab -->
+        {{> settings/notifications-panel.html }}
+
+        <!-- Data Tab -->
+        {{> settings/data-panel.html }}
+
+        <!-- Keys Tab -->
+        {{> settings/keys-panel.html }}
+
+        <!-- Sessions Tab -->
+        <div x-show="activeTab === 'sessions'" class="settings-tab-content" data-testid="settings-sessions">
+          {{> security/sessions-panel.html }}
+        </div>
+        <!-- Models Tab -->
+        {{> settings/models-panel.html }}
+
+        <!-- Keyboard Shortcuts Tab (opt-in via the `keynav` localStorage flag) -->
+        <div
+          x-show="activeTab === 'keynav'"
+          class="settings-tab-content"
+          data-testid="settings-keynav"
+          role="tabpanel"
+          aria-labelledby="tab-keynav"
+          tabindex="0"
+          @keydown="handleRebindKeydown($event)"
         >
-          {{{t("settings.chat")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'workflows' }"
-          @click="activeTab = 'workflows'"
-          role="tab"
-          :aria-selected="activeTab === 'workflows'"
-          id="tab-workflows"
-          data-testid="settings-tab-workflows"
-        >
-          {{{t("settings.workflows") || "Workflows"}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'api' }"
-          @click="activeTab = 'api'"
-          role="tab"
-          :aria-selected="activeTab === 'api'"
-          id="tab-api"
-        >
-          {{{t("settings.api")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'notifications' }"
-          @click="activeTab = 'notifications'"
-          role="tab"
-          :aria-selected="activeTab === 'notifications'"
-          id="tab-notifications"
-        >
-          {{{t("settings.notifications")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'data' }"
-          @click="activeTab = 'data'"
-          role="tab"
-          :aria-selected="activeTab === 'data'"
-          id="tab-data"
-        >
-          {{{t("settings.data")}}}
-        </button>
-        <button class="world-edit-tab" :class="{ active: activeTab === 'keys' }" @click="activeTab = 'keys'">
-          {{{t("settings.keys")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'sessions' }"
-          @click="activeTab = 'sessions'"
-          role="tab"
-          :aria-selected="activeTab === 'sessions'"
-          id="tab-sessions"
-          data-testid="settings-tab-sessions"
-        >
-          {{{t("settings.sessions")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'quota' }"
-          @click="activeTab = 'quota'; loadQuotaState()"
-          role="tab"
-          :aria-selected="activeTab === 'quota'"
-          id="tab-quota"
-          data-testid="settings-tab-quota"
-        >
-          {{{t("settings.quota")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'backup' }"
-          @click="activeTab = 'backup'; loadBackupPrefs(); refreshBackupDashboard([])"
-          role="tab"
-          :aria-selected="activeTab === 'backup'"
-          id="tab-backup"
-          data-testid="settings-tab-backup"
-        >
-          {{{t("settings.backup")}}}
-        </button>
-        <button
-          class="world-edit-tab"
-          :class="{ active: activeTab === 'keynav' }"
-          @click="activeTab = 'keynav'; loadKeymapSection()"
-          role="tab"
-          :aria-selected="activeTab === 'keynav'"
-          id="tab-keynav"
-          data-testid="settings-tab-keynav"
-        >
-          {{{t("frontend.keynav.tab")}}}
-        </button>
-        <button class="world-edit-tab" :class="{ active: activeTab === 'models' }" @click="activeTab = 'models'">
-          {{{t("settings.models")}}}
-        </button>
+          {{> settings/keynav-panel.html }}
+        </div>
       </div>
-
-      <!-- General Tab -->
-      <div
-        x-show="activeTab === 'general'"
-        class="settings-tab-content"
-        data-testid="settings-general"
-        role="tabpanel"
-        aria-labelledby="tab-general"
-        tabindex="0"
-      >
-        {{> settings/general-panel.html }}
-      </div>
-
-      <!-- Chat Tab -->
-      {{> settings/chat-panel.html }} {{> settings/workflows-panel.html }}
-
-      <!-- API Tab -->
-      {{> settings/api-panel.html }}
-
-      <!-- BYOK provider keys (API tab) -->
-      {{> settings/byok-panel.html }}
-
-      <!-- Quota Tab -->
-      {{> settings/quota-panel.html }}
-
-      <!-- Backup Tab -->
-      {{> settings/backup-panel.html }}
-
-      <!-- Notifications Tab -->
-      {{> settings/notifications-panel.html }}
-
-      <!-- Data Tab -->
-      {{> settings/data-panel.html }}
-
-      <!-- Keys Tab -->
-      {{> settings/keys-panel.html }}
-
-      <!-- Sessions Tab -->
-      <div x-show="activeTab === 'sessions'" class="settings-tab-content" data-testid="settings-sessions">
-        {{> security/sessions-panel.html }}
-      </div>
-      <!-- Models Tab -->
-      {{> settings/models-panel.html }}
-
-      <!-- Keyboard Shortcuts Tab (opt-in via the `keynav` localStorage flag) -->
-      <div
-        x-show="activeTab === 'keynav'"
-        class="settings-tab-content"
-        data-testid="settings-keynav"
-        role="tabpanel"
-        aria-labelledby="tab-keynav"
-        tabindex="0"
-        @keydown="handleRebindKeydown($event)"
-      >
-        {{> settings/keynav-panel.html }}
-      </div>
-    </div>
-  </main>
+    </main>
+  </div>
 </div>
