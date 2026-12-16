@@ -300,6 +300,19 @@
     "title": "`/api/admin/telemetry/aux` returns `userId` + `chatId` + raw `error` string per AUX call — no scoping, no hashing",
     "type": "BUG"
   },
+  "BUG-ADMIN-BUILD-ID-ALLOWLIST-MISSING-EXACT-TRUE": {
+    "hash": "pending",
+    "extid": "BUG-ADMIN-BUILD-ID-ALLOWLIST-MISSING-EXACT-TRUE",
+    "type": "BUG",
+    "title": "/api/admin/build-id allowlist entry lacks exact:true",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-admin-build-id-allowlist-missing-exact-true.md",
+    "status": "open"
+  },
   "BUG-ADMIN-CHAT-PATCH-ACCEPTS-ARBITRARY-STRING-FOR-IS-PINNED": {
     "hash": "6888d8f",
     "git_issue": "6888d8f",
@@ -628,6 +641,19 @@
     "tags": [],
     "title": "analytics per-user routes filter telemetry_events by raw IDs but record() stores hashed IDs",
     "type": "BUG"
+  },
+  "BUG-ANONYMOUS-GET-MINTS-CSRF-TOKEN-PER-REQUEST": {
+    "hash": "pending",
+    "extid": "BUG-ANONYMOUS-GET-MINTS-CSRF-TOKEN-PER-REQUEST",
+    "type": "BUG",
+    "title": "non-public anonymous GETs mint CSRF tokens per request (AB-3 residual)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-anonymous-get-mints-csrf-token-per-request.md",
+    "status": "open"
   },
   "BUG-ANSWERQUESTION-DOUBLE-ANSWER-RACE-TOCTOU-ON-STATUS-CHECK": {
     "hash": "fc864ee",
@@ -1087,6 +1113,19 @@
     "source": ".plan/tickets/BUG-assistant-personality-character-voice-ownership.md",
     "status": "done"
   },
+  "BUG-AST-GREP-REAP-SIGTERM-DRAINED-CATCH": {
+    "hash": "pending",
+    "extid": "BUG-AST-GREP-REAP-SIGTERM-DRAINED-CATCH",
+    "type": "BUG",
+    "title": "ast-grep reap is SIGTERM-only and abandoned drained catch (FU-4)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-ast-grep-reap-sigterm-drained-catch.md",
+    "status": "open"
+  },
   "BUG-ASYNC-ORPHAN-SPILL-RETENTION-SWEEP-SILENTLY-DELETED-BY-WORKT": {
     "hash": "91b384a",
     "git_issue": "91b384a",
@@ -1297,6 +1336,19 @@
     "source": ".plan/tickets/BUG-auto-started-servers-block-on-a-full-stdout-stderr-pipe-nobo.md",
     "status": "done"
   },
+  "BUG-AUTONOMY-GOVERNOR-TRYCONSUME-CAS-CAP-OVERRUN": {
+    "hash": "pending",
+    "extid": "BUG-AUTONOMY-GOVERNOR-TRYCONSUME-CAS-CAP-OVERRUN",
+    "type": "BUG",
+    "title": "autonomy governor tryConsume read-then-upsert overruns cap (no CAS)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-autonomy-governor-tryconsume-cas-cap-overrun.md",
+    "status": "open"
+  },
   "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY": {
     "epic": "epic-aux-enrichment-pipeline",
     "extid": "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY",
@@ -1361,6 +1413,19 @@
     ],
     "title": "selectionRule branches action_first / context_first / weighted are no-ops",
     "type": "BUG"
+  },
+  "BUG-AVATAR-SERVICE-CRUD-NON-ATOMIC": {
+    "hash": "pending",
+    "extid": "BUG-AVATAR-SERVICE-CRUD-NON-ATOMIC",
+    "type": "BUG",
+    "title": "avatar-service create/update/delete run without a transaction",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-avatar-service-crud-non-atomic.md",
+    "status": "open"
   },
   "BUG-AWARDXP-ONLY-LEVELS-UP-ONCE-PER-CALL-MULTI-LEVEL-OVERFLOW-LO": {
     "hash": "0a1aa03",
@@ -3535,6 +3600,19 @@
     "source": ".plan/tickets/BUG-csrf-gate-rejects-the-tui-s-bearer-only-posts-so-every-tui-w.md",
     "status": "Done"
   },
+  "BUG-CTX-WRITE-TOOLS-ROLE-GATE": {
+    "hash": "pending",
+    "extid": "BUG-CTX-WRITE-TOOLS-ROLE-GATE",
+    "type": "BUG",
+    "title": "write-capable ctx tools lack role gate via toolsForWorktree allowWrite (FU-7)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-ctx-write-tools-role-gate.md",
+    "status": "open"
+  },
   "BUG-DATE-PARSE-RESULTS-UNCHECKED-FOR-NAN-10-SITES": {
     "epic": "epic-i18n",
     "extid": "BUG-DATE-PARSE-RESULTS-UNCHECKED-FOR-NAN-10-SITES",
@@ -4556,6 +4634,19 @@
     "tags": [],
     "title": "FE-BE: harmony checker blind to elysia-app direct routes, factory routes, sibling-schema consts",
     "type": "BUG"
+  },
+  "BUG-FE09-DEAD-COMPONENTS-SW-RUNTIME-CACHE-PREFIX": {
+    "hash": "pending",
+    "extid": "BUG-FE09-DEAD-COMPONENTS-SW-RUNTIME-CACHE-PREFIX",
+    "type": "BUG",
+    "title": "dead `/components/` service-worker runtime-cache prefix",
+    "label": "bug",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-fe09-dead-components-sw-runtime-cache-prefix.md",
+    "status": "open"
   },
   "BUG-FEAT-RADICLE-INTEGRATION-ACCEPTANCE-CRITERIA-TOO-THIN": {
     "epic": "",
@@ -6151,6 +6242,19 @@
     "title": "hashReporterId uses hardcoded default secret in production — breaks PII pseudonymous projection",
     "type": "BUG"
   },
+  "BUG-HEAD-UNCONDITIONALLY-ALLOWLISTED-IN-CENTRAL-AUTH-GUARD": {
+    "hash": "pending",
+    "extid": "BUG-HEAD-UNCONDITIONALLY-ALLOWLISTED-IN-CENTRAL-AUTH-GUARD",
+    "type": "BUG",
+    "title": "HEAD unconditionally allowlisted in central auth guard",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-head-unconditionally-allowlisted-in-central-auth-guard.md",
+    "status": "open"
+  },
   "BUG-HELP": {
     "hash": "ba6627e",
     "git_issue": "ba6627e",
@@ -6672,6 +6776,19 @@
     "source": ".plan/tickets/BUG-item-transfers-double-report-one-sentence-and-item-take-item.md",
     "status": "done"
   },
+  "BUG-IVSS-ASSEMBLY-VERSION-ALLOCATION-RACE": {
+    "hash": "pending",
+    "extid": "BUG-IVSS-ASSEMBLY-VERSION-ALLOCATION-RACE",
+    "type": "BUG",
+    "title": "IVSS fragment assembly version-allocation race",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-ivss-assembly-version-allocation-race.md",
+    "status": "open"
+  },
   "BUG-JOURNAL-KEYPHRASE-PANEL-READS-ONLY-PAGE-1-OF-THE-PAGINATED-M": {
     "hash": "59af687",
     "git_issue": "59af687",
@@ -6921,6 +7038,19 @@
     "tags": [],
     "source": ".plan/tickets/BUG-llama-swap-autostart-registers-no-llm-provider.md",
     "status": "done"
+  },
+  "BUG-LLM-CANCEL-RUNNING-FORGETPROVIDER-DRAIN": {
+    "hash": "pending",
+    "extid": "BUG-LLM-CANCEL-RUNNING-FORGETPROVIDER-DRAIN",
+    "type": "BUG",
+    "title": "LLM cancel-running does not stop req.run() + forgetProvider drain guard (FU-4/FU-5)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-llm-cancel-running-forgetprovider-drain.md",
+    "status": "open"
   },
   "BUG-LLMDECISION-ASSEMBLES-THE-PROMPT-OUTSIDE-THE-TRY-BLOCK-SO-AN": {
     "hash": "4411735",
@@ -9324,6 +9454,19 @@
     "source": ".plan/tickets/BUG-refund-contract-invites-over-admission-in-peek-record-flows-.md",
     "status": "done"
   },
+  "BUG-REGEN-TOCTOU-CAP-CHECK-OUTSIDE-PERSIST-MUTATE": {
+    "hash": "pending",
+    "extid": "BUG-REGEN-TOCTOU-CAP-CHECK-OUTSIDE-PERSIST-MUTATE",
+    "type": "BUG",
+    "title": "regen cap check races persist mutate (TOCTOU)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-regen-toctou-cap-check-outside-persist-mutate.md",
+    "status": "open"
+  },
   "BUG-REGEX-TRANSFORM-RUNS-AT-STORE-TIME-NOT-RENDER-TIME": {
     "epic": "",
     "extid": "BUG-REGEX-TRANSFORM-RUNS-AT-STORE-TIME-NOT-RENDER-TIME",
@@ -9427,6 +9570,19 @@
     "tags": [],
     "title": "Remote actor discovery (WebFinger resolve, host-meta) absent",
     "type": "BUG"
+  },
+  "BUG-REMOTE-BACKUP-OBJECT-DELETION-MISSING": {
+    "hash": "pending",
+    "extid": "BUG-REMOTE-BACKUP-OBJECT-DELETION-MISSING",
+    "type": "BUG",
+    "title": "remote-backup object deletion missing (B6 residual)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-remote-backup-object-deletion-missing.md",
+    "status": "open"
   },
   "BUG-REPAIR-TELEMETRY-ANALYTICS-UI-CONTRACTS": {
     "hash": "36af604",
@@ -10551,6 +10707,19 @@
     "title": "story-mode.ts stores `turnResult.prompt` as the message content — `gmDecision.turnPrompt` is the prompt to LLM, not the user-visible AI response",
     "type": "BUG"
   },
+  "BUG-STORY-ORPHAN-PENDING-TURNS-NO-TERMINAL-STATUS": {
+    "hash": "pending",
+    "extid": "BUG-STORY-ORPHAN-PENDING-TURNS-NO-TERMINAL-STATUS",
+    "type": "BUG",
+    "title": "story orphan pending turns never reach a terminal status",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-story-orphan-pending-turns-no-terminal-status.md",
+    "status": "open"
+  },
   "BUG-STORY-POINT-EARN-SPEND-API-RETURNS-BOGUS-LEDGER-ID": {
     "hash": "503785b",
     "git_issue": "503785b",
@@ -10772,6 +10941,32 @@
     "tags": [],
     "title": "Telemetry stores raw client body + real user/chat/session ids",
     "type": "BUG"
+  },
+  "BUG-TERMINAL-UPGRADE-BYPASSES-CENTRAL-HANDLER": {
+    "hash": "pending",
+    "extid": "BUG-TERMINAL-UPGRADE-BYPASSES-CENTRAL-HANDLER",
+    "type": "BUG",
+    "title": "terminal upgrade bypasses central handler (headers/log missed on reject)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-terminal-upgrade-bypasses-central-handler.md",
+    "status": "open"
+  },
+  "BUG-TERMINAL-WS-SYMLINK-ESCAPE-LEXICAL-CONTAINMENT": {
+    "hash": "pending",
+    "extid": "BUG-TERMINAL-WS-SYMLINK-ESCAPE-LEXICAL-CONTAINMENT",
+    "type": "BUG",
+    "title": "terminal WS path confinement is lexical (symlink escape)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-terminal-ws-symlink-escape-lexical-containment.md",
+    "status": "open"
   },
   "BUG-TEST-ASSERTIONS-STALE-GM-SUPPORT-MESSAGE": {
     "epic": "epic-chat-lifecycle-moderation",
@@ -11039,6 +11234,19 @@
     "source": ".plan/tickets/BUG-trade-offer-accept-and-sentinel-creation-are-check-then-act-.md",
     "status": "done"
   },
+  "BUG-TRADE-ROUTE-RAW-ERROR-MESSAGE-LEAK": {
+    "hash": "pending",
+    "extid": "BUG-TRADE-ROUTE-RAW-ERROR-MESSAGE-LEAK",
+    "type": "BUG",
+    "title": "trade route leaks raw error.message to clients (V7)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-trade-route-raw-error-message-leak.md",
+    "status": "open"
+  },
   "BUG-TRANSITIONS-TEST-TS-OWNERSHIP-TESTS-FAIL-WITH-FK-CONSTRAINT-": {
     "epic": "epic-chat-lifecycle-moderation, epic-assistant-gm-flows",
     "extid": "BUG-TRANSITIONS-TEST-TS-OWNERSHIP-TESTS-FAIL-WITH-FK-CONSTRAINT-",
@@ -11118,6 +11326,19 @@
     "source": ".plan/tickets/BUG-travel-dedupe-key-uses-wall-clock-ms.md",
     "status": "open"
   },
+  "BUG-TRAVEL-ROUTE-MUTATORS-NOT-BOUND-TO-PATH-WORLD-CROSS-WORLD": {
+    "hash": "pending",
+    "extid": "BUG-TRAVEL-ROUTE-MUTATORS-NOT-BOUND-TO-PATH-WORLD-CROSS-WORLD",
+    "type": "BUG",
+    "title": "travel-route mutators not bound to path world (cross-world mutation)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-travel-route-mutators-not-bound-to-path-world-cross-world.md",
+    "status": "open"
+  },
   "BUG-TRAVEL-ROUTE-STOP-DELETE-IGNORES-ROUTEID-CROSS-WORLD-IDOR": {
     "epic": "epic-world-travel-time",
     "extid": "BUG-TRAVEL-ROUTE-STOP-DELETE-IGNORES-ROUTEID-CROSS-WORLD-IDOR",
@@ -11182,6 +11403,19 @@
     "tags": [],
     "source": ".plan/tickets/BUG-tui-blind-to-llm-assistant-turns.md",
     "status": "done"
+  },
+  "BUG-TUI-CHAT-PICKER-USER-KEYS-OVERLAYS-MISSING-SEQUENCE-GUARD": {
+    "hash": "pending",
+    "extid": "BUG-TUI-CHAT-PICKER-USER-KEYS-OVERLAYS-MISSING-SEQUENCE-GUARD",
+    "type": "BUG",
+    "title": "TUI chat-picker/user-keys overlays lack sequence guard",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-tui-chat-picker-user-keys-overlays-missing-sequence-guard.md",
+    "status": "open"
   },
   "BUG-TUI-EGUI-FIXES-HOLD-LANDING-PAGE-1-ONLY-CLIENT-GALLERY-HAS-M": {
     "hash": "8a7a393",
@@ -11601,6 +11835,45 @@
     "tags": [],
     "source": ".plan/tickets/BUG-voice-notes-passes-null-userrole-disabling-admin-arm-of-chec.md",
     "status": "done"
+  },
+  "BUG-VOTEPOLL-DELETE-INSERT-NON-ATOMIC-DOUBLE-VOTE": {
+    "hash": "pending",
+    "extid": "BUG-VOTEPOLL-DELETE-INSERT-NON-ATOMIC-DOUBLE-VOTE",
+    "type": "BUG",
+    "title": "votePoll delete-then-insert runs outside a transaction (double vote)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-votepoll-delete-insert-non-atomic-double-vote.md",
+    "status": "open"
+  },
+  "BUG-W05-W06-GRANTS-PICKER-FIRST-100-USERS-BOUND": {
+    "hash": "pending",
+    "extid": "BUG-W05-W06-GRANTS-PICKER-FIRST-100-USERS-BOUND",
+    "type": "BUG",
+    "title": "W05/W06 residuals — grants picker bound, non-en locale wording",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-w05-w06-grants-picker-first-100-users-bound.md",
+    "status": "open"
+  },
+  "BUG-W07-W08-RESIDUALS-MANIFEST-DEFAULTS-LABELS-DELETE-LICENSE": {
+    "hash": "pending",
+    "extid": "BUG-W07-W08-RESIDUALS-MANIFEST-DEFAULTS-LABELS-DELETE-LICENSE",
+    "type": "BUG",
+    "title": "W07/W08 residuals — manifest defaults, world-list labels, Delete-license",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-w07-w08-residuals-manifest-defaults-labels-delete-license.md",
+    "status": "open"
   },
   "BUG-WEB-UI-NEVER-SETS-DB-IDEMPOTENCYKEY": {
     "hash": "9e6a046",
@@ -28465,6 +28738,19 @@
     "title": "Admin / Moderator Frontend for Assistant Tooling Allowlist + Capability Levels",
     "type": "TASK"
   },
+  "TASK-ADMIN-AUDIT-LOG-EXPORT-AND-RETENTION-PURGE": {
+    "hash": "pending",
+    "extid": "TASK-ADMIN-AUDIT-LOG-EXPORT-AND-RETENTION-PURGE",
+    "type": "TASK",
+    "title": "admin audit-log export (JSON/CSV, redacted) + 365-day retention purge",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-admin-audit-log-export-and-retention-purge.md",
+    "status": "open"
+  },
   "TASK-ADMIN-CHARACTER-OVERRIDES-FRONTEND": {
     "epic": "epic-frontend-backend-integration",
     "extid": "TASK-ADMIN-CHARACTER-OVERRIDES-FRONTEND",
@@ -33503,6 +33789,32 @@
     "source": ".plan/tickets/TASK-bounded-anonymized-grading-report-export.md",
     "status": "open"
   },
+  "TASK-BRANCH-ID-GAME-STATE-KEY": {
+    "hash": "pending",
+    "extid": "TASK-BRANCH-ID-GAME-STATE-KEY",
+    "type": "TASK",
+    "title": "per-branch `game_states.branch_id` state key",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-branch-id-game-state-key.md",
+    "status": "open"
+  },
+  "TASK-BRANCH-MERGE-BFS-CAP-REVISIT": {
+    "hash": "pending",
+    "extid": "TASK-BRANCH-MERGE-BFS-CAP-REVISIT",
+    "type": "TASK",
+    "title": "branch-merge BFS 2000-node cap revisit",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-branch-merge-bfs-cap-revisit.md",
+    "status": "open"
+  },
   "TASK-BRANCH-MERGE-CONTINUATION-SEMANTICS": {
     "hash": "e9a494f",
     "git_issue": "e9a494f",
@@ -36288,6 +36600,19 @@
     "title": "Chat Pins Frontend",
     "type": "TASK"
   },
+  "TASK-CHAT-QUEUE-ENQUEUE-MEMBER-GATED-PER-USER-CAP": {
+    "hash": "pending",
+    "extid": "TASK-CHAT-QUEUE-ENQUEUE-MEMBER-GATED-PER-USER-CAP",
+    "type": "TASK",
+    "title": "chat queue enqueue, member-gated + per-user cap (HWA-3)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-chat-queue-enqueue-member-gated-per-user-cap.md",
+    "status": "open"
+  },
   "TASK-CHAT-ROOM-FILTERS": {
     "epic": "epic-chat-lifecycle-moderation",
     "extid": "TASK-CHAT-ROOM-FILTERS",
@@ -38670,7 +38995,7 @@
     "epic": "epic-comfyui-first-class-citizen",
     "tags": [],
     "source": ".plan/tickets/TASK-consolidate-image-gen-route-to-persistgeneratedimages.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-CONSOLIDATE-PER-COMMAND-ASSISTANT-CONFIRM-FLOWS-INTO-A-SHARE": {
     "hash": "be163fc",
@@ -40737,6 +41062,19 @@
     "title": "Deferred equipped-items outfit auto-mapping",
     "type": "TASK"
   },
+  "TASK-DEFERRED-PLAN-WEB-WAVE": {
+    "hash": "pending",
+    "extid": "TASK-DEFERRED-PLAN-WEB-WAVE",
+    "type": "TASK",
+    "title": "deferred PLAN-web wave (9 items)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-deferred-plan-web-wave.md",
+    "status": "open"
+  },
   "TASK-DEFINE-AND-DOCUMENT-THE-SRC-PROGRAMMATIC-API-SURFACE": {
     "hash": "dd031be",
     "git_issue": "dd031be",
@@ -40815,6 +41153,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-deinstallation-scenarios-clean-removal.md",
     "status": "done"
+  },
+  "TASK-DELEGATED-CHILD-INTERRUPT": {
+    "hash": "pending",
+    "extid": "TASK-DELEGATED-CHILD-INTERRUPT",
+    "type": "TASK",
+    "title": "delegated-child interrupt leg (interruptDelegatedChild)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-delegated-child-interrupt.md",
+    "status": "open"
   },
   "TASK-DELETE-69-DEAD-SRC-FILES-REPORTED-BY-KNIP": {
     "hash": "4612157",
@@ -43182,6 +43533,19 @@
     ],
     "source": ".plan/tickets/TASK-epic-db-migration-compaction-stale-premise-reconcile.md",
     "status": "done"
+  },
+  "TASK-EPIC-FIRST-RUN-AUTO-SETUP-HEADER-RECONCILE": {
+    "hash": "pending",
+    "extid": "TASK-EPIC-FIRST-RUN-AUTO-SETUP-HEADER-RECONCILE",
+    "type": "TASK",
+    "title": "epic-first-run-auto-setup header/premises reconcile (XS bookkeeping)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-epic-first-run-auto-setup-header-reconcile.md",
+    "status": "open"
   },
   "TASK-EPIC-FRONTEND-COMPONENT-ARCHITECTURE-CLARIFICATION-2026-09-26": {
     "epic": "epic-frontend-component-architecture",
@@ -46428,6 +46792,19 @@
     "title": "Gate branches display invariant + item instance state",
     "type": "TASK"
   },
+  "TASK-GATE-DEBT-COVERAGE-SIZE-SWEEP": {
+    "hash": "pending",
+    "extid": "TASK-GATE-DEBT-COVERAGE-SIZE-SWEEP",
+    "type": "TASK",
+    "title": "gate-debt sweep — coverage-gap baseline + size-allow spread",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-gate-debt-coverage-size-sweep.md",
+    "status": "open"
+  },
   "TASK-GATE-FEDERATION-CRON-AND-FAN-OUT-ON-FEATURES-FEDERATION": {
     "hash": "6ca6145",
     "git_issue": "6ca6145",
@@ -47425,6 +47802,19 @@
     "title": "Group Chat Turn Orchestration",
     "type": "TASK"
   },
+  "TASK-GROUPED-DB-QUEUE-COUNTS-MEASURE": {
+    "hash": "pending",
+    "extid": "TASK-GROUPED-DB-QUEUE-COUNTS-MEASURE",
+    "type": "TASK",
+    "title": "grouped DB queue counts (measure-first)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-grouped-db-queue-counts-measure.md",
+    "status": "open"
+  },
   "TASK-GROWTH-EPIC-RECONCILIATION": {
     "hash": "3b66ae3",
     "git_issue": "3b66ae3",
@@ -48163,6 +48553,19 @@
     "source": ".plan/tickets/TASK-harness-giwt-json-surface.md",
     "status": "Not Started",
     "git_issue": "cd6c8b5"
+  },
+  "TASK-HARNESS-GUI-REWORK": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-GUI-REWORK",
+    "type": "TASK",
+    "title": "harness GUI rework slices 1-5 (status, browser, run hub, queue tree, usage)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-gui-rework.md",
+    "status": "open"
   },
   "TASK-HARNESS-HOOK-CONTRACT": {
     "hash": "cf78912",
@@ -51623,7 +52026,7 @@
       "worlds"
     ],
     "source": ".plan/tickets/TASK-ivss-scenario-schema.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-IVSS-SHOT-GRAMMAR-ASSEMBLER": {
     "hash": "99ef50e",
@@ -51640,7 +52043,7 @@
       "assembler"
     ],
     "source": ".plan/tickets/TASK-ivss-shot-grammar-assembler.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-IVSS-SHOT-TIMELINE-WIDGET": {
     "hash": "b99b522",
@@ -51708,7 +52111,7 @@
       "video"
     ],
     "source": ".plan/tickets/TASK-ivss-video-run-pipeline.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-JOIN-FLOW-MECHANICS": {
     "epic": "epic-world-chat-channels-invites",
@@ -51722,6 +52125,19 @@
     "tags": [],
     "title": "# Ticket: Join Flow Mechanics",
     "type": "TASK"
+  },
+  "TASK-JSCPD-PASS-5-GROUPED-TRACKING": {
+    "hash": "pending",
+    "extid": "TASK-JSCPD-PASS-5-GROUPED-TRACKING",
+    "type": "TASK",
+    "title": "jscpd pass 5 grouped tracking (17 candidate clusters)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-jscpd-pass-5-grouped-tracking.md",
+    "status": "open"
   },
   "TASK-JSCPD-RATCHET-PERSIST-BASELINE-GATE-ON-RISING-CLONES-DUP": {
     "epic": "(none — hygiene/self-contained)",
@@ -51803,6 +52219,19 @@
     "source": ".plan/tickets/TASK-jwt-consumer-for-agent-tokens-and-mesh-member-auth.md",
     "status": "Blocked"
   },
+  "TASK-JWT-ENV-ONLY-KNOB-AUTHCONFIG": {
+    "hash": "pending",
+    "extid": "TASK-JWT-ENV-ONLY-KNOB-AUTHCONFIG",
+    "type": "TASK",
+    "title": "JWT env-only knob moves into AuthConfig (no behavior change)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-jwt-env-only-knob-authconfig.md",
+    "status": "open"
+  },
   "TASK-JWT-HEADER-ALG-KID-NEVER-ASSERTED-FAIL-OPEN-ROUTE-GUARD-PATT": {
     "epic": "epic-auth-access",
     "extid": "TASK-JWT-HEADER-ALG-KID-NEVER-ASSERTED-FAIL-OPEN-ROUTE-GUARD-PATT",
@@ -51858,6 +52287,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-keep-vs-regenerate-grading-and-dedup-verdict-at-image-persis.md",
     "status": "Not Started"
+  },
+  "TASK-KEYBINDING-MODES-MODAL-LAYER": {
+    "hash": "pending",
+    "extid": "TASK-KEYBINDING-MODES-MODAL-LAYER",
+    "type": "TASK",
+    "title": "keybinding modes modal layer (settings switch)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-keybinding-modes-modal-layer.md",
+    "status": "open"
   },
   "TASK-KEYBOARD-AND-SCREEN-READER-CANVAS-TOKENS": {
     "hash": "ecc6272",
@@ -52583,6 +53025,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-llmfit-fit-service-via-shell-out.md",
     "status": "Not Started"
+  },
+  "TASK-LOADER-QUARANTINE-VERIFY": {
+    "hash": "pending",
+    "extid": "TASK-LOADER-QUARANTINE-VERIFY",
+    "type": "TASK",
+    "title": "loader quarantine — verify-first (exists on dev?)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-loader-quarantine-verify.md",
+    "status": "open"
   },
   "TASK-LOCAL-ARTIFACT-IMPORT-USER-MODEL-REGISTRY-GGUF-LORA-ONNX": {
     "hash": "b83e4f4",
@@ -54133,6 +54588,19 @@
     "source": ".plan/tickets/TASK-matting-via-honkbox-as-first-choice.md",
     "status": "Blocked"
   },
+  "TASK-MCP-ADAPTER-API-LEVEL-EMBEDDING-PROBE": {
+    "hash": "pending",
+    "extid": "TASK-MCP-ADAPTER-API-LEVEL-EMBEDDING-PROBE",
+    "type": "TASK",
+    "title": "API-level embedding for MCP adapter (verify-first probe)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-mcp-adapter-api-level-embedding-probe.md",
+    "status": "open"
+  },
   "TASK-MCP-CLIENT-OVER-STDIO-AND-STREAMABLE-HTTP": {
     "hash": "3fd4937",
     "git_issue": "3fd4937",
@@ -54522,6 +54990,19 @@
     "tags": [],
     "title": "Wire trustModifier from Relationships into Memory Provision",
     "type": "TASK"
+  },
+  "TASK-MEMORYMB-ENFORCEMENT-HARNESS-SANDBOX-PROBE": {
+    "hash": "pending",
+    "extid": "TASK-MEMORYMB-ENFORCEMENT-HARNESS-SANDBOX-PROBE",
+    "type": "TASK",
+    "title": "memoryMb enforcement in harness sandbox (probe-first)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-memorymb-enforcement-harness-sandbox-probe.md",
+    "status": "open"
   },
   "TASK-MESH-CONTENT-FEDERATION-QUOTA": {
     "epic": "epic-mesh-federation-content-sharing",
@@ -55414,7 +55895,7 @@
     "epic": "epic-model-rankings-history",
     "tags": [],
     "source": ".plan/tickets/TASK-model-news-admin-tab.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-MODEL-NEWS-INGESTION-PIPELINE": {
     "hash": "7899d8f",
@@ -55427,7 +55908,7 @@
     "epic": "epic-model-rankings-history",
     "tags": [],
     "source": ".plan/tickets/TASK-model-news-ingestion-pipeline.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-MODEL-NODE-HARDENING-PICKLE-SCAN-COMFYUI-NODE-PIN-BLENDER-AU": {
     "hash": "f3b9194",
@@ -55468,7 +55949,7 @@
     "epic": "epic-model-rankings-history",
     "tags": [],
     "source": ".plan/tickets/TASK-model-rankings-storage-foundation.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-MODEL-RECOMMENDER-PASSIVE-BADGES-IN-PROVIDER-WIZARD": {
     "hash": "13f8e3b",
@@ -57810,6 +58291,19 @@
     "source": ".plan/tickets/TASK-output-style-and-nsfwpolicy-sections-lack-priority-budget-en.md",
     "status": "Not Started"
   },
+  "TASK-OWN-RUN-HISTORY-LIST-SEARCH-SCOPED-PAGINATED": {
+    "hash": "pending",
+    "extid": "TASK-OWN-RUN-HISTORY-LIST-SEARCH-SCOPED-PAGINATED",
+    "type": "TASK",
+    "title": "own-run history list/search (actor+chat scoped, cursor-paginated)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-own-run-history-list-search-scoped-paginated.md",
+    "status": "open"
+  },
   "TASK-OWNER-SCOPED-HARNESS-PERMISSION-DECIDE-AND-LIST-SURFACE": {
     "hash": "2276832",
     "git_issue": "2276832",
@@ -58093,6 +58587,19 @@
     "tags": [],
     "title": "Per Actor Llm",
     "type": "TASK"
+  },
+  "TASK-PER-BRANCH-MEMORY-COUNTERS": {
+    "hash": "pending",
+    "extid": "TASK-PER-BRANCH-MEMORY-COUNTERS",
+    "type": "TASK",
+    "title": "per-branch memory counters (E7)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-per-branch-memory-counters.md",
+    "status": "open"
   },
   "TASK-PER-CHARACTER-VOICE-BINDING-FOR-TTS-PROVIDERS-ELEVENLABS-SHA": {
     "hash": "c515dba",
@@ -59158,6 +59665,19 @@
     "title": "Portable story bundle export import",
     "type": "TASK"
   },
+  "TASK-POST-LAND-BROWSER-EYEBALLS": {
+    "hash": "pending",
+    "extid": "TASK-POST-LAND-BROWSER-EYEBALLS",
+    "type": "TASK",
+    "title": "post-land browser eyeballs (9 owed checks)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-post-land-browser-eyeballs.md",
+    "status": "open"
+  },
   "TASK-POST-SHIP-DEFECT-CROSS-REFERENCE-REVIEW-ROUNDS": {
     "hash": "pending",
     "extid": "TASK-POST-SHIP-DEFECT-CROSS-REFERENCE-REVIEW-ROUNDS",
@@ -59430,6 +59950,19 @@
     ],
     "title": "Professions Service & Routes (Crafting Disciplines)",
     "type": "TASK"
+  },
+  "TASK-PROFILE-SELECTOR-PER-USER-GRANTS": {
+    "hash": "pending",
+    "extid": "TASK-PROFILE-SELECTOR-PER-USER-GRANTS",
+    "type": "TASK",
+    "title": "profile selector per-user grants",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-profile-selector-per-user-grants.md",
+    "status": "open"
   },
   "TASK-PROJECT-OWNER-ROOT-PERMISSIONS": {
     "hash": "d12efef",
@@ -59719,6 +60252,19 @@
     "title": "# TASK-prompt-relationships-section",
     "type": "TASK"
   },
+  "TASK-PROMPT-SECTION-PATTERN-CACHE-BENCHMARK": {
+    "hash": "pending",
+    "extid": "TASK-PROMPT-SECTION-PATTERN-CACHE-BENCHMARK",
+    "type": "TASK",
+    "title": "prompt-section pattern cache — benchmark-first",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-prompt-section-pattern-cache-benchmark.md",
+    "status": "open"
+  },
   "TASK-PROMPT-TEMPLATE-PER-CHAT-OVERRIDE-UX": {
     "epic": "",
     "extid": "TASK-PROMPT-TEMPLATE-PER-CHAT-OVERRIDE-UX",
@@ -59762,6 +60308,19 @@
       "research-gap"
     ],
     "source": ".plan/tickets/TASK-prompt-turn-trace-view-why-this-output-inspector.md",
+    "status": "open"
+  },
+  "TASK-PROMPT-VERSION-HISTORY-USER-OVERRIDES-DIFF-RESTORE": {
+    "hash": "pending",
+    "extid": "TASK-PROMPT-VERSION-HISTORY-USER-OVERRIDES-DIFF-RESTORE",
+    "type": "TASK",
+    "title": "prompt version history (user overrides only: snapshot, diff, restore)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-prompt-version-history-user-overrides-diff-restore.md",
     "status": "open"
   },
   "TASK-PROPERTY-TEST-THE-DB-SCHEMAS-INSERT-READ-ROUND-TRIP": {
@@ -60109,7 +60668,33 @@
     "epic": "epic-byok-local-models",
     "tags": [],
     "source": ".plan/tickets/TASK-pwa-cached-shell-plus-send-queue-offline-survival-slice.md",
-    "status": "Not Started"
+    "status": "done"
+  },
+  "TASK-PWA-SHELL-BUNDLE-BEYOND-PUSH": {
+    "hash": "pending",
+    "extid": "TASK-PWA-SHELL-BUNDLE-BEYOND-PUSH",
+    "type": "TASK",
+    "title": "PWA shell bundle beyond push (install prompt, app badge, share target, file handlers)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-pwa-shell-bundle-beyond-push.md",
+    "status": "open"
+  },
+  "TASK-PWA-WEB-PUSH-ENCRYPTED-VAPID-DEVICE-SUBSCRIPTIONS": {
+    "hash": "pending",
+    "extid": "TASK-PWA-WEB-PUSH-ENCRYPTED-VAPID-DEVICE-SUBSCRIPTIONS",
+    "type": "TASK",
+    "title": "PWA Web Push (DB-encrypted server VAPID, per-device subs, 30-day purge)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-pwa-web-push-encrypted-vapid-device-subscriptions.md",
+    "status": "open"
   },
   "TASK-PYTHON-BRIDGE-CORE-GENERIC-PYTHON3-SUBPROCESS-BRIDGE": {
     "hash": "2767f47",
@@ -60347,6 +60932,19 @@
     ],
     "source": ".plan/tickets/TASK-qwenvl-in-graph-prompt-enhancer.md",
     "status": "Not Started"
+  },
+  "TASK-R6-DROP-AUDIT-COMMENT-CLEANUP": {
+    "hash": "pending",
+    "extid": "TASK-R6-DROP-AUDIT-COMMENT-CLEANUP",
+    "type": "TASK",
+    "title": "R6 drop-audit comment cleanup (12 sites)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-r6-drop-audit-comment-cleanup.md",
+    "status": "open"
   },
   "TASK-RAG-ALPINE": {
     "epic": "epic-rag-ui",
@@ -62118,6 +62716,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-regen-with-custom-instruction-free-text-action.md",
     "status": "done"
+  },
+  "TASK-REGENERATE-STALE-PLAN-ARTIFACTS": {
+    "hash": "pending",
+    "extid": "TASK-REGENERATE-STALE-PLAN-ARTIFACTS",
+    "type": "TASK",
+    "title": "regenerate stale plan artifacts (epics-index + interconnect)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-regenerate-stale-plan-artifacts.md",
+    "status": "open"
   },
   "TASK-REGEX-EXTRACTION-PIPELINE-IMPLEMENTATION": {
     "epic": "(none — proposed epic never materialized)",
@@ -64445,6 +65056,19 @@
     "source": ".plan/tickets/TASK-sanitizer-integration-asan-msan-ubsan-tsan.md",
     "status": "Not Started"
   },
+  "TASK-SANITIZER-SEED-CORPUS-STREAMING-NAMESPACED-ATTRS": {
+    "hash": "pending",
+    "extid": "TASK-SANITIZER-SEED-CORPUS-STREAMING-NAMESPACED-ATTRS",
+    "type": "TASK",
+    "title": "sanitizer seed corpus plus streaming/namespaced-attr gaps (FU-8)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-sanitizer-seed-corpus-streaming-namespaced-attrs.md",
+    "status": "open"
+  },
   "TASK-SAVE-IMPROVED-PROMPT-AS-REUSABLE-TEMPLATE": {
     "epic": "epic-assistant-generation-extensions",
     "extid": "TASK-SAVE-IMPROVED-PROMPT-AS-REUSABLE-TEMPLATE",
@@ -64457,6 +65081,19 @@
     "tags": [],
     "title": "Save improved prompt as reusable template",
     "type": "TASK"
+  },
+  "TASK-SAVED-SEARCHES-PER-USER-CHAT-FLAG": {
+    "hash": "pending",
+    "extid": "TASK-SAVED-SEARCHES-PER-USER-CHAT-FLAG",
+    "type": "TASK",
+    "title": "saved searches (per-user storage, optional chat flag)",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-saved-searches-per-user-chat-flag.md",
+    "status": "open"
   },
   "TASK-SC-SCENE-STARVED-NARRATOR-ABSENT-COVERAGE-SIGNAL-SCENE-COVER": {
     "hash": "60cabe7",
@@ -64906,7 +65543,7 @@
     "epic": "epic-assistant-generation-extensions",
     "tags": [],
     "source": ".plan/tickets/TASK-sd-cpp-provider.md",
-    "status": "Not Started",
+    "status": "done",
     "git_issue": "f1be651"
   },
   "TASK-SD-CPP-REFERENCE-EDIT-PARITY": {
@@ -64951,7 +65588,7 @@
     "label": "task",
     "priority": "medium",
     "source": ".plan/tickets/TASK-sd-multi-provider-text2img-fallback-documented-but-nonexiste.md",
-    "status": "Not Started",
+    "status": "done",
     "tags": [],
     "title": "SD multi-provider text2img fallback documented but nonexistent",
     "type": "TASK"
@@ -65202,6 +65839,19 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/TASK-SERVER-EXTERNAL-MANAGER-INSTANCE-KIND-EXTENSION-COMFYUI-AUDI.md",
+    "status": "open"
+  },
+  "TASK-SERVER-SIDE-CHAT-DRAFTS-MULTI-DEVICE-SYNC": {
+    "hash": "pending",
+    "extid": "TASK-SERVER-SIDE-CHAT-DRAFTS-MULTI-DEVICE-SYNC",
+    "type": "TASK",
+    "title": "server-side chat drafts (multi-device sync, last-write-wins)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-server-side-chat-drafts-multi-device-sync.md",
     "status": "open"
   },
   "TASK-SERVER-SIDE-I18N-MIDDLEWARE": {
@@ -67153,6 +67803,19 @@
     "title": "Template-based entity creation: deterministic plus LLM paths",
     "type": "TASK"
   },
+  "TASK-TEMPLATE-HISTORY-VARIABLE-INLINED-DROPPABLE": {
+    "hash": "pending",
+    "extid": "TASK-TEMPLATE-HISTORY-VARIABLE-INLINED-DROPPABLE",
+    "type": "TASK",
+    "title": "template history with `{{variable}}` inlined — whole-section droppable",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-template-history-variable-inlined-droppable.md",
+    "status": "open"
+  },
   "TASK-TEMPLATE-PREFLIGHT-PRODUCTION-RESOLVER-GATE": {
     "epic": "(none — hygiene/self-contained)",
     "extid": "TASK-TEMPLATE-PREFLIGHT-PRODUCTION-RESOLVER-GATE",
@@ -67599,6 +68262,19 @@
     "source": ".plan/tickets/TASK-the-license-header-checker-runs-in-no-gate-and-the-giwt-subc.md",
     "status": "Not Started"
   },
+  "TASK-THEME4-PHONE-VIEWPORT-THEME6-FINALIZE-VERIFICATION": {
+    "hash": "pending",
+    "extid": "TASK-THEME4-PHONE-VIEWPORT-THEME6-FINALIZE-VERIFICATION",
+    "type": "TASK",
+    "title": "Theme-4 phone-viewport e2e re-run + Theme-6 timed scoped-finalize measurement",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-theme4-phone-viewport-theme6-finalize-verification.md",
+    "status": "open"
+  },
   "TASK-THINKING-TAG-CONTEXT-PRUNE": {
     "epic": "epic-tooling-improvement",
     "extid": "TASK-THINKING-TAG-CONTEXT-PRUNE",
@@ -67672,6 +68348,19 @@
     "tags": [],
     "title": "Ticket epic-link backfill",
     "type": "TASK"
+  },
+  "TASK-TICKET-INDEX-BULK-BIND-NORMALIZE-CHORES": {
+    "hash": "pending",
+    "extid": "TASK-TICKET-INDEX-BULK-BIND-NORMALIZE-CHORES",
+    "type": "TASK",
+    "title": "ticket-index bulk-bind + normalize chores (under index-split parent)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-ticket-index-bulk-bind-normalize-chores.md",
+    "status": "open"
   },
   "TASK-TICKET-STATUS-ENUM-AND-MIGRATION": {
     "epic": "epic-tooling-improvement",
@@ -68337,6 +69026,19 @@
     "source": ".plan/tickets/TASK-TRAININGPROVIDER-ABSTRACTION-TRAINING-JOB-RECORDS-FORWARD-MI.md",
     "status": "open"
   },
+  "TASK-TRAIT-ENGINE-STACK-IN-COMBAT-AND-SAVES": {
+    "hash": "pending",
+    "extid": "TASK-TRAIT-ENGINE-STACK-IN-COMBAT-AND-SAVES",
+    "type": "TASK",
+    "title": "trait-engine stacking in combat attacks and saves",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-trait-engine-stack-in-combat-and-saves.md",
+    "status": "open"
+  },
   "TASK-TRAITS-VOICE-PRIORITY-DECISION": {
     "hash": "0815b98",
     "git_issue": "0815b98",
@@ -68760,7 +69462,7 @@
     "epic": "epic-conversation-branching",
     "tags": [],
     "source": ".plan/tickets/TASK-tui-branch-split-side-channel-slash-commands.md",
-    "status": "In Progress"
+    "status": "done"
   },
   "TASK-TUI-CHAT-CREATE-API-SILENT-CATCH": {
     "hash": "0dbdc9f",
@@ -68992,6 +69694,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-tui-pre-send-age-consent-hint.md",
     "status": "Not Started"
+  },
+  "TASK-TUI-QUEUE-PROMOTE-RETRY-PROBE": {
+    "hash": "pending",
+    "extid": "TASK-TUI-QUEUE-PROMOTE-RETRY-PROBE",
+    "type": "TASK",
+    "title": "TUI queue promote/retry operations (verify-first probe)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tui-queue-promote-retry-probe.md",
+    "status": "open"
   },
   "TASK-TUI-REACTIONS-PLUS-POLLS-VOTING-INLINE": {
     "hash": "ce4c796",
@@ -69269,6 +69984,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-typed-userid-accessor-replacing-the-ctx-as-any-userid-cluste.md",
     "status": "Not Started"
+  },
+  "TASK-TYPED-WORLD-INPUT-BUS-APPLYWORLDINPUT-MOVE-TRAVEL-EPOCH": {
+    "hash": "pending",
+    "extid": "TASK-TYPED-WORLD-INPUT-BUS-APPLYWORLDINPUT-MOVE-TRAVEL-EPOCH",
+    "type": "TASK",
+    "title": "typed world-input bus applyWorldInput (move/travel first union, per-world epoch)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-typed-world-input-bus-applyworldinput-move-travel-epoch.md",
+    "status": "open"
   },
   "TASK-TYPESCRIPT-7-MIGRATION-TYPECHECK-FAILURES": {
     "epic": "",
@@ -70822,6 +71550,32 @@
     "tags": [],
     "source": ".plan/tickets/TASK-windows-launch-scripts-start-bat-start-ps1-under-scripts.md",
     "status": "done"
+  },
+  "TASK-WINDOWS-PYTHON-VENV-ERROR-RESIDUALS": {
+    "hash": "pending",
+    "extid": "TASK-WINDOWS-PYTHON-VENV-ERROR-RESIDUALS",
+    "type": "TASK",
+    "title": "Windows Python venv error residuals — verify-first",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-windows-python-venv-error-residuals.md",
+    "status": "open"
+  },
+  "TASK-WINDOWS-TREE-PREFIX-SEPARATOR-EOL": {
+    "hash": "pending",
+    "extid": "TASK-WINDOWS-TREE-PREFIX-SEPARATOR-EOL",
+    "type": "TASK",
+    "title": "Windows tree-prefix separator and EOL siblings (R1/R5/R7)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-windows-tree-prefix-separator-eol.md",
+    "status": "open"
   },
   "TASK-WIRE-ACHIEVEMENTS-ROUTES": {
     "epic": "epic-achievements",
