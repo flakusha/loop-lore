@@ -32,6 +32,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
@@ -84,14 +85,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "admin-db-backup", },)
-      .onError(({ code, },) => {
-        if (code !== "VALIDATION") { return undefined; }
-        return jsonError({
-          message: "Invalid database restore payload",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.ValidationError,
-        },);
-      },)
+      .onError(invalidPayloadOnError("Invalid database restore payload",),)
       .get(`${prefix}/admin/db/backup`, async (ctx: any,) => {
         return withPermissionAuth(ctx, "admin.backup", async () => {
           return jsonResponse({ backups: listDbBackups(dir,), dir, },);

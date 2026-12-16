@@ -26,8 +26,9 @@ import {
   AdminLlamaSwapStatusResponse,
   ErrorResponse,
 } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, withPermissionAuth, } from "../http-utils";
+import { withPermissionAuth, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
+import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
@@ -73,14 +74,7 @@ async function readStatus(opts: AdminRouteOpts,) {
 export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-llama-swap", },)
-      .onError(({ code, },) => {
-        if (code !== "VALIDATION") { return undefined; }
-        return jsonError({
-          message: "Invalid llama-swap config payload",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.ValidationError,
-        },);
-      },)
+      .onError(invalidPayloadOnError("Invalid llama-swap config payload",),)
       .get(`${prefix}/admin/llama-swap/status`, async (ctx,) => {
         return withPermissionAuth(
           ctx as unknown as Ctx,
