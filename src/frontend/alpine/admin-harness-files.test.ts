@@ -334,6 +334,7 @@ describe("loadHarnessFile", () => {
       harnessFileViewPath: "a.txt",
       harnessFileViewText: "x",
     },);
+
     resetHarnessFileView(state,);
 
     expect(state.harnessFileViewStatus,).toBe("idle",);

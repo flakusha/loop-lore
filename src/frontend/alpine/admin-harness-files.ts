@@ -227,6 +227,7 @@ export async function loadHarnessFile(state: HarnessFilesState, runId: string, r
       `${RUNS_URL}/${encodeURIComponent(runId,)}/file?path=${encodeURIComponent(relPath,)}`,
       JSON_HEADERS,
     );
+
     if (stale()) { return; }
     const failure = await harnessFailure(res, "harness.fileReadError",);
     if (stale()) { return; }
@@ -240,6 +241,7 @@ export async function loadHarnessFile(state: HarnessFilesState, runId: string, r
     const data = parseOr(HarnessSandboxFileReadNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
+
     if (stale()) { return; }
     if (data === null) {
       state.harnessFileViewStatus = "error";
