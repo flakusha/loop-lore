@@ -232,6 +232,26 @@ describe("lsp initialize", () => {
   });
 });
 
+describe("lsp editor guide contract", () => {
+  it("pins the guide handshake snippet to the handler response", async () => {
+    const { handle, writes, } = connectStubbed("x",);
+    const raw = await seedToken(userId,);
+    await handle(msg("initialize", { initializationOptions: { token: raw, }, rootUri: "file:///ws", }, 1,),);
+
+    const result = byId(writes, 1,).result as Record<string, unknown>;
+    const guide = readFileSync(join(import.meta.dir, "../../../docs/guide/editor-lsp.md",), "utf8",);
+    const match = guide.match(/```json\n([\s\S]*?)\n```/,);
+    expect(match,).not.toBeNull();
+
+    const snippet = JSON.parse(match?.[1] ?? "null",) as Record<string, unknown>;
+    expect(snippet["capabilities"],).toEqual(result["capabilities"],);
+    const snippetInfo = snippet["serverInfo"] as Record<string, unknown>;
+    const handlerInfo = result["serverInfo"] as Record<string, unknown>;
+    expect(snippetInfo["name"],).toBe(handlerInfo["name"],);
+    expect(Object.keys(snippetInfo,).sort(),).toEqual(Object.keys(handlerInfo,).sort(),);
+  });
+});
+
 describe("lsp completion", () => {
   const docUri = "file:///ws/main.ts";
 
@@ -295,6 +315,87 @@ describe("lsp completion", () => {
     }, 2,),);
 
     expect(byId(writes, 2,).error?.code,).toBe(LSP_ERRORS.invalidParams,);
+  });
+
+  it("didClose evicts so later completion mirrors unknown-document and reopen re-registers", async () => {
+    const { handle, writes, prompts, } = connectStubbed("done",);
+    const raw = await seedToken(userId,);
+    await handle(msg("initialize", { initializationOptions: { token: raw, }, }, 1,),);
+    await handle(msg("textDocument/didOpen", {
+      textDocument: { uri: docUri, languageId: "typescript", version: 1, text: "const before-close = true;", },
+    }, null,),);
+
+    await handle(msg("textDocument/didClose", {
+      textDocument: { uri: docUri, },
+    }, null,),);
+
+    await handle(msg("textDocument/completion", {
+      textDocument: { uri: docUri, },
+      position: { line: 0, character: 0, },
+    }, 2,),);
+
+    expect(byId(writes, 2,).error?.code,).toBe(LSP_ERRORS.invalidParams,);
+    expect(prompts,).toHaveLength(0,);
+
+    await handle(msg("textDocument/didOpen", {
+      textDocument: { uri: docUri, languageId: "typescript", version: 2, text: "const after-reopen = true;", },
+    }, null,),);
+
+    await handle(msg("textDocument/completion", {
+      textDocument: { uri: docUri, },
+      position: { line: 0, character: 0, },
+    }, 3,),);
+
+    expect(byId(writes, 3,).error,).toBeUndefined();
+    expect(prompts,).toHaveLength(1,);
+    expect(prompts[0],).toContain("const after-reopen = true;",);
+    expect(prompts[0],).not.toContain("before-close",);
+  });
+
+  it("didClose for an unknown URI is harmless", async () => {
+    const { handle, writes, prompts, } = connectStubbed("done",);
+    const raw = await seedToken(userId,);
+    await handle(msg("initialize", { initializationOptions: { token: raw, }, }, 1,),);
+    await handle(msg("textDocument/didClose", {
+      textDocument: { uri: "file:///never-opened.ts", },
+    }, null,),);
+
+    await handle(msg("textDocument/didOpen", {
+      textDocument: { uri: docUri, languageId: "typescript", version: 1, text: "const ok = true;", },
+    }, null,),);
+
+    await handle(msg("textDocument/completion", {
+      textDocument: { uri: docUri, },
+      position: { line: 0, character: 0, },
+    }, 2,),);
+
+    expect(byId(writes, 2,).error,).toBeUndefined();
+    expect(prompts,).toHaveLength(1,);
+  });
+
+  it("cancels a pending debounced completion when its document closes", async () => {
+    const { handle, writes, prompts, } = connectStubbed("done", { debounceMs: 60_000, },);
+    const raw = await seedToken(userId,);
+    await handle(msg("initialize", { initializationOptions: { token: raw, }, }, 1,),);
+    await handle(msg("textDocument/didOpen", {
+      textDocument: { uri: docUri, languageId: "typescript", version: 1, text: "const pending = true;", },
+    }, null,),);
+
+    const completionDone = handle(msg("textDocument/completion", {
+      textDocument: { uri: docUri, },
+      position: { line: 0, character: 0, },
+    }, 2,),);
+
+    await handle(msg("textDocument/didClose", {
+      textDocument: { uri: docUri, },
+    }, null,),);
+
+    await completionDone;
+
+    const answer = byId(writes, 2,);
+    expect(answer.error,).toBeUndefined();
+    expect((answer.result as Record<string, unknown>)["items"],).toEqual([],);
+    expect(prompts,).toHaveLength(0,);
   });
 
   it("ignores didOpen/didChange sent before initialize completes", async () => {

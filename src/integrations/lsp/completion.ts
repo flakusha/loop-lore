@@ -78,6 +78,8 @@ export interface CompletionDispatcher {
   ensureBinding: (authenticatedUserId: string,) => Promise<void>;
   /** Dispatch one completion with debounce + single-flight; rejects on failure. */
   requestCompletion: (target: CompletionTarget,) => Promise<string>;
+  /** Settle a still-debounced completion for `uri` empty (its doc closed). */
+  cancelPendingForUri: (uri: string,) => void;
 }
 
 /**
@@ -91,6 +93,7 @@ export function createCompletionDispatcher(binding: CompletionBinding,): Complet
   const timeoutMs = binding.timeoutMs ?? DEFAULT_COMPLETION_TIMEOUT_MS;
   let timer: NodeJS.Timeout | undefined;
   let pendingResolve: ((value: string,) => void) | null = null;
+  let pendingUri: string | null = null;
   let inFlight: Promise<string> | null = null;
 
   const dispatchCompletion = async (target: CompletionTarget,): Promise<string> => {
@@ -153,13 +156,27 @@ export function createCompletionDispatcher(binding: CompletionBinding,): Complet
     clearTimeout(timer,);
     const { promise, resolve, reject, } = Promise.withResolvers<string>();
     pendingResolve = resolve;
+    pendingUri = target.uri;
     timer = setTimeout(() => {
       timer = undefined;
       pendingResolve = null;
+      pendingUri = null;
       void runExclusive(target,).then(resolve, reject,);
     }, debounceMs,);
 
     return promise;
+  };
+
+  const cancelPendingForUri = (uri: string,): void => {
+    // Only a still-debounced window can be cancelled; an already-dispatched
+    // turn runs to completion (its request predates the close).
+    if (pendingUri !== uri || pendingResolve === null) { return; }
+    clearTimeout(timer,);
+    timer = undefined;
+    pendingUri = null;
+    const resolve = pendingResolve;
+    pendingResolve = null;
+    resolve("",);
   };
 
   const ensureBinding = async (authenticatedUserId: string,): Promise<void> => {
@@ -186,5 +203,5 @@ export function createCompletionDispatcher(binding: CompletionBinding,): Complet
     if (binding.actorId === "") { binding.actorId = authenticatedUserId; }
   };
 
-  return { ensureBinding, requestCompletion, };
+  return { ensureBinding, requestCompletion, cancelPendingForUri, };
 }

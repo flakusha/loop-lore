@@ -4,8 +4,10 @@
 /**
  * Open-document store: `textDocument/didOpen` replaces the whole tracked
  * text, `textDocument/didChange` applies full-sync updates (the last text
- * wins). Plain functions over a caller-owned map, so the handler keeps the
- * connection state and this module owns only the sync shapes.
+ * wins), and `textDocument/didClose` evicts the tracked document so no
+ * stale state survives close. Plain functions over a caller-owned map, so
+ * the handler keeps the connection state and this module owns only the
+ * sync shapes.
  */
 
 /** One tracked open document. */
@@ -61,4 +63,22 @@ export function trackDidChange(docs: Map<string, OpenDoc>, params: Record<string
       },);
     }
   }
+}
+
+/**
+ * Track `textDocument/didClose`: drop the tracked document.
+ * @param docs - connection-owned open-document map
+ * @param params - the notification's `params` object
+ * @returns the closed uri, or undefined when the params carried none
+ */
+export function trackDidClose(docs: Map<string, OpenDoc>, params: Record<string, unknown>,): string | undefined {
+  const docRecord = params["textDocument"];
+  const uri = typeof docRecord === "object" && docRecord !== null
+    ? (docRecord as Record<string, unknown>)["uri"]
+    : undefined;
+
+  if (typeof uri !== "string") { return undefined; }
+  // Unknown or already-closed URIs are a harmless no-op.
+  docs.delete(uri,);
+  return uri;
 }

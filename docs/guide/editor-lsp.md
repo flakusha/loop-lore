@@ -50,13 +50,14 @@ unknown, revoked, or expired token fails `initialize` with code `-32803`
     "textDocumentSync": 1,
     "completionProvider": { "triggerCharacters": [".", ":", "(", " "] }
   },
-  "serverInfo": { "name": "loop-lore-lsp" }
+  "serverInfo": { "name": "loop-lore-lsp", "version": "<package version>" }
 }
 ```
 
 - `textDocumentSync: 1` is Full sync: the client sends the whole document
-  on `didOpen`/`didChange` (last text wins). `completion` for a URI the
-  server has not seen fails — clients always send `didOpen` first.
+  on `didOpen`/`didChange` (last text wins), and `didClose` drops the tracked
+  document. `completion` for a URI the server has not seen (or has closed)
+  fails — clients always send `didOpen` first.
 - Trigger characters are `.`, `:`, `(`, and space. Completions fire
   automatically after these; do not configure client-side trigger
   overrides — the server list above wins, including the trailing space
@@ -130,7 +131,7 @@ is follow-up work once its config shape is confirmed against a real client.
 | `-32803` “unknown, revoked, or expired token” | Re-mint via `POST /admin/integration-tokens` |
 | `-32803` “no harness profile configured” | Enable `harness.acp` with at least one profile server-side |
 | Server exits `1`, stderr “harness.acp is disabled” | Same as above: the server never serves without the harness runtime |
-| `completion` fails “unknown document … send `textDocument/didOpen` first” | Client never opened the URI; stock LSP clients always send `didOpen` |
+| `completion` fails “unknown document … send `textDocument/didOpen` first” | Client never opened the URI (or it was closed via `didClose`); stock LSP clients always send `didOpen` |
 | `items: []` every time | Harness returned empty text; check the configured profile answers at all |
 
 Smoke test: a framed `initialize` (bad token → `-32803`; good token →

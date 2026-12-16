@@ -3,7 +3,7 @@
 
 /**
  * inbound editor-LSP message handler — initialize/shutdown,
- * didOpen/didChange tracking, single-item `textDocument/completion`.
+ * didOpen/didChange/didClose tracking, single-item `textDocument/completion`.
  *
  * The completion path is a READ-ONLY `dispatchHarnessTurn` call (see
  * prompt.ts): the prompt carries an explicit read-only directive, so the
@@ -29,7 +29,7 @@ import type {
 } from "../harness/dispatch";
 import type { HarnessRuntime, } from "../harness/runtime";
 import { type CompletionBinding, CompletionTimeoutError, createCompletionDispatcher, } from "./completion";
-import { type OpenDoc, trackDidChange, trackDidOpen, } from "./documents";
+import { type OpenDoc, trackDidChange, trackDidClose, trackDidOpen, } from "./documents";
 import { LSP_ERRORS, type LspMessage, } from "./protocol";
 
 /** `TextDocumentSyncKind.Full` — clients send the whole document on change. */
@@ -278,6 +278,13 @@ export function createLspMessageHandler(
       case "textDocument/didChange": {
         if (!initialized) { return; }
         trackDidChange(docs, params,);
+        return;
+      }
+
+      case "textDocument/didClose": {
+        if (!initialized) { return; }
+        const closedUri = trackDidClose(docs, params,);
+        if (closedUri !== undefined) { completion.cancelPendingForUri(closedUri,); }
         return;
       }
 
