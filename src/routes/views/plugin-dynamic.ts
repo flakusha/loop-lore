@@ -205,7 +205,12 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       if (gate instanceof Response) { return gate; }
 
       const url = new URL(ctx.request.url,);
-      return await serveWorldsSearch(database, url.searchParams, ...actorArgs(ctx,), ctx.t as ((key: string,) => string) | undefined,);
+      return await serveWorldsSearch(
+        database,
+        url.searchParams,
+        ...actorArgs(ctx,),
+        ctx.t as ((key: string,) => string) | undefined,
+      );
     }, ok200,)
     .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200,)
     .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200,)
