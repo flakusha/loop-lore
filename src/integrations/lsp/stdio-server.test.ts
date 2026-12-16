@@ -34,7 +34,7 @@ import { fakeFactory, } from "../harness/fakes";
 import { WRITE_OR_EXEC_TOOL_KINDS, } from "../harness/permission-policy";
 import { createHarnessRuntime, } from "../harness/runtime";
 import { CompletionTimeoutError, createCompletionDispatcher, } from "./completion";
-import { type OpenDoc, trackDidChange, trackDidOpen, } from "./documents";
+import { type OpenDoc, trackDidChange, trackDidClose, trackDidOpen, } from "./documents";
 import { createLspMessageHandler, type InboundLspDeps, } from "./handler";
 import {
   buildCompletionPrompt,
@@ -742,6 +742,19 @@ describe("lsp documents", () => {
 
     trackDidChange(docs, { textDocument: { uri: 1, }, contentChanges: "nope", },);
     expect(docs.size,).toBe(1,);
+  });
+
+  it("evicts on didClose, returns the closed uri, and ignores bad shapes", () => {
+    const docs = new Map<string, OpenDoc>();
+    trackDidOpen(docs, { textDocument: { uri: "file:///a.ts", text: "hi", }, },);
+
+    expect(trackDidClose(docs, { textDocument: { uri: "file:///a.ts", }, },),).toBe("file:///a.ts",);
+    expect(docs.size,).toBe(0,);
+
+    expect(trackDidClose(docs, { textDocument: { uri: "file:///a.ts", }, },),).toBe("file:///a.ts",);
+    expect(trackDidClose(docs, { textDocument: { uri: 42, }, },),).toBeUndefined();
+    expect(trackDidClose(docs, {},),).toBeUndefined();
+    expect(docs.size,).toBe(0,);
   });
 });
 
