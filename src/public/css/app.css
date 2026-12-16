@@ -4374,7 +4374,7 @@ html {
   max-height: 30vh;
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
   background: var(--color-surface-2, #222238);
   border: 1px solid var(--border-default, #333);
   border-radius: var(--radius-md, 8px);
