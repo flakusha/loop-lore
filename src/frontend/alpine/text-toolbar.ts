@@ -131,8 +131,8 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
       this.reviewProfile = null;
       this.pendingBefore = target.value;
       this.pendingAfter = "";
-      this.confirmOpen = true;
       this.enhancing = true;
+      this.confirmOpen = true;
       try {
         let serverFailed = false;
         const improved = await enhanceText(
@@ -153,16 +153,15 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
         }
 
         this.pendingAfter = improved;
-        // Move focus into the modal once Alpine has rendered the result
-        // (Accept is still x-show-hidden until effects flush).
-        setTimeout(() => {
-          (target.ownerDocument?.querySelector?.("[data-testid='text-toolbar-confirm-accept']",) as HTMLElement | null)
-            ?.focus?.();
-        }, 0,);
       } catch {
         this.confirmError = t("toasts.promptImproveFailed",);
       } finally {
         this.enhancing = false;
+        // Refocus Accept once it is actually rendered & visible (not while enhancing).
+        setTimeout(() => {
+          (target.ownerDocument?.querySelector?.("[data-testid='text-toolbar-confirm-accept']",) as HTMLElement | null)
+            ?.focus?.();
+        }, 0,);
       }
     },
 
@@ -182,8 +181,8 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
       this.reviewProfile = null;
       this.pendingBefore = target.value;
       this.pendingAfter = "";
-      this.confirmOpen = true;
       this.enhancing = true;
+      this.confirmOpen = true;
       try {
         const result = await requestPrompt({ mode: "analyze", text, chatId: this.chatId, },);
         if (!result.ok) {
@@ -205,6 +204,10 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
         this.confirmError = t("analyze.failed",);
       } finally {
         this.enhancing = false;
+        setTimeout(() => {
+          (target.ownerDocument?.querySelector?.("[data-testid='text-toolbar-confirm-close']",) as HTMLElement | null)
+            ?.focus?.();
+        }, 0,);
       }
     },
 
