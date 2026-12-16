@@ -24,8 +24,11 @@ import {
   loadHarnessFiles,
   resetHarnessFileView,
   sandboxEditorHref,
+  sandboxFileViewErrorKey,
   type SandboxFileViewStatus,
 } from "./admin-harness-files";
+import { HarnessSandboxFileReadNullable, } from "./admin-harness-schema";
+import { parseOr, } from "./validation";
 
 const globalState = globalThis as unknown as {
   apiFetch?: ApiFetchMock;
@@ -250,6 +253,22 @@ describe("classifySandboxFileRead", () => {
     expect(classifySandboxFileRead(400, "Sandbox file read refused (escape)",),).toBe("refused",);
     expect(classifySandboxFileRead(500, "boom",),).toBe("refused",);
     expect(classifySandboxFileRead(0, "",),).toBe("error",);
+  });
+});
+
+describe("sandboxFileViewErrorKey + HarnessSandboxFileReadNullable", () => {
+  test("each failure state maps to its own i18n key", () => {
+    expect(sandboxFileViewErrorKey("binary",),).toBe("harness.fileViewBinary",);
+    expect(sandboxFileViewErrorKey("not-found",),).toBe("harness.fileViewNotFound",);
+    expect(sandboxFileViewErrorKey("refused",),).toBe("harness.fileViewRefused",);
+    expect(sandboxFileViewErrorKey("error",),).toBe("harness.fileReadError",);
+  });
+
+  test("the nullable read schema accepts a file read and null, rejects garbage", () => {
+    expect(parseOr(HarnessSandboxFileReadNullable, { path: "a.txt", text: "hi", truncated: false, }, null,),).not
+      .toBeNull();
+    expect(parseOr(HarnessSandboxFileReadNullable, null, null,),).toBeNull();
+    expect(parseOr(HarnessSandboxFileReadNullable, { nope: 1, }, null,),).toBeNull();
   });
 });
 
