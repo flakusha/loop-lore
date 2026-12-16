@@ -2222,6 +2222,7 @@
     "allocationLoadFailed": "Failed to load stat allocation",
     "allocationSaveFailed": "Failed to save stat allocation",
     "allocationSaved": "Stat allocation saved",
+    "allocationStatsNotRequired": "This world does not require stats, so stat allocation is not available",
     "inventoryLoadFailed": "Failed to load inventory.",
     "inventoryEquipFailed": "Failed to equip item.",
     "inventoryUnequipFailed": "Failed to unequip item.",

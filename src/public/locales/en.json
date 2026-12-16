@@ -2396,6 +2396,7 @@
     "allocationLoadFailed": "Failed to load stat allocation",
     "allocationSaveFailed": "Failed to save stat allocation",
     "allocationSaved": "Stat allocation saved",
+    "allocationStatsNotRequired": "This world does not require stats, so stat allocation is not available",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability"

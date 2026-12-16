@@ -26,6 +26,7 @@ const baseCtx = (): StatAllocationState => {
   state.statMin = 8;
   state.statMax = 15;
   state.budget = 27;
+  state.requiresStats = 1;
   state.configLoaded = true;
   state.pointBuyCost = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9, };
   state.catalog = [];
@@ -115,6 +116,25 @@ describeOrSkip("statAllocation.loadConfig", () => {
     expect(ctx.statMax,).toBe(14,);
     expect(ctx.pointBuyCost[14],).toBe(9,);
     expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.requiresStats,).toBe(1,);
+    expect(ctx.canAllocate(),).toBe(true,);
+  });
+
+  test("records requiresStats=0 worlds as not allocatable", async () => {
+    const ctx = baseCtx();
+    handler = async () =>
+      Response.json({
+        requiresStats: 0,
+        statPointBudget: 27,
+        statMin: 8,
+        statMax: 15,
+        pointBuyCost: {},
+      },);
+
+    await ctx.loadConfig("world-no-stats",);
+
+    expect(ctx.requiresStats,).toBe(0,);
+    expect(ctx.canAllocate(),).toBe(false,);
   });
 
   test("starts unconfigured and ignores nudges until loaded", async () => {
@@ -144,6 +164,7 @@ describeOrSkip("statAllocation.save", () => {
   test("PUTs worldId + stats + traitIds and surfaces server error", async () => {
     const ctx = baseCtx();
     ctx.setBinding("actor-1", "world-1",);
+    ctx.requiresStats = 1;
     handler = async (url: string,) => {
       if (url.includes("/stat-allocation/",)) {
         return new Response(JSON.stringify({ error: "Point-buy cost 99 exceeds budget 27", },), { status: 422, },);
@@ -156,6 +177,18 @@ describeOrSkip("statAllocation.save", () => {
 
     expect(calls.some((call,) => call.url.includes("/api/v1/rpg/stat-allocation/actor-1",)),).toBe(true,);
     expect(ctx.error,).toContain("exceeds budget",);
+  });
+
+  test("save is blocked without a fetch when the world does not require stats", async () => {
+    const ctx = baseCtx();
+    ctx.requiresStats = 0;
+    ctx.setBinding("actor-1", "world-no-stats",);
+
+    await ctx.save();
+
+    expect(ctx.canAllocate(),).toBe(false,);
+    expect(calls.some((call,) => call.url.includes("/stat-allocation/",)),).toBe(false,);
+    expect(ctx.error,).not.toBe("",);
   });
 },);
 

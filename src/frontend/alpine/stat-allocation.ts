@@ -48,6 +48,7 @@ export interface StatAllocationState {
   statMin: number | null;
   statMax: number | null;
   budget: number | null;
+  requiresStats: number;
   configLoaded: boolean;
   pointBuyCost: Record<number, number>;
   catalog: CatalogTrait[];
@@ -61,6 +62,7 @@ export interface StatAllocationState {
   loadCatalog(worldId: string,): Promise<void>;
   loadStored(actorId: string,): Promise<void>;
   load(): Promise<void>;
+  canAllocate(): boolean;
   budgetRemaining(): number;
   modifier(ability: AbilityName,): number;
   nudge(ability: AbilityName, delta: number,): void;
@@ -79,6 +81,7 @@ export const statAllocation: StatAllocationState = {
   statMin: null,
   statMax: null,
   budget: null,
+  requiresStats: 0,
   configLoaded: false,
   pointBuyCost: {},
   catalog: [],
@@ -96,6 +99,7 @@ export const statAllocation: StatAllocationState = {
     this.saActorId = actorId;
     this.saWorldId = worldId;
     this.stats = defaultStats();
+    this.requiresStats = 0;
     this.selectedTraits = [];
     this.error = "";
     this.message = "";
@@ -117,6 +121,7 @@ export const statAllocation: StatAllocationState = {
     this.statMin = config.statMin;
     this.statMax = config.statMax;
     this.budget = config.statPointBudget;
+    this.requiresStats = config.requiresStats;
     this.pointBuyCost = { ...config.pointBuyCost, };
     this.configLoaded = true;
     const clamped = { ...this.stats, };
@@ -189,6 +194,10 @@ export const statAllocation: StatAllocationState = {
     }
   },
 
+  canAllocate() {
+    return this.requiresStats !== 0;
+  },
+
   budgetRemaining() {
     if (this.budget === null) {
       return 0;
@@ -226,6 +235,12 @@ export const statAllocation: StatAllocationState = {
     const actorId = this.saActorId;
     const worldId = this.saWorldId;
     if (!actorId || !worldId) {
+      return;
+    }
+
+    if (!this.canAllocate()) {
+      this.error = t("status.allocationStatsNotRequired",);
+
       return;
     }
 
@@ -271,6 +286,7 @@ export function statAllocationFactory(actorId: string, worldId: string,): StatAl
   state.statMin = null;
   state.statMax = null;
   state.budget = null;
+  state.requiresStats = 0;
   state.configLoaded = false;
   state.selectedTraits = [];
   state.pointBuyCost = {};

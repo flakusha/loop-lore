@@ -111,6 +111,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Stat allocation is now enforced against a world's `requires_stats` flag** — `PUT /api/rpg/stat-allocation/:actorId` answers 400 (`stats_not_required`) for worlds with `requires_stats = 0` instead of writing an allocation, and the allocation panel disables Save with a visible reason in such worlds; allocations stored before a world stopped requiring stats remain readable and unchanged.
+
 - **Global notifications bell and character panel tables dismiss/size correctly** — the persistent layout bell panel now closes on outside click and Escape (matching the chat-header bell), and the emotion-avatar jobs, traits and wardrobe tables in the character editor use the shared full-width `admin-table` styling instead of bare content-width tables.
 
 - **Admin Templates/System/Analytics/Users/Agent Actions tabs render correctly (FE-013–FE-016, FE-011)** — the templates grid null-guards `editingTemplate` before dereferencing it, the System tab body is a single `x-if` root so Alpine no longer drops everything after the restart banner, the Analytics shadow-grading/LLM-usage panel sits inside the centered tab container instead of spanning the viewport, admin tables use fixed layout so they fill the row, and the Agent Actions filter inputs use the shared form-input styling.

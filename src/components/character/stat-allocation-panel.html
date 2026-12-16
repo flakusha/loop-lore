@@ -29,6 +29,10 @@
         <code>requires_stats</code> worlds.
       </p>
 
+      <template x-if="!canAllocate()">
+        <p class="form-hint">This world does not require stats — stat allocation is disabled for it.</p>
+      </template>
+
       <p>Budget remaining: <strong x-text="budgetRemaining()"></strong> / <span x-text="budget"></span></p>
 
       <template x-for="ability in ['str', 'dex', 'con', 'int', 'wis', 'cha']" :key="ability">
@@ -52,7 +56,7 @@
         </label>
       </template>
 
-      <button type="button" :disabled="saving" @click="save()">Save allocation</button>
+      <button type="button" :disabled="saving || !canAllocate()" @click="save()">Save allocation</button>
     </div>
   </template>
 

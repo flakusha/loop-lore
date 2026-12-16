@@ -78,6 +78,13 @@ export async function validateAllocation(
     throw new AllocationValidationError("unknown_world", `Unknown world: ${worldId}`,);
   }
 
+  if (!config.requiresStats) {
+    throw new AllocationValidationError(
+      "stats_not_required",
+      `World ${worldId} does not require stats (requires_stats=0); stat allocation is disabled`,
+    );
+  }
+
   if (!validateStatBlock(stats,)) {
     throw new AllocationValidationError("stat_range", "Stat values must be within [1, 30]",);
   }
