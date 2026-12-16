@@ -4,6 +4,7 @@
 <!-- Archive Message Confirmation Modal -->
 <div
   x-show="_archiveConfirmOpen"
+  :class="{ open: _archiveConfirmOpen }"
   x-cloak
   class="modal-overlay"
   @click.self="cancelArchive()"

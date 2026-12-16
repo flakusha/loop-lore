@@ -2,6 +2,7 @@
 <div
   class="modal-overlay"
   x-show="_variantsOpen"
+  :class="{ open: _variantsOpen }"
   @click.self="closeVariants()"
   @keydown.escape.window="closeVariants()"
   x-cloak

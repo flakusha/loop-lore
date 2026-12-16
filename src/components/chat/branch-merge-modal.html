@@ -237,7 +237,7 @@
   x-cloak
   data-testid="branch-merge-wizard-modal"
 >
-  <div class="modal-overlay" @click.self="close()">
+  <div class="modal-overlay" :class="{ open: $store.ui.mergeModalOpen }" @click.self="close()">
     <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('branches.mergeTitle')">
       <div class="modal-header">
         <h3 x-text="t('branches.mergeTitle')"></h3>

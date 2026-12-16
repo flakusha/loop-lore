@@ -99,6 +99,7 @@
     <!-- Persona Create/Edit Modal -->
     <div
       x-show="$store.ui.showPersonaForm"
+      :class="{ open: $store.ui.showPersonaForm }"
       x-cloak
       class="modal-overlay"
       @click.self="$store.ui.showPersonaForm = false"

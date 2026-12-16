@@ -115,6 +115,7 @@
   <div
     class="modal-overlay"
     x-show="mergeFor !== null"
+    :class="{ open: mergeFor !== null }"
     @click.self="mergeFor = null"
     @keydown.escape.window="mergeFor = null"
     x-cloak
@@ -152,6 +153,7 @@
   <div
     class="modal-overlay"
     x-show="deleteFor !== null"
+    :class="{ open: deleteFor !== null }"
     @click.self="deleteFor = null"
     @keydown.escape.window="deleteFor = null"
     x-cloak
