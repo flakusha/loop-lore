@@ -89,6 +89,7 @@ export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {
     if (store && store.branchesChatId && store.branchesChatId !== chatId) {
       store.branches = [];
       store.branchesNextCursor = null;
+      store.branchesLoadingMore = false;
       resetBranchSelection();
     }
 

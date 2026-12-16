@@ -175,6 +175,57 @@ describeOrSkip("chatBranches — loadBranches", () => {
     expect(fetchCalls,).toEqual([],);
   });
 
+  test("chat switch mid-loadMore clears branchesLoadingMore so Load-more works in the new chat", async () => {
+    uiStore.branches = [BRANCH,];
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = "cur-1";
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const bFirst = { ...BRANCH, id: "c2b1", chatId: "chat-2", };
+    const bSecond = { ...BRANCH, id: "c2b2", chatId: "chat-2", };
+
+    // safeResponseJson reads text(), so gate the body there.
+    fetchHandler = (url,) => {
+      if (url.includes("chat-1",) && url.includes("cursor=",)) {
+        const res = new Response("{}", { status: 200, },);
+
+        res.text = async () => {
+          await gate;
+
+          return JSON.stringify({ data: { branches: [{ ...BRANCH, id: "late", },], nextCursor: null, }, },);
+        };
+
+        return res;
+      }
+
+      if (url.includes("chat-2",) && url.includes("cursor=",)) {
+        return Response.json({ data: { branches: [bSecond,], nextCursor: null, }, }, { status: 200, },);
+      }
+
+      return Response.json({ data: { branches: [bFirst,], nextCursor: "cur-2", }, }, { status: 200, },);
+    };
+
+    const ctx = buildCtx({ activeChat: "chat-1", },);
+    const pending = chatBranches.loadMoreBranches!.call(ctx,);
+    ctx.activeChat = "chat-2";
+    await chatBranches.loadBranches!.call(ctx,);
+    release();
+    await pending;
+
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    expect(uiStore.branchesChatId,).toBe("chat-2",);
+
+    await chatBranches.loadMoreBranches!.call(ctx,);
+
+    expect(fetchCalls.at(-1,)?.url,).toBe("/api/v1/chats/chat-2/branches?limit=20&cursor=cur-2",);
+    expect(uiStore.branches,).toEqual([bFirst, bSecond,],);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+  });
+
   test("no-ops without an active chat", async () => {
     await chatBranches.loadBranches!.call(buildCtx({ activeChat: null, },),);
     expect(fetchCalls,).toEqual([],);
