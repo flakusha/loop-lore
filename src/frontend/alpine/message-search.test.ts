@@ -460,11 +460,13 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       querySelector: mock(() => (present ? el : null)),
       querySelectorAll: mock(() => []),
     };
+
     const seenOpts: unknown[] = [];
     const loadOlderMessages = mock(async (opts: unknown,) => {
       seenOpts.push(opts,);
       if (seenOpts.length >= 2) { present = true; }
     },);
+
     const ctx = rawCtx({
       _msgSearchMatches: ["old-1",],
       hasMoreMessages: true,
@@ -472,6 +474,7 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       $refs: { messageList: scope, },
       $nextTick: (fn: () => void,) => fn(),
     },);
+
     await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
     expect(loadOlderMessages,).toHaveBeenCalledTimes(2,);
     expect(seenOpts[0],).toEqual({ preserveScroll: false, },);
@@ -485,6 +488,7 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       querySelector: mock(() => null),
       querySelectorAll: mock(() => []),
     };
+
     const loadOlderMessages = mock(async () => {},);
     const ctx = rawCtx({
       _msgSearchMatches: ["old-1",],
@@ -493,6 +497,7 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       $refs: { messageList: scope, },
       $nextTick: (fn: () => void,) => fn(),
     },);
+
     await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
     expect(loadOlderMessages,).toHaveBeenCalledTimes(SEARCH_NAV_MAX_OLDER_PAGES,);
     expect(ctx._msgSearchNeedsOlder,).toBe(true,);
@@ -503,15 +508,18 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       querySelector: mock(() => null),
       querySelectorAll: mock(() => []),
     };
+
     const ctx = rawCtx({
       _msgSearchMatches: ["old-1",],
       hasMoreMessages: true,
       $refs: { messageList: scope, },
       $nextTick: (fn: () => void,) => fn(),
     },);
+
     const loadOlderMessages = mock(async () => {
       ctx.hasMoreMessages = false;
     },);
+
     ctx.loadOlderMessages = loadOlderMessages;
     await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
     expect(loadOlderMessages,).toHaveBeenCalledTimes(1,);
@@ -525,9 +533,11 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       querySelector: mock(() => (present ? el : null)),
       querySelectorAll: mock(() => []),
     };
+
     const loadOlderMessages = mock(async () => {
       present = true;
     },);
+
     const ctx = rawCtx({
       _msgSearchMatches: ["old-1",],
       _msgSearchNeedsOlder: true,
@@ -536,6 +546,7 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       $refs: { messageList: scope, },
       $nextTick: (fn: () => void,) => fn(),
     },);
+
     ctx.scrollToSearchMatch = (idx: number,) => messageSearch.scrollToSearchMatch!.call(ctx, idx,);
     messageSearch.continueSearchLoadOlder!.call(ctx,);
     await new Promise((resolve,) => setTimeout(resolve, 0,));

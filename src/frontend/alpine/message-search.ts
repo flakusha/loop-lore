@@ -182,11 +182,13 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
         (typeof document !== "undefined"
           ? document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,)
           : null);
+
     const el = findEl();
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center", },);
       return;
     }
+
     const chatId = this.activeChat;
     const token = this._msgSearchToken;
     this._msgSearchNeedsOlder = false;
@@ -198,6 +200,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
         if (this.$nextTick) { this.$nextTick(() => resolve()); }
         else { resolve(); }
       },);
+
       if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
       const found = findEl();
       if (found) {
@@ -205,8 +208,10 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
         found.scrollIntoView({ behavior: "smooth", block: "center", },);
         return;
       }
+
       if ((this.hasMoreMessages as boolean | undefined) === false) { return; }
     }
+
     if (token === this._msgSearchToken && this.activeChat === chatId) { this._msgSearchNeedsOlder = true; }
   },
 
