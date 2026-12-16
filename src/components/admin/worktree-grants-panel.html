@@ -30,6 +30,42 @@
       </select>
     </label>
     <label style="font-size: 12px">
+      {{{t("common.search")}}}
+      <input
+        class="form-input"
+        type="text"
+        style="width: auto"
+        x-model="pickerSearch"
+        @keyup.enter="searchPickerUsers()"
+        data-testid="wtg-user-search"
+      />
+    </label>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers"
+      @click="searchPickerUsers()"
+      data-testid="wtg-user-search-btn"
+    >
+      {{{t("common.search")}}}
+    </button>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers || pickerPage <= 1"
+      @click="goPickerPage(pickerPage - 1)"
+      data-testid="wtg-user-prev"
+    >
+      {{{t("common.previous")}}}
+    </button>
+    <span style="font-size: 12px" x-text="`${pickerPage} · ${pickerTotal}`" data-testid="wtg-user-page"></span>
+    <button
+      class="btn btn-secondary btn-xs"
+      :disabled="loadingUsers || pickerPage * 100 >= pickerTotal"
+      @click="goPickerPage(pickerPage + 1)"
+      data-testid="wtg-user-next"
+    >
+      {{{t("common.next")}}}
+    </button>
+    <label style="font-size: 12px">
       {{{t("admin.worktreeGrants.worktreeRef")}}}
       <input
         class="form-input"

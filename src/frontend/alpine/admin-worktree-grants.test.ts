@@ -65,7 +65,76 @@ test("loadPickerUsers loads the bounded admin users list", async () => {
 
   expect(calls[0]?.url,).toContain("/api/v1/admin/users?page=1&pageSize=100",);
   expect(state.pickerUsers,).toEqual([{ id: "u1", username: "alice", },],);
+  expect(state.pickerTotal,).toBe(1,);
+  expect(state.pickerPage,).toBe(1,);
   expect(state.loadingUsers,).toBe(false,);
+});
+
+test("goPickerPage fetches the next server page and clamps past the last", async () => {
+  handler = async (url,) => {
+    const page = new URL(String(url,), "http://x",).searchParams.get("page",);
+    return Response.json({
+      data: [{
+        id: `u${page}`,
+        username: `user${page}`,
+        display_name: null,
+        role: "user",
+        status: "active",
+        created_at: "2026-01-01",
+        last_seen_at: null,
+      },],
+      total: 150,
+      page: Number(page,),
+      pageSize: 100,
+    },);
+  };
+
+  state.pickerTotal = 150;
+
+  await state.goPickerPage(2,);
+  expect(calls[0]?.url,).toContain("/api/v1/admin/users?page=2&pageSize=100",);
+  expect(state.pickerPage,).toBe(2,);
+  expect(state.pickerUsers,).toEqual([{ id: "u2", username: "user2", },],);
+
+  await state.goPickerPage(99,);
+  expect(calls[1]?.url,).toContain("/api/v1/admin/users?page=2&pageSize=100",);
+});
+
+test("searchPickerUsers resets to page 1 and sends the encoded q", async () => {
+  handler = async () => Response.json({ data: [], total: 0, page: 1, pageSize: 100, },);
+  state.pickerPage = 3;
+  state.pickerSearch = "al ice";
+
+  await state.searchPickerUsers();
+
+  expect(calls[0]?.url,).toBe("/api/v1/admin/users?page=1&pageSize=100&q=al%20ice",);
+  expect(state.pickerPage,).toBe(1,);
+});
+
+test("paging away from the selected user clears the invisible selection", async () => {
+  handler = async () =>
+    Response.json({
+      data: [{
+        id: "u2",
+        username: "bob",
+        display_name: null,
+        role: "user",
+        status: "active",
+        created_at: "2026-01-01",
+        last_seen_at: null,
+      },],
+      total: 200,
+      page: 2,
+      pageSize: 100,
+    },);
+
+  state.grants = [GRANT,];
+  state.pickerTotal = 200;
+
+  await state.goPickerPage(2,);
+
+  expect(state.selectedUserId,).toBe("",);
+  expect(state.grants,).toEqual([],);
 });
 
 test("loadGrants lists audit rows including revoked and expired grants", async () => {

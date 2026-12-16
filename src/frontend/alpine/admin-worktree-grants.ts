@@ -9,8 +9,9 @@
  *   POST   /api/v1/admin/user-worktree-grants                create single-segment grant
  *   DELETE /api/v1/admin/user-worktree-grants/:userId/:ref    revoke (row stays as audit)
  *
- * User selection reuses the existing admin users list endpoint as a bounded
- * picker (page 1, pageSize 100) instead of free-text user ids.
+ * User selection reuses the existing admin users list endpoint
+ * (GET /admin/users?page&pageSize&q) as a paged/searched picker
+ * (pageSize 100) instead of free-text user ids.
  */
 import { safeResponseJson, } from "../../utils";
 import { toDate, } from "../../utils/date";
@@ -40,6 +41,9 @@ export type WorktreeGrantStateLabel = "active" | "revoked" | "expired";
 /** Alpine component state for the worktree-grants section. */
 export interface AdminWorktreeGrantsState {
   pickerUsers: WorktreeGrantUser[];
+  pickerPage: number;
+  pickerTotal: number;
+  pickerSearch: string;
   selectedUserId: string;
   worktreeRef: string;
   expiresAtInput: string;
@@ -52,6 +56,8 @@ export interface AdminWorktreeGrantsState {
   error: string;
   message: string;
   loadPickerUsers(): Promise<void>;
+  searchPickerUsers(): Promise<void>;
+  goPickerPage(page: number,): Promise<void>;
   loadGrants(): Promise<void>;
   createGrant(): Promise<void>;
   beginRevoke(grant: WorktreeGrant,): void;
@@ -92,6 +98,9 @@ function focusSoon(selector: string,): void {
 export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
   return {
     pickerUsers: [],
+    pickerPage: 1,
+    pickerTotal: 0,
+    pickerSearch: "",
     selectedUserId: "",
     worktreeRef: "",
     expiresAtInput: "",
@@ -108,7 +117,12 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
       if (this.loadingUsers) { return; }
       this.loadingUsers = true;
       try {
-        const res = await apiFetch("/api/v1/admin/users?page=1&pageSize=100", {
+        const q = this.pickerSearch.trim();
+        const url = `/api/v1/admin/users?page=${this.pickerPage}&pageSize=100${
+          q ? `&q=${encodeURIComponent(q,)}` : ""
+        }`;
+
+        const res = await apiFetch(url, {
           headers: { Accept: "application/json", },
         },);
 
@@ -124,11 +138,31 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
         );
 
         this.pickerUsers = data.data.map((u,) => ({ id: u.id, username: u.username, }));
+        this.pickerTotal = data.total;
+        this.pickerPage = data.page;
+        // A selection from another page/search is not in the <select>:
+        // clear it (and its grants) instead of acting on an invisible user.
+        if (this.selectedUserId && !this.pickerUsers.some((u,) => u.id === this.selectedUserId)) {
+          this.selectedUserId = "";
+          this.grants = [];
+          this.revokeTarget = null;
+        }
       } catch (error) {
         this.error = error instanceof Error ? error.message : t("admin.worktreeGrants.usersFailed",);
       } finally {
         this.loadingUsers = false;
       }
+    },
+
+    async searchPickerUsers() {
+      this.pickerPage = 1;
+      await this.loadPickerUsers();
+    },
+
+    async goPickerPage(page: number,) {
+      const pages = Math.max(1, Math.ceil(this.pickerTotal / 100,),);
+      this.pickerPage = Math.min(Math.max(1, page,), pages,);
+      await this.loadPickerUsers();
     },
 
     async loadGrants() {
