@@ -39,7 +39,17 @@ export const HONKBOX_PROBE_CACHE_TTL_MS = 300_000;
 /** Wire-contract major this client understands (`"v1"`). */
 export const HONKBOX_SUPPORTED_API_MAJOR = 1;
 
-/** Capability keys the feature gate understands. */
+/**
+ * Capability keys the feature gate understands. Keys use loop-lore names,
+ * NOT a 1:1 mirror of honkbox `FeatureFlags`: `imageOps`, `tools`,
+ * `recognition` (plus `nsfw`, `mesh`, `signed_urls`, `licenses`) gate on
+ * presence of the same-named TOP-LEVEL honkbox sections (`image_ops`,
+ * `tools`, `recognition`, … in `Capabilities`), while the rest read
+ * `features.*` flags. Honkbox-only `features` keys `realtime`,
+ * `moe_cache`, `kv_quant`, `spec_decoding`, `vae_clip` and `rag` are
+ * deliberately NOT consumed (no loop-lore caller needs them); the parser
+ * ignores them so a server advertising them still parses.
+ */
 export const HONKBOX_FEATURE_KEYS = [
   "vision",
   "controlnet",

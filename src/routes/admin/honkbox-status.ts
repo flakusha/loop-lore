@@ -141,7 +141,17 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
     return unavailableStatus(true, "probe-failed",);
   }
 
-  if (!probe.ok) { return unavailableStatus(true, probe.reason,); }
+  if (!probe.ok) {
+    // 401 vs 403 surface distinctly in the panel: a rejected bearer is an
+    // operator credential problem, a 403 is a scoped-key grant problem.
+    // Only the safe reason code crosses; probe detail (URL/key) never does.
+    const reason = probe.httpStatus === 401
+      ? "auth-rejected"
+      : probe.httpStatus === 403
+      ? "scope-denied"
+      : probe.reason;
+    return unavailableStatus(true, reason,);
+  }
   if (!probe.supported) {
     return {
       ...unavailableStatus(true, probe.warning ?? "unsupported-contract",),

@@ -9,7 +9,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import CAPABILITIES_FIXTURE from "./__fixtures__/capabilities.json";
-import { isHonkboxFeatureEnabled, parseHonkboxCapabilities, } from "./capabilities";
+import { HONKBOX_FEATURE_KEYS, isHonkboxFeatureEnabled, parseHonkboxCapabilities, } from "./capabilities";
 
 describe("honkbox /v1/capabilities golden fixture", () => {
   test("parses key fields and feature flags from the landed payload shape", () => {
@@ -51,6 +51,34 @@ describe("honkbox /v1/capabilities golden fixture", () => {
     expect(isHonkboxFeatureEnabled(probe, "jobs",),).toBe(true,);
     expect(isHonkboxFeatureEnabled(probe, "mesh",),).toBe(true,);
     expect(isHonkboxFeatureEnabled(probe, "fizgig",),).toBe(false,);
+
+    // Reconciled keys: imageOps/tools/recognition are NOT honkbox
+    // FeatureFlags — they gate on the same-named top-level Capabilities
+    // sections (`image_ops`, `tools`, `recognition`), which the fixture
+    // advertises. imageOps additionally carries the matting liveness flag.
+    expect(isHonkboxFeatureEnabled(probe, "imageOps",),).toBe(true,);
+    expect(isHonkboxFeatureEnabled(probe, "tools",),).toBe(true,);
+    expect(isHonkboxFeatureEnabled(probe, "recognition",),).toBe(true,);
+    expect(caps.imageOps,).toEqual({ ops: ["resize", "crop",], mattingAvailable: true, },);
+    expect(caps.tools?.parallelToolCalls,).toBe(false,);
+    expect(caps.recognition,).toEqual({ barcode: true, ocr: true, },);
+  });
+
+  test("honkbox-only feature flags parse-forward-compatibly but are not consumed", () => {
+    // realtime/moe_cache/kv_quant/spec_decoding/vae_clip/rag are real
+    // honkbox FeatureFlags in the fixture, but no loop-lore caller needs
+    // them: decided DROP (see HONKBOX_FEATURE_KEYS doc). The parser must
+    // ignore them, never surface them as loop-lore features.
+    const parsed = parseHonkboxCapabilities(CAPABILITIES_FIXTURE,);
+    expect(parsed.ok,).toBe(true,);
+    if (!parsed.ok) { return; }
+    const keys = HONKBOX_FEATURE_KEYS as readonly string[];
+    for (const notConsumed of ["realtime", "moe_cache", "kv_quant", "spec_decoding", "vae_clip", "rag",]) {
+      expect(keys.includes(notConsumed,),).toBe(false,);
+    }
+    for (const wireKey of ["realtime", "moe_cache", "kv_quant", "spec_decoding", "vae_clip", "rag",]) {
+      expect(wireKey in parsed.capabilities.features,).toBe(false,);
+    }
   });
 
   test("unknown top-level and feature keys are non-fatal", () => {

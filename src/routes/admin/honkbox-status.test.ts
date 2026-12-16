@@ -145,6 +145,25 @@ test("probe failure reports unavailable and never leaks the URL or credential", 
   expect(text,).not.toContain(BASE,);
 });
 
+test("probe 401 and 403 surface as distinct auth-rejected vs scope-denied reasons", async () => {
+  for (const [httpStatus, reason,] of [[401, "auth-rejected",], [403, "scope-denied",],] as const) {
+    const app = makeApp("admin", {
+      probe: async () => ({
+        ok: false as const,
+        reason: "http-error" as const,
+        detail: `capabilities request answered HTTP ${String(httpStatus,)}`,
+        httpStatus,
+      }),
+    },);
+
+    const res = await app.handle(new Request(URL_PATH,),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.state,).toBe("unavailable",);
+    expect(body.reason,).toBe(reason,);
+  }
+});
+
 test("successful probe exposes queue, flags and external-tool availability", async () => {
   const res = await makeApp("admin",).handle(new Request(URL_PATH,),);
   expect(res.status,).toBe(200,);

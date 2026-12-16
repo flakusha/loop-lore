@@ -19,7 +19,13 @@
     "python_sidecar": false,
     "texture_postprocess": true,
     "fizgig": false,
-    "residency_control": false
+    "residency_control": false,
+    "realtime": { "sse": true, "websocket": true, "webtransport": false, "binary_frames": false, "datagrams": false },
+    "moe_cache": false,
+    "kv_quant": ["f16"],
+    "spec_decoding": { "enabled": false, "max_draft": 0, "modes": [] },
+    "vae_clip": false,
+    "rag": false
   },
   "formats": {
     "read": ["png", "jpeg", "webp"],
