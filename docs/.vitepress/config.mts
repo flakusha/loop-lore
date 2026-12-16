@@ -202,6 +202,8 @@ export default withMermaid(defineConfig({
           collapsed: false,
           items: [
             { text: 'API Overview', link: '/reference/api' },
+            { text: 'Config Schema', link: '/reference/config-schema.json' },
+            { text: 'Rust API (rustdoc)', link: '/rustdoc/loop_lore_native/index.html' },
           ],
         },
       ],
