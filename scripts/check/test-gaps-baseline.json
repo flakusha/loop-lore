@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T06:15:39.988Z",
-  "count": 1386,
+  "generatedAt": "2026-12-16T06:31:33.942Z",
+  "count": 1387,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -753,6 +753,7 @@
     "src/integrations/harness/terminal-bridge.ts#MAX_TERMINAL_OUTPUT_BYTES",
     "src/integrations/harness/usage-ledger.ts#realClock",
     "src/integrations/honkbox/model-lifecycle.ts#DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS",
+    "src/integrations/inbound/stdio-proxy-main.ts#runStdioProxyMain",
     "src/integrations/loop-lore-facade/ops/delegation-steer.ts#DELEGATE_BATCH_PREFIX",
     "src/integrations/loop-lore-facade/ops/delegation-steer.ts#DELEGATE_TURN_KEY_PREFIX",
     "src/integrations/loop-lore-facade/ops/delegation-steer.ts#DelegateCancelBody",

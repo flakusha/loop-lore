@@ -25,14 +25,14 @@ import type { Kysely, } from "kysely";
 import { APP_VERSION, } from "../../config/constants";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
-import { setEffectiveServerBind, type StateEnv, } from "../../config/state-dir";
+import { type StateEnv, } from "../../config/state-dir";
 import { getDatabase, } from "../../db/index";
 import type { DB, } from "../../db/schema";
 import { createLogger, getLogger, } from "../../logger";
 import { buildInboundFacadeContext, } from "../inbound/principal";
 import { runStdioEntrypoint, } from "../inbound/stdio-boot";
-import { parseProxyAddr, resolveProxyClient, } from "../inbound/stdio-proxy";
-import { runStdioProxyRelay, } from "../inbound/stdio-proxy-relay";
+import { parseProxyAddr, } from "../inbound/stdio-proxy";
+import { runStdioProxyMain, } from "../inbound/stdio-proxy-main";
 import { getFacadeRegistry, } from "../loop-lore-facade/instance";
 import { buildMcpServer, MCP_SERVER_NAME, } from "../loop-lore-facade/mcp/server";
 import type { FacadeContext, } from "../loop-lore-facade/types";
@@ -89,38 +89,7 @@ export async function mainProxy(
   addrArg: string,
   opts?: { input?: NodeJS.ReadableStream; output?: NodeJS.WritableStream; env?: StateEnv; config?: Config },
 ): Promise<void> {
-  createLogger();
-  const logger = getLogger();
-  const config = opts?.config ?? loadConfig();
-  setEffectiveServerBind(config.server,);
-  let client;
-  try {
-    client = resolveProxyClient(addrArg, opts?.env,);
-  } catch (error) {
-    logger.warn(
-      `inbound MCP stdio proxy refused to start: ${(error as Error).message}`,
-      { module: MCP_SERVER_NAME, },
-    );
-
-    process.exitCode = 1;
-    return;
-  }
-
-  const code = await runStdioProxyRelay({
-    input: opts?.input ?? process.stdin,
-    output: opts?.output ?? process.stdout,
-    addr: client.addr,
-    token: client.token,
-    protocol: "mcp",
-  },);
-
-  if (code !== 0) {
-    logger.error("inbound MCP stdio proxy relay failed", undefined, { module: MCP_SERVER_NAME, },);
-    process.exitCode = 1;
-    return;
-  }
-
-  logger.info("inbound MCP stdio proxy closed; the server keeps running", { module: MCP_SERVER_NAME, },);
+  await runStdioProxyMain(addrArg, { ...opts, protocol: "mcp", label: "MCP", module: MCP_SERVER_NAME, },);
 }
 
 /**
