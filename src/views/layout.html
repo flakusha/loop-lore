@@ -549,7 +549,7 @@
         <span class="notification-bell__icon">🔔</span>
         <span class="notification-bell__badge" x-show="unreadCount > 0" x-text="unreadCount"></span>
       </button>
-      <div class="notification-bell__panel" x-show="open" x-cloak>
+      <div class="notification-bell__panel" x-show="open" x-cloak @click.outside="open = false" @keydown.escape.window="open = false">
         <div class="notification-bell__header">
           <span>Notifications</span>
           <button type="button" class="notification-bell__markall" @click="markAllRead()" x-show="unreadCount > 0">Mark all read</button>
