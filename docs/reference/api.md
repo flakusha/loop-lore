@@ -578,6 +578,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/batch/export | — |
 | GET | /api/v1/chats/filters | Get the caller's saved chat-list filter snapshot |
 | PUT | /api/v1/chats/filters | Replace the caller's saved chat-list filter snapshot |
+| POST | /api/v1/chats/import | Import a chat |
 | GET | /api/v1/chats/joinable | — |
 | GET | /api/v1/chats/joinable/nearby | — |
 | GET | /api/v1/comfyui-builder/chains | List builder chains |

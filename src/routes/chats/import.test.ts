@@ -13,7 +13,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
-import { chatsRoutes, } from "./index";
+import { chatImportRoutes, } from "./import";
 
 const testConfig = {
   assistant: { enabled: false, },
@@ -38,7 +38,7 @@ async function seed(db: Kysely<DB>,): Promise<void> {
 function makeApp(db: Kysely<DB>, userId: string | null,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(chatsRoutes({ database: db, config: testConfig, },),);
+    .use(chatImportRoutes({ database: db, config: testConfig, },),);
 }
 
 /** POST an import body and return the response. */

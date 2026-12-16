@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Import service: file-supplied identity is ignored, and speakers resolve to
+ * actors the importing user owns.
+ */
+import { describe, expect, test, } from "bun:test";
+import type { ImportedChat, } from "../../chat/import/types";
+import type { Config, } from "../../config/schema";
+import { MessageRole, MessageVisibility, } from "../../db/enums";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import { importChat, } from "./import-service";
+
+const testConfig = {
+  assistant: { enabled: false, },
+  encryption: { compressThreshold: 1024, compressAlgorithm: "gzip", },
+  generation: { providers: { openaiCompatible: [], }, defaultProvider: null, },
+  nsfw: { allowNsfw: true, nsfwMinAge: 18, },
+} as unknown as Config;
+
+const IMPORTED: ImportedChat = {
+  format: "loop-lore",
+  name: "Shared Merlin",
+  type: "direct",
+  mode: "story",
+  messages: [{
+    role: MessageRole.Character,
+    speaker: "Merlin",
+    isUser: false,
+    content: "Well met",
+    createdAt: "2024-01-02 03:04:05",
+    visibility: MessageVisibility.Visible,
+  },],
+  skipped: 0,
+  warnings: [],
+};
+
+describe("importChat", () => {
+  test("never reuses another user's same-named character actor", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertUsers(db, "bob", "Bob", { id: "u2", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+    await insertActors(db, "Merlin", { id: "bob-merlin", actor_type: "character", user_id: "u2", owner_id: "u2", },);
+
+    const result = await importChat({ database: db, config: testConfig, userId: "u1", imported: IMPORTED, },);
+
+    const chat = await db.selectFrom("chats",).select(["created_by", "name",],)
+      .where("id", "=", result.chatId,).executeTakeFirstOrThrow();
+
+    expect(chat,).toMatchObject({ created_by: "u1", name: "Shared Merlin", },);
+
+    const merlins = await db.selectFrom("actors",).select(["id", "owner_id",],)
+      .where("display_name", "=", "Merlin",).execute();
+
+    expect(merlins.map((actor,) => actor.owner_id).sort(),).toEqual(["u1", "u2",],);
+
+    const ownMerlin = merlins.find((actor,) => actor.owner_id === "u1");
+    const messages = await db.selectFrom("messages",).select(["actor_id", "content_plaintext",],)
+      .where("chat_id", "=", result.chatId,).execute();
+
+    expect(messages,).toEqual([{ actor_id: ownMerlin!.id, content_plaintext: "Well met", },],);
+
+    await db.destroy();
+  });
+});
