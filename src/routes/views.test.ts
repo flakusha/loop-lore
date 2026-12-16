@@ -3,11 +3,12 @@
  */
 import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
+import { join, } from "node:path";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertChats, insertUsers, } from "../test-utils/insert-helpers";
 import { applyI18n, viewRoutes, } from "./views";
-import { resetLayoutConfigCache, } from "./views/layout";
+import { resetLayoutConfigCache, resolveIncludes, } from "./views/layout";
 
 beforeAll(() => {
   // The layout-wrapped views call wrapWithLayout → editorBootstrap →
@@ -434,5 +435,32 @@ describe("NSFW moderation admin view", () => {
     // Lazy default consent row is present, and no moderation actions exist yet
     expect(body,).toContain("NSFW enabled",);
     expect(body,).toContain("No moderation actions recorded",);
+  });
+});
+
+describe("resolveIncludes", () => {
+  test("expands a component include inline", () => {
+    const out = resolveIncludes("before {{> header.html}} after",);
+    expect(out,).toContain('id="header-slot"',);
+    expect(out,).not.toContain("{{>",);
+    expect(out.startsWith("before ",),).toBe(true,);
+    expect(out.endsWith(" after",),).toBe(true,);
+  });
+
+  test("leaves content without includes untouched", () => {
+    expect(resolveIncludes("plain {{title}} text",),).toBe("plain {{title}} text",);
+  });
+
+  test("throws on a missing include", () => {
+    expect(() => resolveIncludes("{{> does-not-exist.html}}",)).toThrow(
+      "Include not found: does-not-exist.html",
+    );
+  });
+
+  test("throws when the include is already in the chain", () => {
+    const resolved = join(import.meta.dir, "..", "components", "header.html",);
+    expect(() => resolveIncludes("{{> header.html}}", new Set([resolved,],),)).toThrow(
+      "Circular include detected: header.html",
+    );
   });
 });
