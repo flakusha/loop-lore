@@ -128,6 +128,20 @@ describe("textToolbar", () => {
     expect(textarea.value,).toBe("hello polished world",);
   });
 
+  test("stale selection after field shrinks: accept is a no-op", async () => {
+    textarea.value = "hello rough world";
+    textarea.selectionStart = 6;
+    textarea.selectionEnd = 11;
+    const toolbar = mount();
+    await toolbar.enhance("wording",);
+    textarea.value = "hi";
+    toolbar.acceptConfirm();
+    expect(textarea.value,).toBe("hi",);
+    expect(toolbar.confirmOpen,).toBe(false,);
+    expect(toolbar.undoDepth,).toBe(0,);
+    expect(inputEvents,).toEqual([],);
+  });
+
   test("review renders a profile without touching the field", async () => {
     globals.apiFetch = () =>
       Promise.resolve(Response.json({

@@ -216,10 +216,16 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
       const target = internals.el;
       if (this.confirmKind !== "enhance" || this.enhancing || !this.pendingAfter) { return; }
       if (target && !this.disabled) {
+        const sel = internals.selection;
+        // Stale selection (field shrank while modal was open): no-op rather
+        // than replacing the whole field with a selection-only candidate.
+        if (sel && sel.end > target.value.length) {
+          this.closeConfirm();
+          return;
+        }
         internals.undo.push(target.value,);
         this.undoDepth = internals.undo.depth;
-        const sel = internals.selection;
-        target.value = sel && sel.end <= target.value.length
+        target.value = sel
           ? target.value.slice(0, sel.start,) + this.pendingAfter + target.value.slice(sel.end,)
           : this.pendingAfter;
 
