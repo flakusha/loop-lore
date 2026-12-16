@@ -114,6 +114,16 @@ export function redactSecretConfigValues(
   return out;
 }
 
+/** Whether a value carries the redaction marker at any depth. */
+function containsRedactedMarker(value: unknown,): boolean {
+  if (value === REDACTED_MARKER) { return true; }
+  if (Array.isArray(value,)) { return value.some(containsRedactedMarker,); }
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value,).some(containsRedactedMarker,);
+  }
+  return false;
+}
+
 /**
  * Build the override object a PUT should persist: the submitted body, with
  * stored values kept for schema write-only fields the body leaves out.
@@ -138,10 +148,10 @@ export function preserveStoredWriteOnlyConfig(
 
   for (const field of buildConfigForm(schema,)) {
     if (!field.writeOnly) { continue; }
-    if (effective[field.key] === REDACTED_MARKER) { delete effective[field.key]; }
+    if (containsRedactedMarker(effective[field.key],)) { delete effective[field.key]; }
     if (Object.hasOwn(effective, field.key,) && effective[field.key] !== undefined) { continue; }
     const stored = existing[field.key];
-    if (stored !== undefined && stored !== REDACTED_MARKER) { effective[field.key] = stored; }
+    if (stored !== undefined && !containsRedactedMarker(stored,)) { effective[field.key] = stored; }
   }
 
   return effective;

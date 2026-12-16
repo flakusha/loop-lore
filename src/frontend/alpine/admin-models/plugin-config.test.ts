@@ -230,17 +230,39 @@ describe("plugin config payload builder", () => {
     }
   });
 
-  test("requires re-entry for a required existing secret and reports required scalars", () => {
-    const result = buildPluginConfigPayload(
+  test("allows a stored required secret to stay omitted and still reports required scalars", () => {
+    const blocked = buildPluginConfigPayload(
       REQUIRED_SECRET_FIELDS,
       { apiKey: "[REDACTED]", },
-      { endpoint: "", apiKey: "[REDACTED]", },
+      { endpoint: "", apiKey: "", },
     );
 
-    expect(result.ok,).toBe(false,);
-    if (!result.ok) {
-      expect(result.fieldErrors.endpoint,).toBeTruthy();
-      expect(result.fieldErrors.apiKey,).toBeTruthy();
+    expect(blocked.ok,).toBe(false,);
+    if (!blocked.ok) {
+      expect(blocked.fieldErrors.endpoint,).toBeTruthy();
+      expect(blocked.fieldErrors.apiKey,).toBeUndefined();
+    }
+
+    const saved = buildPluginConfigPayload(
+      REQUIRED_SECRET_FIELDS,
+      { apiKey: "[REDACTED]", },
+      { endpoint: "https://api.example", apiKey: "", },
+    );
+
+    expect(saved.ok,).toBe(true,);
+    if (saved.ok) {
+      expect("apiKey" in saved.payload,).toBe(false,);
+    }
+
+    const missing = buildPluginConfigPayload(
+      REQUIRED_SECRET_FIELDS,
+      {},
+      { endpoint: "https://api.example", apiKey: "", },
+    );
+
+    expect(missing.ok,).toBe(false,);
+    if (!missing.ok) {
+      expect(missing.fieldErrors.apiKey,).toBeTruthy();
     }
 
     const retained = buildPluginConfigPayload(
@@ -250,6 +272,9 @@ describe("plugin config payload builder", () => {
     );
 
     expect(retained.ok,).toBe(true,);
+    if (retained.ok) {
+      expect(retained.payload.apiKey,).toBe("new-secret",);
+    }
   });
 
   test("omits empty required fields that have a manifest default", () => {

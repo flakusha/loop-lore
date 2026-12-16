@@ -214,10 +214,13 @@ export function buildPluginConfigPayload(
 
     if (error !== "") {
       fieldErrors[field.key] = error;
-    } else if (field.required && !included && !field.hasDefault) {
-      fieldErrors[field.key] = field.control === "password" && hasStoredKey(storedConfig, field.key,)
-        ? t("admin.pluginConfig.requiredSecretReentry",)
-        : t("admin.pluginConfig.required",);
+    } else if (
+      field.required && !included && !field.hasDefault &&
+      !(field.control === "password" && hasStoredKey(storedConfig, field.key,))
+    ) {
+      // The server preserves a stored write-only value the body omits, so an
+      // existing secret satisfies `required` without re-entry.
+      fieldErrors[field.key] = t("admin.pluginConfig.required",);
     }
   }
 

@@ -262,5 +262,30 @@ describe("config-store", () => {
       );
       expect(Object.hasOwn(storedMarker, "apiKey",),).toBe(false);
     });
+
+    test("a nested marker inside a write-only value is treated as absent", () => {
+      const nestedSchema: PluginConfigSchema = {
+        type: "object",
+        properties: { bundle: { type: "object", writeOnly: true, }, },
+      };
+      const submitted = { bundle: { list: ["ok", REDACTED_MARKER,], }, };
+
+      const replaced = preserveStoredWriteOnlyConfig(
+        submitted,
+        { bundle: "secret:v1:stored", },
+        nestedSchema,
+      );
+      expect(replaced.bundle,).toBe("secret:v1:stored");
+
+      const dropped = preserveStoredWriteOnlyConfig(submitted, {}, nestedSchema,);
+      expect(Object.hasOwn(dropped, "bundle",),).toBe(false);
+
+      const arrayMarker = preserveStoredWriteOnlyConfig(
+        { bundle: ["x", { deep: REDACTED_MARKER, },], },
+        {},
+        nestedSchema,
+      );
+      expect(Object.hasOwn(arrayMarker, "bundle",),).toBe(false);
+    });
   });
 });
