@@ -36,3 +36,13 @@ participate.
 - [ ] Participants (users + AI actors) can cast votes in-flow
 - [ ] Poll closes and posts results as a system message
 - [ ] Unit tests: creation, duplicate vote rejection, close path
+
+## Premise correction (2026-12-16, lane C)
+
+Status unchanged. Correction: the polls dependency has landed —
+`src/chat/service/polls.ts:320` `votePoll`, route at
+`src/routes/message-polls.ts:135`, covered by
+`src/chat/service/polls.test.ts`. The `/poll` slash command itself
+remains residual: `src/assistant/commands/poll.ts` is absent and no
+poll command is registered in `src/assistant/commands/index.ts`
+(verified this lane).

@@ -3,10 +3,11 @@
 
 # TASK: sd.cpp provider — ComfyUI-first opt-in fallback adapter (Phase 1)
 
-**Status:** In Progress
+**Status:** Done
 
-**Status Note:** Implemented on `sdcpp-discovery` (2026-11-12) — see the
-amendment under Acceptance Criteria. Not landed.
+**Status Note:** Superseded 2026-12-16 (lane C reconciliation vs dev
+`6316cec5d`): the prior "Not landed" note is stale — the provider and
+failover routing shipped on dev; see ## Resolution below.
 **Priority:** low
 **Effort:** Small-Medium
 **Epic:** epic-assistant-generation-extensions
@@ -75,3 +76,14 @@ hold through the knob; the engine and provider registry are untouched.
   (`image-engine/index.test.ts`), routing order under both knob states
   (`comfyui-first.test.ts`, `image-gen-route.test.ts`), no live server calls
   (fetch is stubbed).
+
+## Resolution
+
+Reconciled 2026-12-16 vs dev `6316cec5d` (lane C). Evidence:
+`src/generation/image-engine/index.ts:51` `case "sdcpp"`;
+`src/generation/image-engine/comfyui-first.ts:26` `comfyUiFirstOrder`,
+used at `src/generation/image-gen-route.ts:399` and :491
+`generateImagesWithFailover`; tests in `comfyui-first.test.ts`,
+`image-engine/index.test.ts`, and `image-gen-route.test.ts`. The
+Status Note "Not landed" above is superseded by this reconciliation.
+All acceptance criteria were already ticked in-ticket.

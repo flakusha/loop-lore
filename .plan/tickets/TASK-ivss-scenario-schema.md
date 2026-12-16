@@ -3,7 +3,7 @@
 
 # TASK: IVSS scenario schema
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-image-video-scenario-studio
@@ -45,3 +45,12 @@ reference, doc and annotation tail lands in `108_ivss_scenario_references_docs_a
 - [x] `scenario_references`, `scenario_docs`, `annotations` and the
       `AssetLinkEntity` additions land in migration 108
 - [x] Targeted tests and `bun run check` green
+
+## Resolution
+
+Reconciled 2026-12-16 vs dev `6316cec5d` (lane C). Evidence:
+`src/db/migrations/009_ivss.ts:54` creates `scenario_fragments` and
+:86 `scenario_references` (the consolidated baseline renumbers the
+107/108 migrations cited in the Context above); schema behaviour is
+covered by `src/db/ivss-scenario-fragments.test.ts`. All acceptance
+criteria were already ticked in-ticket.

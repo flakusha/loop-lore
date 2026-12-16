@@ -22,9 +22,9 @@ SUPERSEDED 2026-12-03 per pre-promotion research (`.tmp/research/harness-capabil
 
 - [x] `McpConfig` type + defaults + validation SHIPPED (see Context) — no new schema work
 - [ ] Startup wiring: enabled servers spawn via the wrapper from `TASK-harness-mcp-client-wrapper`; master `enabled: false` (or per-server `enabled: false`) registers nothing — no partial registration
-- [ ] Per-server `allowlist` (empty/absent exports no tools) enforced at registration
+- [x] Per-server `allowlist` (empty/absent exports no tools) enforced at registration — Evidence 2026-12-16: empty allowlist skipped and allowlist membership gated at registration (`packages/plugins/core/mcp-bridge/plugin.ts:createMcpBridgePlugin.onLoad`); registry rows limited to allowlisted tools (`src/integrations/mcp/client.ts:mcpRegistryEntries`); per-call server resolution requires the allowlist (`src/harness/web-tools.ts:resolveSearchServer`)
 - [ ] `configs/config.mcp.example.toml` example committed (check; add if missing)
-- [ ] Unit tests: disabled-server skip, allowlist filtering, both transport shapes
+- [x] Unit tests: disabled-server skip, allowlist filtering, both transport shapes — Evidence 2026-12-16: disabled/no-allowlist connects nothing and allowlisted tools register (`src/integrations/mcp/client.test.ts:createMcpBridgePlugin`); both transport shapes built (`client.test.ts:transportFor`); delegation coverage (`src/harness/web-tools.test.ts:web_search delegation`)
 - [ ] `bun run check` green
 
 ## Technical Notes

@@ -3,7 +3,7 @@
 
 # TASK: IVSS shot grammar assembler
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-image-video-scenario-studio
@@ -45,3 +45,10 @@ style is an optional input section, not a required field.
 - [x] Tests cover byte-stability, timestamp formatting, over-budget reporting,
       empty-shot rejection, big-seed preservation and workflow substitution
 - [x] Targeted tests and gates green
+
+## Resolution
+
+Reconciled 2026-12-16 vs dev `6316cec5d` (lane C). Evidence:
+`src/generation/ivss/shot-grammar.ts:97` `compileShotGrammar`,
+covered by `src/generation/ivss/shot-grammar.test.ts`. All acceptance
+criteria were already ticked in-ticket.

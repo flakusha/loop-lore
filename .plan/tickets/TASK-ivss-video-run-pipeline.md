@@ -3,7 +3,7 @@
 
 # TASK: IVSS video run pipeline
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-image-video-scenario-studio
@@ -61,3 +61,12 @@ adapter can supply a render client when a live job route exists.
 - [x] Selecting the honkbox backend without a video job route fails before the
       CAS claim (fragment stays Planned, no job, no ComfyUI submit), and an
       injected adapter can supply the render client for that backend
+
+## Resolution
+
+Reconciled 2026-12-16 vs dev `6316cec5d` (lane C). Evidence:
+`src/generation/ivss/run-pipeline.ts:241` `startIvssFragmentRun`,
+consumes `compileShotGrammar` (:270) and is wired at
+`src/routes/ivss/run.ts:141`; covered by
+`src/generation/ivss/run-pipeline.test.ts`. All acceptance criteria
+were already ticked in-ticket.
