@@ -2729,6 +2729,13 @@
     "filesButton": "Browse files",
     "openSandboxInEditor": "Open sandbox in $EDITOR",
     "filesError": "Could not load the sandbox file tree.",
+    "viewFile": "View",
+    "fileViewClose": "Close",
+    "fileTruncated": "Truncated — showing the start of the file.",
+    "fileViewBinary": "This file is binary and cannot be displayed as text.",
+    "fileViewNotFound": "File not found in the sandbox.",
+    "fileViewRefused": "Reading this file was refused.",
+    "fileReadError": "Could not load the file.",
     "noRuns": "No harness runs recorded yet",
     "assistant": {
       "title": "Harness",

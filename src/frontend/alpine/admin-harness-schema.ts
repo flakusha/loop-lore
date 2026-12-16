@@ -114,6 +114,9 @@ export const HarnessSandboxFileReadSchema = Type.Object({
   /** True when the file was larger than the server's read cap. */
   truncated: Type.Boolean({},),
 },);
+/** The file read, nullable — "no file open" is exactly the bad-response state. */
+export const HarnessSandboxFileReadNullable = Type.Union([HarnessSandboxFileReadSchema, Type.Null(),],);
+
 /**
  * The listing, nullable — `parseOr` needs a fallback of the schema's own
  * static type, and "no tree loaded" is exactly the state after a bad

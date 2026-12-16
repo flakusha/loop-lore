@@ -12,9 +12,10 @@
  * helper against the server-seeded `__EDITOR_FILE_ROOT__`.
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { editorUrl, joinEditorPath, } from "../open-in-editor";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, RUNS_URL, } from "./admin-harness-detail";
-import { HarnessSandboxFilesNullable, } from "./admin-harness-schema";
+import { HarnessSandboxFileReadNullable, HarnessSandboxFilesNullable, } from "./admin-harness-schema";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 
@@ -89,6 +90,50 @@ export function sandboxEditorHref(fileRoot: string, sandboxRoot: string, entryPa
   return editorUrl({ path: joinEditorPath(fileRoot, `${sandboxRoot}/${entryPath}`,), },);
 }
 
+/**
+ * Viewer state machine for one sandbox file read. `binary`, `not-found` and
+ * `refused` are the server's distinct refusal classes (binary sniff, missing
+ * run/sandbox/file, every other refusal); `error` is a transport/shape failure
+ * that never reached a refusal decision.
+ */
+export type SandboxFileViewStatus = "idle" | "loading" | "ready" | "binary" | "not-found" | "refused" | "error";
+
+/** The terminal failure states of {@link SandboxFileViewStatus}. */
+export type SandboxFileViewFailure = Exclude<SandboxFileViewStatus, "idle" | "loading" | "ready">;
+
+/**
+ * Classify one failed `/file` read into its viewer state. The server names the
+ * refusal kind in its error message (`Sandbox file read refused (<kind>)`),
+ * and missing things answer 404, so both signals are consulted.
+ * @param status - HTTP status of the failure, or 0 when no answer arrived
+ * @param message - server error message (may be "")
+ * @returns {SandboxFileViewFailure}
+ */
+export function classifySandboxFileRead(status: number, message: string,): SandboxFileViewFailure {
+  if (message.includes("binary",)) { return "binary"; }
+  if (status === 404) { return "not-found"; }
+  if (!status) { return "error"; }
+  return "refused";
+}
+
+/**
+ * The i18n key for a viewer failure state's message.
+ * @param status - terminal failure state
+ * @returns {string} translation key
+ */
+export function sandboxFileViewErrorKey(status: SandboxFileViewFailure,): string {
+  switch (status) {
+    case "binary":
+      return "harness.fileViewBinary";
+    case "not-found":
+      return "harness.fileViewNotFound";
+    case "refused":
+      return "harness.fileViewRefused";
+    case "error":
+      return "harness.fileReadError";
+  }
+}
+
 /** The slice of tab state the tree view touches. */
 export interface HarnessFilesState {
   harnessRunId: string;
@@ -98,6 +143,11 @@ export interface HarnessFilesState {
   harnessFilesRoot: string;
   harnessFilesPath: string;
   harnessFileRows: SandboxFileRow[];
+  harnessFileViewStatus: SandboxFileViewStatus;
+  harnessFileViewPath: string;
+  harnessFileViewText: string;
+  harnessFileViewTruncated: boolean;
+  harnessFileViewError: string;
 }
 
 /**
@@ -143,5 +193,72 @@ export async function loadHarnessFiles(state: HarnessFilesState, runId: string, 
     state.harnessFilesError = harnessThrownMessage(error, "harness.filesError",);
   } finally {
     if (state.harnessRunId === runId) { state.loadingHarnessFiles = false; }
+  }
+}
+
+/** Reset the file viewer to its idle state (no file open). @param state - live tab state (mutated in place). */
+export function resetHarnessFileView(state: HarnessFilesState,): void {
+  state.harnessFileViewStatus = "idle";
+  state.harnessFileViewPath = "";
+  state.harnessFileViewText = "";
+  state.harnessFileViewTruncated = false;
+  state.harnessFileViewError = "";
+}
+
+/**
+ * Fetch one sandbox file's text into the viewer state. A response for a run
+ * (or file) the user has since moved away from is discarded, mirroring the
+ * detail/tree guards, so a late read never overwrites the current view.
+ * @param state - live tab state (mutated in place).
+ * @param runId - the run whose sandbox holds the file.
+ * @param relPath - file path relative to the sandbox root.
+ * @returns {Promise<void>}
+ */
+export async function loadHarnessFile(state: HarnessFilesState, runId: string, relPath: string,): Promise<void> {
+  if (state.harnessRunId !== runId) { return; }
+  state.harnessFileViewStatus = "loading";
+  state.harnessFileViewPath = relPath;
+  state.harnessFileViewText = "";
+  state.harnessFileViewTruncated = false;
+  state.harnessFileViewError = "";
+  const stale = (): boolean => state.harnessRunId !== runId || state.harnessFileViewPath !== relPath;
+  try {
+    const res = await apiFetch(
+      `${RUNS_URL}/${encodeURIComponent(runId,)}/file?path=${encodeURIComponent(relPath,)}`,
+      JSON_HEADERS,
+    );
+    if (stale()) { return; }
+    const failure = await harnessFailure(res, "harness.fileReadError",);
+    if (stale()) { return; }
+    if (failure !== null) {
+      const status = classifySandboxFileRead(res.status, failure,);
+      state.harnessFileViewStatus = status;
+      state.harnessFileViewError = t(sandboxFileViewErrorKey(status,),);
+      return;
+    }
+
+    const data = parseOr(HarnessSandboxFileReadNullable, await safeResponseJson(res,), null, () => {
+      showToast("error", t("harness.errorShape",),);
+    },);
+    if (stale()) { return; }
+    if (data === null) {
+      state.harnessFileViewStatus = "error";
+      state.harnessFileViewError = t("harness.fileReadError",);
+      return;
+    }
+
+    state.harnessFileViewStatus = "ready";
+    state.harnessFileViewPath = data.path;
+    state.harnessFileViewText = data.text;
+    state.harnessFileViewTruncated = data.truncated;
+  } catch (error) {
+    if (stale()) { return; }
+    log.warn("Harness sandbox file read failed", { error: String(error,), },);
+    const httpStatus = (error as { status?: number } | null)?.status ?? 0;
+    const status = classifySandboxFileRead(httpStatus, getThrownErrorMessage(error, "",),);
+    state.harnessFileViewStatus = status;
+    state.harnessFileViewError = status === "error"
+      ? harnessThrownMessage(error, "harness.fileReadError",)
+      : t(sandboxFileViewErrorKey(status,),);
   }
 }

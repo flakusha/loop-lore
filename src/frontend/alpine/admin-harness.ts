@@ -25,9 +25,12 @@ import {
 import { harnessEscalations, } from "./admin-harness-escalations";
 import {
   editorFileRoot,
+  loadHarnessFile,
   loadHarnessFiles,
+  resetHarnessFileView,
   sandboxEditorHref,
   type SandboxFileRow,
+  type SandboxFileViewStatus,
 } from "./admin-harness-files";
 import { harnessModels, MODELS_URL, } from "./admin-harness-models";
 import { harnessPermissions, } from "./admin-harness-permissions";
@@ -193,6 +196,11 @@ export const adminHarness = {
   harnessFilesRoot: "",
   harnessFilesPath: "",
   harnessFileRows: [] as SandboxFileRow[],
+  harnessFileViewStatus: "idle" as SandboxFileViewStatus,
+  harnessFileViewPath: "",
+  harnessFileViewText: "",
+  harnessFileViewTruncated: false,
+  harnessFileViewError: "",
   harnessGradingRuns: [] as HarnessGradingRunRow[],
   harnessGradingTruncated: false,
 
@@ -299,6 +307,7 @@ export const adminHarness = {
         model: this.harnessModelFilter,
         profile: this.harnessProfileFilter,
       },);
+
       const [runsRes, statsRes, modelsRes,] = await Promise.allSettled([
         apiFetch(`${RUNS_URL}${query}`, JSON_HEADERS,),
         apiFetch(STATS_URL, JSON_HEADERS,),
@@ -476,6 +485,7 @@ export const adminHarness = {
     this.harnessRunId = "";
     this.harnessDetail = null;
     this.harnessFilesOpen = false;
+    resetHarnessFileView(this,);
   },
 
   /**
@@ -514,5 +524,20 @@ export const adminHarness = {
    */
   harnessFileHref(relPath: string,): string {
     return sandboxEditorHref(editorFileRoot(), this.harnessFilesRoot, relPath,);
+  },
+
+  /**
+   * Read one sandbox file into the in-browser viewer (text only, via x-text).
+   * @param {string} relPath - entry path relative to the sandbox root.
+   * @returns {Promise<void>}
+   */
+  async openHarnessFile(relPath: string,) {
+    if (this.harnessRunId === "") { return; }
+    await loadHarnessFile(this, this.harnessRunId, relPath,);
+  },
+
+  /** Close the in-browser file viewer. @returns {void} */
+  closeHarnessFileView() {
+    resetHarnessFileView(this,);
   },
 };

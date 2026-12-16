@@ -1140,6 +1140,14 @@
                   </td>
                   <td x-text="row.sizeLabel"></td>
                   <td>
+                    <button
+                      x-show="row.type === 'file'"
+                      class="btn btn-secondary btn-xs"
+                      @click="openHarnessFile(row.path)"
+                      data-testid="harness-file-view"
+                    >
+                      {{{t("harness.viewFile")}}}
+                    </button>
                     <a
                       x-show="row.type === 'file' && harnessFileHref(row.path) !== ''"
                       :href="harnessFileHref(row.path)"
@@ -1152,6 +1160,48 @@
               </template>
             </tbody>
           </table>
+          <!-- In-browser sandbox file viewer: sandbox text binds via x-text only, never x-html. -->
+          <div
+            x-show="harnessFileViewStatus !== 'idle'"
+            data-testid="harness-file-viewer"
+            style="margin-top: var(--space-3)"
+          >
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap">
+              <span style="font-family: monospace; font-size: 12px" x-text="harnessFileViewPath"></span>
+              <span style="display: flex; gap: var(--space-2); align-items: center">
+                <span
+                  x-show="harnessFileViewTruncated"
+                  style="font-size: 12px; color: var(--text-secondary)"
+                  data-testid="harness-file-truncated"
+                >
+                  {{{t("harness.fileTruncated")}}}
+                </span>
+                <button
+                  class="btn btn-secondary btn-xs"
+                  @click="closeHarnessFileView()"
+                  data-testid="harness-file-view-close"
+                >
+                  {{{t("harness.fileViewClose")}}}
+                </button>
+              </span>
+            </div>
+            <div x-show="harnessFileViewStatus === 'loading'" data-loading-style="padding: var(--space-4)">
+              {{> loading-state.html}}
+            </div>
+            <div
+              x-show="harnessFileViewStatus === 'binary' || harnessFileViewStatus === 'not-found' || harnessFileViewStatus === 'refused' || harnessFileViewStatus === 'error'"
+              style="color: var(--color-danger, #dc3545); font-size: 12px; margin-top: var(--space-2)"
+              data-testid="harness-file-view-error"
+              x-text="harnessFileViewError"
+            >
+            </div>
+            <pre
+              x-show="harnessFileViewStatus === 'ready'"
+              x-text="harnessFileViewText"
+              data-testid="harness-file-view-text"
+              style="margin-top: var(--space-2); font-size: 12px; overflow: auto; max-height: 320px; white-space: pre-wrap; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; padding: var(--space-2)"
+            ></pre>
+          </div>
         </div>
       </div>
     </template>
