@@ -14,15 +14,16 @@
  * place the plaintext token exists; the table stores ONLY the SHA-256 hash.
  * Agent-token principals can never reach this surface (the auth chain
  * requires a user session; agent tokens only authorize `/api/v1/agent/*`).
+ *
+ * Audit-log and revoke bodies live in ./token-shared.ts (shared with
+ * integration-tokens); only the table/audit-kind config differs here.
  */
 import { Elysia, t, } from "elysia";
 import { mintAgentToken, } from "../../agent/api/auth";
 import { AgentTokenScope, } from "../../db/enums";
-import { logEntryEnvelope, } from "../../db/log-entries";
-import { getChildLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
-import { safeJsonStringify, } from "../../utils";
-import { forbiddenResponse, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import { agentTokenAuditKind, auditTokenAction, revokeTokenRow, } from "./token-shared";
 import type { AdminRouteOpts, } from "./types";
 
 /** TypeBox body for minting — scope tier union plus optional lifetime. */
@@ -38,38 +39,6 @@ const MintBody = t.Object({
 },);
 
 const TokenParams = t.Object({ id: t.String({ minLength: 1, },), },);
-
-/** Best-effort audit row for mint/revoke (same sink as integration-tokens). */
-async function auditTokenAction(
-  database: AdminRouteOpts["database"],
-  action: string,
-  adminId: string,
-  tokenId: string,
-): Promise<void> {
-  const meta = safeJsonStringify({ issuerAdminUserId: adminId, },);
-  try {
-    await database
-      .insertInto("log_entries",)
-      .values({
-        ...logEntryEnvelope(6,),
-        message: `admin agent-token ${action}`,
-        module: "admin",
-        event_type: "admin.agent_token",
-        action,
-        entity_type: "agent_token",
-        entity_id: tokenId,
-        user_id: adminId,
-        meta: meta.ok ? meta.value : "{}",
-      },)
-      .execute();
-  } catch (error) {
-    getChildLogger("admin.agent-tokens",)?.error(
-      "agent-token audit write failed",
-      error instanceof Error ? error : undefined,
-      { tokenId, },
-    );
-  }
-}
 
 /**
  * Agent-token admin CRUD plugin (mounts under the admin barrel).
@@ -100,7 +69,7 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           expires_at: expiresAt,
         },).execute();
 
-        await auditTokenAction(db, "mint", adminId, id,);
+        await auditTokenAction(db, agentTokenAuditKind, "mint", adminId, id,);
 
         // The ONE response carrying the raw token — shown exactly once.
         return jsonResponse({ data: { id, scope: body.scope, expiresAt, token: raw, }, },);
@@ -130,29 +99,7 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         if (typeof adminId !== "string") { return adminId; }
         if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
-        const row = await db
-          .selectFrom("agent_tokens",)
-          .select(["id", "revoked_at",],)
-          .where("id", "=", ctx.params.id,)
-          .executeTakeFirst();
-
-        if (!row) { return notFoundResponse(); }
-
-        // Row-VALUE revocation (documented refinement shared with
-        // integration_tokens): the row stays as the audit trail. Idempotent.
-        if (row.revoked_at === null) {
-          const revokedAt = new Date().toISOString();
-          await db
-            .updateTable("agent_tokens",)
-            .set({ revoked_at: revokedAt, },)
-            .where("id", "=", row.id,)
-            .execute();
-
-          await auditTokenAction(db, "revoke", adminId, row.id,);
-          return jsonResponse({ data: { id: row.id, revokedAt, }, },);
-        }
-
-        return jsonResponse({ data: { id: row.id, revokedAt: row.revoked_at, }, },);
+        return revokeTokenRow(db, "agent_tokens", agentTokenAuditKind, adminId, ctx.params.id,);
       },
       {
         params: TokenParams,
