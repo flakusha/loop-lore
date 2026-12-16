@@ -84,7 +84,20 @@ test("init loads license and use-flag vocabulary", async () => {
   expect(state.useFlags,).toEqual(["view", "share", "commercial",],);
 });
 
-test("a 404 license GET is unlicensed, not a load error", async () => {
+test("a 200-null license GET is unlicensed, not a load error", async () => {
+  handler = async (url,) =>
+    url.endsWith("/use-flags",)
+      ? Response.json({ data: ["view",], },)
+      : Response.json(null,);
+
+  await state.init();
+
+  expect(state.license,).toBeNull();
+  expect(state.loadError,).toBe(false,);
+  expect(state.useFlags,).toEqual(["view",],);
+});
+
+test("a legacy 404 license GET is unlicensed, not a load error", async () => {
   handler = async (url,) =>
     url.endsWith("/use-flags",)
       ? Response.json({ data: ["view",], },)

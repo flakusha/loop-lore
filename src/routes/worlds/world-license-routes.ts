@@ -126,18 +126,20 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
       `${prefix}/worlds/:worldId/license`,
       async (ctx: any,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
-        if (!license) {
-          return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
-        }
-
+        // Unlicensed is the designed empty state, returned as 200 null (not
+        // 404): the license panel fetches this on every world-detail view,
+        // and a 404 response console-errors in the browser even when the
+        // caller handles it. Manifest/validate-import keep their 404s —
+        // nothing fetches them on page load.
         return jsonResponse(license,);
       },
       {
         beforeHandle: [accessGate,],
         ...routeSpec({
-          response: { 200: LicenseSchema, },
+          response: { 200: t.Union([LicenseSchema, t.Null(),],), },
           summary: "Read world license",
-          description: "The world's shareability terms: SPDX id or custom text, attribution, and use flags.",
+          description:
+            "The world's shareability terms: SPDX id or custom text, attribution, and use flags. Null when the world has no license.",
           tags: ["Worlds",],
         },),
       },

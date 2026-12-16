@@ -8,6 +8,7 @@ import { readFileSync, } from "node:fs";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatPromptTemplate, } from "./chat-prompt-template";
 import { promptSections, type PromptSectionsState, } from "./prompt-sections";
+import type { PromptTemplateInfo, } from "./types";
 
 const test = bunTest.serial;
 
@@ -247,5 +248,179 @@ describeOrSkip("chatPromptTemplate prompt sections wiring", () => {
     expect(chatPromptTemplate._promptSectionsLoading,).toBe(false,);
     expect(chatPromptTemplate._promptSectionsError,).toBeNull();
     expect(typeof chatPromptTemplate.loadPromptSections,).toBe("function",);
+  });
+},);
+
+interface TemplateHost extends PromptSectionsState {
+  activeChat: string | null;
+  _promptTemplate: PromptTemplateInfo | null;
+  _promptLoading: boolean;
+  _promptExpanded: boolean;
+  _promptOverrideDraft: string;
+  _promptOverrideSaving: boolean;
+  loadPromptTemplate(): Promise<void>;
+  savePromptOverride(): Promise<void>;
+}
+
+const TEMPLATE_INFO: PromptTemplateInfo = {
+  purpose: "chat",
+  prompt: "You are Ada.",
+  source: "chat",
+  characterName: "Ada",
+  registryDefault: "default prompt",
+  override: "Be terse",
+  usingOverride: true,
+};
+
+function freshTemplate(activeChat: string | null = "chat-1",) {
+  const events: { event: string; detail: unknown }[] = [];
+  const host = {
+    ...chatPromptTemplate,
+    activeChat,
+    $dispatch: (event: string, detail?: unknown,) => {
+      events.push({ event, detail, },);
+    },
+  } as unknown as TemplateHost;
+
+  return { host, events, };
+}
+
+describeOrSkip("chatPromptTemplate.loadPromptTemplate", () => {
+  test("no-ops without an active chat", async () => {
+    const { host, } = freshTemplate(null,);
+    await host.loadPromptTemplate();
+    expect(fetchCalls,).toEqual([],);
+    expect(host._promptLoading,).toBe(false,);
+  });
+
+  test("stores the resolved template and seeds the override draft", async () => {
+    mockFetch(200, TEMPLATE_INFO,);
+    const { host, } = freshTemplate();
+    await host.loadPromptTemplate();
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/prompt-template",);
+    expect(host._promptTemplate,).toEqual(TEMPLATE_INFO,);
+    expect(host._promptOverrideDraft,).toBe("Be terse",);
+    expect(host._promptLoading,).toBe(false,);
+  });
+
+  test("a null override seeds an empty draft", async () => {
+    mockFetch(200, { ...TEMPLATE_INFO, override: null, usingOverride: false, },);
+    const { host, } = freshTemplate();
+    await host.loadPromptTemplate();
+    expect(host._promptOverrideDraft,).toBe("",);
+  });
+
+  test("non-ok and network failures are swallowed without a template", async () => {
+    mockFetch(404, { message: "gone", },);
+    const missing = freshTemplate();
+    await missing.host.loadPromptTemplate();
+    expect(missing.host._promptTemplate,).toBeNull();
+    expect(missing.host._promptLoading,).toBe(false,);
+
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    const offline = freshTemplate();
+    await offline.host.loadPromptTemplate();
+    expect(offline.host._promptTemplate,).toBeNull();
+    expect(offline.host._promptLoading,).toBe(false,);
+  });
+
+  test("discards a response after the active chat switches mid-flight", async () => {
+    const gate = Promise.withResolvers<Response>();
+    fetchHandler = () => gate.promise;
+    const { host, } = freshTemplate("chat-a",);
+    const pending = host.loadPromptTemplate();
+    expect(host._promptLoading,).toBe(true,);
+    host.activeChat = "chat-b";
+    gate.resolve(Response.json(TEMPLATE_INFO,),);
+    await pending;
+    expect(host._promptTemplate,).toBeNull();
+    expect(host._promptOverrideDraft,).toBe("",);
+    // The finally block must not clear the new chat's loading flag.
+    expect(host._promptLoading,).toBe(true,);
+  });
+},);
+
+describeOrSkip("chatPromptTemplate.savePromptOverride", () => {
+  function routedSave(saveStatus: number,) {
+    return (url: string, _opts: RequestInit,): Response => {
+      if (url.endsWith("/prompt-template",)) { return Response.json(TEMPLATE_INFO,); }
+      if (url.endsWith("/prompt-sections",)) { return Response.json({ sections: [], total: 0, budget: 1024, },); }
+      return Response.json({}, { status: saveStatus, },);
+    };
+  }
+
+  test("no-ops without a chat or while a save is in flight", async () => {
+    const noChat = freshTemplate(null,);
+    await noChat.host.savePromptOverride();
+    expect(fetchCalls,).toEqual([],);
+
+    const busy = freshTemplate();
+    busy.host._promptOverrideSaving = true;
+    await busy.host.savePromptOverride();
+    expect(fetchCalls,).toEqual([],);
+  });
+
+  test("saves a trimmed override, reloads template + sections, toasts saved", async () => {
+    fetchHandler = routedSave(200,);
+    const { host, events, } = freshTemplate();
+    host._promptOverrideDraft = "  Be terse  ";
+    await host.savePromptOverride();
+    const put = fetchCalls.find((c,) => c.opts.method === "PUT");
+    expect(put?.url,).toBe("/api/v1/chats/chat-1",);
+    expect(JSON.parse(String(put?.opts.body,),),).toEqual({ promptOverride: "Be terse", },);
+    expect(fetchCalls.map((c,) => c.url),).toContain("/api/v1/chats/chat-1/prompt-template",);
+    expect(fetchCalls.map((c,) => c.url),).toContain("/api/v1/chats/chat-1/prompt-sections",);
+    expect(events,).toEqual([{
+      event: "show-toast",
+      detail: { type: "success", message: "Prompt override saved", },
+    },],);
+
+    expect(host._promptOverrideSaving,).toBe(false,);
+  });
+
+  test("a blank draft clears the override with null", async () => {
+    fetchHandler = routedSave(200,);
+    const { host, events, } = freshTemplate();
+    host._promptOverrideDraft = "   ";
+    await host.savePromptOverride();
+    const put = fetchCalls.find((c,) => c.opts.method === "PUT");
+    expect(JSON.parse(String(put?.opts.body,),),).toEqual({ promptOverride: null, },);
+    expect(events,).toEqual([{
+      event: "show-toast",
+      detail: { type: "success", message: "Prompt override cleared", },
+    },],);
+  });
+
+  test("a non-ok save toasts an error and does not reload", async () => {
+    fetchHandler = routedSave(500,);
+    const { host, events, } = freshTemplate();
+    host._promptOverrideDraft = "Be terse";
+    await host.savePromptOverride();
+    expect(fetchCalls.length,).toBe(1,);
+    expect(events,).toEqual([{
+      event: "show-toast",
+      detail: { type: "error", message: "Failed to save prompt override", },
+    },],);
+
+    expect(host._promptOverrideSaving,).toBe(false,);
+  });
+
+  test("a thrown save toasts an error and resets the saving flag", async () => {
+    fetchHandler = () => {
+      throw new Error("offline",);
+    };
+
+    const { host, events, } = freshTemplate();
+    host._promptOverrideDraft = "Be terse";
+    await host.savePromptOverride();
+    expect(events,).toEqual([{
+      event: "show-toast",
+      detail: { type: "error", message: "Failed to save prompt override", },
+    },],);
+
+    expect(host._promptOverrideSaving,).toBe(false,);
   });
 },);

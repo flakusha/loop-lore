@@ -3,7 +3,7 @@
 <!--
   World license summary + owner/admin editor (W08).
 
-  Loads GET /api/v1/worlds/:worldId/license (404 = unlicensed) and the
+  Loads GET /api/v1/worlds/:worldId/license (200 null = unlicensed) and the
   use-flag vocabulary from GET .../license/use-flags; saves replacement
   terms with PUT .../license. Host scope supplies `worldId` and
   `canEditLicense` (world detail wrapper or admin worlds-panel detail

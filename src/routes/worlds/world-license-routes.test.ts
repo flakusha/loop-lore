@@ -56,9 +56,12 @@ afterEach(async () => {
 },);
 
 describe("the world license routes", () => {
-  test("reports no license before one is set", async () => {
+  test("reports no license before one is set as 200 null, not 404", async () => {
+    // The panel fetches this on every world-detail view; a designed 404
+    // would console-error in the browser even when handled.
     const res = await request("GET", `/api/worlds/${W1}/license`,);
-    expect(res.status,).toBe(404,);
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toBeNull();
   });
 
   test("stores a license and reads it back", async () => {

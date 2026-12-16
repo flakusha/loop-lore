@@ -5,7 +5,7 @@
 /**
  * World license display + owner/admin editor (W08).
  *
- * Reads GET /api/v1/worlds/:worldId/license (404 = unlicensed) and the
+ * Reads GET /api/v1/worlds/:worldId/license (200 null = unlicensed) and the
  * `/license/use-flags` vocabulary, then replaces the terms with PUT
  * /api/v1/worlds/:worldId/license. Exactly one nonempty SPDX id or custom
  * license text is sent; the field the server validates is selected by
@@ -259,7 +259,12 @@ export function createWorldLicense(worldId: string, canEdit = true,): WorldLicen
           return;
         }
 
-        this.license = parseLicense(this.worldId, await safeResponseJson(res,),);
+        const body = await safeResponseJson(res,);
+        // 200-null is the designed unlicensed empty state (the GET no longer
+        // 404s: the panel fetches on every detail view and a 404 response
+        // console-errors in the browser). The 404 branch above tolerates
+        // pre-fix cached responses during service-worker rollover.
+        this.license = body === null ? null : parseLicense(this.worldId, body,);
       } catch (error) {
         log.warn("license load failed", { error: String(error,), },);
         this.loadError = true;

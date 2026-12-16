@@ -212,3 +212,190 @@ test("switching worlds while detail is open reinitializes the license panel for 
     globals.MutationObserver = originalMutationObserver;
   }
 });
+
+function freshWorldsHost() {
+  let overviewCalls = 0;
+  const host = {
+    ...adminWorlds,
+    pageSize: 50,
+    loadOverview: async () => {
+      overviewCalls += 1;
+    },
+  };
+
+  return { host, overviewCalls: () => overviewCalls, };
+}
+
+function captureToasts(): [string, string,][] {
+  const toasts: [string, string,][] = [];
+  g.showToast = (...args: unknown[]) => {
+    toasts.push([String(args[0],), String(args[1] ?? "",),],);
+  };
+
+  return toasts;
+}
+
+const LIST_BODY = { data: [WORLD,], total: 51, page: 1, pageSize: 50, };
+
+test("loadWorlds stores the page and encodes the search query", async () => {
+  handler = async () => Response.json(LIST_BODY,);
+  const { host, } = freshWorldsHost();
+  host.worldPage = 2;
+  host.worldSearch = "a b";
+
+  await host.loadWorlds();
+
+  expect(calls[0]?.url,).toBe("/api/v1/admin/worlds?page=2&pageSize=50&q=a%20b",);
+  expect(host.worlds.length,).toBe(1,);
+  expect(host.worlds[0]?.id,).toBe("w-1",);
+  expect(host.worldTotal,).toBe(51,);
+  expect(host.loadingWorlds,).toBe(false,);
+});
+
+test("loadWorlds swallows a network failure and clears loading", async () => {
+  handler = async () => {
+    throw new Error("offline",);
+  };
+
+  const { host, } = freshWorldsHost();
+
+  await host.loadWorlds();
+
+  expect(host.worlds,).toEqual([],);
+  expect(host.loadingWorlds,).toBe(false,);
+});
+
+test("worldPages derives from total and pageSize with a floor of 1", () => {
+  (adminWorlds as unknown as { pageSize: number }).pageSize = 50;
+  adminWorlds.worldTotal = 51;
+  expect(adminWorlds.worldPages,).toBe(2,);
+  adminWorlds.worldTotal = 0;
+  expect(adminWorlds.worldPages,).toBe(1,);
+});
+
+test("goWorldsPage, searchWorlds and clearWorldFilters reload with reset page", async () => {
+  handler = async () => Response.json(LIST_BODY,);
+  const { host, } = freshWorldsHost();
+  host.worldSearch = "eld";
+
+  await host.goWorldsPage(3,);
+  expect(host.worldPage,).toBe(3,);
+  expect(calls.at(-1,)?.url,).toContain("page=3",);
+
+  host.searchWorlds();
+  await tick();
+  expect(host.worldPage,).toBe(1,);
+  expect(calls.at(-1,)?.url,).toContain("q=eld",);
+
+  host.clearWorldFilters();
+  await tick();
+  expect(host.worldSearch,).toBe("",);
+  expect(host.worldPage,).toBe(1,);
+  expect(calls.at(-1,)?.url,).not.toContain("q=",);
+});
+
+test("deleteWorld no-ops until the delete is confirmed", async () => {
+  const { host, } = freshWorldsHost();
+  host.confirmDeleteWorld = "other";
+  await host.deleteWorld("w-1",);
+  expect(calls,).toEqual([],);
+});
+
+test("deleteWorld reloads the list and overview on success", async () => {
+  const toasts = captureToasts();
+  handler = async (_url, opts,) => opts?.method === "DELETE" ? Response.json({},) : Response.json(LIST_BODY,);
+  const { host, overviewCalls, } = freshWorldsHost();
+  host.confirmDeleteWorld = "w-1";
+
+  await host.deleteWorld("w-1",);
+
+  expect(calls[0]?.url,).toBe("/api/v1/admin/worlds/w-1",);
+  expect(calls[0]?.opts?.method,).toBe("DELETE",);
+  expect(host.confirmDeleteWorld,).toBe("",);
+  expect(host.worlds.length,).toBe(1,);
+  expect(overviewCalls(),).toBe(1,);
+  expect(toasts[0]?.[0],).toBe("success",);
+});
+
+test("deleteWorld surfaces the server error and does not reload", async () => {
+  const toasts = captureToasts();
+  handler = async () => Response.json({ error: "World has chats", }, { status: 409, },);
+  const { host, overviewCalls, } = freshWorldsHost();
+  host.confirmDeleteWorld = "w-1";
+
+  await host.deleteWorld("w-1",);
+
+  expect(calls.length,).toBe(1,);
+  expect(toasts,).toEqual([["error", "World has chats",],],);
+  expect(overviewCalls(),).toBe(0,);
+});
+
+test("deleteWorld toasts a network error on throw or malformed error body", async () => {
+  const toasts = captureToasts();
+  const { host, } = freshWorldsHost();
+  host.confirmDeleteWorld = "w-1";
+
+  handler = async () => new Response("nope", { status: 500, },);
+  await host.deleteWorld("w-1",);
+  expect(toasts.at(-1,)?.[0],).toBe("error",);
+
+  handler = async () => {
+    throw new Error("offline",);
+  };
+
+  await host.deleteWorld("w-1",);
+  expect(toasts.at(-1,)?.[0],).toBe("error",);
+  expect(toasts.at(-1,)?.[1].length,).toBeGreaterThan(0,);
+});
+
+test("viewWorld toasts a network error when the current request fails", async () => {
+  const toasts = captureToasts();
+  handler = async () => {
+    throw new Error("offline",);
+  };
+
+  await adminWorlds.viewWorld("w-1",);
+
+  expect(adminWorlds.worldDetail,).toBeNull();
+  expect(adminWorlds.loadingWorldDetail,).toBe(false,);
+  expect(toasts.length,).toBe(1,);
+  expect(toasts[0]?.[0],).toBe("error",);
+});
+
+test("viewWorld stays silent when a superseded request fails late", async () => {
+  const toasts = captureToasts();
+  const rejecters: ((err: Error,) => void)[] = [];
+  handler = (url,) =>
+    url.endsWith("/w-1",)
+      ? new Promise<Response>((_resolve, reject,) => {
+        rejecters.push(reject,);
+      },)
+      : Promise.resolve(Response.json({ ...WORLD, id: "w-2", name: "Second", },),);
+
+  const first = adminWorlds.viewWorld("w-1",);
+  await adminWorlds.viewWorld("w-2",);
+  rejecters[0]?.(new Error("late failure",),);
+  await first;
+
+  expect(toasts,).toEqual([],);
+  expect(adminWorlds.worldDetail?.id,).toBe("w-2",);
+  expect(adminWorlds.loadingWorldDetail,).toBe(false,);
+});
+
+test("loadPowerAudit surfaces server and network errors", async () => {
+  const toasts = captureToasts();
+
+  handler = async () => Response.json({ error: "Audit unavailable", }, { status: 503, },);
+  await adminWorlds.loadPowerAudit("w-1",);
+  expect(toasts,).toEqual([["error", "Audit unavailable",],],);
+  expect(adminWorlds.loadingPowerAudit,).toBe(false,);
+
+  handler = async () => {
+    throw new Error("offline",);
+  };
+
+  await adminWorlds.loadPowerAudit("w-1",);
+  expect(toasts.at(-1,)?.[0],).toBe("error",);
+  expect(toasts.at(-1,)?.[1].length,).toBeGreaterThan(0,);
+  expect(adminWorlds.loadingPowerAudit,).toBe(false,);
+});
