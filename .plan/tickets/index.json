@@ -3958,6 +3958,22 @@
     "source": ".plan/tickets/BUG-diff-scoped-runs-silently-pass-having-run-zero-tests-on-two-.md",
     "status": "done"
   },
+  "BUG-DOCS-README-AND-SPEC-PATH-DRIFT-1216": {
+    "hash": "56079af",
+    "git_issue": "56079af",
+    "extid": "BUG-DOCS-README-AND-SPEC-PATH-DRIFT-1216",
+    "type": "BUG",
+    "title": "Docs README and spec path drift 1216",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "epic-docs-reconciliation",
+    "project": "",
+    "tags": [
+      "docs"
+    ],
+    "source": ".plan/tickets/BUG-docs-readme-and-spec-path-drift-1216.md",
+    "status": "open"
+  },
   "BUG-DOCS-SITE-BUILD-EMITS-DANGLING-VP-ICONS-CSS-LINK-FAILING-EVE": {
     "epic": "",
     "extid": "BUG-DOCS-SITE-BUILD-EMITS-DANGLING-VP-ICONS-CSS-LINK-FAILING-EVE",
@@ -37115,6 +37131,23 @@
     "title": "CI/CD Pipeline",
     "type": "TASK"
   },
+  "TASK-CI-DOCS-DRIFT-GATE-IN-PR-CHECKS": {
+    "hash": "3f257ab",
+    "git_issue": "3f257ab",
+    "extid": "TASK-CI-DOCS-DRIFT-GATE-IN-PR-CHECKS",
+    "type": "TASK",
+    "title": "CI docs drift gate in PR checks",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-docs-reconciliation",
+    "project": "",
+    "tags": [
+      "docs",
+      "ci"
+    ],
+    "source": ".plan/tickets/TASK-ci-docs-drift-gate-in-pr-checks.md",
+    "status": "open"
+  },
   "TASK-CI-INTEGRATION-GITHUB-ACTIONS-MATRIX-ARTIFACT-UPLOAD-ON-CRAS": {
     "hash": "4511095",
     "git_issue": "4511095",
@@ -41848,6 +41881,22 @@
     "title": "docs remove deleted scenario catalog tooling references",
     "type": "TASK"
   },
+  "TASK-DOCS-RUST-AND-CONFIG-SCHEMA-ON-BUILD": {
+    "hash": "189638d",
+    "git_issue": "189638d",
+    "extid": "TASK-DOCS-RUST-AND-CONFIG-SCHEMA-ON-BUILD",
+    "type": "TASK",
+    "title": "Docs rust and config schema on build",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-docs-reconciliation",
+    "project": "",
+    "tags": [
+      "docs"
+    ],
+    "source": ".plan/tickets/TASK-docs-rust-and-config-schema-on-build.md",
+    "status": "open"
+  },
   "TASK-DOCS-SPEC-ANALYTICS-OBSERVABILITY": {
     "hash": "b75700b",
     "git_issue": "b75700b",
@@ -41873,6 +41922,22 @@
     "tags": [],
     "source": ".plan/tickets/TASK-docs-spec-group-chat.md",
     "status": "Not Started"
+  },
+  "TASK-DOCS-SPEC-INDEX-HARNESS-IMAGE-EDIT-BLENDER-AGENT": {
+    "hash": "35377de",
+    "git_issue": "35377de",
+    "extid": "TASK-DOCS-SPEC-INDEX-HARNESS-IMAGE-EDIT-BLENDER-AGENT",
+    "type": "TASK",
+    "title": "Docs spec index harness image edit blender agent",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-docs-reconciliation",
+    "project": "",
+    "tags": [
+      "docs"
+    ],
+    "source": ".plan/tickets/TASK-docs-spec-index-harness-image-edit-blender-agent.md",
+    "status": "open"
   },
   "TASK-DOCS-UI-ENDPOINT-LINKAGE": {
     "epic": "epic-docs-reconciliation",
@@ -49709,6 +49774,22 @@
     "source": ".plan/tickets/TASK-honkbox-audio-routes-for-tts-stt-vad.md",
     "status": "Blocked"
   },
+  "TASK-HONKBOX-CAPABILITY-GOLDEN-FIXTURE-AND-FEATURE-KEY-RECONCILIATION": {
+    "hash": "eb70751",
+    "git_issue": "eb70751",
+    "extid": "TASK-HONKBOX-CAPABILITY-GOLDEN-FIXTURE-AND-FEATURE-KEY-RECONCILIATION",
+    "type": "TASK",
+    "title": "Honkbox capability golden fixture and feature key reconciliation",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-capability-golden-fixture-and-feature-key-reconciliation.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-EMBEDDED-RECIPE-INGEST": {
     "hash": "ede9c53",
     "git_issue": "ede9c53",
@@ -49838,6 +49919,22 @@
     ],
     "source": ".plan/tickets/TASK-honkbox-job-dispatch-caller.md",
     "status": "done"
+  },
+  "TASK-HONKBOX-JOB-EVENT-CONFORMANCE-FIXTURES": {
+    "hash": "e87b063",
+    "git_issue": "e87b063",
+    "extid": "TASK-HONKBOX-JOB-EVENT-CONFORMANCE-FIXTURES",
+    "type": "TASK",
+    "title": "Honkbox job event conformance fixtures",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-job-event-conformance-fixtures.md",
+    "status": "open"
   },
   "TASK-HONKBOX-JOB-FRAME-ARTIFACT-METADATA-AND-JOBS-REPLAY": {
     "hash": "9368a8d",
@@ -53846,6 +53943,23 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-lsp-completion-via-harness.md",
+    "status": "open"
+  },
+  "TASK-LSP-DIDCLOSE-AND-EDITOR-GUIDE-CONTRACT-CHECK": {
+    "hash": "44bcb8b",
+    "git_issue": "44bcb8b",
+    "extid": "TASK-LSP-DIDCLOSE-AND-EDITOR-GUIDE-CONTRACT-CHECK",
+    "type": "TASK",
+    "title": "LSP didClose and editor guide contract check",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-editor-lsp-integration",
+    "project": "",
+    "tags": [
+      "lsp",
+      "docs"
+    ],
+    "source": ".plan/tickets/TASK-lsp-didclose-and-editor-guide-contract-check.md",
     "status": "open"
   },
   "TASK-LSP-STDIO-SERVER-SKELETON": {
