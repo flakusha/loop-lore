@@ -15,6 +15,7 @@
  * distinct from agent tokens and are never conflated with them here.
  */
 import { safeResponseJson, } from "../../utils";
+import { toDate, } from "../../utils/date";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 
@@ -64,6 +65,7 @@ async function refusalText(res: Response, fallbackKey: string,): Promise<string>
   const body = (await safeResponseJson(res,)) as
     | { error?: string; message?: string; code?: string }
     | null;
+
   const text = body?.message ?? body?.error;
   if (!text) { return t(fallbackKey,); }
   return body?.code ? `${body.code}: ${text}` : text;
@@ -88,6 +90,7 @@ function focusSoon(selector: string,): void {
   const run = (): void => {
     document.querySelector<HTMLElement>(selector,)?.focus();
   };
+
   if (typeof globalThis.requestAnimationFrame === "function") {
     globalThis.requestAnimationFrame(run,);
   } else {
@@ -125,6 +128,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
         const res = await apiFetch("/api/v1/admin/integration-tokens", {
           headers: { Accept: "application/json", },
         },);
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.integrationTokens.loadFailed",);
           return;
@@ -152,7 +156,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
       // The panel states both facts instead of implying omitted = never-expires.
       let expiresAt: string | undefined;
       if (this.newExpiresAt) {
-        const parsed = new Date(this.newExpiresAt,);
+        const parsed = toDate(this.newExpiresAt,);
         if (Number.isNaN(parsed.getTime(),)) {
           this.error = t("admin.integrationTokens.required",);
           return;
@@ -174,6 +178,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
             ...(expiresAt === undefined ? {} : { expiresAt, }),
           },),
         },);
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.integrationTokens.mintFailed",);
           return;
@@ -182,6 +187,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
         const body = (await safeResponseJson(res,)) as
           | { data?: { name?: string; expiresAt?: string; token?: string } }
           | null;
+
         const minted = body?.data;
         if (!minted?.token) {
           this.error = t("admin.integrationTokens.mintFailed",);
@@ -245,6 +251,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
           `/api/v1/admin/integration-tokens/${encodeURIComponent(target.id,)}`,
           { method: "DELETE", headers: { Accept: "application/json", }, },
         );
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.integrationTokens.revokeFailed",);
           return;
@@ -262,7 +269,7 @@ export function createAdminIntegrationTokens(): AdminIntegrationTokensState {
 
     tokenState(token: IntegrationTokenRow,) {
       if (token.revokedAt) { return "revoked"; }
-      if (token.expiresAt && new Date(token.expiresAt,).getTime() <= Date.now()) { return "expired"; }
+      if (token.expiresAt && toDate(token.expiresAt,).getTime() <= Date.now()) { return "expired"; }
       return "active";
     },
   };

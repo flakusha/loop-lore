@@ -13,6 +13,7 @@
  * picker (page 1, pageSize 100) instead of free-text user ids.
  */
 import { safeResponseJson, } from "../../utils";
+import { toDate, } from "../../utils/date";
 import { AdminPaginatedEnvelope, AdminUserRow, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -64,6 +65,7 @@ async function refusalText(res: Response, fallbackKey: string,): Promise<string>
   const body = (await safeResponseJson(res,)) as
     | { error?: string; message?: string; code?: string }
     | null;
+
   const text = body?.message ?? body?.error;
   if (!text) { return t(fallbackKey,); }
   return body?.code ? `${body.code}: ${text}` : text;
@@ -74,6 +76,7 @@ function focusSoon(selector: string,): void {
   const run = (): void => {
     document.querySelector<HTMLElement>(selector,)?.focus();
   };
+
   if (typeof globalThis.requestAnimationFrame === "function") {
     globalThis.requestAnimationFrame(run,);
   } else {
@@ -108,6 +111,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
         const res = await apiFetch("/api/v1/admin/users?page=1&pageSize=100", {
           headers: { Accept: "application/json", },
         },);
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.worktreeGrants.usersFailed",);
           return;
@@ -118,6 +122,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
           await safeResponseJson(res,),
           { data: [], total: 0, page: 1, pageSize: 100, },
         );
+
         this.pickerUsers = data.data.map((u,) => ({ id: u.id, username: u.username, }));
       } catch (error) {
         this.error = error instanceof Error ? error.message : t("admin.worktreeGrants.usersFailed",);
@@ -142,6 +147,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
           `/api/v1/admin/user-worktree-grants/${encodeURIComponent(this.selectedUserId,)}`,
           { headers: { Accept: "application/json", }, },
         );
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.worktreeGrants.loadFailed",);
           return;
@@ -166,7 +172,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
 
       let expiresAt: string | undefined;
       if (this.expiresAtInput) {
-        const parsed = new Date(this.expiresAtInput,);
+        const parsed = toDate(this.expiresAtInput,);
         if (Number.isNaN(parsed.getTime(),)) {
           this.error = t("admin.worktreeGrants.required",);
           return;
@@ -188,6 +194,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
             ...(expiresAt === undefined ? {} : { expiresAt, }),
           },),
         },);
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.worktreeGrants.createFailed",);
           return;
@@ -228,6 +235,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
           }`,
           { method: "DELETE", headers: { Accept: "application/json", }, },
         );
+
         if (!res.ok) {
           this.error = await refusalText(res, "admin.worktreeGrants.revokeFailed",);
           return;
@@ -245,7 +253,7 @@ export function createAdminWorktreeGrants(): AdminWorktreeGrantsState {
 
     grantState(grant: WorktreeGrant,) {
       if (grant.revokedAt) { return "revoked"; }
-      if (grant.expiresAt && new Date(grant.expiresAt,).getTime() <= Date.now()) { return "expired"; }
+      if (grant.expiresAt && toDate(grant.expiresAt,).getTime() <= Date.now()) { return "expired"; }
       return "active";
     },
   };

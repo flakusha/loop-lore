@@ -37,6 +37,7 @@ beforeEach(() => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
   };
+
   state = createAdminIntegrationTokens();
 
   storageWrites = [];
@@ -48,6 +49,7 @@ beforeEach(() => {
     removeItem: (_k: string,) => {},
     clear: () => {},
   };
+
   Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true, },);
   Object.defineProperty(globalThis, "sessionStorage", { value: store, configurable: true, },);
 },);
@@ -77,8 +79,10 @@ test("mint with omitted expiry sends no expiresAt and shows the token once in me
         data: { id: "t1", name: "ci-runner", scopes: "read", expiresAt: "2026-01-02T00:00:00Z", token: RAW, },
       },);
     }
+
     return Response.json({ data: [ROW,], },);
   };
+
   state.newName = "ci-runner";
   state.newScope = "chat-write";
 
@@ -105,8 +109,10 @@ test("closing the show-once modal clears the plaintext token", async () => {
         data: { id: "t1", name: "ci-runner", scopes: "read", expiresAt: "2026-01-02T00:00:00Z", token: RAW, },
       },);
     }
+
     return Response.json({ data: [ROW,], },);
   };
+
   state.newName = "ci-runner";
   await state.mintToken();
   expect(state.mintedToken,).toBe(RAW,);
@@ -131,8 +137,10 @@ test("mint sends ISO expiresAt when provided and refuses an empty name without a
         data: { id: "t1", name: "ci", scopes: "read", expiresAt: "2026-01-08T00:00:00Z", token: RAW, },
       },);
     }
+
     return Response.json({ data: [], },);
   };
+
   state.newName = "ci";
   state.newExpiresAt = "2026-01-08T00:00";
   await state.mintToken();
@@ -148,6 +156,7 @@ test("failed mint surfaces the refusal and does not open the token modal", async
       { error: "invalid_expires_at: expiresAt must be an ISO 8601 instant", code: "bad_request", },
       { status: 400, },
     );
+
   state.newName = "ci";
 
   await state.mintToken();
@@ -162,6 +171,7 @@ test("revoke requires confirmation, DELETEs by id, then reloads the list", async
     if (opts?.method === "DELETE") {
       return Response.json({ data: { id: "t1", revokedAt: "2026-01-03T00:00:00Z", }, },);
     }
+
     return Response.json({ data: [], },);
   };
 

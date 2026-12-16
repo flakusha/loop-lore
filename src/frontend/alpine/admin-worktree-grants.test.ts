@@ -35,6 +35,7 @@ beforeEach(() => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
   };
+
   state = createAdminWorktreeGrants();
   state.selectedUserId = "u1";
 },);
@@ -99,6 +100,7 @@ test("createGrant POSTs user/ref with optional expiry, omits expiry when blank, 
     expect(String(_url,),).toContain("/api/v1/admin/user-worktree-grants/u1",);
     return Response.json({ data: { grants: [GRANT,], }, },);
   };
+
   state.worktreeRef = "wt-a";
 
   await state.createGrant();
@@ -119,6 +121,7 @@ test("createGrant sends an ISO expiresAt when the optional field is set", async 
     if (opts?.method === "POST") { return Response.json({ data: { grant: GRANT, }, },); }
     return Response.json({ data: { grants: [], }, },);
   };
+
   state.worktreeRef = "wt-a";
   state.expiresAtInput = "2027-01-02T03:04";
 
@@ -135,6 +138,7 @@ test("createGrant surfaces the refusal code and message without clearing the lis
       { error: "worktree ref must be a single segment", code: "bad_request", },
       { status: 400, },
     );
+
   state.grants = [GRANT,];
   state.worktreeRef = "a/b";
 
@@ -179,6 +183,7 @@ test("failed revoke keeps the confirmation target and surfaces the refusal", asy
       { error: "no active grant", code: "bad_request", },
       { status: 400, },
     );
+
   state.beginRevoke(GRANT,);
 
   await state.confirmRevoke();
