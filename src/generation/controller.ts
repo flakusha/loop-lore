@@ -28,6 +28,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getClientIp, } from "../routes/auth/shared";
+import { promptBodyError, PromptImproveBody, } from "../validation/schemas/generation";
 import { handleAmbientGeneration, } from "./audio-gen-route";
 import { handleAudioGeneration, } from "./audio-prompt-route";
 import { handleBlenderGeneration, } from "./blender-gen-route";
@@ -258,6 +259,15 @@ export function generationRoutes(
   app.post(`${prefix}/generation/prompt`, async (ctx,) => {
     const auth = ctx as unknown as { userId?: string; userRole?: string | null };
     return handlePromptImprove(readBody(ctx,), database, auth.userId, auth.userRole,);
+  }, {
+    body: PromptImproveBody,
+    error({ code, error, set, },) {
+      if (code !== "VALIDATION") { return; }
+
+      // Keep the route's legacy 400 envelope instead of Elysia's 422 default.
+      set.status = 400;
+      return promptBodyError(error.value,) ?? { error: "Invalid request body", status: 400, };
+    },
   },);
 
   app.post(`${prefix}/generation/test-connection`, async (ctx,) => {

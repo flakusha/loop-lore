@@ -11,12 +11,14 @@
  * mock.module must be registered BEFORE the SUT module is evaluated — a
  */
 import { afterAll, beforeAll, expect, it, mock, } from "bun:test";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import * as realConfigLoad from "../config/load";
 import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import { uid, } from "../utils";
 import type * as promptRoute from "./prompt-route";
 
 // Mutable config holder — tests point loadConfig() at per-test config.
@@ -88,19 +90,26 @@ describeOrSkip("prompt route", () => {
   ) => Promise<unknown>;
 
   let ModelRole: Record<string, string>;
+  let promptRouteApp: { handle(request: Request,): Promise<Response> };
+  let promptChatId = "";
 
   beforeAll(async () => {
     // Dynamic imports on purpose: the ISOLATED module registry is only active
     // under --isolate, and static imports would evaluate the SUT too early
     // (module-loading boundary; see header comment).
-    const [{ createTestDb, }, { setTestDatabase: setDb, }, registry, { insertModelRoleOverrides: ins, }, enums,] =
-      await Promise.all([
-        import("../test-utils/create-test-db"),
-        import("../db/index"),
-        import("../generation/providers/registry"),
-        import("../test-utils/insert-helpers"),
-        import("../db/enums"),
-      ],);
+    const [
+      { createTestDb, },
+      { setTestDatabase: setDb, },
+      registry,
+      { insertActors, insertChatParticipants, insertChats, insertModelRoleOverrides: ins, insertUsers, },
+      enums,
+    ] = await Promise.all([
+      import("../test-utils/create-test-db"),
+      import("../db/index"),
+      import("../generation/providers/registry"),
+      import("../test-utils/insert-helpers"),
+      import("../db/enums"),
+    ],);
 
     const testDb = await createTestDb();
     db = testDb.db;
@@ -112,12 +121,42 @@ describeOrSkip("prompt route", () => {
     setTestDatabase(db,);
     await insertModelRoleOverrides(db, "mock", "mock-improve-model", { role: ModelRole.Auxiliary, },);
     registerProvider("mock", makeStubProvider("A clearer sentence.",),);
+
+    // Mount the real route so schema-level rejections and the legacy error
+    // envelope are exercised over HTTP, not just through the handler.
+    promptChatId = uid();
+    const promptUserId = uid();
+    await insertUsers(db, `${promptUserId}-user`, "Prompt User", { id: promptUserId, } as never,);
+    await insertActors(db, "Prompt User", {
+      id: promptUserId,
+      actor_type: "user",
+      user_id: promptUserId,
+    } as never,);
+
+    await insertChats(db, "Prompt Chat", promptUserId, { id: promptChatId, } as never,);
+    await insertChatParticipants(db, promptChatId, promptUserId, { role_in_chat: "owner", } as never,);
+
+    const { generationRoutes, } = await import("./controller");
+    promptRouteApp = new Elysia()
+      .derive(() => ({ userId: promptUserId, userRole: "user", }))
+      .use(generationRoutes({ database: db, config: {} as never, },),);
   },);
 
   afterAll(() => {
     unregisterProvider("mock",);
     setTestDatabase(null,);
   },);
+
+  /** POST a JSON body to the mounted prompt route. */
+  async function postPrompt(body: unknown,): Promise<Response> {
+    return await promptRouteApp.handle(
+      new Request("http://localhost/api/v1/generation/prompt", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+  }
 
   it("requires authentication", async () => {
     const res = await handlePromptImprove({ text: "hi", }, db, undefined, null,);
@@ -212,5 +251,54 @@ describeOrSkip("prompt route", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  it("route: keeps the legacy 400 envelope for invalid bodies", async () => {
+    const cases: Array<[Record<string, unknown>, string,]> = [
+      [{}, "Missing required field: text",],
+      [{ text: "   ", }, "Missing required field: text",],
+      [{ text: 42, }, "Missing required field: text",],
+      [{ mode: "transmogrify", text: "x", }, "Invalid mode; expected improve or analyze",],
+      [
+        { mode: "improve", level: "nonsense", text: "x", },
+        "Invalid level; expected one of: spellcheck, wording, expand, strict, creative, style-chat, style-group",
+      ],
+    ];
+
+    for (const [body, message,] of cases) {
+      const res = await postPrompt(body,);
+      expect(res.status,).toBe(400,);
+      expect(await res.json(),).toEqual({ error: message, status: 400, },);
+    }
+  });
+
+  it("route: improves a valid body", async () => {
+    const res = await postPrompt({ mode: "improve", level: "wording", text: "this needs clarity", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json();
+    expect(body.data.mode,).toBe("improve",);
+    expect(body.data.level,).toBe("wording",);
+  });
+
+  it("route: analyzes a valid body", async () => {
+    unregisterProvider("mock",);
+    registerProvider(
+      "mock",
+      makeStubProvider('{"intent":"action","clarity":0.7,"issues":[],"suggestions":[],"confidence":0.8}',),
+    );
+
+    const res = await postPrompt({ mode: "analyze", text: "I open the door", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json();
+    expect(body.data.mode,).toBe("analyze",);
+    expect(body.data.analysis.intent,).toBe("action",);
+  });
+
+  it("route: accepts an accessible chatId and rejects a foreign one", async () => {
+    const ok = await postPrompt({ text: "x", chatId: promptChatId, },);
+    expect(ok.status,).toBe(200,);
+
+    const forbidden = await postPrompt({ text: "x", chatId: "no-such-chat", },);
+    expect(forbidden.status,).toBe(403,);
   });
 },);

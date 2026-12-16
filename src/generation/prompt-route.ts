@@ -24,19 +24,10 @@ import {
 } from "../prompt-improve";
 import { forbiddenResponse, } from "../routes/http-utils";
 import { detectInjectionSignals, } from "../validation/prompt-injection";
+import { promptBodyError, } from "../validation/schemas/generation";
 
 const STYLE_CONTEXT_MESSAGES = 5;
 const STYLE_CONTEXT_MAX_CHARS = 2000;
-
-const IMPROVE_LEVELS: readonly PromptImproveLevel[] = [
-  "spellcheck",
-  "wording",
-  "expand",
-  "strict",
-  "creative",
-  "style-chat",
-  "style-group",
-];
 
 const STYLE_LEVELS: readonly PromptImproveLevel[] = ["style-chat", "style-group",];
 
@@ -67,25 +58,15 @@ export async function handlePromptImprove(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
-  if (!req || typeof req.text !== "string" || req.text.trim().length === 0) {
-    return Response.json({ error: "Missing required field: text", status: 400, }, { status: 400, },);
+  const invalid = promptBodyError(body,);
+  if (invalid) {
+    return Response.json(invalid, { status: invalid.status, },);
   }
 
   const mode = req.mode ?? "improve";
-  if (mode !== "improve" && mode !== "analyze") {
-    return Response.json({ error: "Invalid mode; expected improve or analyze", status: 400, }, { status: 400, },);
-  }
-
   const level: PromptImproveLevel | null = mode === "improve"
     ? (req.level as PromptImproveLevel | undefined) ?? "wording"
     : null;
-
-  if (level && !IMPROVE_LEVELS.includes(level,)) {
-    return Response.json({
-      error: `Invalid level; expected one of: ${IMPROVE_LEVELS.join(", ",)}`,
-      status: 400,
-    }, { status: 400, },);
-  }
 
   // Authorization: when scoped to a chat, only admin, creator, or a
   // participant may improve text within it.
