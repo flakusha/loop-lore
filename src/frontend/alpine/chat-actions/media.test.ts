@@ -40,6 +40,7 @@ interface MediaCtx {
   messages: MediaMsg[];
   toasts: Toast[];
   _imageGenerating: Record<string, boolean>;
+  _imageCancelled: Record<string, boolean>;
   loadGalleryAssets: () => Promise<void>;
   $dispatch?: (event: string, detail?: unknown,) => void;
 }
@@ -50,6 +51,7 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     messages: [],
     toasts: [],
     _imageGenerating: {},
+    _imageCancelled: {},
     loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
@@ -166,6 +168,40 @@ describeOrSkip("media.generateImageFromMessage", () => {
   test("treats a cancelled (409) run as informational and clears the busy flag", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({ error: "Generation cancelled", }, { status: 409, },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("suppresses the 409 notice when the user already cancelled", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    let release: (value: Response,) => void = () => {};
+    handler = (url,) => {
+      if (url === "/api/v1/generation/cancel") { return Promise.resolve(Response.json({ ok: true, },),); }
+      return new Promise<Response>((resolve,) => {
+        release = resolve;
+      },);
+    };
+
+    const generating = media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.cancelImageGeneration!.call(ctx as never, "m1",);
+    release(Response.json({ error: "Generation cancelled", }, { status: 409, },),);
+    await generating;
+
+    expect(ctx.toasts,).toHaveLength(1,);
+    expect(ctx.toasts[0]!.type,).toBe("info",);
+    expect(ctx._imageCancelled.m1,).toBeUndefined();
+  });
+
+  test("keeps the success toast when the gallery refresh fails", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "paint", },],
+      loadGalleryAssets: async () => {
+        throw new Error("gallery offline",);
+      },
+    },);
+
+    handler = async () => Response.json({ data: [], },);
     await media.generateImageFromMessage!.call(ctx as never, "m1",);
     expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
     expect(ctx._imageGenerating.m1,).toBe(false,);

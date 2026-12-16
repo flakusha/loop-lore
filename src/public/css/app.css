@@ -1721,8 +1721,10 @@ body {
 
 /* D1: the open drawer covered the hamburger that opened it, so a mouse
    re-click hit the drawer instead of toggling it closed. A flex item honours
-   z-index without positioning, so the mobile `left` offset stays inert. */
-.main-header .hamburger {
+   z-index without positioning, so the mobile `left` offset stays inert.
+   Gated on the body class the drawer toggle sets, so the raised trigger never
+   outranks a modal overlay (also z-index var(--z-modal)) while no drawer is open. */
+.sidebar-open .main-header .hamburger {
   z-index: calc(var(--z-modal) + 1);
 }
 

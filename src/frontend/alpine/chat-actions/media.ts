@@ -23,6 +23,8 @@ interface GeneratedImageAsset {
 export interface MediaState {
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
+  /** Messages whose in-flight run the user asked to cancel (one toast, not two). */
+  _imageCancelled: Record<string, boolean>;
   /**
    * Ask the server to cancel the active generation for this chat.
    * @param messageId - Message whose in-flight generation is being stopped
@@ -81,13 +83,29 @@ function mergeGeneratedImages(
   msg.attachments = attachments;
 }
 
+/**
+ * Refresh the gallery after a generation without letting a stale gallery
+ * failure mask the successful generation.
+ * @param ctx - Anything exposing the gallery loader
+ */
+async function refreshGalleryQuietly(ctx: Pick<ChatState, "loadGalleryAssets">,): Promise<void> {
+  try {
+    await ctx.loadGalleryAssets();
+  } catch (error) {
+    log.warn("gallery refresh failed after image generation", { error: String(error,), },);
+  }
+}
+
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
   _imageGenerating: {},
+  _imageCancelled: {},
 
   async cancelImageGeneration(messageId,) {
     const chatId = this.activeChat;
     if (!chatId) { return; }
     log.info("cancelImageGeneration", { chatId, messageId, },);
+    // The in-flight run will report a 409; this action reports the cancel instead.
+    this._imageCancelled[messageId] = true;
     try {
       const res = await apiFetch("/api/v1/generation/cancel", {
         method: "POST",
@@ -104,12 +122,16 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
       if (data === null) { throw new Error("Malformed JSON response",); }
       if (res.ok && data.ok) {
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
-      } else if (res.status !== 404) {
-        // 404 = nothing in flight anymore; the run's own finally clears the flag.
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: data.error ?? t("toasts.failedCancelGeneration",),
-        },);
+      } else {
+        // Nothing was cancelled (404 = nothing in flight): let the run's own
+        // 409 notice through instead of suppressing it.
+        delete this._imageCancelled[messageId];
+        if (res.status !== 404) {
+          this.$dispatch?.("show-toast", {
+            type: "error",
+            message: data.error ?? t("toasts.failedCancelGeneration",),
+          },);
+        }
       }
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorCancellingGeneration",), },);
@@ -149,11 +171,14 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
         const body = await safeResponseJson(res,) as { data?: GeneratedImageAsset[] } | null;
         if (body === null) { throw new Error("Malformed JSON response",); }
         mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
-        await this.loadGalleryAssets();
+        await refreshGalleryQuietly(this,);
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.imageGenerationStarted",), },);
       } else if (res.status === 409) {
-        // Cancelled runs discard their output server-side; not an error.
-        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
+        // Cancelled runs discard their output server-side; not an error. A
+        // user-requested cancel already toasted, so only report the rest.
+        if (!this._imageCancelled[msgId]) {
+          this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
+        }
       } else if (res.status === 501) {
         this.$dispatch?.("show-toast", {
           type: "info",
@@ -172,6 +197,7 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
     } finally {
       // Success, error, timeout, or abort all land here.
       this._imageGenerating[msgId] = false;
+      delete this._imageCancelled[msgId];
     }
   },
 
