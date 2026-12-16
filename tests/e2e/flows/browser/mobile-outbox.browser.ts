@@ -485,12 +485,28 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
         await closeChatList(page,);
         await enableCoarsePointer(page,);
 
+        // Message rows animate in (transform) on chat select; measuring
+        // mid-animation shrinks targets below their CSS size. Wait for
+        // the bulk-select labels to settle at their CSS size (or vanish).
+        await page.waitForFunction(
+          () => {
+            const labels = [...document.querySelectorAll("[data-testid=message-select]",),];
+            return labels.every((el,) => {
+              const rect = el.getBoundingClientRect();
+              return rect.width === 0 || (rect.width >= 44 && rect.height >= 44);
+            },);
+          },
+          null,
+          { timeout: 15_000, },
+        );
+
         const audit = await auditTapTargets(page,);
         console.log(
           `[tap-audit viewport=${viewport.width}] checked=${audit.checked} exceptions=${audit.exceptions.length} violations=${audit.violations.length}`,
         );
 
         for (const exception of audit.exceptions) { console.log(`[tap-audit exception] ${exception}`,); }
+        for (const violation of audit.violations) { console.log(`[tap-audit violation] ${violation}`,); }
         expect(
           audit.violations,
           `viewport ${viewport.width}x${viewport.height}: interactive elements below ${MIN_TARGET_PX}px on a coarse pointer`,
