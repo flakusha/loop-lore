@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T02:40:47.381Z",
-  "count": 1372,
+  "generatedAt": "2026-12-16T03:13:44.278Z",
+  "count": 1374,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -889,6 +889,7 @@
     "src/routes/admin-templates/update.ts#updateRoutes",
     "src/routes/admin/aux-telemetry.ts#resetTelemetryPiiSecretCache",
     "src/routes/admin/sd-setup-routes.ts#sdSetupRoutes",
+    "src/routes/admin/sd-status-routes.ts#sdStatusDiscoveryRoutes",
     "src/routes/admin/sd-templates.ts#sdTemplatesRoutes",
     "src/routes/admin/setup-shared.ts#badGatewayRejection",
     "src/routes/admin/setup-shared.ts#invalidPayloadOnError",
@@ -996,6 +997,7 @@
     "src/routes/http-utils/responses.ts#jsonValidationError",
     "src/routes/http-utils/status.ts#extractAuth",
     "src/routes/http-utils/status.ts#translateError",
+    "src/routes/invite-routes.ts#inviteRoutes",
     "src/routes/lore-entry-values.ts#rarityValue",
     "src/routes/lore-entry-values.ts#revealConditionValue",
     "src/routes/lore-entry-values.ts#validateRevealConditionWrite",
