@@ -160,6 +160,56 @@ describeOrSkip("statAllocation.loadConfig", () => {
   });
 },);
 
+describeOrSkip("statAllocation.load", () => {
+  test("loads config, catalog and stored allocation in one pass", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 1,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: { 8: 0, 15: 9, },
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([{ id: "trait-1", },],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return Response.json({
+          stats: { str: 20, dex: 10, con: 10, int: 10, wis: 10, cha: 10, },
+          traitIds: ["trait-1",],
+        },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.loading,).toBe(false,);
+    expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.canAllocate(),).toBe(true,);
+    expect(ctx.catalog.length,).toBe(1,);
+    expect(ctx.stats.str,).toBe(15,);
+    expect(ctx.selectedTraits,).toEqual(["trait-1",],);
+  });
+
+  test("no-ops without a world binding", async () => {
+    const ctx = baseCtx();
+
+    await ctx.load();
+
+    expect(ctx.loading,).toBe(false,);
+    expect(calls.length,).toBe(0,);
+  });
+},);
+
 describeOrSkip("statAllocation.save", () => {
   test("PUTs worldId + stats + traitIds and surfaces server error", async () => {
     const ctx = baseCtx();
