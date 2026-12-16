@@ -9,7 +9,13 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./capabilities";
-import { ingestHonkboxJobResult, parseHonkboxJobEvent, selectHonkboxArtifact, } from "./result-ingest";
+import {
+  ingestHonkboxJobResult,
+  parseHonkboxJobEvent,
+  parseSseEnvelope,
+  reconcileJobArtifacts,
+  selectHonkboxArtifact,
+} from "./result-ingest";
 
 /** Probe with the two delivery prerequisites the ingest asserts. */
 function deliveryProbe(): HonkboxProbeSuccess {
@@ -239,5 +245,75 @@ describe("honkbox SSE gap and cursor fixtures", () => {
     expect(snapshotCalls,).toBe(0,);
     expect(intact.ok,).toBe(false,);
     if (!intact.ok) { expect(intact.detail,).toContain("map",); }
+  });
+});
+
+describe("honkbox parseSseEnvelope and reconcile fixtures", () => {
+  test("parseSseEnvelope splits event, data lines, and last id cursor", () => {
+    const envelope = parseSseEnvelope(
+      "id: 7\nevent: job_result\ndata: alpha\ndata: second\nid: 9",
+    );
+
+    expect(envelope.event,).toBe("job_result",);
+    expect(envelope.data,).toBe("alpha\nsecond",);
+    expect(envelope.id,).toBe("9",);
+  });
+
+  test("parseSseEnvelope handles a frame without event or id", () => {
+    const envelope = parseSseEnvelope("data: hello",);
+    expect(envelope.event,).toBe("",);
+    expect(envelope.data,).toBe("hello",);
+    expect(envelope.id,).toBeUndefined();
+  });
+
+  test("reconcileJobArtifacts recovers artifacts from a jobs snapshot", async () => {
+    const frames = await reconcileJobArtifacts({
+      baseUrl: "http://localhost:1/v1",
+      jobId: "job-42",
+      listJobs: async () => ({
+        object: "list",
+        data: [{
+          id: "job-42",
+          artifacts: [{
+            artifact_id: "art-1",
+            name: "render.png",
+            kind: "image",
+            index: 0,
+            primary: true,
+          },],
+        },],
+      }),
+    } as any,);
+
+    expect(frames,).toHaveLength(1,);
+    expect(frames[0]?.artifactId,).toBe("art-1",);
+    expect(frames[0]?.artifactName,).toBe("render.png",);
+    expect(frames[0]?.artifactKind,).toBe("image",);
+  });
+
+  test("reconcileJobArtifacts falls back to a legacy job row artifact", async () => {
+    const frames = await reconcileJobArtifacts({
+      baseUrl: "http://localhost:1/v1",
+      jobId: "job-42",
+      listJobs: async () => [{
+        id: "job-42",
+        artifact_id: "art-legacy",
+        cancelled: false,
+      },],
+    } as any,);
+
+    expect(frames,).toHaveLength(1,);
+    expect(frames[0]?.event,).toBe("job_result",);
+    expect(frames[0]?.artifactId,).toBe("art-legacy",);
+  });
+
+  test("reconcileJobArtifacts returns empty when the job is absent", async () => {
+    const frames = await reconcileJobArtifacts({
+      baseUrl: "http://localhost:1/v1",
+      jobId: "missing",
+      listJobs: async () => ({ object: "list", data: [], }),
+    } as any,);
+
+    expect(frames,).toEqual([],);
   });
 });
