@@ -151,6 +151,20 @@ function oneOf<T extends Record<string, string>,>(
   return (Object.values(allowed,) as string[]).includes(value,);
 }
 
+/**
+ * @param allowed - enum constant object
+ * @param value - caller-supplied value
+ * @param message - 400 body when the value is outside the enum
+ * @returns the value narrowed to the enum, or the error Response
+ */
+function enumOr<T extends Record<string, string>,>(
+  allowed: T,
+  value: string,
+  message: string,
+): T[keyof T] | Response {
+  return oneOf(allowed, value,) ? value : jsonError(message, HttpStatus.BadRequest,);
+}
+
 const notFound = () => jsonError("IVSS resource not found", HttpStatus.NotFound,);
 
 function scenarioSummary(row: ScenarioRow,) {
@@ -323,6 +337,22 @@ async function ownedFragment(
     .executeTakeFirst() ?? null;
 }
 
+/**
+ * Auth + ownership lookup shared by every by-id handler.
+ * @param ctx
+ * @param load - the owned* lookup for the route's entity
+ * @returns the row, or the Response (401/404) to send back
+ */
+async function ownedFor<T,>(
+  ctx: { params: { id: string } },
+  load: (id: string, userId: string,) => Promise<T | null>,
+): Promise<T | Response> {
+  const userId = requireUserId(ctx,);
+  if (typeof userId !== "string") { return userId; }
+  const row = await load(ctx.params.id, userId,);
+  return row ?? notFound();
+}
+
 /** Bump the touched scene (when present) and the scenario it belongs to. */
 async function touchParents(
   database: Kysely<DB>,
@@ -467,10 +497,8 @@ export function ivssAuthoringRoutes(
       }, HttpStatus.Created,);
     }, { body: scenarioBody, },)
     .get(`${base}/scenarios/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scenario = await ownedScenario(database, ctx.params.id, userId,);
-      if (!scenario) { return notFound(); }
+      const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
+      if (scenario instanceof Response) { return scenario; }
       const scenes = await database.selectFrom("scenario_scenes",).selectAll()
         .where("scenario_id", "=", scenario.id,).orderBy("sort_order",).execute();
 
@@ -515,10 +543,8 @@ export function ivssAuthoringRoutes(
     }, { params: idParam, },)
     // ── Scenes ───────────────────────────────────────────────
     .post(`${base}/scenarios/:id/scenes`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scenario = await ownedScenario(database, ctx.params.id, userId,);
-      if (!scenario) { return notFound(); }
+      const scenario = await ownedFor(ctx, (id, userId,) => ownedScenario(database, id, userId,),);
+      if (scenario instanceof Response) { return scenario; }
       const body = ctx.body;
       if (!oneOf(SceneMode, body.mode,)) {
         return jsonError("Invalid scene mode", HttpStatus.BadRequest,);
@@ -550,10 +576,8 @@ export function ivssAuthoringRoutes(
       return jsonResponse(sceneView(row,), HttpStatus.Created,);
     }, { params: idParam, body: sceneBody, },)
     .patch(`${base}/scenes/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scene = await ownedScene(database, ctx.params.id, userId,);
-      if (!scene) { return notFound(); }
+      const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
+      if (scene instanceof Response) { return scene; }
       const body = ctx.body;
       const update: Partial<SceneRow> = { updated_at: toDate().toISOString(), };
       if (body.sortOrder !== undefined) { update.sort_order = body.sortOrder; }
@@ -587,33 +611,27 @@ export function ivssAuthoringRoutes(
       return jsonResponse(sceneView(row,),);
     }, { params: idParam, body: scenePatch, },)
     .delete(`${base}/scenes/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scene = await ownedScene(database, ctx.params.id, userId,);
-      if (!scene) { return notFound(); }
+      const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
+      if (scene instanceof Response) { return scene; }
       await database.deleteFrom("scenario_scenes",).where("id", "=", scene.id,).execute();
       await touchParents(database, scene.scenario_id,);
       return jsonResponse({ ok: true, },);
     }, { params: idParam, },)
     // ── Shots ────────────────────────────────────────────────
     .post(`${base}/scenes/:id/shots`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scene = await ownedScene(database, ctx.params.id, userId,);
-      if (!scene) { return notFound(); }
+      const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
+      if (scene instanceof Response) { return scene; }
       const body = ctx.body;
       if (body.endMs <= body.startMs) {
         return jsonError("endMs must be greater than startMs", HttpStatus.BadRequest,);
       }
 
-      let cutType: CutType = CutType.HardCut;
-      if (body.cutType !== undefined) {
-        if (!oneOf(CutType, body.cutType,)) {
-          return jsonError("Invalid cut type", HttpStatus.BadRequest,);
-        }
+      const cutTypeOr = body.cutType === undefined
+        ? CutType.HardCut
+        : enumOr(CutType, body.cutType, "Invalid cut type",);
 
-        cutType = body.cutType;
-      }
+      if (cutTypeOr instanceof Response) { return cutTypeOr; }
+      const cutType: CutType = cutTypeOr;
 
       const last = await database.selectFrom("scenario_shots",).select("sort_order",)
         .where("scene_id", "=", scene.id,).orderBy("sort_order", "desc",).executeTakeFirst();
@@ -638,10 +656,8 @@ export function ivssAuthoringRoutes(
       return jsonResponse(shotView(row,), HttpStatus.Created,);
     }, { params: idParam, body: shotBody, },)
     .patch(`${base}/shots/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const shot = await ownedShot(database, ctx.params.id, userId,);
-      if (!shot) { return notFound(); }
+      const shot = await ownedFor(ctx, (id, userId,) => ownedShot(database, id, userId,),);
+      if (shot instanceof Response) { return shot; }
       const body = ctx.body;
       const nextStart = body.startMs ?? shot.start_ms;
       const nextEnd = body.endMs ?? shot.end_ms;
@@ -657,11 +673,10 @@ export function ivssAuthoringRoutes(
       if (body.cameraJson !== undefined) { update.camera_json = body.cameraJson; }
       if (body.narration !== undefined) { update.narration = body.narration; }
       if (body.cutType !== undefined) {
-        if (!oneOf(CutType, body.cutType,)) {
-          return jsonError("Invalid cut type", HttpStatus.BadRequest,);
-        }
+        const cutTypeOr = enumOr(CutType, body.cutType, "Invalid cut type",);
+        if (cutTypeOr instanceof Response) { return cutTypeOr; }
 
-        update.cut_type = body.cutType;
+        update.cut_type = cutTypeOr;
       }
 
       await database.updateTable("scenario_shots",).set(update,)
@@ -674,20 +689,16 @@ export function ivssAuthoringRoutes(
       return jsonResponse(shotView(row,),);
     }, { params: idParam, body: shotPatch, },)
     .delete(`${base}/shots/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const shot = await ownedShot(database, ctx.params.id, userId,);
-      if (!shot) { return notFound(); }
+      const shot = await ownedFor(ctx, (id, userId,) => ownedShot(database, id, userId,),);
+      if (shot instanceof Response) { return shot; }
       await database.deleteFrom("scenario_shots",).where("id", "=", shot.id,).execute();
       await touchParents(database, shot.scenario_id, shot.scene_id,);
       return jsonResponse({ ok: true, },);
     }, { params: idParam, },)
     // ── Fragments ────────────────────────────────────────────
     .post(`${base}/scenes/:id/fragments`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const scene = await ownedScene(database, ctx.params.id, userId,);
-      if (!scene) { return notFound(); }
+      const scene = await ownedFor(ctx, (id, userId,) => ownedScene(database, id, userId,),);
+      if (scene instanceof Response) { return scene; }
       const body = ctx.body;
       if (!oneOf(FragmentOperation, body.operation,)) {
         return jsonError("Invalid fragment operation", HttpStatus.BadRequest,);
@@ -702,14 +713,12 @@ export function ivssAuthoringRoutes(
         mode = body.mode;
       }
 
-      let transition: CutType = CutType.HardCut;
-      if (body.transition !== undefined) {
-        if (!oneOf(CutType, body.transition,)) {
-          return jsonError("Invalid transition", HttpStatus.BadRequest,);
-        }
+      const transitionOr = body.transition === undefined
+        ? CutType.HardCut
+        : enumOr(CutType, body.transition, "Invalid transition",);
 
-        transition = body.transition;
-      }
+      if (transitionOr instanceof Response) { return transitionOr; }
+      const transition: CutType = transitionOr;
 
       if (body.shotId != null) {
         const shot = await database.selectFrom("scenario_shots",).select("id",)
@@ -755,10 +764,8 @@ export function ivssAuthoringRoutes(
       return jsonResponse(fragmentView(row,), HttpStatus.Created,);
     }, { params: idParam, body: fragmentBody, },)
     .patch(`${base}/fragments/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const fragment = await ownedFragment(database, ctx.params.id, userId,);
-      if (!fragment) { return notFound(); }
+      const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
+      if (fragment instanceof Response) { return fragment; }
       const raw = ctx.body as Record<string, unknown>;
       if (FORBIDDEN_FRAGMENT_PATCH.some((key,) => key in raw)) {
         return jsonError("Fragment status and output fields are read-only", HttpStatus.BadRequest,);
@@ -798,11 +805,10 @@ export function ivssAuthoringRoutes(
       }
 
       if (body.transition !== undefined) {
-        if (!oneOf(CutType, body.transition,)) {
-          return jsonError("Invalid transition", HttpStatus.BadRequest,);
-        }
+        const transitionOr = enumOr(CutType, body.transition, "Invalid transition",);
+        if (transitionOr instanceof Response) { return transitionOr; }
 
-        update.transition = body.transition;
+        update.transition = transitionOr;
       }
 
       await database.updateTable("scenario_fragments",).set(update,)
@@ -815,10 +821,8 @@ export function ivssAuthoringRoutes(
       return jsonResponse(fragmentView(row,),);
     }, { params: idParam, body: fragmentPatch, },)
     .delete(`${base}/fragments/:id`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
-      const fragment = await ownedFragment(database, ctx.params.id, userId,);
-      if (!fragment) { return notFound(); }
+      const fragment = await ownedFor(ctx, (id, userId,) => ownedFragment(database, id, userId,),);
+      if (fragment instanceof Response) { return fragment; }
       await database.deleteFrom("scenario_fragments",).where("id", "=", fragment.id,).execute();
       await touchParents(database, fragment.scenario_id, fragment.scene_id,);
       return jsonResponse({ ok: true, },);
