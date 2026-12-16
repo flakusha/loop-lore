@@ -12,7 +12,7 @@ Status: Implemented — domain config files active. Epic: `.plan/epics/epic-conf
 - Monolithic `config.toml`/`config.yaml` split into per-domain files in `configs/` named `config.<domain>.toml`: server (`[server]`, `[server.tls]`), database (`[db]`), assets, logging, tui, docs, auth (`[auth]`, `[ageGate]`), transport, messages, nsfw, generation, byokey (`[byoKey]`), encryption, headers.
 - Loading order (lowest → highest): `config.default.*` (committed) → `config.*` (monolithic, backward compatible) → domain files `configs/config.<domain>.toml` → `config.local.*` (gitignored) → `env.*` → environment variables.
 - Each domain has a JSON schema in `schemas/` (`config.<domain>.schema.json`).
-- Source: `loadDomainConfigs()` in `src/config/load.ts`; schema generator `src/config/generate-domain-schemas.ts`; tests `src/config/domain-configs.test.ts`.
+- Source: `loadDomainConfigs()` in `src/config/load/`; schema generator `src/config/generate-domain-schemas.ts`; tests `src/config/domain-configs.test.ts`.
 
 ## Notes
 

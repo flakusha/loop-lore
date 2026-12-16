@@ -14,7 +14,7 @@
 
 ## Implemented
 
-- Schema + DDL — `src/db/schema-core.ts` (`Messages`), `src/db/migrations/001_init.ts`; unified `actor_id` sender; encrypted content with `key_id`; encodings identity/gzip/zstd/brotli; `idempotency_key`.
+- Schema + DDL — `src/db/schema-core.ts` (`Messages`), `src/db/migrations/001_core.ts`; unified `actor_id` sender; encrypted content with `key_id`; encodings identity/gzip/zstd/brotli; `idempotency_key`.
 - Status × visibility composite state machine — `messagesStatusVisibility` (`CompositeValidator`) in `src/db/enums-core/messages.ts` (older citations of `messageCompositeValidator` @ `enums-core.ts:142-168` are stale — the file split into `enums-core/`).
 - Config — `MessagesConfig` in `src/config/schema/messages.ts` (autoHideInvalid, maxLength, generation retries/timeout, idempotencyExpiryHours = 24 h; client compress threshold 128 B in `src/frontend/browser.ts`).
 - Tree integrity on chat carry (parent remapping) — `src/chat/service/carry-history.ts`.

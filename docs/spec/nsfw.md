@@ -8,7 +8,7 @@
 ## Implemented
 
 - 5-tier content rating + enforcement contract — `src/schemas/nsfw-rating.ts` (supersedes this spec's older 3-level safe/mature/adult model).
-- Consent tracking — `src/schemas/consent.ts`; consent ledger `nsfw_consent_state` (migration 069); per-chat/user/world overrides — `src/nsfw/moderation-service/` + `src/routes/nsfw-moderation/`; age-gate weakest-link across participants — `src/middleware/nsfw-gate/consent.ts`; generation-boundary gating — `src/generation/auto-gen.ts`.
+- Consent tracking — `src/schemas/consent.ts`; consent ledger `nsfw_consent_state` (migration 069); per-chat/user/world overrides — `src/nsfw/moderation-service/` + `src/routes/nsfw-moderation/`; age-gate weakest-link across participants — `src/middleware/nsfw-gate/consent.ts`; generation-boundary gating — `src/generation/auto-gen/`.
 - Capability gate, PII redaction, runtime config, seduction prerequisites, social integration, telemetry id-hashing — `src/nsfw/` (+ `injection/`).
 
 ## Not implemented / aspirational

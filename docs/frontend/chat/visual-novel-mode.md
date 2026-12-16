@@ -280,7 +280,7 @@ interface VnModeSettings {
 
 ### Create
 
-- `src/frontend/vn/scene-renderer.ts` — VN mode scene manager
+- `src/frontend/vn/scene-renderer/` — VN mode scene manager
 - `src/frontend/vn/dialogue-box.ts` — dialogue text renderer
 - `src/frontend/vn/transition-engine.ts` — scene transitions
 - `src/frontend/vn/portrait-manager.ts` — character portrait positioning
@@ -291,8 +291,8 @@ interface VnModeSettings {
 ### Modify
 
 - `src/views/chat.html` — VN mode container, toggle
-- `src/frontend/alpine/chat.ts` — VN mode state binding
-- `src/routes/chats.ts` — VN mode settings CRUD
+- `src/frontend/alpine/chat/` — VN mode state binding
+- `src/routes/chats/` — VN mode settings CRUD
 - `src/db/migrations/` — vn_mode_settings column on chats table
 
 ## Performance

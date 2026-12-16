@@ -268,7 +268,7 @@ message insert/edit. Rebuild on migration.
      are aspirational. Current implementation lives at
      src/frontend/alpine/chat/search.ts and src/routes/omni-search/. -->
 
-- **Chat list panel** (`src/views/chat-list-panel.html`, `src/components/chat/chat-list-panel.html`): integrates sidebar search + filter chips
+- **Chat list panel** (`src/components/chat/chat-list-panel.html`, `src/components/chat/chat-list-panel.html`): integrates sidebar search + filter chips
 - **Chat header**: integrates in-chat search bar
 - **Message list** (`src/components/chat/message-list.html`): handles highlight rendering, scroll-to-match
 - **Message search bar** (`src/components/chat/message-search-bar.html`): inline search UI
@@ -293,7 +293,7 @@ message insert/edit. Rebuild on migration.
 
 ### Already exists
 
-- `src/views/chat-list-panel.html` — chat list with search input
+- `src/components/chat/chat-list-panel.html` — chat list with search input
 - `src/views/chat.html` — chat shell
 - `src/components/chat/chat-list-panel.html` — chat list component
 - `src/components/chat/message-search-bar.html` — in-chat search UI

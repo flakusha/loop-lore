@@ -149,7 +149,7 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 
 ## Configuration
 
-Config keys defined in `src/config/schema.ts` → `AuthConfig`.
+Config keys defined in `src/config/schema/` → `AuthConfig`.
 
 Env overrides:
 

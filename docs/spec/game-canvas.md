@@ -30,7 +30,7 @@ LLM narration (assistant message)
 
 ## Contracts
 
-### GameState (TypeBox, `src/validation/schemas.ts`)
+### GameState (TypeBox, `src/validation/schemas/`)
 
 ```ts
 GameState = t.Object({
@@ -94,15 +94,15 @@ never throws into the chat flow.
 
 | Concern | File |
 | --- | --- |
-| Extractor patterns | `src/regex/game-state.ts` (+ barrel `src/regex/index.ts`) |
+| Extractor patterns | `src/regex/game-state.ts` |
 | Persistence hook | `src/story/game-master/narration.ts` post-insert, non-fatal |
 | Service + analysis | `src/game-state/{service,analyze,index}.ts` |
 | Routes | `src/routes/game-state.ts` + `src/app/register-plugins.ts` |
-| Alpine component | `src/frontend/alpine/game-canvas.ts` (globalThis pattern), imported in `src/frontend/alpine-init.ts` |
+| Alpine component | `src/frontend/alpine/game-canvas/` (globalThis pattern), imported in `src/frontend/alpine-init.ts` |
 | Partial | `src/components/chat/game-canvas.html` (`{{> chat/game-canvas.html }}`) |
 | View mount | `src/views/chat.html` after the story-view include |
 | Prompt | `src/assistant/prompt/sections/game-state.ts` + `PROMPT_SECTIONS` registry entry |
-| Migration | `src/db/migrations/021_game_states.ts` (+ `db:sync-types`, `db:sync-manifest` regen) |
+| Migration | `src/db/migrations/006_crafting_rpg.ts` (+ `db:sync-types`, `db:sync-manifest` regen) |
 
 ## Canvas Rendering Rules
 

@@ -25,7 +25,7 @@ Design goals:
 
 | File                            | Covers                                                                                         |
 | ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/db/migrations/001_init.ts` | DDL for all actor tables — columns, constraints, defaults, indexes                             |
+| `src/db/migrations/001_core.ts` | DDL for all actor tables — columns, constraints, defaults, indexes                             |
 | `src/db/schema-core.ts`         | `Actors`, `ActorKeys` type interfaces                                                          |
 | `src/db/schema-story.ts`        | `ActorMemories`, `ActorLoreEntries`, `WorldLoreEntries`, `Items`, `WorldItems` type interfaces |
 
@@ -603,7 +603,7 @@ Characters (actors with `actor_type='character'`) have a **state machine** contr
 
 **Default persona:** When a user starts a new chat, their own characters (where `owner_id = user.id` and `actor_type = 'character'`) are suggested as the default persona. If the user has a default persona set (`personas.is_default = 1`), that takes precedence.
 
-**State machine:** `ActorVisibility` in `src/db/enums-core.ts`, exposed via `actorVisibilityMachine`.
+**State machine:** `ActorVisibility` in `src/db/enums-core/`, exposed via `actorVisibilityMachine`.
 
 ---
 

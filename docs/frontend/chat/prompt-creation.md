@@ -6,11 +6,11 @@
 ## Status
 
 **Spec updated.** A `PromptAssembler` class now exists at `src/assistant/prompt-assembler.ts`.
-It is used by `src/generation/generate-route.ts` for server-side prompt assembly.
+It is used by `src/generation/generate-route/` for server-side prompt assembly.
 The generation module (`src/generation/`) is no longer a "control plane only" — it
 assembles prompts server-side before sending to the LLM provider.
 
-The story module (`src/story/game-master.ts`) also has a hardcoded prompt
+The story module (`src/story/game-master/`) also has a hardcoded prompt
 template for RPG turn-taking — see [Existing Prompt Construction](#existing-prompt-construction).
 
 ---
@@ -37,7 +37,7 @@ The result is a `GenerationMessage[]` array passed to the generation module.
 ## Existing Prompt Construction
 
 The only implemented prompt builder is the story GM in
-`src/story/game-master.ts` → `llmDecision()` (line 310):
+`src/story/game-master/` → `llmDecision()` (line 310):
 
 ```
 You are {actorName}.
@@ -328,7 +328,7 @@ The prompt assembler reads from these tables (all currently in migrations):
 
 ## Configuration
 
-**Planned config structure** (not yet in `src/config/schema.ts`):
+**Planned config structure** (not yet in `src/config/schema/`):
 
 ```yaml
 generation:
@@ -385,4 +385,4 @@ generation:
 - `docs/frontend/chat/generation.md` — generation control flow, streaming, error handling
 - `docs/implementation.md` — tech stack overview
 - `src/generation/gen-types-options.ts` — `GenerationOptions`, `GenerationMessage` types
-- `src/story/game-master.ts` — existing RPG prompt construction (lines 310-364)
+- `src/story/game-master/` — existing RPG prompt construction (lines 310-364)

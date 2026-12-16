@@ -120,7 +120,7 @@ AES-256-GCM for API key encryption at rest. Rows written since the v3 envelope u
 - [x] Message route integration (encrypt on write, decrypt on read)
 - [x] Key management routes (`src/routes/key-management.ts`)
 - [x] Chat key endpoint (`src/routes/message-encryption.ts`)
-- [x] Auth route actor key creation (`src/routes/auth.ts`)
+- [x] Auth route actor key creation (`src/routes/auth/`)
 - [x] Key management UI (`src/routes/key-management.ts`)
 - [x] Asset encryption (`src/assets/service/create.ts` + `src/crypto/asset-encryption.ts`)
 - [x] Browser pre-encrypt (`src/frontend/alpine/chat-send.ts` + `src/frontend/browser.ts`)

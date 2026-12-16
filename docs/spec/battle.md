@@ -9,7 +9,7 @@
 
 - HTTP surface: `src/routes/battle/` (all POST, prefix `/api/battle/`): equipment {calculate, calculate-from-items, can-equip, durability, repair, loot, combat-use}, social {intimidate, taunt, surrender, rally, inspire, demoralize}, npc {decision, memory, surrender}, weather {modifiers, visibility, hazard}, resolution {damage, attack, defense, round}, morale {compute, apply, break}.
 - Pure engines: `src/battle/` — resolution-integration (checks, dc, initiative, attacks), social-integration (morale, surrender, support, offensive), npc-integration (decision, personality, memory), weather-integration, item-mapping + items-integration, integration-schemas.
-- Orchestration + persistence: `src/rpg/service/battles/`; `battles` table (`src/db/migrations/001_init.ts` ~L2782, chat-scoped).
+- Orchestration + persistence: `src/rpg/service/battles/`; `battles` table (`src/db/migrations/001_core.ts` ~L2782, chat-scoped).
 - Combat primitives: `src/rpg/combat/`; dice: `src/rpg/dice/` + `src/rpg/service/dice-roll.ts`.
 
 ## Not implemented / aspirational

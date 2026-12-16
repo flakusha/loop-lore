@@ -3,7 +3,7 @@
 
 # BUG: Docs README and spec path drift 1216
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-docs-reconciliation
@@ -22,9 +22,16 @@ Problem/Evidence:
 
 **Acceptance Criteria:**
 
-- [ ] README PG wording and `.plan/` tree fixed (`docs/README.md:26`, `:73`).
-- [ ] Stale `src/` paths repointed in `character-world-boundary.md`, `group-chat.md`, and older specs with route drift.
-- [ ] Path-existence check script added per docs-coverage 5.1-5.3, 5.6 and green.
-- [ ] Cross-ref `TASK-author-docs-spec-deployment-...` kept adjacent, not duplicative.
+- [x] README PG wording and `.plan/` tree fixed (`docs/README.md:26`, `:73`).
+- [x] Stale `src/` paths repointed in `character-world-boundary.md`, `group-chat.md`, and older specs with route drift.
+- [x] Path-existence check script added per docs-coverage 5.1-5.3, 5.6 and green.
+- [x] Cross-ref `TASK-author-docs-spec-deployment-...` kept adjacent, not duplicative.
+
+**Notes:**
+
+- `character-world-boundary.md` pointers (`src/routes/characters/update.ts`, `src/routes/worlds/worlds.ts`) and `group-chat.md` `src/components/chat/chat-header.html` verified already correct on dev — no change needed; `src/routes/chats.ts` pointers repointed to `src/routes/chats/`.
+- Sweep also fixed PG dialect-swap wording in `docs/spec/architecture.md` and `docs/spec/schema.md` (same drift class as README).
+- Check script: `scripts/check/docs-paths.mjs` (`bun run docs:paths`), scoped to `docs/spec` + `docs/architecture` + `docs/frontend` + `docs/README.md`; aspirational/negated refs allowlisted with reasons in-script. CI/check-pipeline wiring deferred to `TASK-ci-docs-drift-gate-in-pr-checks`.
+- Fix commit: `<pending — SHA recorded in follow-up commit>`
 
 git issue: 56079af

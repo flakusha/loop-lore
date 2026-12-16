@@ -14,7 +14,7 @@ Status: Core pipeline built and wired — `src/crypto/{pipeline,smk,actor-keys,c
 - Pipeline (`pipeline.ts`): compress (gzip→brotli→zstd if ≥ threshold, default 128 B) → AES-256-GCM (12-byte nonce) → JSON payload `{ enc, nonce, algo, comp, compAlgo, key_id }`; read path reverses. Helpers `isEncryptedPayload`, `extractKeyIdFromPayload`.
 - At-rest tier wrapper (`at-rest.ts`): `encryptAtRest`/`decryptAtRest`/`needsEncryption`/`getChatEncryptionLevel`.
 - Key distribution (`key-distribution.ts`): wrap chat key on join, rotate on leave, `resolveChatKey`.
-- Route integration: messages write/read/edit paths (`src/routes/messages.ts`), key management routes (`/api/keys`, generate/rotate/revoke in `src/routes/key-management.ts`), chat key endpoint (`GET /api/chats/:id/encryption-key`).
+- Route integration: messages write/read/edit paths (`src/routes/messages/`), key management routes (`/api/keys`, generate/rotate/revoke in `src/routes/key-management.ts`), chat key endpoint (`GET /api/chats/:id/encryption-key`).
 - Storage: encrypted JSON in `messages.content` + `messages.key_id`; plaintext when `none`; a `standard` write without the SMK fails closed (typed `SmkMissingError`, HTTP 503) rather than storing plaintext.
 - Failure modes: missing `SERVER_ENCRYPTION_KEY` + `ENCRYPTION_REQUIRED=true` refuses startup; encrypt failure = 500 no partial write; auth-tag mismatch = throw (tamper); missing/revoked key = 403.
 - Env: `SERVER_ENCRYPTION_KEY`, `ENCRYPTION_REQUIRED`, `COMPRESS_THRESHOLD=128`, `COMPRESS_ALGORITHM=gzip`. (`KEY_ROTATION_DAYS` documented but unimplemented.)

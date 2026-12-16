@@ -5,7 +5,7 @@
 
 # Database Schema
 
-> **Primary source of truth:** `src/db/migrations/001_init.ts` (DDL) and `src/db/schema-*.ts` (Kysely types).
+> **Primary source of truth:** `src/db/migrations/001_core.ts` (DDL) and `src/db/schema-*.ts` (Kysely types).
 > This doc covers **design rationale only**. For exact columns, types, constraints, and indexes,
 > read the source files linked below. Do not maintain inline column descriptions here.
 
@@ -15,7 +15,7 @@ Core tables for loop-lore. Designed for:
 
 - SQLite via `bun:sqlite` (native, default, zero-config)
 - [Kysely](https://kysely.dev/) for type-safe queries (layered on bun:sqlite)
-- Postgres via Kysely dialect swap when scaling up
+- Postgres is only a `DbType` enum value with no dialect wiring (SQLite only)
 
 27 tables across 5 domain groups.
 
@@ -23,13 +23,13 @@ Core tables for loop-lore. Designed for:
 
 | File                            | Tables                                                                                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/db/migrations/001_init.ts` | DDL for all core tables (parts/ directory) — column types, constraints, defaults, indexes                                                                          |
+| `src/db/migrations/001_core.ts` | DDL for all core tables (parts/ directory) — column types, constraints, defaults, indexes                                                                          |
 | `src/db/schema-core.ts`         | Users, Sessions, Chats, Actors, ChatParticipants, Characters, Messages, ActorKeys, ActorItems, ActorNotes, UserApiKeys                                             |
 | `src/db/schema-content.ts`      | Assets, AssetLinks                                                                                                                                                 |
 | `src/db/schema-generation.ts`   | GenerationAttempts                                                                                                                                                 |
 | `src/db/schema-story.ts`        | Worlds, Locations, Items, WorldItems, StoryTurns, Quests, QuestProgress, WorldStates, NpcStates, LocationStates, ActorMemories, ActorLoreEntries, WorldLoreEntries |
 | `src/db/schema-synthetic.ts`    | SyntheticData                                                                                                                                                      |
-| `src/db/migrations/008_game_interactions.ts` | Append-only `interaction_logs` ledger for resolved game interactions; generated Kysely types live in `src/db/schema-core.ts` |
+| `src/db/migrations/005_chat.ts` | Append-only `interaction_logs` ledger for resolved game interactions; generated Kysely types live in `src/db/schema-core.ts` |
 
 Centralized enum definitions: `src/db/enums-*.ts` domain files (core, content, generation, story, config),
 re-exported via `src/db/enums.ts` barrel.

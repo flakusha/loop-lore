@@ -109,7 +109,7 @@ Per `matrix-protocol-chat-group-integration.md` (verified):
 ### 4.2 Thread identity
 
 - Chat-room protocols: thread = protocol-side id (Matrix `event_id` root, IRC flat, XMPP MUC thread id, Telegram topic id). Map to loop-lore `parent_message_id` where the protocol supports it; flat protocols (IRC) degrade to sequential context.
-- Blog/fediverse: thread = `inReplyTo` / `parent_comment_id` (blog comments now threaded — `src/db/migrations/001_init.ts` + `src/db/schema-blog.ts`).
+- Blog/fediverse: thread = `inReplyTo` / `parent_comment_id` (blog comments now threaded — `src/db/migrations/001_core.ts` + `src/db/schema-blog.ts`).
 - Cross-instance mentions: `IDEA-cross-instance-conversation-threading-mention-inreplyto`.
 
 ### 4.3 Idempotency / dedup

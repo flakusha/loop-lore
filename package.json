@@ -175,6 +175,7 @@
     "md:lint:fix": "markdownlint-cli2 --fix \"docs/**/*.md\" \".plan/**/*.md\"",
     "md:links": "bun run scripts/check-md-links.ts",
     "md:links:fix": "bun run scripts/check-md-links.ts --fix",
+    "docs:paths": "bun run scripts/check/docs-paths.mjs",
     "mermaid:lint": "bunx mmdlint docs/**/*.md .plan/**/*.md",
     "version:predict": "bun run src/scripts/version-bump.ts",
     "version:bump": "bun run src/scripts/version-bump.ts --bump",

@@ -23,7 +23,7 @@ hand-written spec as an authoritative current-state contract.
 LLM RPG chat platform (SillyTavern-inspired, architecturally distinct) with enhanced features:
 
 - TUI mode + Web UI (htmx + Alpine.js)
-- Database support (`bun:sqlite` → Kysely, PG via dialect swap)
+- Database support (SQLite only — `bun:sqlite` via Kysely; Postgres is only a `DbType` enum value with no dialect wiring)
 - Asset system (images/audio/video, polymorphic linking)
 - Character system with JSON card import/export
 - RPG mechanics: **🟡 Mostly implemented** (dice, stats, combat, XP, loot with persistence, skills service, trade routes, crafting service + routes — see [RPG Status](#rpg-mechanics-status))
@@ -51,30 +51,25 @@ LLM RPG chat platform (SillyTavern-inspired, architecturally distinct) with enha
 
 ## Document Structure
 
-```
-docs/
-├── spec/                    Core technical specs (115 files)
-│   └── integrations/        External tool integration specs
-├── .plan/                   Planning system (source of truth for tasks)
-│   ├── epics/               Epic definitions (324 epics)
-│   ├── tickets/             Task tickets (3300+ tasks)
-│   ├── epics-index.md       Auto-generated epic status index
-│   ├── features/            Feature specs (28 files)
-│   ├── roadmaps/            Implementation roadmaps (3 files)
-│   └── ideas/               Creative/UX ideas (9 files)
-├── frontend/                Frontend UX specifications
-│   └── chat/                Chat system UX specs
-├── guide/                   User-facing how-to guides
-├── reference/               API reference
-├── meta/                    Project planning, reviews, analysis, research
-│   ├── reviews/             Architecture & integration reviews
-│   ├── analysis/            Migration & refactoring analysis
-│   ├── assessments/         Feature evaluation & recommendations
-│   ├── research/            Research docs (use cases, RPG mechanics)
-│   ├── tooling/             Check-run failure inventory, profiling, tooling audit
-│   └── code-practices-improvements/  Coding standards improvement plans
-└── public/                  Static assets (SVGs, images)
-```
+repo root
+├── docs/
+│   ├── spec/                    Core technical specs (115 files)
+│   │   └── integrations/        External tool integration specs
+│   ├── frontend/                Frontend UX specifications
+│   │   └── chat/                Chat system UX specs
+│   ├── guide/                   User-facing how-to guides
+│   ├── reference/               API reference
+│   ├── meta/                    Project planning, reviews, analysis, research
+│   │   ├── reviews/             Architecture & integration reviews
+│   │   ├── analysis/            Migration & refactoring analysis
+│   │   ├── assessments/         Feature evaluation & recommendations
+│   │   ├── research/            Research docs (use cases, RPG mechanics)
+│   │   ├── tooling/             Check-run failure inventory, profiling, tooling audit
+│   │   └── code-practices-improvements/  Coding standards improvement plans
+│   └── public/                  Static assets (SVGs, images)
+└── .plan/                       Planning system (source of truth for tasks) — at repo root, not under docs/
+    ├── epics/               Epic definitions (324 epics)
+    └── tickets/             Task tickets (3300+ tasks)
 
 ---
 

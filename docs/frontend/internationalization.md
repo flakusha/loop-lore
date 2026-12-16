@@ -419,7 +419,7 @@ Without L2 caching (v1 scope), the table is omitted and only L1 in-memory cache 
 
 ## Service Layer
 
-New file: `src/i18n/index.ts`
+New file: `src/i18n/translator.ts`
 
 ### `translateContent` Flow
 

@@ -8,8 +8,8 @@
 ## Implemented
 
 - Combat mechanics: `src/rpg/combat/` (actions, attacks, conditions, damage, initiative, saves).
-- Battle/encounter orchestration: `src/rpg/service/battles/` (actions, persistence, types) + `battles` table (`src/db/migrations/001_init.ts` ~L2782).
-- NPC state: `npc_states` table (`src/db/schema-story.ts`; created in `src/db/migrations/001_init.ts` ~L2368) — health, mental_state, location_id, schedule. Managed via `src/story/world-state/` and `src/story/events/application/` handlers. (An earlier revision cited a nonexistent `src/story/npc-states.ts`.)
+- Battle/encounter orchestration: `src/rpg/service/battles/` (actions, persistence, types) + `battles` table (`src/db/migrations/001_core.ts` ~L2782).
+- NPC state: `npc_states` table (`src/db/schema-story.ts`; created in `src/db/migrations/001_core.ts` ~L2368) — health, mental_state, location_id, schedule. Managed via `src/story/world-state/` and `src/story/events/application/` handlers. (An earlier revision cited a nonexistent `src/story/npc-states.ts`.)
 - NPC AI: movement/pathfinding in `src/rpg/npc-navigation/service/` (`/api/rpg/npc-navigation/*`); battle decisions in `src/battle/npc-integration/` (`/api/battle/npc/{decision,memory,surrender}`).
 - Loot: `src/rpg/loot/` (generation → `world_items`, tables, templates, weights).
 - Dice: `src/rpg/service/dice-roll.ts` canonical roller; `src/rpg/dice/` notation parsing.
