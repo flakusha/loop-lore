@@ -735,6 +735,24 @@
       "tokenLabel": "Token (mostrado uma vez)",
       "tokenExpiresAt": "Expira em:"
     },
+    "integrity": {
+      "title": "Integridade do banco de dados",
+      "help": "Último veredito de integridade e estado do modo seguro. Confirmar executa uma nova verificação; o modo seguro é desativado apenas quando a integridade passa.",
+      "loading": "Carregando o status de integridade…",
+      "verdict": "Veredito",
+      "detail": "Detalhe",
+      "checkedAt": "Verificado em",
+      "uncleanShutdown": "Desligamento inesperado",
+      "safeMode": "Modo seguro",
+      "safeModeReason": "Motivo do modo seguro",
+      "yes": "Sim",
+      "no": "Não",
+      "acknowledge": "Confirmar e verificar novamente",
+      "acknowledging": "Verificando novamente…",
+      "loadFailed": "Falha ao carregar o status de integridade",
+      "recoverFailed": "A recuperação de integridade falhou",
+      "recovered": "Verificação de integridade aprovada — modo seguro desativado"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

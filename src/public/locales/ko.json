@@ -735,6 +735,24 @@
       "tokenLabel": "토큰 (한 번만 표시)",
       "tokenExpiresAt": "만료일:"
     },
+    "integrity": {
+      "title": "데이터베이스 무결성",
+      "help": "마지막 무결성 검사 결과와 안전 모드 상태. 확인하면 새로 검사하며, 무결성이 통과할 때만 안전 모드가 해제됩니다.",
+      "loading": "무결성 상태를 불러오는 중…",
+      "verdict": "판정",
+      "detail": "상세",
+      "checkedAt": "검사 시각",
+      "uncleanShutdown": "비정상 종료",
+      "safeMode": "안전 모드",
+      "safeModeReason": "안전 모드 사유",
+      "yes": "예",
+      "no": "아니요",
+      "acknowledge": "확인하고 다시 검사",
+      "acknowledging": "다시 검사 중…",
+      "loadFailed": "무결성 상태를 불러오지 못했습니다",
+      "recoverFailed": "무결성 복구에 실패했습니다",
+      "recovered": "무결성 검사가 통과했습니다 — 안전 모드가 해제되었습니다"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

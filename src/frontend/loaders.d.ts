@@ -43,7 +43,7 @@ declare global {
     };
   };
 
-  var apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+  var apiFetch: (url: string, options?: RequestInit & { allowNon2xx?: boolean },) => Promise<Response>;
   var safeResponseJson: (response: Response,) => Promise<unknown>;
   var setupStateOk: typeof import("./alpine/setup-banner").setupStateOk;
 

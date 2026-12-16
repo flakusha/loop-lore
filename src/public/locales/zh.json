@@ -735,6 +735,24 @@
       "tokenLabel": "令牌（仅显示一次）",
       "tokenExpiresAt": "到期时间："
     },
+    "integrity": {
+      "title": "数据库完整性",
+      "help": "最近一次完整性检查结论与安全模式状态。确认后将重新检查；仅当完整性通过时才清除安全模式。",
+      "loading": "正在加载完整性状态…",
+      "verdict": "结论",
+      "detail": "详情",
+      "checkedAt": "检查时间",
+      "uncleanShutdown": "异常关闭",
+      "safeMode": "安全模式",
+      "safeModeReason": "安全模式原因",
+      "yes": "是",
+      "no": "否",
+      "acknowledge": "确认并重新检查",
+      "acknowledging": "正在重新检查…",
+      "loadFailed": "无法加载完整性状态",
+      "recoverFailed": "完整性恢复失败",
+      "recovered": "完整性检查通过 — 安全模式已清除"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

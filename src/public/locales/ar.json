@@ -735,6 +735,24 @@
       "tokenLabel": "الرمز (يظهر مرة واحدة)",
       "tokenExpiresAt": "ينتهي في:"
     },
+    "integrity": {
+      "title": "سلامة قاعدة البيانات",
+      "help": "آخر حكم لفحص السلامة وحالة وضع الأمان. يؤدي الإقرار إلى فحص جديد؛ ولا يتم مسح وضع الأمان إلا عند نجاح فحص السلامة.",
+      "loading": "جارٍ تحميل حالة السلامة…",
+      "verdict": "الحكم",
+      "detail": "التفاصيل",
+      "checkedAt": "تم الفحص في",
+      "uncleanShutdown": "إيقاف غير نظيف",
+      "safeMode": "وضع الأمان",
+      "safeModeReason": "سبب وضع الأمان",
+      "yes": "نعم",
+      "no": "لا",
+      "acknowledge": "الإقرار وإعادة الفحص",
+      "acknowledging": "جارٍ إعادة الفحص…",
+      "loadFailed": "تعذر تحميل حالة السلامة",
+      "recoverFailed": "فشل استرداد السلامة",
+      "recovered": "نجح فحص السلامة — تم مسح وضع الأمان"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

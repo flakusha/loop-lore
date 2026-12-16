@@ -735,6 +735,24 @@
       "tokenLabel": "Token (einmalig angezeigt)",
       "tokenExpiresAt": "Läuft ab am:"
     },
+    "integrity": {
+      "title": "Datenbankintegrität",
+      "help": "Zuletzt geprüftes Integritätsurteil und Safe-Mode-Status. Die Bestätigung führt eine neue Prüfung aus; der Safe Mode wird nur bei bestandener Integritätsprüfung aufgehoben.",
+      "loading": "Integritätsstatus wird geladen…",
+      "verdict": "Urteil",
+      "detail": "Details",
+      "checkedAt": "Geprüft am",
+      "uncleanShutdown": "Unsaubere Abschaltung",
+      "safeMode": "Safe Mode",
+      "safeModeReason": "Grund für Safe Mode",
+      "yes": "Ja",
+      "no": "Nein",
+      "acknowledge": "Bestätigen und erneut prüfen",
+      "acknowledging": "Wird erneut geprüft…",
+      "loadFailed": "Integritätsstatus konnte nicht geladen werden",
+      "recoverFailed": "Integritätswiederherstellung fehlgeschlagen",
+      "recovered": "Integritätsprüfung bestanden — Safe Mode aufgehoben"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

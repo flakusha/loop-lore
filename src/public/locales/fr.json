@@ -735,6 +735,24 @@
       "tokenLabel": "Jeton (affiché une fois)",
       "tokenExpiresAt": "Expire le :"
     },
+    "integrity": {
+      "title": "Intégrité de la base de données",
+      "help": "Dernier verdict d’intégrité et état du mode sans échec. L’accusé de réception lance une nouvelle vérification ; le mode sans échec ne se désactive que si l’intégrité est vérifiée.",
+      "loading": "Chargement de l’état d’intégrité…",
+      "verdict": "Verdict",
+      "detail": "Détail",
+      "checkedAt": "Vérifié le",
+      "uncleanShutdown": "Arrêt brutal",
+      "safeMode": "Mode sans échec",
+      "safeModeReason": "Raison du mode sans échec",
+      "yes": "Oui",
+      "no": "Non",
+      "acknowledge": "Accuser réception et revérifier",
+      "acknowledging": "Nouvelle vérification…",
+      "loadFailed": "Impossible de charger l’état d’intégrité",
+      "recoverFailed": "Échec de la récupération d’intégrité",
+      "recovered": "Vérification d’intégrité réussie — mode sans échec désactivé"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

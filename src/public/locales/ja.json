@@ -735,6 +735,24 @@
       "tokenLabel": "トークン（一度だけ表示）",
       "tokenExpiresAt": "有効期限:"
     },
+    "integrity": {
+      "title": "データベース整合性",
+      "help": "前回の整合性チェック結果とセーフモードの状態。確認すると再チェックが実行され、整合性が合格した場合にのみセーフモードが解除されます。",
+      "loading": "整合性ステータスを読み込み中…",
+      "verdict": "判定",
+      "detail": "詳細",
+      "checkedAt": "チェック日時",
+      "uncleanShutdown": "不正なシャットダウン",
+      "safeMode": "セーフモード",
+      "safeModeReason": "セーフモードの理由",
+      "yes": "はい",
+      "no": "いいえ",
+      "acknowledge": "確認して再チェック",
+      "acknowledging": "再チェック中…",
+      "loadFailed": "整合性ステータスを読み込めませんでした",
+      "recoverFailed": "整合性の回復に失敗しました",
+      "recovered": "整合性チェックに合格しました — セーフモードが解除されました"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

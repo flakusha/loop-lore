@@ -818,6 +818,24 @@
       "tokenLabel": "Token (shown once)",
       "tokenExpiresAt": "Expires at:"
     },
+    "integrity": {
+      "title": "Database integrity",
+      "help": "Last integrity check verdict and safe-mode state. Acknowledging runs a fresh check; safe mode clears only when integrity passes.",
+      "loading": "Loading integrity status…",
+      "verdict": "Verdict",
+      "detail": "Detail",
+      "checkedAt": "Checked at",
+      "uncleanShutdown": "Unclean shutdown",
+      "safeMode": "Safe mode",
+      "safeModeReason": "Safe-mode reason",
+      "yes": "Yes",
+      "no": "No",
+      "acknowledge": "Acknowledge and recheck",
+      "acknowledging": "Rechecking…",
+      "loadFailed": "Failed to load integrity status",
+      "recoverFailed": "Integrity recovery failed",
+      "recovered": "Integrity check passed — safe mode cleared"
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",

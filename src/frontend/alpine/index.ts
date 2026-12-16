@@ -18,6 +18,7 @@ import "./admin-db-backup";
 import "./admin-harness-queue";
 import "./admin-honkbox";
 import "./admin-integration-tokens";
+import "./admin-integrity";
 import "./admin-llama-swap";
 import "./admin-mfa";
 import "./admin-watchdog";

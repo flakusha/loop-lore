@@ -22,6 +22,96 @@
         </span>
         <button class="btn btn-secondary btn-xs" @click="dismissRestartBanner()">Dismiss</button>
       </div>
+      <!-- Integrity / safe-mode recovery (W01; state in frontend/alpine/admin-integrity.ts) -->
+      <div
+        x-data="adminIntegrity()"
+        data-testid="admin-integrity-panel"
+        style="margin-bottom: var(--space-6); padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)"
+      >
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-2)"
+          x-init="loadStatus()"
+          x-text="t('admin.integrity.title')"
+        >
+        </h3>
+        <div
+          style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-3)"
+          x-text="t('admin.integrity.help')"
+        >
+        </div>
+        <div
+          x-show="loading"
+          style="font-size: 12px; color: var(--text-secondary, #6c757d)"
+          x-text="t('admin.integrity.loading')"
+          data-testid="integrity-loading"
+        >
+        </div>
+        <div
+          x-show="error !== ''"
+          role="alert"
+          style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-bottom: var(--space-3)"
+          x-text="error"
+          data-testid="integrity-error"
+        >
+        </div>
+        <div
+          x-show="message !== ''"
+          style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-bottom: var(--space-3)"
+          x-text="message"
+          data-testid="integrity-message"
+        >
+        </div>
+        <template x-if="status">
+          <div>
+            <dl style="display: grid; grid-template-columns: 180px 1fr; gap: var(--space-2); font-size: 13px; margin: 0 0 var(--space-3)">
+              <dt style="font-weight: 500" x-text="t('admin.integrity.verdict')"></dt>
+              <dd style="margin: 0" x-text="status.verdict" data-testid="integrity-verdict"></dd>
+              <template x-if="status.detail">
+                <dt style="font-weight: 500" x-text="t('admin.integrity.detail')"></dt>
+              </template>
+              <template x-if="status.detail">
+                <dd style="margin: 0" x-text="status.detail" data-testid="integrity-detail"></dd>
+              </template>
+              <template x-if="status.checkedAt">
+                <dt style="font-weight: 500" x-text="t('admin.integrity.checkedAt')"></dt>
+              </template>
+              <template x-if="status.checkedAt">
+                <dd style="margin: 0" x-text="status.checkedAt" data-testid="integrity-checked-at"></dd>
+              </template>
+              <dt style="font-weight: 500" x-text="t('admin.integrity.uncleanShutdown')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="status.uncleanShutdown ? t('admin.integrity.yes') : t('admin.integrity.no')"
+                data-testid="integrity-unclean"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.integrity.safeMode')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="status.safeMode ? t('admin.integrity.yes') : t('admin.integrity.no')"
+                data-testid="integrity-safe-mode"
+              >
+              </dd>
+              <template x-if="status.safeModeReason">
+                <dt style="font-weight: 500" x-text="t('admin.integrity.safeModeReason')"></dt>
+              </template>
+              <template x-if="status.safeModeReason">
+                <dd style="margin: 0" x-text="status.safeModeReason" data-testid="integrity-safe-mode-reason"></dd>
+              </template>
+            </dl>
+            <button
+              class="btn btn-primary btn-xs"
+              x-show="status.safeMode"
+              :disabled="busy"
+              @click="acknowledgeRecovery()"
+              data-testid="integrity-acknowledge"
+            >
+              <span x-show="!busy" x-text="t('admin.integrity.acknowledge')"></span>
+              <span x-show="busy" x-text="t('admin.integrity.acknowledging')"></span>
+            </button>
+          </div>
+        </template>
+      </div>
       <div style="display: grid; gap: var(--space-4)">
         <template x-for="c in systemConfig" :key="c.key">
           <div style="display: grid; grid-template-columns: 200px 1fr auto auto; gap: var(--space-3); align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--border-default, #e9ecef)">
