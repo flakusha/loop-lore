@@ -347,16 +347,19 @@ describe("chatMessages coverage", () => {
         $dispatch: () => {},
         $refs: { messageList: { scrollHeight: 0, scrollTop: 0, } as any, },
       } as unknown as ChatState;
+
       Object.defineProperty(state.$refs.messageList, "scrollHeight", {
         get() {
           return state.messages.length * 100;
         },
         configurable: true,
       },);
+
       mockFetch(200, {
         data: [mockMessage("old-1",), mockMessage("old-2",),],
         pagination: { total: 3, page: 2, pageSize: 50, totalPages: 3, },
       },);
+
       await chatMessages.loadOlderMessages!.call(state as ChatState, { preserveScroll: false, },);
       expect(state.messages,).toHaveLength(3,);
       expect(state.$refs.messageList!.scrollTop,).toBe(0,);

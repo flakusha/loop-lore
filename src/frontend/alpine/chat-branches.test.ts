@@ -175,6 +175,57 @@ describeOrSkip("chatBranches — loadBranches", () => {
     expect(fetchCalls,).toEqual([],);
   });
 
+  test("switching chat mid-loadMore clears branchesLoadingMore and Load-more works in the new chat", async () => {
+    const bBranch = { ...BRANCH, id: "b9", chatId: "chat-2", };
+    const bSecond = { ...BRANCH, id: "b10", chatId: "chat-2", name: "Branch 10", };
+    uiStore.branches = [BRANCH,];
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = "cur-1";
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    fetchHandler = (url,) => {
+      if (url === "/api/v1/chats/chat-1/branches?limit=20&cursor=cur-1") {
+        const res = Response.json({ data: { branches: [], nextCursor: null, }, }, { status: 200, },);
+        res.json = async () => {
+          await gate;
+          return { data: { branches: [{ ...BRANCH, id: "stale", },], nextCursor: null, }, };
+        };
+
+        return res;
+      }
+
+      if (url === "/api/v1/chats/chat-2/branches?limit=20") {
+        return Response.json({ data: { branches: [bBranch,], nextCursor: "cur-b", }, }, { status: 200, },);
+      }
+
+      if (url === "/api/v1/chats/chat-2/branches?limit=20&cursor=cur-b") {
+        return Response.json({ data: { branches: [bSecond,], nextCursor: null, }, }, { status: 200, },);
+      }
+
+      return Response.json({ data: {}, }, { status: 200, },);
+    };
+
+    const ctx = buildCtx({ activeChat: "chat-1", },);
+    const pending = chatBranches.loadMoreBranches!.call(ctx,);
+    expect(uiStore.branchesLoadingMore,).toBe(true,);
+    // User switches to chat B before A's page resolves; loadBranches(B)
+    // is the chat-change path and must clear the stuck flag.
+    ctx.activeChat = "chat-2";
+    await chatBranches.loadBranches!.call(ctx,);
+    expect(uiStore.branchesChatId,).toBe("chat-2",);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    release();
+    await pending;
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    await chatBranches.loadMoreBranches!.call(ctx,);
+    expect(fetchCalls.some((c,) => c.url === "/api/v1/chats/chat-2/branches?limit=20&cursor=cur-b"),).toBe(true,);
+    expect(uiStore.branches,).toEqual([bBranch, bSecond,],);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+  });
+
   test("chat switch mid-loadMore clears branchesLoadingMore so Load-more works in the new chat", async () => {
     uiStore.branches = [BRANCH,];
     uiStore.branchesChatId = "chat-1";
