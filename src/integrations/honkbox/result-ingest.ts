@@ -201,7 +201,7 @@ export function parseHonkboxJobEvent(
 }
 
 /** One SSE envelope split into its lines, with the stream cursor when present. */
-interface SseEnvelope {
+export interface SseEnvelope {
   readonly event: string;
   readonly data: string;
   /** Last `id:` line of the frame — the resume cursor the server assigned. */
@@ -211,7 +211,7 @@ interface SseEnvelope {
 /** @param frame - raw SSE frame text
  * @returns the event label and concatenated data lines
  */
-function parseSseEnvelope(frame: string,): SseEnvelope {
+export function parseSseEnvelope(frame: string,): SseEnvelope {
   const lines = frame.split("\n",).map((line,) => line.trimEnd());
   const event = lines.find((line,) => line.startsWith("event:",))?.slice(6,).trim() ?? "";
   const data = lines
@@ -232,7 +232,7 @@ function parseSseEnvelope(frame: string,): SseEnvelope {
  * @param response - live event-stream response
  * @yields one envelope per blank-line-delimited frame
  */
-async function* readHonkboxFrames(response: Response,): AsyncGenerator<SseEnvelope> {
+export async function* readHonkboxFrames(response: Response,): AsyncGenerator<SseEnvelope> {
   if (!response.body) { return; }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -418,7 +418,7 @@ function parseArtifactRef(value: unknown,): HonkboxJobEvent | undefined {
  * @param opts - ingest options
  * @returns the recovered result frames, empty when nothing is discoverable
  */
-async function reconcileJobArtifacts(
+export async function reconcileJobArtifacts(
   opts: IngestHonkboxJobResultOptions,
 ): Promise<HonkboxJobEvent[]> {
   const snapshot = await jobsSnapshot(opts,);

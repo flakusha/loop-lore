@@ -119,12 +119,16 @@ export type {
 export {
   ingestHonkboxJobResult,
   parseHonkboxJobEvent,
+  parseSseEnvelope,
+  readHonkboxFrames,
+  reconcileJobArtifacts,
   selectHonkboxArtifact,
 } from "./result-ingest";
 export type {
   HonkboxJobEvent,
   IngestHonkboxJobResultOptions,
   IngestHonkboxJobResultOutcome,
+  SseEnvelope,
 } from "./result-ingest";
 
 export {
