@@ -137,6 +137,10 @@ Technical specs for systems. Cross-referenced with `.plan/` epics for implementa
 | ------------------------------------------------------------ | ------------------------------------------------ |
 | [`spec/terminal-ui.md`](./spec/terminal-ui.md)               | Blessed TUI: components, keyboard map, data flow |
 | [`spec/plugin-system.md`](./spec/plugin-system.md)           | Plugin architecture: types, lifecycle, security  |
+| [`spec/harness.md`](./spec/harness.md) | Harness index: tool registry, exec log, ACP flavors, queue (shipped, source-pointed) |
+| [`spec/image-edit.md`](./spec/image-edit.md) | Image-edit index: workflow-template providers/routes (shipped, source-pointed) |
+| [`spec/blender.md`](./spec/blender.md) | Blender index: local probe bridge vs honkbox submission (shipped, source-pointed) |
+| [`spec/agent-autonomy-aux.md`](./spec/agent-autonomy-aux.md) | Agent API / autonomy pacing / aux pipeline index (shipped, source-pointed) |
 | [`spec/api-routes.md`](./spec/api-routes.md)                 | REST API contract: all endpoints, conventions    |
 | [`spec/assistant-commands.md`](./spec/assistant-commands.md) | Assistant command parser and command spec        |
 

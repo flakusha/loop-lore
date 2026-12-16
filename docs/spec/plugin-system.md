@@ -15,6 +15,33 @@ Status: Post-MVP (v0.2+). Plugin skeleton (`src/plugins/`) loads core/community/
 - UI component mount points: web-capable components (`type` `web`/`both`) render as inert host containers (`data-plugin-component` / `data-plugin-location` plus HTML-escaped `props` JSON) at `chat.header` / `chat.sidebar` / `chat.composer` (`src/views/chat.html`) and `admin.dashboard` (`src/views/admin.html`); `GET /api/v1/plugins/ui-components` (admin) lists them with an optional `?location=` filter. TUI-only components are never mounted into web views.
 - Registry API (admin-only, mounted on the versioned admin surface at `src/routes/v1/admin-surface.ts:40`): `GET /api/v1/plugins`, `GET /api/v1/plugins/discover`, `POST /api/v1/plugins/install` (`{ name }`), `DELETE /api/v1/plugins/:name` (disabled plugins only), `POST /api/v1/plugins/:name/enable`, `POST /api/v1/plugins/:name/disable`, `GET`/`PUT /api/v1/plugins/:name/config`. Route definitions: `src/routes/plugins/index.ts`, `src/routes/plugins/mgmt.ts`, `src/routes/plugins/config.ts`.
 
+## Approval origin-scoping (migration 017)
+
+Plugin approval/state is keyed by `(name, origin)`, not by name alone.
+Migration `src/db/migrations/017_plugin_state_origin_key.ts:5-10` rebuilt
+`plugin_state` with a composite primary key (`:26`): migration 014 had made
+`name` the sole PK while every read used `(name, origin)`, so a same-name
+write could re-point a core row to another origin and reset its approval,
+re-enabling a deliberately disabled core plugin. NULL-origin backfill rows
+survive the rebuild unchanged (`:10`, `:29-32`).
+
+Runtime reads and writes honor the same scope:
+
+- `packages/plugins/src/plugins/config-store.ts:9` — stored config and
+  approval reads/writes are scoped by `(name, origin)`; a row earned by one
+  origin is invisible to another (`:29-42`).
+- `packages/plugins/src/plugins/config-store.ts:60-64` — only `core`
+  self-approves by default (single definition shared by the loader and the
+  store, so the two cannot drift); non-core origins land disabled until an
+  admin decision.
+- `packages/plugins/src/plugins/loader.ts:45-48` — the scanned roots map
+  directory to origin (`core` / `community` / `local`); `:77` — approval is
+  decided per plugin by `isPluginActive`, scoped by `(name, origin)`.
+- Fail-closed on read failure: a transient `plugin_state` read failure
+  disables the plugin, including a core one; only the missing-table
+  first-boot case falls back to the origin default
+  (`packages/plugins/src/plugins/loader.discovery-failures.test.ts:143-144`).
+
 ## Extension points (design)
 
 - Tools (AI-executable functions), agent roles, API routes, UI components, event handlers, DB migrations.
