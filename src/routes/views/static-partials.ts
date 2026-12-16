@@ -5,6 +5,7 @@ import { existsSync, readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { ALLOWED_PARTIALS, COMPONENTS_DIR, PARTIALS_DIR, } from "./constants";
 import { escapeHtmlAndJsString, } from "./escape-html";
+import { resolveIncludes, } from "./layout";
 
 /**
  * @param name
@@ -19,7 +20,10 @@ function serveStaticPartial(name: string, searchParams?: URLSearchParams,): stri
   const filePath = existsSync(partialPath,) ? partialPath : existsSync(componentPath,) ? componentPath : null;
   if (!filePath) { return null; }
 
-  let content = readFileSync(filePath, "utf8",);
+  // Partials go through the same include expansion as views (loadView):
+  // htmx-served hosts (e.g. worlds/characters create modals) otherwise
+  // render the literal {{> ... }} directive in the dialog.
+  let content = resolveIncludes(readFileSync(filePath, "utf8",),);
   if (searchParams?.has("worldId",)) {
     // Same contract as the page renderers: every occurrence, escaped for both
     // an HTML attribute and a JS string literal.

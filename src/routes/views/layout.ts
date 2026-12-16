@@ -332,4 +332,4 @@ function htmlResponse(body: string,): Response {
   },);
 }
 
-export { escapeHtml, htmlResponse, loadView, notFoundView, respond, };
+export { escapeHtml, htmlResponse, loadView, notFoundView, resolveIncludes, respond, };

@@ -95,6 +95,42 @@ describe("partials redirect without HX-Request", () => {
     expect(body,).toContain('type="file"',);
     expect(body,).toContain('accept="audio/*"',);
   });
+
+  test("/partials/characters/create-modal resolves includes and wires text toolbars", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const res = await app.handle(
+      new Request("http://localhost/partials/characters/create-modal", { headers: { "HX-Request": "true", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).not.toContain("{{> text-toolbar.html }}",);
+    expect(body,).toContain('data-testid="text-toolbar-menu"',);
+    for (
+      const target of [
+        "#char-desc",
+        "#char-personality",
+        "#char-appearance",
+        "#char-scenario",
+        "#char-greeting",
+        "#char-voice-desc",
+      ]
+    ) {
+      expect(body,).toContain(`textToolbar({ target: '${target}' })`,);
+    }
+  });
+
+  test("/partials/worlds/create-modal resolves includes instead of rendering the literal directive", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const res = await app.handle(
+      new Request("http://localhost/partials/worlds/create-modal", { headers: { "HX-Request": "true", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).not.toContain("{{> text-toolbar.html }}",);
+    expect(body,).toContain('data-testid="text-toolbar-menu"',);
+  });
 });
 
 describe("serveStaticPartial worldId escaping", () => {
