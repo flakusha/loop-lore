@@ -117,8 +117,9 @@ const emptyForm = (kind: EntityKind,): Record<string, string> => {
   return out;
 };
 
-/** Build a state with defaults for a given kind, no auto-load. Exported so
- * tests can avoid the factory's auto `load()` side effect.
+/** Build a state with defaults for a given kind, no load side effect:
+ * the factory deliberately does not load (pre-proxy writes bypass Alpine
+ * reactivity); panels trigger load() via a post-proxy x-init.
  * @param kind
  * @returns a fresh state object for the given entity kind.
  */
@@ -301,7 +302,6 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
 export function actorEntitiesFactory(actorId: string, kind: EntityKind,): ActorEntitiesState {
   const state = stateFromKind(kind,);
   state._entActorId = actorId;
-  void state.load();
   return state;
 }
 

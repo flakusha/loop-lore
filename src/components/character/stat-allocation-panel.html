@@ -9,7 +9,8 @@
   x-init="setBinding(actorId, '')"
   class="stat-allocation-panel"
 >
-  <h3>Stat Allocation</h3>
+  <!-- Load trigger on this heading: x-init here runs post-proxy (mount-tag x-init is stripped when inlined). -->
+  <h3 x-init="load()">Stat Allocation</h3>
   <label>World ID <input
       type="text"
       x-model="saWorldId"

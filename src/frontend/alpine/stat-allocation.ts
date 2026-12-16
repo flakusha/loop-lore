@@ -294,7 +294,6 @@ export function statAllocationFactory(actorId: string, worldId: string,): StatAl
   state.error = "";
   state.message = "";
   state.setBinding(actorId, worldId,);
-  void state.load();
   return state;
 }
 

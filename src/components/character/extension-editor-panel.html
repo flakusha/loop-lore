@@ -15,7 +15,8 @@
 -->
 <section class="extension-editor-panel" data-testid="character-extension-editor">
   <header class="extension-editor-header">
-    <h3>Rich Extension Fields</h3>
+    <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+    <h3 x-init="load()">Rich Extension Fields</h3>
     <p class="extension-editor-help">
       Edit the canonical character's rich extension fields as a JSON document. Bundle requirements are enforced on save.
     </p>

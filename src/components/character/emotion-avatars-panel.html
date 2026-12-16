@@ -15,7 +15,8 @@
   x-init="setActorId(actorId,)"
   class="emotion-avatars-panel"
 >
-  <h3>Generate emotion avatars</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="refresh(); startPolling()">Generate emotion avatars</h3>
 
   <label>
     Base avatar id

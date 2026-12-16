@@ -166,10 +166,11 @@ const seed: CharacterExtensionEditorState = {
       const parsed2 = await safeResponseJson(res,) as any;
       if (this._cxActorId !== actorId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
-      const body = parsed2 as { data?: { settings?: string } };
+      // GET /actors/:id returns the actor unwrapped; accept both shapes.
+      const body = parsed2 as { data?: { settings?: string }; settings?: string };
       // The server exposes canonical extensions through `settings` (the
       // UI/persona JSON blob); it may be undefined for new actors.
-      const raw = body.data?.settings ?? "{}";
+      const raw = body.data?.settings ?? body.settings ?? "{}";
       const parsed = safeParse(raw,);
       this.current = parsed;
       this.draft = structuredClone(parsed,) as CharacterExtensionsPayload;
@@ -278,8 +279,6 @@ export function characterExtensionEditorFactory(
   state.message = "";
   state.validation = { valid: true, missing: [], };
   state.setActorId(actorId,);
-  // Load() makes a network request; callers can await or ignore.
-  void state.load();
   return state;
 }
 

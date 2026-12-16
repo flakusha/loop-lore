@@ -482,8 +482,6 @@ export function actorEmotionAvatarsFactory(actorId: string,): ActorEmotionAvatar
   state._pollInterval = null;
   state._eaStreams = new Map();
   state.setActorId(actorId,);
-  void state.refresh();
-  state.startPolling();
   return state;
 }
 

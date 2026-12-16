@@ -11,7 +11,8 @@
   `actorTraitsFactory` Alpine plugin.
 -->
 <div x-data="actorTraitsFactory(actorId,)" x-init="setActorId(actorId,)" class="traits-panel">
-  <h3>Traits</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="loadTraits()">Traits</h3>
 
   <label>
     Search

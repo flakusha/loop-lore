@@ -227,7 +227,6 @@ export function actorTraitsFactory(actorId: string,): ActorTraitsState {
   state.message = "";
   state.error = "";
   state.setActorId(actorId,);
-  void state.loadTraits();
   return state;
 }
 
