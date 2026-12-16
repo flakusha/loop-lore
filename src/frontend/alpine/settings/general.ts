@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../../utils";
+import { isRecord, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { storageGet, } from "../../storage";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
@@ -207,6 +207,47 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       } catch (error) {
         log.warn("exportAllData failed", { error: String(error,), },);
         showToast("error", t("toasts.exportFailed",),);
+      }
+    },
+
+    /**
+     * Import a chat from a loop-lore JSON export or a SillyTavern JSONL file.
+     * @param event - the file input's change event
+     * @returns {Promise<void>}
+     */
+    async importChats(event: Event,) {
+      const input = event.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) { return; }
+
+      try {
+        const payload = safeJsonStringify({ content: await file.text(), filename: file.name, },);
+        if (!payload.ok) {
+          showToast("error", t("status.systemsImportFailed",),);
+          return;
+        }
+
+        const res = await apiFetch("/api/v1/chats/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: payload.value,
+        },);
+
+        if (!res.ok) {
+          const body = await safeResponseJson(res,);
+          const message = isRecord(body,) && typeof body.error === "string"
+            ? body.error
+            : t("status.systemsImportFailed",);
+
+          showToast("error", message,);
+          return;
+        }
+
+        showToast("success", t("status.systemsImportComplete",),);
+      } catch (error) {
+        log.warn("importChats failed", { error: String(error,), },);
+        showToast("error", t("status.systemsImportFailed",),);
       }
     },
 

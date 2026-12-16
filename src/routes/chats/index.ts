@@ -13,6 +13,7 @@ import { entitySuggestionRoutes, } from "./entity-suggestions";
 import { extrasRoutes, } from "./extras";
 import { chatFilterRoutes, } from "./filters";
 import { generateEntityRoutes, } from "./generate-entity";
+import { chatImportRoutes, } from "./import";
 import { listRoutes, } from "./list";
 import { manageRoutes, } from "./manage";
 import { moderationRoutes, } from "./moderation";
@@ -50,6 +51,7 @@ export function chatsRoutes(opts: HandlerOpts, prefix = "/api",) {
       .use(listRoutes(opts, prefix,),)
       .use(chatFilterRoutes(opts, prefix,),)
       .use(createRoutes(opts, prefix,),)
+      .use(chatImportRoutes(opts, prefix,),)
       .use(templatesRoutes(opts, prefix,),)
       .use(batchRoutes(opts, prefix,),)
       .use(autoTranslateRoutes(opts, prefix,),)

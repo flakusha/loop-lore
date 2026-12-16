@@ -140,6 +140,7 @@ export interface SettingsState {
   onLocaleChange(): Promise<void>;
   onContentLocaleChange(): Promise<void>;
   exportAllData(): Promise<void>;
+  importChats(event: Event,): Promise<void>;
   onConfirmDeleteInput(): void;
   deleteAllData(): Promise<void>;
 

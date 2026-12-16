@@ -60,6 +60,7 @@ interface Host {
   saveGeneral(): Promise<void>;
   onLocaleChange(): Promise<void>;
   exportAllData(): Promise<void>;
+  importChats(event: Event,): Promise<void>;
   onConfirmDeleteInput(): void;
   deleteAllData(): Promise<void>;
 }
@@ -174,6 +175,7 @@ function freshHost(): Host {
     saveGeneral: async () => {},
     onLocaleChange: async () => {},
     exportAllData: async () => {},
+    importChats: async () => {},
     onConfirmDeleteInput: () => {},
     deleteAllData: async () => {},
   };
@@ -807,6 +809,51 @@ describeOrSkip("settings general exportAllData", () => {
     await host.exportAllData();
 
     expect(toasts[0],).toEqual({ type: "error", message: "Export failed", },);
+  });
+},);
+
+// ── importChats ─────────────────────────────────────────────────────
+
+describeOrSkip("settings general importChats", () => {
+  /** A fake file-input change event carrying one file. */
+  function fileEvent(name: string, text: string,) {
+    const input = { files: [{ name, text: async () => text, },], value: "selected", };
+    return { event: { target: input, } as unknown as Event, input, };
+  }
+
+  test("posts the file text and confirms with a toast", async () => {
+    handler = async () => Response.json({ chatId: "chat-1", },);
+    const host = freshHost();
+    const { event, input, } = fileEvent("chat.jsonl", "line-one",);
+
+    await host.importChats(event,);
+
+    expect(calls[0]?.url,).toBe("/api/v1/chats/import",);
+    expect(calls[0]?.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ content: "line-one", filename: "chat.jsonl", },);
+    expect(input.value,).toBe("",);
+    expect(toasts[0],).toEqual({ type: "success", message: "Import complete", },);
+  });
+
+  test("surfaces the server's readable error", async () => {
+    handler = async () => Response.json({ error: "The file is empty.", }, { status: 400, },);
+    const host = freshHost();
+
+    await host.importChats(fileEvent("empty.json", "",).event,);
+
+    expect(toasts[0],).toEqual({ type: "error", message: "The file is empty.", },);
+  });
+
+  test("reports a transport failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const host = freshHost();
+
+    await host.importChats(fileEvent("chat.json", "{}",).event,);
+
+    expect(toasts[0],).toEqual({ type: "error", message: "Import failed", },);
   });
 },);
 

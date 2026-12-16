@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Normalizer unit tests: loop-lore JSON round-trip, SillyTavern JSONL mapping,
+ * and the malformed / empty / oversized / over-count rejections.
+ */
+import { describe, expect, test, } from "bun:test";
+import { MAX_IMPORT_BYTES, MAX_IMPORT_MESSAGES, normalizeChatImport, } from "./normalizer";
+import type { ImportedChat, ImportParseResult, } from "./types";
+
+/** @throws when the fixture was unexpectedly rejected */
+function expectOk(result: ImportParseResult,): ImportedChat {
+  if (!result.ok) { throw new Error(`expected a parse, got: ${result.error}`,); }
+  return result.value;
+}
+
+describe("normalizeChatImport — loop-lore JSON export", () => {
+  test("preserves chat metadata, speakers, content, timestamps and visibility", () => {
+    const exported = {
+      chat: {
+        id: "chat-1",
+        name: "Tavern night",
+        type: "direct",
+        mode: "story",
+        visibility: "private",
+        created_at: "2024-01-02 03:04:05",
+      },
+      messages: [
+        {
+          id: "m1",
+          role: "user",
+          author: "Ada",
+          content: "First",
+          created_at: "2024-01-02 03:04:05",
+          model_id: null,
+          token_count: 1,
+        },
+        {
+          id: "m2",
+          role: "assistant",
+          author: "Merlin",
+          content: "Second",
+          created_at: "2024-01-02 03:05:05",
+          model_id: "m",
+          token_count: 2,
+        },
+        {
+          id: "m3",
+          role: "user",
+          author: "Ada",
+          content: "Third",
+          created_at: "2024-01-02 03:06:05",
+          visibility: "hidden_by_user",
+          model_id: null,
+          token_count: 1,
+        },
+      ],
+      exported_at: "2026-01-01T00:00:00.000Z",
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(exported,),),);
+
+    expect(imported.format,).toBe("loop-lore",);
+    expect(imported.name,).toBe("Tavern night",);
+    expect(imported.type,).toBe("direct",);
+    expect(imported.mode,).toBe("story",);
+    expect(imported.visibility,).toBe("private",);
+    expect(imported.messages.map((m,) => [m.role, m.speaker, m.content, m.createdAt, m.visibility,]),).toEqual([
+      ["user", "Ada", "First", "2024-01-02 03:04:05", "visible",],
+      ["assistant", "Merlin", "Second", "2024-01-02 03:05:05", "visible",],
+      ["user", "Ada", "Third", "2024-01-02 03:06:05", "hidden_by_user",],
+    ],);
+  });
+
+  test("counts messages without content as skipped", () => {
+    const imported = expectOk(
+      normalizeChatImport(
+        JSON.stringify({
+          chat: { name: "Sparse", },
+          messages: [{ role: "user", content: "kept", }, { role: "user", }, "junk",],
+        },),
+      ),
+    );
+
+    expect(imported.messages,).toHaveLength(1,);
+    expect(imported.skipped,).toBe(2,);
+  });
+});
+
+describe("normalizeChatImport — SillyTavern JSONL", () => {
+  test("maps user and character turns and tolerates a missing is_user", () => {
+    const jsonl = [
+      JSON.stringify({ user_name: "Ada", character_name: "Merlin", create_date: "2024-01-02", },),
+      JSON.stringify({ name: "Ada", is_user: true, mes: "Hello", send_date: "2024-01-02T03:04:05.000Z", },),
+      JSON.stringify({ name: "Merlin", is_user: false, mes: "Greetings", send_date: 1_704_164_700_000, },),
+      JSON.stringify({ name: "Ada", mes: "Name implies user", send_date: "2024-01-02T03:06:05.000Z", },),
+      "{not json",
+    ].join("\n",);
+
+    const imported = expectOk(normalizeChatImport(jsonl, "Merlin - 2024-01-02.jsonl",),);
+
+    expect(imported.format,).toBe("sillytavern",);
+    expect(imported.name,).toBe("Merlin - 2024-01-02",);
+    expect(imported.messages.map((m,) => [m.role, m.isUser, m.speaker, m.content,]),).toEqual([
+      ["user", true, "Ada", "Hello",],
+      ["character", false, "Merlin", "Greetings",],
+      ["user", true, "Ada", "Name implies user",],
+    ],);
+
+    expect(imported.skipped,).toBe(1,);
+    expect(imported.warnings.some((w,) => w.includes("Attachments",)),).toBe(true,);
+  });
+
+  test("keeps file order when timestamps tie or are missing", () => {
+    const jsonl = [
+      JSON.stringify({ mes: "one", is_user: false, send_date: "2024-01-02T03:04:05.000Z", },),
+      JSON.stringify({ mes: "two", is_user: false, send_date: "2024-01-02T03:04:05.000Z", },),
+      JSON.stringify({ mes: "three", is_user: false, },),
+    ].join("\n",);
+
+    const imported = expectOk(normalizeChatImport(jsonl,),);
+    const times = imported.messages.map((m,) => m.createdAt);
+
+    expect(times,).toEqual([...times,].sort(),);
+    expect(new Set(times,).size,).toBe(3,);
+  });
+});
+
+describe("normalizeChatImport — rejections", () => {
+  test("rejects an empty file", () => {
+    const result = normalizeChatImport("  \n",);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("empty",); }
+  });
+
+  test("rejects an oversized file before parsing", () => {
+    const result = normalizeChatImport("a".repeat(MAX_IMPORT_BYTES + 1,),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("too large",); }
+  });
+
+  test("rejects a file with no recognizable chat", () => {
+    const result = normalizeChatImport('{"something": "else"}',);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("Unrecognized",); }
+  });
+
+  test("rejects a transcript over the message cap", () => {
+    const line = JSON.stringify({ mes: "x", is_user: false, },);
+    const result = normalizeChatImport(Array.from({ length: MAX_IMPORT_MESSAGES + 1, }, () => line,).join("\n",),);
+
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("messages",); }
+  });
+});

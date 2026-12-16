@@ -6,7 +6,16 @@
       <button type="button" class="btn btn-secondary" @click="exportAllData()" data-testid="export-all">
         {{{t("settings.exportAll")}}}
       </button>
-      <button type="button" class="btn btn-secondary">{{{t("settings.importChats")}}}</button>
+      <label class="btn btn-secondary" style="cursor: pointer" data-testid="import-chats">
+        {{{t("settings.importChats")}}}
+        <input
+          type="file"
+          accept=".json, .jsonl"
+          style="display: none"
+          @change="importChats($event)"
+          data-testid="import-chats-input"
+        />
+      </label>
     </div>
     <div class="settings-subsection" style="margin-top: var(--space-5)" data-testid="settings-export-progress">
       {{> export/export-progress-panel.html }}
