@@ -10,6 +10,7 @@ import {
   buildGapRows,
   buildModelRows,
   buildRunRows,
+  buildRunsQuery,
   buildStatCards,
   filterHarnessRuns,
   formatDuration,
@@ -23,6 +24,19 @@ import { parseOr, } from "./validation";
 
 /** A row as `toSummary()` actually serves it for a run with no git context. */
 const NO_GIT_RUN = { ...RUN, runId: "run-no-git", branch: null, gitSha: null, pid: null, };
+
+describe("buildRunsQuery", () => {
+  test("empty exact filters are omitted, not sent blank", () => {
+    expect(buildRunsQuery("", "", 50,),).toBe("?limit=50",);
+    expect(buildRunsQuery("", "", 50, { model: "  ", profile: "", },),).toBe("?limit=50",);
+  });
+
+  test("exact model/profile are trimmed, encoded and ANDed with the selects", () => {
+    expect(buildRunsQuery("harnessCode", "error", 50, { model: " gpt-5 mini ", profile: "omp/main", },),).toBe(
+      "?limit=50&taskType=harnessCode&result=error&model=gpt-5+mini&profile=omp%2Fmain",
+    );
+  });
+});
 
 describe("filterHarnessRuns", () => {
   const rows = buildRunRows([

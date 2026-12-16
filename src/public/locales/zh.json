@@ -2427,6 +2427,8 @@
     "noToolingGaps": "未记录工具缺失",
     "searchPlaceholder": "搜索运行记录...",
     "filterTaskType": "任务类型",
+    "filterModel": "模型",
+    "filterProfile": "配置文件",
     "filterResult": "结果",
     "allTaskTypes": "全部类型",
     "allResults": "全部结果",

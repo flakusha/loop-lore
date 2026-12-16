@@ -2427,6 +2427,8 @@
     "noToolingGaps": "Пробелы в инструментах не зафиксированы",
     "searchPlaceholder": "Поиск запусков...",
     "filterTaskType": "Тип задачи",
+    "filterModel": "Модель",
+    "filterProfile": "Профиль",
     "filterResult": "Результат",
     "allTaskTypes": "Все типы",
     "allResults": "Все результаты",

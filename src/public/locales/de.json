@@ -2427,6 +2427,8 @@
     "noToolingGaps": "Keine Tooling-Lücken erfasst",
     "searchPlaceholder": "Läufe suchen...",
     "filterTaskType": "Aufgabentyp",
+    "filterModel": "Modell",
+    "filterProfile": "Profil",
     "filterResult": "Ergebnis",
     "allTaskTypes": "Alle Typen",
     "allResults": "Alle Ergebnisse",

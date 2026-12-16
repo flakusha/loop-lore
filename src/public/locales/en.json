@@ -2749,6 +2749,8 @@
     "noToolingGaps": "No tooling gaps recorded",
     "searchPlaceholder": "Search runs…",
     "filterTaskType": "Task type",
+    "filterModel": "Model",
+    "filterProfile": "Profile",
     "filterResult": "Result",
     "allTaskTypes": "All types",
     "allResults": "All results",

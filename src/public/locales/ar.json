@@ -2427,6 +2427,8 @@
     "noToolingGaps": "لم تُسجَّل أي ثغرات في الأدوات",
     "searchPlaceholder": "ابحث في العمليات...",
     "filterTaskType": "نوع المهمة",
+    "filterModel": "النموذج",
+    "filterProfile": "الملف الشخصي",
     "filterResult": "النتيجة",
     "allTaskTypes": "كل الأنواع",
     "allResults": "كل النتائج",

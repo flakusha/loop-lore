@@ -179,17 +179,23 @@ describe("adminHarness.loadHarness", () => {
     ],);
   });
 
-  test("passes taskType + result as query params and clears them on reset", async () => {
+  test("passes taskType + result + exact model/profile as query params and clears them on reset", async () => {
     route({},);
     const state = freshState();
     state.harnessTaskType = "harnessCode";
     state.harnessResult = "error";
+    state.harnessModelFilter = "gpt-5";
+    state.harnessProfileFilter = "omp/main";
     await state.loadHarness();
-    expect(calls[0],).toBe("/api/v1/harness/runs?limit=50&taskType=harnessCode&result=error",);
+    expect(calls[0],).toBe(
+      "/api/v1/harness/runs?limit=50&taskType=harnessCode&result=error&model=gpt-5&profile=omp%2Fmain",
+    );
 
     calls = [];
     state.clearHarnessFilters();
     expect(state.harnessTaskType,).toBe("",);
+    expect(state.harnessModelFilter,).toBe("",);
+    expect(state.harnessProfileFilter,).toBe("",);
     expect(state.harnessSearch,).toBe("",);
     expect(calls[0],).toBe("/api/v1/harness/runs?limit=50",);
   });

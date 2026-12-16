@@ -181,6 +181,8 @@ export const adminHarness = {
   harnessRunId: "",
   harnessTaskType: "",
   harnessResult: "",
+  harnessModelFilter: "",
+  harnessProfileFilter: "",
   harnessSearch: "",
   loadingHarness: false,
   loadingHarnessDetail: false,
@@ -293,7 +295,10 @@ export const adminHarness = {
     this.loadingHarness = true;
     this.harnessError = "";
     try {
-      const query = buildRunsQuery(this.harnessTaskType, this.harnessResult, RUNS_LIMIT,);
+      const query = buildRunsQuery(this.harnessTaskType, this.harnessResult, RUNS_LIMIT, {
+        model: this.harnessModelFilter,
+        profile: this.harnessProfileFilter,
+      },);
       const [runsRes, statsRes, modelsRes,] = await Promise.allSettled([
         apiFetch(`${RUNS_URL}${query}`, JSON_HEADERS,),
         apiFetch(STATS_URL, JSON_HEADERS,),
@@ -448,6 +453,8 @@ export const adminHarness = {
     this.harnessSearch = "";
     this.harnessTaskType = "";
     this.harnessResult = "";
+    this.harnessModelFilter = "";
+    this.harnessProfileFilter = "";
     this.loadHarness();
   },
 

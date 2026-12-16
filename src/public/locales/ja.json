@@ -2427,6 +2427,8 @@
     "noToolingGaps": "ツールの不足は記録されていません",
     "searchPlaceholder": "実行を検索...",
     "filterTaskType": "タスク種別",
+    "filterModel": "モデル",
+    "filterProfile": "プロファイル",
     "filterResult": "結果",
     "allTaskTypes": "すべての種別",
     "allResults": "すべての結果",

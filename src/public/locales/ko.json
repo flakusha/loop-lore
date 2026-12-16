@@ -2427,6 +2427,8 @@
     "noToolingGaps": "기록된 도구 부족이 없습니다",
     "searchPlaceholder": "실행 검색...",
     "filterTaskType": "작업 유형",
+    "filterModel": "모델",
+    "filterProfile": "프로필",
     "filterResult": "결과",
     "allTaskTypes": "모든 유형",
     "allResults": "모든 결과",

@@ -2427,6 +2427,8 @@
     "noToolingGaps": "No hay carencias de herramientas registradas",
     "searchPlaceholder": "Buscar ejecuciones...",
     "filterTaskType": "Tipo de tarea",
+    "filterModel": "Modelo",
+    "filterProfile": "Perfil",
     "filterResult": "Resultado",
     "allTaskTypes": "Todos los tipos",
     "allResults": "Todos los resultados",

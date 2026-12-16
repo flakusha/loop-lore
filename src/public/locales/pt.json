@@ -2427,6 +2427,8 @@
     "noToolingGaps": "Nenhuma lacuna de ferramenta registrada",
     "searchPlaceholder": "Pesquisar execuções...",
     "filterTaskType": "Tipo de tarefa",
+    "filterModel": "Modelo",
+    "filterProfile": "Perfil",
     "filterResult": "Resultado",
     "allTaskTypes": "Todos os tipos",
     "allResults": "Todos os resultados",
