@@ -2635,6 +2635,7 @@
     "deleted": "Ramo excluído",
     "merged": "Ramo mesclado",
     "failedLoad": "Falha ao carregar os ramos",
+    "loadMore": "Carregar mais",
     "failedFork": "Falha ao criar o ramo",
     "failedSwitch": "Falha ao mudar de ramo",
     "failedDelete": "Falha ao excluir o ramo",

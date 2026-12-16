@@ -2635,6 +2635,7 @@
     "deleted": "分岐を削除しました",
     "merged": "分岐をマージしました",
     "failedLoad": "分岐の読み込みに失敗しました",
+    "loadMore": "もっと読み込む",
     "failedFork": "分岐の作成に失敗しました",
     "failedSwitch": "分岐の切り替えに失敗しました",
     "failedDelete": "分岐の削除に失敗しました",

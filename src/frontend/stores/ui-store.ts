@@ -61,6 +61,9 @@ export const uiStoreDefinition: Record<string, unknown> = {
   // ── Conversation branches (FEAT-047) ───────────────────
   showBranchMenu: false,
   branches: [] as ChatBranchRow[],
+  branchesNextCursor: null as string | null,
+  branchesLoadingMore: false,
+  branchesChatId: null as string | null,
   // ── Branch merge wizard (FEA-2026-047) ──────────────────
   mergeModalOpen: false,
   // Sources selected by the caller (branch panel / context menu); the wizard

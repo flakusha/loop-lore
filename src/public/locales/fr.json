@@ -2635,6 +2635,7 @@
     "deleted": "Branche supprimée",
     "merged": "Branche fusionnée",
     "failedLoad": "Échec du chargement des branches",
+    "loadMore": "Charger plus",
     "failedFork": "Échec de la création de la branche",
     "failedSwitch": "Échec du changement de branche",
     "failedDelete": "Échec de la suppression de la branche",

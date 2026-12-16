@@ -2635,6 +2635,7 @@
     "deleted": "已删除分支",
     "merged": "已合并分支",
     "failedLoad": "加载分支失败",
+    "loadMore": "加载更多",
     "failedFork": "创建分支失败",
     "failedSwitch": "切换分支失败",
     "failedDelete": "删除分支失败",

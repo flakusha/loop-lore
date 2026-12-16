@@ -2571,6 +2571,7 @@
     "deleted": "Branch deleted",
     "merged": "Branch merged",
     "failedLoad": "Failed to load branches",
+    "loadMore": "Load more",
     "failedFork": "Failed to create branch",
     "failedSwitch": "Failed to switch branch",
     "failedDelete": "Failed to delete branch",

@@ -2635,6 +2635,7 @@
     "deleted": "분기를 삭제했습니다",
     "merged": "분기를 병합했습니다",
     "failedLoad": "분기 목록을 불러오지 못했습니다",
+    "loadMore": "더 로드",
     "failedFork": "분기를 만들지 못했습니다",
     "failedSwitch": "분기를 전환하지 못했습니다",
     "failedDelete": "분기를 삭제하지 못했습니다",

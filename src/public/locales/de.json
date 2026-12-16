@@ -2635,6 +2635,7 @@
     "deleted": "Verzweigung gelöscht",
     "merged": "Verzweigung zusammengeführt",
     "failedLoad": "Verzweigungen konnten nicht geladen werden",
+    "loadMore": "Mehr laden",
     "failedFork": "Verzweigung konnte nicht erstellt werden",
     "failedSwitch": "Verzweigung konnte nicht gewechselt werden",
     "failedDelete": "Verzweigung konnte nicht gelöscht werden",

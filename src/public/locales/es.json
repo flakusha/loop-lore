@@ -2635,6 +2635,7 @@
     "deleted": "Rama eliminada",
     "merged": "Rama fusionada",
     "failedLoad": "No se pudieron cargar las ramas",
+    "loadMore": "Cargar más",
     "failedFork": "No se pudo crear la rama",
     "failedSwitch": "No se pudo cambiar de rama",
     "failedDelete": "No se pudo eliminar la rama",
