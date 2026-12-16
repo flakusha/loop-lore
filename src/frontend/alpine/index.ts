@@ -20,6 +20,7 @@ import "./admin-honkbox";
 import "./admin-llama-swap";
 import "./admin-mfa";
 import "./admin-watchdog";
+import "./admin-worktree-grants";
 import "./age-gate";
 import "./app";
 import "./audio-player";
