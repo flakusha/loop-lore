@@ -254,6 +254,45 @@ describe("connectInboundAcpServer — the admission gate + handler wiring", () =
       rmSync(dir, { recursive: true, force: true, },);
     }
   });
+
+  test("--proxy with no known address refuses to start and sets exit 1", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "acp-proxy-refuse-",),);
+    const env = { LOOP_LORE_STATE_DIR: dir, };
+    const prevExitCode = process.exitCode ?? 0;
+    const prevMainConfig = mainConfig;
+    mainConfig = baseConfig;
+    try {
+      await mainProxy("", { env, config: baseConfig, },);
+      expect(process.exitCode,).toBe(1,);
+    } finally {
+      mainConfig = prevMainConfig;
+      resetEffectiveServerBindForTests();
+      process.exitCode = prevExitCode;
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("--proxy relay failure sets exit 1", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "acp-proxy-relay-fail-",),);
+    const env = { LOOP_LORE_STATE_DIR: dir, };
+    const prevExitCode = process.exitCode ?? 0;
+    const prevMainConfig = mainConfig;
+    mainConfig = baseConfig;
+    setEffectiveServerBind(baseConfig.server,);
+    try {
+      ensureProxyToken(env,);
+      const input = new PassThrough();
+      const output = new PassThrough();
+      output.resume();
+      await mainProxy("bogus-addr", { input, output, env, config: baseConfig, },);
+      expect(process.exitCode,).toBe(1,);
+    } finally {
+      mainConfig = prevMainConfig;
+      resetEffectiveServerBindForTests();
+      process.exitCode = prevExitCode;
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
 });
 
 describeOrSkip("inbound ACP stdio server main()", () => {
