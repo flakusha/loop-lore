@@ -231,27 +231,64 @@ describe("Message actions: edit, delete, regenerate (B4)", () => {
       // ✏️ (title Edit) on the user message opens the inline editor.
       const editButtons = page.locator("button.btn-icon-action",).filter({ hasText: "✏️", },);
       await editButtons.first().waitFor({ state: "visible", timeout: 10_000, },);
+      // No edit block (and no toolbar) until Edit is clicked.
+      expect(await page.locator(".edit-area",).count(),).toBe(0,);
       await editButtons.first().click();
 
       const textarea = page.locator(".edit-textarea",);
       await textarea.waitFor({ state: "visible", timeout: 10_000, },);
+
+      // Slice 5: the shared toolbar lives only in the open edit block.
+      const editArea = page.locator(".edit-area",);
+      const toolbarMenu = editArea.getByTestId("text-toolbar-menu",);
+      await toolbarMenu.waitFor({ state: "visible", timeout: 10_000, },);
+
       await textarea.fill(editedText,);
+      const composer = page.getByTestId("message-input",);
+      const composerBefore = await composer.inputValue();
+
+      await page.route("**/api/v1/generation/prompt", async (route,) => {
+        const body = route.request().postDataJSON() as { text?: string };
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ data: { content: `${body.text ?? ""} improved`, }, },),
+        },);
+      },);
+
+      // Enhance from the edit-block toolbar; accept applies to that textarea.
+      await toolbarMenu.click();
+      await editArea.getByTestId("text-toolbar-style-chat",).click();
+      const accept = editArea.getByTestId("text-toolbar-confirm-accept",);
+      await accept.waitFor({ state: "visible", timeout: 10_000, },);
+      expect(await editArea.getByTestId("text-toolbar-before",).textContent(),).toBe(editedText,);
+      expect(await editArea.getByTestId("text-toolbar-after",).textContent(),).toBe(
+        `${editedText} improved`,
+      );
+
+      await accept.click();
+
+      // x-model synced on the edit textarea only; the composer is untouched.
+      expect(await textarea.inputValue(),).toBe(`${editedText} improved`,);
+      expect(await composer.inputValue(),).toBe(composerBefore,);
+
       await page.locator(".edit-actions button",).filter({ hasText: "Save", },).click();
 
       // Persisted: PATCH /api/v1/messages/:id updated the row.
+      const savedText = `${editedText} improved`;
       const start = Date.now();
       for (;;) {
         const row = await dbMessage(userMessageId,);
-        if (row?.content === editedText) { break; }
+        if (row?.content === savedText) { break; }
         if (Date.now() - start > 15_000) {
-          throw new Error(`message content stayed '${row?.content}', expected '${editedText}'`,);
+          throw new Error(`message content stayed '${row?.content}', expected '${savedText}'`,);
         }
 
         await Bun.sleep(100,);
       }
 
       // Panel state: reload and assert the edited content + edited marker.
-      await openChat(page, editedText,);
+      await openChat(page, savedText,);
       await page.locator("[data-testid='edited-indicator']",).first().waitFor({
         state: "visible",
         timeout: 15_000,
