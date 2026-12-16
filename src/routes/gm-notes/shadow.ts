@@ -3,30 +3,27 @@
 
 /**
  * GM Notes — shadow notes CRUD.
+ *
+ * The list/create/delete shape is shared with whitenotes in `./shared`;
+ * this file supplies the shadow-notes configuration and chains the
+ * shadow-only reveal endpoint onto the shared plugin.
  */
-import { Elysia, } from "elysia";
 import { checkChatSettingsAccess, } from "../../chat/service";
 import { registerContentVersion, } from "../../db/content-version";
+import { ShadowNoteStatus, ShadowNoteVisibility, } from "../../db/enums-gm";
+import { assertValidWrite, } from "../../db/validators/enforce";
 import { getChildLogger, } from "../../logger";
-import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
-import {
-  ChatIdParams,
-  PaginationQuery,
-} from "../../validation/schemas";
+import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import {
   forbiddenResponse as forbidden,
-  jsonCreated,
   jsonNoContent,
-  jsonResponse,
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
 import { injectShadowRevealNarration, } from "./narration";
 import { NoteIdParams, RevealBody, ShadowNoteBody, } from "./schemas";
+import { type GmNoteBuildArgs, gmNoteRoutes, } from "./shared";
 import type { HandlerOpts, } from "./types";
-
-import { ShadowNoteStatus, ShadowNoteVisibility, } from "../../db/enums-gm";
-import { assertValidWrite, } from "../../db/validators/enforce";
 
 // Base `content_version` 0 projection for `shadow_notes` (columns added by
 // migration 034). GM-authored content, so integrity tracking matters.
@@ -40,78 +37,31 @@ registerContentVersion("shadow_notes", 0, [
 ],);
 
 /**
- * @param opts
- * @param prefix
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { "shadow-notes": { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
+ * Shadow-notes routes: shared CRUD from `./shared` plus the reveal endpoint.
+ * @param opts - route options (database handle)
+ * @param prefix - route prefix
+ * @returns the mounted plugin
  */
 export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return (
-    new Elysia({ name: "gm-notes-shadow", },)
-      .get(
-        `${prefix}/chats/:id/shadow-notes`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const id = (ctx.params as { id: string }).id;
-
-          const access = await checkChatSettingsAccess(database, id, userId, userRole,);
-          if (!access.ok) { return forbidden(); }
-
-          const page = Math.max(1, Math.floor((ctx.query.page as number) ?? 1,),);
-          const pageSize = Math.min(Math.max(1, Math.floor((ctx.query.pageSize as number) ?? 50,),), 200,);
-          const offset = (page - 1) * pageSize;
-
-          // NOTE: selectAll() is REQUIRED — Kysely 0.29 emits an empty
-          // select list (`select from ...`) when `.select()` is omitted,
-          // which SQLite rejects with "near 'from': syntax error".
-          // Queries also run sequentially (not Promise.all) — bun:sqlite
-          // is single-connection and interleaving is safer to avoid.
-          const rows = await database
-            .selectFrom("shadow_notes",)
-            .selectAll()
-            .where("chat_id", "=", id,)
-            .orderBy("created_at", "desc",)
-            .limit(pageSize,)
-            .offset(offset,)
-            .execute();
-
+    gmNoteRoutes({
+      config: {
+        pluginName: "gm-notes-shadow",
+        segment: "shadow-notes",
+        table: "shadow_notes",
+        bodySchema: ShadowNoteBody,
+        notFoundMessage: "Shadow note not found",
+        orderColumns: ["created_at",],
+        decorateRow: (row,) => ({
+          ...row,
           // `revealed_to` is a JSON-array text column — decode for callers.
-          const items = Array.from(rows, (row,) => ({
-            ...row,
-            revealed_to: row.revealed_to
-              ? jsonParseOr<string[]>(row.revealed_to, [],)
-              : null,
-          }),);
-
-          const countResult = await database
-            .selectFrom("shadow_notes",)
-            .select(database.fn.countAll<number>().as("total",),)
-            .where("chat_id", "=", id,)
-            .executeTakeFirst();
-
-          const total = countResult?.total ?? 0;
-          return jsonResponse({ items, total, page, pageSize, },);
-        },
-        { params: ChatIdParams, query: PaginationQuery, },
-      )
-      .post(
-        `${prefix}/chats/:id/shadow-notes`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const id = (ctx.params as { id: string }).id;
-
-          const access = await checkChatSettingsAccess(database, id, userId, userRole,);
-          if (!access.ok) { return forbidden(); }
-
-          const body = ctx.body as typeof ShadowNoteBody.static;
-          const noteId = uid();
-          const now = new Date().toISOString();
-
+          revealed_to: row.revealed_to
+            ? jsonParseOr<string[]>(row.revealed_to as string, [],)
+            : null,
+        }),
+        buildRow: async ({ body, chatId: id, noteId, now, }: GmNoteBuildArgs<typeof ShadowNoteBody.static>,) => {
           const noteRow = {
             id: noteId,
             chat_id: id,
@@ -138,12 +88,12 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
           };
 
           assertValidWrite("shadow_notes", noteRow,);
-          await database.insertInto("shadow_notes",).values(noteRow,).execute();
-
-          return jsonCreated({ id: noteId, },);
+          return noteRow;
         },
-        { params: ChatIdParams, body: ShadowNoteBody, },
-      )
+      },
+      opts,
+      prefix,
+    },)
       .post(
         `${prefix}/chats/:id/shadow-notes/:noteId/reveal`,
         async (ctx: any,) => {
@@ -225,31 +175,6 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonNoContent();
         },
         { params: NoteIdParams, body: RevealBody, },
-      )
-      .delete(
-        `${prefix}/chats/:id/shadow-notes/:noteId`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const { id, noteId, } = ctx.params as { id: string; noteId: string };
-
-          const access = await checkChatSettingsAccess(database, id, userId, userRole,);
-          if (!access.ok) { return forbidden(); }
-
-          const result = await database
-            .deleteFrom("shadow_notes",)
-            .where("id", "=", noteId,)
-            .where("chat_id", "=", id,)
-            .executeTakeFirst();
-
-          if (Number(result?.numDeletedRows ?? 0,) === 0) {
-            return notFound("Shadow note not found",);
-          }
-
-          return jsonNoContent();
-        },
-        { params: NoteIdParams, },
       )
   );
 }

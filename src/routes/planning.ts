@@ -24,6 +24,19 @@ import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
 import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
+const PlanItemResponseSchema = t.Object({
+  id: t.String(),
+  owner_id: t.String(),
+  chat_id: t.Union([t.String(), t.Null(),],),
+  title: t.String(),
+  state: t.String(),
+  kind: t.String(),
+  position: t.Number(),
+  parent_id: t.Union([t.String(), t.Null(),],),
+  created_at: t.String(),
+  updated_at: t.String(),
+},);
+
 /**
  * @param opts
  * @param opts.database
@@ -32,6 +45,16 @@ import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-uti
  */
 export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   const service: PlanningService = createPlanningService(database,);
+
+  /** Plan item by id, scoped to its owner — the 404 guard shared by the by-id handlers. */
+  async function ownedPlan(ctx: { params: { id: string } }, userId: string,) {
+    const item = await service.get(ctx.params.id,);
+    if (!item || item.owner_id !== userId) {
+      return jsonError("Not found", 404,);
+    }
+
+    return item;
+  }
 
   return new Elysia({ name: "planning", },)
     .get(
@@ -43,22 +66,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         return jsonResponse(items,);
       },
       {
-        response: {
-          200: t.Array(
-            t.Object({
-              id: t.String(),
-              owner_id: t.String(),
-              chat_id: t.Union([t.String(), t.Null(),],),
-              title: t.String(),
-              state: t.String(),
-              kind: t.String(),
-              position: t.Number(),
-              parent_id: t.Union([t.String(), t.Null(),],),
-              created_at: t.String(),
-              updated_at: t.String(),
-            },),
-          ),
-        },
+        response: { 200: t.Array(PlanItemResponseSchema,), },
       },
     )
     .post(
@@ -111,28 +119,13 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const item = await service.get(ctx.params.id,);
-        if (!item || item.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const item = await ownedPlan(ctx, userId,);
+        if (item instanceof Response) { return item; }
 
         return jsonResponse(item,);
       },
       {
-        response: {
-          200: t.Object({
-            id: t.String(),
-            owner_id: t.String(),
-            chat_id: t.Union([t.String(), t.Null(),],),
-            title: t.String(),
-            state: t.String(),
-            kind: t.String(),
-            position: t.Number(),
-            parent_id: t.Union([t.String(), t.Null(),],),
-            created_at: t.String(),
-            updated_at: t.String(),
-          },),
-        },
+        response: { 200: PlanItemResponseSchema, },
       },
     )
     .patch(
@@ -140,10 +133,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const item = await service.update(ctx.params.id, {
@@ -170,10 +161,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         await service.delete(ctx.params.id,);
         return new Response(null, { status: 204, },);
@@ -184,10 +173,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const target = body.state as PlanItemState;
@@ -210,10 +197,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const toId = body.to_id as string;
@@ -237,10 +222,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const links = await service.listLinks(ctx.params.id,);
         return jsonResponse(links,);

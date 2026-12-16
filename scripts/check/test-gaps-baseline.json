@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-16T04:51:22.947Z",
-  "count": 1386,
+  "count": 1387,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -987,6 +987,7 @@
     "src/routes/federation-mesh.ts#authorizeMeshPeer",
     "src/routes/federation-mesh.ts#mountMeshApi",
     "src/routes/gm-notes/shadow.ts#shadowRoutes",
+    "src/routes/gm-notes/shared.ts#gmNoteRoutes",
     "src/routes/gm-notes/whitenotes.ts#whitenoteRoutes",
     "src/routes/harness/files.ts#listSandboxDir",
     "src/routes/harness/files.ts#sandboxRootForRun",
