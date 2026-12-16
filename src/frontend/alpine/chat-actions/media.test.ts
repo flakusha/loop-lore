@@ -20,13 +20,27 @@ if (ISOLATED) {
 interface MediaMsg {
   id: string;
   content?: string;
-  attachments?: { type: string; assetId: string }[];
+  attachments?: {
+    type: string;
+    assetId: string;
+    order?: number;
+    caption?: string;
+    label?: string;
+    url?: string;
+    filename?: string;
+    mimeType?: string;
+    thumbUrl?: string;
+    width?: number;
+    height?: number;
+  }[];
 }
 
 interface MediaCtx {
   activeChat: string | null;
   messages: MediaMsg[];
   toasts: Toast[];
+  _imageGenerating: Record<string, boolean>;
+  loadGalleryAssets: () => Promise<void>;
   $dispatch?: (event: string, detail?: unknown,) => void;
 }
 
@@ -35,6 +49,8 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     activeChat: "chat-1",
     messages: [],
     toasts: [],
+    _imageGenerating: {},
+    loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
         ctx.toasts.push(detail as Toast,);
@@ -66,9 +82,20 @@ describeOrSkip("media.generateImageFromMessage", () => {
     expect(calls,).toEqual([],);
   });
 
-  test("POSTs a truncated prompt and toasts on success", async () => {
-    const ctx = buildCtx({ messages: [{ id: "m1", content: "x".repeat(600,), },], },);
-    handler = async () => Response.json({ ok: true, },);
+  test("POSTs a truncated prompt, appends the returned asset, and toasts on success", async () => {
+    let galleryReloads = 0;
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "x".repeat(600,), },],
+      loadGalleryAssets: async () => {
+        galleryReloads += 1;
+      },
+    },);
+
+    handler = async () =>
+      Response.json({
+        data: [{ id: "asset-1", url: "/api/v1/assets/asset-1/raw", filename: "asset-1.png", mimeType: "image/png", },],
+      },);
+
     await media.generateImageFromMessage!.call(ctx as never, "m1",);
     expect(calls[0]!.url,).toBe("/api/v1/generation/image",);
     expect(calls[0]!.opts.method,).toBe("POST",);
@@ -76,6 +103,82 @@ describeOrSkip("media.generateImageFromMessage", () => {
     expect(body.prompt,).toHaveLength(500,);
     expect(body.chatId,).toBe("chat-1",);
     expect(body.messageId,).toBe("m1",);
+    expect(ctx.toasts[0]!.type,).toBe("info",);
+    expect(galleryReloads,).toBe(1,);
+    expect(ctx.messages[0]!.attachments,).toEqual([
+      {
+        assetId: "asset-1",
+        order: 0,
+        caption: "",
+        label: "generated",
+        url: "/api/v1/assets/asset-1/raw",
+        thumbUrl: "/api/v1/assets/asset-1/thumb",
+        filename: "asset-1.png",
+        mimeType: "image/png",
+        type: "image",
+        width: 0,
+        height: 0,
+      },
+    ],);
+
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("dedupes generated assets by assetId", async () => {
+    const ctx = buildCtx({
+      messages: [{
+        id: "m1",
+        content: "paint",
+        attachments: [{ type: "image", assetId: "asset-1", },],
+      },],
+    },);
+
+    handler = async () =>
+      Response.json({
+        data: [
+          { id: "asset-1", url: "/api/v1/assets/asset-1/raw", filename: "asset-1.png", },
+          { id: "asset-2", url: "/api/v1/assets/asset-2/raw", filename: "asset-2.png", },
+        ],
+      },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx.messages[0]!.attachments!.map((a,) => a.assetId),).toEqual(["asset-1", "asset-2",],);
+    expect(ctx.messages[0]!.attachments![1]!.order,).toBe(1,);
+  });
+
+  test("ignores a second send while one is in flight", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    let release: (value: Response,) => void = () => {};
+    handler = () =>
+      new Promise<Response>((resolve,) => {
+        release = resolve;
+      },);
+
+    const first = media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx._imageGenerating.m1,).toBe(true,);
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(calls,).toHaveLength(1,);
+    release(Response.json({ data: [], },),);
+    await first;
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("treats a cancelled (409) run as informational and clears the busy flag", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    handler = async () => Response.json({ error: "Generation cancelled", }, { status: 409, },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("cancelImageGeneration POSTs the chat id to the cancel route", async () => {
+    const ctx = buildCtx();
+    handler = async () => Response.json({ ok: true, },);
+    await media.cancelImageGeneration!.call(ctx as never, "m1",);
+    expect(calls[0]!.url,).toBe("/api/v1/generation/cancel",);
+    expect(calls[0]!.opts.method,).toBe("POST",);
+    const body = JSON.parse(String(calls[0]!.opts.body,),) as { chatId: string };
+    expect(body.chatId,).toBe("chat-1",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
   });
 

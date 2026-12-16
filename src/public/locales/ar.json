@@ -1697,6 +1697,7 @@
     "exportFormat": {
       "markdown": "Markdown (.md)",
       "json": "JSON (.json)",
+      "jsonl": "JSONL (.jsonl)",
       "html": "HTML (.html)",
       "text": "Plain text (.txt)"
     },

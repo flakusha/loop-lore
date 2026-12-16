@@ -74,6 +74,12 @@ body {
   gap: var(--space-3);
 }
 
+/* D1: keep the drawer header clear of the hamburger, which stacks above
+   the open drawer so a re-click can close it. */
+.sidebar.open .sidebar-header {
+  padding-left: calc(var(--space-4) + 36px);
+}
+
 .sidebar-header .logo {
   font-size: 18px;
   font-weight: 700;
@@ -243,6 +249,28 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* --- Chat header overflow menu (low-frequency actions) --- */
+.chat-overflow-menu {
+  width: 260px;
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+}
+
+.chat-overflow-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-overflow-group + .side-channels-header {
+  margin-top: var(--space-2);
+}
+
+.chat-overflow-group .context-window-monitor {
+  width: 100%;
 }
 
 /* --- Token Budget Advisor meter (FEAT-068, inline in chat header) --- */
@@ -1689,6 +1717,13 @@ body {
   align-items: center;
   justify-content: center;
   transition: all var(--transition-fast);
+}
+
+/* D1: the open drawer covered the hamburger that opened it, so a mouse
+   re-click hit the drawer instead of toggling it closed. A flex item honours
+   z-index without positioning, so the mobile `left` offset stays inert. */
+.main-header .hamburger {
+  z-index: calc(var(--z-modal) + 1);
 }
 
 /* FE-010: inline SVG icons inherit the button text color (theme-aware)

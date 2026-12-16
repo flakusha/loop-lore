@@ -131,4 +131,40 @@ describe("exportChatRoute - regex transforms at render time", () => {
     expect(res.status,).toBe(200,);
     expect(res.headers.get("content-type",),).toContain("text/plain",);
   });
+
+  test("exports JSONL when format=jsonl", async () => {
+    await seedChatWithMessage("hello-jsonl",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=jsonl",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("ndjson",);
+    expect(res.headers.get("content-disposition",),).toContain(".jsonl",);
+    const lines = (await res.text()).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    const line = JSON.parse(lines[0]!,) as {
+      id: string;
+      role: string;
+      name: string;
+      content: string;
+      timestamp: string;
+      status: string;
+    };
+
+    expect(line.content,).toBe("hello-jsonl",);
+    expect(line.role,).toBe(MessageRole.User,);
+    expect(line.name,).toBeTruthy();
+    expect(line.status,).toBe("confirmed",);
+    expect(line.id,).toBeTruthy();
+    expect(line.timestamp,).toMatch(/^\d{4}-\d{2}-\d{2}T/,);
+  });
+
+  test("JSONL keeps one object per message when content contains newlines", async () => {
+    await seedChatWithMessage("first\nsecond",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=jsonl",),);
+    const lines = (await res.text()).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    const line = JSON.parse(lines[0]!,) as { content: string };
+    expect(line.content,).toBe("first\nsecond",);
+  });
 });

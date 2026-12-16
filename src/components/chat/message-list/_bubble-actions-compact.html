@@ -70,8 +70,12 @@
           🎭 {{{t("chats.impersonateAction")}}}
         </button>
       </template>
-      <button @click="generateImageFromMessage(msg.id); _hamburgerOpen[msg.id] = false">
-        🖼 {{{t("chats.generateImage")}}}
+      <button
+        @click="_imageGenerating[msg.id] ? cancelImageGeneration(msg.id) : generateImageFromMessage(msg.id); _hamburgerOpen[msg.id] = false"
+        x-bind:aria-busy="_imageGenerating[msg.id] ? 'true' : 'false'"
+      >
+        <span x-show="!_imageGenerating[msg.id]">🖼 {{{t("chats.generateImage")}}}</span>
+        <span x-show="_imageGenerating[msg.id]"><span class="spinner"></span> {{{t("common.cancel")}}}</span>
       </button>
       <template x-if="msg.attachments && msg.attachments.length > 0">
         <button @click="captionMessage(msg.id); _hamburgerOpen[msg.id] = false">

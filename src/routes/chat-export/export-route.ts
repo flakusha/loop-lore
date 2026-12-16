@@ -8,7 +8,7 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { resolveMessageContentForRender, } from "../messages/render-message-content";
-import { formatHtml, formatJson, formatMarkdown, formatPlainText, } from "./format";
+import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { HandlerOpts, MessageData, } from "./types";
 
 /**
@@ -103,6 +103,15 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
           },);
         }
 
+        case "jsonl": {
+          return new Response(formatJsonl(messages,), {
+            headers: {
+              "Content-Type": "application/x-ndjson; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${safeName}.jsonl"`,
+            },
+          },);
+        }
+
         case "html": {
           return new Response(formatHtml(chat, messages,), {
             headers: {
@@ -147,7 +156,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
       detail: {
         summary: "Export chat in requested format",
         description:
-          "Export a chat's messages as Markdown, JSON, HTML, or plain text. Supports only confirmed, visible messages, accessible to the chat owner, participants, admin, and solo user.",
+          "Export a chat's messages as Markdown, JSON, JSONL, HTML, or plain text. Supports only confirmed, visible messages, accessible to the chat owner, participants, admin, and solo user.",
         tags: ["Chats", "Export",],
       },
     },

@@ -7,11 +7,115 @@ import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
-import type { ChatState, } from "../types";
+import type { ChatState, MessageAttachment, } from "../types";
 
 const log = rootLog.child({ module: "chat-actions", },);
 
-export const media: Partial<ChatState> & ThisType<ChatState> = {
+/** One asset row returned by `POST /api/v1/generation/image` (`{ data: assets }`). */
+interface GeneratedImageAsset {
+  id: string;
+  url: string;
+  filename: string;
+  mimeType?: string;
+}
+
+/** Image-generation state/actions spread into the chat component beside ChatState. */
+export interface MediaState {
+  /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
+  _imageGenerating: Record<string, boolean>;
+  /**
+   * Ask the server to cancel the active generation for this chat.
+   * @param messageId - Message whose in-flight generation is being stopped
+   */
+  cancelImageGeneration(messageId: string,): Promise<void>;
+}
+
+/**
+ * Map one generated asset onto the attachment shape the bubble renders
+ * (`_bubble-content-media.html`). Width/height stay unknown until the next
+ * server reload fills them in from the asset row.
+ * @param asset - Generated asset row
+ * @param order - Display order within the message
+ * @returns The attachment entry
+ */
+function toAttachment(asset: GeneratedImageAsset, order: number,): MessageAttachment {
+  return {
+    assetId: asset.id,
+    order,
+    caption: "",
+    label: "generated",
+    url: asset.url,
+    thumbUrl: `/api/v1/assets/${asset.id}/thumb`,
+    filename: asset.filename,
+    mimeType: asset.mimeType ?? "image/png",
+    type: "image",
+    width: 0,
+    height: 0,
+  };
+}
+
+/**
+ * Merge generated assets into a message's attachment list, deduped by
+ * assetId so a later chat reload cannot duplicate a row.
+ * @param messages - Chat thread messages
+ * @param messageId - Source message the images belong to
+ * @param assets - Asset rows parsed from the generation response
+ */
+function mergeGeneratedImages(
+  messages: ChatState["messages"],
+  messageId: string,
+  assets: readonly GeneratedImageAsset[],
+): void {
+  const msg = messages.find((m,) => m.id === messageId);
+  if (!msg) { return; }
+  const attachments = msg.attachments ?? [];
+  const known = new Set(attachments.map((a,) => a.assetId),);
+  let order = attachments.length;
+  for (const asset of assets) {
+    if (!asset?.id || known.has(asset.id,)) { continue; }
+    known.add(asset.id,);
+    attachments.push(toAttachment(asset, order,),);
+    order += 1;
+  }
+
+  msg.attachments = attachments;
+}
+
+export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
+  _imageGenerating: {},
+
+  async cancelImageGeneration(messageId,) {
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
+    log.info("cancelImageGeneration", { chatId, messageId, },);
+    try {
+      const res = await apiFetch("/api/v1/generation/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({
+          chatId,
+          reason: "user_cancel",
+          source: "user",
+          detail: "User cancelled image generation",
+        },),
+      },);
+
+      const data = await safeResponseJson(res,) as { ok?: boolean; error?: string } | null;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+      if (res.ok && data.ok) {
+        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
+      } else if (res.status !== 404) {
+        // 404 = nothing in flight anymore; the run's own finally clears the flag.
+        this.$dispatch?.("show-toast", {
+          type: "error",
+          message: data.error ?? t("toasts.failedCancelGeneration",),
+        },);
+      }
+    } catch {
+      this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorCancellingGeneration",), },);
+    }
+  },
+
   /**
    * @param {string} msgId
    * @returns {Promise<void>}
@@ -19,6 +123,9 @@ export const media: Partial<ChatState> & ThisType<ChatState> = {
   async generateImageFromMessage(msgId: string,) {
     log.info("generateImageFromMessage", { messageId: msgId, },);
     if (!requireActiveChat(this,)) { return; }
+    // Busy guard: a second click while the request is in flight must not
+    // queue another paid render (the button toggles to cancel instead).
+    if (this._imageGenerating[msgId]) { return; }
     const msg = this.messages.find((m,) => m.id === msgId);
     const prompt = msg?.content?.slice(0, 500,) ?? "";
     if (!prompt) {
@@ -30,6 +137,7 @@ export const media: Partial<ChatState> & ThisType<ChatState> = {
       return;
     }
 
+    this._imageGenerating[msgId] = true;
     try {
       const res = await apiFetch("/api/v1/generation/image", {
         method: "POST",
@@ -38,14 +146,21 @@ export const media: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
+        const body = await safeResponseJson(res,) as { data?: GeneratedImageAsset[] } | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
+        await this.loadGalleryAssets();
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.imageGenerationStarted",), },);
+      } else if (res.status === 409) {
+        // Cancelled runs discard their output server-side; not an error.
+        this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);
       } else if (res.status === 501) {
         this.$dispatch?.("show-toast", {
           type: "info",
           message: t("toasts.imageGenerationNotConfigured",),
         },);
       } else {
-        const err = await safeResponseJson(res,) as any;
+        const err = await safeResponseJson(res,) as { error?: string } | null;
         if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", {
           type: "error",
@@ -54,6 +169,9 @@ export const media: Partial<ChatState> & ThisType<ChatState> = {
       }
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorGeneratingImage",), },);
+    } finally {
+      // Success, error, timeout, or abort all land here.
+      this._imageGenerating[msgId] = false;
     }
   },
 

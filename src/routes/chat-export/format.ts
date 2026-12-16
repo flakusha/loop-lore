@@ -231,3 +231,29 @@ export function formatPlainText(
 
   return lines.join("\n",);
 }
+
+/**
+ * JSON Lines export: one compact JSON object per message, each line
+ * newline-terminated. Line schema: `{ id, role, name, content, timestamp,
+ * status }` where `timestamp` is ISO 8601 and `status` is always
+ * `"confirmed"` because only confirmed, visible messages are exported.
+ * @param messages
+ * @returns {string}
+ */
+export function formatJsonl(messages: MessageData[],): string {
+  const lines: string[] = [];
+  for (const msg of messages) {
+    const line = safeJsonStringify({
+      id: msg.id,
+      role: msg.role,
+      name: msg.display_name ?? msg.role,
+      content: msg.content,
+      timestamp: sqliteUtcToIso(msg.created_at,),
+      status: "confirmed",
+    },);
+
+    if (line.ok) { lines.push(line.value,); }
+  }
+
+  return lines.length > 0 ? `${lines.join("\n",)}\n` : "";
+}

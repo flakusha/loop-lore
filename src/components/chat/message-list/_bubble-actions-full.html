@@ -147,11 +147,14 @@
   </template>
   <button
     class="btn-icon-action"
-    @click="generateImageFromMessage(msg.id)"
-    x-bind:title="t('chats.generateImage')"
-    x-bind:aria-label="t('chats.generateImage')"
+    :class="_imageGenerating[msg.id] ? 'action-active' : ''"
+    @click="_imageGenerating[msg.id] ? cancelImageGeneration(msg.id) : generateImageFromMessage(msg.id)"
+    x-bind:title="_imageGenerating[msg.id] ? t('common.cancel') : t('chats.generateImage')"
+    x-bind:aria-label="_imageGenerating[msg.id] ? t('common.cancel') : t('chats.generateImage')"
+    x-bind:aria-busy="_imageGenerating[msg.id] ? 'true' : 'false'"
   >
-    🖼
+    <span x-show="!_imageGenerating[msg.id]">🖼</span>
+    <span class="spinner" x-show="_imageGenerating[msg.id]"></span>
   </button>
   <template x-if="msg.attachments && msg.attachments.length > 0">
     <button
