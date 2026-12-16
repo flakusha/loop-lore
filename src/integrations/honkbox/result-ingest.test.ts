@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { stagedArtifactContains, } from "../../test-utils/honkbox-artifact-leak";
+import { honkboxDeliveryProbe as deliveryProbe, } from "../../test-utils/honkbox-job-event-fixtures";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
@@ -25,7 +26,6 @@ import {
   selectHonkboxArtifactFrames,
 } from "./artifact-selection";
 import { HonkboxArtifactValidationError, } from "./artifacts";
-import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./index";
 import { type HonkboxJobEvent, ingestHonkboxJobResult, } from "./result-ingest";
 
 describe("artifact kind rules", () => {
@@ -56,20 +56,6 @@ mkdirSync(SANDBOX_ROOT, { recursive: true, },);
 afterAll(() => {
   globalThis.fetch = originalFetch;
 },);
-
-/** Probe with artifact delivery and a present storage data dir. */
-function deliveryProbe(): HonkboxProbeSuccess {
-  const parsed = parseHonkboxCapabilities({
-    api_version: "v1",
-    features: { artifact_delivery: true, },
-    storage: { data_dir_present: true, },
-    openapi: "/v1/openapi.json",
-    models: "/v1/models",
-  },);
-
-  if (!parsed.ok) { throw new Error("delivery probe fixture did not parse",); }
-  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 1, };
-}
 
 /** Swap globalThis.fetch for the duration of `fn`.
  * @param handler - mock fetch handler

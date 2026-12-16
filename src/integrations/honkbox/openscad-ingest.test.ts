@@ -8,9 +8,9 @@ import { createHash, } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { honkboxDeliveryProbe as deliveryProbe, } from "../../test-utils/honkbox-job-event-fixtures";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { HonkboxArtifactValidationError, } from "./artifacts";
-import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./capabilities";
 import type {
   OpenScadJobAccepted,
   OpenScadJobCompletion,
@@ -98,20 +98,6 @@ async function withFetch(
   } finally {
     globalThis.fetch = originalFetch;
   }
-}
-
-/** Probe with the generic artifact ingest prerequisites. */
-function deliveryProbe(): HonkboxProbeSuccess {
-  const parsed = parseHonkboxCapabilities({
-    api_version: "v1",
-    features: { artifact_delivery: true, },
-    storage: { data_dir_present: true, },
-    openapi: "/v1/openapi.json",
-    models: "/v1/models",
-  },);
-
-  if (!parsed.ok) { throw new Error("delivery probe fixture did not parse",); }
-  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 1, };
 }
 
 afterEach(() => {

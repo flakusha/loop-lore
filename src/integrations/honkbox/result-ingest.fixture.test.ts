@@ -8,7 +8,11 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./capabilities";
+import {
+  HONKBOX_JOB_RESULT_FRAME as JOB_RESULT_FRAME,
+  honkboxDeliveryProbe as deliveryProbe,
+  honkboxSseFrame as sseFrame,
+} from "../../test-utils/honkbox-job-event-fixtures";
 import {
   ingestHonkboxJobResult,
   parseHonkboxJobEvent,
@@ -16,51 +20,6 @@ import {
   reconcileJobArtifacts,
   selectHonkboxArtifact,
 } from "./result-ingest";
-
-/** Probe with the two delivery prerequisites the ingest asserts. */
-function deliveryProbe(): HonkboxProbeSuccess {
-  const parsed = parseHonkboxCapabilities({
-    api_version: "v1",
-    features: { artifact_delivery: true, },
-    storage: { data_dir_present: true, },
-  },);
-
-  if (!parsed.ok) { throw new Error("delivery fixture did not parse",); }
-  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 1, };
-}
-
-/** Representative job_result frame with artifact metadata and annotations. */
-const JOB_RESULT_FRAME = {
-  event: "job_result",
-  id: "job-42",
-  kind: "image",
-  model: "sdxl",
-  started_at_ms: 1_700_000_000_000,
-  interruptible: true,
-  cancelled: false,
-  step: 24,
-  total_steps: 24,
-  pct: 100,
-  artifact_id: "art-1",
-  sha256: "0123456789abcdef",
-  size_bytes: 1024,
-  artifact_name: "render.png",
-  artifact_kind: "image",
-  artifact_index: 0,
-  artifact_primary: true,
-  annotations: [
-    { score: 0.93, classes: ["safe",], model_version: "nsfw-v2", },
-    { score: 1.4, classes: ["bad",], model_version: "nsfw-v2", },
-    { score: 0.4, classes: ["safe",], },
-    null,
-    "not-an-object",
-  ],
-} as const;
-
-/** One SSE frame; `id:` is the honkbox resume cursor, not a data field. */
-function sseFrame(event: string, data: unknown, cursor: number,): string {
-  return `id: ${cursor}\nevent: ${event}\ndata: ${JSON.stringify(data,)}\n\n`;
-}
 
 describe("honkbox job/event fixture parsing", () => {
   test("a real-shaped job_result keeps artifact refs and drops bad annotations", () => {
