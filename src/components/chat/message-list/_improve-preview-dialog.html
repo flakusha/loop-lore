@@ -1,0 +1,63 @@
+<!--
+  Improve preview-confirm (per-message action row): the improved candidate is
+  shown before/after and only PATCHed on Accept. Reject, Escape and backdrop
+  close without touching the message. x-show is paired with the open class
+  (app.css: .modal-overlay.open{display:flex}).
+-->
+<div
+  class="modal-overlay"
+  x-show="_improvePreview"
+  :class="{ open: !!_improvePreview }"
+  @click.self="rejectImprovePreview()"
+  @keydown.escape.window="rejectImprovePreview()"
+  x-cloak
+  data-testid="improve-preview-dialog"
+>
+  <div class="modal-panel" role="dialog" aria-modal="true" :aria-label="t('chats.improveMessage')">
+    <div class="modal-header">
+      <h3>{{{t("chats.improveMessage")}}}</h3>
+      <button
+        class="btn-icon btn-xs"
+        @click="rejectImprovePreview()"
+        :disabled="_improvingMessageId !== null"
+        :aria-label="t('common.close')"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="modal-body">
+      <template x-if="_improvePreview">
+        <div>
+          <h4>{{{t("textTools.before")}}}</h4>
+          <pre class="text-toolbar-diff" x-text="_improvePreview.before" data-testid="improve-preview-before"></pre>
+          <h4>{{{t("textTools.after")}}}</h4>
+          <pre class="text-toolbar-diff" x-text="_improvePreview.after" data-testid="improve-preview-after"></pre>
+        </div>
+      </template>
+      <p
+        x-show="_improvingMessageId !== null"
+        x-text="t('textTools.loading')"
+        data-testid="improve-preview-loading"
+      >
+      </p>
+    </div>
+    <div class="modal-footer">
+      <button
+        class="btn btn-ghost btn-sm"
+        @click="rejectImprovePreview()"
+        :disabled="_improvingMessageId !== null"
+        data-testid="improve-preview-reject"
+      >
+        {{{t("textTools.reject")}}}
+      </button>
+      <button
+        class="btn btn-primary btn-sm"
+        @click="acceptImprovePreview()"
+        :disabled="_improvingMessageId !== null"
+        data-testid="improve-preview-accept"
+      >
+        {{{t("textTools.accept")}}}
+      </button>
+    </div>
+  </div>
+</div>
