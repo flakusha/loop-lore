@@ -506,6 +506,7 @@ describe("ack modal focus trap", () => {
     }
   });
 });
+
 describe("profile CRUD form", () => {
   test("adds a draft with redacted fields only", async () => {
     const state = emptyHarnessSettingsState();
