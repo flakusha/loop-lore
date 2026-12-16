@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Backend route collection: literal Elysia registrations plus the two known
- * dynamic producers (createEntityRoutes factory, memory-carry plugin).
+ * Backend route collection: literal Elysia registrations plus the known
+ * dynamic producers (createEntityRoutes factory, inviteRoutes factory,
+ * memory-carry plugin).
  */
 
 import { readdirSync, readFileSync, } from "node:fs";
@@ -120,6 +121,7 @@ export function scanBe(): BeRoute[] {
       }
       literalBeRoutes(src, rel, consts, out,);
       expandEntityFactories(src, rel, out,);
+      expandInviteRoutes(src, rel, consts, out,);
       expandMemoryCarryPlugin(src, rel, consts, out,);
       expandPluginRoutes(src, rel, path.dirname(f,), out,);
     }
@@ -189,6 +191,34 @@ function expandEntityFactories(src: string, rel: string, out: BeRoute[],): void 
     ["DELETE", `${base}/:entityId`,],
   ];
   for (const [method, p,] of crud) {
+    out.push({ method, path: norm(p,), raw: p, file: rel, line, bodySchema: null, querySchema: null, },);
+  }
+}
+
+/** Expand inviteRoutes({targetPath, revokePath, joinPath}) configs (chat/world invite surfaces). */
+function expandInviteRoutes(
+  src: string,
+  rel: string,
+  consts: Map<string, string>,
+  out: BeRoute[],
+): void {
+  if (!src.includes("inviteRoutes({",)) { return; }
+  const paths = new Map<string, string>();
+  for (const m of src.matchAll(/\b(targetPath|revokePath|joinPath):\s*`([^`]+)`/g,)) {
+    paths.set(m[1] ?? "", resolveRouteConsts(m[2] ?? "", consts,),);
+  }
+  const target = paths.get("targetPath",);
+  const revoke = paths.get("revokePath",);
+  const join = paths.get("joinPath",);
+  if (!target || !revoke || !join) { return; }
+  const line = lineOf(src, src.indexOf("inviteRoutes({",),);
+  const routes: Array<[string, string,]> = [
+    ["POST", target,],
+    ["GET", target,],
+    ["DELETE", revoke,],
+    ["POST", join,],
+  ];
+  for (const [method, p,] of routes) {
     out.push({ method, path: norm(p,), raw: p, file: rel, line, bodySchema: null, querySchema: null, },);
   }
 }
