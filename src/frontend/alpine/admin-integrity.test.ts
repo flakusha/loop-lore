@@ -18,6 +18,7 @@ const SAFE: IntegrityStatus = {
   safeMode: true,
   safeModeReason: "integrity check failed",
 };
+
 const CLEAR: IntegrityStatus = { ...SAFE, verdict: "pass", detail: null, safeMode: false, safeModeReason: null, };
 
 let calls: { url: string; opts?: RequestInit }[] = [];
@@ -31,6 +32,7 @@ beforeEach(() => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
   };
+
   state = createAdminIntegrity();
 },);
 
@@ -60,6 +62,7 @@ test("acknowledgeRecovery POSTs acknowledged:true and refreshes the cleared stat
     url.endsWith("/recover",)
       ? Response.json({ verdict: "pass", safeMode: false, },)
       : Response.json(CLEAR,);
+
   await state.acknowledgeRecovery();
   const post = calls.find((c,) => c.url.endsWith("/recover",));
   expect(post?.opts?.method,).toBe("POST",);
@@ -74,6 +77,7 @@ test("a failing recheck (409) is shown without clearing safe mode", async () => 
   state.status = SAFE;
   handler = async () =>
     Response.json({ error: "Integrity still failing; safe mode retained: page 3 corrupt", }, { status: 409, },);
+
   await state.acknowledgeRecovery();
   expect(state.error,).toContain("still failing",);
   expect(state.status?.safeMode,).toBe(true,);

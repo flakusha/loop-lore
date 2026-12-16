@@ -62,10 +62,12 @@ export function createAdminIntegrity(): AdminIntegrityState {
           headers: { Accept: "application/json", },
           allowNon2xx: true,
         },);
+
         if (!res.ok) {
           this.error = await errorFromResponse(res, "admin.integrity.loadFailed",);
           return;
         }
+
         const body = (await safeResponseJson(res,)) as IntegrityStatus | null;
         if (body === null) { throw new Error("Malformed JSON response",); }
         this.status = body;
@@ -88,10 +90,12 @@ export function createAdminIntegrity(): AdminIntegrityState {
           body: jsonBody({ acknowledged: true, },),
           allowNon2xx: true,
         },);
+
         if (!res.ok) {
           this.error = await errorFromResponse(res, "admin.integrity.recoverFailed",);
           return;
         }
+
         await this.loadStatus();
         this.message = t("admin.integrity.recovered",);
       } catch {

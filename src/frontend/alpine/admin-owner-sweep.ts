@@ -87,6 +87,7 @@ export function createAdminOwnerSweep(): AdminOwnerSweepState {
         this.error = t("admin.ownerSweep.slugRequired",);
         return;
       }
+
       this.previewing = true;
       this.error = "";
       this.message = "";
@@ -98,22 +99,26 @@ export function createAdminOwnerSweep(): AdminOwnerSweepState {
           body: jsonBody({ ownerSlug, dryRun: true, },),
           allowNon2xx: true,
         },);
+
         const body = jsonParseOr<
           OwnerSweepResult | OwnerSweepRejection | { ok?: undefined; message?: string; error?: string } | null
         >(
           await res.text(),
           null,
         );
+
         if (body !== null && body.ok === false) {
           this.result = null;
           this.error = rejectionError(body as OwnerSweepRejection,);
           return;
         }
+
         if (!res.ok || body === null || body.ok !== true) {
           const errBody = body as { ok?: undefined; message?: string; error?: string } | null;
           this.error = errBody?.message ?? errBody?.error ?? t("admin.ownerSweep.previewFailed",);
           return;
         }
+
         this.result = body;
       } catch {
         this.error = t("admin.ownerSweep.previewFailed",);
@@ -132,6 +137,7 @@ export function createAdminOwnerSweep(): AdminOwnerSweepState {
           // Focus is best-effort; the modal stays operable without it.
         }
       };
+
       if (this.$nextTick) { this.$nextTick(focus,); }
       else { queueMicrotask(focus,); }
     },
@@ -153,23 +159,27 @@ export function createAdminOwnerSweep(): AdminOwnerSweepState {
           body: jsonBody({ ownerSlug, dryRun: false, },),
           allowNon2xx: true,
         },);
+
         const body = jsonParseOr<
           OwnerSweepResult | OwnerSweepRejection | { ok?: undefined; message?: string; error?: string } | null
         >(
           await res.text(),
           null,
         );
+
         if (body !== null && body.ok === false) {
           this.confirmOpen = false;
           this.result = null;
           this.error = rejectionError(body as OwnerSweepRejection,);
           return;
         }
+
         if (!res.ok || body === null || body.ok !== true) {
           const errBody = body as { ok?: undefined; message?: string; error?: string } | null;
           this.error = errBody?.message ?? errBody?.error ?? t("admin.ownerSweep.applyFailed",);
           return;
         }
+
         this.result = body;
         this.confirmOpen = false;
         this.message = t("admin.ownerSweep.applyDone",);

@@ -23,6 +23,7 @@ const COUNTS: OwnerSweepCounts = {
   background_jobs: 4,
   harness_queue_turns: 5,
 };
+
 const PREVIEW: OwnerSweepResult = { ok: true, applied: false, targetSlug: "retired-one", counts: COUNTS, };
 const APPLIED: OwnerSweepResult = { ...PREVIEW, applied: true, };
 
@@ -37,6 +38,7 @@ beforeEach(() => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
   };
+
   state = createAdminOwnerSweep();
 },);
 
@@ -71,6 +73,7 @@ test("previewSweep parses ok:false rejection bodies on HTTP errors", async () =>
       { ok: false, rejection: "own_slug", message: "Refusing to sweep this instance own slug", },
       { status: 409, },
     );
+
   state.slug = "self";
   await state.previewSweep();
   expect(state.result,).toBeNull();
@@ -83,6 +86,7 @@ test("previewSweep maps invalid_slug rejections to their own message", async () 
       { ok: false, rejection: "invalid_slug", message: "bad slug", },
       { status: 400, },
     );
+
   state.slug = "..";
   await state.previewSweep();
   expect(state.error,).toBe(t("admin.ownerSweep.rejectionInvalid",),);
@@ -93,6 +97,7 @@ test("apply requires confirmation and posts the previewed slug with dryRun:false
     const body = JSON.parse(String(opts?.body,),) as { dryRun?: boolean };
     return Response.json(body.dryRun === false ? APPLIED : PREVIEW,);
   };
+
   state.slug = "retired-one";
   await state.previewSweep();
   await state.applySweep();
@@ -123,6 +128,7 @@ test("applySweep surfaces ok:false rejections and clears the preview", async () 
     ++n === 1
       ? Response.json(PREVIEW,)
       : Response.json({ ok: false, rejection: "invalid_slug", message: "bad", }, { status: 400, },);
+
   state.slug = "retired-one";
   await state.previewSweep();
   state.openConfirm();
