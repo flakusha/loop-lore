@@ -112,6 +112,162 @@
           </div>
         </template>
       </div>
+      <!-- Retired-owner sweep (W09; state in frontend/alpine/admin-owner-sweep.ts) -->
+      <div
+        x-data="adminOwnerSweep()"
+        data-testid="admin-owner-sweep-panel"
+        style="margin-bottom: var(--space-6); padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)"
+      >
+        <h3
+          style="font-size: 16px; font-weight: 600; margin-bottom: var(--space-2)"
+          x-text="t('admin.ownerSweep.title')"
+        >
+        </h3>
+        <div
+          style="font-size: 12px; color: var(--text-secondary, #6c757d); margin-bottom: var(--space-3)"
+          x-text="t('admin.ownerSweep.help')"
+        >
+        </div>
+        <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">
+          <label class="form-label" for="owner-sweep-slug" x-text="t('admin.ownerSweep.slugLabel')"></label>
+          <input
+            id="owner-sweep-slug"
+            class="form-input"
+            style="font-size: 13px; max-width: 280px"
+            x-model="slug"
+            :placeholder="t('admin.ownerSweep.slugPlaceholder')"
+            @keydown.enter.prevent="previewSweep()"
+            data-testid="owner-sweep-slug"
+          />
+          <button
+            class="btn btn-secondary btn-xs"
+            :disabled="previewing"
+            @click="previewSweep()"
+            data-testid="owner-sweep-preview"
+          >
+            <span x-show="!previewing" x-text="t('admin.ownerSweep.preview')"></span>
+            <span x-show="previewing" x-text="t('admin.ownerSweep.previewing')"></span>
+          </button>
+        </div>
+        <div
+          x-show="error !== ''"
+          role="alert"
+          style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; font-size: 12px; color: var(--color-danger, #dc3545); margin-top: var(--space-3)"
+          x-text="error"
+          data-testid="owner-sweep-error"
+        >
+        </div>
+        <div
+          x-show="message !== ''"
+          style="padding: var(--space-3); background: #28a74522; border: 1px solid #28a74544; border-radius: 4px; font-size: 12px; margin-top: var(--space-3)"
+          x-text="message"
+          data-testid="owner-sweep-message"
+        >
+        </div>
+        <template x-if="result">
+          <div style="margin-top: var(--space-3)">
+            <dl style="display: grid; grid-template-columns: 200px 1fr; gap: var(--space-2); font-size: 13px; margin: 0 0 var(--space-3)">
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.targetSlug')"></dt>
+              <dd style="margin: 0" x-text="result.targetSlug" data-testid="owner-sweep-target"></dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.generationAttempts')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.generation_attempts"
+                data-testid="owner-sweep-count-generation-attempts"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.requestResults')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.request_results"
+                data-testid="owner-sweep-count-request-results"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.scenarioFragments')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.scenario_fragments"
+                data-testid="owner-sweep-count-scenario-fragments"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.generationJobs')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.generation_jobs"
+                data-testid="owner-sweep-count-generation-jobs"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.backgroundJobs')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.background_jobs"
+                data-testid="owner-sweep-count-background-jobs"
+              >
+              </dd>
+              <dt style="font-weight: 500" x-text="t('admin.ownerSweep.harnessQueueTurns')"></dt>
+              <dd
+                style="margin: 0"
+                x-text="result.counts.harness_queue_turns"
+                data-testid="owner-sweep-count-harness-queue-turns"
+              >
+              </dd>
+            </dl>
+            <span
+              x-show="result.applied"
+              style="display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 600; color: #0a5c2e; background: #28a74522; border: 1px solid #28a74544; border-radius: 999px"
+              x-text="t('admin.ownerSweep.applied')"
+              data-testid="owner-sweep-applied"
+            ></span>
+            <button
+              class="btn btn-danger btn-xs"
+              x-show="!result.applied"
+              @click="openConfirm()"
+              data-testid="owner-sweep-apply"
+            >
+              <span x-text="t('admin.ownerSweep.apply')"></span>
+            </button>
+          </div>
+        </template>
+        <!-- Apply confirmation modal (class=open pairing per modal contract) -->
+        <div
+          class="modal-overlay"
+          x-show="confirmOpen"
+          :class="{ open: confirmOpen }"
+          x-cloak
+          @click.self="cancelConfirm()"
+          @keydown.escape.window="cancelConfirm()"
+          data-testid="owner-sweep-confirm"
+        >
+          <div class="modal" role="dialog" aria-modal="true" style="max-width: 440px">
+            <div class="modal-header">
+              <span class="title" x-text="t('admin.ownerSweep.confirmTitle')"></span>
+            </div>
+            <div class="modal-body">
+              <p
+                style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+                x-text="result ? t('admin.ownerSweep.confirmWarning', { slug: result.targetSlug }) : ''"
+              >
+              </p>
+              <div x-show="error !== ''" style="color: var(--color-error, #c00); font-size: 13px" x-text="error"></div>
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-ghost" @click="cancelConfirm()" data-testid="owner-sweep-confirm-cancel">
+                <span x-text="t('admin.ownerSweep.cancel')"></span>
+              </button>
+              <button
+                class="btn btn-danger"
+                x-ref="confirmApply"
+                :disabled="applying"
+                @click="applySweep()"
+                data-testid="owner-sweep-confirm-apply"
+              >
+                <span x-show="!applying" x-text="t('admin.ownerSweep.confirmButton')"></span>
+                <span x-show="applying" x-text="t('admin.ownerSweep.applying')"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
       <div style="display: grid; gap: var(--space-4)">
         <template x-for="c in systemConfig" :key="c.key">
           <div style="display: grid; grid-template-columns: 200px 1fr auto auto; gap: var(--space-3); align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--border-default, #e9ecef)">
