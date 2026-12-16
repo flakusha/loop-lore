@@ -21,6 +21,12 @@ const log = rootLog.child({ module: "message-search", },);
 
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 50;
+/**
+ * Bound on older pages loaded while navigating to an absent hit: 10 pages x
+ * 50 messages per explicit step. Past the bound the search bar offers
+ * "Load older and continue" instead of fetching unboundedly.
+ */
+export const SEARCH_NAV_MAX_OLDER_PAGES = 10;
 
 /**
  * Message search state + methods, spread into the chat page component
@@ -36,6 +42,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   _msgSearchDebounce: null as ReturnType<typeof setTimeout> | null,
   /** Bumped per request; a stale response is dropped before it writes state. */
   _msgSearchToken: 0,
+  _msgSearchNeedsOlder: false,
 
   /**
    * @returns {void}
@@ -110,6 +117,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
       this._msgSearchMatches = Array.from(body.messages ?? [], (r,) => r.messageId,);
       this._msgSearchTotal = this._msgSearchMatches.length;
       this._msgSearchIndex = 0;
+      this._msgSearchNeedsOlder = false;
       this.applyMessageSearchHighlights();
       this.scrollToSearchMatch(0,);
     } catch (error) {
@@ -159,16 +167,56 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   },
 
   /**
+   * Scroll to match `index`. When the hit is absent from the rendered list,
+   * load older pages (bounded, scroll-restore suppressed) until it appears,
+   * then highlight + scroll after Alpine settles. Past the bound, flag
+   * `_msgSearchNeedsOlder` so the bar can offer an explicit continue.
    * @param {number} index
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  scrollToSearchMatch(index: number,) {
+  async scrollToSearchMatch(index: number,) {
     const id = this._msgSearchMatches[index];
     if (!id) { return; }
-    const el = this.$refs.messageList?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,) ??
-      document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,);
+    const findEl = () =>
+      this.$refs.messageList?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,) ??
+        (typeof document !== "undefined"
+          ? document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,)
+          : null);
+    const el = findEl();
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center", },);
+      return;
+    }
+    const chatId = this.activeChat;
+    const token = this._msgSearchToken;
+    this._msgSearchNeedsOlder = false;
+    for (let page = 0; page < SEARCH_NAV_MAX_OLDER_PAGES; page++) {
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      if (this.hasMoreMessages === false || typeof this.loadOlderMessages !== "function") { return; }
+      await this.loadOlderMessages({ preserveScroll: false, },);
+      await new Promise<void>((resolve,) => {
+        if (this.$nextTick) { this.$nextTick(() => resolve()); }
+        else { resolve(); }
+      },);
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      const found = findEl();
+      if (found) {
+        this.applyMessageSearchHighlights();
+        found.scrollIntoView({ behavior: "smooth", block: "center", },);
+        return;
+      }
+      if ((this.hasMoreMessages as boolean | undefined) === false) { return; }
+    }
+    if (token === this._msgSearchToken && this.activeChat === chatId) { this._msgSearchNeedsOlder = true; }
+  },
 
-    el?.scrollIntoView({ behavior: "smooth", block: "center", },);
+  /** Continue past the navigation bound toward the current match. */
+  /**
+   * @returns {void}
+   */
+  continueSearchLoadOlder() {
+    this._msgSearchNeedsOlder = false;
+    void this.scrollToSearchMatch(this._msgSearchIndex,);
   },
 
   /**
@@ -211,6 +259,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     this._msgSearchMatches = [];
     this._msgSearchTotal = 0;
     this._msgSearchIndex = 0;
+    this._msgSearchNeedsOlder = false;
     this.applyMessageSearchHighlights();
   },
 };

@@ -65,7 +65,7 @@ export interface ChatCoreState
   selectChat(chatId: string,): Promise<void>;
   loadChatKey(chatId: string, encryptionLevel?: string | null,): Promise<void>;
   loadMessages(): Promise<void>;
-  loadOlderMessages(): Promise<void>;
+  loadOlderMessages(opts?: { preserveScroll?: boolean },): Promise<void>;
   setupInfiniteScroll(): void;
   scrollToBottom(): void;
   setupScrollDetection(): void;

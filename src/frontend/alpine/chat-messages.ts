@@ -100,7 +100,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
   /**
    * @returns {Promise<void>}
    */
-  async loadOlderMessages() {
+  async loadOlderMessages(opts?: { preserveScroll?: boolean },) {
     const chatId = this.activeChat;
     log.info("loadOlderMessages", { chatId, page: this.currentPage + 1, },);
     if (this.loadingOlder || !this.hasMoreMessages || !chatId) { return; }
@@ -128,7 +128,8 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       this.loadingOlder = false;
     }
 
-    if (el && prevScrollHeight > 0) {
+    // Search-driven loads pass preserveScroll:false — the caller scrolls to the match itself.
+    if (opts?.preserveScroll !== false && el && prevScrollHeight > 0) {
       el.scrollTop = el.scrollHeight - prevScrollHeight;
     }
   },

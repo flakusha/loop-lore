@@ -27,6 +27,14 @@
     <span x-text="`${_msgSearchIndex + 1} / ${_msgSearchTotal} matches`"></span>
   </span>
   <button
+    class="btn btn-sm btn-ghost"
+    x-show="_msgSearchNeedsOlder"
+    @click="continueSearchLoadOlder()"
+    data-testid="message-search-load-older"
+    x-text="t('chats.searchLoadOlderAndContinue') || 'Load older and continue'"
+  >
+  </button>
+  <button
     class="message-search-clear"
     @click="_msgSearchQuery = ''; runMessageSearch()"
     title="Clear"
