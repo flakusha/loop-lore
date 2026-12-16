@@ -1,0 +1,158 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Image generation options: parameters POST /api/v1/generation/image already validates. -->
+<section
+  class="image-gen-options"
+  x-show="$store.ui.hasActiveChat"
+  data-testid="image-gen-options"
+>
+  <button
+    type="button"
+    class="btn btn-secondary btn-sm"
+    @click="toggleImageGenOptions()"
+    :aria-expanded="String(_imageGenOptionsOpen)"
+    data-testid="image-gen-options-toggle"
+  >
+    🎛 Image options
+  </button>
+
+  <div
+    class="form-row image-gen-options-sheet"
+    x-show="_imageGenOptionsOpen"
+    x-cloak
+    data-testid="image-gen-options-sheet"
+  >
+    <label class="form-label" for="image-gen-size">Size preset</label>
+    <select id="image-gen-size" class="form-input" x-model="_imageGenOptions.size" data-testid="image-gen-size">
+      <option value="">Default</option>
+      <option value="512x512">512 × 512</option>
+      <option value="768x768">768 × 768</option>
+      <option value="1024x1024">1024 × 1024</option>
+      <option value="832x1216">832 × 1216 (portrait)</option>
+      <option value="1216x832">1216 × 832 (landscape)</option>
+    </select>
+
+    <label class="form-label" for="image-gen-width">Width</label>
+    <input
+      id="image-gen-width"
+      class="form-input"
+      type="number"
+      min="32"
+      step="32"
+      placeholder="Default"
+      x-model.number="_imageGenOptions.width"
+      data-testid="image-gen-width"
+    />
+
+    <label class="form-label" for="image-gen-height">Height</label>
+    <input
+      id="image-gen-height"
+      class="form-input"
+      type="number"
+      min="32"
+      step="32"
+      placeholder="Default"
+      x-model.number="_imageGenOptions.height"
+      data-testid="image-gen-height"
+    />
+
+    <label class="form-label" for="image-gen-steps">{{{ t("admin.steps") }}}</label>
+    <input
+      id="image-gen-steps"
+      class="form-input"
+      type="number"
+      min="1"
+      step="1"
+      placeholder="Default"
+      x-model.number="_imageGenOptions.steps"
+      data-testid="image-gen-steps"
+    />
+
+    <label class="form-label" for="image-gen-cfg">{{{ t("admin.cfgScale") }}}</label>
+    <input
+      id="image-gen-cfg"
+      class="form-input"
+      type="number"
+      min="0"
+      step="0.5"
+      placeholder="Default"
+      x-model.number="_imageGenOptions.cfgScale"
+      data-testid="image-gen-cfg"
+    />
+
+    <label class="form-label" for="image-gen-seed">Seed</label>
+    <input
+      id="image-gen-seed"
+      class="form-input"
+      type="number"
+      step="1"
+      placeholder="Random"
+      x-model.number="_imageGenOptions.seed"
+      data-testid="image-gen-seed"
+    />
+
+    <label class="form-label" for="image-gen-sampler">{{{ t("admin.sampler") }}}</label>
+    <input
+      id="image-gen-sampler"
+      class="form-input"
+      type="text"
+      placeholder="Backend default"
+      x-model="_imageGenOptions.sampler_name"
+      data-testid="image-gen-sampler"
+    />
+
+    <label class="form-label" for="image-gen-scheduler">{{{ t("admin.scheduler") }}}</label>
+    <input
+      id="image-gen-scheduler"
+      class="form-input"
+      type="text"
+      placeholder="Backend default"
+      x-model="_imageGenOptions.scheduler"
+      data-testid="image-gen-scheduler"
+    />
+
+    <label class="form-label" for="image-gen-negative">Negative prompt</label>
+    <textarea
+      id="image-gen-negative"
+      class="form-input"
+      rows="2"
+      x-model="_imageGenOptions.negative_prompt"
+      data-testid="image-gen-negative"
+    ></textarea>
+
+    <label class="form-label" for="image-gen-n">Images (1–4)</label>
+    <input
+      id="image-gen-n"
+      class="form-input"
+      type="number"
+      min="1"
+      max="4"
+      step="1"
+      x-model.number="_imageGenOptions.n"
+      data-testid="image-gen-n"
+    />
+
+    <label class="form-label" for="image-gen-format">Output format</label>
+    <select
+      id="image-gen-format"
+      class="form-input"
+      x-model="_imageGenOptions.output_format"
+      data-testid="image-gen-format"
+    >
+      <option value="">Default</option>
+      <option value="png">png</option>
+      <option value="jpeg">jpeg</option>
+      <option value="webp">webp</option>
+    </select>
+
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="clearImageGenOptions()"
+      data-testid="image-gen-options-reset"
+    >
+      {{{ t("common.reset") }}}
+    </button>
+  </div>
+</section>

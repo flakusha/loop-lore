@@ -1,0 +1,108 @@
+import { describe, expect, test, } from "bun:test";
+import {
+  buildImageGenOptionsBody,
+  IMAGE_GEN_OPTION_DEFAULTS,
+  imageGenOptions,
+  mergeImageGenOptions,
+} from "./image-gen-options";
+
+const FULL = {
+  size: "768x768",
+  width: 512,
+  height: 640,
+  steps: 24,
+  cfgScale: 6.5,
+  seed: 42,
+  sampler_name: "euler",
+  scheduler: "karras",
+  negative_prompt: "blurry",
+  n: 3,
+  output_format: "PNG",
+};
+
+describe("buildImageGenOptionsBody", () => {
+  test("omits every default field", () => {
+    expect(buildImageGenOptionsBody(IMAGE_GEN_OPTION_DEFAULTS,),).toEqual({},);
+  });
+
+  test("forwards every selected field", () => {
+    expect(buildImageGenOptionsBody(FULL,),).toEqual({
+      width: 512,
+      height: 640,
+      steps: 24,
+      cfgScale: 6.5,
+      seed: 42,
+      sampler_name: "euler",
+      scheduler: "karras",
+      negative_prompt: "blurry",
+      n: 3,
+      output_format: "png",
+    },);
+  });
+
+  test("omits empty strings instead of sending them", () => {
+    expect(
+      buildImageGenOptionsBody({
+        ...IMAGE_GEN_OPTION_DEFAULTS,
+        sampler_name: "  ",
+        scheduler: "",
+        negative_prompt: " ",
+        output_format: "",
+      },),
+    ).toEqual({},);
+  });
+
+  test("clamps n to 1..4 as a UX hint and omits the default", () => {
+    expect(buildImageGenOptionsBody({ n: 9, },),).toEqual({ n: 4, },);
+    expect(buildImageGenOptionsBody({ n: 2.7, },),).toEqual({ n: 2, },);
+    expect(buildImageGenOptionsBody({ n: 1, },),).toEqual({},);
+    expect(buildImageGenOptionsBody({ n: 0, },),).toEqual({},);
+  });
+
+  test("prefers numeric dimensions over size", () => {
+    expect(buildImageGenOptionsBody({ size: "768x768", width: 512, },),).toEqual({ width: 512, },);
+    expect(buildImageGenOptionsBody({ size: "768x768", },),).toEqual({ size: "768x768", },);
+  });
+
+  test("drops non-finite and non-positive numerics", () => {
+    expect(
+      buildImageGenOptionsBody({
+        width: 0,
+        steps: Number.NaN,
+        cfgScale: -1,
+        seed: Number.POSITIVE_INFINITY,
+      },),
+    ).toEqual({},);
+
+    expect(buildImageGenOptionsBody({ seed: 0, cfgScale: 4.5, },),).toEqual({ seed: 0, cfgScale: 4.5, },);
+  });
+});
+
+describe("mergeImageGenOptions", () => {
+  test("keeps the base body and adds only selected options", () => {
+    expect(
+      mergeImageGenOptions({ chatId: "c1", messageId: "m1", prompt: "paint", }, {
+        steps: 20,
+        n: 2,
+        negative_prompt: "",
+      },),
+    ).toEqual({ chatId: "c1", messageId: "m1", prompt: "paint", steps: 20, n: 2, },);
+  });
+});
+
+describe("imageGenOptions state", () => {
+  test("toggles the sheet and resets to defaults", () => {
+    const ctx = {
+      _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
+      _imageGenOptionsOpen: false,
+      toggleImageGenOptions: imageGenOptions.toggleImageGenOptions,
+      clearImageGenOptions: imageGenOptions.clearImageGenOptions,
+    };
+
+    ctx.toggleImageGenOptions();
+    expect(ctx._imageGenOptionsOpen,).toBe(true,);
+    ctx._imageGenOptions.steps = 30;
+    ctx.clearImageGenOptions();
+    expect(ctx._imageGenOptions,).toEqual(IMAGE_GEN_OPTION_DEFAULTS,);
+  });
+});

@@ -5,6 +5,7 @@ import { safeResponseJson, } from "../../../utils";
 import { requireActiveChat, } from "../chat-guards";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
+import { imageGenOptions, type ImageGenOptionsState, mergeImageGenOptions, } from "../image-gen-options";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ChatState, MessageAttachment, } from "../types";
@@ -20,7 +21,7 @@ interface GeneratedImageAsset {
 }
 
 /** Image-generation state/actions spread into the chat component beside ChatState. */
-export interface MediaState {
+export interface MediaState extends ImageGenOptionsState {
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
   /** Messages whose in-flight run the user asked to cancel (one toast, not two). */
@@ -97,6 +98,7 @@ async function refreshGalleryQuietly(ctx: Pick<ChatState, "loadGalleryAssets">,)
 }
 
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
+  ...imageGenOptions,
   _imageGenerating: {},
   _imageCancelled: {},
 
@@ -164,7 +166,13 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
       const res = await apiFetch("/api/v1/generation/image", {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: jsonBody({ chatId: this.activeChat, messageId: msgId, prompt, },),
+        body: jsonBody(
+          mergeImageGenOptions({
+            chatId: this.activeChat,
+            messageId: msgId,
+            prompt,
+          }, this._imageGenOptions,),
+        ),
       },);
 
       if (res.ok) {

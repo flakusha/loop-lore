@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
+import { IMAGE_GEN_OPTION_DEFAULTS, type ImageGenOptions, } from "../image-gen-options";
 import { media, } from "./media";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
@@ -41,6 +42,7 @@ interface MediaCtx {
   toasts: Toast[];
   _imageGenerating: Record<string, boolean>;
   _imageCancelled: Record<string, boolean>;
+  _imageGenOptions: ImageGenOptions;
   loadGalleryAssets: () => Promise<void>;
   $dispatch?: (event: string, detail?: unknown,) => void;
 }
@@ -52,6 +54,7 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     toasts: [],
     _imageGenerating: {},
     _imageCancelled: {},
+    _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
     loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
@@ -124,6 +127,27 @@ describeOrSkip("media.generateImageFromMessage", () => {
     ],);
 
     expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("forwards the selected image options into the POST body", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "paint", },],
+      _imageGenOptions: {
+        ...IMAGE_GEN_OPTION_DEFAULTS,
+        steps: 20,
+        cfgScale: 6,
+        negative_prompt: "blurry",
+        n: 2,
+        sampler_name: "euler",
+      },
+    },);
+
+    handler = async () => Response.json({ data: [], },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    const body = JSON.parse(String(calls[0]!.opts.body,),) as Record<string, unknown>;
+    expect(body,).toMatchObject({ steps: 20, cfgScale: 6, negative_prompt: "blurry", n: 2, sampler_name: "euler", },);
+    expect(body.output_format,).toBeUndefined();
   });
 
   test("dedupes generated assets by assetId", async () => {
