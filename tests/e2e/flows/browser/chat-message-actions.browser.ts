@@ -119,6 +119,106 @@ describe("Message actions: edit, delete, regenerate (B4)", () => {
       .executeTakeFirst();
   }
 
+  test("improving a message previews before PATCHing: reject/escape/backdrop/accept", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+    const patches: string[] = [];
+
+    try {
+      await page.addInitScript(() => localStorage.setItem("chat-detail-level", "Detailed",));
+      // Keep the LLM out of the loop: echo the request text back, improved.
+      await page.route("**/api/v1/generation/prompt", async (route,) => {
+        const body = route.request().postDataJSON() as { text?: string };
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ data: { content: `${body.text ?? ""} improved`, }, },),
+        },);
+      },);
+
+      page.on("request", (request,) => {
+        if (
+          request.method() === "PATCH" &&
+          request.url().includes(`/api/v1/messages/${userMessageId}`,)
+        ) {
+          patches.push(request.url(),);
+        }
+      },);
+
+      await openChat(page, userText,);
+      const improve = page.locator(
+        `[data-message-id='${userMessageId}'] [data-testid='improve-message']`,
+      );
+
+      const dialog = page.getByTestId("improve-preview-dialog",);
+
+      // Open: before/after render and the overlay is really display:flex.
+      await improve.click();
+      await dialog.waitFor({ state: "visible", timeout: 10_000, },);
+      expect(await dialog.evaluate((el,) => globalThis.getComputedStyle(el,).display),).toBe(
+        "flex",
+      );
+
+      expect(await page.getByTestId("improve-preview-before",).textContent(),).toBe(userText,);
+      expect(await page.getByTestId("improve-preview-after",).textContent(),).toBe(
+        `${userText} improved`,
+      );
+
+      // Reject: closes, never PATCHes, message untouched.
+      await page.getByTestId("improve-preview-reject",).click();
+      await dialog.waitFor({ state: "hidden", timeout: 5_000, },);
+      expect(patches,).toHaveLength(0,);
+      expect((await dbMessage(userMessageId,))?.content,).toBe(userText,);
+
+      // Escape closes without PATCH.
+      await improve.click();
+      await dialog.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.keyboard.press("Escape",);
+      await dialog.waitFor({ state: "hidden", timeout: 5_000, },);
+      expect(patches,).toHaveLength(0,);
+
+      // Backdrop closes without PATCH.
+      await improve.click();
+      await dialog.waitFor({ state: "visible", timeout: 10_000, },);
+      await dialog.click({ position: { x: 4, y: 4, }, },);
+      await dialog.waitFor({ state: "hidden", timeout: 5_000, },);
+      expect(patches,).toHaveLength(0,);
+
+      // Accept: exactly one PATCH, DB + bubble updated.
+      await improve.click();
+      await dialog.waitFor({ state: "visible", timeout: 10_000, },);
+      await page.getByTestId("improve-preview-accept",).click();
+      await dialog.waitFor({ state: "hidden", timeout: 10_000, },);
+
+      const expected = `${userText} improved`;
+      const start = Date.now();
+      for (;;) {
+        const row = await dbMessage(userMessageId,);
+        if (row?.content === expected) { break; }
+        if (Date.now() - start > 15_000) {
+          throw new Error(`message content stayed '${row?.content}', expected '${expected}'`,);
+        }
+
+        await Bun.sleep(100,);
+      }
+
+      expect(patches,).toHaveLength(1,);
+      const bubble = page.locator(`[data-message-id='${userMessageId}']`,);
+      let bubbleText = "";
+      for (let waited = 0; waited < 5_000; waited += 100) {
+        bubbleText = (await bubble.textContent()) ?? "";
+        if (bubbleText.includes(expected,)) { break; }
+        await Bun.sleep(100,);
+      }
+
+      expect(bubbleText,).toContain(expected,);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
   test("editing a message from the action row persists the new content", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);

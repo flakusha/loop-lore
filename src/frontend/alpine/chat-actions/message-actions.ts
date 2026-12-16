@@ -152,6 +152,10 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       // keyed list keeps DOM/scroll position untouched.
       msg.content = preview.after;
       msg.edited_at = new Date().toISOString();
+      // groupedMessages caches cloned rows keyed by id/status; invalidate it so
+      // the bubble re-renders with the spliced content.
+      this._groupedKey = "";
+      this._groupedCache = null;
       this.$dispatch?.("show-toast", { type: "success", message: t("toasts.messageImproved",), },);
     } catch (err) {
       log.error("message improve failed", undefined, { messageId: preview.messageId, error: String(err,), },);
