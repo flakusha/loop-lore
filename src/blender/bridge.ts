@@ -13,15 +13,10 @@
 // TODO(operator, 2026-12-05): honkbox owns Blender render submissions (/v1/jobs/blender).
 // This module is probe/validation only: no local submission fallback, no duplicate route.
 
-import { spawn, } from "bun";
-import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+import { type BridgeProvenance, bridgeScriptDigest, runBridgeProcess, } from "../utils/bridge-process";
 import { createInstanceLock, } from "../utils/instance-lock";
-import { collectStream, } from "../utils/stream-collect";
-
-/** Fixed post-kill stream grace before cancelling the drain (mirrors python bridge). */
-const STREAM_GRACE_MS = 100;
 
 /**
  * Retained stdout/stderr per run. Probe output is a few hundred bytes, but
@@ -44,15 +39,7 @@ export interface BlenderCapabilityInfo {
 }
 
 /** Reproducible stamp attached to every outcome that reached a process. */
-export interface BlenderProvenance {
-  binary: string;
-  version: string;
-  scriptDigest: string;
-  startedAt: string;
-  durationMs: number;
-  exitCode: number | null;
-  timedOut: boolean;
-}
+export type BlenderProvenance = BridgeProvenance;
 
 export interface BlenderProbeOptions {
   /** Path or PATH name; injectable so tests never launch Blender. */
@@ -104,103 +91,9 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 /** Per-instance FIFO lock for blender jobs (own scope; python bridge has its own). */
 const instanceLock = createInstanceLock();
 
-/** @returns a SHA-256 digest of the exact bytes invoked. */
-function digest(value: string | Buffer,): string {
-  return createHash("sha256",).update(value,).digest("hex",);
-}
-
 /** Test seam: drops queued-per-instance tails. */
 export function __resetBlenderLocks(): void {
   instanceLock.reset();
-}
-
-interface ProcessOutcome {
-  stdout: string;
-  stderr: string;
-  exitCode: number | null;
-  timedOut: boolean;
-  provenance: BlenderProvenance;
-}
-
-async function runProcess(argv: string[], timeoutMs: number, scriptDigest: string,): Promise<ProcessOutcome> {
-  const startedAt = new Date().toISOString();
-  const started = Date.now();
-  const binary = argv[0] ?? "blender";
-  const stamp = (exitCode: number | null, timedOut: boolean,): BlenderProvenance => ({
-    binary,
-    version: "unknown",
-    scriptDigest,
-    startedAt,
-    durationMs: Date.now() - started,
-    exitCode,
-    timedOut,
-  });
-
-  const detached = process.platform !== "win32";
-  let proc;
-  try {
-    proc = spawn({ cmd: argv, stdout: "pipe", stderr: "pipe", detached, },);
-  } catch {
-    return { stdout: "", stderr: "", exitCode: null, timedOut: false, provenance: stamp(null, false,), };
-  }
-
-  // A SIGTERM-trapping child (CUDA init, a recipe catching it) would otherwise
-  // wedge the per-instance FIFO lock forever: escalate to a process-group SIGKILL.
-  const killTree = () => {
-    if (detached && proc.pid !== undefined) {
-      try {
-        process.kill(-proc.pid, "SIGKILL",);
-        return;
-      } catch { /* fall back to the direct child */ }
-    }
-
-    try {
-      proc.kill();
-    } catch { /* already gone */ }
-  };
-
-  const stdout = collectStream(proc.stdout, { maxChars: BLENDER_MAX_STREAM_CHARS, },);
-  const stderr = collectStream(proc.stderr, { maxChars: BLENDER_MAX_STREAM_CHARS, },);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = Promise.withResolvers<boolean>();
-  timer = setTimeout(() => {
-    killTree();
-    timedOut.resolve(true,);
-  }, timeoutMs,);
-
-  try {
-    const expired = await Promise.race([
-      proc.exited.then(() => false, () => false,),
-      timedOut.promise,
-    ],);
-
-    if (expired) {
-      // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
-      const grace = Promise.withResolvers<void>();
-      timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
-      await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
-      stdout.stop();
-      stderr.stop();
-      return {
-        stdout: stdout.text(),
-        stderr: stderr.text(),
-        exitCode: null,
-        timedOut: true,
-        provenance: stamp(null, true,),
-      };
-    }
-
-    await Promise.allSettled([stdout.done, stderr.done,],);
-    return {
-      stdout: stdout.text(),
-      stderr: stderr.text(),
-      exitCode: proc.exitCode,
-      timedOut: false,
-      provenance: stamp(proc.exitCode, false,),
-    };
-  } finally {
-    clearTimeout(timer,);
-  }
 }
 
 /** Parse the probe's single JSON line without trusting any other output. */
@@ -233,10 +126,14 @@ export function parseBlenderCapabilities(stdout: string,): BlenderCapabilityInfo
 export async function probeBlender(options: BlenderProbeOptions = {},): Promise<BlenderProbe> {
   const binary = options.binary ?? "blender";
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const out = await runProcess(
+  const out = await runBridgeProcess(
     [binary, "--background", "--factory-startup", "-noaudio", "--python-exit-code", "1", "--python-expr", PROBE_EXPR,],
-    timeoutMs,
-    digest(PROBE_EXPR,),
+    {
+      timeoutMs,
+      scriptDigest: bridgeScriptDigest(PROBE_EXPR,),
+      maxStreamChars: BLENDER_MAX_STREAM_CHARS,
+      fallbackBinary: "blender",
+    },
   );
 
   const info = parseBlenderCapabilities(out.stdout,);
@@ -302,7 +199,7 @@ export async function runBlenderJob(spec: BlenderJobSpec,): Promise<BlenderJobRe
       };
     }
 
-    const out = await runProcess(
+    const out = await runBridgeProcess(
       [
         binary,
         "--background",
@@ -315,8 +212,12 @@ export async function runBlenderJob(spec: BlenderJobSpec,): Promise<BlenderJobRe
         "--",
         serialized.value,
       ],
-      timeoutMs,
-      digest(recipe,),
+      {
+        timeoutMs,
+        scriptDigest: bridgeScriptDigest(recipe,),
+        maxStreamChars: BLENDER_MAX_STREAM_CHARS,
+        fallbackBinary: "blender",
+      },
     );
 
     if (out.timedOut) {

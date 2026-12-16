@@ -13,21 +13,14 @@
  * scoped to chats the caller may access (IDOR write).
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
 import { loadConfig, } from "../config/load";
-import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { uid, } from "../utils";
+import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
-import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
-import { cancelledGenerationResponse, resolveGenerationChat, } from "./route-guards";
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /** Max prompt length accepted per request. */
 const MAX_PROMPT = 2_000;
-
-/** Max track length accepted per request. */
-const MAX_SECONDS = 300;
 
 /** Default track length when the caller does not ask for one. */
 const DEFAULT_SECONDS = 30;
@@ -63,17 +56,9 @@ export async function handleAudioGeneration(
   userId?: string,
   userRole?: string | null,
 ): Promise<Response> {
-  if (!userId) {
-    return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
-  }
-
-  const req = body as AudioGenBody;
-  const db = database ?? getDatabase();
-
-  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
-  if (resolvedChatId instanceof Response) { return resolvedChatId; }
-
-  const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
+  const ctx = await beginAudioRoute<AudioGenBody>(body, database, userId, userRole,);
+  if (ctx instanceof Response) { return ctx; }
+  const { req, db, discard, } = ctx;
 
   const prompt = typeof req.prompt === "string" ? req.prompt.trim() : "";
   if (!prompt || prompt.length > MAX_PROMPT) {
@@ -84,9 +69,9 @@ export async function handleAudioGeneration(
   }
 
   const seconds = req.seconds ?? DEFAULT_SECONDS;
-  if (!Number.isFinite(seconds,) || seconds < 1 || seconds > MAX_SECONDS) {
+  if (!Number.isFinite(seconds,) || seconds < 1 || seconds > AUDIO_MAX_SECONDS) {
     return Response.json(
-      { error: `seconds must be 1..${MAX_SECONDS}`, status: 400, },
+      { error: `seconds must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
       { status: 400, },
     );
   }
@@ -127,7 +112,7 @@ export async function handleAudioGeneration(
   if (!workflow) {
     workflow = await resolveWorkflowForUseCase({
       database: db,
-      userId,
+      userId: ctx.userId,
       useCase: "audio.generate",
       fallback: configuredWorkflow,
     },) ?? configuredWorkflow;
@@ -149,51 +134,18 @@ export async function handleAudioGeneration(
     );
   }
 
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  const assetId = uid();
-  const filename = `audio-${assetId.slice(0, 8,)}.wav`;
-  const { asset, } = await createAsset({
-    database: db,
-    input: {
-      ownerId: userId,
-      filename,
-      mimeType: outcome.mimeType,
-      assetType: "audio",
-      sizeBytes: outcome.buffer.length,
-      buffer: outcome.buffer,
-      altText: `Generated audio: ${prompt}`,
-      dedupe: false,
-    },
+  return persistGeneratedAudio({
+    db,
+    userId: ctx.userId,
     uploadDir: config.assets.uploadDir,
-  },);
-
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  if (req.messageId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "message", entityId: req.messageId, label: "audio", },
-    },);
-  }
-
-  if (resolvedChatId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "chat", entityId: resolvedChatId, label: "audio", },
-    },);
-  }
-
-  return Response.json({
-    data: {
-      id: asset.id,
-      url: `/api/v1/assets/${asset.id}/raw`,
-      filename: asset.filename,
-      mimeType: asset.mime_type,
-      seconds: Math.round(seconds,),
-      provider: resolved.provider.id,
-    },
+    filenamePrefix: "audio",
+    mimeType: outcome.mimeType,
+    buffer: outcome.buffer,
+    altText: `Generated audio: ${prompt}`,
+    label: "audio",
+    messageId: req.messageId,
+    resolvedChatId: ctx.resolvedChatId,
+    discard,
+    extra: { seconds: Math.round(seconds,), provider: resolved.provider.id, },
   },);
 }

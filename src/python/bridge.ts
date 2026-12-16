@@ -14,16 +14,14 @@
  * from `python3` to `python` via the shared candidates.
  */
 
-import { spawn, } from "bun";
-import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import { join, relative, resolve, sep, } from "node:path";
 import { BINARY_CANDIDATES, findBinary, } from "../services/external-server-utils";
 import { appTmpRoot, } from "../test-utils/tmp-root";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+import { type BridgeProvenance, bridgeScriptDigest, runBridgeProcess, } from "../utils/bridge-process";
 import { createInstanceLock, } from "../utils/instance-lock";
-import { collectStream, } from "../utils/stream-collect";
 
 /** What a probe learned from one python3 binary. */
 export interface PythonCapabilityInfo {
@@ -33,15 +31,7 @@ export interface PythonCapabilityInfo {
 }
 
 /** Reproducible stamp attached to every outcome that reached a process. */
-export interface PythonProvenance {
-  binary: string;
-  version: string;
-  scriptDigest: string;
-  startedAt: string;
-  durationMs: number;
-  exitCode: number | null;
-  timedOut: boolean;
-}
+export type PythonProvenance = BridgeProvenance;
 
 export interface PythonProbeOptions {
   /** Path or PATH name; injectable so tests never launch python. */
@@ -91,8 +81,6 @@ const PROBE_EXPR = "import sys,json;print('PY_CAP='+json.dumps({'version':sys.ve
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-const STREAM_GRACE_MS = 100;
-
 /**
  * Retained stdout/stderr per run. Probe output is a few hundred bytes and a
  * recipe's structured result belongs in files, not a pipe: past the cap the
@@ -102,11 +90,6 @@ const STREAM_GRACE_MS = 100;
 export const PYTHON_MAX_STREAM_CHARS = 64 * 1024;
 /** Per-instance FIFO lock for python jobs (own scope; blender bridge has its own). */
 const instanceLock = createInstanceLock();
-
-/** @returns a JSON digest that pins the exact recipe invoked. */
-function digest(value: string | Uint8Array,): string {
-  return createHash("sha256",).update(value,).digest("hex",);
-}
 
 /**
  * The interpreter for a probe or job: a named venv's `bin/python` wins over
@@ -124,119 +107,6 @@ function venvBinary(venvPath: string | undefined, binary: string | undefined,): 
 /** Test seam: drops queued-per-instance tails. */
 export function __resetPythonLocks(): void {
   instanceLock.reset();
-}
-
-interface ProcessOutcome {
-  stdout: string;
-  stderr: string;
-  exitCode: number | null;
-  timedOut: boolean;
-  provenance: PythonProvenance;
-  spawnError?: string;
-}
-
-async function runProcess(
-  argv: string[],
-  timeoutMs: number,
-  scriptDigest: string,
-  cwd?: string,
-): Promise<ProcessOutcome> {
-  const startedAt = new Date().toISOString();
-  const started = Date.now();
-  const binary = argv[0] ?? "python3";
-  const stamp = (exitCode: number | null, timedOut: boolean,): PythonProvenance => ({
-    binary,
-    version: "unknown",
-    scriptDigest,
-    startedAt,
-    durationMs: Date.now() - started,
-    exitCode,
-    timedOut,
-  });
-
-  const detached = process.platform !== "win32";
-  let proc;
-  let spawnError: string | undefined;
-  try {
-    proc = spawn({
-      cmd: argv,
-      stdout: "pipe",
-      stderr: "pipe",
-      cwd,
-      detached,
-      onExit(_child, _exitCode, _signal, error,) {
-        if (error) { spawnError ??= error.message ?? String(error,); }
-      },
-    },);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err,);
-    return {
-      stdout: "",
-      stderr: "",
-      exitCode: null,
-      timedOut: false,
-      provenance: stamp(null, false,),
-      spawnError: message,
-    };
-  }
-
-  const killTree = () => {
-    if (detached && proc.pid !== undefined) {
-      try {
-        process.kill(-proc.pid, "SIGKILL",);
-        return;
-      } catch { /* fall back to the direct child */ }
-    }
-
-    try {
-      proc.kill();
-    } catch { /* already gone */ }
-  };
-
-  const stdout = collectStream(proc.stdout, { maxChars: PYTHON_MAX_STREAM_CHARS, },);
-  const stderr = collectStream(proc.stderr, { maxChars: PYTHON_MAX_STREAM_CHARS, },);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = Promise.withResolvers<boolean>();
-  timer = setTimeout(() => {
-    killTree();
-    timedOut.resolve(true,);
-  }, timeoutMs,);
-
-  try {
-    const expired = await Promise.race([
-      proc.exited.then(() => false, () => false,),
-      timedOut.promise,
-    ],);
-
-    if (expired) {
-      // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
-      const grace = Promise.withResolvers<void>();
-      timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
-      await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
-      stdout.stop();
-      stderr.stop();
-      return {
-        stdout: stdout.text(),
-        stderr: stderr.text(),
-        exitCode: null,
-        timedOut: true,
-        provenance: stamp(null, true,),
-        spawnError,
-      };
-    }
-
-    await Promise.allSettled([stdout.done, stderr.done,],);
-    return {
-      stdout: stdout.text(),
-      stderr: stderr.text(),
-      exitCode: proc.exitCode,
-      timedOut: false,
-      provenance: stamp(proc.exitCode, false,),
-      spawnError,
-    };
-  } finally {
-    clearTimeout(timer,);
-  }
 }
 
 /** Parse the probe's single JSON line without trusting any other output. */
@@ -270,7 +140,12 @@ export async function probePython(options: PythonProbeOptions = {},): Promise<Py
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const out = await runProcess([binary, "-c", PROBE_EXPR,], timeoutMs, digest(PROBE_EXPR,),);
+  const out = await runBridgeProcess([binary, "-c", PROBE_EXPR,], {
+    timeoutMs,
+    scriptDigest: bridgeScriptDigest(PROBE_EXPR,),
+    maxStreamChars: PYTHON_MAX_STREAM_CHARS,
+    fallbackBinary: "python3",
+  },);
 
   const info = parsePythonCapabilities(out.stdout,);
   const provenance = { ...out.provenance, ...(info ? { version: info.version, } : {}), };
@@ -384,11 +259,15 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
       const executedPath = join(tempDir, "recipe.py",);
       await fsPromises.writeFile(executedPath, recipe,);
       const cwd = spec.root && spec.workdir !== undefined ? resolve(spec.root, spec.workdir,) : spec.workdir;
-      const out = await runProcess(
+      const out = await runBridgeProcess(
         [binary, executedPath, "--", serialized.value,],
-        timeoutMs,
-        digest(recipe,),
-        cwd,
+        {
+          timeoutMs,
+          scriptDigest: bridgeScriptDigest(recipe,),
+          maxStreamChars: PYTHON_MAX_STREAM_CHARS,
+          fallbackBinary: "python3",
+          cwd,
+        },
       );
 
       if (out.spawnError) {

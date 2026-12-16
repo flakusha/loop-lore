@@ -9,22 +9,16 @@
  * scoped to chats the caller may access (IDOR write).
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
 import { loadConfig, } from "../config/load";
 import { AssetType, } from "../db/enums";
-import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { uid, } from "../utils";
+import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
-import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
-import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat, } from "./route-guards";
+import { refuseIfStorageFull, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
-
-/** Max track length accepted per request. */
-const MAX_SECONDS = 300;
 
 interface AmbientGenBody {
   /** Scene tags (forest, night, rain, ...) — at least one required. */
@@ -58,17 +52,10 @@ export async function handleAmbientGeneration(
   userId?: string,
   userRole?: string | null,
 ): Promise<Response> {
-  if (!userId) {
-    return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
-  }
+  const ctx = await beginAudioRoute<AmbientGenBody>(body, database, userId, userRole,);
+  if (ctx instanceof Response) { return ctx; }
+  const { req, db, discard, } = ctx;
 
-  const req = body as AmbientGenBody;
-
-  const db = database ?? getDatabase();
-  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
-  if (resolvedChatId instanceof Response) { return resolvedChatId; }
-
-  const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
   const tags = (req.tags ?? []).filter((t,): t is string => typeof t === "string" && t.trim().length > 0);
   if (tags.length === 0 || tags.length > MAX_TAGS) {
     return Response.json(
@@ -78,9 +65,9 @@ export async function handleAmbientGeneration(
   }
 
   const durationSec = req.duration_sec ?? 30;
-  if (!Number.isFinite(durationSec,) || durationSec < 1 || durationSec > MAX_SECONDS) {
+  if (!Number.isFinite(durationSec,) || durationSec < 1 || durationSec > AUDIO_MAX_SECONDS) {
     return Response.json(
-      { error: `duration_sec must be 1..${MAX_SECONDS}`, status: 400, },
+      { error: `duration_sec must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
       { status: 400, },
     );
   }
@@ -126,52 +113,18 @@ export async function handleAmbientGeneration(
     );
   }
 
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  const assetId = uid();
-  const filename = `ambient-${assetId.slice(0, 8,)}.wav`;
-  const { asset, } = await createAsset({
-    database: db,
-    input: {
-      ownerId: userId,
-      filename,
-      mimeType: outcome.mimeType,
-      assetType: "audio",
-      sizeBytes: outcome.buffer.length,
-      buffer: outcome.buffer,
-      altText: `Ambient scene audio: ${outcome.layers.map((l,) => l.tag).join(", ",)}`,
-      dedupe: false,
-    },
+  return persistGeneratedAudio({
+    db,
+    userId: ctx.userId,
     uploadDir: config.assets.uploadDir,
-  },);
-
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  if (req.messageId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "message", entityId: req.messageId, label: "ambient", },
-    },);
-  }
-
-  if (resolvedChatId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "chat", entityId: resolvedChatId, label: "ambient", },
-    },);
-  }
-
-  return Response.json({
-    data: {
-      id: asset.id,
-      url: `/api/v1/assets/${asset.id}/raw`,
-      filename: asset.filename,
-      mimeType: asset.mime_type,
-      seconds: outcome.seconds,
-      provider: outcome.providerId,
-      layers: outcome.layers,
-    },
+    filenamePrefix: "ambient",
+    mimeType: outcome.mimeType,
+    buffer: outcome.buffer,
+    altText: `Ambient scene audio: ${outcome.layers.map((l,) => l.tag).join(", ",)}`,
+    label: "ambient",
+    messageId: req.messageId,
+    resolvedChatId: ctx.resolvedChatId,
+    discard,
+    extra: { seconds: outcome.seconds, provider: outcome.providerId, layers: outcome.layers, },
   },);
 }

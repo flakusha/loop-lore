@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T03:56:38.858Z",
-  "count": 1381,
+  "generatedAt": "2026-12-16T04:51:22.947Z",
+  "count": 1386,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -626,6 +626,9 @@
     "src/frontend/vn/settings.ts#resetVnSettings",
     "src/generation/assistant-tuning.ts#AUTO_GEN_DEFAULT_MAX_TOKENS",
     "src/generation/assistant-tuning.ts#AUTO_GEN_SHORT_REPLY_MAX_TOKENS",
+    "src/generation/audio-route-shared.ts#AUDIO_MAX_SECONDS",
+    "src/generation/audio-route-shared.ts#beginAudioRoute",
+    "src/generation/audio-route-shared.ts#persistGeneratedAudio",
     "src/generation/auto-gen/cascade-pause-watcher.ts#combineTrackingAbortSignal",
     "src/generation/auto-gen/cascade-pause-watcher.ts#storyStateIsPaused",
     "src/generation/auto-gen/cascade-pause-watcher.ts#watchChatPause",
@@ -1352,6 +1355,8 @@
     "src/turning/turn-manager/state.ts#recordForcedSkip",
     "src/users/roles.ts#ADMIN_ROLES",
     "src/users/roles.ts#ELEVATED_ROLES",
+    "src/utils/bridge-process.ts#bridgeScriptDigest",
+    "src/utils/bridge-process.ts#runBridgeProcess",
     "src/validation/prompt-injection.ts#confirmInjectionWithLlm",
     "src/validation/schemas/admin.ts#ADMIN_ROLES",
     "src/validation/schemas/primitives.ts#ListResponse",
