@@ -235,6 +235,7 @@ describe("Character edit view E2E", () => {
         value = await payload.inputValue();
         if (!value.includes("strength",)) { await Bun.sleep(50,); }
       }
+
       expect(value,).toContain("strength",);
     } finally {
       errors.assert();
