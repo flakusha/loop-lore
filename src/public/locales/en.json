@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: add | d: delete | r: refresh | Enter: pick | Esc: close",
     "adminFooter": "Admin: {url}"
+  },
+  "textTools": {
+    "review": "Review text",
+    "previewTitle": "Preview suggestion",
+    "reviewTitle": "Text review",
+    "before": "Current text",
+    "after": "Suggested text",
+    "accept": "Accept",
+    "reject": "Reject",
+    "loading": "Working…",
+    "issues": "Issues",
+    "suggestions": "Suggestions",
+    "noIssues": "No issues found."
   }
 }

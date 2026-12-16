@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: 添加 | d: 删除 | r: 刷新 | Enter: 选择 | Esc: 关闭",
     "adminFooter": "管理: {url}"
+  },
+  "textTools": {
+    "review": "检查文本",
+    "previewTitle": "建议预览",
+    "reviewTitle": "文本审查",
+    "before": "当前文本",
+    "after": "建议文本",
+    "accept": "接受",
+    "reject": "拒绝",
+    "loading": "处理中…",
+    "issues": "问题",
+    "suggestions": "建议",
+    "noIssues": "未发现问题。"
   }
 }

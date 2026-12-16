@@ -20,7 +20,7 @@
   chat context server-side). The component disables itself when the target
   selector matches nothing.
 -->
-<div class="prompt-improve text-toolbar" x-show="!disabled">
+<div class="prompt-improve text-toolbar" x-show="!disabled" @click.outside="open = false">
   <button
     type="button"
     class="btn btn-ghost btn-sm"
@@ -32,7 +32,7 @@
     ✨
   </button>
   <template x-if="open">
-    <div class="prompt-improve-levels" @click.outside="open = false">
+    <div class="prompt-improve-levels">
       <button
         type="button"
         class="prompt-improve-level"
@@ -72,6 +72,14 @@
         data-testid="text-toolbar-creative"
       >
         Creative rewrite
+      </button>
+      <button
+        type="button"
+        class="prompt-improve-level"
+        @click.prevent="open = false; review()"
+        data-testid="text-toolbar-review"
+        x-text="t('textTools.review')"
+      >
       </button>
       <button
         type="button"
@@ -121,4 +129,100 @@
   x-html="previewHtml"
   data-testid="text-toolbar-preview-body"
 >
+</div>
+<!--
+  Preview-confirm modal: enhance results land here for explicit
+  Accept (apply + undo push) / Reject (field untouched); reviews render
+  read-only. x-show is paired with the open class (eyeball-b contract:
+  .modal-overlay needs .open for display:flex).
+-->
+<div
+  class="modal-overlay"
+  x-show="confirmOpen"
+  :class="{ open: confirmOpen }"
+  @keydown.escape.window="closeConfirm()"
+  @click.self="closeConfirm()"
+  x-init="$watch('confirmOpen', (v,) => { if (v) $nextTick(() => (confirmKind === 'review' ? $refs.confirmClose : $refs.confirmAccept)?.focus()); })"
+  data-testid="text-toolbar-confirm"
+>
+  <div
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    :aria-label="confirmKind === 'review' ? t('textTools.reviewTitle') : t('textTools.previewTitle')"
+  >
+    <h3 x-text="confirmKind === 'review' ? t('textTools.reviewTitle') : t('textTools.previewTitle')"></h3>
+    <p x-show="enhancing" data-testid="text-toolbar-confirm-loading" x-text="t('textTools.loading')"></p>
+    <p x-show="confirmError" role="alert" data-testid="text-toolbar-confirm-error" x-text="confirmError"></p>
+    <template x-if="confirmKind === 'enhance' && !confirmError">
+      <div>
+        <h4 x-text="t('textTools.before')"></h4>
+        <pre class="text-toolbar-diff" x-text="pendingBefore" data-testid="text-toolbar-before"></pre>
+        <h4 x-text="t('textTools.after')"></h4>
+        <pre class="text-toolbar-diff" x-text="pendingAfter" data-testid="text-toolbar-after"></pre>
+      </div>
+    </template>
+    <template x-if="confirmKind === 'review' && reviewProfile && !confirmError">
+      <div>
+        <p>
+          <span x-text="reviewProfile.intent"></span>
+          <span
+            x-text="'· ' + Math.round(reviewProfile.clarity * 100) + '%'"
+            data-testid="text-toolbar-review-clarity"
+          ></span>
+        </p>
+        <h4 x-text="t('textTools.issues')"></h4>
+        <p
+          x-show="!reviewProfile.issues.length"
+          x-text="t('textTools.noIssues')"
+          data-testid="text-toolbar-review-no-issues"
+        >
+        </p>
+        <ul>
+          <template x-for="issue in reviewProfile.issues" :key="issue">
+            <li x-text="issue"></li>
+          </template>
+        </ul>
+        <h4 x-text="t('textTools.suggestions')"></h4>
+        <ul>
+          <template x-for="suggestion in reviewProfile.suggestions" :key="suggestion">
+            <li x-text="suggestion"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+    <div class="modal-actions">
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        x-show="confirmKind === 'enhance' && !enhancing && !confirmError"
+        x-ref="confirmAccept"
+        x-effect="if (confirmOpen && !enhancing && pendingAfter) $nextTick(() => $el.focus())"
+        @click.prevent="acceptConfirm()"
+        data-testid="text-toolbar-confirm-accept"
+        x-text="t('textTools.accept')"
+      >
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        x-show="confirmKind === 'enhance' && !confirmError"
+        @click.prevent="rejectConfirm()"
+        data-testid="text-toolbar-confirm-reject"
+        x-text="t('textTools.reject')"
+      >
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        x-show="confirmKind === 'review' || confirmError"
+        x-ref="confirmClose"
+        x-effect="if (confirmOpen && confirmKind === 'review' && !enhancing) $nextTick(() => $el.focus())"
+        @click.prevent="closeConfirm()"
+        data-testid="text-toolbar-confirm-close"
+        x-text="t('common.close')"
+      >
+      </button>
+    </div>
+  </div>
 </div>

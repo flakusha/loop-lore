@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: 追加 | d: 削除 | r: 更新 | Enter: 選択 | Esc: 閉じる",
     "adminFooter": "管理: {url}"
+  },
+  "textTools": {
+    "review": "テキストを確認",
+    "previewTitle": "提案のプレビュー",
+    "reviewTitle": "テキストレビュー",
+    "before": "現在のテキスト",
+    "after": "提案されたテキスト",
+    "accept": "適用",
+    "reject": "却下",
+    "loading": "処理中…",
+    "issues": "問題",
+    "suggestions": "提案",
+    "noIssues": "問題は見つかりませんでした。"
   }
 }

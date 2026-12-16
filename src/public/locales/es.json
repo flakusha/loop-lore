@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: añadir | d: borrar | r: actualizar | Enter: elegir | Esc: cerrar",
     "adminFooter": "Administración: {url}"
+  },
+  "textTools": {
+    "review": "Revisar texto",
+    "previewTitle": "Vista previa de la sugerencia",
+    "reviewTitle": "Revisión del texto",
+    "before": "Texto actual",
+    "after": "Texto sugerido",
+    "accept": "Aceptar",
+    "reject": "Rechazar",
+    "loading": "Procesando…",
+    "issues": "Problemas",
+    "suggestions": "Sugerencias",
+    "noIssues": "Sin problemas."
   }
 }

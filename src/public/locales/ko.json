@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: 추가 | d: 삭제 | r: 새로고침 | Enter: 선택 | Esc: 닫기",
     "adminFooter": "관리: {url}"
+  },
+  "textTools": {
+    "review": "텍스트 검토",
+    "previewTitle": "제안 미리보기",
+    "reviewTitle": "텍스트 리뷰",
+    "before": "현재 텍스트",
+    "after": "제안된 텍스트",
+    "accept": "적용",
+    "reject": "거부",
+    "loading": "처리 중…",
+    "issues": "문제",
+    "suggestions": "제안",
+    "noIssues": "문제를 찾을 수 없습니다."
   }
 }

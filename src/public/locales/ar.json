@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: إضافة | d: حذف | r: تحديث | Enter: اختيار | Esc: إغلاق",
     "adminFooter": "الإدارة: {url}"
+  },
+  "textTools": {
+    "review": "مراجعة النص",
+    "previewTitle": "معاينة الاقتراح",
+    "reviewTitle": "مراجعة النص",
+    "before": "النص الحالي",
+    "after": "النص المقترح",
+    "accept": "قبول",
+    "reject": "رفض",
+    "loading": "جارٍ المعالجة…",
+    "issues": "المشاكل",
+    "suggestions": "الاقتراحات",
+    "noIssues": "لم يتم العثور على مشاكل."
   }
 }

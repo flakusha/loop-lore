@@ -3065,5 +3065,18 @@
     },
     "userKeysHint": "a: hinzufügen | d: löschen | r: aktualisieren | Enter: auswählen | Esc: schließen",
     "adminFooter": "Verwaltung: {url}"
+  },
+  "textTools": {
+    "review": "Text prüfen",
+    "previewTitle": "Vorschlag prüfen",
+    "reviewTitle": "Textprüfung",
+    "before": "Aktueller Text",
+    "after": "Vorgeschlagener Text",
+    "accept": "Übernehmen",
+    "reject": "Ablehnen",
+    "loading": "Wird verarbeitet…",
+    "issues": "Probleme",
+    "suggestions": "Verbesserungen",
+    "noIssues": "Keine Probleme gefunden."
   }
 }
