@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T04:51:22.947Z",
-  "count": 1387,
+  "generatedAt": "2026-12-16T06:15:39.988Z",
+  "count": 1386,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -473,7 +473,6 @@
     "src/frontend/alpine/admin-harness-profile-crud.ts#closeHarnessProfileForm",
     "src/frontend/alpine/admin-harness-profile-crud.ts#openHarnessProfileEdit",
     "src/frontend/alpine/admin-harness-profile-schema.ts#HarnessProfileCrudBody",
-    "src/frontend/alpine/admin-harness-rows.ts#buildRunsQuery",
     "src/frontend/alpine/admin-harness-rows.ts#isStale",
     "src/frontend/alpine/admin-harness-schema.ts#HarnessRunDetailNullable",
     "src/frontend/alpine/admin-harness-schema.ts#HarnessRunsResponse",
