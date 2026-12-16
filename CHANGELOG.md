@@ -108,6 +108,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ### Changed
 
 - **zstd bumped to 0.14.4** — the native compression crate now pins `zstd` 0.14.4 (from 0.13); no API or behavior change in the native module.
+- **egui and eframe bumped to 0.37.0** — the experimental egui WASM frontend crate (`native/loop-lore-egui`) moves its paired egui/eframe specs from 0.36 to 0.37 together, with `Cargo.lock` regenerated via `cargo update -p egui -p eframe`; the spec-only bump needed no native-code changes (`bun run build:egui` release wasm build stays green).
 
 - **Harness job-ledger section now reads the run database** — the bounded `<harness-job-ledger>` prompt section at harness dispatch is sourced from the `harness_runs` DB rows for the calling actor+chat (newest first) instead of recall-backed job-tagged memories, so the section shows the recorded run outcomes (status + task) without duplicating the recalled prior-run summaries; an empty or unreadable run table simply omits the section.
 

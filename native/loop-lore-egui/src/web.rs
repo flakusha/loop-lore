@@ -9,7 +9,7 @@ use crate::app::EguiApp;
 
 /// Mount the app into `#egui-canvas`.
 ///
-/// Async because `WebRunner::start` is async in eframe 0.36 (the glow backend
+/// Async because `WebRunner::start` is async in eframe 0.37 (the glow backend
 /// initializes WebGL asynchronously); `#[wasm_bindgen(start)]` fires it and
 /// does not await, matching the generated `wasm_bindgen` init the host page
 /// calls.
