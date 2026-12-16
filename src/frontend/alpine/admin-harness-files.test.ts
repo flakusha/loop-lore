@@ -267,6 +267,7 @@ describe("sandboxFileViewErrorKey + HarnessSandboxFileReadNullable", () => {
   test("the nullable read schema accepts a file read and null, rejects garbage", () => {
     expect(parseOr(HarnessSandboxFileReadNullable, { path: "a.txt", text: "hi", truncated: false, }, null,),).not
       .toBeNull();
+
     expect(parseOr(HarnessSandboxFileReadNullable, null, null,),).toBeNull();
     expect(parseOr(HarnessSandboxFileReadNullable, { nope: 1, }, null,),).toBeNull();
   });
