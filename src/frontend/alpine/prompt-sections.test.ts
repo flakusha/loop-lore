@@ -172,6 +172,62 @@ describeOrSkip("promptSections.loadPromptSections", () => {
     expect(host._promptSections,).toEqual({ sections: [], total: 0, budget: 1024, },);
   });
 
+  test("loads a different chat while the first is in flight and keeps the newer result", async () => {
+    const resolvers: ((response: Response,) => void)[] = [];
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const host = fresh("chat-a",);
+    const first = host.loadPromptSections();
+    host.activeChat = "chat-b";
+    const second = host.loadPromptSections();
+
+    expect(fetchCalls.map((call,) => call.url),).toEqual([
+      "/api/v1/chats/chat-a/prompt-sections",
+      "/api/v1/chats/chat-b/prompt-sections",
+    ],);
+
+    expect(host._promptSectionsLoading,).toBe(true,);
+
+    resolvers[1]!(Response.json({ sections: [], total: 2, budget: 2048, },),);
+    await second;
+    expect(host._promptSectionsLoading,).toBe(false,);
+    expect(host._promptSections,).toEqual({ sections: [], total: 2, budget: 2048, },);
+
+    resolvers[0]!(Response.json({ sections: [], total: 1, budget: 1024, },),);
+    await first;
+    expect(host._promptSections,).toEqual({ sections: [], total: 2, budget: 2048, },);
+    expect(host._promptSectionsError,).toBeNull();
+    expect(host._promptSectionsLoading,).toBe(false,);
+  });
+
+  test("a stale failure neither overwrites the newer result nor clears its loading state", async () => {
+    const resolvers: ((response: Response,) => void)[] = [];
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const host = fresh("chat-a",);
+    const first = host.loadPromptSections();
+    host.activeChat = "chat-b";
+    const second = host.loadPromptSections();
+
+    resolvers[0]!(Response.json({ message: "gone", }, { status: 404, },),);
+    await first;
+    expect(host._promptSectionsLoading,).toBe(true,);
+    expect(host._promptSectionsError,).toBeNull();
+    expect(host._promptSections,).toBeNull();
+
+    resolvers[1]!(Response.json({ sections: [], total: 3, budget: 4096, },),);
+    await second;
+    expect(host._promptSectionsLoading,).toBe(false,);
+    expect(host._promptSectionsError,).toBeNull();
+    expect(host._promptSections,).toEqual({ sections: [], total: 3, budget: 4096, },);
+  });
+
   test("prompt settings template wires manual refresh to loader and disabled state", () => {
     const template = readFileSync(
       new URL("../../components/chat/chat-settings-modal/_prompt.html", import.meta.url,),

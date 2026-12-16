@@ -115,6 +115,39 @@ export function redactSecretConfigValues(
 }
 
 /**
+ * Build the override object a PUT should persist: the submitted body, with
+ * stored values kept for schema write-only fields the body leaves out.
+ *
+ * A whole-object PUT replaces every key it receives, so omitting an untouched
+ * write-only field would delete its stored secret. Only absent fields are
+ * preserved: an explicitly submitted value (empty string, null, or a new
+ * secret) keeps the existing replace/clear semantics. A `[REDACTED]` marker is
+ * never kept or stored; it is treated as absent so the real stored value wins.
+ * @param submitted - Parsed request body.
+ * @param existing - Currently stored override for this (name, origin) row.
+ * @param schema - Optional schema; only write-only fields are preserved.
+ * @returns The effective override to validate and persist.
+ */
+export function preserveStoredWriteOnlyConfig(
+  submitted: Record<string, unknown>,
+  existing: Record<string, unknown>,
+  schema?: PluginConfigSchema,
+): Record<string, unknown> {
+  const effective: Record<string, unknown> = { ...submitted, };
+  if (schema === undefined) { return effective; }
+
+  for (const field of buildConfigForm(schema,)) {
+    if (!field.writeOnly) { continue; }
+    if (effective[field.key] === REDACTED_MARKER) { delete effective[field.key]; }
+    if (Object.hasOwn(effective, field.key,) && effective[field.key] !== undefined) { continue; }
+    const stored = existing[field.key];
+    if (stored !== undefined && stored !== REDACTED_MARKER) { effective[field.key] = stored; }
+  }
+
+  return effective;
+}
+
+/**
  * Persist a plugin's config override on its own (name, origin) row.
  *
  * A config write never decides approval. A brand-new row gets the origin

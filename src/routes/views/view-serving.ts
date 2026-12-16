@@ -3,7 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { can, } from "../../users/permissions";
+import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import { ALLOWED_VIEWS, } from "./constants";
 import { escapeHtmlAndJsString, } from "./escape-html";
 import { loadView, notFoundView, respond, } from "./layout";
@@ -140,21 +140,24 @@ async function serveWorldDetail(
   t?: (key: string,) => string,
   userRole?: string | null,
 ): Promise<Response | null> {
-  const world = await database
-    .selectFrom("worlds",)
-    .select(["id", "owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!world) { return notFoundView("World not found", isHtmx, "World not found", userId, sessionId, request,); }
+  // Same rule as the world-detail data fragment: no shell for a world the
+  // caller may not view, so an outsider cannot probe ids for existence.
+  if (await requireWorldAccess(database, worldId, userId ?? null, userRole ?? null,)) {
+    return notFoundView("World not found", isHtmx, "World not found", userId, sessionId, request,);
+  }
 
   let content = loadView("world-detail",);
   if (!content) { return null; }
 
-  const isOwner = userId != null && world.owner_id === userId;
-  const canEditLicense = isOwner
-    ? (can(userRole ?? null, "world.edit_own",) || can(userRole ?? null, "world.edit_any",))
-    : can(userRole ?? null, "world.edit_any",);
+  // License controls mirror the license routes: GET is gated by
+  // requireWorldAccess (just checked), PUT by requireWorldOwner. Show them
+  // only to a viewer who could both read and write the license.
+  const canEditLicense = (await requireWorldOwner(
+    database,
+    worldId,
+    userId ?? null,
+    userRole ?? null,
+  )) == null;
 
   content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(worldId,),);
   content = content.replaceAll("{{worldCanEdit}}", () => String(canEditLicense,),);

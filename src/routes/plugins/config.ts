@@ -17,7 +17,12 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { mergePluginConfig, } from "../../plugins/config-merge";
-import { readStoredPluginConfig, redactSecretConfigValues, writeStoredPluginConfig, } from "../../plugins/config-store";
+import {
+  preserveStoredWriteOnlyConfig,
+  readStoredPluginConfig,
+  redactSecretConfigValues,
+  writeStoredPluginConfig,
+} from "../../plugins/config-store";
 import { buildConfigForm, } from "../../plugins/manifest-validator";
 import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, } from "../../plugins/types";
@@ -95,17 +100,28 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
           return jsonError({ message: "Plugin config must be a JSON object", status: HttpStatus.BadRequest, },);
         }
 
-        const stored = body as Record<string, unknown>;
+        const schema = plugin.manifest.configSchema;
+        const submitted = body as Record<string, unknown>;
+        // A PUT replaces the whole override, so keep stored write-only values
+        // the admin left blank (the client never resubmits redaction markers).
+        const stored = schema === undefined
+          ? submitted
+          : preserveStoredWriteOnlyConfig(
+            submitted,
+            await readStoredPluginConfig(database, name, origin,),
+            schema,
+          );
 
         try {
-          // Enforce configSchema.required against defaults + stored before saving.
-          mergePluginConfig(plugin.manifest.config ?? {}, stored, plugin.manifest.configSchema,);
+          // Enforce configSchema.required against defaults + the effective
+          // override, so an omitted but stored secret still satisfies it.
+          mergePluginConfig(plugin.manifest.config ?? {}, stored, schema,);
         } catch (error) {
           return jsonError({ message: (error as Error).message, status: HttpStatus.BadRequest, },);
         }
 
         try {
-          await writeStoredPluginConfig(database, name, stored, origin, plugin.manifest.configSchema,);
+          await writeStoredPluginConfig(database, name, stored, origin, schema,);
         } catch (error) {
           getLogger().error({
             message: "Failed to persist plugin config",
@@ -117,9 +133,9 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         }
 
         getLogger().child({ module: "plugins", },).info("Plugin config updated", { plugin: name, },);
-        const echoed = plugin.manifest.configSchema === undefined
+        const echoed = schema === undefined
           ? stored
-          : redactSecretConfigValues(stored, plugin.manifest.configSchema,);
+          : redactSecretConfigValues(stored, schema,);
 
         return jsonResponse({ config: echoed, },);
       },

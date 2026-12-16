@@ -32,6 +32,7 @@ export interface PromptSectionsState {
   _promptSectionsLoading: boolean;
   _promptSectionsError: string | null;
   _promptSectionsChatId: string | null;
+  _promptSectionsRequestId: number;
   loadPromptSections(chatId?: string,): Promise<void>;
 }
 
@@ -77,10 +78,14 @@ export const promptSections: PromptSectionsState & ThisType<PromptSectionsHost> 
   _promptSectionsLoading: false,
   _promptSectionsError: null,
   _promptSectionsChatId: null,
+  _promptSectionsRequestId: 0,
 
   async loadPromptSections(chatId?: string,): Promise<void> {
     const id = chatId ?? this.activeChat;
-    if (!id || this._promptSectionsLoading) { return; }
+    // Suppress only a duplicate load for the chat already in flight; a load for
+    // another chat must proceed so switching chats never drops the new request.
+    if (!id || (this._promptSectionsLoading && this._promptSectionsChatId === id)) { return; }
+    const requestId = ++this._promptSectionsRequestId;
 
     this._promptSectionsLoading = true;
     this._promptSectionsError = null;
@@ -91,26 +96,27 @@ export const promptSections: PromptSectionsState & ThisType<PromptSectionsHost> 
         headers: { Accept: "application/json", },
       },);
 
-      if (!res.ok) {
-        if (this._promptSectionsChatId === id) {
-          this._promptSections = null;
-          this._promptSectionsError = t("chat.promptSections.error",);
-        }
+      // A newer request owns the state now; discard this stale response.
+      if (this._promptSectionsRequestId !== requestId) { return; }
 
+      if (!res.ok) {
+        this._promptSections = null;
+        this._promptSectionsError = t("chat.promptSections.error",);
         return;
       }
 
       const metrics = toPromptSectionMetrics(await safeResponseJson(res,),);
       if (!metrics) { throw new Error("Malformed prompt sections response",); }
+      if (this._promptSectionsRequestId !== requestId) { return; }
       if (this.activeChat !== id) { return; }
       this._promptSections = metrics;
     } catch {
-      if (this._promptSectionsChatId === id) {
+      if (this._promptSectionsRequestId === requestId) {
         this._promptSections = null;
         this._promptSectionsError = t("chat.promptSections.error",);
       }
     } finally {
-      if (this._promptSectionsChatId === id) {
+      if (this._promptSectionsRequestId === requestId) {
         this._promptSectionsLoading = false;
       }
     }

@@ -16,8 +16,10 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { REDACTED_MARKER, } from "../../../../src/integrations/secrets";
+import { mergePluginConfig, } from "./config-merge";
 import {
   defaultPluginStatus,
+  preserveStoredWriteOnlyConfig,
   readStoredPluginConfig,
   redactSecretConfigValues,
   resolveStoredPluginConfig,
@@ -165,6 +167,100 @@ describe("config-store", () => {
     expect(redactSecretConfigValues(resolved, schema,),).toEqual({
       apiKey: REDACTED_MARKER,
       mode: "x",
+    });
+  });
+
+  describe("preserveStoredWriteOnlyConfig", () => {
+    const schema: PluginConfigSchema = {
+      type: "object",
+      properties: {
+        apiKey: { type: "string", writeOnly: true, },
+        endpoint: { type: "string", },
+      },
+    };
+
+    test("an untouched stored secret survives an unrelated save", () => {
+      const effective = preserveStoredWriteOnlyConfig(
+        { endpoint: "https://new", },
+        { apiKey: "secret:v1:stored", endpoint: "https://old", },
+        schema,
+      );
+
+      expect(effective,).toEqual({ endpoint: "https://new", apiKey: "secret:v1:stored" });
+    });
+
+    test("a newly entered secret replaces the stored one", () => {
+      const effective = preserveStoredWriteOnlyConfig(
+        { apiKey: "fresh-secret", },
+        { apiKey: "secret:v1:stored", },
+        schema,
+      );
+
+      expect(effective.apiKey,).toBe("fresh-secret");
+    });
+
+    test("an explicitly submitted empty value still clears", () => {
+      const effective = preserveStoredWriteOnlyConfig(
+        { apiKey: "", },
+        { apiKey: "secret:v1:stored", },
+        schema,
+      );
+
+      expect(effective.apiKey,).toBe("",);
+    });
+
+    test("non-secret keys are still removed by omission", () => {
+      const effective = preserveStoredWriteOnlyConfig(
+        {},
+        { endpoint: "https://old", legacyFlag: true, },
+        schema,
+      );
+
+      expect(effective,).toEqual({});
+    });
+
+    test("an omitted but stored required secret passes validation", () => {
+      const required: PluginConfigSchema = { ...schema, required: ["apiKey",], };
+      const effective = preserveStoredWriteOnlyConfig(
+        {},
+        { apiKey: "secret:v1:stored", },
+        required,
+      );
+
+      expect(() => mergePluginConfig({}, effective, required,),).not.toThrow();
+      expect(() => mergePluginConfig({}, {}, required,),).toThrow(
+        `Plugin config missing required key: "apiKey"`,
+      );
+    });
+
+    test("a required secret with a default omitted passes validation", () => {
+      const required: PluginConfigSchema = { ...schema, required: ["apiKey",], };
+      const effective = preserveStoredWriteOnlyConfig({}, {}, required,);
+
+      expect(() => mergePluginConfig({ apiKey: "default-secret", }, effective, required,),).not.toThrow();
+    });
+
+    test("redaction markers are never preserved or stored", () => {
+      const fromStored = preserveStoredWriteOnlyConfig(
+        { apiKey: REDACTED_MARKER, },
+        { apiKey: "secret:v1:stored", },
+        schema,
+      );
+      expect(fromStored.apiKey,).toBe("secret:v1:stored");
+
+      const withoutStored = preserveStoredWriteOnlyConfig(
+        { apiKey: REDACTED_MARKER, endpoint: "https://x", },
+        {},
+        schema,
+      );
+      expect(Object.hasOwn(withoutStored, "apiKey",),).toBe(false);
+
+      const storedMarker = preserveStoredWriteOnlyConfig(
+        {},
+        { apiKey: REDACTED_MARKER, },
+        schema,
+      );
+      expect(Object.hasOwn(storedMarker, "apiKey",),).toBe(false);
     });
   });
 });
