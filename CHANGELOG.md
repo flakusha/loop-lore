@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 
+- **zstd bumped to 0.14.4** — the native compression crate now pins `zstd` 0.14.4 (from 0.13); no API or behavior change in the native module.
+
 - **Harness job-ledger section now reads the run database** — the bounded `<harness-job-ledger>` prompt section at harness dispatch is sourced from the `harness_runs` DB rows for the calling actor+chat (newest first) instead of recall-backed job-tagged memories, so the section shows the recorded run outcomes (status + task) without duplicating the recalled prior-run summaries; an empty or unreadable run table simply omits the section.
 
 - **jscpd dedupe (vn-generate guards + generation-route import cleanup)** — extracted shared `guardVnGenerateChat` for VN generate routes (`choices`/`questions`/`story`), removed unused chat/auth imports from generation routes, applied formatting/lint fixes in touched files; jscpd clones 3855→3854 (baseline 3822, target ≤3800 not reached; see `.tmp/intercom/FIXED-jscpd-1214.md`).
