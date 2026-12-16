@@ -3,7 +3,7 @@
 
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
-import "./user-notifications";
+import { syncAppBadge, } from "./user-notifications";
 
 // Serial: tests swap globalThis apiFetch/EventSource per test — --concurrent interleaving breaks them.
 const test = bunTest.serial;
@@ -49,6 +49,31 @@ const originalFetch = globalState.apiFetch;
 const originalToast = globalState.showToast;
 const originalEventSource = globalState.EventSource;
 const originalLocation = globalState.location;
+const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator",);
+let badgeSetCalls: number[] = [];
+let badgeClearCalls = 0;
+let badgeMode: "ok" | "throw" | "reject" = "ok";
+
+function installBadgeNavigator(): void {
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      setAppBadge: (count?: number,) => {
+        if (badgeMode === "throw") { throw new Error("badge refused",); }
+        if (badgeMode === "reject") { return Promise.reject(new Error("badge refused",),); }
+        badgeSetCalls.push(count ?? 0,);
+        return Promise.resolve();
+      },
+      clearAppBadge: () => {
+        if (badgeMode === "throw") { throw new Error("badge refused",); }
+        if (badgeMode === "reject") { return Promise.reject(new Error("badge refused",),); }
+        badgeClearCalls += 1;
+        return Promise.resolve();
+      },
+    },
+    configurable: true,
+    writable: true,
+  },);
+}
 
 let calls: { url: string; opts?: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
@@ -81,6 +106,10 @@ beforeEach(() => {
   toasts = [];
   handler = async () => Response.json({},);
   FakeEventSource.instances = [];
+  badgeSetCalls = [];
+  badgeClearCalls = 0;
+  badgeMode = "ok";
+  installBadgeNavigator();
   globalState.apiFetch = (url, opts,) => {
     calls.push({ url, opts, },);
     return handler(url, opts,);
@@ -98,6 +127,11 @@ afterEach(() => {
   globalState.showToast = originalToast;
   globalState.EventSource = originalEventSource;
   globalState.location = originalLocation;
+  if (originalNavigator) {
+    Object.defineProperty(globalThis, "navigator", originalNavigator,);
+  } else {
+    delete (globalThis as unknown as Record<string, unknown>).navigator;
+  }
 },);
 
 const bellFactory = () => (globalThis as unknown as { notificationsBell: () => Bell }).notificationsBell();
@@ -164,15 +198,46 @@ describe("notificationsBell connect", () => {
 
     expect(sseBell.items.length,).toBe(2,);
     expect(sseBell.unreadCount,).toBe(2,);
+    expect(badgeSetCalls,).toEqual([2,],);
     expect(toasts.length,).toBe(1,);
     expect(toasts[0]!.message,).toBe("newtitle",);
   });
 
-  test("SSE event with zero items and zero unread is ignored", () => {
+  test("SSE valid empty snapshot clears items, unread count and badge", () => {
     const src = (FakeEventSource.instances[0] ?? source) as FakeEventSource;
-    const before = sseBell.items.length;
     src.emit("notifications", JSON.stringify({ unreadCount: 0, items: [], },),);
-    expect(sseBell.items.length,).toBe(before,);
+    expect(sseBell.items.length,).toBe(0,);
+    expect(sseBell.unreadCount,).toBe(0,);
+    expect(badgeClearCalls,).toBe(1,);
+  });
+
+  test("SSE malformed event is ignored", () => {
+    const src = (FakeEventSource.instances[0] ?? source) as FakeEventSource;
+    sseBell.items = [{ id: "keep", type: "system", title: "keep", body: null, link: null, read: 0, },];
+    sseBell.unreadCount = 1;
+
+    src.emit("notifications", JSON.stringify({ unreadCount: 0, },),);
+    src.emit("notifications", "{not-json",);
+    expect(sseBell.items.length,).toBe(1,);
+    expect(sseBell.unreadCount,).toBe(1,);
+    expect(badgeSetCalls,).toEqual([],);
+    expect(badgeClearCalls,).toBe(0,);
+  });
+
+  test("SSE update at zero unread clears the app badge", () => {
+    const src = (FakeEventSource.instances[0] ?? source) as FakeEventSource;
+    src.emit(
+      "notifications",
+      JSON.stringify({
+        unreadCount: 0,
+        items: [
+          { id: "old", type: "system", title: "old", body: null, link: null, read: 1, },
+        ],
+      },),
+    );
+
+    expect(sseBell.unreadCount,).toBe(0,);
+    expect(badgeClearCalls,).toBe(1,);
   });
 });
 
@@ -302,5 +367,83 @@ describe("notificationPrefs", () => {
     const prefs = prefsFactory();
     await prefs.save();
     expect(prefs.saving,).toBe(false,);
+  });
+});
+
+describe("notificationsBell app badge sync", () => {
+  test("refresh sets a positive unread count and clears at zero", async () => {
+    handler = async () =>
+      Response.json({
+        items: [
+          { id: "1", type: "system", title: "a", body: null, link: null, read: 0, },
+          { id: "2", type: "system", title: "b", body: null, link: null, read: 0, },
+        ],
+      },);
+
+    const bell = bellFactory();
+    await bell.refresh();
+    expect(badgeSetCalls,).toEqual([2,],);
+    expect(badgeClearCalls,).toBe(0,);
+
+    handler = async () =>
+      Response.json({
+        items: [{ id: "1", type: "system", title: "a", body: null, link: null, read: 1, },],
+      },);
+
+    await bell.refresh();
+    expect(badgeClearCalls,).toBe(1,);
+  });
+
+  test("markRead, dismiss and markAllRead mirror the unread count", async () => {
+    handler = async () => Response.json({},);
+    const bell = bellFactory();
+    bell.items = [
+      { id: "1", type: "system", title: "a", body: null, link: null, read: 0, },
+      { id: "2", type: "system", title: "b", body: null, link: null, read: 0, },
+    ];
+
+    bell.unreadCount = 2;
+
+    await bell.markRead("1",);
+    expect(badgeSetCalls,).toEqual([1,],);
+
+    await bell.dismiss("2",);
+    expect(badgeClearCalls,).toBe(1,);
+
+    bell.items = [{ id: "3", type: "system", title: "c", body: null, link: null, read: 0, },];
+    bell.unreadCount = 1;
+    await bell.markAllRead();
+    expect(badgeClearCalls,).toBe(2,);
+  });
+
+  test("unsupported browsers are ignored without throwing", () => {
+    Object.defineProperty(globalThis, "navigator", {
+      value: {},
+      configurable: true,
+      writable: true,
+    },);
+
+    expect(() => syncAppBadge(3,)).not.toThrow();
+    expect(() => syncAppBadge(0,)).not.toThrow();
+    expect(badgeSetCalls,).toEqual([],);
+    expect(badgeClearCalls,).toBe(0,);
+  });
+
+  test("badge failures are non-fatal on refresh and markAllRead", async () => {
+    handler = async () =>
+      Response.json({
+        items: [{ id: "1", type: "system", title: "a", body: null, link: null, read: 0, },],
+      },);
+
+    const bell = bellFactory();
+
+    badgeMode = "throw";
+    await bell.refresh();
+    expect(bell.unreadCount,).toBe(1,);
+
+    badgeMode = "reject";
+    await bell.markAllRead();
+    expect(bell.unreadCount,).toBe(0,);
+    await Promise.resolve();
   });
 });

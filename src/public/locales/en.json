@@ -254,6 +254,19 @@
       "resignBody": "You will give up co-ownership of this chat. Another owner can re-add you later.",
       "resignSubmit": "Resign",
       "resignSubmitting": "Resigning…"
+    },
+    "promptSections": {
+      "title": "Prompt Sections",
+      "loading": "Loading prompt sections…",
+      "error": "Could not load prompt sections.",
+      "empty": "No prompt sections to report.",
+      "section": "Section",
+      "chars": "Chars",
+      "tokens": "Tokens",
+      "dropped": "Dropped",
+      "yes": "Yes",
+      "no": "No",
+      "totalBudget": "Total {total} / Budget {budget}"
     }
   },
   "settings": {
@@ -955,6 +968,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "Configure",
+      "title": "Configure plugin",
+      "cancel": "Cancel",
+      "loading": "Loading configuration...",
+      "noFields": "This plugin has no configurable options.",
+      "existingSecret": "A secret is already set. Re-enter it to keep it; leaving this blank removes it.",
+      "unset": "Use default",
+      "true": "True",
+      "false": "False",
+      "saving": "Saving...",
+      "save": "Save",
+      "invalidValue": "Choose a valid value.",
+      "invalidNumber": "Enter a valid number.",
+      "invalidJson": "Enter valid JSON.",
+      "invalidArray": "Enter a JSON array.",
+      "invalidObject": "Enter a JSON object.",
+      "required": "This field is required.",
+      "requiredSecretReentry": "Re-enter this secret to keep it. A saved secret cannot be preserved automatically.",
+      "loadFailed": "Failed to load plugin configuration.",
+      "saveFailed": "Failed to save plugin configuration.",
+      "saved": "Plugin configuration saved."
     }
   },
   "errors": {
@@ -1322,7 +1358,46 @@
     "wizardCreating": "Creating…",
     "wizardCreate": "Create world",
     "wizardFailed": "Failed to create world",
-    "wizardNameRequired": "A world name is required."
+    "wizardNameRequired": "A world name is required.",
+    "license": {
+      "title": "World license",
+      "loading": "Loading license...",
+      "loadFailed": "Failed to load the world license.",
+      "terms": "License terms",
+      "kindSpdx": "SPDX identifier",
+      "kindCustom": "Custom license",
+      "attribution": "Attribution",
+      "author": "Author",
+      "url": "URL",
+      "notice": "Notice",
+      "none": "None",
+      "allowedUse": "Allowed use",
+      "prohibitedUse": "Prohibited use",
+      "edit": "Edit license",
+      "unlicensed": "No license is set for this world.",
+      "setLicense": "Set license",
+      "spdxId": "SPDX ID",
+      "customText": "Custom license text",
+      "spdxRequired": "Enter an SPDX ID.",
+      "customRequired": "Enter the custom license text.",
+      "invalid": "The license is invalid.",
+      "forbidden": "Only the world owner or an admin can change the license.",
+      "saveFailed": "Failed to save the license.",
+      "networkError": "Network error while saving the license.",
+      "saving": "Saving...",
+      "save": "Save license",
+      "cancel": "Cancel",
+      "useFlagsLoadFailed": "Failed to load use flags. Use flags cannot be edited right now.",
+      "useFlags": {
+        "view": "View/read",
+        "private_use": "Private use",
+        "share": "Share",
+        "commercial": "Commercial",
+        "redistribute": "Redistribute",
+        "train_model": "Train model",
+        "remove_attribution": "Remove attribution"
+      }
+    }
   },
   "gallery": {
     "title": "Gallery",
@@ -3205,5 +3280,9 @@
     "issues": "Issues",
     "suggestions": "Suggestions",
     "noIssues": "No issues found."
+  },
+  "pwa": {
+    "install": "Install app",
+    "dismiss": "Dismiss install prompt"
   }
 }

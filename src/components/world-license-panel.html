@@ -1,0 +1,248 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<!--
+  World license summary + owner/admin editor (W08).
+
+  Loads GET /api/v1/worlds/:worldId/license (404 = unlicensed) and the
+  use-flag vocabulary from GET .../license/use-flags; saves replacement
+  terms with PUT .../license. Host scope supplies `worldId` (world detail
+  wrapper or admin worlds-panel detail wrapper). There is no delete action.
+-->
+<section
+  class="panel world-license-panel"
+  x-data="worldLicense(worldId)"
+  x-init="init()"
+  aria-labelledby="world-license-heading"
+  data-testid="world-license-panel"
+>
+  <h3 id="world-license-heading">{{{ t("worlds.license.title") }}}</h3>
+
+  <p x-show="loading" x-text="t('worlds.license.loading')" data-testid="world-license-loading"></p>
+  <p
+    x-show="!loading && loadError"
+    x-cloak
+    class="form-error"
+    role="alert"
+    x-text="t('worlds.license.loadFailed')"
+    data-testid="world-license-load-error"
+  >
+  </p>
+
+  <div x-show="!loading && !loadError">
+    <div x-show="license && !editing" x-cloak data-testid="world-license-summary">
+      <dl class="world-license-fields">
+        <dt x-text="t('worlds.license.terms')"></dt>
+        <dd data-testid="world-license-terms">
+          <span x-show="license?.kind === 'spdx'" data-testid="world-license-spdx">
+            <span class="muted" x-text="t('worlds.license.kindSpdx')"></span>:
+            <code x-text="license?.spdxId"></code>
+          </span>
+          <span x-show="license?.kind === 'custom'" x-cloak data-testid="world-license-custom">
+            <span class="muted" x-text="t('worlds.license.kindCustom')"></span>:
+            <span style="white-space: pre-wrap" x-text="license?.licenseText"></span>
+          </span>
+        </dd>
+
+        <dt x-text="t('worlds.license.attribution')"></dt>
+        <dd data-testid="world-license-attribution">
+          <div x-show="license?.attribution?.author">
+            <span class="muted" x-text="t('worlds.license.author')"></span>:
+            <span x-text="license?.attribution?.author"></span>
+          </div>
+          <div x-show="license?.attribution?.url">
+            <span class="muted" x-text="t('worlds.license.url')"></span>:
+            <span x-text="license?.attribution?.url"></span>
+          </div>
+          <div x-show="license?.attribution?.notice">
+            <span class="muted" x-text="t('worlds.license.notice')"></span>:
+            <span x-text="license?.attribution?.notice"></span>
+          </div>
+          <span
+            x-show="!license?.attribution?.author && !license?.attribution?.url && !license?.attribution?.notice"
+            class="muted"
+            x-text="t('worlds.license.none')"
+          ></span>
+        </dd>
+
+        <dt x-text="t('worlds.license.allowedUse')"></dt>
+        <dd data-testid="world-license-allowed">
+          <span x-show="!license?.allowedUse?.length" class="muted" x-text="t('worlds.license.none')"></span>
+          <template x-for="flag in (license?.allowedUse ?? [])" :key="'allowed-' + flag">
+            <span class="tag" x-text="flagLabel(flag)"></span>
+          </template>
+        </dd>
+
+        <dt x-text="t('worlds.license.prohibitedUse')"></dt>
+        <dd data-testid="world-license-prohibited">
+          <span x-show="!license?.prohibitedUse?.length" class="muted" x-text="t('worlds.license.none')"></span>
+          <template x-for="flag in (license?.prohibitedUse ?? [])" :key="'prohibited-' + flag">
+            <span class="tag" x-text="flagLabel(flag)"></span>
+          </template>
+        </dd>
+      </dl>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        @click="startEdit()"
+        x-text="t('worlds.license.edit')"
+        data-testid="world-license-edit"
+      >
+      </button>
+    </div>
+
+    <div x-show="!license && !editing" x-cloak data-testid="world-license-unlicensed">
+      <p class="muted" x-text="t('worlds.license.unlicensed')"></p>
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        @click="startEdit()"
+        x-text="t('worlds.license.setLicense')"
+        data-testid="world-license-set"
+      >
+      </button>
+    </div>
+
+    <form x-show="editing" x-cloak @submit.prevent="save()" data-testid="world-license-editor">
+      <fieldset class="form-group">
+        <legend x-text="t('worlds.license.terms')"></legend>
+        <label class="radio-label">
+          <input
+            type="radio"
+            name="world-license-mode"
+            value="spdx"
+            x-model="draft.mode"
+            data-testid="world-license-mode-spdx"
+          />
+          <span x-text="t('worlds.license.kindSpdx')"></span>
+        </label>
+        <label class="radio-label">
+          <input
+            type="radio"
+            name="world-license-mode"
+            value="custom"
+            x-model="draft.mode"
+            data-testid="world-license-mode-custom"
+          />
+          <span x-text="t('worlds.license.kindCustom')"></span>
+        </label>
+      </fieldset>
+
+      <div class="form-group" x-show="draft.mode === 'spdx'">
+        <label for="world-license-spdx-id" x-text="t('worlds.license.spdxId')"></label>
+        <input
+          id="world-license-spdx-id"
+          class="form-input"
+          type="text"
+          x-model="draft.spdxId"
+          placeholder="MIT"
+          data-testid="world-license-spdx-input"
+        />
+      </div>
+
+      <div class="form-group" x-show="draft.mode === 'custom'">
+        <label for="world-license-custom-text" x-text="t('worlds.license.customText')"></label>
+        <textarea
+          id="world-license-custom-text"
+          class="form-input"
+          rows="4"
+          x-model="draft.licenseText"
+          data-testid="world-license-custom-input"
+        ></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="world-license-author" x-text="t('worlds.license.author')"></label>
+        <input
+          id="world-license-author"
+          class="form-input"
+          type="text"
+          x-model="draft.author"
+          data-testid="world-license-author-input"
+        />
+      </div>
+      <div class="form-group">
+        <label for="world-license-url" x-text="t('worlds.license.url')"></label>
+        <input
+          id="world-license-url"
+          class="form-input"
+          type="url"
+          x-model="draft.url"
+          data-testid="world-license-url-input"
+        />
+      </div>
+      <div class="form-group">
+        <label for="world-license-notice" x-text="t('worlds.license.notice')"></label>
+        <input
+          id="world-license-notice"
+          class="form-input"
+          type="text"
+          x-model="draft.notice"
+          data-testid="world-license-notice-input"
+        />
+      </div>
+
+      <div class="form-group" data-testid="world-license-allowed-options">
+        <span x-text="t('worlds.license.allowedUse')"></span>
+        <p x-show="useFlagsError" class="form-error" x-text="t('worlds.license.useFlagsLoadFailed')"></p>
+        <p x-show="!useFlagsError && useFlags.length === 0" class="muted" x-text="t('worlds.license.none')"></p>
+        <template x-for="flag in useFlags" :key="'allowed-option-' + flag">
+          <label class="checkbox-label">
+            <input
+              type="checkbox"
+              :value="flag"
+              x-model="draft.allowedUse"
+              :data-testid="'world-license-allowed-' + flag"
+            />
+            <span x-text="flagLabel(flag)"></span>
+          </label>
+        </template>
+      </div>
+
+      <div class="form-group" data-testid="world-license-prohibited-options">
+        <span x-text="t('worlds.license.prohibitedUse')"></span>
+        <p x-show="useFlagsError" class="form-error" x-text="t('worlds.license.useFlagsLoadFailed')"></p>
+        <p x-show="!useFlagsError && useFlags.length === 0" class="muted" x-text="t('worlds.license.none')"></p>
+        <template x-for="flag in useFlags" :key="'prohibited-option-' + flag">
+          <label class="checkbox-label">
+            <input
+              type="checkbox"
+              :value="flag"
+              x-model="draft.prohibitedUse"
+              :data-testid="'world-license-prohibited-' + flag"
+            />
+            <span x-text="flagLabel(flag)"></span>
+          </label>
+        </template>
+      </div>
+
+      <p
+        x-show="saveError && saveMessage"
+        class="form-error"
+        role="alert"
+        x-text="saveMessage"
+        data-testid="world-license-error"
+      >
+      </p>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm"
+          :disabled="saving"
+          x-text="saving ? t('worlds.license.saving') : t('worlds.license.save')"
+          data-testid="world-license-save"
+        >
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="saving"
+          @click="cancelEdit()"
+          x-text="t('worlds.license.cancel')"
+          data-testid="world-license-cancel"
+        >
+        </button>
+      </div>
+    </form>
+  </div>
+</section>

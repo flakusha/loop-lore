@@ -171,7 +171,20 @@
     "location": "الموقع",
     "music": "الموسيقى",
     "background": "الخلفية",
-    "characterInfo": "معلومات الشخصية"
+    "characterInfo": "معلومات الشخصية",
+    "promptSections": {
+      "title": "أقسام الموجه",
+      "loading": "جارٍ تحميل أقسام الموجه…",
+      "error": "تعذر تحميل أقسام الموجه.",
+      "empty": "لا توجد أقسام موجه للإبلاغ عنها.",
+      "section": "القسم",
+      "chars": "الأحرف",
+      "tokens": "الرموز",
+      "dropped": "محذوف",
+      "yes": "نعم",
+      "no": "لا",
+      "totalBudget": "الإجمالي {total} / الميزانية {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "تكوين",
+      "title": "تكوين الإضافة",
+      "cancel": "إلغاء",
+      "loading": "جارٍ تحميل التكوين...",
+      "noFields": "لا تحتوي هذه الإضافة على خيارات قابلة للتكوين.",
+      "existingSecret": "تم تعيين سر بالفعل. أعد إدخاله للاحتفاظ به؛ تركه فارغًا يؤدي إلى إزالته.",
+      "unset": "استخدام الافتراضي",
+      "true": "صحيح",
+      "false": "خطأ",
+      "saving": "جارٍ الحفظ...",
+      "save": "حفظ",
+      "invalidValue": "اختر قيمة صالحة.",
+      "invalidNumber": "أدخل رقمًا صالحًا.",
+      "invalidJson": "أدخل JSON صالحًا.",
+      "invalidArray": "أدخل مصفوفة JSON.",
+      "invalidObject": "أدخل كائن JSON.",
+      "required": "هذا الحقل مطلوب.",
+      "requiredSecretReentry": "أعد إدخال هذا السر للاحتفاظ به. لا يمكن الحفاظ على سر محفوظ تلقائيًا.",
+      "loadFailed": "فشل تحميل تكوين الإضافة.",
+      "saveFailed": "فشل حفظ تكوين الإضافة.",
+      "saved": "تم حفظ تكوين الإضافة."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "ترخيص العالم",
+      "loading": "جارٍ تحميل الترخيص...",
+      "loadFailed": "فشل تحميل ترخيص العالم.",
+      "terms": "شروط الترخيص",
+      "kindSpdx": "معرّف SPDX",
+      "kindCustom": "ترخيص مخصص",
+      "attribution": "الإسناد",
+      "author": "المؤلف",
+      "url": "URL",
+      "notice": "إشعار",
+      "none": "لا شيء",
+      "allowedUse": "الاستخدام المسموح",
+      "prohibitedUse": "الاستخدام المحظور",
+      "edit": "تعديل الترخيص",
+      "unlicensed": "لا يوجد ترخيص محدد لهذا العالم.",
+      "setLicense": "تعيين ترخيص",
+      "spdxId": "معرّف SPDX",
+      "customText": "نص الترخيص المخصص",
+      "spdxRequired": "أدخل معرّف SPDX.",
+      "customRequired": "أدخل نص الترخيص المخصص.",
+      "invalid": "الترخيص غير صالح.",
+      "forbidden": "يمكن لمالك العالم أو المسؤول فقط تغيير الترخيص.",
+      "saveFailed": "فشل حفظ الترخيص.",
+      "networkError": "خطأ في الشبكة أثناء حفظ الترخيص.",
+      "saving": "جارٍ الحفظ...",
+      "save": "حفظ الترخيص",
+      "cancel": "إلغاء",
+      "useFlagsLoadFailed": "فشل تحميل أعلام الاستخدام. لا يمكن تعديل أعلام الاستخدام الآن.",
+      "useFlags": {
+        "view": "العرض/القراءة",
+        "private_use": "استخدام خاص",
+        "share": "مشاركة",
+        "commercial": "تجاري",
+        "redistribute": "إعادة التوزيع",
+        "train_model": "تدريب نموذج",
+        "remove_attribution": "إزالة الإسناد"
+      }
+    }
   },
   "gallery": {
     "title": "المعرض",
@@ -3205,5 +3280,9 @@
     "issues": "المشاكل",
     "suggestions": "الاقتراحات",
     "noIssues": "لم يتم العثور على مشاكل."
+  },
+  "pwa": {
+    "install": "تثبيت التطبيق",
+    "dismiss": "تجاهل مطالبة التثبيت"
   }
 }

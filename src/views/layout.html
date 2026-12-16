@@ -524,6 +524,57 @@
       </style>
     </div>
 
+    <!-- Deferred PWA install action (W14): hidden until the browser fires
+         beforeinstallprompt; toggled by src/frontend/pwa/install-prompt.ts. -->
+    <div id="pwa-install-host" class="pwa-install" hidden data-testid="pwa-install-host">
+      <style>
+        .pwa-install {
+          position: fixed;
+          bottom: 1rem;
+          left: 1rem;
+          z-index: 1140;
+          display: flex;
+          align-items: center;
+          gap: 0.25rem;
+          padding: 0.25rem;
+          border: 1px solid var(--border-default, #444);
+          border-radius: 999px;
+          background: var(--bg-secondary, #1d222b);
+          color: var(--text-primary, #e5e7eb);
+        }
+        .pwa-install[hidden] { display: none; }
+        .pwa-install__button {
+          min-height: 44px;
+          padding: 0.35rem 0.85rem;
+          border: none;
+          border-radius: 999px;
+          background: var(--accent, #6cf);
+          color: #0b1220;
+          font-size: 0.9rem;
+          cursor: pointer;
+        }
+        .pwa-install__dismiss {
+          min-height: 44px;
+          min-width: 44px;
+          border: none;
+          background: transparent;
+          color: var(--text-secondary, #9ca3af);
+          font-size: 1.1rem;
+          cursor: pointer;
+        }
+      </style>
+      <button type="button" id="pwa-install-button" class="pwa-install__button" data-testid="pwa-install-button">
+        {{{t("pwa.install")}}}
+      </button>
+      <button
+        type="button"
+        id="pwa-install-dismiss"
+        class="pwa-install__dismiss"
+        aria-label='{{{t("pwa.dismiss")}}}'
+        data-testid="pwa-install-dismiss"
+      >×</button>
+    </div>
+
     <!-- Persistent notification bell: global, survives per-view htmx header swaps -->
     <div id="notification-bell-host" class="notification-bell" x-data="notificationsBell()">
       <style>

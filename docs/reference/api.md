@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-425 of 1126 operations have no `summary`/`description` in the spec; those rows render as `—`.
+425 of 1127 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -519,6 +519,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/pins | Pin a message in a chat |
 | DELETE | /api/v1/chats/{id}/pins/{pinId} | Unpin a message from a chat |
 | GET | /api/v1/chats/{id}/polls | List all polls in a chat |
+| GET | /api/v1/chats/{id}/prompt-sections | Preview prompt section token metrics |
 | GET | /api/v1/chats/{id}/prompt-template | — |
 | DELETE | /api/v1/chats/{id}/purge | — |
 | GET | /api/v1/chats/{id}/questions | List open RPG questions for a chat |

@@ -182,6 +182,13 @@ export const ChatIdParams = t.Object({
   id: Id,
 },);
 
+/** Query for `GET /api/v1/chats/:id/prompt-sections` — optional preview overrides. */
+export const PromptSectionsQuery = t.Object({
+  actorId: t.Optional(Id,),
+  provider: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+  modelId: t.Optional(t.String({ minLength: 1, maxLength: 256, },),),
+});
+
 /**
  * Body for `PUT /api/chats/:id/classifier-tags` — replace the chat's active
  * classifier tag subset. Vocabulary membership is enforced by the route

@@ -2392,6 +2392,12 @@ describe("progressBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.progressBody,));
 });
 
+describe("PromptSectionsQuery", () => {
+  test("accepts generated values", () => checkAllValid(validation_chat.PromptSectionsQuery,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.PromptSectionsQuery,));
+});
+
 describe("QuestCategorySchema", () => {
   test("accepts generated values", () => checkAllValid(validation_primitives.QuestCategorySchema,));
 
@@ -3174,4 +3180,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 505 schemas discovered across 630 module(s).
+// 506 schemas discovered across 631 module(s).

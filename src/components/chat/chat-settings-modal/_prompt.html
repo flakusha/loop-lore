@@ -88,5 +88,73 @@
         </div>
       </div>
     </template>
+    <div
+      class="prompt-sections-panel"
+      style="margin-top: var(--space-3); border-top: 1px solid var(--border-color, #333); padding-top: var(--space-2)"
+      data-testid="prompt-sections-panel"
+      x-init="$watch('_promptExpanded', (open) => { if (open) loadPromptSections(); }); $watch('$store.ui.showChatSettings', (open) => { if (open && _promptExpanded) loadPromptSections(); })"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2)">
+        <span class="form-label" style="margin: 0">{{{ t("chat.promptSections.title") }}}</span>
+        <span
+          x-show="_promptSections"
+          style="font-size: var(--fs-xs); color: var(--text-secondary)"
+          x-text="t('chat.promptSections.totalBudget', {
+            total: (_promptSections?.total ?? 0).toLocaleString(),
+            budget: (_promptSections?.budget ?? 0).toLocaleString()
+          })"
+          data-testid="prompt-sections-total"
+        ></span>
+      </div>
+      <div
+        x-show="_promptSectionsLoading"
+        style="color: var(--text-secondary); font-size: var(--fs-sm)"
+        data-testid="prompt-sections-loading"
+      >
+        {{{ t("chat.promptSections.loading") }}}
+      </div>
+      <div
+        x-show="!_promptSectionsLoading && _promptSectionsError"
+        style="color: var(--color-error, #c00); font-size: var(--fs-sm)"
+        x-text="_promptSectionsError"
+        data-testid="prompt-sections-error"
+      >
+      </div>
+      <div
+        x-show="!_promptSectionsLoading && !_promptSectionsError && _promptSections && _promptSections.sections.length === 0"
+        style="color: var(--text-secondary); font-size: var(--fs-sm)"
+        data-testid="prompt-sections-empty"
+      >
+        {{{ t("chat.promptSections.empty") }}}
+      </div>
+      <table
+        x-show="!_promptSectionsLoading && !_promptSectionsError && _promptSections && _promptSections.sections.length > 0"
+        style="width: 100%; border-collapse: collapse; font-size: var(--fs-xs)"
+        data-testid="prompt-sections-table"
+      >
+        <thead>
+          <tr>
+            <th style="text-align: left; padding: 2px 4px">{{{ t("chat.promptSections.section") }}}</th>
+            <th style="text-align: right; padding: 2px 4px">{{{ t("chat.promptSections.chars") }}}</th>
+            <th style="text-align: right; padding: 2px 4px">{{{ t("chat.promptSections.tokens") }}}</th>
+            <th style="text-align: right; padding: 2px 4px">{{{ t("chat.promptSections.dropped") }}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="(section, idx) in (_promptSections?.sections ?? [])" :key="idx">
+            <tr :data-testid="'prompt-section-row-' + idx">
+              <td style="padding: 2px 4px" x-text="section.name"></td>
+              <td style="padding: 2px 4px; text-align: right" x-text="section.chars.toLocaleString()"></td>
+              <td style="padding: 2px 4px; text-align: right" x-text="section.tokens.toLocaleString()"></td>
+              <td
+                style="padding: 2px 4px; text-align: right"
+                x-text="section.dropped ? t('chat.promptSections.yes') : t('chat.promptSections.no')"
+              >
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>

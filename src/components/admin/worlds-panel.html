@@ -108,6 +108,13 @@
             <div style="color: var(--text-secondary)">Locations</div>
             <div x-text="worldDetail.locationCount ?? 0"></div>
           </div>
+          <div
+            x-data="{ worldId: worldDetail.id }"
+            style="margin-top: var(--space-4)"
+            data-testid="admin-world-license"
+          >
+            {{> world-license-panel.html}}
+          </div>
           <div style="margin-top: var(--space-4)">
             <button
               class="btn btn-secondary btn-xs"

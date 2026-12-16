@@ -171,7 +171,20 @@
     "location": "Ubicación",
     "music": "Música",
     "background": "Fondo",
-    "characterInfo": "Información del personaje"
+    "characterInfo": "Información del personaje",
+    "promptSections": {
+      "title": "Secciones del prompt",
+      "loading": "Cargando secciones del prompt…",
+      "error": "No se pudieron cargar las secciones del prompt.",
+      "empty": "No hay secciones del prompt que mostrar.",
+      "section": "Sección",
+      "chars": "Caracteres",
+      "tokens": "Tokens",
+      "dropped": "Descartada",
+      "yes": "Sí",
+      "no": "No",
+      "totalBudget": "Total {total} / Presupuesto {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "Configurar",
+      "title": "Configurar complemento",
+      "cancel": "Cancelar",
+      "loading": "Cargando configuración...",
+      "noFields": "Este complemento no tiene opciones configurables.",
+      "existingSecret": "Ya hay un secreto configurado. Vuelve a introducirlo para conservarlo; si lo dejas en blanco, se eliminará.",
+      "unset": "Usar valor predeterminado",
+      "true": "Verdadero",
+      "false": "Falso",
+      "saving": "Guardando...",
+      "save": "Guardar",
+      "invalidValue": "Elige un valor válido.",
+      "invalidNumber": "Introduce un número válido.",
+      "invalidJson": "Introduce JSON válido.",
+      "invalidArray": "Introduce un arreglo JSON.",
+      "invalidObject": "Introduce un objeto JSON.",
+      "required": "Este campo es obligatorio.",
+      "requiredSecretReentry": "Vuelve a introducir este secreto para conservarlo. Un secreto guardado no se puede preservar automáticamente.",
+      "loadFailed": "No se pudo cargar la configuración del complemento.",
+      "saveFailed": "No se pudo guardar la configuración del complemento.",
+      "saved": "Configuración del complemento guardada."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "Licencia del mundo",
+      "loading": "Cargando licencia...",
+      "loadFailed": "No se pudo cargar la licencia del mundo.",
+      "terms": "Términos de la licencia",
+      "kindSpdx": "Identificador SPDX",
+      "kindCustom": "Licencia personalizada",
+      "attribution": "Atribución",
+      "author": "Autor",
+      "url": "URL",
+      "notice": "Aviso",
+      "none": "Ninguna",
+      "allowedUse": "Uso permitido",
+      "prohibitedUse": "Uso prohibido",
+      "edit": "Editar licencia",
+      "unlicensed": "Este mundo no tiene licencia configurada.",
+      "setLicense": "Establecer licencia",
+      "spdxId": "ID SPDX",
+      "customText": "Texto de licencia personalizada",
+      "spdxRequired": "Introduce un ID SPDX.",
+      "customRequired": "Introduce el texto de la licencia personalizada.",
+      "invalid": "La licencia no es válida.",
+      "forbidden": "Solo el propietario del mundo o un administrador puede cambiar la licencia.",
+      "saveFailed": "No se pudo guardar la licencia.",
+      "networkError": "Error de red al guardar la licencia.",
+      "saving": "Guardando...",
+      "save": "Guardar licencia",
+      "cancel": "Cancelar",
+      "useFlagsLoadFailed": "No se pudieron cargar los indicadores de uso. Los indicadores de uso no se pueden editar ahora.",
+      "useFlags": {
+        "view": "Ver/leer",
+        "private_use": "Uso privado",
+        "share": "Compartir",
+        "commercial": "Comercial",
+        "redistribute": "Redistribuir",
+        "train_model": "Entrenar modelo",
+        "remove_attribution": "Quitar atribución"
+      }
+    }
   },
   "gallery": {
     "title": "Galería",
@@ -3205,5 +3280,9 @@
     "issues": "Problemas",
     "suggestions": "Sugerencias",
     "noIssues": "Sin problemas."
+  },
+  "pwa": {
+    "install": "Instalar aplicación",
+    "dismiss": "Descartar aviso de instalación"
   }
 }

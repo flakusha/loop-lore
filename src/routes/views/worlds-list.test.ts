@@ -10,6 +10,7 @@ import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertLocations,
   insertLocationStates,
+  insertWorldLicenses,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -67,6 +68,18 @@ describe("loadWorldListCards", () => {
       updated_at: "2026-01-02T00:00:00.000Z",
     },);
 
+    await insertWorldLicenses(db, worldId, {
+      spdx_or_custom: "spdx",
+      spdx_id: "CC-BY-4.0",
+      attribution: JSON.stringify({
+        author: "Ada Lovelace",
+        url: "https://example.test/world",
+        notice: "Credit required",
+      },),
+      allowed_use: JSON.stringify(["view", "share",],),
+      prohibited_use: JSON.stringify(["commercial",],),
+    },);
+
     emptyWorldId = uid();
     await insertWorlds(db, ownerId, "Empty World", { id: emptyWorldId, } as never,);
   },);
@@ -84,6 +97,16 @@ describe("loadWorldListCards", () => {
     expect(preview?.timeOfDay,).toBe("night",);
     expect(preview?.weather,).toBe("storm",);
     expect(preview?.description,).toBe("A world with previews",);
+    expect(preview?.license,).toEqual({
+      kind: "spdx",
+      spdxId: "CC-BY-4.0",
+      licenseText: null,
+      attributionAuthor: "Ada Lovelace",
+      attributionUrl: "https://example.test/world",
+      attributionNotice: "Credit required",
+      allowedUse: ["view", "share",],
+      prohibitedUse: ["commercial",],
+    },);
   });
 
   test("a world without locations or states gets zeroed previews", async () => {
@@ -99,6 +122,7 @@ describe("loadWorldListCards", () => {
     expect(cards[0]?.npcCount,).toBe(0,);
     expect(cards[0]?.timeOfDay,).toBeNull();
     expect(cards[0]?.weather,).toBeNull();
+    expect(cards[0]?.license,).toBeNull();
   });
 
   test("empty input short-circuits to an empty list", async () => {
@@ -134,6 +158,7 @@ describe("renderWorldCard", () => {
       npcCount: 2,
       timeOfDay: "night",
       weather: "storm",
+      license: null,
     }, Date.parse("2026-01-05T12:00:00.000Z",),);
 
     expect(html,).toContain('data-testid="world-card-w1"',);
@@ -157,9 +182,42 @@ describe("renderWorldCard", () => {
       npcCount: 0,
       timeOfDay: null,
       weather: null,
+      license: null,
     }, 0,);
 
     expect(html,).not.toContain("world-conditions",);
     expect(html,).toContain("never",);
+    expect(html,).not.toContain("world-license-summary",);
+  });
+
+  test("renders SPDX or custom license summary with attribution and use flags", () => {
+    const html = renderWorldCard({
+      id: "w3",
+      name: "Licensed",
+      description: null,
+      updatedAt: null,
+      locationCount: 0,
+      npcCount: 0,
+      timeOfDay: null,
+      weather: null,
+      license: {
+        kind: "custom",
+        spdxId: null,
+        licenseText: "<b>Custom</b> terms",
+        attributionAuthor: "Eve <script>",
+        attributionUrl: null,
+        attributionNotice: "Keep notice",
+        allowedUse: ["view",],
+        prohibitedUse: ["commercial",],
+      },
+    }, 0,);
+
+    expect(html,).toContain('data-testid="world-license-summary"',);
+    expect(html,).toContain("⚖ custom &lt;b&gt;Custom&lt;/b&gt; terms",);
+    expect(html,).toContain("© Eve &lt;script&gt; · Keep notice",);
+    expect(html,).toContain("✓ view",);
+    expect(html,).toContain("✗ commercial",);
+    expect(html,).not.toContain("<b>Custom</b>",);
+    expect(html,).not.toContain("<script>",);
   });
 });

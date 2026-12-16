@@ -171,7 +171,20 @@
     "location": "Местоположение",
     "music": "Музыка",
     "background": "Фон",
-    "characterInfo": "Информация о персонаже"
+    "characterInfo": "Информация о персонаже",
+    "promptSections": {
+      "title": "Разделы промпта",
+      "loading": "Загрузка разделов промпта…",
+      "error": "Не удалось загрузить разделы промпта.",
+      "empty": "Нет разделов промпта для отображения.",
+      "section": "Раздел",
+      "chars": "Символы",
+      "tokens": "Токены",
+      "dropped": "Отброшен",
+      "yes": "Да",
+      "no": "Нет",
+      "totalBudget": "Всего {total} / Бюджет {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "Настроить",
+      "title": "Настройка плагина",
+      "cancel": "Отмена",
+      "loading": "Загрузка конфигурации...",
+      "noFields": "У этого плагина нет настраиваемых параметров.",
+      "existingSecret": "Секрет уже задан. Введите его снова, чтобы сохранить; если оставить поле пустым, он будет удалён.",
+      "unset": "Использовать значение по умолчанию",
+      "true": "Истина",
+      "false": "Ложь",
+      "saving": "Сохранение...",
+      "save": "Сохранить",
+      "invalidValue": "Выберите допустимое значение.",
+      "invalidNumber": "Введите корректное число.",
+      "invalidJson": "Введите корректный JSON.",
+      "invalidArray": "Введите JSON-массив.",
+      "invalidObject": "Введите JSON-объект.",
+      "required": "Это поле обязательно для заполнения.",
+      "requiredSecretReentry": "Введите этот секрет снова, чтобы сохранить его. Сохранённый секрет нельзя сохранить автоматически.",
+      "loadFailed": "Не удалось загрузить конфигурацию плагина.",
+      "saveFailed": "Не удалось сохранить конфигурацию плагина.",
+      "saved": "Конфигурация плагина сохранена."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "Лицензия мира",
+      "loading": "Загрузка лицензии...",
+      "loadFailed": "Не удалось загрузить лицензию мира.",
+      "terms": "Условия лицензии",
+      "kindSpdx": "Идентификатор SPDX",
+      "kindCustom": "Пользовательская лицензия",
+      "attribution": "Атрибуция",
+      "author": "Автор",
+      "url": "URL",
+      "notice": "Примечание",
+      "none": "Отсутствует",
+      "allowedUse": "Разрешённое использование",
+      "prohibitedUse": "Запрещённое использование",
+      "edit": "Редактировать лицензию",
+      "unlicensed": "Для этого мира лицензия не установлена.",
+      "setLicense": "Установить лицензию",
+      "spdxId": "Идентификатор SPDX",
+      "customText": "Текст пользовательской лицензии",
+      "spdxRequired": "Введите идентификатор SPDX.",
+      "customRequired": "Введите текст пользовательской лицензии.",
+      "invalid": "Лицензия недействительна.",
+      "forbidden": "Менять лицензию может только владелец мира или администратор.",
+      "saveFailed": "Не удалось сохранить лицензию.",
+      "networkError": "Сетевая ошибка при сохранении лицензии.",
+      "saving": "Сохранение...",
+      "save": "Сохранить лицензию",
+      "cancel": "Отмена",
+      "useFlagsLoadFailed": "Не удалось загрузить флаги использования. Редактирование флагов сейчас недоступно.",
+      "useFlags": {
+        "view": "Просмотр/чтение",
+        "private_use": "Личное использование",
+        "share": "Распространение",
+        "commercial": "Коммерческое использование",
+        "redistribute": "Перераспространение",
+        "train_model": "Обучение модели",
+        "remove_attribution": "Удаление атрибуции"
+      }
+    }
   },
   "gallery": {
     "title": "Галерея",
@@ -3205,5 +3280,9 @@
     "issues": "Проблемы",
     "suggestions": "Предложения",
     "noIssues": "Проблем не найдено."
+  },
+  "pwa": {
+    "install": "Установить приложение",
+    "dismiss": "Скрыть предложение установки"
   }
 }

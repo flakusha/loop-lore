@@ -171,7 +171,20 @@
     "location": "Emplacement",
     "music": "Musique",
     "background": "Arrière-plan",
-    "characterInfo": "Infos du personnage"
+    "characterInfo": "Infos du personnage",
+    "promptSections": {
+      "title": "Sections du prompt",
+      "loading": "Chargement des sections du prompt…",
+      "error": "Impossible de charger les sections du prompt.",
+      "empty": "Aucune section de prompt à afficher.",
+      "section": "Section",
+      "chars": "Caractères",
+      "tokens": "Tokens",
+      "dropped": "Rejetée",
+      "yes": "Oui",
+      "no": "Non",
+      "totalBudget": "Total {total} / Budget {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "Configurer",
+      "title": "Configurer le plugin",
+      "cancel": "Annuler",
+      "loading": "Chargement de la configuration...",
+      "noFields": "Ce plugin n'a aucune option configurable.",
+      "existingSecret": "Un secret est déjà défini. Saisissez-le à nouveau pour le conserver ; en laissant ce champ vide, il sera supprimé.",
+      "unset": "Utiliser la valeur par défaut",
+      "true": "Vrai",
+      "false": "Faux",
+      "saving": "Enregistrement...",
+      "save": "Enregistrer",
+      "invalidValue": "Choisissez une valeur valide.",
+      "invalidNumber": "Saisissez un nombre valide.",
+      "invalidJson": "Saisissez un JSON valide.",
+      "invalidArray": "Saisissez un tableau JSON.",
+      "invalidObject": "Saisissez un objet JSON.",
+      "required": "Ce champ est obligatoire.",
+      "requiredSecretReentry": "Saisissez à nouveau ce secret pour le conserver. Un secret enregistré ne peut pas être conservé automatiquement.",
+      "loadFailed": "Impossible de charger la configuration du plugin.",
+      "saveFailed": "Impossible d'enregistrer la configuration du plugin.",
+      "saved": "Configuration du plugin enregistrée."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "Licence du monde",
+      "loading": "Chargement de la licence...",
+      "loadFailed": "Impossible de charger la licence du monde.",
+      "terms": "Conditions de licence",
+      "kindSpdx": "Identifiant SPDX",
+      "kindCustom": "Licence personnalisée",
+      "attribution": "Attribution",
+      "author": "Auteur",
+      "url": "URL",
+      "notice": "Mention",
+      "none": "Aucune",
+      "allowedUse": "Utilisation autorisée",
+      "prohibitedUse": "Utilisation interdite",
+      "edit": "Modifier la licence",
+      "unlicensed": "Aucune licence n'est définie pour ce monde.",
+      "setLicense": "Définir une licence",
+      "spdxId": "ID SPDX",
+      "customText": "Texte de licence personnalisée",
+      "spdxRequired": "Saisissez un ID SPDX.",
+      "customRequired": "Saisissez le texte de la licence personnalisée.",
+      "invalid": "La licence est invalide.",
+      "forbidden": "Seul le propriétaire du monde ou un administrateur peut modifier la licence.",
+      "saveFailed": "Impossible d'enregistrer la licence.",
+      "networkError": "Erreur réseau lors de l'enregistrement de la licence.",
+      "saving": "Enregistrement...",
+      "save": "Enregistrer la licence",
+      "cancel": "Annuler",
+      "useFlagsLoadFailed": "Impossible de charger les indicateurs d'utilisation. Ils ne peuvent pas être modifiés pour le moment.",
+      "useFlags": {
+        "view": "Voir/lire",
+        "private_use": "Usage privé",
+        "share": "Partager",
+        "commercial": "Commercial",
+        "redistribute": "Redistribuer",
+        "train_model": "Entraîner un modèle",
+        "remove_attribution": "Retirer l'attribution"
+      }
+    }
   },
   "gallery": {
     "title": "Galerie",
@@ -3205,5 +3280,9 @@
     "issues": "Problèmes",
     "suggestions": "Suggestions",
     "noIssues": "Aucun problème."
+  },
+  "pwa": {
+    "install": "Installer l'application",
+    "dismiss": "Masquer l'invite d'installation"
   }
 }

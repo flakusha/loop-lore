@@ -171,7 +171,20 @@
     "location": "位置",
     "music": "音乐",
     "background": "背景",
-    "characterInfo": "角色信息"
+    "characterInfo": "角色信息",
+    "promptSections": {
+      "title": "提示词分段",
+      "loading": "正在加载提示词分段…",
+      "error": "无法加载提示词分段。",
+      "empty": "没有可显示的提示词分段。",
+      "section": "分段",
+      "chars": "字符",
+      "tokens": "Token",
+      "dropped": "已丢弃",
+      "yes": "是",
+      "no": "否",
+      "totalBudget": "总计 {total} / 预算 {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "配置",
+      "title": "配置插件",
+      "cancel": "取消",
+      "loading": "正在加载配置...",
+      "noFields": "此插件没有可配置的选项。",
+      "existingSecret": "密钥已设置。重新输入以保留；留空将移除该密钥。",
+      "unset": "使用默认值",
+      "true": "是",
+      "false": "否",
+      "saving": "保存中...",
+      "save": "保存",
+      "invalidValue": "请选择有效的值。",
+      "invalidNumber": "请输入有效的数字。",
+      "invalidJson": "请输入有效的 JSON。",
+      "invalidArray": "请输入 JSON 数组。",
+      "invalidObject": "请输入 JSON 对象。",
+      "required": "此字段为必填项。",
+      "requiredSecretReentry": "请重新输入此密钥以保留它。已保存的密钥无法自动保留。",
+      "loadFailed": "加载插件配置失败。",
+      "saveFailed": "保存插件配置失败。",
+      "saved": "插件配置已保存。"
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "世界许可",
+      "loading": "正在加载许可...",
+      "loadFailed": "加载世界许可失败。",
+      "terms": "许可条款",
+      "kindSpdx": "SPDX 标识符",
+      "kindCustom": "自定义许可",
+      "attribution": "署名",
+      "author": "作者",
+      "url": "URL",
+      "notice": "声明",
+      "none": "无",
+      "allowedUse": "允许的使用",
+      "prohibitedUse": "禁止的使用",
+      "edit": "编辑许可",
+      "unlicensed": "此世界未设置许可。",
+      "setLicense": "设置许可",
+      "spdxId": "SPDX ID",
+      "customText": "自定义许可文本",
+      "spdxRequired": "请输入 SPDX ID。",
+      "customRequired": "请输入自定义许可文本。",
+      "invalid": "许可无效。",
+      "forbidden": "只有世界所有者或管理员可以更改许可。",
+      "saveFailed": "保存许可失败。",
+      "networkError": "保存许可时发生网络错误。",
+      "saving": "保存中...",
+      "save": "保存许可",
+      "cancel": "取消",
+      "useFlagsLoadFailed": "加载使用标记失败。当前无法编辑使用标记。",
+      "useFlags": {
+        "view": "查看/读取",
+        "private_use": "个人使用",
+        "share": "分享",
+        "commercial": "商业使用",
+        "redistribute": "再分发",
+        "train_model": "训练模型",
+        "remove_attribution": "移除署名"
+      }
+    }
   },
   "gallery": {
     "title": "画廊",
@@ -3205,5 +3280,9 @@
     "issues": "问题",
     "suggestions": "建议",
     "noIssues": "未发现问题。"
+  },
+  "pwa": {
+    "install": "安装应用",
+    "dismiss": "关闭安装提示"
   }
 }

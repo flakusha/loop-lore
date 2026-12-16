@@ -171,7 +171,20 @@
     "location": "Ort",
     "music": "Musik",
     "background": "Hintergrund",
-    "characterInfo": "Charakterinfo"
+    "characterInfo": "Charakterinfo",
+    "promptSections": {
+      "title": "Prompt-Abschnitte",
+      "loading": "Prompt-Abschnitte werden geladen…",
+      "error": "Prompt-Abschnitte konnten nicht geladen werden.",
+      "empty": "Keine Prompt-Abschnitte zu melden.",
+      "section": "Abschnitt",
+      "chars": "Zeichen",
+      "tokens": "Tokens",
+      "dropped": "Verworfen",
+      "yes": "Ja",
+      "no": "Nein",
+      "totalBudget": "Gesamt {total} / Budget {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "Konfigurieren",
+      "title": "Plugin konfigurieren",
+      "cancel": "Abbrechen",
+      "loading": "Konfiguration wird geladen...",
+      "noFields": "Dieses Plugin hat keine konfigurierbaren Optionen.",
+      "existingSecret": "Ein Geheimnis ist bereits festgelegt. Gib es erneut ein, um es zu behalten; wenn du dieses Feld leer lässt, wird es entfernt.",
+      "unset": "Standard verwenden",
+      "true": "Wahr",
+      "false": "Falsch",
+      "saving": "Speichern...",
+      "save": "Speichern",
+      "invalidValue": "Wähle einen gültigen Wert.",
+      "invalidNumber": "Gib eine gültige Zahl ein.",
+      "invalidJson": "Gib gültiges JSON ein.",
+      "invalidArray": "Gib ein JSON-Array ein.",
+      "invalidObject": "Gib ein JSON-Objekt ein.",
+      "required": "Dieses Feld ist erforderlich.",
+      "requiredSecretReentry": "Gib dieses Geheimnis erneut ein, um es zu behalten. Ein gespeichertes Geheimnis kann nicht automatisch beibehalten werden.",
+      "loadFailed": "Plugin-Konfiguration konnte nicht geladen werden.",
+      "saveFailed": "Plugin-Konfiguration konnte nicht gespeichert werden.",
+      "saved": "Plugin-Konfiguration gespeichert."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "Welt-Lizenz",
+      "loading": "Lizenz wird geladen...",
+      "loadFailed": "Welt-Lizenz konnte nicht geladen werden.",
+      "terms": "Lizenzbedingungen",
+      "kindSpdx": "SPDX-Kennung",
+      "kindCustom": "Benutzerdefinierte Lizenz",
+      "attribution": "Namensnennung",
+      "author": "Autor",
+      "url": "URL",
+      "notice": "Hinweis",
+      "none": "Keine",
+      "allowedUse": "Erlaubte Nutzung",
+      "prohibitedUse": "Unzulässige Nutzung",
+      "edit": "Lizenz bearbeiten",
+      "unlicensed": "Für diese Welt ist keine Lizenz festgelegt.",
+      "setLicense": "Lizenz festlegen",
+      "spdxId": "SPDX-ID",
+      "customText": "Benutzerdefinierter Lizenztext",
+      "spdxRequired": "Gib eine SPDX-ID ein.",
+      "customRequired": "Gib den benutzerdefinierten Lizenztext ein.",
+      "invalid": "Die Lizenz ist ungültig.",
+      "forbidden": "Nur der Weltenbesitzer oder ein Administrator kann die Lizenz ändern.",
+      "saveFailed": "Lizenz konnte nicht gespeichert werden.",
+      "networkError": "Netzwerkfehler beim Speichern der Lizenz.",
+      "saving": "Speichern...",
+      "save": "Lizenz speichern",
+      "cancel": "Abbrechen",
+      "useFlagsLoadFailed": "Nutzungsflags konnten nicht geladen werden. Nutzungsflags können derzeit nicht bearbeitet werden.",
+      "useFlags": {
+        "view": "Ansehen/Lesen",
+        "private_use": "Private Nutzung",
+        "share": "Teilen",
+        "commercial": "Kommerziell",
+        "redistribute": "Weiterverbreiten",
+        "train_model": "Modell trainieren",
+        "remove_attribution": "Namensnennung entfernen"
+      }
+    }
   },
   "gallery": {
     "title": "Galerie",
@@ -3205,5 +3280,9 @@
     "issues": "Probleme",
     "suggestions": "Verbesserungen",
     "noIssues": "Keine Probleme gefunden."
+  },
+  "pwa": {
+    "install": "App installieren",
+    "dismiss": "Installationshinweis schließen"
   }
 }

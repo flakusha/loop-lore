@@ -87,6 +87,7 @@ import "./world";
 import "./world-create-wizard";
 import "./world-edit";
 import "./world-edit-modal";
+import "./world-license";
 import "./world-lore";
 
 export { useRequestStatus, } from "./use-request-status";

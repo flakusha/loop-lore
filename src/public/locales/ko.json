@@ -171,7 +171,20 @@
     "location": "위치",
     "music": "음악",
     "background": "배경",
-    "characterInfo": "캐릭터 정보"
+    "characterInfo": "캐릭터 정보",
+    "promptSections": {
+      "title": "프롬프트 섹션",
+      "loading": "프롬프트 섹션 불러오는 중…",
+      "error": "프롬프트 섹션을 불러올 수 없습니다.",
+      "empty": "표시할 프롬프트 섹션이 없습니다.",
+      "section": "섹션",
+      "chars": "문자",
+      "tokens": "토큰",
+      "dropped": "제외됨",
+      "yes": "예",
+      "no": "아니오",
+      "totalBudget": "합계 {total} / 예산 {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "설정",
+      "title": "플러그인 설정",
+      "cancel": "취소",
+      "loading": "설정 불러오는 중...",
+      "noFields": "이 플러그인에는 설정 가능한 옵션이 없습니다.",
+      "existingSecret": "비밀 값이 이미 설정되어 있습니다. 유지하려면 다시 입력하세요. 비워 두면 제거됩니다.",
+      "unset": "기본값 사용",
+      "true": "True",
+      "false": "False",
+      "saving": "저장 중...",
+      "save": "저장",
+      "invalidValue": "올바른 값을 선택하세요.",
+      "invalidNumber": "올바른 숫자를 입력하세요.",
+      "invalidJson": "올바른 JSON을 입력하세요.",
+      "invalidArray": "JSON 배열을 입력하세요.",
+      "invalidObject": "JSON 객체를 입력하세요.",
+      "required": "이 필드는 필수입니다.",
+      "requiredSecretReentry": "이 비밀 값을 유지하려면 다시 입력하세요. 저장된 비밀 값은 자동으로 보존할 수 없습니다.",
+      "loadFailed": "플러그인 설정을 불러오지 못했습니다.",
+      "saveFailed": "플러그인 설정을 저장하지 못했습니다.",
+      "saved": "플러그인 설정이 저장되었습니다."
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "월드 라이선스",
+      "loading": "라이선스 불러오는 중...",
+      "loadFailed": "월드 라이선스를 불러오지 못했습니다.",
+      "terms": "라이선스 조건",
+      "kindSpdx": "SPDX 식별자",
+      "kindCustom": "사용자 지정 라이선스",
+      "attribution": "출처 표시",
+      "author": "작성자",
+      "url": "URL",
+      "notice": "고지",
+      "none": "없음",
+      "allowedUse": "허용된 사용",
+      "prohibitedUse": "금지된 사용",
+      "edit": "라이선스 편집",
+      "unlicensed": "이 월드에는 라이선스가 설정되어 있지 않습니다.",
+      "setLicense": "라이선스 설정",
+      "spdxId": "SPDX ID",
+      "customText": "사용자 지정 라이선스 텍스트",
+      "spdxRequired": "SPDX ID를 입력하세요.",
+      "customRequired": "사용자 지정 라이선스 텍스트를 입력하세요.",
+      "invalid": "라이선스가 유효하지 않습니다.",
+      "forbidden": "월드 소유자 또는 관리자만 라이선스를 변경할 수 있습니다.",
+      "saveFailed": "라이선스를 저장하지 못했습니다.",
+      "networkError": "라이선스를 저장하는 중 네트워크 오류가 발생했습니다.",
+      "saving": "저장 중...",
+      "save": "라이선스 저장",
+      "cancel": "취소",
+      "useFlagsLoadFailed": "사용 플래그를 불러오지 못했습니다. 지금은 사용 플래그를 편집할 수 없습니다.",
+      "useFlags": {
+        "view": "보기/읽기",
+        "private_use": "개인적 사용",
+        "share": "공유",
+        "commercial": "상업적 사용",
+        "redistribute": "재배포",
+        "train_model": "모델 학습",
+        "remove_attribution": "출처 표시 제거"
+      }
+    }
   },
   "gallery": {
     "title": "갤러리",
@@ -3205,5 +3280,9 @@
     "issues": "문제",
     "suggestions": "제안",
     "noIssues": "문제를 찾을 수 없습니다."
+  },
+  "pwa": {
+    "install": "앱 설치",
+    "dismiss": "설치 안내 닫기"
   }
 }

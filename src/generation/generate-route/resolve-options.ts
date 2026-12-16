@@ -38,7 +38,9 @@ export async function resolveGenerateTarget({
   input,
   cfg,
   database,
-}: { input: GenerateRequest; cfg: Config; database: Kysely<DB> },): Promise<GenerateTarget> {
+}: { input: Pick<GenerateRequest, "provider" | "modelId">; cfg: Config; database: Kysely<DB> },): Promise<
+  GenerateTarget
+> {
   if (input.provider !== undefined || input.modelId !== undefined) {
     return { provider: input.provider, model: input.modelId, };
   }

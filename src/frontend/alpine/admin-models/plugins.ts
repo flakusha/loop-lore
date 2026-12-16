@@ -4,10 +4,12 @@
 import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
+import { type PluginConfigState, pluginConfigState, } from "./plugin-config-state";
 import { log, } from "./shared";
 import type { DiscoverInfo, ModelsState, PluginInfo, } from "./types";
 
-export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
+export const pluginState: Partial<ModelsState> & PluginConfigState & ThisType<ModelsState & PluginConfigState> = {
+  ...pluginConfigState,
   pluginList: [] as PluginInfo[],
   loadingPlugins: false,
   discoverList: [] as DiscoverInfo[],
@@ -19,7 +21,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
   async loadPlugins() {
     this.loadingPlugins = true;
     try {
-      const res = await apiFetch("/api/v1/plugins", { headers: { Accept: "application/json", }, },);
+      const res = await apiFetch("/api/v1/plugins", {
+        headers: { Accept: "application/json", },
+        allowNon2xx: true,
+      },);
+
       if (res.ok) {
         const parsed2 = await safeResponseJson(res,) as any;
         if (parsed2 === null) { throw new Error("Malformed JSON response",); }
@@ -39,7 +45,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
   async togglePlugin(name: string, enable: boolean,) {
     const action = enable ? "enable" : "disable";
     try {
-      const res = await apiFetch(`/api/v1/plugins/${name}/${action}`, { method: "POST", },);
+      const res = await apiFetch(`/api/v1/plugins/${name}/${action}`, {
+        method: "POST",
+        allowNon2xx: true,
+      },);
+
       if (res.ok) {
         showToast("success", t(enable ? "toasts.pluginEnabled" : "toasts.pluginDisabled",),);
         await this.loadPlugins();
@@ -58,7 +68,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
   async loadDiscover() {
     this.loadingDiscover = true;
     try {
-      const res = await apiFetch("/api/v1/plugins/discover", { headers: { Accept: "application/json", }, },);
+      const res = await apiFetch("/api/v1/plugins/discover", {
+        headers: { Accept: "application/json", },
+        allowNon2xx: true,
+      },);
+
       if (res.ok) {
         const parsed = await safeResponseJson(res,) as any;
         if (parsed === null) { throw new Error("Malformed JSON response",); }
@@ -80,6 +94,7 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ name, },),
+        allowNon2xx: true,
       },);
 
       if (!res.ok) {
@@ -105,7 +120,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
   async uninstallPlugin(name: string,) {
     if (!confirm(`Uninstall plugin "${name}"? Its approval and config will be deleted.`,)) { return; }
     try {
-      const res = await apiFetch(`/api/v1/plugins/${name}`, { method: "DELETE", },);
+      const res = await apiFetch(`/api/v1/plugins/${name}`, {
+        method: "DELETE",
+        allowNon2xx: true,
+      },);
+
       if (!res.ok) {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }

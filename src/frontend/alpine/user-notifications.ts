@@ -40,6 +40,29 @@ const TYPE_LABELS: Record<string, string> = {
 
 let bellStream: EventSource | null = null;
 
+/**
+ * Mirror the bell's unread count into the installed-app Badging API.
+ * Progressive enhancement only: unsupported browsers and rejected badge calls
+ * are ignored so the in-app bell stays authoritative.
+ * @param unreadCount
+ * @returns {void}
+ */
+export function syncAppBadge(unreadCount: number,): void {
+  if (typeof navigator === "undefined") { return; }
+  try {
+    if (unreadCount > 0) {
+      if (typeof navigator.setAppBadge !== "function") { return; }
+      void navigator.setAppBadge(unreadCount,).catch(() => undefined);
+      return;
+    }
+
+    if (typeof navigator.clearAppBadge !== "function") { return; }
+    void navigator.clearAppBadge().catch(() => undefined);
+  } catch {
+    /* Badging API unavailable or threw synchronously; keep the bell working. */
+  }
+}
+
 globalThis.notificationsBell = function(): NotificationBellState {
   return {
     open: false,
@@ -66,6 +89,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
         let unread = 0;
         for (const i of this.items) { if (!i.read) { unread += 1; } }
         this.unreadCount = unread;
+        syncAppBadge(unread,);
       } catch {
         /* ignore */
       }
@@ -78,25 +102,36 @@ globalThis.notificationsBell = function(): NotificationBellState {
       if (bellStream) { return; }
       bellStream = new EventSource("/api/v1/notifications/stream",);
       bellStream.addEventListener("notifications", (ev: MessageEvent,) => {
-        const data = parseOr(NotificationsEvent, jsonParseOr(ev.data, null,), {
-          unreadCount: 0,
-          items: [],
-        },);
+        let valid = true;
+        const data = parseOr(
+          NotificationsEvent,
+          jsonParseOr(ev.data, null,),
+          {
+            unreadCount: 0,
+            items: [],
+          },
+          () => {
+            valid = false;
+          },
+        );
 
-        if (data.items.length === 0 && !data.unreadCount) { return; }
+        if (!valid) { return; }
+
         const known = new Set(Array.from(this.items, (i,) => i.id,),);
         for (const n of data.items) {
           if (!known.has(n.id,)) { globalThis.showToast("info", n.title,); }
         }
 
         this.items = data.items;
+        let unread = 0;
         if (data.unreadCount == null) {
-          let unread = 0;
           for (const i of data.items) { if (!i.read) { unread += 1; } }
-          this.unreadCount = unread;
         } else {
-          this.unreadCount = data.unreadCount;
+          unread = data.unreadCount;
         }
+
+        this.unreadCount = unread;
+        syncAppBadge(unread,);
       },);
     },
 
@@ -135,6 +170,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
       let unread = 0;
       for (const i of this.items) { if (!i.read) { unread += 1; } }
       this.unreadCount = unread;
+      syncAppBadge(unread,);
     },
 
     /**
@@ -149,6 +185,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
 
       this.items = Array.from(this.items, (i,) => ({ ...i, read: 1, }),);
       this.unreadCount = 0;
+      syncAppBadge(0,);
     },
 
     /**
@@ -168,6 +205,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
       let unread = 0;
       for (const i of this.items) { if (!i.read) { unread += 1; } }
       this.unreadCount = unread;
+      syncAppBadge(unread,);
     },
 
     /**

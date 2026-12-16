@@ -15,7 +15,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
 import type { GenDeps, } from "./deps";
-import { resolveMode, } from "./resolve-mode";
+import { resolveGmRoleSystemPrompt, resolveMode, } from "./resolve-mode";
 
 /** Minimal config: templates only, the one surface resolveMode reads. */
 function makeConfig(): Config {
@@ -72,5 +72,19 @@ describe("resolveMode cascade + role-override paths (T2)", () => {
     },);
 
     expect(result,).toEqual({ handled: false, systemPromptOverride: undefined, },);
+  });
+
+  test("resolveGmRoleSystemPrompt only resolves the gm assistant role", () => {
+    const config = makeConfig();
+    const gmPrompt = resolveSystemPrompt(config.templates.llm, "gm",);
+
+    expect(resolveGmRoleSystemPrompt({ config, gmConfig: null, },),).toBeUndefined();
+    expect(
+      resolveGmRoleSystemPrompt({ config, gmConfig: JSON.stringify({ assistantRole: "gm", },), },),
+    ).toBe(gmPrompt,);
+
+    expect(
+      resolveGmRoleSystemPrompt({ config, gmConfig: JSON.stringify({ assistantRole: "helper", },), },),
+    ).toBeUndefined();
   });
 });

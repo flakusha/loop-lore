@@ -37,6 +37,7 @@ export const adminWorlds = {
   // ── World detail (GET /api/v1/admin/worlds/:id) ──────
   worldDetail: null as (WorldRow & { locationCount?: number }) | null,
   loadingWorldDetail: false,
+  worldDetailRequest: 0,
 
   // ── Item power audit (GET /api/v1/admin/worlds/:id/items/power-audit) ──
   powerAudit: [] as ItemPowerScoreRow[],
@@ -118,31 +119,43 @@ export const adminWorlds = {
    * @returns {Promise<void>}
    */
   async viewWorld(worldId: string,) {
+    const request = ++this.worldDetailRequest;
     this.loadingWorldDetail = true;
+    // Tear down the x-if detail subtree first so inner x-data bindings
+    // (including the world license panel's worldId) reinitialize for the new world.
+    this.worldDetail = null;
+    this.powerAudit = [];
+    this.powerAuditWorldId = "";
     try {
       const res = await apiFetch(`/api/v1/admin/worlds/${worldId}`, {
         headers: { Accept: "application/json", },
       },);
 
+      if (request !== this.worldDetailRequest) { return; }
+
       if (res.ok) {
         const parsed = await safeResponseJson(res,) as any;
         if (parsed === null) { throw new Error("Malformed JSON response",); }
+        if (request !== this.worldDetailRequest) { return; }
         this.worldDetail = parsed;
       } else {
         const err = await safeResponseJson(res,) as any;
         if (err === null) { throw new Error("Malformed JSON response",); }
+        if (request !== this.worldDetailRequest) { return; }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
     } catch {
-      showToast("error", t("toasts.networkError",),);
+      if (request === this.worldDetailRequest) { showToast("error", t("toasts.networkError",),); }
     } finally {
-      this.loadingWorldDetail = false;
+      if (request === this.worldDetailRequest) { this.loadingWorldDetail = false; }
     }
   },
   /**
    * @returns {void}
    */
   closeWorldDetail() {
+    this.worldDetailRequest += 1;
+    this.loadingWorldDetail = false;
     this.worldDetail = null;
     this.powerAudit = [];
     this.powerAuditWorldId = "";

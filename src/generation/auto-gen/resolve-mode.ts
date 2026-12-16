@@ -82,13 +82,25 @@ export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeRe
   // prompt's system message onto the config-driven GM prompt so the
   // character responds in a GM/narrator voice. Other roles fall through
   // to the normal assistant/character prompt.
-  const assistantRole = chat?.gm_config
-    ? jsonParseOr<{ assistantRole?: "off" | "helper" | "gm" | "moderator" }>(chat.gm_config, {},).assistantRole
+  return { handled: false, systemPromptOverride: resolveGmRoleSystemPrompt({ config, gmConfig: chat?.gm_config, },), };
+}
+
+/**
+ * Resolve the config-driven GM system prompt override for a chat whose
+ * `gm_config.assistantRole` is `"gm"`.
+ * @param opts
+ * @param opts.config - App config holding the `gm` prompt template.
+ * @param opts.gmConfig - Raw chat `gm_config` JSON.
+ * @returns The GM prompt, or `undefined` for non-`"gm"` / absent roles.
+ */
+export function resolveGmRoleSystemPrompt(
+  { config, gmConfig, }: { config: Config; gmConfig: string | null | undefined },
+): string | undefined {
+  const assistantRole = gmConfig
+    ? jsonParseOr<{ assistantRole?: "off" | "helper" | "gm" | "moderator" }>(gmConfig, {},).assistantRole
     : undefined;
 
-  const systemPromptOverride = assistantRole === "gm"
-    ? resolveSystemPrompt(config.templates.llm, "gm",)
+  return assistantRole === "gm"
+    ? resolveSystemPrompt(config.templates?.llm, "gm",)
     : undefined;
-
-  return { handled: false, systemPromptOverride, };
 }

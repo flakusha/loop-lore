@@ -171,7 +171,20 @@
     "location": "場所",
     "music": "音楽",
     "background": "背景",
-    "characterInfo": "キャラクター情報"
+    "characterInfo": "キャラクター情報",
+    "promptSections": {
+      "title": "プロンプトセクション",
+      "loading": "プロンプトセクションを読み込み中…",
+      "error": "プロンプトセクションを読み込めませんでした。",
+      "empty": "表示するプロンプトセクションがありません。",
+      "section": "セクション",
+      "chars": "文字数",
+      "tokens": "トークン",
+      "dropped": "除外",
+      "yes": "はい",
+      "no": "いいえ",
+      "totalBudget": "合計 {total} / 予算 {budget}"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -872,6 +885,29 @@
       "saveFailed": "Failed to save MFA config",
       "saveDone": "MFA channels saved",
       "invalidWindow": "Both windows must be positive whole milliseconds"
+    },
+    "pluginConfig": {
+      "configure": "設定",
+      "title": "プラグインを設定",
+      "cancel": "キャンセル",
+      "loading": "設定を読み込み中...",
+      "noFields": "このプラグインには設定可能なオプションがありません。",
+      "existingSecret": "シークレットはすでに設定されています。保持するには再入力してください。空欄のままにすると削除されます。",
+      "unset": "デフォルトを使用",
+      "true": "True",
+      "false": "False",
+      "saving": "保存中...",
+      "save": "保存",
+      "invalidValue": "有効な値を選択してください。",
+      "invalidNumber": "有効な数値を入力してください。",
+      "invalidJson": "有効な JSON を入力してください。",
+      "invalidArray": "JSON 配列を入力してください。",
+      "invalidObject": "JSON オブジェクトを入力してください。",
+      "required": "この項目は必須です。",
+      "requiredSecretReentry": "このシークレットを保持するには再入力してください。保存済みのシークレットは自動的に保持できません。",
+      "loadFailed": "プラグイン設定の読み込みに失敗しました。",
+      "saveFailed": "プラグイン設定の保存に失敗しました。",
+      "saved": "プラグイン設定を保存しました。"
     }
   },
   "errors": {
@@ -1226,7 +1262,46 @@
     "mapZonesLocation": "Anchored location",
     "mapZonesInvalid": "Enter whole numbers for the rectangle.",
     "mapZonesSaveFailed": "Could not save the zone.",
-    "mapZonesDeleteFailed": "Could not delete the zone."
+    "mapZonesDeleteFailed": "Could not delete the zone.",
+    "license": {
+      "title": "ワールドのライセンス",
+      "loading": "ライセンスを読み込み中...",
+      "loadFailed": "ワールドのライセンスの読み込みに失敗しました。",
+      "terms": "ライセンス条件",
+      "kindSpdx": "SPDX 識別子",
+      "kindCustom": "カスタムライセンス",
+      "attribution": "帰属表示",
+      "author": "作者",
+      "url": "URL",
+      "notice": "注意事項",
+      "none": "なし",
+      "allowedUse": "許可される利用",
+      "prohibitedUse": "禁止される利用",
+      "edit": "ライセンスを編集",
+      "unlicensed": "このワールドにはライセンスが設定されていません。",
+      "setLicense": "ライセンスを設定",
+      "spdxId": "SPDX ID",
+      "customText": "カスタムライセンス文",
+      "spdxRequired": "SPDX ID を入力してください。",
+      "customRequired": "カスタムライセンス文を入力してください。",
+      "invalid": "ライセンスが無効です。",
+      "forbidden": "ライセンスを変更できるのはワールドの所有者または管理者のみです。",
+      "saveFailed": "ライセンスの保存に失敗しました。",
+      "networkError": "ライセンスの保存中にネットワークエラーが発生しました。",
+      "saving": "保存中...",
+      "save": "ライセンスを保存",
+      "cancel": "キャンセル",
+      "useFlagsLoadFailed": "利用フラグの読み込みに失敗しました。現在は利用フラグを編集できません。",
+      "useFlags": {
+        "view": "閲覧/読み取り",
+        "private_use": "私的利用",
+        "share": "共有",
+        "commercial": "商用",
+        "redistribute": "再配布",
+        "train_model": "モデルの学習",
+        "remove_attribution": "帰属表示の削除"
+      }
+    }
   },
   "gallery": {
     "title": "ギャラリー",
@@ -3205,5 +3280,9 @@
     "issues": "問題",
     "suggestions": "提案",
     "noIssues": "問題は見つかりませんでした。"
+  },
+  "pwa": {
+    "install": "アプリをインストール",
+    "dismiss": "インストールの案内を閉じる"
   }
 }

@@ -23,7 +23,7 @@ const originalFetch = g.apiFetch;
 const originalToast = g.showToast;
 const originalConfirm = g.confirm;
 
-let calls: { url: string; opts: RequestInit }[] = [];
+let calls: { url: string; opts: RequestInit & { allowNon2xx?: boolean } }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
 let toasts: { type: string; message: string }[] = [];
 
@@ -259,6 +259,7 @@ describe("pluginState fetch", () => {
     mockFetch(200, [{ name: "pl", },],);
     const ctx = { ...pluginState, pluginList: [], loadingPlugins: false, };
     await pluginState.loadPlugins!.call(ctx,);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
     expect(ctx.pluginList,).toHaveLength(1,);
     expect(ctx.loadingPlugins,).toBe(false,);
   });
@@ -289,6 +290,7 @@ describe("pluginState fetch", () => {
     mockFetch(200, [{ name: "new", origin: "community", version: "1.0.0", description: "d", author: "a", },],);
     const ctx = { ...pluginState, discoverList: [], loadingDiscover: false, };
     await pluginState.loadDiscover!.call(ctx,);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
     expect(ctx.discoverList,).toHaveLength(1,);
     expect(ctx.loadingDiscover,).toBe(false,);
   });
@@ -310,6 +312,7 @@ describe("pluginState fetch", () => {
     await pluginState.installPlugin!.call(ctx, "pl",);
     expect(calls[0]!.url,).toBe("/api/v1/plugins/install",);
     expect(calls[0]!.opts.method,).toBe("POST",);
+    expect(calls[0]!.opts.allowNon2xx,).toBe(true,);
     expect(String(calls[0]!.opts.body,),).toBe('{"name":"pl"}',);
     expect(loaded,).toBe(1,);
     expect(discovered,).toBe(1,);

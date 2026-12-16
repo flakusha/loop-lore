@@ -11,6 +11,7 @@
  * inline catch.
  */
 import { log as rootLog, } from "../alpine/logger";
+import { initInstallPrompt, } from "./install-prompt";
 
 const log = rootLog.child({ module: "pwa", },);
 
@@ -36,3 +37,4 @@ export function registerServiceWorker(): void {
 }
 
 registerServiceWorker();
+initInstallPrompt();

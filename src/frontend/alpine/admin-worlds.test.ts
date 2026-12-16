@@ -5,6 +5,7 @@ import "./i18n.test-helper";
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import type { ApiFetchMock, } from "../tests/test-types";
 import { adminWorlds, } from "./admin-worlds";
+import { createWorldLicense, } from "./world-license";
 
 const g = globalThis as unknown as { apiFetch?: ApiFetchMock; showToast?: (...args: unknown[]) => void };
 const originalFetch = g.apiFetch;
@@ -19,6 +20,21 @@ const WORLD = {
   updated_at: "2026-01-02T00:00:00Z",
   locationCount: 7,
 };
+
+interface AlpineRuntime {
+  reactive: <T extends object,>(target: T,) => T;
+  effect: (callback: () => void,) => void;
+}
+
+class FakeMutationObserver {
+  observe(): void {}
+  disconnect(): void {}
+  takeRecords(): unknown[] {
+    return [];
+  }
+}
+
+const tick = (): Promise<void> => new Promise((resolve,) => setTimeout(resolve, 0,));
 
 let calls: { url: string; opts?: RequestInit }[] = [];
 let handler: ApiFetchMock = async () => Response.json({},);
@@ -53,13 +69,13 @@ test("viewWorld loads a single world into worldDetail", async () => {
   expect(adminWorlds.loadingWorldDetail,).toBe(false,);
 });
 
-test("viewWorld surfaces a 404 without clobbering the previous detail", async () => {
+test("viewWorld clears the open detail and keeps it null on a 404", async () => {
   adminWorlds.worldDetail = WORLD;
   handler = async () => Response.json({ message: "World not found", }, { status: 404, },);
 
   await adminWorlds.viewWorld("missing",);
 
-  expect(adminWorlds.worldDetail,).toEqual(WORLD,);
+  expect(adminWorlds.worldDetail,).toBeNull();
 });
 
 test("closeWorldDetail resets the detail and audit state", () => {
@@ -108,4 +124,91 @@ test("loadPowerAudit tolerates a non-array items payload", async () => {
   await adminWorlds.loadPowerAudit("w-1",);
 
   expect(adminWorlds.powerAudit,).toEqual([],);
+});
+
+test("viewWorld discards an earlier response after a newer world is selected", async () => {
+  let resolveSlow: (value: Response,) => void = () => {};
+  handler = (url,) => {
+    if (url === "/api/v1/admin/worlds/w-slow") {
+      return new Promise<Response>((resolve,) => {
+        resolveSlow = resolve;
+      },);
+    }
+
+    return Promise.resolve(Response.json({ ...WORLD, id: "w-2", name: "Other", },),);
+  };
+
+  const slow = adminWorlds.viewWorld("w-slow",);
+  await adminWorlds.viewWorld("w-2",);
+  resolveSlow(Response.json({ ...WORLD, id: "w-slow", name: "Slow", },),);
+  await slow;
+
+  expect(adminWorlds.worldDetail?.id,).toBe("w-2",);
+  expect(adminWorlds.loadingWorldDetail,).toBe(false,);
+});
+
+test("switching worlds while detail is open reinitializes the license panel for the new world", async () => {
+  handler = async (url,) => {
+    if (url === "/api/v1/admin/worlds/w-1") { return Response.json(WORLD,); }
+    if (url === "/api/v1/admin/worlds/w-2") {
+      return Response.json({ ...WORLD, id: "w-2", name: "Other", },);
+    }
+
+    if (url.endsWith("/license/use-flags",)) { return Response.json({ data: [], },); }
+    return new Response(null, { status: 404, },);
+  };
+
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const originalWindow = globals.window;
+  const originalMutationObserver = globals.MutationObserver;
+  globals.MutationObserver = FakeMutationObserver;
+  globals.window = {
+    Element: { prototype: {}, },
+    MutationObserver: FakeMutationObserver,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  try {
+    const { default: Alpine, } = await import("alpinejs");
+    const runtime = Alpine as unknown as AlpineRuntime;
+    const scope = runtime.reactive(adminWorlds,);
+    const panel: { current: { worldId: string; license: ReturnType<typeof createWorldLicense> } | null } = {
+      current: null,
+    };
+
+    // Mirrors Alpine's x-if + inner x-data: the binding evaluates once per mount.
+    runtime.effect(() => {
+      const detail = scope.worldDetail;
+      if (!detail) {
+        panel.current = null;
+        return;
+      }
+
+      if (!panel.current) {
+        const worldId = detail.id;
+        panel.current = { worldId, license: createWorldLicense(worldId,), };
+      }
+    },);
+
+    await tick();
+
+    await scope.viewWorld("w-1",);
+    await tick();
+    expect(panel.current?.worldId,).toBe("w-1",);
+
+    await scope.viewWorld("w-2",);
+    await tick();
+    expect(panel.current?.worldId,).toBe("w-2",);
+
+    const licenseCallsStart = calls.length;
+    await panel.current!.license.init();
+    expect(calls.slice(licenseCallsStart,).map((c,) => c.url).sort(),).toEqual([
+      "/api/v1/worlds/w-2/license",
+      "/api/v1/worlds/w-2/license/use-flags",
+    ],);
+  } finally {
+    globals.window = originalWindow;
+    globals.MutationObserver = originalMutationObserver;
+  }
 });

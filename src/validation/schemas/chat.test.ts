@@ -23,6 +23,7 @@ import {
   ChatRenameBody,
   ChatUpdateBody,
   ClassifierTagsUpdateBody,
+  PromptSectionsQuery,
 } from "./chat";
 
 /**
@@ -362,6 +363,27 @@ describe("ChatImpersonateBody", () => {
 
   test("rejects an empty string impersonateActorId", () => {
     expect(Value.Check(ChatImpersonateBody, body({ impersonateActorId: "" },),),).toBe(false,);
+  });
+});
+
+describe("PromptSectionsQuery — prompt section preview overrides", () => {
+  test("accepts empty query and bounded provider/model pins", () => {
+    expect(Value.Check(PromptSectionsQuery, body({},),),).toBe(true,);
+    expect(
+      Value.Check(PromptSectionsQuery, body({
+        actorId: "11111111-1111-4111-8111-111111111111",
+        provider: "openai",
+        modelId: "gpt-4o",
+      },),),
+    ).toBe(true,);
+  });
+
+  test("rejects malformed actorId and empty/overlong provider or model", () => {
+    expect(Value.Check(PromptSectionsQuery, body({ actorId: "not-a-uuid", },),),).toBe(false,);
+    expect(Value.Check(PromptSectionsQuery, body({ provider: "", },),),).toBe(false,);
+    expect(Value.Check(PromptSectionsQuery, body({ provider: "x".repeat(129,), },),),).toBe(false,);
+    expect(Value.Check(PromptSectionsQuery, body({ modelId: "x".repeat(257,), },),),).toBe(false,);
+    expect(Value.Check(PromptSectionsQuery, body({ provider: 42, },),),).toBe(false,);
   });
 });
 
