@@ -163,6 +163,24 @@ test("startEdit on an unlicensed world opens an empty SPDX draft", () => {
   expect(state.draft.allowedUse,).toEqual([],);
 });
 
+test("read-only panel blocks opening the editor and sending a PUT", async () => {
+  const readOnly = createWorldLicense("w1", false,);
+  handler = async (url,) =>
+    url.endsWith("/use-flags",)
+      ? Response.json({ data: ["view",], },)
+      : Response.json(SPDX_LICENSE,);
+
+  await readOnly.init();
+  expect(readOnly.canEdit,).toBe(false,);
+
+  readOnly.startEdit();
+  expect(readOnly.editing,).toBe(false,);
+
+  await readOnly.save();
+  expect(calls.some((c,) => c.opts?.method === "PUT"),).toBe(false,);
+  expect(readOnly.saveError,).toBe(false,);
+});
+
 test("buildLicensePayload sends exactly one nonempty SPDX id or custom text", () => {
   const spdx = buildLicensePayload({
     mode: "spdx",
@@ -366,8 +384,9 @@ test("panel wiring is included in world detail and admin worlds detail without d
     "utf8",
   );
 
-  expect(panel,).toContain('x-data="worldLicense(worldId)"',);
+  expect(panel,).toContain('x-data="worldLicense(worldId, canEditLicense)"',);
   expect(panel,).toContain('x-init="init()"',);
+  expect(panel,).toContain('x-show="canEdit"',);
   expect(panel,).toContain('x-model="draft.mode"',);
   expect(panel,).toContain('value="spdx"',);
   expect(panel,).toContain('value="custom"',);
@@ -376,5 +395,7 @@ test("panel wiring is included in world detail and admin worlds detail without d
   expect(panel,).toContain('data-testid="world-license-cancel"',);
   expect(panel,).not.toContain("DELETE",);
   expect(worldDetail,).toContain("{{> world-license-panel.html}}",);
+  expect(worldDetail,).toContain("canEditLicense: '{{worldCanEdit}}' === 'true'",);
   expect(adminWorlds,).toContain("{{> world-license-panel.html}}",);
+  expect(adminWorlds,).toContain("canEditLicense: true",);
 });

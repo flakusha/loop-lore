@@ -80,7 +80,7 @@ export const promptSections: PromptSectionsState & ThisType<PromptSectionsHost> 
 
   async loadPromptSections(chatId?: string,): Promise<void> {
     const id = chatId ?? this.activeChat;
-    if (!id) { return; }
+    if (!id || this._promptSectionsLoading) { return; }
 
     this._promptSectionsLoading = true;
     this._promptSectionsError = null;

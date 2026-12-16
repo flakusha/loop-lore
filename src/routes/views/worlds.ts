@@ -52,6 +52,7 @@ async function serveWorldsListDb(
   database: Kysely<DB>,
   userId: string | null,
   userRole: string | null,
+  translate?: (key: string,) => string,
 ): Promise<Response> {
   const worlds = await loadWorldsListViewModel(database, userId, userRole,);
 
@@ -64,7 +65,7 @@ async function serveWorldsListDb(
   }
 
   const items = (await loadWorldListCards(database, worlds,))
-    .map((card,) => renderWorldCard(card, Date.now(),))
+    .map((card,) => renderWorldCard(card, Date.now(), translate,))
     .join("",);
 
   return htmlResponse(items,);

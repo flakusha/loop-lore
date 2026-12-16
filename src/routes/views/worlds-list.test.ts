@@ -213,11 +213,50 @@ describe("renderWorldCard", () => {
     }, 0,);
 
     expect(html,).toContain('data-testid="world-license-summary"',);
-    expect(html,).toContain("⚖ custom &lt;b&gt;Custom&lt;/b&gt; terms",);
+    expect(html,).toContain("⚖ Custom license &lt;b&gt;Custom&lt;/b&gt; terms",);
     expect(html,).toContain("© Eve &lt;script&gt; · Keep notice",);
-    expect(html,).toContain("✓ view",);
-    expect(html,).toContain("✗ commercial",);
+    expect(html,).toContain("✓ View/read",);
+    expect(html,).toContain("✗ Commercial",);
     expect(html,).not.toContain("<b>Custom</b>",);
     expect(html,).not.toContain("<script>",);
+  });
+
+  test("localizes license labels and humanizes unknown flags", () => {
+    const translate = (key: string,) =>
+      key === "worlds.license.kindCustom"
+        ? "Licence personnalisée"
+        : key === "worlds.license.useFlags.share"
+        ? "Partager"
+        : key;
+
+    const html = renderWorldCard(
+      {
+        id: "w4",
+        name: "Translated",
+        description: null,
+        updatedAt: null,
+        locationCount: 0,
+        npcCount: 0,
+        timeOfDay: null,
+        weather: null,
+        license: {
+          kind: "custom",
+          spdxId: null,
+          licenseText: "Terms",
+          attributionAuthor: null,
+          attributionUrl: null,
+          attributionNotice: null,
+          allowedUse: ["share", "unknown_flag",],
+          prohibitedUse: ["unmapped_flag",],
+        },
+      },
+      0,
+      translate,
+    );
+
+    expect(html,).toContain("⚖ Licence personnalisée Terms",);
+    expect(html,).toContain("✓ Partager",);
+    expect(html,).toContain("✓ unknown flag",);
+    expect(html,).toContain("✗ unmapped flag",);
   });
 });

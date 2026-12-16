@@ -183,7 +183,8 @@
       "dropped": "除外",
       "yes": "はい",
       "no": "いいえ",
-      "totalBudget": "合計 {total} / 予算 {budget}"
+      "totalBudget": "合計 {total} / 予算 {budget}",
+      "refresh": "更新"
     }
   },
   "settings": {
@@ -907,7 +908,8 @@
       "requiredSecretReentry": "このシークレットを保持するには再入力してください。保存済みのシークレットは自動的に保持できません。",
       "loadFailed": "プラグイン設定の読み込みに失敗しました。",
       "saveFailed": "プラグイン設定の保存に失敗しました。",
-      "saved": "プラグイン設定を保存しました。"
+      "saved": "プラグイン設定を保存しました。",
+      "redactedMarker": "「{key}」の伏字プレースホルダーは保存できません。値を再入力するか、キーを削除してください。"
     }
   },
   "errors": {

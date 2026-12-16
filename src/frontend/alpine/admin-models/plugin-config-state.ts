@@ -135,6 +135,7 @@ export const pluginConfigState: PluginConfigState & ThisType<PluginConfigState> 
     this.pluginConfigError = "";
     if (!built.ok) {
       this.pluginConfigErrors = built.fieldErrors;
+      this.pluginConfigError = built.error ?? "";
       return;
     }
 

@@ -266,7 +266,8 @@
       "dropped": "Dropped",
       "yes": "Yes",
       "no": "No",
-      "totalBudget": "Total {total} / Budget {budget}"
+      "totalBudget": "Total {total} / Budget {budget}",
+      "refresh": "Refresh"
     }
   },
   "settings": {
@@ -990,7 +991,8 @@
       "requiredSecretReentry": "Re-enter this secret to keep it. A saved secret cannot be preserved automatically.",
       "loadFailed": "Failed to load plugin configuration.",
       "saveFailed": "Failed to save plugin configuration.",
-      "saved": "Plugin configuration saved."
+      "saved": "Plugin configuration saved.",
+      "redactedMarker": "A redacted placeholder in \"{key}\" cannot be saved. Re-enter the value or remove the key."
     }
   },
   "errors": {

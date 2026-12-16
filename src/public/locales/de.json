@@ -183,7 +183,8 @@
       "dropped": "Verworfen",
       "yes": "Ja",
       "no": "Nein",
-      "totalBudget": "Gesamt {total} / Budget {budget}"
+      "totalBudget": "Gesamt {total} / Budget {budget}",
+      "refresh": "Aktualisieren"
     }
   },
   "settings": {
@@ -907,7 +908,8 @@
       "requiredSecretReentry": "Gib dieses Geheimnis erneut ein, um es zu behalten. Ein gespeichertes Geheimnis kann nicht automatisch beibehalten werden.",
       "loadFailed": "Plugin-Konfiguration konnte nicht geladen werden.",
       "saveFailed": "Plugin-Konfiguration konnte nicht gespeichert werden.",
-      "saved": "Plugin-Konfiguration gespeichert."
+      "saved": "Plugin-Konfiguration gespeichert.",
+      "redactedMarker": "Ein geschwärzter Platzhalter in \"{key}\" kann nicht gespeichert werden. Gib den Wert erneut ein oder entferne den Schlüssel."
     }
   },
   "errors": {

@@ -50,13 +50,17 @@ export function promptSectionsRoutes(opts: HandlerOpts, prefix = "/api",) {
         const access = await checkChatAccess(database, chatId, userId, identity.userRole ?? null,);
         if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
-        const query = ctx.query as { actorId?: string; provider?: string; modelId?: string } | undefined;
+        const query = ctx.query as
+          | { actorId?: string; provider?: string; modelId?: string; action?: string }
+          | undefined;
+
         try {
           return jsonResponse(
             await loadPromptSectionMetrics(database, config, chatId, userId, {
               actorId: query?.actorId,
               provider: query?.provider,
               modelId: query?.modelId,
+              action: query?.action,
             },),
           );
         } catch (error) {

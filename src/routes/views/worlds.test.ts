@@ -11,6 +11,7 @@ import {
   insertChatSetupTemplates,
   insertLocations,
   insertUsers,
+  insertWorldLicenses,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { serveWorldDetail, } from "./view-serving";
@@ -64,6 +65,25 @@ describe("views/worlds", () => {
       const html = await (await serveWorldsListDb(db, "owner", "user",)).text();
       expect(html,).toContain("&lt;b&gt;X&lt;/b&gt;",);
       expect(html,).toContain("&lt;script&gt;s&lt;/script&gt;",);
+    });
+
+    test("localizes license summaries through the passed translator", async () => {
+      await insertWorlds(db, "owner", "Localized", { id: "w-l10n" as never, },);
+      await insertWorldLicenses(db, "w-l10n", {
+        spdx_or_custom: "spdx",
+        spdx_id: "MIT",
+        allowed_use: JSON.stringify(["view",],),
+      },);
+
+      const translate = (
+        key: string,
+      ) => ({ "worlds.license.kindSpdx": "Identifiant SPDX", "worlds.license.useFlags.view": "Lecture", }[
+        key
+      ] ?? key);
+
+      const html = await (await serveWorldsListDb(db, "owner", "user", translate,)).text();
+      expect(html,).toContain("⚖ Identifiant SPDX MIT",);
+      expect(html,).toContain("✓ Lecture",);
     });
   });
 
@@ -146,7 +166,64 @@ describe("views/worlds", () => {
       // replace() used to leave the rest as literal placeholders. replaceAll
       // must substitute them all.
       expect(html,).not.toContain("{{worldId}}",);
+      expect(html,).not.toContain("{{worldCanEdit}}",);
       expect(html,).toContain("w-sub",);
+    });
+
+    test("renders canEditLicense only for world owners or admins", async () => {
+      await insertWorlds(db, "owner", "Gate World", { id: "w-gate" as never, },);
+
+      const ownerHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "owner",
+        null,
+        null,
+        undefined,
+        "user",
+      ))!.text();
+
+      expect(ownerHtml,).toContain("canEditLicense: 'true' === 'true'",);
+
+      const adminHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "admin",
+        null,
+        null,
+        undefined,
+        "admin",
+      ))!.text();
+
+      expect(adminHtml,).toContain("canEditLicense: 'true' === 'true'",);
+
+      const viewerHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "other",
+        null,
+        null,
+        undefined,
+        "user",
+      ))!.text();
+
+      expect(viewerHtml,).toContain("canEditLicense: 'false' === 'true'",);
+
+      const noRoleHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "owner",
+        null,
+        null,
+        undefined,
+        null,
+      ))!.text();
+
+      expect(noRoleHtml,).toContain("canEditLicense: 'false' === 'true'",);
     });
 
     test("escapes a quote + tag worldId in every view placeholder", async () => {

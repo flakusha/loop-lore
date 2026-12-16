@@ -105,6 +105,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.sessionId,
         ctx.request,
         ctx.t,
+        ctx.userRole,
       );
 
       if (result) { return result; }

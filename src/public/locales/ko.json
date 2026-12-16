@@ -183,7 +183,8 @@
       "dropped": "제외됨",
       "yes": "예",
       "no": "아니오",
-      "totalBudget": "합계 {total} / 예산 {budget}"
+      "totalBudget": "합계 {total} / 예산 {budget}",
+      "refresh": "새로고침"
     }
   },
   "settings": {
@@ -907,7 +908,8 @@
       "requiredSecretReentry": "이 비밀 값을 유지하려면 다시 입력하세요. 저장된 비밀 값은 자동으로 보존할 수 없습니다.",
       "loadFailed": "플러그인 설정을 불러오지 못했습니다.",
       "saveFailed": "플러그인 설정을 저장하지 못했습니다.",
-      "saved": "플러그인 설정이 저장되었습니다."
+      "saved": "플러그인 설정이 저장되었습니다.",
+      "redactedMarker": "\"{key}\"의 마스킹된 자리 표시자는 저장할 수 없습니다. 값을 다시 입력하거나 키를 제거하세요."
     }
   },
   "errors": {

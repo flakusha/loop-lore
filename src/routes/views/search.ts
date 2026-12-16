@@ -155,6 +155,7 @@ async function serveCharactersSearch(
  * @param params
  * @param userId
  * @param userRole
+ * @param translate request translator for localized card labels
  * @returns the worlds visible to this user matching the query, as HTML
  */
 async function serveWorldsSearch(
@@ -162,6 +163,7 @@ async function serveWorldsSearch(
   params: URLSearchParams,
   userId: string | null,
   userRole: string | null,
+  translate?: (key: string,) => string,
 ): Promise<Response> {
   const query = params.get("q",)?.toLowerCase().trim() ?? "";
   const sort = params.get("sort",) ?? "name";
@@ -200,7 +202,7 @@ async function serveWorldsSearch(
   // the age. The search path used to render a bare card with a hardcoded
   // "0 chats" tag that was never a real count.
   const items = (await loadWorldListCards(database, worlds,))
-    .map((card,) => renderWorldCard(card, Date.now(),))
+    .map((card,) => renderWorldCard(card, Date.now(), translate,))
     .join("",);
 
   return htmlResponse(items,);

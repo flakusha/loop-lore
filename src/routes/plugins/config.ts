@@ -60,7 +60,10 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         const stored = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
         const schema = resolved.plugin.manifest.configSchema;
         const config = schema === undefined ? stored : redactSecretConfigValues(stored, schema,);
-        const form = schema === undefined ? [] : buildConfigForm(schema,);
+        const form = schema === undefined
+          ? []
+          : buildConfigForm(schema, resolved.plugin.manifest.config ?? {},);
+
         return jsonResponse({ config, form, },);
       },
       {

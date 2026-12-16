@@ -5,12 +5,13 @@
 
   Loads GET /api/v1/worlds/:worldId/license (404 = unlicensed) and the
   use-flag vocabulary from GET .../license/use-flags; saves replacement
-  terms with PUT .../license. Host scope supplies `worldId` (world detail
-  wrapper or admin worlds-panel detail wrapper). There is no delete action.
+  terms with PUT .../license. Host scope supplies `worldId` and
+  `canEditLicense` (world detail wrapper or admin worlds-panel detail
+  wrapper). There is no delete action.
 -->
 <section
   class="panel world-license-panel"
-  x-data="worldLicense(worldId)"
+  x-data="worldLicense(worldId, canEditLicense)"
   x-init="init()"
   aria-labelledby="world-license-heading"
   data-testid="world-license-panel"
@@ -84,6 +85,8 @@
         type="button"
         class="btn btn-secondary btn-sm"
         @click="startEdit()"
+        x-show="canEdit"
+        x-cloak
         x-text="t('worlds.license.edit')"
         data-testid="world-license-edit"
       >
@@ -96,6 +99,8 @@
         type="button"
         class="btn btn-secondary btn-sm"
         @click="startEdit()"
+        x-show="canEdit"
+        x-cloak
         x-text="t('worlds.license.setLicense')"
         data-testid="world-license-set"
       >

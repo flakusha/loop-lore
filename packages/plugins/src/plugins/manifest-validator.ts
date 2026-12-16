@@ -276,18 +276,28 @@ function checkMigrations(migrations: unknown, errors: string[],): void {
   }
 }
 
-/** Build the admin form descriptor list from a plugin's config schema. */
-export function buildConfigForm(schema: PluginConfigSchema,): ConfigField[] {
+/**
+ * Build the admin form descriptor list from a plugin's config schema.
+ * @param schema - Config schema with form properties.
+ * @param defaults - Manifest config defaults; only key presence is exposed
+ * (never the default value, so secret defaults cannot leak).
+ */
+export function buildConfigForm(
+  schema: PluginConfigSchema,
+  defaults: Record<string, unknown> = {},
+): ConfigField[] {
   return Object.entries(schema.properties,).map(([key, raw,],) => {
     const property = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
     const writeOnly = property.writeOnly === true
       || property.format === "password"
       || isSensitiveKey(key,);
+    const hasDefault = Object.hasOwn(defaults, key,) && defaults[key] !== undefined;
     return {
       key,
       type: typeof property.type === "string" ? property.type : "string",
       required: schema.required?.includes(key,) === true,
       writeOnly,
+      hasDefault,
     };
   },);
 }

@@ -379,6 +379,28 @@ describe("plugin config routes (FEAT-051)", () => {
     },);
 
     registry.setEnabled("cfg-plugin", true,);
+
+    registry.register({
+      manifest: {
+        name: "cfg-default-plugin",
+        version: "1.0",
+        description: "",
+        author: "test",
+        config: { endpoint: "https://default.example", apiKey: "manifest-secret", },
+        configSchema: {
+          type: "object",
+          properties: {
+            endpoint: { type: "string", },
+            apiKey: { type: "string", writeOnly: true, },
+          },
+          required: ["endpoint", "apiKey",],
+        },
+      },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("cfg-default-plugin", true,);
   },);
 
   afterAll(async () => {
@@ -462,6 +484,33 @@ describe("plugin config routes (FEAT-051)", () => {
     expect(get.status,).toBe(200,);
     const body = (await get.json()) as { config: Record<string, unknown> };
     expect(body.config,).toEqual({ token: "s3cret", },);
+  });
+
+  test("GET exposes default presence without values and PUT may omit required defaults", async () => {
+    const app = createPluginApp(db, "admin",);
+    const get = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config",),
+    );
+
+    expect(get.status,).toBe(200,);
+    const body = (await get.json()) as { config: Record<string, unknown>; form: unknown[] };
+    expect(body.form,).toEqual([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: true, },
+    ],);
+
+    expect(JSON.stringify(body.form,),).not.toContain("default.example",);
+    expect(JSON.stringify(body.form,),).not.toContain("manifest-secret",);
+
+    const put = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonStringifyOr({},),
+      },),
+    );
+
+    expect(put.status,).toBe(200,);
   });
 });
 

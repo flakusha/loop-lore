@@ -155,7 +155,11 @@
       </div>
 
       <!-- World license (W08): read-only summary for viewers + editor for owner/admin -->
-      <div class="world-page" x-data="{ worldId: '{{worldId}}' }" data-testid="world-license-section">
+      <div
+        class="world-page"
+        x-data="{ worldId: '{{worldId}}', canEditLicense: '{{worldCanEdit}}' === 'true' }"
+        data-testid="world-license-section"
+      >
         {{> world-license-panel.html}}
       </div>
 

@@ -344,6 +344,8 @@ export interface ConfigField {
   required: boolean;
   /** Secret fields accept writes but never echo a stored value. */
   writeOnly: boolean;
+  /** A manifest config default exists for this key (the value itself is never exposed). */
+  hasDefault: boolean;
 }
 
 // ── Logger subset for plugins ────────────────────────────────

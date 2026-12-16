@@ -183,7 +183,8 @@
       "dropped": "已丢弃",
       "yes": "是",
       "no": "否",
-      "totalBudget": "总计 {total} / 预算 {budget}"
+      "totalBudget": "总计 {total} / 预算 {budget}",
+      "refresh": "刷新"
     }
   },
   "settings": {
@@ -907,7 +908,8 @@
       "requiredSecretReentry": "请重新输入此密钥以保留它。已保存的密钥无法自动保留。",
       "loadFailed": "加载插件配置失败。",
       "saveFailed": "保存插件配置失败。",
-      "saved": "插件配置已保存。"
+      "saved": "插件配置已保存。",
+      "redactedMarker": "\"{key}\" 中的已遮盖占位符无法保存。请重新输入该值或删除该键。"
     }
   },
   "errors": {

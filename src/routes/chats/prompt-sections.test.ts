@@ -8,20 +8,24 @@ import {
   loadPromptSectionMetrics,
   PromptSectionActorNotFoundError,
 } from "../../assistant/prompt-section-metrics";
+import { wrapSection, } from "../../assistant/xml-utils";
 import { loadConfig, } from "../../config/load";
 import { ModelRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { DEFAULT_CONTEXT_WINDOW, } from "../../generation/context-window-config";
 import { createLogger, } from "../../logger";
+import { buildTaskClarification, } from "../../prompts/task-clarification";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
   insertChatParticipants,
   insertChats,
+  insertLocations,
   insertMessages,
   insertModelCapabilities,
   insertModelRoleOverrides,
   insertUsers,
+  insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { promptSectionsRoutes, } from "./prompt-sections";
@@ -74,6 +78,17 @@ function requireSection(body: PromptSectionMetrics, name: string,): PromptSectio
   const section = body.sections.find((item,) => item.name === name);
   expect(section,).toBeDefined();
   return section!;
+}
+
+function expectedStoryTaskChars(action: string,): number {
+  const content = buildTaskClarification({
+    task: "gm-decision",
+    action,
+    chatMode: "story",
+    gmName: "Actor B",
+  },);
+
+  return wrapSection("task", content,).length;
 }
 
 describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
@@ -412,11 +427,32 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
     expect(groupBody.sections.some((section,) => section.name === "groupParticipants"),).toBe(true,);
 
     const storyPrompt = "STORY_LLM_SYSTEM_PROMPT_W11";
+    const now = new Date().toISOString();
+    await insertModelCapabilities(db, "main-provider", "main-model", now, now, now, {
+      context_window: 4096,
+    },);
+
+    await insertModelRoleOverrides(db, "main-provider", "main-model", {
+      role: ModelRole.Main,
+    },);
+
+    await insertModelCapabilities(db, "story-provider", "story-model", now, now, now, {
+      context_window: 8192,
+    },);
+
+    await insertModelCapabilities(db, "actor-provider", "actor-model", now, now, now, {
+      context_window: 16384,
+    },);
+
+    const worldId = await insertWorlds(db, ownerId, "Story World",);
+    const locationId = await insertLocations(db, worldId, "Dragon Cave",);
     const storyChatId = uid();
     await insertChats(db, "Story Chat", ownerId, {
       id: storyChatId,
       type: "direct",
       mode: "story",
+      world_id: worldId,
+      current_location_id: locationId,
       gm_config: JSON.stringify({
         llmConfig: {
           provider: "story-provider",
@@ -438,8 +474,80 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
     expect(storyRes.status,).toBe(200,);
     const storyBody = (await storyRes.json()) as PromptSectionMetrics;
     expect(requireSection(storyBody, "system",).chars,).toBe(storyPrompt.length,);
+    expect(storyBody.budget,).toBe(8192,);
+    expect(requireSection(storyBody, "taskClarification",).chars,).toBe(
+      expectedStoryTaskChars(`advance story at "Dragon Cave"`,),
+    );
+
     expect(storyBody.sections.some((section,) => section.name === "taskClarification"),).toBe(true,);
     expect(storyBody.sections.some((section,) => section.name === "groupParticipants"),).toBe(false,);
+
+    const actionRes = await app.handle(
+      new Request(
+        `http://localhost/api/chats/${storyChatId}/prompt-sections?action=inspect%20the%20altar`,
+      ),
+    );
+
+    expect(actionRes.status,).toBe(200,);
+    const actionBody = (await actionRes.json()) as PromptSectionMetrics;
+    expect(requireSection(actionBody, "taskClarification",).chars,).toBe(
+      expectedStoryTaskChars("inspect the altar",),
+    );
+
+    const invalidActionRes = await app.handle(
+      new Request(`http://localhost/api/chats/${storyChatId}/prompt-sections?action=`,),
+    );
+
+    expect(invalidActionRes.status,).toBe(422,);
+
+    await db.updateTable("chats",)
+      .set({
+        gm_config: JSON.stringify({
+          llmConfig: {
+            provider: "story-provider",
+            model: "story-model",
+            systemPrompt: storyPrompt,
+            temperature: 0.7,
+            maxTokens: 512,
+          },
+          actorModels: {
+            [actorB]: { provider: "actor-provider", model: "actor-model", },
+          },
+        },),
+      },)
+      .where("id", "=", storyChatId,)
+      .execute();
+
+    const actorModelRes = await app.handle(
+      new Request(`http://localhost/api/chats/${storyChatId}/prompt-sections`,),
+    );
+
+    expect(actorModelRes.status,).toBe(200,);
+    const actorModelBody = (await actorModelRes.json()) as PromptSectionMetrics;
+    expect(actorModelBody.budget,).toBe(16384,);
+    expect(requireSection(actorModelBody, "taskClarification",).chars,).toBe(
+      expectedStoryTaskChars(`advance story at "Dragon Cave"`,),
+    );
+
+    const plainStoryId = uid();
+    await insertChats(db, "Plain Story", ownerId, {
+      id: plainStoryId,
+      type: "direct",
+      mode: "story",
+    } as never,);
+
+    await insertChatParticipants(db, plainStoryId, ownerId, { role_in_chat: "owner" as never, },);
+    await insertChatParticipants(db, plainStoryId, actorB, { role_in_chat: "character" as never, },);
+    const plainRes = await app.handle(
+      new Request(`http://localhost/api/chats/${plainStoryId}/prompt-sections`,),
+    );
+
+    expect(plainRes.status,).toBe(200,);
+    const plainBody = (await plainRes.json()) as PromptSectionMetrics;
+    expect(plainBody.budget,).toBe(DEFAULT_CONTEXT_WINDOW.maxContextTokens,);
+    expect(requireSection(plainBody, "taskClarification",).chars,).toBe(
+      expectedStoryTaskChars(`advance story at "unknown"`,),
+    );
 
     await db.destroy();
   });

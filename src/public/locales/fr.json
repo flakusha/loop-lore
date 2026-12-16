@@ -183,7 +183,8 @@
       "dropped": "Rejetée",
       "yes": "Oui",
       "no": "Non",
-      "totalBudget": "Total {total} / Budget {budget}"
+      "totalBudget": "Total {total} / Budget {budget}",
+      "refresh": "Actualiser"
     }
   },
   "settings": {
@@ -907,7 +908,8 @@
       "requiredSecretReentry": "Saisissez à nouveau ce secret pour le conserver. Un secret enregistré ne peut pas être conservé automatiquement.",
       "loadFailed": "Impossible de charger la configuration du plugin.",
       "saveFailed": "Impossible d'enregistrer la configuration du plugin.",
-      "saved": "Configuration du plugin enregistrée."
+      "saved": "Configuration du plugin enregistrée.",
+      "redactedMarker": "Un marqueur masqué dans \"{key}\" ne peut pas être enregistré. Saisissez à nouveau la valeur ou supprimez la clé."
     }
   },
   "errors": {

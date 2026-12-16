@@ -169,7 +169,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
 
-      return await serveWorldsListDb(database, ...actorArgs(ctx,),);
+      return await serveWorldsListDb(database, ...actorArgs(ctx,), ctx.t as ((key: string,) => string) | undefined,);
     }, ok200,)
     // HTMX search endpoints
     .get("/dynamic/gallery/search", async (ctx: any,) => {
@@ -205,7 +205,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       if (gate instanceof Response) { return gate; }
 
       const url = new URL(ctx.request.url,);
-      return await serveWorldsSearch(database, url.searchParams, ...actorArgs(ctx,),);
+      return await serveWorldsSearch(database, url.searchParams, ...actorArgs(ctx,), ctx.t as ((key: string,) => string) | undefined,);
     }, ok200,)
     .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200,)
     .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200,)

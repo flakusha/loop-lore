@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 290
+// size-allow: 300
 
 /**
  * World license display + owner/admin editor (W08).
@@ -69,6 +69,7 @@ export type BuildLicenseResult =
 /** Alpine component state for the shared world-license panel. */
 export interface WorldLicenseState {
   worldId: string;
+  canEdit: boolean;
   loading: boolean;
   loadError: boolean;
   license: WorldLicense | null;
@@ -209,13 +210,15 @@ function errorMessageFromBody(body: unknown,): string | null {
 /**
  * Build a fresh world-license panel state.
  * @param worldId the world whose license is managed
+ * @param canEdit whether the viewer may edit the license (owner/admin)
  * @returns the Alpine component state
  */
-export function createWorldLicense(worldId: string,): WorldLicenseState {
+export function createWorldLicense(worldId: string, canEdit = true,): WorldLicenseState {
   const baseUrl = `/api/v1/worlds/${encodeURIComponent(worldId,)}/license`;
 
   return {
     worldId,
+    canEdit,
     loading: true,
     loadError: false,
     license: null,
@@ -294,6 +297,7 @@ export function createWorldLicense(worldId: string,): WorldLicenseState {
     },
 
     startEdit() {
+      if (!this.canEdit) { return; }
       this.draft = this.license ? draftFromLicense(this.license,) : emptyDraft();
       this.saveError = false;
       this.saveMessage = null;
@@ -307,7 +311,7 @@ export function createWorldLicense(worldId: string,): WorldLicenseState {
     },
 
     async save() {
-      if (this.saving) { return; }
+      if (!this.canEdit || this.saving) { return; }
       const built = buildLicensePayload(this.draft,);
       if (!built.ok) {
         this.saveError = true;

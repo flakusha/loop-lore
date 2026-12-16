@@ -30,13 +30,14 @@ export interface PluginConfigField {
   type: string;
   required: boolean;
   writeOnly: boolean;
+  hasDefault: boolean;
   control: PluginConfigControl;
 }
 
 /** Result of validating the edited form into a PUT override object. */
 export type BuildPluginConfigResult =
   | { ok: true; payload: Record<string, unknown> }
-  | { ok: false; fieldErrors: Record<string, string> };
+  | { ok: false; fieldErrors: Record<string, string>; error?: string };
 
 /**
  * Pick the control for a returned field type.
@@ -69,6 +70,7 @@ export function mapPluginConfigFields(form: unknown,): PluginConfigField[] {
       type,
       required: raw.required === true,
       writeOnly,
+      hasDefault: raw.hasDefault === true,
       control: pluginConfigControl(type, writeOnly,),
     },);
   }
@@ -98,6 +100,14 @@ function formatFieldValue(field: PluginConfigField, value: unknown,): string {
 
 function hasStoredKey(config: Record<string, unknown>, key: string,): boolean {
   return Object.prototype.hasOwnProperty.call(config, key,) && config[key] !== undefined;
+}
+
+/** Recursively detect the redaction sentinel so it can never be resubmitted. */
+function containsRedactedMarker(value: unknown,): boolean {
+  if (value === REDACTED_MARKER) { return true; }
+  if (Array.isArray(value,)) { return value.some(containsRedactedMarker,); }
+  if (isRecord(value,)) { return Object.values(value,).some(containsRedactedMarker,); }
+  return false;
 }
 
 /**
@@ -204,13 +214,30 @@ export function buildPluginConfigPayload(
 
     if (error !== "") {
       fieldErrors[field.key] = error;
-    } else if (field.required && !included) {
+    } else if (field.required && !included && !field.hasDefault) {
       fieldErrors[field.key] = field.control === "password" && hasStoredKey(storedConfig, field.key,)
         ? t("admin.pluginConfig.requiredSecretReentry",)
         : t("admin.pluginConfig.required",);
     }
   }
 
-  if (Object.keys(fieldErrors,).length > 0) { return { ok: false, fieldErrors, }; }
+  const unknownMarkerErrors: string[] = [];
+  for (const [key, value,] of Object.entries(payload,)) {
+    if (!containsRedactedMarker(value,)) { continue; }
+    const message = t("admin.pluginConfig.redactedMarker", { key, },);
+    if (formKeys.has(key,)) {
+      fieldErrors[key] = message;
+    } else if (!unknownMarkerErrors.includes(message,)) {
+      unknownMarkerErrors.push(message,);
+    }
+  }
+
+  const formError = unknownMarkerErrors.join(" ",);
+  if (Object.keys(fieldErrors,).length > 0 || formError !== "") {
+    return formError === ""
+      ? { ok: false, fieldErrors, }
+      : { ok: false, fieldErrors, error: formError, };
+  }
+
   return { ok: true, payload, };
 }

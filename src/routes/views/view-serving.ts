@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { can, } from "../../users/permissions";
 import { ALLOWED_VIEWS, } from "./constants";
 import { escapeHtmlAndJsString, } from "./escape-html";
 import { loadView, notFoundView, respond, } from "./layout";
@@ -126,6 +127,7 @@ function serveWorldsList(
  * @param sessionId
  * @param request
  * @param t
+ * @param userRole
  * @returns the rendered world detail view, not-found page when no such world exists
  */
 async function serveWorldDetail(
@@ -136,14 +138,26 @@ async function serveWorldDetail(
   sessionId?: string | null,
   request?: Request | null,
   t?: (key: string,) => string,
+  userRole?: string | null,
 ): Promise<Response | null> {
-  const world = await database.selectFrom("worlds",).select("id",).where("id", "=", worldId,).executeTakeFirst();
+  const world = await database
+    .selectFrom("worlds",)
+    .select(["id", "owner_id",],)
+    .where("id", "=", worldId,)
+    .executeTakeFirst();
+
   if (!world) { return notFoundView("World not found", isHtmx, "World not found", userId, sessionId, request,); }
 
   let content = loadView("world-detail",);
   if (!content) { return null; }
 
+  const isOwner = userId != null && world.owner_id === userId;
+  const canEditLicense = isOwner
+    ? (can(userRole ?? null, "world.edit_own",) || can(userRole ?? null, "world.edit_any",))
+    : can(userRole ?? null, "world.edit_any",);
+
   content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(worldId,),);
+  content = content.replaceAll("{{worldCanEdit}}", () => String(canEditLicense,),);
   return respond(content, isHtmx, "World — Details", userId, sessionId, request, t,);
 }
 

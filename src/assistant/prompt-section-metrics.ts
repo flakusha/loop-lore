@@ -40,10 +40,12 @@ export interface PromptSectionMetrics {
 export interface PromptSectionMetricsOptions {
   /** Explicit chat participant to preview as (validated against membership). */
   actorId?: string;
-  /** Explicit provider pin (falls back to production main-model resolution). */
+  /** Explicit provider pin (falls back to production model resolution). */
   provider?: string;
-  /** Explicit model pin (falls back to production main-model resolution). */
+  /** Explicit model pin (falls back to production model resolution). */
   modelId?: string;
+  /** Explicit story action override (defaults to the production current-location action). */
+  action?: string;
 }
 
 /** Thrown when an explicit preview actor is not a member of the chat. */
@@ -59,7 +61,13 @@ interface ResolvedPreviewTarget {
   modelId: string;
 }
 
-async function resolvePreviewTarget(
+interface PreviewTargetContext {
+  isStory: boolean;
+  gmConfig: GmConfig | null;
+  actorId: string | null;
+}
+
+async function resolveMainPreviewTarget(
   config: Config,
   database: Kysely<DB>,
   opts: PromptSectionMetricsOptions,
@@ -78,6 +86,35 @@ async function resolvePreviewTarget(
     modelId = generation?.defaultModels?.[providerId] ?? "";
   }
 
+  return { providerId, modelId, };
+}
+
+/**
+ * Story previews mirror production `llmDecision`'s GM target chain:
+ * `actorModels[actorId]` first, then `gm_config.llmConfig`, then `"default"`.
+ * The capability registry resolves the budget for that target; when no story
+ * target provider is configured (production omits `providerId`), the
+ * assembler falls back to the default context window.
+ * @param config
+ * @param database
+ * @param opts
+ * @param ctx
+ * @returns Resolved provider/model target
+ */
+async function resolvePreviewTarget(
+  config: Config,
+  database: Kysely<DB>,
+  opts: PromptSectionMetricsOptions,
+  ctx: PreviewTargetContext,
+): Promise<ResolvedPreviewTarget> {
+  const hasExplicitPin = opts.provider !== undefined || opts.modelId !== undefined;
+  if (!ctx.isStory || hasExplicitPin) {
+    return resolveMainPreviewTarget(config, database, opts,);
+  }
+
+  const actorModel = ctx.actorId ? ctx.gmConfig?.actorModels?.[ctx.actorId] : undefined;
+  const providerId = actorModel?.provider ?? ctx.gmConfig?.llmConfig?.provider;
+  const modelId = actorModel?.model ?? ctx.gmConfig?.llmConfig?.model ?? "default";
   return { providerId, modelId, };
 }
 
@@ -141,12 +178,33 @@ async function loadGroupParticipantIds(
 }
 
 /**
+ * Match production story context's current-location naming: missing
+ * location id/row resolves to `"unknown"` (world-state context builder).
+ * @param database
+ * @param currentLocationId
+ * @returns Current location name for the story task action
+ */
+async function resolveStoryLocationName(
+  database: Kysely<DB>,
+  currentLocationId: string | null | undefined,
+): Promise<string> {
+  if (!currentLocationId) { return "unknown"; }
+  const location = await database
+    .selectFrom("locations",)
+    .select("name",)
+    .where("id", "=", currentLocationId,)
+    .executeTakeFirst();
+
+  return location?.name ?? "unknown";
+}
+
+/**
  * Assemble the chat prompt and project only section metrics.
  * @param database - Kysely db handle
  * @param config - App config used by prompt assembly
  * @param chatId - Target chat
  * @param userId - Authenticated requester (for persona/preference sections)
- * @param opts - Optional actor/provider/model preview overrides
+ * @param opts - Optional actor/provider/model/action preview overrides
  * @returns Sanitized section metrics plus total and budget
  * @throws {PromptSectionActorNotFoundError} when an explicit actor is not a participant
  * @throws {unknown} when prompt assembly itself throws
@@ -160,25 +218,29 @@ export async function loadPromptSectionMetrics(
 ): Promise<PromptSectionMetrics> {
   const chat = await database
     .selectFrom("chats",)
-    .select(["type", "mode", "gm_config",],)
+    .select(["type", "mode", "gm_config", "current_location_id",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
-  const target = await resolvePreviewTarget(config, database, opts,);
-  const budget = await resolvePromptBudget(database, target,);
+  const isStory = chat?.mode === "story";
+  const gmConfig = chat?.gm_config ? jsonParseOr<GmConfig | null>(chat.gm_config, null,) : null;
   const actorId = await resolvePreviewActor(database, config, chatId, chat?.type, userId, opts.actorId,);
+  const target = await resolvePreviewTarget(config, database, opts, { isStory, gmConfig, actorId, },);
+  const budget = await resolvePromptBudget(database, target,);
   if (!actorId) {
     return { sections: [], total: 0, budget, };
   }
 
-  const isStory = chat?.mode === "story";
-  const gmConfig = chat?.gm_config ? jsonParseOr<GmConfig | null>(chat.gm_config, null,) : null;
   const systemPromptOverride = isStory
     ? gmConfig?.llmConfig?.systemPrompt ?? resolveSystemPrompt(config.templates?.llm, "gm",)
     : resolveGmRoleSystemPrompt({ config, gmConfig: chat?.gm_config, },);
 
   const groupParticipantIds = !isStory && chat?.type === "group"
     ? await loadGroupParticipantIds(database, chatId, actorId,)
+    : undefined;
+
+  const action = isStory
+    ? opts.action ?? `advance story at "${await resolveStoryLocationName(database, chat?.current_location_id,)}"`
     : undefined;
 
   const assembled = await new PromptAssembler(database,).assemble({
@@ -194,6 +256,7 @@ export async function loadPromptSectionMetrics(
     includeExamples: false,
     includeStoryContext: isStory ? true : undefined,
     task: isStory ? "gm-decision" : "auto-reply",
+    action,
   },);
 
   return {

@@ -4,6 +4,7 @@
 import "./i18n.test-helper";
 
 import { afterEach, expect, mock, test as bunTest, } from "bun:test";
+import { readFileSync, } from "node:fs";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatPromptTemplate, } from "./chat-prompt-template";
 import { promptSections, type PromptSectionsState, } from "./prompt-sections";
@@ -127,6 +128,60 @@ describeOrSkip("promptSections.loadPromptSections", () => {
     expect(offline._promptSectionsLoading,).toBe(false,);
     expect(offline._promptSections,).toBeNull();
     expect(offline._promptSectionsError,).toBeTruthy();
+  });
+
+  test("manual refresh replaces stale metrics", async () => {
+    mockFetch(200, { sections: [], total: 0, budget: 1024, },);
+    const host = fresh();
+    await host.loadPromptSections();
+
+    mockFetch(200, {
+      sections: [{ name: "system", chars: 11, tokens: 3, dropped: false, },],
+      total: 3,
+      budget: 4096,
+    },);
+
+    await host.loadPromptSections();
+
+    expect(fetchCalls.length,).toBe(2,);
+    expect(host._promptSectionsLoading,).toBe(false,);
+    expect(host._promptSections,).toEqual({
+      sections: [{ name: "system", chars: 11, tokens: 3, dropped: false, },],
+      total: 3,
+      budget: 4096,
+    },);
+  });
+
+  test("ignores refresh while a load is already in flight", async () => {
+    let resolveFetch: ((response: Response,) => void) | undefined;
+    fetchHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolveFetch = resolve;
+      },);
+
+    const host = fresh();
+    const inFlight = host.loadPromptSections();
+
+    expect(host._promptSectionsLoading,).toBe(true,);
+    await host.loadPromptSections();
+    expect(fetchCalls.length,).toBe(1,);
+
+    resolveFetch?.(Response.json({ sections: [], total: 0, budget: 1024, },),);
+    await inFlight;
+    expect(host._promptSectionsLoading,).toBe(false,);
+    expect(host._promptSections,).toEqual({ sections: [], total: 0, budget: 1024, },);
+  });
+
+  test("prompt settings template wires manual refresh to loader and disabled state", () => {
+    const template = readFileSync(
+      new URL("../../components/chat/chat-settings-modal/_prompt.html", import.meta.url,),
+      "utf8",
+    );
+
+    expect(template,).toContain('data-testid="prompt-sections-refresh"',);
+    expect(template,).toContain('@click="loadPromptSections()"',);
+    expect(template,).toContain(':disabled="_promptSectionsLoading"',);
+    expect(template,).toContain('t("chat.promptSections.refresh")',);
   });
 },);
 

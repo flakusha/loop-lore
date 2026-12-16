@@ -143,10 +143,31 @@ describe("manifest contract additions", () => {
     },);
 
     expect(form,).toEqual([
-      { key: "mode", type: "string", required: false, writeOnly: false, },
-      { key: "apiKey", type: "string", required: true, writeOnly: true, },
-      { key: "pin", type: "string", required: false, writeOnly: true, },
-      { key: "botToken", type: "string", required: false, writeOnly: true, },
+      { key: "mode", type: "string", required: false, writeOnly: false, hasDefault: false, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: false, },
+      { key: "pin", type: "string", required: false, writeOnly: true, hasDefault: false, },
+      { key: "botToken", type: "string", required: false, writeOnly: true, hasDefault: false, },
     ]);
+  });
+
+  test("buildConfigForm marks manifest defaults without exposing secret values", () => {
+    const schema = {
+      type: "object" as const,
+      properties: {
+        endpoint: { type: "string", },
+        apiKey: { type: "string", writeOnly: true, },
+        optional: { type: "string", },
+      },
+      required: ["endpoint", "apiKey",],
+    };
+    const form = buildConfigForm(schema, { endpoint: "https://default.example", apiKey: "manifest-secret", },);
+
+    expect(form,).toEqual([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: true, },
+      { key: "optional", type: "string", required: false, writeOnly: false, hasDefault: false, },
+    ]);
+    expect(JSON.stringify(form,),).not.toContain("https://default.example");
+    expect(JSON.stringify(form,),).not.toContain("manifest-secret");
   });
 });

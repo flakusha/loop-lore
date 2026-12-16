@@ -148,6 +148,16 @@ describe("plugin config form mapping", () => {
     expect(fields[1]!.writeOnly,).toBe(true,);
   });
 
+  test("maps hasDefault from returned form entries", () => {
+    const fields = mapPluginConfigFields([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "plain", type: "string", required: false, writeOnly: false, },
+    ],);
+
+    expect(fields[0]!.hasDefault,).toBe(true,);
+    expect(fields[1]!.hasDefault,).toBe(false,);
+  });
+
   test("seeds non-secret values and leaves write-only controls blank", () => {
     const init = initializePluginConfigValues(FIELDS, {
       endpoint: "https://api.example",
@@ -242,6 +252,82 @@ describe("plugin config payload builder", () => {
     expect(retained.ok,).toBe(true,);
   });
 
+  test("omits empty required fields that have a manifest default", () => {
+    const fields = mapPluginConfigFields([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: true, },
+    ],);
+
+    const result = buildPluginConfigPayload(fields, {}, { endpoint: "", apiKey: "", },);
+    expect(result,).toEqual({ ok: true, payload: {}, },);
+
+    const withExistingSecret = buildPluginConfigPayload(
+      fields,
+      { apiKey: "[REDACTED]", },
+      { endpoint: "", apiKey: "[REDACTED]", },
+    );
+
+    expect(withExistingSecret,).toEqual({ ok: true, payload: {}, },);
+  });
+
+  test("rejects redaction markers in copied unknown stored values and nested values", () => {
+    const values = {
+      endpoint: "https://api.example",
+      apiKey: "",
+      retries: "",
+      enabled: "",
+      options: "",
+      tags: "",
+    };
+
+    const topLevel = buildPluginConfigPayload(
+      FIELDS,
+      { endpoint: "https://api.example", apiKey: "[REDACTED]", legacySecret: "[REDACTED]", },
+      values,
+    );
+
+    expect(topLevel.ok,).toBe(false,);
+    if (!topLevel.ok) {
+      expect(topLevel.error,).toContain('"legacySecret"',);
+      expect(topLevel.fieldErrors,).toEqual({},);
+    }
+
+    const nested = buildPluginConfigPayload(
+      FIELDS,
+      { endpoint: "https://api.example", apiKey: "[REDACTED]", nested: { list: ["[REDACTED]",], }, },
+      values,
+    );
+
+    expect(nested.ok,).toBe(false,);
+    if (!nested.ok) {
+      expect(nested.error,).toContain('"nested"',);
+    }
+  });
+
+  test("rejects redaction markers in form values inline", () => {
+    const direct = buildPluginConfigPayload(
+      FIELDS,
+      { endpoint: "https://api.example", apiKey: "[REDACTED]", },
+      { endpoint: "[REDACTED]", apiKey: "", },
+    );
+
+    expect(direct.ok,).toBe(false,);
+    if (!direct.ok) {
+      expect(direct.fieldErrors.endpoint,).toContain('"endpoint"',);
+    }
+
+    const nested = buildPluginConfigPayload(
+      FIELDS,
+      { endpoint: "https://api.example", apiKey: "[REDACTED]", },
+      { endpoint: "https://api.example", apiKey: "", options: '{"secret":"[REDACTED]"}', },
+    );
+
+    expect(nested.ok,).toBe(false,);
+    if (!nested.ok) {
+      expect(nested.fieldErrors.options,).toContain('"options"',);
+    }
+  });
+
   test("reports invalid number, JSON, and container type errors inline", () => {
     const result = buildPluginConfigPayload(
       FIELDS,
@@ -255,7 +341,7 @@ describe("plugin config payload builder", () => {
     }
 
     const wrongObject = buildPluginConfigPayload(
-      [{ key: "options", type: "object", required: false, writeOnly: false, control: "json", },],
+      [{ key: "options", type: "object", required: false, writeOnly: false, hasDefault: false, control: "json", },],
       {},
       { options: "[]", },
     );
@@ -413,6 +499,39 @@ describe("pluginState config editor", () => {
 
     expect(calls,).toHaveLength(1,);
     expect(ctx.pluginConfigErrors.options,).toBeTruthy();
+    expect(ctx.savingPluginConfig,).toBe(false,);
+  });
+
+  test("savePluginConfig blocks a stored redaction marker without sending PUT", async () => {
+    mockFetch(200, {
+      config: { endpoint: "https://api.example", apiKey: "[REDACTED]", legacySecret: "[REDACTED]", },
+      form: FORM,
+    },);
+
+    const ctx = makeCtx();
+    await pluginState.openPluginConfig!.call(ctx, "sample",);
+    await pluginState.savePluginConfig!.call(ctx,);
+
+    expect(calls,).toHaveLength(1,);
+    expect(ctx.pluginConfigErrors,).toEqual({},);
+    expect(ctx.pluginConfigError,).toContain('"legacySecret"',);
+    expect(ctx.savingPluginConfig,).toBe(false,);
+  });
+
+  test("savePluginConfig blocks a redaction marker inside a JSON field without sending PUT", async () => {
+    mockFetch(200, {
+      config: { endpoint: "https://api.example", apiKey: "[REDACTED]", },
+      form: FORM,
+    },);
+
+    const ctx = makeCtx();
+    await pluginState.openPluginConfig!.call(ctx, "sample",);
+    pluginState.setPluginConfigValue!.call(ctx, "options", '{"secret":"[REDACTED]"}',);
+    await pluginState.savePluginConfig!.call(ctx,);
+
+    expect(calls,).toHaveLength(1,);
+    expect(ctx.pluginConfigErrors.options,).toContain('"options"',);
+    expect(ctx.pluginConfigError,).toBe("",);
     expect(ctx.savingPluginConfig,).toBe(false,);
   });
 
