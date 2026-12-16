@@ -92,9 +92,10 @@ async function resolveMainPreviewTarget(
 /**
  * Story previews mirror production `llmDecision`'s GM target chain:
  * `actorModels[actorId]` first, then `gm_config.llmConfig`, then `"default"`.
- * The capability registry resolves the budget for that target; when no story
- * target provider is configured (production omits `providerId`), the
- * assembler falls back to the default context window.
+ * Production passes neither `providerId` nor `tokenBudget` to the assembler,
+ * so unpinned story previews resolve only `modelId` and let the assembler use
+ * its default context window. Explicit query pins are debug overrides and keep
+ * the capability-registry budget resolution.
  * @param config
  * @param database
  * @param opts
@@ -113,9 +114,9 @@ async function resolvePreviewTarget(
   }
 
   const actorModel = ctx.actorId ? ctx.gmConfig?.actorModels?.[ctx.actorId] : undefined;
-  const providerId = actorModel?.provider ?? ctx.gmConfig?.llmConfig?.provider;
   const modelId = actorModel?.model ?? ctx.gmConfig?.llmConfig?.model ?? "default";
-  return { providerId, modelId, };
+  // Production omits providerId (and tokenBudget), so no registry-derived budget.
+  return { providerId: undefined, modelId, };
 }
 
 async function resolvePromptBudget(

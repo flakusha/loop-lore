@@ -440,10 +440,6 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
       context_window: 8192,
     },);
 
-    await insertModelCapabilities(db, "actor-provider", "actor-model", now, now, now, {
-      context_window: 16384,
-    },);
-
     const worldId = await insertWorlds(db, ownerId, "Story World",);
     const locationId = await insertLocations(db, worldId, "Dragon Cave",);
     const storyChatId = uid();
@@ -474,13 +470,25 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
     expect(storyRes.status,).toBe(200,);
     const storyBody = (await storyRes.json()) as PromptSectionMetrics;
     expect(requireSection(storyBody, "system",).chars,).toBe(storyPrompt.length,);
-    expect(storyBody.budget,).toBe(8192,);
+    // Production llmDecision omits providerId/tokenBudget, so the assembler default applies.
+    expect(storyBody.budget,).toBe(DEFAULT_CONTEXT_WINDOW.maxContextTokens,);
     expect(requireSection(storyBody, "taskClarification",).chars,).toBe(
       expectedStoryTaskChars(`advance story at "Dragon Cave"`,),
     );
 
     expect(storyBody.sections.some((section,) => section.name === "taskClarification"),).toBe(true,);
     expect(storyBody.sections.some((section,) => section.name === "groupParticipants"),).toBe(false,);
+
+    const pinnedStoryRes = await app.handle(
+      new Request(
+        `http://localhost/api/chats/${storyChatId}/prompt-sections?provider=story-provider&modelId=story-model`,
+      ),
+    );
+
+    expect(pinnedStoryRes.status,).toBe(200,);
+    const pinnedStoryBody = (await pinnedStoryRes.json()) as PromptSectionMetrics;
+    // Explicit query pins are debug overrides and keep registry budget resolution.
+    expect(pinnedStoryBody.budget,).toBe(8192,);
 
     const actionRes = await app.handle(
       new Request(
@@ -524,7 +532,8 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
 
     expect(actorModelRes.status,).toBe(200,);
     const actorModelBody = (await actorModelRes.json()) as PromptSectionMetrics;
-    expect(actorModelBody.budget,).toBe(16384,);
+    // actorModels only feeds modelId; production still omits providerId/tokenBudget.
+    expect(actorModelBody.budget,).toBe(DEFAULT_CONTEXT_WINDOW.maxContextTokens,);
     expect(requireSection(actorModelBody, "taskClarification",).chars,).toBe(
       expectedStoryTaskChars(`advance story at "Dragon Cave"`,),
     );
