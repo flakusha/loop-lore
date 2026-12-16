@@ -149,7 +149,7 @@ export const statAllocation: StatAllocationState = {
   },
 
   async loadStored(actorId: string,) {
-    const res = await apiFetch(`/api/v1/rpg/stat-allocation/${actorId}`, {},);
+    const res = await apiFetch(`/api/v1/rpg/stat-allocation/${actorId}`, { allowNon2xx: true, },);
 
     if (res.ok) {
       const parsed = await safeResponseJson(res,) as any;

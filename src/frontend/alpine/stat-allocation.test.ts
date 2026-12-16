@@ -200,6 +200,70 @@ describeOrSkip("statAllocation.load", () => {
     expect(ctx.selectedTraits,).toEqual(["trait-1",],);
   });
 
+  test("404 from loadStored is the empty state, not an error (D-B1)", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 0,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: {},
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return new Response("not found", { status: 404, },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.error,).toBe("",);
+    expect(ctx.configLoaded,).toBe(true,);
+    expect(ctx.canAllocate(),).toBe(false,);
+    const storedCall = calls.find((call,) => call.url.includes("/stat-allocation/actor-1",));
+    expect((storedCall?.opts as { allowNon2xx?: boolean } | undefined)?.allowNon2xx,).toBe(true,);
+  });
+
+  test("non-404 failure from loadStored surfaces an error", async () => {
+    const ctx = baseCtx();
+    ctx.setBinding("actor-1", "world-1",);
+    handler = async (url: string,) => {
+      if (url.includes("/stat-config",)) {
+        return Response.json({
+          requiresStats: 1,
+          statPointBudget: 27,
+          statMin: 8,
+          statMax: 15,
+          pointBuyCost: {},
+        },);
+      }
+
+      if (url.includes("/trait-catalog",)) {
+        return Response.json([],);
+      }
+
+      if (url.includes("/stat-allocation/actor-1",)) {
+        return new Response("boom", { status: 500, },);
+      }
+
+      return Response.json([],);
+    };
+
+    await ctx.load();
+
+    expect(ctx.error,).not.toBe("",);
+  });
+
   test("no-ops without a world binding", async () => {
     const ctx = baseCtx();
 
