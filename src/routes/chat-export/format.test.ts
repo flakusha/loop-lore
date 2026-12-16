@@ -2,7 +2,7 @@
  * Tests for chat-export formatting functions (markdown/json/html/plaintext).
  */
 import { describe, expect, test, } from "bun:test";
-import { formatHtml, formatJson, formatMarkdown, formatPlainText, } from "./format";
+import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { MessageData, } from "./types";
 
 /**
@@ -152,5 +152,36 @@ describe("formatPlainText", () => {
   test("emits ISO per-message timestamps", () => {
     const out = formatPlainText(chat, [msg({ content: "payload", created_at: "2026-09-15 10:00:00", },),],);
     expect(out,).toContain("2026-09-15T10:00:00.000Z",);
+  });
+});
+
+describe("formatJsonl", () => {
+  test("emits one newline-terminated JSON object per message", () => {
+    const out = formatJsonl([
+      msg({ content: "hello", role: "user", },),
+      msg({ content: "hi there", id: "m2", },),
+    ],);
+
+    expect(out.endsWith("\n",),).toBe(true,);
+    const lines = out.trimEnd().split("\n",);
+    expect(lines,).toHaveLength(2,);
+    expect(JSON.parse(lines[0]!,),).toEqual({
+      id: "m1",
+      role: "user",
+      name: "Alice",
+      content: "hello",
+      timestamp: "2026-01-01T00:00:00.000Z",
+      status: "confirmed",
+    },);
+  });
+
+  test("returns an empty body for an empty chat", () => {
+    expect(formatJsonl([],),).toBe("",);
+  });
+
+  test("keeps multi-line content on one line", () => {
+    const lines = formatJsonl([msg({ content: "first\nsecond", },),],).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    expect(lines[0]!,).toContain('"content":"first\\nsecond"',);
   });
 });
