@@ -20,7 +20,7 @@
 
   <label>
     Category
-    <select x-model="categoryFilter">
+    <select class="form-select" x-model="categoryFilter">
       <option value="">All</option>
       <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
         <option :value="cat" x-text="describeCategory(cat)"></option>
@@ -37,7 +37,7 @@
   <form @submit.prevent="save()">
     <label>
       Category
-      <select x-model="draft.category">
+      <select class="form-select" x-model="draft.category">
         <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
           <option :value="cat" x-text="describeCategory(cat)"></option>
         </template>
