@@ -4,8 +4,12 @@
 /** Shared honkbox job/event conformance fixtures (e87b063): one probe,
  * job_result frame and SSE frame builder for the delivery/ingest suites. */
 import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "../integrations/honkbox/capabilities";
+import { jsonStringifyOr, } from "../utils";
 
-/** Probe with the two delivery prerequisites the ingest asserts. */
+/**
+ * Probe with the two delivery prerequisites the ingest asserts.
+ * @throws {Error} when the delivery probe fixture does not parse
+ */
 export function honkboxDeliveryProbe(): HonkboxProbeSuccess {
   const parsed = parseHonkboxCapabilities({
     api_version: "v1",
@@ -49,5 +53,5 @@ export const HONKBOX_JOB_RESULT_FRAME = {
 
 /** One SSE frame; `id:` is the honkbox resume cursor, not a data field. */
 export function honkboxSseFrame(event: string, data: unknown, cursor: number,): string {
-  return `id: ${cursor}\nevent: ${event}\ndata: ${JSON.stringify(data,)}\n\n`;
+  return `id: ${cursor}\nevent: ${event}\ndata: ${jsonStringifyOr(data,)}\n\n`;
 }
