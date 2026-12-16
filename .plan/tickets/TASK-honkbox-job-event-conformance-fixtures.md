@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: Apache-2.0-->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors-->
+
+# TASK: Honkbox job event conformance fixtures
+
+**Status:** Not Started
+**Priority:** low
+**Effort:** Small
+**Epic:** epic-platform-integrations
+**Tags:** honkbox
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Summary:**
+
+Promoted from REVIEW-ticket-gaps-1216.md (proposed filing 6, P3).
+
+Evidence / scope note: honkbox job/event conformance tests already landed in the same commit as the golden capability fixture tests (dev 5824f3e3 / c34e0585). This ticket is scoped to the remaining residual only: shared fixture use by the delivery ticket. Status stays Not Started for the residual; the landed conformance coverage is acknowledged, not re-filed.
+
+Problem/Evidence:
+
+- Golden job/event payload fixtures (submit/list/cancel + SSE envelope) now exist from the landed conformance tests.
+- Residual: `TASK-honkbox-generation-result-delivery-and-asset-ingest.md` should consume the same shared fixtures instead of parallel copies.
+
+**Acceptance Criteria:**
+
+- [ ] Landed conformance tests acknowledged (dev 5824f3e3 / c34e0585); no duplicate fixtures filed.
+- [ ] Delivery ticket (`TASK-honkbox-generation-result-delivery-and-asset-ingest.md`) consumes the shared job/event fixtures (submit/list/cancel + SSE envelope).
+- [ ] Any remaining fixture gap found during that wiring is folded in here or split explicitly.
+
+git issue: e87b063
