@@ -150,8 +150,10 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
       : probe.httpStatus === 403
       ? "scope-denied"
       : probe.reason;
+
     return unavailableStatus(true, reason,);
   }
+
   if (!probe.supported) {
     return {
       ...unavailableStatus(true, probe.warning ?? "unsupported-contract",),

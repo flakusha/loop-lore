@@ -76,6 +76,7 @@ describe("honkbox /v1/capabilities golden fixture", () => {
     for (const notConsumed of ["realtime", "moe_cache", "kv_quant", "spec_decoding", "vae_clip", "rag",]) {
       expect(keys.includes(notConsumed,),).toBe(false,);
     }
+
     for (const wireKey of ["realtime", "moe_cache", "kv_quant", "spec_decoding", "vae_clip", "rag",]) {
       expect(wireKey in parsed.capabilities.features,).toBe(false,);
     }
