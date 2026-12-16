@@ -223,6 +223,7 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
           this.closeConfirm();
           return;
         }
+
         internals.undo.push(target.value,);
         this.undoDepth = internals.undo.depth;
         target.value = sel
