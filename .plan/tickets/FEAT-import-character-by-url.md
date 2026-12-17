@@ -3,7 +3,7 @@
 
 # FEAT: import character by URL
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -14,7 +14,7 @@ Paste-a-URL import (research §3 shape 2, P1): user pastes a card URL (AICharact
 
 ## Acceptance Criteria
 
-- [ ] Import modal gains "Paste a card URL" field posting to `import-remote` with `{url}`
+- [ ] Import modal gains "Paste a card URL" field posting to `POST /actors/import-url` with `{url}` (sibling of `import-remote`, same gate/seam)
 - [ ] SSRF tests: private/loopback host refused, redirect-to-private refused, oversize stream aborted, content-type lie rejected by magic bytes
 - [ ] `import.own` gate identical to file import
 

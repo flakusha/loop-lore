@@ -3,7 +3,7 @@
 
 # TASK: character source thumbnail proxy
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** low
 **Effort:** Small
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
