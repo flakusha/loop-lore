@@ -447,6 +447,7 @@ describe("loadGalleryAssets / loadMoreGalleryAssets / deletePreviewAsset", () =>
       _previewImageIndex: 3,
       _previewMessageId: "msg-9",
     };
+
     (globalThis as any).deleteAssetPreview = async () => true;
     (globalThis as any).apiFetch = async () => Response.json({ data: [], pagination: { total: 0, }, },);
     await (chatUtilsGallery as any).deletePreviewAsset.call(ctx,);
