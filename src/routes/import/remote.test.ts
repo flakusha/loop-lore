@@ -235,14 +235,18 @@ describe("remote character-source routes", () => {
   test("remoteImportRoutes mounts standalone and lists sources", async () => {
     const token = await tokenFor("remote-user", UserRole.User,);
     const standalone = new Elysia({ name: "test-remote-standalone", },)
-      .use(remoteImportRoutes({ database: db, config: { auth: AUTH_CONFIG, }, sources: [stub,], }, "/api/v1",),) as unknown as Elysia;
+      .use(
+        remoteImportRoutes({ database: db, config: { auth: AUTH_CONFIG, }, sources: [stub,], }, "/api/v1",),
+      ) as unknown as Elysia;
 
-    const res = await standalone.handle(new Request("http://localhost/api/v1/character-sources", {
-      headers: { authorization: `Bearer ${token}`, },
-    },),);
+    const res = await standalone.handle(
+      new Request("http://localhost/api/v1/character-sources", {
+        headers: { authorization: `Bearer ${token}`, },
+      },),
+    );
 
     expect(res.status,).toBe(200,);
     const body = await res.json() as { id: string }[];
-    expect(body.map((s,) => s.id,),).toContain("chub",);
+    expect(body.map((s,) => s.id),).toContain("chub",);
   });
 });
