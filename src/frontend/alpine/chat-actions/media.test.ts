@@ -48,6 +48,7 @@ interface MediaCtx {
   _imagePromptMessageId: string | null;
   _imagePromptText: string;
   closeImagePrompt: () => void;
+  selectMessageImage?: (msgId: string, assetId: string,) => void;
   openImagePrompt: (msgId: string,) => void;
   openedPrompts: string[];
   loadGalleryAssets: () => Promise<void>;
@@ -65,6 +66,7 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     _imagePromptOpen: false,
     _imagePromptMessageId: null,
     _imagePromptText: "",
+    selectMessageImage: () => {},
     openedPrompts: [],
     openImagePrompt(msgId,) {
       ctx.openedPrompts.push(msgId,);
@@ -189,6 +191,22 @@ describeOrSkip("media.generateImageFromMessage", () => {
     ],);
 
     expect(ctx._imageGenerating.m1,).toBe(false,);
+  });
+
+  test("selects the appended asset as the active variant", async () => {
+    const selected: string[] = [];
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "", },],
+      selectMessageImage: (msgId, assetId,) => {
+        selected.push(`${msgId}:${assetId}`,);
+      },
+    },);
+
+    handler = async () =>
+      Response.json({ data: [{ id: "asset-9", url: "/api/v1/assets/asset-9/raw", filename: "asset-9.png", },], },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(selected,).toEqual(["m1:asset-9",],);
   });
 
   test("forwards the selected image options into the POST body", async () => {

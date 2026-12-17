@@ -47,7 +47,9 @@
             @click="nsfwBlurOn(asset.nsfw, asset.assetId) ? revealNsfw(asset.assetId) : openMessageImage(msg, asset)"
           />
         </template>
-        <template x-if="asset.type === 'image' && messageImages(msg).length > 1">
+        <template
+          x-if="asset.type === 'image' && messageImages(msg).length > 1 && activeMessageImage(msg)?.assetId === asset.assetId"
+        >
           <span class="variant-switcher media-variant-nav">
             <button
               type="button"
@@ -76,8 +78,8 @@
             <button
               type="button"
               class="btn-icon-action"
-              title="Regenerate image"
-              aria-label="Regenerate image"
+              :title="t('chat.regenerate')"
+              :aria-label="t('chat.regenerate')"
               @click.stop="regenerateMessageImage(msg.id)"
               data-testid="image-variant-regenerate"
             >

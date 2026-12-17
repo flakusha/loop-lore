@@ -123,6 +123,12 @@ export interface MediaVariantsState {
    * @param msgId - Message to regenerate
    */
   regenerateMessageImage(msgId: string,): Promise<void>;
+  /**
+   * Make one attachment the active variant and persist the pick.
+   * @param msgId - Message whose attachment list holds the asset
+   * @param assetId - Asset to activate
+   */
+  selectMessageImage(msgId: string, assetId: string,): void;
 }
 
 /**
@@ -220,5 +226,15 @@ export const mediaVariants:
     async regenerateMessageImage(msgId,) {
       const stored = readStored(storageKey(LAST_PROMPT_PREFIX, this.activeChat, msgId,),);
       await this.generateImageFromMessage(msgId, stored ?? undefined,);
+    },
+
+    selectMessageImage(msgId, assetId,) {
+      const msg = this.messages.find((m,) => m.id === msgId);
+      if (!msg) { return; }
+      const index = this.messageImages(msg,).findIndex((a,) => a.assetId === assetId);
+      if (index < 0) { return; }
+      const key = storageKey(VARIANT_STORAGE_PREFIX, this.activeChat, msgId,);
+      this._imageVariantIndex[key] = index;
+      writeStored(key, assetId,);
     },
   };

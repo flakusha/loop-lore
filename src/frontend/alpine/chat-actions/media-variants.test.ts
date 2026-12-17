@@ -17,6 +17,7 @@ interface TestAttachment {
 interface TestCtx extends MediaVariantsState {
   activeChat: string | null;
   previewMediaAsset: { id?: string } | null;
+  messages: { id: string; attachments?: TestAttachment[] }[];
   sent: { msgId: string; prompt?: string }[];
   generateImageFromMessage(msgId: string, prompt?: string,): Promise<void>;
 }
@@ -40,13 +41,19 @@ function makeCtx(): TestCtx {
   const ctx = {
     activeChat: "chat-1",
     previewMediaAsset: null,
+    messages: [],
     sent: [] as { msgId: string; prompt?: string }[],
     generateImageFromMessage: async (msgId: string, prompt?: string,) => {
       ctx.sent.push({ msgId, prompt, },);
     },
   };
 
-  Object.assign(ctx, mediaVariants,);
+  Object.assign(ctx, mediaVariants, {
+    _imageVariantIndex: {},
+    _previewImages: null,
+    _previewImageIndex: 0,
+    _previewMessageId: null,
+  },);
 
   return ctx as unknown as TestCtx;
 }
@@ -146,5 +153,17 @@ describe("media variants", () => {
     expect(map.get("loop-lore:image-prompt:chat-1:m1",),).toBe("paint a castle",);
     await ctx.regenerateMessageImage("m1",);
     expect(ctx.sent.at(-1,),).toEqual({ msgId: "m1", prompt: "paint a castle", },);
+  });
+
+  test("selectMessageImage activates a known asset and ignores unknown ones", () => {
+    const map = installStorage();
+    const ctx = makeCtx();
+    const msg = { id: "m1", attachments: [attachment("a1",), attachment("a2",),], };
+    ctx.messages = [msg,];
+    ctx.selectMessageImage("m1", "a2",);
+    expect(ctx.activeMessageImage(msg,)?.assetId,).toBe("a2",);
+    expect(map.get("loop-lore:image-variant:chat-1:m1",),).toBe("a2",);
+    ctx.selectMessageImage("m1", "missing",);
+    expect(ctx.activeMessageImage(msg,)?.assetId,).toBe("a2",);
   });
 });

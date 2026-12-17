@@ -67,25 +67,30 @@ function toAttachment(asset: GeneratedImageAsset, order: number,): MessageAttach
  * @param messages - Chat thread messages
  * @param messageId - Source message the images belong to
  * @param assets - Asset rows parsed from the generation response
+ * @returns The last appended attachment, or null when nothing was new
  */
 function mergeGeneratedImages(
   messages: ChatState["messages"],
   messageId: string,
   assets: readonly GeneratedImageAsset[],
-): void {
+): MessageAttachment | null {
   const msg = messages.find((m,) => m.id === messageId);
-  if (!msg) { return; }
+  if (!msg) { return null; }
   const attachments = msg.attachments ?? [];
   const known = new Set(attachments.map((a,) => a.assetId),);
   let order = attachments.length;
+  let appended: MessageAttachment | null = null;
   for (const asset of assets) {
     if (!asset?.id || known.has(asset.id,)) { continue; }
     known.add(asset.id,);
-    attachments.push(toAttachment(asset, order,),);
+    appended = toAttachment(asset, order,);
+    attachments.push(appended,);
     order += 1;
   }
 
   msg.attachments = attachments;
+
+  return appended;
 }
 
 /**
@@ -196,7 +201,9 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
       if (res.ok) {
         const body = await safeResponseJson(res,) as { data?: GeneratedImageAsset[] } | null;
         if (body === null) { throw new Error("Malformed JSON response",); }
-        mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
+        const appended = mergeGeneratedImages(this.messages, msgId, body.data ?? [],);
+        // Show the fresh variant immediately instead of the previous pick.
+        if (appended) { this.selectMessageImage(msgId, appended.assetId,); }
         await refreshGalleryQuietly(this,);
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.imageGenerationStarted",), },);
       } else if (res.status === 409) {
