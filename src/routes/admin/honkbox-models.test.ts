@@ -240,3 +240,359 @@ test("no mutation verb exists on the model reads", async () => {
 
   expect(del.status,).toBe(404,);
 });
+
+// ── Cycle 2b/3/4 proxies (stubbed honkbox fetch, no live calls) ──
+
+/** Probe fixture advertising search, implemented providers, dry-run and cancel. */
+function fullProbe(lifecycle: { dryRun?: boolean; cancel?: boolean } = {},): HonkboxProbeResult {
+  const parsed = parseHonkboxCapabilities({
+    api_version: "v1",
+    server: { name: "honkbox", version: "0.9.0", },
+    features: { jobs: true, },
+    model_catalog_search: { sources: ["hf",], },
+    downloads: {
+      providers: [
+        { provider: "hf", implemented: true, integrity: "digest", resume: true, rate_limit_policy: "none", },
+        { provider: "direct", implemented: true, integrity: "etag_only", resume: true, rate_limit_policy: "none", },
+        { provider: "comfyui_node", implemented: false, integrity: "none", resume: false, rate_limit_policy: "none", },
+      ],
+    },
+    model_lifecycle: {
+      refresh: true,
+      delete: false,
+      unload: false,
+      fit: true,
+      downloads: {
+        dry_run: lifecycle.dryRun ?? true,
+        resume: true,
+        cancel: lifecycle.cancel ?? true,
+        providers: ["hf", "direct",],
+      },
+      sharing: { dry_run: false, methods: [], consumers: [], },
+    },
+  },);
+
+  if (!parsed.ok) { throw new Error(`invalid fixture: ${parsed.error}`,); }
+  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 3, cached: true, };
+}
+
+interface StubCall {
+  readonly method: string;
+  readonly url: string;
+  readonly body: unknown;
+}
+
+/** Fetch stub recording calls; `respond` shapes each reply. */
+function stubFetch(
+  calls: StubCall[],
+  respond: (url: string,) => Response,
+): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit,) => {
+    const url = input instanceof Request ? input.url : String(input,);
+    const raw = init?.body;
+    calls.push({
+      method: init?.method ?? "GET",
+      url,
+      body: typeof raw === "string" ? JSON.parse(raw,) as unknown : null,
+    },);
+
+    return respond(url,);
+  }) as typeof fetch;
+}
+
+/** Build an app probing `fullProbe` and proxying through the fetch stub. */
+function makeProxyApp(
+  userRole: string | null,
+  calls: StubCall[],
+  respond: (url: string,) => Response,
+  overrides: Partial<HonkboxModelsRouteOpts> = {},
+) {
+  return makeApp(userRole, () => okResult({},), {
+    probe: async () => fullProbe(),
+    fetchFn: stubFetch(calls, respond,),
+    ...overrides,
+  },);
+}
+
+test("catalog search proxies q/source/limit and scrubs credential-shaped keys", async () => {
+  const calls: StubCall[] = [];
+  const sha256 = "b".repeat(64,);
+  const app = makeProxyApp("admin", calls, () =>
+    Response.json({
+      source: "hf",
+      query: "qwen",
+      limit: 5,
+      truncated: false,
+      results: [{
+        source: "hf",
+        model_id: "owner/model",
+        download_url: `${BASE}/x?key=${SECRET}`,
+        token: SECRET,
+        files: [{
+          path: "model.gguf",
+          sha256,
+          download_ref: { source: "hf", repo: "owner/model", file: "model.gguf", },
+        },],
+      },],
+    },),);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/model-catalog/search?q=qwen&source=hf&limit=5",),
+  );
+
+  expect(res.status,).toBe(200,);
+  const text = await res.text();
+  const body = JSON.parse(text,) as Record<string, unknown>;
+  expect(body.operation,).toBe("catalogSearch",);
+  expect(body.ok,).toBe(true,);
+  const data = body.data as {
+    results: {
+      modelId: string;
+      files: { sha256?: string; path?: string; downloadRef: { repo: string } }[];
+    }[];
+  };
+
+  expect(data.results[0]?.modelId,).toBe("owner/model",);
+  expect(data.results[0]?.files[0]?.sha256,).toBe(sha256,);
+  expect(data.results[0]?.files[0]?.path,).toBeUndefined();
+  expect(data.results[0]?.files[0]?.downloadRef.repo,).toBe("owner/model",);
+  expect(text,).not.toContain(SECRET,);
+  expect(calls,).toHaveLength(1,);
+  expect(calls[0]?.method,).toBe("GET",);
+  expect(calls[0]?.url,).toBe(`${BASE}/model-catalog/search?q=qwen&source=hf&limit=5`,);
+});
+
+test("catalog search without the advertised capability stays unavailable and never transports", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({},), {
+    probe: async () => successProbe(),
+  },);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/model-catalog/search?q=qwen",),
+  );
+
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.ok,).toBe(false,);
+  expect(body.state,).toBe("unavailable",);
+  expect(body.probeReason,).toBeNull();
+  expect(calls,).toHaveLength(0,);
+});
+
+test("catalog detail forwards the wildcard owner/name id and refuses unadvertised sources", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp(
+    "admin",
+    calls,
+    () => Response.json({ source: "hf", model_id: "owner/model", files: [], },),
+  );
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/model-catalog/hf/owner/model",),
+  );
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.operation,).toBe("catalogDetail",);
+  expect(body.ok,).toBe(true,);
+  expect(calls[0]?.url,).toBe(`${BASE}/model-catalog/hf/owner/model`,);
+
+  const refused = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/model-catalog/nope/owner/model",),
+  );
+
+  const refusedBody = await refused.json() as Record<string, unknown>;
+  expect(refusedBody.state,).toBe("unavailable",);
+  expect(calls,).toHaveLength(1,);
+});
+
+test("download create maps the body to the honkbox wire shape with token_env name only", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({ id: "dl_1", state: "queued", }, { status: 202, },),);
+
+  const revision = "a".repeat(40,);
+  const expectedSha256 = "b".repeat(64,);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({
+        repo: "owner/model",
+        file: "model.gguf",
+        kind: "llm",
+        revision,
+        expectedSha256,
+        dryRun: false,
+        resume: true,
+        tokenEnv: "HF_TOKEN",
+      },),
+    },),
+  );
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.operation,).toBe("downloadCreate",);
+  expect(body.ok,).toBe(true,);
+  expect((body.data as Record<string, unknown>).id,).toBe("dl_1",);
+  expect(calls[0]?.method,).toBe("POST",);
+  expect(calls[0]?.url,).toBe(`${BASE}/downloads`,);
+  expect(calls[0]?.body,).toEqual({
+    kind: "llm",
+    repo: "owner/model",
+    file: "model.gguf",
+    revision,
+    expected_sha256: expectedSha256,
+    dry_run: false,
+    resume: true,
+    token_env: "HF_TOKEN",
+  },);
+});
+
+test("download create refuses a reserved provider locally without transport", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({},),);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ url: "https://example.com/x.gguf", kind: "llm", provider: "comfyui_node", },),
+    },),
+  );
+
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.ok,).toBe(false,);
+  expect(body.state,).toBe("unavailable",);
+  expect(calls,).toHaveLength(0,);
+});
+
+test("download create refuses a dry run when the flag is not advertised", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({},), {
+    probe: async () => fullProbe({ dryRun: false, },),
+  },);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ repo: "owner/model", file: "model.gguf", kind: "llm", dryRun: true, },),
+    },),
+  );
+
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.state,).toBe("unavailable",);
+  expect(calls,).toHaveLength(0,);
+});
+
+test("download create refuses a missing or ambiguous source form locally", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({},),);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({
+        kind: "llm",
+        url: "https://example.com/x.gguf",
+        repo: "owner/model",
+        file: "model.gguf",
+      },),
+    },),
+  );
+
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.state,).toBe("unavailable",);
+  expect(calls,).toHaveLength(0,);
+});
+
+test("download create and cancel require admin.system", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("user", calls, () => Response.json({},),);
+
+  const post = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ url: "https://example.com/x.gguf", kind: "llm", },),
+    },),
+  );
+
+  expect(post.status,).toBe(403,);
+  const del = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads/dl_1", { method: "DELETE", },),
+  );
+
+  expect(del.status,).toBe(403,);
+  expect(calls,).toHaveLength(0,);
+});
+
+test("download cancel passes through upstream 204 and 409", async () => {
+  const calls: StubCall[] = [];
+  let nextStatus = 204;
+  const app = makeProxyApp(
+    "admin",
+    calls,
+    () => nextStatus === 204 ? new Response(null, { status: 204, },) : new Response("finished", { status: 409, },),
+  );
+
+  const ok = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads/dl_1", { method: "DELETE", },),
+  );
+
+  expect(ok.status,).toBe(204,);
+  expect(await ok.text(),).toBe("",);
+
+  nextStatus = 409;
+  const conflict = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads/dl_1", { method: "DELETE", },),
+  );
+
+  expect(conflict.status,).toBe(409,);
+  const body = await conflict.json() as Record<string, unknown>;
+  expect(body.operation,).toBe("downloadCancel",);
+  expect(body.ok,).toBe(false,);
+  expect(body.httpStatus,).toBe(409,);
+  expect(calls.map((call,) => `${call.method} ${call.url}`),).toEqual([
+    `DELETE ${BASE}/downloads/dl_1`,
+    `DELETE ${BASE}/downloads/dl_1`,
+  ],);
+});
+
+test("download cancel without the advertised flag refuses locally with 400", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => new Response(null, { status: 204, },), {
+    probe: async () => fullProbe({ cancel: false, },),
+  },);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads/dl_1", { method: "DELETE", },),
+  );
+
+  expect(res.status,).toBe(400,);
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.state,).toBe("unavailable",);
+  expect(calls,).toHaveLength(0,);
+});
+
+test("a poll-observed done download triggers the rescan seam exactly once per id", async () => {
+  const seen: string[] = [];
+  const app = makeApp("admin", (operation,) => ({
+    ok: true,
+    operation: operation as never,
+    data: operation === "downloads"
+      ? { downloads: [{ id: "dl_done_once", state: "done", }, { id: "dl_running_1", state: "running", },], }
+      : { id: "dl_done_once", state: "done", },
+  }), {
+    onDownloadDone: (id,) => {
+      seen.push(id,);
+    },
+  },);
+
+  await app.handle(new Request("http://localhost/api/v1/admin/honkbox/downloads",),);
+  await app.handle(new Request("http://localhost/api/v1/admin/honkbox/downloads/dl_done_once",),);
+  await app.handle(new Request("http://localhost/api/v1/admin/honkbox/downloads",),);
+  expect(seen,).toEqual(["dl_done_once",],);
+});

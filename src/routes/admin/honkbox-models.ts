@@ -6,19 +6,31 @@
  * surface over the L1 model-lifecycle bridge (PLAN-honkbox-model-lifecycle
  * section 4/L1). Mirrors honkbox-status.ts: same `admin.system` guard,
  * endpoint and cached-probe seams, and an explicit unavailable state at
- * HTTP 200 — never a 500, never fake-empty success. No mutation exists here
- * (no refresh, delete, unload or download-create); the bridge is GET-only.
+ * HTTP 200 — never a 500, never fake-empty success. The bridge reads stay
+ * GET-only; the only writes are the cycle-3 download create/cancel proxies.
+ *
+ * Cycle 2b/3/4 proxies (via the honkbox catalog/download clients): remote
+ * catalog search/detail reads gated on advertised `model_catalog_search`
+ * sources, managed-download create gated on an advertised implemented
+ * provider plus the dryRun flag (token_env name only, never a raw token),
+ * and cancel gated on the advertised cancel flag with upstream
+ * 204/404/409 passed through. Progress stays the honkbox poll contract
+ * (no SSE); a poll-observed `done` triggers one provider rescan per
+ * download id (cycle 4, see observeDoneDownloads).
  *
  * Bridge `detail` strings are never forwarded (a transport error can embed
  * the endpoint URL) and `data` passes through a route-layer scrub dropping
  * URL/path/credential-shaped keys, since the bridge returns parsed `unknown`.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { type Context, Elysia, type Static, t, } from "elysia";
+import { scanAllProviders, } from "../../admin/provider-health";
 import {
   getHonkboxCapabilities,
   type HonkboxCapabilities,
   type HonkboxProbeResult,
 } from "../../integrations/honkbox/capabilities";
+import { createHonkboxCatalogSearchBridge, } from "../../integrations/honkbox/catalog-search";
+import { createHonkboxDownloadClient, } from "../../integrations/honkbox/downloads";
 import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import {
   createHonkboxModelLifecycleBridge,
@@ -26,7 +38,11 @@ import {
   type HonkboxModelReadOperation,
   type HonkboxModelReadResult,
 } from "../../integrations/honkbox/model-lifecycle";
-import { ErrorResponse, } from "../../validation/schemas";
+import {
+  AdminHonkboxCatalogSearchQuery,
+  AdminHonkboxDownloadCreateBody,
+  ErrorResponse,
+} from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -36,6 +52,29 @@ type Ctx = Context & AuthContext;
 
 /** Route params for the two per-item reads; absent on the list reads. */
 type ParamCtx = Ctx & { readonly params?: Readonly<Record<string, string>> };
+
+/** Query for the catalog-search read. */
+type SearchCtx = Ctx & {
+  readonly query?: {
+    readonly q?: string;
+    readonly source?: string;
+    readonly limit?: number | string;
+  };
+};
+
+/** Create-download body, as validated by {@link AdminHonkboxDownloadCreateBody}. */
+type HonkboxDownloadCreateBody = Static<typeof AdminHonkboxDownloadCreateBody>;
+
+/** Body-carrying context for the download-create proxy. */
+type CreateCtx = Ctx & { readonly body?: HonkboxDownloadCreateBody };
+
+/** Operations this route file serves: bridge reads plus route-local proxies. */
+type HonkboxRouteOperation =
+  | HonkboxModelReadOperation
+  | "catalogSearch"
+  | "catalogDetail"
+  | "downloadCreate"
+  | "downloadCancel";
 
 /** Test seams; production uses the provider config, cached probe and bridge. */
 export interface HonkboxModelsRouteOpts extends AdminRouteOpts {
@@ -48,6 +87,13 @@ export interface HonkboxModelsRouteOpts extends AdminRouteOpts {
     endpoint: HonkboxEndpoint,
     capabilities: HonkboxCapabilities | undefined,
   ) => HonkboxModelLifecycleBridge;
+  /** Transport seam for the route-local search/create/cancel proxy. Omitted means global fetch. */
+  readonly fetchFn?: typeof fetch;
+  /**
+   * Cycle-4 rescan seam, fired once per download id when a poll-observed
+   * download reaches `done`. Omitted means the existing provider scan.
+   */
+  readonly onDownloadDone?: (downloadId: string,) => void | Promise<void>;
 }
 
 /** Bridge reason codes plus the route-layer success marker. */
@@ -61,7 +107,7 @@ type HonkboxModelReadState =
 
 /** Sanitized read projection — no raw URL, credential, path or bridge detail. */
 interface HonkboxModelReadView {
-  readonly operation: HonkboxModelReadOperation;
+  readonly operation: HonkboxRouteOperation;
   readonly ok: boolean;
   readonly state: HonkboxModelReadState;
   readonly httpStatus: number | null;
@@ -77,6 +123,10 @@ const HonkboxModelReadResponse = t.Object({
     t.Literal("modelFit",),
     t.Literal("downloads",),
     t.Literal("download",),
+    t.Literal("catalogSearch",),
+    t.Literal("catalogDetail",),
+    t.Literal("downloadCreate",),
+    t.Literal("downloadCancel",),
   ],),
   ok: t.Boolean(),
   state: t.Union([
@@ -123,7 +173,7 @@ function scrub(value: unknown,): unknown {
  * @returns the unavailable projection
  */
 function failedRead(
-  operation: HonkboxModelReadOperation,
+  operation: HonkboxRouteOperation,
   state: Exclude<HonkboxModelReadState, "ok">,
   httpStatus: number | null,
   probeReason: string | null,
@@ -143,29 +193,12 @@ async function readModelOp(
   operation: HonkboxModelReadOperation,
   run: (bridge: HonkboxModelLifecycleBridge,) => Promise<HonkboxModelReadResult>,
 ): Promise<HonkboxModelReadView> {
-  let endpoint: HonkboxEndpoint | undefined;
-  try {
-    endpoint = await (opts.resolveEndpoint ?? (() => resolveHonkboxEndpoint(opts,)))();
-  } catch {
-    return failedRead(operation, "unavailable", null, "config-unavailable",);
+  const loaded = await loadTarget(opts,);
+  if (!loaded.ok) {
+    return failedRead(operation, "unavailable", null, loaded.probeReason,);
   }
 
-  if (!endpoint?.baseUrl?.trim()) {
-    return failedRead(operation, "unavailable", null, "not-configured",);
-  }
-
-  let capabilities: HonkboxCapabilities | undefined;
-  let probeReason: string | null = null;
-  try {
-    const probe = await (opts.probe ?? ((target,) => getHonkboxCapabilities(target,)))(endpoint,);
-    if (probe.ok) {
-      capabilities = probe.capabilities;
-    } else {
-      probeReason = probe.reason;
-    }
-  } catch {
-    probeReason = "probe-failed";
-  }
+  const { endpoint, capabilities, probeReason, } = loaded.target;
 
   const bridge = (opts.createBridge ?? ((target, caps,) =>
     createHonkboxModelLifecycleBridge({
@@ -179,13 +212,15 @@ async function readModelOp(
     return failedRead(operation, result.reason, result.httpStatus ?? null, probeReason,);
   }
 
+  const data = scrub(result.data,);
+  observeDoneDownloads(opts, operation, data,);
   return {
     operation,
     ok: true,
     state: "ok",
     httpStatus: null,
     probeReason,
-    data: scrub(result.data,),
+    data,
   };
 }
 
@@ -207,10 +242,239 @@ async function handleRead(
   return result instanceof Response ? result : jsonResponse(result,);
 }
 
+/** Resolved endpoint plus probed capabilities for one read/proxy operation. */
+interface HonkboxRouteTarget {
+  readonly endpoint: HonkboxEndpoint;
+  readonly capabilities: HonkboxCapabilities | undefined;
+  readonly probeReason: string | null;
+}
+
+/** Load outcome: a usable target, or the reason none exists. */
+type HonkboxTargetLoad =
+  | { readonly ok: true; readonly target: HonkboxRouteTarget }
+  | { readonly ok: false; readonly probeReason: string };
+
+/**
+ * Resolve the endpoint and probe capabilities, failing closed to a reason
+ * code. A failed probe still yields a target (capabilities undefined, so
+ * capability gates fail closed) with the probe reason attached.
+ * @param opts - route options with optional test seams
+ * @returns the load outcome
+ */
+async function loadTarget(opts: HonkboxModelsRouteOpts,): Promise<HonkboxTargetLoad> {
+  let endpoint: HonkboxEndpoint | undefined;
+  try {
+    endpoint = await (opts.resolveEndpoint ?? (() => resolveHonkboxEndpoint(opts,)))();
+  } catch {
+    return { ok: false, probeReason: "config-unavailable", };
+  }
+
+  if (!endpoint?.baseUrl?.trim()) {
+    return { ok: false, probeReason: "not-configured", };
+  }
+
+  let capabilities: HonkboxCapabilities | undefined;
+  let probeReason: string | null = null;
+  try {
+    const probe = await (opts.probe ?? ((target,) => getHonkboxCapabilities(target,)))(endpoint,);
+    if (probe.ok) {
+      capabilities = probe.capabilities;
+    } else {
+      probeReason = probe.reason;
+    }
+  } catch {
+    probeReason = "probe-failed";
+  }
+
+  return { ok: true, target: { endpoint, capabilities, probeReason, }, };
+}
+
+/** Download ids already rescanned after a poll-observed `done`. */
+// ponytail: in-memory seen-set lost on restart (one extra rescan per done download after a restart); persist it only if rescan cost ever matters.
+const rescannedDoneDownloads = new Set<string>();
+
+/**
+ * Cycle 4: when a poll-observed download reaches `done`, trigger the rescan
+ * once per download id. The default rescan is the existing all-provider scan
+ * (provider-health has no single-provider entrypoint yet); the trigger is
+ * fire-and-forget so polling never waits on it.
+ * @param opts - route options with the optional rescan seam
+ * @param operation - bridge read that produced the payload
+ * @param data - scrubbed payload from the bridge
+ */
+function observeDoneDownloads(
+  opts: HonkboxModelsRouteOpts,
+  operation: HonkboxModelReadOperation,
+  data: unknown,
+): void {
+  if (operation !== "downloads" && operation !== "download") { return; }
+  const rows: unknown[] = operation === "download"
+    ? [data,]
+    : (data !== null && typeof data === "object" && Array.isArray((data as { downloads?: unknown }).downloads,))
+    ? (data as { downloads: unknown[] }).downloads
+    : [];
+
+  for (const row of rows) {
+    if (row === null || typeof row !== "object") { continue; }
+    const { id, state, } = row as { id?: unknown; state?: unknown };
+    if (state !== "done" || typeof id !== "string" || !id || rescannedDoneDownloads.has(id,)) { continue; }
+    rescannedDoneDownloads.add(id,);
+    const trigger = opts.onDownloadDone ?? (async () => {
+      await scanAllProviders(opts.database,);
+    });
+
+    void Promise.resolve(trigger(id,),).catch(() => undefined);
+  }
+}
+
+/** Structural failure shape shared by the catalog and download clients. */
+interface HonkboxClientFailureLike {
+  readonly ok: false;
+  readonly reason: Exclude<HonkboxModelReadState, "ok">;
+  readonly httpStatus?: number;
+}
+
+/** Structural success shape shared by the catalog and download clients. */
+interface HonkboxClientSuccessLike {
+  readonly ok: true;
+  readonly data: unknown;
+}
+
+/** Either client outcome, mapped onto the route view by outcomeView. */
+type HonkboxClientOutcome = HonkboxClientSuccessLike | HonkboxClientFailureLike;
+
+/**
+ * Map a client outcome onto the sanitized view. Client `detail` strings are
+ * never forwarded (they can embed endpoint URLs); the typed reason and the
+ * upstream HTTP status ride along instead.
+ * @param operation - the route operation that was attempted
+ * @param probeReason - probe/config reason code from target loading
+ * @param outcome - the client result
+ * @returns the sanitized projection
+ */
+function outcomeView(
+  operation: HonkboxRouteOperation,
+  probeReason: string | null,
+  outcome: HonkboxClientOutcome,
+): HonkboxModelReadView {
+  if (!outcome.ok) {
+    return failedRead(operation, outcome.reason, outcome.httpStatus ?? null, probeReason,);
+  }
+
+  return { operation, ok: true, state: "ok", httpStatus: null, probeReason, data: scrub(outcome.data,), };
+}
+
+/**
+ * Build the catalog-search bridge for one loaded target.
+ * @param opts - route options with the optional fetch seam
+ * @param target - resolved endpoint plus probed capabilities
+ * @returns the gated catalog bridge
+ */
+function catalogBridgeFor(opts: HonkboxModelsRouteOpts, target: HonkboxRouteTarget,) {
+  return createHonkboxCatalogSearchBridge({
+    baseUrl: target.endpoint.baseUrl,
+    apiKey: target.endpoint.apiKey,
+    capabilities: target.capabilities,
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn, } : {}),
+  },);
+}
+
+/**
+ * Build the managed-download client for one loaded target.
+ * @param opts - route options with the optional fetch seam
+ * @param target - resolved endpoint plus probed capabilities
+ * @returns the gated download client
+ */
+function downloadClientFor(opts: HonkboxModelsRouteOpts, target: HonkboxRouteTarget,) {
+  return createHonkboxDownloadClient({
+    baseUrl: target.endpoint.baseUrl,
+    apiKey: target.endpoint.apiKey,
+    capabilities: target.capabilities,
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn, } : {}),
+  },);
+}
+
+/** Run one proxy operation through the admin.system guard; the view rides as JSON. */
+async function handleProxy(
+  ctx: Ctx,
+  run: () => Promise<HonkboxModelReadView>,
+): Promise<Response> {
+  const result = await withPermissionAuth(ctx, "admin.system", run,);
+  return result instanceof Response ? result : jsonResponse(result,);
+}
+
+/** GET proxy: remote catalog search, gated on the advertised search sources. */
+async function handleCatalogSearch(ctx: SearchCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
+  return handleProxy(ctx, async () => {
+    const loaded = await loadTarget(opts,);
+    if (!loaded.ok) { return failedRead("catalogSearch", "unavailable", null, loaded.probeReason,); }
+    const bridge = catalogBridgeFor(opts, loaded.target,);
+    const outcome = await bridge.searchCatalog(ctx.query?.q ?? "", {
+      source: ctx.query?.source,
+      limit: ctx.query?.limit !== undefined ? Number(ctx.query.limit,) : undefined,
+    },);
+
+    return outcomeView("catalogSearch", loaded.target.probeReason, outcome,);
+  },);
+}
+
+/** GET proxy: one remote catalog model; the id rides the wildcard (`owner/name`). */
+async function handleCatalogDetail(ctx: ParamCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
+  return handleProxy(ctx, async () => {
+    const loaded = await loadTarget(opts,);
+    if (!loaded.ok) { return failedRead("catalogDetail", "unavailable", null, loaded.probeReason,); }
+    const bridge = catalogBridgeFor(opts, loaded.target,);
+    const outcome = await bridge.getCatalogModel(ctx.params?.source ?? "", ctx.params?.["*"] ?? "",);
+
+    return outcomeView("catalogDetail", loaded.target.probeReason, outcome,);
+  },);
+}
+
+/** POST proxy: create one managed download, gated on advertised implemented providers. */
+async function handleDownloadCreate(ctx: CreateCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
+  return handleProxy(ctx, async () => {
+    const body = ctx.body;
+    if (!body) {
+      return failedRead("downloadCreate", "unavailable", null, "invalid-body",);
+    }
+
+    const loaded = await loadTarget(opts,);
+    if (!loaded.ok) { return failedRead("downloadCreate", "unavailable", null, loaded.probeReason,); }
+    const client = downloadClientFor(opts, loaded.target,);
+    const outcome = await client.createDownload({ ...body, },);
+
+    return outcomeView("downloadCreate", loaded.target.probeReason, outcome,);
+  },);
+}
+
+/** DELETE proxy: cancel one managed download; upstream status passes through. */
+async function handleDownloadCancel(ctx: ParamCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
+  const id = ctx.params?.id ?? "";
+  const result = await withPermissionAuth(ctx, "admin.system", async () => {
+    const loaded = await loadTarget(opts,);
+    if (!loaded.ok) {
+      return { status: 400, view: failedRead("downloadCancel", "unavailable", null, loaded.probeReason,), };
+    }
+
+    const client = downloadClientFor(opts, loaded.target,);
+    const outcome = await client.cancelDownload(id,);
+    if (outcome.ok) { return { status: 204, view: null, }; }
+
+    return {
+      status: outcome.reason === "unavailable" ? 400 : (outcome.httpStatus ?? 502),
+      view: failedRead("downloadCancel", outcome.reason, outcome.httpStatus ?? null, loaded.target.probeReason,),
+    };
+  },);
+
+  if (result instanceof Response) { return result; }
+  if (result.view === null) { return new Response(null, { status: result.status, },); }
+  return jsonResponse(result.view, result.status as Parameters<typeof jsonResponse>[1],);
+}
+
 const READ_RESPONSE = { 200: HonkboxModelReadResponse, 403: ErrorResponse, };
 
 /**
- * Read-only honkbox model-lifecycle admin plugin (L1 follow-up wiring).
+ * Honkbox model-lifecycle admin plugin (L1 reads plus cycle 2b/3/4 proxies).
  * @param opts - shared admin options plus optional test seams
  * @param prefix - mount prefix; the v1 surface passes "/api/v1"
  * @returns the Elysia plugin
@@ -287,6 +551,67 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
           tags: ["Admin", "Integrations",],
         },
         response: READ_RESPONSE,
+      },
+    )
+    .get(
+      `${prefix}/admin/honkbox/model-catalog/search`,
+      (ctx,) => handleCatalogSearch(ctx as unknown as SearchCtx, opts,),
+      {
+        detail: {
+          summary: "Search the honkbox remote model catalog",
+          description:
+            "Cycle 2b proxy read; gated on advertised model_catalog_search sources. Unavailable is reported in-band.",
+          tags: ["Admin", "Integrations",],
+        },
+        query: AdminHonkboxCatalogSearchQuery,
+        response: READ_RESPONSE,
+      },
+    )
+    .get(
+      `${prefix}/admin/honkbox/model-catalog/:source/*`,
+      (ctx,) => handleCatalogDetail(ctx as unknown as ParamCtx, opts,),
+      {
+        detail: {
+          summary: "Read one honkbox remote catalog model",
+          description:
+            "Cycle 2b proxy read; the model id (owner/name) rides the wildcard segment. Gated on advertised sources.",
+          tags: ["Admin", "Integrations",],
+        },
+        response: READ_RESPONSE,
+      },
+    )
+    .post(
+      `${prefix}/admin/honkbox/downloads`,
+      (ctx,) => handleDownloadCreate(ctx as unknown as CreateCtx, opts,),
+      {
+        detail: {
+          summary: "Create a honkbox managed download",
+          description:
+            "Cycle 3 proxy write; gated on an advertised implemented provider (and the dryRun flag for dry-run plans). tokenEnv is a name only. Progress is polled via the GET download reads; no SSE.",
+          tags: ["Admin", "Integrations",],
+        },
+        body: AdminHonkboxDownloadCreateBody,
+        response: READ_RESPONSE,
+      },
+    )
+    .delete(
+      `${prefix}/admin/honkbox/downloads/:id`,
+      (ctx,) => handleDownloadCancel(ctx as unknown as ParamCtx, opts,),
+      {
+        detail: {
+          summary: "Cancel a honkbox managed download",
+          description:
+            "Cycle 3 proxy write; gated on the advertised cancel flag. Upstream 204/404/409 statuses pass through.",
+          tags: ["Admin", "Integrations",],
+        },
+        response: {
+          204: t.Void(),
+          400: HonkboxModelReadResponse,
+          403: ErrorResponse,
+          404: HonkboxModelReadResponse,
+          409: HonkboxModelReadResponse,
+          502: HonkboxModelReadResponse,
+        },
       },
     );
 }

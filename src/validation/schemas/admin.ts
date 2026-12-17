@@ -316,3 +316,48 @@ export const AdminChatUpdateBody = t.Object({
   is_pinned: t.Optional(t.Union([t.Literal("pinned"), t.Literal("unpinned"), t.Literal("archived"),],),),
   world_id: OptionalId,
 },);
+
+// ── Honkbox model-catalog search + managed downloads (admin proxy) ──
+
+/** Query for GET /api/v1/admin/honkbox/model-catalog/search. */
+export const AdminHonkboxCatalogSearchQuery = t.Object({
+  q: t.String({ minLength: 1, maxLength: 256, }),
+  source: t.Optional(t.String({ minLength: 1, maxLength: 32, }),),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 50, }),),
+},);
+
+/**
+ * Body for POST /api/v1/admin/honkbox/downloads (honkbox `DownloadRequest`
+ * subset). Exactly one source form is enforced in the route: `repo`+`file`
+ * or `url`. `tokenEnv` is the NAME of a honkbox env var only — there is
+ * deliberately no raw-token field on this surface.
+ */
+export const AdminHonkboxDownloadCreateBody = t.Object({
+  repo: t.Optional(t.String({ minLength: 1, maxLength: 512, }),),
+  file: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+  url: t.Optional(t.String({ minLength: 1, maxLength: 4096, }),),
+  path: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+  kind: t.Union([
+    t.Literal("llm",),
+    t.Literal("sd",),
+    t.Literal("stt",),
+    t.Literal("tts",),
+    t.Literal("upscaler",),
+    t.Literal("asset",),
+  ],),
+  provider: t.Optional(t.Union([
+    t.Literal("hf",),
+    t.Literal("direct",),
+    t.Literal("comfyui_node",),
+    t.Literal("llama_server",),
+    t.Literal("polyhaven",),
+    t.Literal("github_release",),
+    t.Literal("model_scope",),
+    t.Literal("zenodo",),
+  ],),),
+  revision: t.Optional(t.String({ minLength: 1, maxLength: 128, }),),
+  expectedSha256: t.Optional(t.String({ pattern: "^[0-9a-f]{64}$", }),),
+  dryRun: t.Optional(t.Boolean(),),
+  resume: t.Optional(t.Boolean(),),
+  tokenEnv: t.Optional(t.String({ pattern: "^[A-Z_][A-Z0-9_]*$", maxLength: 128, }),),
+},);
