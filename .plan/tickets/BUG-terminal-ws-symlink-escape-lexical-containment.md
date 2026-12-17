@@ -3,7 +3,7 @@
 
 # BUG: terminal WS path confinement is lexical (symlink escape)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, authorization
@@ -18,11 +18,14 @@ Evidence: src/server/terminal-ws.ts lexical containment (cited 2026-12-13). Sour
 
 **Acceptance Criteria:**
 
-- [ ] Symlinks resolved (realpath) before the containment test; escaping paths rejected
-- [ ] Regression test with a symlink fixture pointing outside the root
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
-
+- [x] Symlinks resolved (realpath) before the containment test; escaping paths rejected
+- [x] Regression test with a symlink fixture pointing outside the root
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 git issue: de9ca3d
+
+## Resolution
+
+2026-12-17: already fixed on dev before this lane was claimed; verified only, no code change. `src/server/terminal-ws.ts:275-281` resolves the root and the requested path through `resolveReal()` before `isWithin()`, and `isWithin` itself delegates to `isWithinReal` (`packages/core/src/utils/is-within.ts:24`), which also covers the harness sibling callers. Regressions: `src/server/terminal-ws.test.ts:284` (escaping symlink rejected) and `:304` (in-root symlink opens its real file). Targeted tests for both lane tickets: 98 pass / 0 fail. Residual: none. See CHANGELOG.md:213.

@@ -3,7 +3,8 @@
 
 # BUG: /api/admin/build-id allowlist entry lacks exact:true
 
-**Status:** Not Started
+**Status:** Done
+**Resolution:** The /api/admin/build-id allow entry already carries exact:true (10d0f460c); added the documenting guard comment on 2026-12-17 in tree/next-wave-1217. Regression tests in src/middleware/require-auth-guard.test.ts cover the exact path and reject subpaths.
 **Priority:** medium
 **Effort:** Small
 **Caveats:** security, authorization

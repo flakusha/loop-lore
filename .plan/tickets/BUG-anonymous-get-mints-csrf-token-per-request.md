@@ -3,7 +3,8 @@
 
 # BUG: non-public anonymous GETs mint CSRF tokens per request (AB-3 residual)
 
-**Status:** Not Started
+**Status:** Done
+**Resolution:** Already fixed on dev (dca3f2f53, 9b2bff982): decideCsrf issues no token when there is no session or stable solo userId binding, so anonymous GETs mint nothing while session/public consumers keep their token flow. Regression tests in src/middleware/csrf.test.ts and csrf.integration.test.ts. Verified 2026-12-17 in tree/next-wave-1217.
 **Priority:** medium
 **Effort:** Small
 **Caveats:** security

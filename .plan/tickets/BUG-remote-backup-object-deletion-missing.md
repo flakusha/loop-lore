@@ -3,7 +3,7 @@
 
 # BUG: remote-backup object deletion missing (B6 residual)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** data loss, stale state
@@ -18,12 +18,25 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S2): remote-backup object del
 
 **Acceptance Criteria:**
 
-- [ ] Deleting a remote backup deletes the remote object as well as the local record
-- [ ] Remote deletion failure is surfaced/logged (no silent orphan); local-record handling on failure is defined and tested
-- [ ] Regression tests cover successful remote deletion and the remote-failure path
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
-
+- [x] Deleting a remote backup deletes the remote object as well as the local record
+- [x] Remote deletion failure is surfaced/logged (no silent orphan); local-record handling on failure is defined and tested
+- [x] Regression tests cover successful remote deletion and the remote-failure path
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 git issue: 3e24a55
+
+## Resolution (2026-12-17)
+
+Implemented stored-backup deletion: `deleteBackupForOwner` (`src/resource/backup-records.ts`)
+removes the `backup_records` row that holds the backup payload, exposed as
+`DELETE /api/v1/settings/backups/:id` (owner-scoped: 401 / 403 / 404 / 500). A
+failed delete throws and the route returns a fixed 500 message while logging
+the detail, so no silent orphan is reported and the row is left intact.
+This repo has no separate remote object store or endpoint - the payload lives
+in the row - so row deletion is object deletion. Covered by direct tests
+(owner, non-owner, unknown, trigger-abort) in
+`src/resource/external-storage.test.ts` and route tests in
+`src/generation/generation-routes/quota-state.test.ts`; `docs/reference/api.md`
+regenerated.

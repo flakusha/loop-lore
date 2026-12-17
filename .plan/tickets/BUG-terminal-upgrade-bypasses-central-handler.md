@@ -3,7 +3,8 @@
 
 # BUG: terminal upgrade bypasses central handler (headers/log missed on reject)
 
-**Status:** Not Started
+**Status:** Done
+**Resolution:** Already fixed on dev (aed25fdd5, 7a02fcaf5): terminal upgrades route through handleTerminalUpgradeRequest, so rejected upgrades carry the standard policy headers including X-Request-Id and are access-logged. Covered by src/server/handler.test.ts. The Origin allowRemote policy leg was left untouched (OPERATOR). Verified 2026-12-17 in tree/next-wave-1217.
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, authorization, logging

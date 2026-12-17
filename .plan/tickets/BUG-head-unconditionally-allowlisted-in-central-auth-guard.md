@@ -3,7 +3,8 @@
 
 # BUG: HEAD unconditionally allowlisted in central auth guard
 
-**Status:** Not Started
+**Status:** Done
+**Resolution:** Already fixed on dev (10d0f460c, 5cfb6ef9f): HEAD is evaluated as GET via effectiveGuardMethod and no unconditional HEAD allowlist entry remains. Regression tests in src/middleware/require-auth-guard.test.ts cover allowlisted and non-allowlisted paths. Verified 2026-12-17 in tree/next-wave-1217.
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, authorization
