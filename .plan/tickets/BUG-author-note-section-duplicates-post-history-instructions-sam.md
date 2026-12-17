@@ -55,3 +55,7 @@ schema migration and the user has not requested it. If a future
 ticket wants to split the two fields, this test contract documents
 the current dual-source assumption and will catch the regression
 risk at migration time.
+
+## Contract update (2026-12-17)
+
+The separate column now exists (migration 046_chat_author_note, landed on dev 9efd1964e; see TASK-author-note-distinct-column-decision ticket). Updated contract: authorNoteSection resolves through effectiveAuthorNote - chat override (chats.author_note) > actor post_history_instructions > skip - XML-wrapped as author_note at the top of the prompt. postHistorySection still emits the actor post_history_instructions as post_history at the end, unchanged. So with a chat override set the two injections deliberately diverge (top = chat note, end = actor note); without an override they carry the same text as before. This matches the SillyTavern pre/post-history-note convention and is pinned by author-note.test.ts.

@@ -28,6 +28,8 @@ Character and chat import/export system. Core fully implemented — auto-detecti
 - [x] Import route (`src/routes/import.ts`)
 - [x] Export route (`src/routes/export.ts`)
 - [x] Chat export: Markdown, JSON, HTML, plain text
+- [x] Chat export: JSONL + ZIP, attachments + author_note carried (2026-12-17, dev 9efd1964e)
+- [x] Chat import: loop-lore JSON + SillyTavern JSONL via POST /api/v1/chats/import (src/routes/chats/import.ts), caller-owned actors/assets only (2026-12-17, dev 9efd1964e)
 - [x] Frontend modals (import + export)
 - [x] Lorebook import with character cards (2026-07-30)
 
@@ -47,7 +49,8 @@ Character and chat import/export system. Core fully implemented — auto-detecti
 - [x] Export produces valid CCv2/CCv3/PNG/YAML/TOML
 - [x] PNG round-trip works (insert → extract)
 - [x] CHARX bundles work (create → extract)
-- [x] Chat export in all 4 formats
+- [x] Chat export in all 4 formats (+ JSONL/ZIP)
+- [x] Chat import round-trip (loop-lore JSON fixture carries chat created_at + author_note)
 - [x] Lorebook import (character_book entries → actor_lore_entries)
 
 ## Implementation Notes
