@@ -44,6 +44,7 @@ export interface CharacterSource {
   health(): SourceHealth;
   search(query: SourceSearchQuery,): Promise<SourcePage>;
   download(remoteId: string,): Promise<Buffer>;
+  avatarUrl?(remoteId: string,): string | undefined;
 }
 
 export interface SourceProvenance {

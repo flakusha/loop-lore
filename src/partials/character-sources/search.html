@@ -176,15 +176,15 @@
             <article class="character-card" data-testid="character-source-card">
               <div style="display: flex; gap: var(--space-2); align-items: flex-start">
                 <img
-                  x-show="item.avatarUrl && !item.avatarBroken"
-                  :src="item.avatarUrl"
+                  x-show="item.thumbUrl && !item.avatarBroken"
+                  :src="item.thumbUrl"
                   :alt="item.name"
                   loading="lazy"
                   style="width: 64px; height: 64px; border-radius: 8px; object-fit: cover"
                   x-on:error="avatarError(item)"
                 />
                 <div
-                  x-show="!item.avatarUrl || item.avatarBroken"
+                  x-show="!item.thumbUrl || item.avatarBroken"
                   aria-hidden="true"
                   style="width: 64px; height: 64px; border-radius: 8px; background: var(--bg-secondary); display: flex; align-items: center; justify-content: center; font-weight: 600"
                   x-text="initials(item)"

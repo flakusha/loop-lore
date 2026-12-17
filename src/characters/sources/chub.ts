@@ -183,6 +183,22 @@ export class ChubSource implements CharacterSource {
   }
 
   /**
+   * Public avatar URL for `creator/uuid`, or undefined for malformed ids.
+   * @param remoteId - The remote character id (`creator/uuid`).
+   * @returns The avatar URL, or undefined when the id is malformed.
+   */
+  avatarUrl(remoteId: string,): string | undefined {
+    try {
+      assertValidRemoteId(remoteId,);
+    } catch {
+      return undefined;
+    }
+
+    const segments = remoteId.split("/",).map((segment,) => encodeURIComponent(segment,));
+    return `${AVATAR_BASE}/${segments.join("/",)}/avatar.webp`;
+  }
+
+  /**
    * Search Chub characters. Cached 5 min via the limiter; misses run
    * through the limiter queue so 429/503/403 classification applies.
    * @throws {Error} HTTP failure carrying `status` (and `retryAfterMs` when hinted); 401 also flips health to needs_key.

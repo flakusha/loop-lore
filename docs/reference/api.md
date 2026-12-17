@@ -441,6 +441,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/character-internal-traits/prompt | Get prompt assembly section for internal traits |
 | GET | /api/v1/character-sources | List remote character sources |
 | GET | /api/v1/character-sources/{provider}/search | Search a remote character source |
+| GET | /api/v1/character-sources/{provider}/thumbnail/{remoteId} | Proxy a remote character avatar thumbnail |
 | POST | /api/v1/characters/{id}/approve | Approve character |
 | POST | /api/v1/characters/{id}/reject | Reject character |
 | POST | /api/v1/characters/{id}/submit-for-review | Submit character for review |

@@ -37,6 +37,7 @@ export interface CharacterSourceItem {
   /** UI-only card state (not sent to the API). */
   importState?: CharacterImportState;
   avatarBroken?: boolean;
+  thumbUrl?: string;
 }
 
 export interface CharacterSourcesState {
@@ -233,7 +234,15 @@ globalThis.characterSources = function(): CharacterSourcesState {
           {},
         );
 
-        this.items = (data.items ?? []).map((item,) => ({ ...item, importState: "" as const, avatarBroken: false, }));
+        this.items = (data.items ?? []).map((item,) => ({
+          ...item,
+          importState: "" as const,
+          avatarBroken: false,
+          thumbUrl: item.avatarUrl
+            ? `/api/v1/character-sources/${item.provider}/thumbnail/${item.remoteId}`
+            : undefined,
+        }));
+
         this.total = typeof data.total === "number" ? data.total : this.items.length;
         if (typeof data.page === "number") { this.page = data.page; }
         this.hasSearched = true;

@@ -251,3 +251,19 @@ describe("ChubSource.download", () => {
     await expect(source.download("creator-a/uuid-1",),).rejects.toThrow(/exceeds 16777216 bytes/,);
   });
 });
+
+describe("ChubSource.avatarUrl", () => {
+  it("builds the avatar URL for a valid creator/uuid id", () => {
+    const source = new ChubSource();
+    expect(source.avatarUrl("creator-a/uuid-1",),).toBe(
+      "https://avatars.charhub.io/avatars/creator-a/uuid-1/avatar.webp",
+    );
+  });
+
+  it("returns undefined for malformed remoteIds", () => {
+    const source = new ChubSource();
+    for (const bad of ["../x", "a", "a/b/c",]) {
+      expect(source.avatarUrl(bad,),).toBeUndefined();
+    }
+  });
+});

@@ -169,6 +169,30 @@ describe("characterSources providers + search", () => {
     await s.search();
     expect(calls.length,).toBe(before,);
   });
+
+  test("search items with avatarUrl get the thumbnail proxy path", async () => {
+    handler = route({
+      searchBody: {
+        items: [item({
+          avatarUrl: "https://avatars.example/creator/uuid-1/avatar.webp",
+          remoteId: "creator/uuid-1",
+        },),],
+        total: 1,
+        page: 1,
+      },
+    },);
+
+    const s = fresh();
+    await s.init();
+    expect(s.items[0]!.thumbUrl,).toBe("/api/v1/character-sources/chub/thumbnail/creator/uuid-1",);
+  });
+
+  test("search items without avatarUrl leave thumbUrl undefined", async () => {
+    handler = route({},);
+    const s = fresh();
+    await s.init();
+    expect(s.items[0]!.thumbUrl,).toBeUndefined();
+  });
 });
 
 describe("characterSources import", () => {
