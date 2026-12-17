@@ -78,6 +78,7 @@ import * as validation_comfyuiBuilder from "@/validation/schemas/comfyui-builder
 import * as validation_comfyuiModels from "@/validation/schemas/comfyui-models";
 import * as validation_emotionAvatars from "@/validation/schemas/emotion-avatars";
 import * as validation_entities from "@/validation/schemas/entities";
+import * as validation_generation from "@/validation/schemas/generation";
 import * as validation_imageEdit from "@/validation/schemas/image-edit";
 import * as validation_invites from "@/validation/schemas/invites";
 import * as validation_lore from "@/validation/schemas/lore";
@@ -2392,6 +2393,18 @@ describe("progressBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.progressBody,));
 });
 
+describe("PromptImproveBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_generation.PromptImproveBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_generation.PromptImproveBody,));
+});
+
+describe("PromptImproveLevelSchema", () => {
+  test("accepts generated values", () => checkAllValid(validation_generation.PromptImproveLevelSchema,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_generation.PromptImproveLevelSchema,));
+});
+
 describe("PromptSectionsQuery", () => {
   test("accepts generated values", () => checkAllValid(validation_chat.PromptSectionsQuery,));
 
@@ -3180,4 +3193,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 506 schemas discovered across 631 module(s).
+// 508 schemas discovered across 632 module(s).
