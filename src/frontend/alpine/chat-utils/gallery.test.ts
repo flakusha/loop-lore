@@ -1045,7 +1045,7 @@ describe("gallery batch actions", () => {
 describe("gallery batch module wiring", () => {
   test("batch methods are merged into chatUtilsGallery by reference", () => {
     for (const [key, value,] of Object.entries(chatUtilsGalleryBatch,)) {
-      expect((chatUtilsGallery as Record<string, unknown>)[key],).toBe(value,);
+      expect((chatUtilsGallery as unknown as Record<string, unknown>)[key],).toBe(value,);
     }
   });
 });

@@ -270,6 +270,9 @@ const TEMPLATE_INFO: PromptTemplateInfo = {
   registryDefault: "default prompt",
   override: "Be terse",
   usingOverride: true,
+  authorNoteOverride: null,
+  authorNoteDefault: null,
+  authorNote: null,
 };
 
 function freshTemplate(activeChat: string | null = "chat-1",) {

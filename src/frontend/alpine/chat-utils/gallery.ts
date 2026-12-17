@@ -2,12 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../../utils";
+import type { MediaVariantsState, } from "../chat-actions/media-variants";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
 import { chatUtilsGalleryBatch, } from "./gallery-batch";
 
-export type ChatUtilsGallery = Partial<ChatState> & ThisType<ChatState>;
+/** Bubble-variant preview state owned by media-variants, reset here. */
+type PreviewVariantState = Partial<
+  Pick<MediaVariantsState, "_previewImages" | "_previewImageIndex" | "_previewMessageId">
+>;
+
+export type ChatUtilsGallery = Partial<ChatState> & PreviewVariantState & ThisType<ChatState & PreviewVariantState>;
 
 export const chatUtilsGallery: ChatUtilsGallery = {
   ...chatUtilsGalleryBatch,
