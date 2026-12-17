@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
 import { handleSend, loadCommands, loadMessages, } from "./api";
-import type { ChatHost, ChatMessage, } from "./types";
+import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
   url: string;
@@ -338,6 +338,36 @@ describe("handleSend", () => {
     expect(host.addedMessages,).toEqual([],);
     expect(host.rendered,).toEqual([],);
     expect(host.showErrorMessages,).toEqual([],);
+  });
+
+  it("registers an active send whose abort aborts the blocking POST", async () => {
+    const gate = Promise.withResolvers<Response>();
+    let signal: AbortSignal | undefined;
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      signal = init?.signal ?? undefined;
+      return gate.promise;
+    },);
+
+    const activeRef: { current: ActiveSend | null } = { current: null, };
+    const host = makeHost({
+      setActiveSend: (send,) => {
+        activeRef.current = send;
+      },
+    },);
+    const pending = handleSend(host, "long turn",);
+    await new Promise((resolve,) => setImmediate(resolve,));
+
+    expect(activeRef.current?.chatId,).toBe("chat-1",);
+    expect(signal?.aborted,).toBe(false,);
+    activeRef.current!.abort();
+    gate.reject(new Error("aborted",),);
+    await pending;
+
+    expect(signal?.aborted,).toBe(true,);
+    expect(host.isSending,).toBe(false,);
+    expect(host.showErrorMessages,).toEqual([],);
+    expect(host.addedMessages,).toEqual([],);
   });
 });
 

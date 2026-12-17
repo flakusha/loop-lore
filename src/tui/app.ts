@@ -34,9 +34,13 @@ import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
 import {
   type Component,
+  initThemeSync,
+  onTerminalAppearanceChange,
+  onThemeChange,
   type OverlayHandle,
   padding,
   ProcessTerminal,
+  theme,
   truncateToWidth,
   TUI,
   visibleWidth,
@@ -111,7 +115,10 @@ export class AppShell implements Component {
     this.#terminalRows = terminalRows;
   }
 
-  /** Remember the status row so a repaint or resize keeps it on screen. */
+  /**
+   * Remember the tagged status row so a repaint, resize or theme switch
+   * converts it with the current theme.
+   */
   setStatus(row: string,): void {
     this.#statusRow = row;
   }
@@ -140,18 +147,25 @@ export class AppShell implements Component {
       if (sidebarVisible) {
         const rightRow = right[i] ?? "";
         const rightPad = Math.max(0, sidebarWidth - visibleWidth(rightRow,),);
-        const divider = i === 0 ? "\x1b[33m│\x1b[39m" : "│";
+        const divider = i === 0 && typeof theme !== "undefined"
+          ? `${theme.getFgAnsi("warning",)}│\x1b[39m`
+          : "│";
         row += divider + `${rightRow}${padding(rightPad,)}`;
       }
 
       rows.push(row,);
     }
 
-    // Status bar: blue background across the full width, like the old
-    // blessed.text status row.
-    const statusText = truncateToWidth(this.#statusRow, Math.max(0, width,),);
+    // Status bar: full-width themed fill with contrast-safe text.
+    const statusRaw = tagsToAnsi(this.#statusRow,);
+    const statusText = truncateToWidth(statusRaw, Math.max(0, width,),);
     const statusPad = Math.max(0, width - visibleWidth(statusText,),);
-    rows.push(`\x1b[37m\x1b[44m${statusText}${padding(statusPad,)}\x1b[0m`,);
+    const statusContent = `${statusText}${padding(statusPad,)}`;
+    rows.push(
+      typeof theme === "undefined"
+        ? statusContent
+        : theme.bgFill("statusLineBg", theme.fgOnBg("text", "statusLineBg", statusContent,),),
+    );
     return rows;
   }
 }
@@ -215,6 +229,17 @@ export class TUIApp {
     this.tokenPresent = sessionToken !== undefined && sessionToken !== "";
 
     this.tui = new TUI(new ProcessTerminal(),);
+
+    // Resolve the first theme before any widget paints, then follow terminal
+    // dark/light reports. The onThemeChange listener rebuilds the cached
+    // status row and repaints; every other surface converts tags at render.
+    initThemeSync();
+    this.tui.terminal.onAppearanceChange((appearance,) => {
+      onTerminalAppearanceChange(appearance,);
+    },);
+    onThemeChange(() => {
+      this.updateStatus(this.statusMessage,);
+    },);
 
     // [tui].enabled = false is the deployment kill switch (TASK-tui-enabled-
     // config-flag-never-read). Honour it before any widget exists: the engine
@@ -441,7 +466,7 @@ export class TUIApp {
     // gap before the first fetch resolves.
     const health = this.healthSegment ? `  |  ${this.healthSegment}` : "";
     const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}  |  ${escapeMarkup(API_BASE,)} `;
-    this.shell?.setStatus(tagsToAnsi(raw,),);
+    this.shell?.setStatus(raw,);
     this.tui.requestRender();
   }
 

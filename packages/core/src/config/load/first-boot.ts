@@ -10,7 +10,9 @@
 // that gate on the promoted-random-secret path: when no config file exists
 // anywhere and at least one PII secret is unresolvable, generate >= 32-char
 // secrets, persist them to gitignored `config.local.yaml` (chmod 0600), and
-// merge them into the in-memory config so the same boot validates.
+// merge them into the in-memory config so the same boot validates. Dev
+// environments keep the PII fallbacks but still promote a missing BYOK
+// encryption key, which has no fallback.
 //
 // Write-once: a real pre-existing config file skips promotion entirely (the
 // operator owns that config; validatePiiSafety then throws its documented
@@ -110,7 +112,8 @@ export const FIRST_BOOT_READ_INTERVAL_MS = 100;
  *   discarded its own secrets and adopted the winner's file as-is.
  * - `existed-restart`: the promotion file already exists and the merged
  *   config resolves every secret — a post-first-boot (service restart) boot.
- * - `skipped-dev`: dev environment, promotion never runs.
+ * - `skipped-dev`: dev environment, PII promotion skipped and no BYOK key
+ *   needed promotion (supplied by env/config or already resolved).
  * - `skipped-operator-config`: the operator provided the config (a config
  *   file exists, or every secret resolves from env), so there is nothing to
  *   promote; validatePiiSafety still throws on missing secrets.
@@ -317,6 +320,39 @@ function isMissingSecret(resolver: () => string,): boolean {
     return true;
   }
 }
+
+/**
+ * True when no operator- or env-provided BYOK encryption key is configured.
+ * A present value always wins; empty/whitespace-only counts as missing.
+ * @param config - Merged config (file layers plus env overrides applied).
+ * @returns True when first-boot promotion must generate the key.
+ */
+function isMissingByoKeyEncryptionKey(config: Config,): boolean {
+  const configured = config.byoKey?.encryptionKey;
+  if (configured !== undefined && configured.trim() !== "") { return false; }
+  const env = process.env["BYO_KEY_ENCRYPTION_KEY"];
+  return env === undefined || env.trim() === "";
+}
+
+/**
+ * Generate the PII secrets a production-like boot is missing. Dev envs keep
+ * their built-in fallbacks and skip this helper entirely.
+ * @param config - Merged config.
+ * @returns Generated PII subset (possibly empty).
+ */
+function generateMissingPiiSecrets(config: Config,): FirstBootSecrets {
+  const generated: FirstBootSecrets = {};
+  if (isMissingSecret(() => resolveNsfwPiiSecret(config.nsfw,))) {
+    generated.nsfwPiiSecret = generatePiiSecret();
+  }
+  if (isMissingSecret(() => resolveReporterHashSecret(config.nsfw,))) {
+    generated.reporterHashSecret = generatePiiSecret();
+  }
+  if (isMissingSecret(() => resolveTelemetryPiiSecret(config.observability?.telemetry,))) {
+    generated.telemetryPiiSecret = generatePiiSecret();
+  }
+  return generated;
+}
 /**
  * Bounded re-read of the winner's promotion file for a boot that lost the
  * publish claim. Parse failures (claim stub visible before the rename,
@@ -405,7 +441,7 @@ export function publishOrAdoptFirstBootSecretsWithOutcome(
   const outcome = writeFirstBootFile(directory, generated,);
   if (outcome === "created") {
     log.info(
-      `first boot: generated PII secrets in ${FIRST_BOOT_FILE} (chmod 0600); GET /api/v1/setup/state reports remaining setup`,
+      `first boot: generated boot secrets in ${FIRST_BOOT_FILE} (chmod 0600); GET /api/v1/setup/state reports remaining setup`,
     );
     return { config: deepMerge(config, firstBootPatch(generated,),), promotion: "created", };
   }
@@ -422,6 +458,9 @@ export function publishOrAdoptFirstBootSecretsWithOutcome(
   }
   if (generated.telemetryPiiSecret !== undefined && winner.telemetryPiiSecret !== undefined) {
     adopted.telemetryPiiSecret = winner.telemetryPiiSecret;
+  }
+  if (generated.byoKeyEncryptionKey !== undefined && winner.byoKeyEncryptionKey !== undefined) {
+    adopted.byoKeyEncryptionKey = winner.byoKeyEncryptionKey;
   }
   return { config: deepMerge(config, firstBootPatch(adopted,),), promotion: "existed-adopted", };
 }
@@ -446,8 +485,9 @@ export function publishOrAdoptFirstBootSecrets(
 
 /**
  * First-boot promotion, called from loadConfig after validateAuthSafety and
- * before validatePiiSafety. Dev environments, fully-configured environments,
- * and operator-owned configs pass through untouched. Same behavior as
+ * before validatePiiSafety. Dev environments skip PII promotion but still
+ * promote a missing BYOK key; fully-configured environments and
+ * operator-owned configs pass through untouched. Same behavior as
  * {@link ensureFirstBootPiiSecrets}, with the taken branch also returned for
  * the boot summary line.
  * @param directory - Project root (loadConfig's cwd).
@@ -461,10 +501,7 @@ export function ensureFirstBootPiiSecretsWithOutcome(
   config: Config,
   promotionDirectory: string = directory,
 ): { config: Config; promotion: FirstBootPromotion } {
-  if (isDevEnv()) {
-    lastFirstBootPromotion = "skipped-dev";
-    return { config, promotion: "skipped-dev", };
-  }
+  const dev = isDevEnv();
 
   // The legacy checkout-level file is itself a "config file". Migrate it
   // before the operator-config guard so it cannot suppress per-instance
@@ -473,22 +510,19 @@ export function ensureFirstBootPiiSecretsWithOutcome(
     migrateLegacyFirstBootFile(directory, promotionDirectory, FIRST_BOOT_FILE,);
   }
 
-  const generated: FirstBootSecrets = {};
-  if (isMissingSecret(() => resolveNsfwPiiSecret(config.nsfw,))) {
-    generated.nsfwPiiSecret = generatePiiSecret();
-  }
-  if (isMissingSecret(() => resolveReporterHashSecret(config.nsfw,))) {
-    generated.reporterHashSecret = generatePiiSecret();
-  }
-  if (isMissingSecret(() => resolveTelemetryPiiSecret(config.observability?.telemetry,))) {
-    generated.telemetryPiiSecret = generatePiiSecret();
+  // Dev envs keep their built-in PII fallbacks; BYOK has no fallback, so its
+  // key is still promoted there.
+  const generated: FirstBootSecrets = dev ? {} : generateMissingPiiSecrets(config,);
+  if (isMissingByoKeyEncryptionKey(config,)) {
+    generated.byoKeyEncryptionKey = generatePiiSecret();
   }
   if (Object.keys(generated,).length === 0) {
-    // Nothing to promote. When the promotion file already exists this is a
-    // post-first-boot (service restart) boot; otherwise every secret came
-    // from the operator (env or config file). The branch is classified from
-    // the same state this decision used, not from re-checked env flags.
-    const promotion: FirstBootPromotion = fs.existsSync(path.join(promotionDirectory, FIRST_BOOT_FILE,),)
+    // Nothing to promote. Dev stays on its skipped path; otherwise when the
+    // promotion file already exists this is a post-first-boot (service
+    // restart) boot, else every secret came from the operator (env or config).
+    const promotion: FirstBootPromotion = dev
+      ? "skipped-dev"
+      : fs.existsSync(path.join(promotionDirectory, FIRST_BOOT_FILE,),)
       ? "existed-restart"
       : "skipped-operator-config";
     lastFirstBootPromotion = promotion;
@@ -509,8 +543,9 @@ export function ensureFirstBootPiiSecretsWithOutcome(
 
 /**
  * First-boot promotion, called from loadConfig after validateAuthSafety and
- * before validatePiiSafety. Dev environments, fully-configured environments,
- * and operator-owned configs pass through untouched.
+ * before validatePiiSafety. Dev environments skip PII promotion but still
+ * promote a missing BYOK key; fully-configured environments and
+ * operator-owned configs pass through untouched.
  * @param directory - Project root (loadConfig's cwd).
  * @param config - Merged config (file layers plus env overrides applied).
  * @param promotionDirectory - State dir owning the promotion file; defaults to `directory`.

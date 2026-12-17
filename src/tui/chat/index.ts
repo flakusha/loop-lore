@@ -21,6 +21,7 @@ import { renderFramed, } from "../frame";
 import { escapeMarkup, } from "../markup";
 import { type Component, truncateToWidth, } from "../pi";
 import {
+  cancelGeneration,
   generateImage as generateImageDispatch,
   handleSend as handleSendDispatch,
   loadCommands,
@@ -30,13 +31,13 @@ import {
 import type { CommandDescriptor, ImageGenResult, MessageAttachment, UploadResult, } from "./api";
 import { routeClientCommand, } from "./client-commands";
 import { CommandCompleter, } from "./commands";
-import { formatMessageLine, } from "./display";
+import { formatMessageLine, wrapTaggedLines, } from "./display";
 import { dispatchGroupCommand, GROUP_COMMANDS, } from "./group-commands";
 import { ChatInputField, } from "./input-field";
 import { dispatchModerationCommand, MODERATION_COMMANDS, } from "./moderation-commands";
 import { applyStreamRow, } from "./stream-row";
 import { TranscriptPane, } from "./transcript";
-import type { ChatHost, ChatMessage, ChatWidgetOptions, } from "./types";
+import type { ActiveSend, ChatHost, ChatMessage, ChatWidgetOptions, } from "./types";
 import {
   answerVnPrompt as answerVnPromptDispatch,
   formatVnPromptRows,
@@ -69,6 +70,8 @@ export class ChatWidget implements Component, ChatHost {
   private typingRow: number | null = null;
   /** Row the live generation snapshot occupies; replaced on every token. */
   private streamRow: number | null = null;
+  /** In-flight send (abort hook + chat id), or null when idle. */
+  private activeSend: ActiveSend | null = null;
   isSending = false;
   sessionToken: string | undefined;
   sendTimeoutMs: number;
@@ -79,6 +82,9 @@ export class ChatWidget implements Component, ChatHost {
   private readonly requestRenderHook: () => void;
   /** Total rows the widget may occupy; the shell updates it on resize. */
   private bodyHeight = 20;
+  private renderWidth = 80;
+  /** Wrapped tagged rows; ANSI conversion happens in applyTranscript each render. */
+  private wrappedRows: string[] = [];
   private onChatChange?: (chatId: string,) => void;
   private onAssetsRefresh: () => void;
   private linkAsset?: (assetId: string,) => Promise<boolean>;
@@ -144,6 +150,8 @@ export class ChatWidget implements Component, ChatHost {
     // framed input (3).
     const transcriptHeight = Math.max(1, this.bodyHeight - 4,);
     this.transcript.setHeight(transcriptHeight,);
+    if (width !== this.renderWidth) { this.rewrapTranscript(width,); }
+    this.applyTranscript();
     const strip = this.completionHint
       ? truncateToWidth(tagsToAnsi(`{cyan-fg}${this.completionHint}{/cyan-fg}`,), width,)
       : "";
@@ -197,6 +205,22 @@ export class ChatWidget implements Component, ChatHost {
     this.sessionToken = token;
   }
 
+  /** Register or clear the in-flight send abort hook (from the API dispatcher). */
+  setActiveSend(send: ActiveSend | null,): void {
+    this.activeSend = send;
+  }
+
+  /** Cancel the in-flight turn: abort locally, then ask the server to stop it. */
+  async cancelSend(): Promise<void> {
+    const active = this.activeSend;
+    const chatId = active?.chatId ?? this.chatId;
+    const wasSending = this.isSending;
+    this.activeSend = null;
+    active?.abort();
+    if (!wasSending || !chatId) { return; }
+    await cancelGeneration(chatId, this.sessionToken,);
+  }
+
   // ── Chat selection ──────────────────────────────────────────
 
   /**
@@ -218,9 +242,21 @@ export class ChatWidget implements Component, ChatHost {
 
   // ── Message display ─────────────────────────────────────────
 
-  /** Push the current rows into the scroll viewport and repaint. */
+  /** Re-wrap tagged rows to `width`, keeping the tagged text until render. */
+  private rewrapTranscript(width: number,): void {
+    this.renderWidth = width;
+    this.wrappedRows = wrapTaggedLines(this.transcriptLines, Math.max(1, width - 1,),);
+  }
+
+  /** Convert wrapped tagged rows with the current theme and hand them to scroll. */
+  private applyTranscript(): void {
+    this.transcript.scroll.setLines(this.wrappedRows.map((line,) => tagsToAnsi(line,)),);
+  }
+
+  /** Rewrap after a transcript change, apply, and repaint. */
   private syncTranscript(): void {
-    this.transcript.scroll.setLines(this.transcriptLines.map((line,) => tagsToAnsi(line,)),);
+    this.rewrapTranscript(this.renderWidth,);
+    this.applyTranscript();
     this.requestRender();
   }
 
@@ -264,8 +300,8 @@ export class ChatWidget implements Component, ChatHost {
 
   /** Scroll the transcript to the last row and re-render. */
   scrollToBottom(): void {
-    this.transcript.scroll.scrollToBottom();
     this.syncTranscript();
+    this.transcript.scroll.scrollToBottom();
   }
 
   /** Append a "…typing" placeholder and re-render. */

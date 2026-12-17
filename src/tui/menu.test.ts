@@ -5,9 +5,14 @@
  * MenuList: the shared list component behind the chat picker, harness and
  * models overlays. Pure component — render(width) + handleInput(raw keys).
  */
-import { describe, expect, it, } from "bun:test";
+import { beforeAll, describe, expect, it, } from "bun:test";
 import { MenuList, } from "./menu";
+import { initThemeSync, theme, } from "./pi";
 import { stripAnsi, } from "./test-support";
+
+beforeAll(() => {
+  initThemeSync();
+},);
 
 const UP = "\x1b[A";
 const DOWN = "\x1b[B";
@@ -33,7 +38,8 @@ describe("MenuList", () => {
   it("highlights the cursor row across the full width", () => {
     const menu = build(["one",],);
     const [row,] = menu.render(20,) as string[];
-    expect(row!,).toContain("\x1b[46m",);
+    expect(row!,).toContain(theme.getBgAnsi("selectedBg",),);
+    expect(row!,).toContain(theme.getFgOnBgAnsi("text", "selectedBg",),);
     expect(stripAnsi(row!,),).toHaveLength(20,);
   });
 

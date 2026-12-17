@@ -26,6 +26,7 @@ export const PROMOTED_SECRET_PATHS = [
   "nsfw.piiSecret",
   "nsfw.reporterHashSecret",
   "observability.telemetry.piiSecret",
+  "byoKey.encryptionKey",
 ] as const;
 
 interface AtomicWriteOptions {

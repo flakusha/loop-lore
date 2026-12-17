@@ -27,6 +27,7 @@ const ORIGINAL = [
 const SECRETS = {
   "nsfw.reporterHashSecret": "hash-1",
   "observability.telemetry.piiSecret": "telemetry-1",
+  "byoKey.encryptionKey": "byo-1",
 };
 
 function scratch(): { dir: string; target: string; cleanup: () => void } {
@@ -57,14 +58,20 @@ describe("upgradePromotedConfig", () => {
       const captured = captureLogger();
       const result = upgradePromotedConfig({ directory: dir, secrets: SECRETS, logger: captured.logger, },);
 
-      expect(result.addedKeys,).toEqual(["nsfw.reporterHashSecret", "observability.telemetry.piiSecret",],);
+      expect(result.addedKeys,).toEqual([
+        "nsfw.reporterHashSecret",
+        "observability.telemetry.piiSecret",
+        "byoKey.encryptionKey",
+      ],);
       const written = fs.readFileSync(target, "utf8",);
       for (const line of ORIGINAL.split("\n",)) {
         if (line !== "") { expect(written,).toContain(line,); }
       }
       expect(written,).toContain("  reporterHashSecret: hash-1",);
       expect(written,).toContain("    piiSecret: telemetry-1",);
-      expect(captured.messages,).toContain("config upgraded: 2 keys added",);
+      expect(written,).toContain("byoKey:",);
+      expect(written,).toContain("  encryptionKey: byo-1",);
+      expect(captured.messages,).toContain("config upgraded: 3 keys added",);
       expect(fs.statSync(target,).mode & 0o777,).toBe(0o600,);
     } finally {
       cleanup();
@@ -80,6 +87,8 @@ describe("upgradePromotedConfig", () => {
       "observability:",
       "  telemetry:",
       '    piiSecret: "c"',
+      "byoKey:",
+      '  encryptionKey: "d"',
       "",
     ].join("\n",);
     try {
@@ -150,6 +159,7 @@ describe("upgradePromotedConfig", () => {
     const inMemoryConfig = {
       nsfw: { reporterHashSecret: SECRETS["nsfw.reporterHashSecret"], },
       observability: { telemetry: { piiSecret: SECRETS["observability.telemetry.piiSecret"], }, },
+      byoKey: { encryptionKey: SECRETS["byoKey.encryptionKey"], },
     };
     try {
       fs.writeFileSync(target, ORIGINAL, { mode: 0o600, },);
@@ -193,6 +203,7 @@ describe("applyConfigUpgrade", () => {
       "nsfw.piiSecret",
       "nsfw.reporterHashSecret",
       "observability.telemetry.piiSecret",
+      "byoKey.encryptionKey",
     ],);
   });
 

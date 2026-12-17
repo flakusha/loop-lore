@@ -166,6 +166,23 @@ describe("ChatWidget transcript", () => {
     expect(rows.at(-3,),).toContain("┌",); // input frame top
     expect(rows.at(-1,),).toContain("└",); // input frame bottom
   });
+
+  it("reflows wrapped transcript rows on width change while keeping tagged source", () => {
+    const chat = build();
+    chat.setBodyHeight(30,);
+    chat.addMessage({ id: "1", role: "user", content: "word ".repeat(20,).trim(), },);
+    expect(chat.transcriptLines,).toHaveLength(1,);
+    expect(chat.transcriptLines[0],).toContain("{bold}user{/bold}: ",);
+
+    const narrow = stripRows(chat.render(20,),);
+    const wide = stripRows(chat.render(60,),);
+    const wordRows = (rows: string[],): number => rows.filter((row,) => row.includes("word",)).length;
+
+    expect(wordRows(narrow,),).toBeGreaterThan(wordRows(wide,),);
+    expect(narrow.join("\n",),).toContain("word",);
+    expect(wide.join("\n",),).toContain("word",);
+    expect(chat.transcriptLines,).toHaveLength(1,);
+  });
 });
 
 describe("ChatWidget submission", () => {

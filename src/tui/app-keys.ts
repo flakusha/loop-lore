@@ -81,26 +81,63 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   // killing the process. With nothing open, the key quits as before. Every
   // overlay has a `dismiss()` so this chain cannot drift out of sync with the
   // toggles. `q` is exempt while a text field is typing (see isTyping).
-  const quitOrDismiss = (): void => {
+  let quitArmedUntil = 0;
+  const CTRL_C_QUIT_WINDOW_MS = 2000;
+
+  const shutdown = (): never => {
+    if (chat.isSending) { void chat.cancelSend(); }
+    return host.shutdown();
+  };
+
+  const quitOrDismiss = (key: "escape" | "ctrl+c" | "q",): void => {
     if (
       login.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
       chatPicker.dismiss() || models.dismiss() || harness.dismiss()
     ) {
+      quitArmedUntil = 0;
       chat.focusInput();
       return;
     }
 
-    host.shutdown();
+    if ((key === "escape" || key === "ctrl+c") && chat.isSending) {
+      quitArmedUntil = 0;
+      void chat.cancelSend();
+      host.updateStatus("cancelling...",);
+      return;
+    }
+
+    if (key === "ctrl+c") {
+      const now = Date.now();
+      if (now <= quitArmedUntil) {
+        quitArmedUntil = 0;
+        shutdown();
+      } else {
+        quitArmedUntil = now + CTRL_C_QUIT_WINDOW_MS;
+        host.updateStatus("Press Ctrl+C again to quit",);
+      }
+      return;
+    }
+
+    quitArmedUntil = 0;
+    shutdown();
   };
 
   return tui.addInputListener((data,) => {
-    if (matchesKey(data, "escape",) || matchesKey(data, "ctrl+c",)) {
-      quitOrDismiss();
+    const ctrlC = matchesKey(data, "ctrl+c",);
+    if (!ctrlC) { quitArmedUntil = 0; }
+
+    if (matchesKey(data, "escape",)) {
+      quitOrDismiss("escape",);
+      return { consume: true, };
+    }
+
+    if (ctrlC) {
+      quitOrDismiss("ctrl+c",);
       return { consume: true, };
     }
 
     if (data === "q" && !host.isTyping()) {
-      quitOrDismiss();
+      quitOrDismiss("q",);
       return { consume: true, };
     }
 

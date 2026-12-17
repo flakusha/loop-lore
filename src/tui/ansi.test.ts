@@ -5,8 +5,13 @@
  * tagsToAnsi: the render-boundary converter for the blessed-tagged strings the
  * display formatters emit. Pure string work — no terminal needed.
  */
-import { describe, expect, it, } from "bun:test";
+import { beforeAll, describe, expect, it, } from "bun:test";
 import { tagsToAnsi, } from "./ansi";
+import { initThemeSync, theme, } from "./pi";
+
+beforeAll(() => {
+  initThemeSync();
+},);
 
 describe("tagsToAnsi", () => {
   it("converts bold and italic", () => {
@@ -15,18 +20,20 @@ describe("tagsToAnsi", () => {
   });
 
   it("converts every foreground color in use", () => {
-    expect(tagsToAnsi("{red-fg}e{/red-fg}",),).toBe("\x1b[31me\x1b[39m",);
-    expect(tagsToAnsi("{green-fg}o{/green-fg}",),).toBe("\x1b[32mo\x1b[39m",);
-    expect(tagsToAnsi("{yellow-fg}w{/yellow-fg}",),).toBe("\x1b[33mw\x1b[39m",);
-    expect(tagsToAnsi("{blue-fg}b{/blue-fg}",),).toBe("\x1b[34mb\x1b[39m",);
-    expect(tagsToAnsi("{cyan-fg}c{/cyan-fg}",),).toBe("\x1b[36mc\x1b[39m",);
-    expect(tagsToAnsi("{gray}g{/gray}",),).toBe("\x1b[90mg\x1b[39m",);
-    expect(tagsToAnsi("{gray-fg}g{/gray-fg}",),).toBe("\x1b[90mg\x1b[39m",);
+    expect(tagsToAnsi("{red-fg}e{/red-fg}",),).toBe(`${theme.getFgAnsi("error",)}e\x1b[39m`,);
+    expect(tagsToAnsi("{green-fg}o{/green-fg}",),).toBe(`${theme.getFgAnsi("success",)}o\x1b[39m`,);
+    expect(tagsToAnsi("{yellow-fg}w{/yellow-fg}",),).toBe(`${theme.getFgAnsi("warning",)}w\x1b[39m`,);
+    expect(tagsToAnsi("{blue-fg}b{/blue-fg}",),).toBe(`${theme.getFgAnsi("border",)}b\x1b[39m`,);
+    expect(tagsToAnsi("{magenta-fg}m{/magenta-fg}",),).toBe(`${theme.getFgAnsi("mdCode",)}m\x1b[39m`,);
+    expect(tagsToAnsi("{cyan-fg}c{/cyan-fg}",),).toBe(`${theme.getFgAnsi("accent",)}c\x1b[39m`,);
+    expect(tagsToAnsi("{white-fg}W{/white-fg}",),).toBe(`${theme.getFgAnsi("text",)}W\x1b[39m`,);
+    expect(tagsToAnsi("{gray}g{/gray}",),).toBe(`${theme.getFgAnsi("muted",)}g\x1b[39m`,);
+    expect(tagsToAnsi("{gray-fg}g{/gray-fg}",),).toBe(`${theme.getFgAnsi("muted",)}g\x1b[39m`,);
   });
 
   it("maps the picker's compound bold-fg3 tag", () => {
     expect(tagsToAnsi("{bold-fg3}[pinned]{/bold-fg3}",),)
-      .toBe("\x1b[1m\x1b[33m[pinned]\x1b[22m\x1b[39m",);
+      .toBe(`\x1b[1m${theme.getFgAnsi("warning",)}[pinned]\x1b[22m\x1b[39m`,);
   });
 
   it("unescapes {open}/{close} back to literal braces", () => {

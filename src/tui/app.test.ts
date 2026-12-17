@@ -12,7 +12,7 @@
  * What needs the engine is the key router, and it only needs `addInputListener`
  * + `injectDebugInput`, which work on an unstarted TUI.
  */
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
@@ -39,9 +39,10 @@ import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, } from "./harness";
 import { LoginOverlay, } from "./login-overlay";
+import { MenuList, } from "./menu";
 import { setFetch as setModelsFetch, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
-import { ProcessTerminal, TUI, visibleWidth, } from "./pi";
+import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
 import { SettingsOverlay, } from "./settings-overlay";
 import { stripRows, until, } from "./test-support";
 import { UserKeysOverlay, } from "./user-keys-overlay";
@@ -178,6 +179,10 @@ function trackApp(app: TUIApp,): TUIApp {
 }
 
 const originalApiBase = API_BASE;
+
+beforeAll(() => {
+  initThemeSync();
+},);
 
 /** Every app test injects a fake handle; no real spawn or network. */
 function readyAutostart(apiBase: string = API_BASE,): StartLocalServer {
@@ -386,7 +391,8 @@ describe("AppShell layout", () => {
     const first = shell.render(40,) as string[];
     expect(first,).toHaveLength(12,);
     const statusRow = first.at(-1,)!;
-    expect(statusRow,).toContain("\x1b[44m",);
+    expect(statusRow,).toContain(theme.getBgAnsi("statusLineBg",),);
+    expect(statusRow,).toContain(theme.getFgOnBgAnsi("text", "statusLineBg",),);
     expect(stripRows([statusRow,],)[0]!.length,).toBe(40,);
 
     const again = shell.render(40,) as string[];
@@ -428,6 +434,47 @@ describe("AppShell layout", () => {
     expect(wide.every((row,) => visibleWidth(row,) <= 80),).toBe(true,);
     expect(wide[0],).toContain("│",);
   });
+});
+
+describe("theme following", () => {
+  it("recolors status and selected menu rows on a light appearance switch and requests a repaint", async () => {
+    setModelsFetch(<T,>(): Promise<{ ok: true; data: T; status: 200; headers: Headers }> =>
+      Promise.resolve({ ok: true, data: { providers: [], } as T, status: 200, headers: new Headers(), },)
+    );
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    const shell = (app as unknown as { shell: AppShell }).shell;
+    const menu = new MenuList({ rows: () => ["row",], onSelect: () => {}, },);
+    const originalRequestRender = app.tui.requestRender.bind(app.tui,);
+
+    try {
+      onTerminalAppearanceChange("dark",);
+      await until(() => !theme.isLight);
+      const darkStatusBg = theme.getBgAnsi("statusLineBg",);
+      const darkSelectedBg = theme.getBgAnsi("selectedBg",);
+      expect(shell.render(40,).at(-1,)!,).toContain(darkStatusBg,);
+      expect((menu.render(20,) as string[])[0]!,).toContain(darkSelectedBg,);
+
+      let repaints = 0;
+      app.tui.requestRender = () => {
+        repaints++;
+      };
+
+      onTerminalAppearanceChange("light",);
+      await until(() => theme.isLight);
+      const lightStatusBg = theme.getBgAnsi("statusLineBg",);
+      const lightSelectedBg = theme.getBgAnsi("selectedBg",);
+      expect(lightStatusBg,).not.toBe(darkStatusBg,);
+      expect(lightSelectedBg,).not.toBe(darkSelectedBg,);
+      expect(shell.render(40,).at(-1,)!,).toContain(lightStatusBg,);
+      expect(shell.render(40,).at(-1,)!,).not.toContain(darkStatusBg,);
+      expect((menu.render(20,) as string[])[0]!,).toContain(lightSelectedBg,);
+      expect(repaints,).toBeGreaterThanOrEqual(1,);
+    } finally {
+      app.tui.requestRender = originalRequestRender;
+      onTerminalAppearanceChange("dark",);
+      await until(() => !theme.isLight);
+    }
+  }, 15000,);
 });
 
 describe("TUIApp smoke", () => {

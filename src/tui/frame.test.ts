@@ -5,9 +5,14 @@
  * Frame helper tests: title embedding, tag conversion, padding to the exact
  * width, and the long-title cut. Shared by every bordered surface.
  */
-import { describe, expect, it, } from "bun:test";
+import { beforeAll, describe, expect, it, } from "bun:test";
 import { renderFramed, } from "./frame";
+import { initThemeSync, theme, } from "./pi";
 import { stripRows, } from "./test-support";
+
+beforeAll(() => {
+  initThemeSync();
+},);
 
 describe("renderFramed", () => {
   it("wraps rows in a titled border of exactly the requested width", () => {
@@ -30,7 +35,7 @@ describe("renderFramed", () => {
     expect(body,).toHaveLength(12,);
     expect(rows[1]!,).toContain("\x1b[1m",);
     expect(rows[1]!,).not.toContain("{bold}",);
-    expect(rows[0]!,).toContain("\x1b[33m",); // yellow border
+    expect(rows[0]!,).toContain(theme.getFgAnsi("warning",),); // warning border
   });
 
   it("cuts a title that does not fit", () => {

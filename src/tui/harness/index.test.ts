@@ -458,7 +458,6 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
     view.handleInput("\t",);
-    view.handleInput("\t",);
     view.handleInput("\x1b[B",);
     view.handleInput("x",);
     await tick();
@@ -541,7 +540,7 @@ describe("HarnessView", () => {
     await tick(2,);
     expect(view.getSettings(),).toEqual(SETTINGS,);
 
-    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    for (let i = 0; i < 2; i++) { view.handleInput("\t",); }
     const rows = stripRows(view.render(80,),).join("\n",);
     expect(rows,).toContain("Harness settings ←",);
     expect(rows,).toContain("enabled: on  repo access: on",);
@@ -575,7 +574,7 @@ describe("HarnessView", () => {
     await tick(2,);
 
     expect(view.getReports(),).toHaveLength(1,);
-    for (let i = 0; i < 7; i++) { view.handleInput("\t",); }
+    for (let i = 0; i < 4; i++) { view.handleInput("\t",); }
     const rows = stripRows(view.render(80,),).join("\n",);
     expect(rows,).toContain("Reports ←",);
     expect(rows,).toContain("exec_provider/tool_failure",);
@@ -606,7 +605,7 @@ describe("HarnessView", () => {
     await tick(2,);
     expect(view.getLedger(),).toEqual([LEDGER_ROW,],);
 
-    for (let i = 0; i < 6; i++) { view.handleInput("\t",); }
+    for (let i = 0; i < 3; i++) { view.handleInput("\t",); }
     const rows = stripRows(view.render(80,),).join("\n",);
     expect(rows,).toContain("Ledger ←",);
     expect(rows,).toContain("3 disp  1234 tok  reset 2026-01-01T00:00:00.000Z",);
@@ -710,7 +709,6 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
     view.handleInput("\t",);
-    view.handleInput("\t",);
     view.handleInput("n",);
     expect(view.isEnqueuePromptOpen(),).toBe(true,);
     expect(stripRows(view.render(80,),).join("\n",),).toContain("profile (required):",);
@@ -744,7 +742,6 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
     view.handleInput("\t",);
-    view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room", "", "", "", "", "", "", "",],);
     await tick(2,);
@@ -769,7 +766,6 @@ describe("HarnessView", () => {
     view.show();
     await view.refresh();
     await tick(2,);
-    view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first", "", "", "", "", "", "", "",],);
@@ -802,7 +798,6 @@ describe("HarnessView", () => {
     view.show();
     await view.refresh();
     await tick(2,);
-    view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, [
@@ -856,7 +851,6 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
     view.handleInput("\t",);
-    view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "gpt-5",],);
     for (const ch of "ultra") { view.handleInput(ch,); }
@@ -892,7 +886,6 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
     view.handleInput("\t",);
-    view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "high",],);
     for (const ch of "nope") { view.handleInput(ch,); }
@@ -925,7 +918,6 @@ describe("HarnessView", () => {
     view.show();
     await view.refresh();
     await tick(2,);
-    view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
     submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "", "", "", "key-1",],);
@@ -1001,8 +993,8 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
 
-    // runs -> pending -> queue -> escalations -> models -> settings
-    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    // runs -> queue -> escalations -> models -> settings
+    for (let i = 0; i < 4; i++) { view.handleInput("\t",); }
     view.handleInput("e",);
     view.handleInput(" ",);
     view.handleInput("s",);
@@ -1045,7 +1037,7 @@ describe("HarnessView", () => {
     await view.refresh();
     await tick(2,);
 
-    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    for (let i = 0; i < 4; i++) { view.handleInput("\t",); }
     view.handleInput("e",);
     view.handleInput("s",);
     view.handleInput("y",);
@@ -1053,5 +1045,63 @@ describe("HarnessView", () => {
 
     const rows = stripRows(view.render(80,),).join("\n",).toLowerCase();
     expect(rows,).toContain("nope",);
+  });
+
+  it("a populated multi-pane state never overflows the frame and always renders focus", async () => {
+    route(RUNS, [ASK,], [QUEUED_TURN,], [ESCALATION,], [MODEL,], SETTINGS, [LEDGER_ROW,], FILES, [REPORT as never,],);
+    const viewport = 20;
+    const view = createHarnessView({ sessionToken: "tok", getViewportRows: () => viewport, },);
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    // Open the sandbox files pane so every pane in the cycle has content.
+    view.handleInput("f",);
+    await tick(2,);
+
+    const focused: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const rendered = view.render(80,);
+      expect(rendered.length,).toBeLessThanOrEqual(viewport,);
+      const stripped = stripRows(rendered,);
+      const rows = stripped.join("\n",);
+      const label = rows.match(
+        /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Sandbox files) ←/,
+      );
+      expect(label,).not.toBeNull();
+      expect(stripped[1],).toContain(label![1]!,);
+      focused.push(label![1]!,);
+      view.handleInput("\t",);
+    }
+
+    expect(focused,).toEqual([
+      "Sandbox files",
+      "Runs",
+      "Pending requests",
+      "Turn queue",
+      "Escalations",
+      "Models",
+      "Harness settings",
+      "Ledger",
+      "Reports",
+    ],);
+  });
+
+  it("Tab skips empty panes and keeps the queue reachable", async () => {
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,],);
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    view.handleInput("\t",);
+    let stripped = stripRows(view.render(80,),);
+    let rows = stripped.join("\n",);
+    expect(stripped[1],).toContain("Turn queue",);
+    expect(rows,).toContain("[n] enqueue a turn",);
+
+    view.handleInput("\t",);
+    rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Harness settings ←",);
   });
 });

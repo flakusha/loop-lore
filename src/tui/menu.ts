@@ -12,7 +12,7 @@
  */
 
 import { tagsToAnsi, } from "./ansi";
-import { type Component, type Focusable, matchesKey, padding, visibleWidth, } from "./pi";
+import { type Component, type Focusable, matchesKey, padding, theme, visibleWidth, } from "./pi";
 
 /** Construction options for {@link MenuList}. */
 export interface MenuListOptions {
@@ -97,11 +97,16 @@ export class MenuList implements Component, Focusable {
     for (let i = this.#scrollOffset; i < end; i++) {
       const line = tagsToAnsi(raw[i]!,);
       const marker = i === this.cursor ? "> " : "  ";
-      // Highlight the cursor row like blessed's `selected` style: cyan
-      // background, black foreground, padded to the full row width.
+      // Highlight the cursor row with the theme's selected background and a
+      // contrast-safe foreground, padded to the full row width.
       if (i === this.cursor) {
         const pad = Math.max(0, width - 2 - visibleWidth(line,),);
-        rows.push(`\x1b[30m\x1b[46m${marker}${line}${padding(pad,)}\x1b[0m`,);
+        const content = `${marker}${line}${padding(pad,)}`;
+        rows.push(
+          typeof theme === "undefined"
+            ? content
+            : theme.bgFill("selectedBg", theme.fgOnBg("text", "selectedBg", content,),),
+        );
       } else {
         rows.push(`${marker}${line}`,);
       }

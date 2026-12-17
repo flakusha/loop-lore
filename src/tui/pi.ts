@@ -24,6 +24,15 @@ export {
 } from "@oh-my-pi/pi-tui/keys";
 export { ProcessTerminal, } from "@oh-my-pi/pi-tui/terminal";
 export {
+  ensureThemeSync,
+  initThemeSync,
+  onTerminalAppearanceChange,
+  onThemeChange,
+  theme,
+  type ThemeBg,
+  type ThemeColor,
+} from "@oh-my-pi/pi-tui/theme";
+export {
   type Component,
   type Focusable,
   type OverlayHandle,

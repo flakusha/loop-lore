@@ -12,6 +12,7 @@ export interface FirstBootSecrets {
   nsfwPiiSecret?: string;
   reporterHashSecret?: string;
   telemetryPiiSecret?: string;
+  byoKeyEncryptionKey?: string;
 }
 
 /**
@@ -36,6 +37,9 @@ export function renderFirstBootYaml(secrets: FirstBootSecrets,): string {
   if (secrets.telemetryPiiSecret !== undefined) {
     lines.push("observability:", "  telemetry:", `    piiSecret: "${secrets.telemetryPiiSecret}"`,);
   }
+  if (secrets.byoKeyEncryptionKey !== undefined) {
+    lines.push("byoKey:", `  encryptionKey: "${secrets.byoKeyEncryptionKey}"`,);
+  }
   return `${lines.join("\n",)}\n`;
 }
 
@@ -52,6 +56,9 @@ export function firstBootPatch(secrets: FirstBootSecrets,): Record<string, unkno
   if (Object.keys(nsfw,).length > 0) { patch["nsfw"] = nsfw; }
   if (secrets.telemetryPiiSecret !== undefined) {
     patch["observability"] = { telemetry: { piiSecret: secrets.telemetryPiiSecret, }, };
+  }
+  if (secrets.byoKeyEncryptionKey !== undefined) {
+    patch["byoKey"] = { encryptionKey: secrets.byoKeyEncryptionKey, };
   }
   return patch;
 }
@@ -91,5 +98,7 @@ export function extractWinnerSecrets(parsed: unknown, target: string,): FirstBoo
     : undefined;
   const telemetryPii = take(telemetry, "piiSecret",);
   if (telemetryPii !== undefined) { secrets.telemetryPiiSecret = telemetryPii; }
+  const byoKeyEncryptionKey = take(root["byoKey"], "encryptionKey",);
+  if (byoKeyEncryptionKey !== undefined) { secrets.byoKeyEncryptionKey = byoKeyEncryptionKey; }
   return secrets;
 }

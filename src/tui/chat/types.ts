@@ -37,12 +37,20 @@ export interface ChatWidgetOptions {
  * Handle for the widget's runtime state + UI callbacks, threaded into the
  * dispatcher modules (display / api) instead of relying on `this`.
  */
+/** The in-flight send a host can abort and cancel by chat id. */
+export interface ActiveSend {
+  chatId: string;
+  abort(): void;
+}
+
 export interface ChatHost {
   /** Ask the host for a repaint (the shell routes this to the pi-tui renderer). */
   requestRender(): void;
   chatId: string | null;
   messages: ChatMessage[];
   isSending: boolean;
+  /** Register the active send abort hook, or clear it when the send settles. */
+  setActiveSend?(send: ActiveSend | null,): void;
   sessionToken: string | undefined;
   /** Send-message timeout in ms; covers one full assistant generation. */
   sendTimeoutMs: number;

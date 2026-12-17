@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Tests for tui/chat/display.ts — formatMessageLine renders blessed markup
- * with the actor name when present, falling back to the role, and clips
- * content over 200 columns with an ellipsis.
+ * Tests for tui/chat/display.ts — formatMessageLine renders full blessed
+ * markup (wrapping happens at render time) with the actor name when present,
+ * falling back to the role, and wrapTaggedLines reflows rows by display width.
  */
 import { describe, expect, it, } from "bun:test";
-import { formatMessageLine, } from "./display";
+import { tagsToAnsi, } from "../ansi";
+import { visibleWidth, } from "../pi";
+import { formatMessageLine, wrapTaggedLines, } from "./display";
 import type { ChatMessage, } from "./types";
 
 function msg(overrides: Partial<ChatMessage> = {},): ChatMessage {
@@ -17,6 +19,24 @@ function msg(overrides: Partial<ChatMessage> = {},): ChatMessage {
     content: "hi",
     ...overrides,
   };
+}
+
+function stripStyle(row: string,): string {
+  return tagsToAnsi(row,).replace(/\x1b\[[0-9;]*m/g, "",);
+}
+
+function hasLoneSurrogate(text: string,): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i,);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1,);
+      if (next < 0xdc00 || next > 0xdfff) { return true; }
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
 }
 
 describe("formatMessageLine", () => {
@@ -40,78 +60,17 @@ describe("formatMessageLine", () => {
     expect(out,).toBe("{bold}Bob{/bold}: yo",);
   });
 
-  it("returns content unchanged at exactly 200 characters", () => {
-    const content = "x".repeat(200,);
-    const out = formatMessageLine(msg({ content, },),);
-    expect(out.endsWith(content,),).toBe(true,);
-    expect(out.endsWith("...",),).toBe(false,);
-    expect(out.length,).toBe("{bold}user{/bold}: ".length + 200,);
-  });
-
-  it("truncates content past 200 characters with an ellipsis", () => {
+  it("keeps full content beyond 200 columns without an ellipsis", () => {
+    const prefix = "{bold}user{/bold}: ";
     const content = "y".repeat(250,);
     const out = formatMessageLine(msg({ content, },),);
-    const prefix = "{bold}user{/bold}: ";
-    expect(out.startsWith(prefix,),).toBe(true,);
-    expect(out.endsWith("...",),).toBe(true,);
-    expect(out,).toBe(`${prefix}${"y".repeat(200,)}...`,);
+    expect(out,).toBe(`${prefix}${content}`,);
+    expect(out.endsWith("...",),).toBe(false,);
   });
 
   it("handles empty content", () => {
     const out = formatMessageLine(msg({ content: "", },),);
     expect(out,).toBe("{bold}user{/bold}: ",);
-  });
-
-  // --- Boundary tests: surrogate pairs & wide glyphs ---
-
-  it("does not split a surrogate pair at the 200-column boundary", () => {
-    // U+1F389 (PARTY POPPER) is a surrogate pair in JS: length 2, display width 2.
-    // A code-unit slice at position 200 can cut between the two surrogates,
-    // leaving a lone low surrogate — invalid UTF-16 that corrupts the render row.
-    const emoji = "\u{1F389}";
-    const content = "a".repeat(199,) + emoji; // 199a (199 cols) + emoji (2 cols) = 201
-    const out = formatMessageLine(msg({ content, },),);
-    const prefix = "{bold}user{/bold}: ";
-    const tail = out.slice(prefix.length,);
-    // Total display width must never exceed 200 + 3 for "..."
-    expect(Bun.stringWidth(tail,),).toBeLessThanOrEqual(203,);
-    // Last code unit must not be a lone low surrogate (U+DC00-U+DFFF).
-    const lastCode = tail.charCodeAt(tail.length - 1,);
-    expect(lastCode < 0xDC00 || lastCode > 0xDFFF,).toBe(true,);
-  });
-
-  it("does not split a wide CJK glyph at the 200-column boundary", () => {
-    // Each CJK character occupies 2 terminal columns.
-    // The algorithm must stop before the first one if it would overflow.
-    const cjk = "\u{65E5}\u{672C}"; // 日 (2 cols) 本 (2 cols)
-    const content = "a".repeat(199,) + cjk; // 199a (199 cols) + first 日 (2 cols) = 201
-    const out = formatMessageLine(msg({ content, },),);
-    const prefix = "{bold}user{/bold}: ";
-    const tail = out.slice(prefix.length,);
-    expect(Bun.stringWidth(tail,),).toBeLessThanOrEqual(203,);
-    // Output must not contain any CJK characters — the cut must happen before them.
-    expect(/[\u4e00-\u9fff]/.test(tail,),).toBe(false,);
-  });
-
-  it("ellipsis is appended when wide glyphs fill the column budget exactly", () => {
-    // 100 emoji x 2 cols = 200 cols — no ellipsis.
-    const emoji = "\u{1F389}";
-    const content100 = emoji.repeat(100,);
-    const out100 = formatMessageLine(msg({ content: content100, },),);
-    expect(out100.endsWith("...",),).toBe(false,);
-    expect(
-      Bun.stringWidth(out100.replace("{bold}user{/bold}: ", "",),),
-    ).toBe(200,);
-
-    // 101 emoji x 2 = 202 cols — ellipsis appended.
-    const out101 = formatMessageLine(msg({ content: emoji.repeat(101,), },),);
-    expect(out101.endsWith("...",),).toBe(true,);
-    // Width of the non-prefix, non-ellipsis portion must be exactly 200.
-    const withoutPrefixAndEllipsis = out101
-      .replace("{bold}user{/bold}: ", "",)
-      .replace("...", "",);
-
-    expect(Bun.stringWidth(withoutPrefixAndEllipsis,),).toBe(200,);
   });
 
   // --- Markup escaping tests ---
@@ -146,19 +105,73 @@ describe("formatMessageLine", () => {
 
     expect(out,).toBe("{bold}user{/bold}: look {bold}[1:asset-{open}b]{/bold}",);
   });
+});
 
-  it("keeps content plus chip within the 200-column budget", () => {
-    const out = formatMessageLine(msg({
+describe("wrapTaggedLines", () => {
+  it("splits embedded newlines into separate rows", () => {
+    const line = formatMessageLine(msg({ content: "first\nsecond\nthird", },),);
+    expect(wrapTaggedLines([line,], 80,),).toEqual([
+      "{bold}user{/bold}: first",
+      "second",
+      "third",
+    ],);
+  });
+
+  it("splits long lines to the available width without losing words", () => {
+    const content = "word ".repeat(20,).trim();
+    const rows = wrapTaggedLines([formatMessageLine(msg({ content, },),),], 20,);
+    expect(rows.length,).toBeGreaterThan(1,);
+    for (const row of rows) {
+      expect(visibleWidth(tagsToAnsi(row,),),).toBeLessThanOrEqual(20,);
+    }
+    expect(rows.map(stripStyle,).join(" ",).replace(/\s+/g, " ",).trim(),).toBe(`user: ${content}`,);
+  });
+
+  it("hard-breaks long words between glyphs without exceeding width", () => {
+    const content = "x".repeat(25,);
+    const rows = wrapTaggedLines([content,], 10,);
+    expect(rows.length,).toBe(3,);
+    for (const row of rows) {
+      expect(visibleWidth(row,),).toBeLessThanOrEqual(10,);
+    }
+    expect(rows.join("",),).toBe(content,);
+  });
+
+  it("never splits a surrogate pair or a wide CJK glyph across rows", () => {
+    const content = "a".repeat(6,) + "\u{1F389}" + "\u{65E5}\u{672C}";
+    const rows = wrapTaggedLines([content,], 5,);
+    expect(rows.length,).toBeGreaterThan(1,);
+    for (const row of rows) {
+      expect(visibleWidth(row,),).toBeLessThanOrEqual(5,);
+      expect(hasLoneSurrogate(row,),).toBe(false,);
+    }
+    expect(rows.join("",),).toBe(content,);
+  });
+
+  it("re-emits active style tags on each wrapped row", () => {
+    const content = "x".repeat(12,);
+    const line = `{red-fg}{bold}Alice{/bold}: ${content}{/red-fg}`;
+    const rows = wrapTaggedLines([line,], 10,);
+    expect(rows.length,).toBeGreaterThan(1,);
+    for (const row of rows) {
+      expect(visibleWidth(tagsToAnsi(row,),),).toBeLessThanOrEqual(10,);
+      expect(row,).toContain("{red-fg}",);
+      expect(row,).toContain("{/red-fg}",);
+      expect(tagsToAnsi(row,),).not.toContain("{red-fg}",);
+    }
+    const xs = rows.map(stripStyle,).join("",).replace(/[^x]/g, "",);
+    expect(xs.length,).toBe(content.length,);
+  });
+
+  it("wraps long content while keeping the attachment chip intact", () => {
+    const line = formatMessageLine(msg({
       content: "x".repeat(250,),
       attachments: [{ assetId: "asset-1234", },],
     },),);
-
-    const visible = out
-      .replaceAll("{open}", "{",)
-      .replaceAll("{close}", "}",)
-      .replace(/\{\/?bold\}/g, "",);
-
-    expect(Bun.stringWidth(visible.slice("user: ".length,),),).toBeLessThanOrEqual(203,);
-    expect(out,).toContain("[1:asset-12]",);
+    const rows = wrapTaggedLines([line,], 40,);
+    for (const row of rows) {
+      expect(visibleWidth(tagsToAnsi(row,),),).toBeLessThanOrEqual(40,);
+    }
+    expect(rows.some((row,) => stripStyle(row,).includes("[1:asset-12]",)),).toBe(true,);
   });
 });

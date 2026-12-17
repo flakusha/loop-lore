@@ -88,6 +88,11 @@ export class HarnessTail {
     return this.items.length > 0;
   }
 
+  /** @returns true when the pane has something to render (lines, error or live connection) */
+  hasContent(): boolean {
+    return this.items.length > 0 || this.error !== null || this.connected;
+  }
+
   /**
    * Connect (or reconnect) to the harness SSE stream.
    * Resolves once the initial response is known; reading continues in background.

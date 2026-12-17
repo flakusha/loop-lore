@@ -88,6 +88,21 @@ function sendFailureMessage(error: Error, status?: number,): string {
 }
 
 /**
+ * Ask the server to cancel the active generation for `chatId`.
+ * Best effort: aborting the local POST/stream is the primary escape.
+ * @param chatId - chat whose in-flight generation should stop
+ * @param sessionToken - bearer token; omit to run anonymous
+ */
+export async function cancelGeneration(chatId: string, sessionToken?: string,): Promise<void> {
+  await _fetch<unknown>(`${resolveApiBase(API_BASE,)}/api/v1/generation/cancel`, {
+    method: "POST",
+    auth: sessionToken ? { sessionToken, } : undefined,
+    body: { chatId, },
+    handle401: false,
+  },).catch(() => undefined);
+}
+
+/**
  * Send message via POST /api/chats/:id/messages.
  * Shows typing indicator, adds user message + assistant auto-reply.
  * @param host
@@ -116,6 +131,16 @@ export async function handleSend(
   // The POST blocks until generation finishes, so subscribe first: the server
   // replays its buffer plus live tokens over this same channel.
   const stream = openSendStream(host,);
+  const postAbort = new AbortController();
+  let cancelled = false;
+  host.setActiveSend?.({
+    chatId,
+    abort: (): void => {
+      cancelled = true;
+      stream.close();
+      postAbort.abort();
+    },
+  },);
 
   try {
     const payload = attachments?.length
@@ -137,6 +162,7 @@ export async function handleSend(
       // This POST blocks on a whole assistant generation server-side, so the
       // shared 30s safeFetch default would abort turns the server completes.
       timeout: host.sendTimeoutMs,
+      signal: postAbort.signal,
     },);
 
     stream.close();
@@ -145,6 +171,7 @@ export async function handleSend(
     if (host.chatId !== chatId) { return; }
     host.hideTyping();
     host.setStreamContent?.(null,);
+    if (cancelled) { return; }
 
     if (!result.ok) {
       host.showError(sendFailureMessage(result.error, result.status,),);
@@ -171,10 +198,12 @@ export async function handleSend(
     stream.close();
     host.setStreamContent?.(null,);
     host.hideTyping();
+    if (cancelled) { return; }
     if (host.chatId === chatId) {
       host.showError(`Network error: ${(error as Error).message}`,);
     }
   } finally {
+    host.setActiveSend?.(null,);
     host.isSending = false;
     host.requestRender();
   }

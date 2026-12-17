@@ -21,6 +21,7 @@ import { join, } from "node:path";
 import { createLogger, } from "../../logger";
 import type { Config, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
+import { validate, } from "../schema-class/validate";
 import {
   ensureFirstBootPiiSecrets,
   ensureFirstBootPiiSecretsWithOutcome,
@@ -50,6 +51,7 @@ const SECRET_ENV = [
   "NSFW_FLAG_REPORTER_HASH_SECRET",
   "NSFW_MODERATION_HMAC_SECRET",
   "TELEMETRY_PII_SECRET",
+  "BYO_KEY_ENCRYPTION_KEY",
 ];
 
 /** Empty env: no NODE_ENV (prod-like), no secrets. Returns a restore fn. */
@@ -151,11 +153,19 @@ describe("first-boot content codec", () => {
     expect(firstBootPatch({ telemetryPiiSecret: "t", },),).toEqual({
       observability: { telemetry: { piiSecret: "t", }, },
     },);
+    expect(firstBootPatch({ byoKeyEncryptionKey: "k".repeat(32,), },),).toEqual({
+      byoKey: { encryptionKey: "k".repeat(32,), },
+    },);
     expect(firstBootPatch({},),).toEqual({},);
   });
 
   test("extractWinnerSecrets round-trips the rendered subset", () => {
-    const secrets = { nsfwPiiSecret: "n", reporterHashSecret: "r", telemetryPiiSecret: "t", };
+    const secrets = {
+      nsfwPiiSecret: "n",
+      reporterHashSecret: "r",
+      telemetryPiiSecret: "t",
+      byoKeyEncryptionKey: "b".repeat(64,),
+    };
     const parsed = Bun.YAML.parse(renderFirstBootYaml(secrets,),);
 
     expect(extractWinnerSecrets(parsed, "config.local.yaml",),).toEqual(secrets,);
@@ -217,8 +227,14 @@ describe("ensureFirstBootPiiSecrets", () => {
     try {
       const promoted = ensureFirstBootPiiSecrets(dir, freshConfig(),);
       expect(() => validatePiiSafety(promoted,)).not.toThrow();
-      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(true,);
+      expect(() => validate(promoted,)).not.toThrow();
+      const file = join(dir, FIRST_BOOT_FILE,);
+      expect(existsSync(file,),).toBe(true,);
       expect(promoted.nsfw.piiSecret!.length,).toBeGreaterThanOrEqual(MIN_PII_SECRET_LENGTH,);
+      expect(promoted.byoKey.encryptionKey?.length,).toBeGreaterThanOrEqual(MIN_PII_SECRET_LENGTH,);
+      const written = Bun.YAML.parse(readFileSync(file, "utf8",),) as { byoKey?: { encryptionKey?: string } };
+      expect(written.byoKey?.encryptionKey,).toBe(promoted.byoKey.encryptionKey,);
+      expect(statSync(file,).mode & 0o777,).toBe(0o600,);
     } finally {
       restore();
       cleanup();
@@ -281,13 +297,75 @@ describe("ensureFirstBootPiiSecrets", () => {
     }
   });
 
-  test("dev env: no file, config untouched", () => {
+  test("dev env: promotes BYOK only, PII secrets stay on dev path", () => {
     const { dir, cleanup, } = scratchDir();
-    const restoreNodeEnv = withNodeEnv("test",);
+    const restoreNodeEnv = withNodeEnv("development",);
+    try {
+      const promoted = ensureFirstBootPiiSecrets(dir, freshConfig(),);
+      expect(promoted.byoKey.encryptionKey?.length,).toBeGreaterThanOrEqual(MIN_PII_SECRET_LENGTH,);
+      expect(promoted.nsfw.piiSecret,).toBe("",);
+      expect(promoted.nsfw.reporterHashSecret,).toBe("",);
+      expect(promoted.observability?.telemetry?.piiSecret ?? "",).toBe("",);
+      const file = join(dir, FIRST_BOOT_FILE,);
+      expect(statSync(file,).mode & 0o777,).toBe(0o600,);
+      const written = readFileSync(file, "utf8",);
+      expect(written,).not.toContain("nsfw:",);
+      expect(written,).not.toContain("observability:",);
+      expect(written,).toContain("byoKey:",);
+      expect(written,).toContain(promoted.byoKey.encryptionKey!,);
+      expect(() => validatePiiSafety(promoted,)).not.toThrow();
+      expect(() => validate(promoted,)).not.toThrow();
+    } finally {
+      restoreNodeEnv();
+      cleanup();
+    }
+  });
+
+  test("dev env: config-supplied BYOK key wins and no file is written", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restoreNodeEnv = withNodeEnv("development",);
     try {
       const config = freshConfig();
-      expect(ensureFirstBootPiiSecrets(dir, config,),).toBe(config,);
+      const operatorKey = "o".repeat(64,);
+      config.byoKey.encryptionKey = operatorKey;
+      const promoted = ensureFirstBootPiiSecrets(dir, config,);
+      expect(promoted.byoKey.encryptionKey,).toBe(operatorKey,);
       expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+    } finally {
+      restoreNodeEnv();
+      cleanup();
+    }
+  });
+
+  test("dev env: env-supplied BYOK key suppresses promotion and no file is written", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    const envKey = "e".repeat(64,);
+    process.env["NODE_ENV"] = "development";
+    process.env["BYO_KEY_ENCRYPTION_KEY"] = envKey;
+    try {
+      const config = freshConfig();
+      const promoted = ensureFirstBootPiiSecrets(dir, config,);
+      expect(promoted,).toBe(config,);
+      expect(promoted.byoKey.encryptionKey,).toBeUndefined();
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("dev env: operator config file is left alone when BYOK is missing", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restoreNodeEnv = withNodeEnv("development",);
+    try {
+      writeFileSync(join(dir, "config.yaml",), "server:\n  port: 3000\n",);
+      const config = freshConfig();
+      const promoted = ensureFirstBootPiiSecrets(dir, config,);
+      expect(promoted,).toBe(config,);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+      expect(getLastFirstBootPromotion(),).toBe("skipped-operator-config",);
+      expect(() => validatePiiSafety(promoted,)).not.toThrow();
     } finally {
       restoreNodeEnv();
       cleanup();
@@ -301,6 +379,7 @@ describe("ensureFirstBootPiiSecrets", () => {
     process.env["NSFW_PII_SECRET"] = long;
     process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = long;
     process.env["TELEMETRY_PII_SECRET"] = long;
+    process.env["BYO_KEY_ENCRYPTION_KEY"] = long;
     try {
       const config = freshConfig();
       expect(ensureFirstBootPiiSecrets(dir, config,),).toBe(config,);
@@ -323,6 +402,7 @@ describe("ensureFirstBootPiiSecrets", () => {
       const file = readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",);
       expect(file,).not.toContain("nsfw:",);
       expect(file,).toContain("observability:",);
+      expect(file,).toContain("byoKey:",);
     } finally {
       restore();
       cleanup();
@@ -339,6 +419,41 @@ describe("ensureFirstBootPiiSecrets", () => {
       const out = ensureFirstBootPiiSecrets(dir, config,);
       expect(out.nsfw.piiSecret,).toBe("tiny",);
       expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("configured BYOK key wins and is never echoed into the promotion file", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    const operatorKey = "o".repeat(64,);
+    try {
+      const config = freshConfig();
+      config.byoKey.encryptionKey = operatorKey;
+      const out = ensureFirstBootPiiSecrets(dir, config,);
+      expect(out.byoKey.encryptionKey,).toBe(operatorKey,);
+      const file = readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",);
+      expect(file,).not.toContain(operatorKey,);
+      expect((Bun.YAML.parse(file,) as { byoKey?: unknown }).byoKey,).toBeUndefined();
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("env-provided BYOK key wins and is never echoed into the promotion file", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    const envKey = "v".repeat(64,);
+    process.env["BYO_KEY_ENCRYPTION_KEY"] = envKey;
+    try {
+      const out = ensureFirstBootPiiSecrets(dir, freshConfig(),);
+      expect(out.byoKey.encryptionKey,).toBeUndefined();
+      const file = readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",);
+      expect(file,).not.toContain(envKey,);
+      expect((Bun.YAML.parse(file,) as { byoKey?: unknown }).byoKey,).toBeUndefined();
     } finally {
       restore();
       cleanup();
@@ -362,17 +477,68 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
     }
   });
 
-  test("dev env reports skipped-dev without touching disk", () => {
+  test("dev env reports skipped-dev when BYOK is supplied and touches no disk", () => {
     const { dir, cleanup, } = scratchDir();
     const restoreNodeEnv = withNodeEnv("test",);
     try {
       const config = freshConfig();
-      const { promotion, } = ensureFirstBootPiiSecretsWithOutcome(dir, config,);
+      const operatorKey = "s".repeat(64,);
+      config.byoKey.encryptionKey = operatorKey;
+      const { config: out, promotion, } = ensureFirstBootPiiSecretsWithOutcome(dir, config,);
       expect(promotion,).toBe("skipped-dev",);
       expect(getLastFirstBootPromotion(),).toBe("skipped-dev",);
+      expect(out.byoKey.encryptionKey,).toBe(operatorKey,);
       expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
     } finally {
       restoreNodeEnv();
+      cleanup();
+    }
+  });
+
+  test("dev env fresh boot promotes BYOK only and reports created", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    process.env["NODE_ENV"] = "development";
+    try {
+      const { config, promotion, } = ensureFirstBootPiiSecretsWithOutcome(dir, freshConfig(),);
+      expect(promotion,).toBe("created",);
+      expect(getLastFirstBootPromotion(),).toBe("created",);
+      expect(config.byoKey.encryptionKey?.length,).toBeGreaterThanOrEqual(MIN_PII_SECRET_LENGTH,);
+      expect(config.nsfw.piiSecret,).toBe("",);
+      const file = join(dir, FIRST_BOOT_FILE,);
+      const written = readFileSync(file, "utf8",);
+      expect(written,).toContain("byoKey:",);
+      expect(written,).not.toContain("nsfw:",);
+      expect(written,).not.toContain("observability:",);
+      expect(statSync(file,).mode & 0o777,).toBe(0o600,);
+      expect(() => validatePiiSafety(config,)).not.toThrow();
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("dev env never rewrites an existing promotion file", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    process.env["NODE_ENV"] = "development";
+    try {
+      const target = join(dir, FIRST_BOOT_FILE,);
+      const secrets = { byoKeyEncryptionKey: generatePiiSecret(), };
+      writeFileSync(target, renderFirstBootYaml(secrets,), { mode: 0o600, },);
+      const before = readFileSync(target, "utf8",);
+      const loaded = deepMerge(freshConfig(), Bun.YAML.parse(before,) as Record<string, unknown>,);
+
+      expect(loaded.byoKey.encryptionKey,).toBe(secrets.byoKeyEncryptionKey,);
+      const first = ensureFirstBootPiiSecretsWithOutcome(dir, loaded,);
+      expect(first.promotion,).toBe("skipped-dev",);
+      expect(readFileSync(target, "utf8",),).toBe(before,);
+
+      const second = ensureFirstBootPiiSecretsWithOutcome(dir, loaded,);
+      expect(second.promotion,).toBe("skipped-dev",);
+      expect(readFileSync(target, "utf8",),).toBe(before,);
+    } finally {
+      restore();
       cleanup();
     }
   });
@@ -401,6 +567,7 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
     process.env["NSFW_PII_SECRET"] = long;
     process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = long;
     process.env["TELEMETRY_PII_SECRET"] = long;
+    process.env["BYO_KEY_ENCRYPTION_KEY"] = long;
     try {
       const { promotion, } = ensureFirstBootPiiSecretsWithOutcome(dir, freshConfig(),);
       expect(promotion,).toBe("skipped-operator-config",);
@@ -439,12 +606,14 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
         nsfwPiiSecret: generatePiiSecret(),
         reporterHashSecret: generatePiiSecret(),
         telemetryPiiSecret: generatePiiSecret(),
+        byoKeyEncryptionKey: generatePiiSecret(),
       };
       writeFileSync(join(dir, FIRST_BOOT_FILE,), renderFirstBootYaml(winnerSecrets,), { mode: 0o600, },);
       const loserGenerated = {
         nsfwPiiSecret: "L".repeat(64,),
         reporterHashSecret: "M".repeat(64,),
         telemetryPiiSecret: "N".repeat(64,),
+        byoKeyEncryptionKey: "O".repeat(64,),
       };
       const { config, promotion, } = publishOrAdoptFirstBootSecretsWithOutcome(
         dir,
@@ -455,8 +624,11 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
       expect(config.nsfw.piiSecret,).toBe(winnerSecrets.nsfwPiiSecret,);
       expect(config.nsfw.reporterHashSecret,).toBe(winnerSecrets.reporterHashSecret,);
       expect(config.observability?.telemetry?.piiSecret,).toBe(winnerSecrets.telemetryPiiSecret,);
+      expect(config.byoKey.encryptionKey,).toBe(winnerSecrets.byoKeyEncryptionKey,);
       expect(JSON.stringify(config,),).not.toContain("L".repeat(64,),);
+      expect(JSON.stringify(config,),).not.toContain("O".repeat(64,),);
       expect(() => validatePiiSafety(config,)).not.toThrow();
+      expect(() => validate(config,)).not.toThrow();
     } finally {
       restore();
       cleanup();
@@ -468,8 +640,9 @@ describe("ensureFirstBootPiiSecretsWithOutcome (S4 promotion outcome)", () => {
     const restoreNodeEnv = withNodeEnv("test",);
     try {
       const config = freshConfig();
-      expect(ensureFirstBootPiiSecrets(dir, config,),).toBe(config,);
-      expect(getLastFirstBootPromotion(),).toBe("skipped-dev",);
+      const promoted = ensureFirstBootPiiSecrets(dir, config,);
+      expect(promoted.byoKey.encryptionKey?.length,).toBeGreaterThanOrEqual(MIN_PII_SECRET_LENGTH,);
+      expect(getLastFirstBootPromotion(),).toBe("created",);
     } finally {
       restoreNodeEnv();
       cleanup();
@@ -640,6 +813,7 @@ describe("per-instance first-boot secrets", () => {
       nsfwPiiSecret: generatePiiSecret(),
       reporterHashSecret: generatePiiSecret(),
       telemetryPiiSecret: generatePiiSecret(),
+      byoKeyEncryptionKey: generatePiiSecret(),
     };
     const legacyYaml = renderFirstBootYaml(legacySecrets,);
     try {
