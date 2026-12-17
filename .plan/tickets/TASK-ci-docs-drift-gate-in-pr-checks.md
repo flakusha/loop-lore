@@ -18,6 +18,10 @@ Problem/Evidence:
 
 - `api-doc-drift` and `plan:artifacts:check` run fail-closed only in `deploy.yml`; `pr-checks.yml` does not run them, so doc drift is caught post-merge instead of pre-merge.
 
+**Context:**
+
+The doc-drift gates ran only in the local check suite; neither `deploy.yml` nor `pr-checks.yml` ran them, so drift was caught post-merge instead of in PRs. This ticket adds a fail-closed `docs-drift` job to `.github/workflows/pr-checks.yml` covering `api-doc-drift`, `docs:paths`, and `plan:artifacts:check`; the plan-artifacts step generates before checking because the six `.plan` artifacts have no committed baseline.
+
 **Acceptance Criteria:**
 
 - [x] `api-doc-drift` runs fail-closed in `pr-checks.yml`.

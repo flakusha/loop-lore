@@ -22,6 +22,7 @@ import {
 } from "./api";
 import { setTailFetch, } from "./harness-tail";
 import { createHarnessView, HarnessView, } from "./index";
+import { PANE_HINTS, PANE_LABELS, PANE_ORDER, } from "./panes";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const realFetch = safeFetch;
@@ -1068,22 +1069,21 @@ describe("HarnessView", () => {
       const label = rows.match(
         /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Sandbox files) ←/,
       );
+
       expect(label,).not.toBeNull();
       expect(stripped[1],).toContain(label![1]!,);
+      const pane = PANE_ORDER.find((candidate,) => PANE_LABELS[candidate] === label![1]);
+      expect(pane,).toBeDefined();
+      expect(rows,).toContain(PANE_HINTS[pane!],);
       focused.push(label![1]!,);
       view.handleInput("\t",);
     }
 
     expect(focused,).toEqual([
-      "Sandbox files",
-      "Runs",
-      "Pending requests",
-      "Turn queue",
-      "Escalations",
-      "Models",
-      "Harness settings",
-      "Ledger",
-      "Reports",
+      PANE_LABELS.files,
+      ...PANE_ORDER
+        .filter((pane,) => pane !== "files" && pane !== "tail")
+        .map((pane,) => PANE_LABELS[pane]),
     ],);
   });
 

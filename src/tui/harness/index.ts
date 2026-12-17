@@ -329,6 +329,7 @@ export class HarnessView implements Component, Focusable {
     const body: string[] = [
       `{bold}${PANE_LABELS[this.focus]}{/bold}  {gray-fg}${PANE_HINTS[this.focus]}{/gray-fg}`,
     ];
+
     const room = Math.max(0, bodyHeight - 1,);
     body.push(...this.renderFocusedPane(inner,).slice(0, room,),);
     while (body.length < bodyHeight) { body.push("",); }
@@ -384,87 +385,110 @@ export class HarnessView implements Component, Focusable {
         if (err !== null) {
           lines.push(`{red-fg}Pending requests unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "queue": {
         lines.push(...this.queue.render(inner, true,),);
         const err = this.failure ? null : this.queue.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         if (!this.queue.hasItems() && this.enqueueField === null) {
           lines.push(`{gray-fg}[${ENQUEUE_KEY}] enqueue a turn{/gray-fg}`,);
         }
+
         if (this.enqueueField !== null) {
           if (ENQUEUE_FIELDS[this.enqueueField] === "profile") {
             lines.push(...formatProfilePickerLines(sortedProfileOptions(this.settings.getView()?.profiles ?? [],),),);
           }
+
           lines.push("", ...this.enqueueInput.render(Math.max(1, inner - 2,),),);
         }
+
         if (this.enqueueError !== null) {
           lines.push(`{red-fg}Enqueue failed: ${escapeMarkup(this.enqueueError,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "escalations": {
         lines.push(...this.escalations.render(inner, true,),);
         const err = this.failure ? null : this.escalations.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Escalations unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "models": {
         lines.push(...this.models.render(inner, true,),);
         const err = this.failure ? null : this.models.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Models unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "settings": {
         lines.push(...this.settings.render(inner, true,),);
         const err = this.failure ? null : this.settings.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Settings unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         if (this.settings.getView() !== null) {
           lines.push(`{gray-fg}[e] enable  [space] ack  [s] save{/gray-fg}`,);
         }
+
         break;
       }
+
       case "ledger": {
         lines.push(...this.ledger.render(inner, true,),);
         const err = this.failure ? null : this.ledger.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Ledger unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "reports": {
         lines.push(...this.reports.render(inner, true,),);
         const err = this.failure ? null : this.reports.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Reports unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "tail": {
         lines.push(...this.tail.render(inner, true,),);
         const err = this.failure ? null : this.tail.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Tail unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "files": {
         lines.push(...this.files.render(inner, true,),);
         const err = this.failure ? null : this.files.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Sandbox files unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
+
         break;
       }
+
       case "runs": {
         if (this.failure) {
           lines.push(`{red-fg}${this.failure}{/red-fg}`,);
@@ -475,10 +499,12 @@ export class HarnessView implements Component, Focusable {
           // rows through a second border pass and invite width drift.
           lines.push(`{bold}Runs ←{/bold}`, ...this.menu.render(inner,),);
         }
+
         lines.push(...this.detailLines, ...this.usageLines,);
         break;
       }
     }
+
     return lines;
   }
 

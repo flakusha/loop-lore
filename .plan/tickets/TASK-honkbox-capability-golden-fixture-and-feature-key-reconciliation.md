@@ -22,6 +22,10 @@ Problem/Evidence:
 - Honkbox-only keys (`realtime`, `moe_cache`, `kv_quant`, `spec_decoding`, `vae_clip`, `rag`) need an explicit decide/keep decision.
 - The 403/scope admin-UI distinction needs verification in the same pass; split a BUG only if verification fails.
 
+**Context:**
+
+The golden `/v1/capabilities` parse fixture already landed (dev 5824f3e3 / c34e0585), so this ticket covers only the remaining capability-key reconciliation and the 403/scope admin-UI verification. Keys were audited against the honkbox `capabilities.rs` source: `imageOps`/`tools`/`recognition` are real top-level sections kept as presence gates, while honkbox-only `FeatureFlags` have zero loop-lore consumers and are dropped from `HONKBOX_FEATURE_KEYS`.
+
 **Acceptance Criteria:**
 
 - [x] Landed golden-fixture parse test acknowledged (dev 5824f3e3 / c34e0585); no duplicate fixture filed.

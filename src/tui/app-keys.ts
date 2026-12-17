@@ -115,6 +115,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
         quitArmedUntil = now + CTRL_C_QUIT_WINDOW_MS;
         host.updateStatus("Press Ctrl+C again to quit",);
       }
+
       return;
     }
 

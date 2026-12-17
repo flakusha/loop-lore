@@ -36,6 +36,7 @@ function hasLoneSurrogate(text: string,): boolean {
       return true;
     }
   }
+
   return false;
 }
 
@@ -124,6 +125,7 @@ describe("wrapTaggedLines", () => {
     for (const row of rows) {
       expect(visibleWidth(tagsToAnsi(row,),),).toBeLessThanOrEqual(20,);
     }
+
     expect(rows.map(stripStyle,).join(" ",).replace(/\s+/g, " ",).trim(),).toBe(`user: ${content}`,);
   });
 
@@ -134,6 +136,7 @@ describe("wrapTaggedLines", () => {
     for (const row of rows) {
       expect(visibleWidth(row,),).toBeLessThanOrEqual(10,);
     }
+
     expect(rows.join("",),).toBe(content,);
   });
 
@@ -145,6 +148,7 @@ describe("wrapTaggedLines", () => {
       expect(visibleWidth(row,),).toBeLessThanOrEqual(5,);
       expect(hasLoneSurrogate(row,),).toBe(false,);
     }
+
     expect(rows.join("",),).toBe(content,);
   });
 
@@ -159,6 +163,7 @@ describe("wrapTaggedLines", () => {
       expect(row,).toContain("{/red-fg}",);
       expect(tagsToAnsi(row,),).not.toContain("{red-fg}",);
     }
+
     const xs = rows.map(stripStyle,).join("",).replace(/[^x]/g, "",);
     expect(xs.length,).toBe(content.length,);
   });
@@ -168,10 +173,12 @@ describe("wrapTaggedLines", () => {
       content: "x".repeat(250,),
       attachments: [{ assetId: "asset-1234", },],
     },),);
+
     const rows = wrapTaggedLines([line,], 40,);
     for (const row of rows) {
       expect(visibleWidth(tagsToAnsi(row,),),).toBeLessThanOrEqual(40,);
     }
+
     expect(rows.some((row,) => stripStyle(row,).includes("[1:asset-12]",)),).toBe(true,);
   });
 });

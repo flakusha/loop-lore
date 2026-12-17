@@ -67,6 +67,7 @@ function build(): {
       throw new Error("exit",);
     },
   } as unknown as KeyBindingHost;
+
   const unbind = bindGlobalKeys(host,);
   return { host, chat, status, log, tui, unbind, };
 }
@@ -79,6 +80,7 @@ function activeSend(chat: ChatWidget, chatId: string,): { aborts: number } {
       counter.aborts++;
     },
   },);
+
   return counter;
 }
 

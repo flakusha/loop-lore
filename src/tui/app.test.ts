@@ -441,6 +441,7 @@ describe("theme following", () => {
     setModelsFetch(<T,>(): Promise<{ ok: true; data: T; status: 200; headers: Headers }> =>
       Promise.resolve({ ok: true, data: { providers: [], } as T, status: 200, headers: new Headers(), },)
     );
+
     const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
     const shell = (app as unknown as { shell: AppShell }).shell;
     const menu = new MenuList({ rows: () => ["row",], onSelect: () => {}, },);

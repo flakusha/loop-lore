@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { handleSend, loadCommands, loadMessages, } from "./api";
+import { cancelGeneration, handleSend, loadCommands, loadMessages, } from "./api";
 import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
@@ -355,6 +355,7 @@ describe("handleSend", () => {
         activeRef.current = send;
       },
     },);
+
     const pending = handleSend(host, "long turn",);
     await new Promise((resolve,) => setImmediate(resolve,));
 
@@ -602,5 +603,26 @@ describe("API base resolution", () => {
       if (original === undefined) { delete process.env[key]; }
       else { process.env[key] = original; }
     }
+  });
+});
+
+describe("cancelGeneration", () => {
+  it("posts the chat id and bearer token", async () => {
+    stubFetchJson(200, {},);
+    await cancelGeneration("chat-1", "tok",);
+
+    const captured = getCaptured();
+    expect(captured.url,).toContain("/api/v1/generation/cancel",);
+    expect(captured.method,).toBe("POST",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok",);
+    expect(JSON.parse(captured.body,),).toEqual({ chatId: "chat-1", },);
+  });
+
+  it("swallows transport failures so the caller can leave the turn", async () => {
+    setFetch(async () => {
+      throw new Error("offline",);
+    },);
+
+    await expect(cancelGeneration("chat-1",),).resolves.toBeUndefined();
   });
 });

@@ -19,6 +19,10 @@ Problem/Evidence:
 - Rust docs are not built: no `docs:rust` leg (`cargo doc -p loop-lore-native -p loop-lore-egui --no-deps`) in `docs:build`/CI.
 - Optional leg: `config:generate-schema` JSON schemas are not emitted into `docs/reference/` with a sidebar entry.
 
+**Context:**
+
+`docs:build` published neither Rust API documentation nor the generated config JSON schema, so both were unreachable from the deployed docs site. This ticket adds `docs:rust` and `docs:config-schema` legs to `docs:build` plus sidebar entries, reusing the existing `config:generate-schema` generator; CI workflow edits and a docs-build gate in PR checks are out of scope.
+
 **Acceptance Criteria:**
 
 - [x] `docs:rust` (`cargo doc -p loop-lore-native -p loop-lore-egui --no-deps`) wired into `docs:build`/CI.

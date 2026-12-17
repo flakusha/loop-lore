@@ -20,6 +20,10 @@ Problem/Evidence:
 - `character-world-boundary.md` and `group-chat.md` point at stale `src/` paths; older specs show systematic route drift.
 - No `src/` path-existence check exists yet (docs-coverage section 5.1-5.3, 5.6).
 
+**Context:**
+
+Docs drift audit from REVIEW-ticket-gaps-1216.md (proposed filing 1) found stale PostgreSQL wording and a stale `.plan/` tree in `docs/README.md` plus systematically stale `src/` route paths in specs, with no automated path-existence check. This ticket covers the documentation fixes and a scoped checker script; CI/check-pipeline wiring is deliberately left to `TASK-ci-docs-drift-gate-in-pr-checks`.
+
 **Acceptance Criteria:**
 
 - [x] README PG wording and `.plan/` tree fixed (`docs/README.md:26`, `:73`).

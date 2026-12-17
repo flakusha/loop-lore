@@ -6,7 +6,7 @@
  * display formatters emit. Pure string work — no terminal needed.
  */
 import { beforeAll, describe, expect, it, } from "bun:test";
-import { tagsToAnsi, } from "./ansi";
+import { tagsToAnsi, themeFgAnsi, } from "./ansi";
 import { initThemeSync, theme, } from "./pi";
 
 beforeAll(() => {
@@ -34,6 +34,11 @@ describe("tagsToAnsi", () => {
   it("maps the picker's compound bold-fg3 tag", () => {
     expect(tagsToAnsi("{bold-fg3}[pinned]{/bold-fg3}",),)
       .toBe(`\x1b[1m${theme.getFgAnsi("warning",)}[pinned]\x1b[22m\x1b[39m`,);
+  });
+
+  it("reads foreground SGR from the active theme token", () => {
+    expect(themeFgAnsi("error",),).toBe(theme.getFgAnsi("error",),);
+    expect(themeFgAnsi("accent",),).toBe(theme.getFgAnsi("accent",),);
   });
 
   it("unescapes {open}/{close} back to literal braces", () => {

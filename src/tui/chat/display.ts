@@ -72,6 +72,7 @@ function parseTaggedLine(line: string,): Glyph[][] {
         paragraphs.push([],);
         continue;
       }
+
       if (ch === "\r") { continue; }
       pushGlyph(ch, ch, ch === " ",);
     }
@@ -101,9 +102,11 @@ function parseTaggedLine(line: string,): Glyph[][] {
     } else {
       open.push({ name, raw, },);
     }
+
     last = tag.lastIndex;
     match = tag.exec(line,);
   }
+
   pushText(line.slice(last,),);
   return paragraphs;
 }
@@ -149,6 +152,7 @@ function wrapParagraph(glyphs: readonly Glyph[], width: number,): Glyph[][] {
       } else {
         flush();
       }
+
       continue;
     }
 
@@ -196,11 +200,13 @@ function renderGlyphRow(glyphs: readonly Glyph[],): string {
     ) {
       common++;
     }
+
     for (let i = open.length - 1; i >= common; i--) { out += `{/${open[i]!.name}}`; }
     for (let i = common; i < target.length; i++) { out += target[i]!.raw; }
     open = target;
     out += glyph.raw;
   }
+
   for (let i = open.length - 1; i >= 0; i--) { out += `{/${open[i]!.name}}`; }
   return out;
 }
@@ -222,5 +228,6 @@ export function wrapTaggedLines(lines: readonly string[], width: number,): strin
       }
     }
   }
+
   return wrapped;
 }

@@ -21,6 +21,10 @@ Problem/Evidence:
 - Golden job/event payload fixtures (submit/list/cancel + SSE envelope) now exist from the landed conformance tests.
 - Residual: `TASK-honkbox-generation-result-delivery-and-asset-ingest.md` should consume the same shared fixtures instead of parallel copies.
 
+**Context:**
+
+Golden job/event conformance coverage (submit/list/cancel plus the SSE envelope) and the parse fixtures already landed (dev 5824f3e3 / c34e0585), so this ticket is scoped to the residual shared-fixture wiring for the delivery ticket rather than re-filing conformance tests. Remaining parallel test copies were consolidated into `src/test-utils/honkbox-job-event-fixtures.ts`; no new provider was built.
+
 **Acceptance Criteria:**
 
 - [x] Landed conformance tests acknowledged (dev 5824f3e3 / c34e0585); no duplicate fixtures filed.

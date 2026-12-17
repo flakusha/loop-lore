@@ -149,6 +149,7 @@ describe("promotion wiring (start.ts path: register into the line)", () => {
     "NSFW_FLAG_REPORTER_HASH_SECRET",
     "NSFW_MODERATION_HMAC_SECRET",
     "TELEMETRY_PII_SECRET",
+    "BYO_KEY_ENCRYPTION_KEY",
   ];
 
   function emptyEnv(): () => void {
@@ -189,16 +190,34 @@ describe("promotion wiring (start.ts path: register into the line)", () => {
     }
   });
 
-  test("dev boot surfaces promotion=skipped-dev", () => {
+  test("fresh dev boot surfaces promotion=created", () => {
     const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
     process.env["NODE_ENV"] = "test";
     try {
       ensureFirstBootPiiSecrets(dir, freshConfig(),);
       expect(buildBootReadinessSummary(ALL_OK, getLastFirstBootPromotion(),),).toBe(
+        "setup readiness: ready (all checks ok; promotion=created)",
+      );
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("dev boot with operator BYOK key surfaces promotion=skipped-dev", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    process.env["NODE_ENV"] = "test";
+    try {
+      const config = freshConfig();
+      config.byoKey.encryptionKey = "s".repeat(64,);
+      ensureFirstBootPiiSecrets(dir, config,);
+      expect(buildBootReadinessSummary(ALL_OK, getLastFirstBootPromotion(),),).toBe(
         "setup readiness: ready (all checks ok; promotion=skipped-dev)",
       );
     } finally {
-      delete process.env["NODE_ENV"];
+      restore();
       cleanup();
     }
   });

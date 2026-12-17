@@ -150,6 +150,7 @@ export class AppShell implements Component {
         const divider = i === 0 && typeof theme !== "undefined"
           ? `${theme.getFgAnsi("warning",)}│\x1b[39m`
           : "│";
+
         row += divider + `${rightRow}${padding(rightPad,)}`;
       }
 
@@ -166,6 +167,7 @@ export class AppShell implements Component {
         ? statusContent
         : theme.bgFill("statusLineBg", theme.fgOnBg("text", "statusLineBg", statusContent,),),
     );
+
     return rows;
   }
 }
@@ -237,6 +239,7 @@ export class TUIApp {
     this.tui.terminal.onAppearanceChange((appearance,) => {
       onTerminalAppearanceChange(appearance,);
     },);
+
     onThemeChange(() => {
       this.updateStatus(this.statusMessage,);
     },);

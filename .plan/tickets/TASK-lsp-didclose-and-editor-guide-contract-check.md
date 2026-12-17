@@ -19,6 +19,10 @@ Problem/Evidence:
 - LSP handler (`src/integrations/lsp/handler.ts`) does not implement `textDocument/didClose`, so stale document state survives close.
 - The `docs/guide/editor-lsp.md` handshake snippet is not checked against `src/integrations/lsp/handler.ts`, so guide/handler drift is silent.
 
+**Context:**
+
+The LSP handler did not implement `textDocument/didClose`, so closed documents could retain stale state, and the `docs/guide/editor-lsp.md` handshake snippet had no contract check against `src/integrations/lsp/handler.ts`, letting guide/handler drift pass silently. This ticket adds close handling and a test that parses the guide snippet and compares it with a real `initialize` response.
+
 **Acceptance Criteria:**
 
 - [x] `textDocument/didClose` implemented: stale doc state dropped on close.

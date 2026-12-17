@@ -20,6 +20,10 @@ Problem/Evidence:
 - `plugin-system.md` / `integrations-architecture.md` are stale on migration-017 origin-scoping and the MCP stdio server.
 - Group-chat spec is already tracked separately; do not duplicate it here.
 
+**Context:**
+
+Several shipped areas (`src/harness/`, `src/image-edit/`, `src/blender/`, and the agent/autonomy/aux-pipeline code) had no source-pointed spec index pages, while `plugin-system.md` and `integrations-architecture.md` lagged behind migration-017 origin-scoping and the MCP stdio server. The group-chat spec is tracked separately and deliberately not duplicated here.
+
 **Acceptance Criteria:**
 
 - [x] Short index spec pages added for `src/harness/`, `src/image-edit/`, `src/blender/`, `src/agent|autonomy|aux-pipeline/` (shipped-vs-open, source-pointed). Pages: `docs/spec/harness.md`, `docs/spec/image-edit.md`, `docs/spec/blender.md`, `docs/spec/agent-autonomy-aux.md` (one combined page for agent/autonomy/aux; sections kept separate — autonomy is world pacing, not the agent API).
