@@ -3,7 +3,7 @@
 
 # FEAT: character source search page
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Large
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -20,3 +20,7 @@ Complementary "Find characters" search page (research §6): provider selector, s
 - [ ] Route tests with stubbed adapter/fetch; targeted suites pass
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 696d7dafb (P0 search page + remote import); P1/P2 kinds landed in 0b6ac89d8/6182f27dd. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

@@ -3,7 +3,7 @@
 
 # FEAT: import character by URL
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -19,3 +19,7 @@ Paste-a-URL import (research §3 shape 2, P1): user pastes a card URL (AICharact
 - [ ] `import.own` gate identical to file import
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 0b6ac89d8. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

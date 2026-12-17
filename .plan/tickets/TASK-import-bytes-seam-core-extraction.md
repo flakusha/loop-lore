@@ -3,7 +3,7 @@
 
 # TASK: import bytes-seam core extraction
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -20,3 +20,7 @@ Extract a bytes→actor import core from `src/routes/import/handle.ts` (research
 - [ ] No schema change in this slice
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 0b6ac89d8 (bytes seam under URL import; multipart route delegates to it). Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

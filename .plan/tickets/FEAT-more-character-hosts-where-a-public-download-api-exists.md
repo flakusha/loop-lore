@@ -3,7 +3,7 @@
 
 # FEAT: More character hosts where a public download API exists
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** low
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -21,3 +21,7 @@ P3 long tail (research §8, §3 census): audit AICharacterCards, CharaVault, Ris
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 5db0c4f61 (CharaVault adapter); further hosts register via the plugin registry. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

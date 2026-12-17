@@ -3,7 +3,7 @@
 
 # FEAT: Chub character source adapter
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -20,3 +20,7 @@ Chub adapter (research §2/§7): search `GET https://api.chub.ai/search` + downl
 - [ ] No live network in tests; manual live smoke behind env flag only
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 696d7dafb. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

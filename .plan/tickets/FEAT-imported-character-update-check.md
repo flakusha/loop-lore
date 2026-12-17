@@ -3,7 +3,7 @@
 
 # FEAT: imported character update check
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** low
 **Effort:** Large
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -19,3 +19,7 @@ Update-check for imported remote characters (research §8 P2): promote provenanc
 - [ ] Rate-limiter budget respected (manual trigger only in v1)
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 165ff615f. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

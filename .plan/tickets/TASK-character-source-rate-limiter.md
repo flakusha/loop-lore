@@ -3,7 +3,7 @@
 
 # TASK: character source rate limiter
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -21,3 +21,7 @@ Provider rate limiter for remote character sources (research: `.tmp/research/cha
 - [ ] Targeted tests pass; no live network in tests
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 696d7dafb. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

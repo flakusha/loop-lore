@@ -3,7 +3,7 @@
 
 # FEAT: Character source plugin registry (registerCharacterSource)
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** low
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -21,3 +21,7 @@ P3 extension point (research §8): today the four import route plugins default-c
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 53e5a2b04. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.

@@ -3,7 +3,7 @@
 
 # FEAT: Chub lorebook source
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** low
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -19,3 +19,7 @@ Chub lorebooks (research §7 phase 2): search with `namespace=lorebooks`, downlo
 - [ ] Fixture tests for search normalisation + lorebook import
 
 **Context:** See research doc character-hosting-platforms-download-integration-plan-2026-12-17 in .tmp/research.
+
+## Resolution
+
+Shipped on branch `char-sources-1217`: 6182f27dd. Size-gate splits + gate fixes in 0f06bcd3a/f5c0121ad.
