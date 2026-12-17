@@ -4470,3 +4470,23 @@ export const AssetReviewsSchema = t.Object({
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
 },);
+
+// ── harness_external_transcripts ────────────────────────────────────────────
+export const HarnessExternalTranscriptsSchema = t.Object({
+  source_kind: t.String(),
+  source_locator_hash: t.String(),
+  source_locator: t.String(),
+  format: t.String(),
+  content_sha256: t.String(),
+  normalized_json: t.String(),
+  imported_at: t.String(),
+  source_session_id: t.Optional(t.String(),),
+  source_workspace: t.Optional(t.String(),),
+  source_mtime_ms: t.Optional(t.Number(),),
+  source_size_bytes: t.Optional(t.Number(),),
+  format_version: t.Optional(t.Number(),),
+  redaction_mode: t.Optional(t.String(),),
+  status: t.Optional(t.String(),),
+  error: t.Optional(t.String(),),
+  imported_by: t.Optional(t.String(),),
+},);

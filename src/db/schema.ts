@@ -274,7 +274,6 @@ export interface DB {
   honeypot_indicators: import("./schema-core").HoneypotIndicators;
   mesh_intel_reports: import("./schema-core").MeshIntelReports;
   harness_runs: import("./schema-core").HarnessRuns;
-  harness_external_transcripts: import("./schema-core").HarnessExternalTranscripts;
   harness_calls: import("./schema-core").HarnessCalls;
   background_jobs: import("./schema-core").BackgroundJobs;
   account_tokens: import("./schema-core").AccountTokens;
@@ -286,4 +285,5 @@ export interface DB {
   pending_messages: import("./schema-core").PendingMessages;
   migration_hashes: import("./schema-core").MigrationHashes;
   asset_reviews: import("./schema-core").AssetReviews;
+  harness_external_transcripts: import("./schema-core").HarnessExternalTranscripts;
 }

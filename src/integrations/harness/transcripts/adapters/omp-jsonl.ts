@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 286
+// Cohesive adapter: bounded parse, tool pairing and normalization stay readable in one file.
 
 /** OMP JSONL transcript adapter (read-only, bounded). */
 import { readdirSync, readFileSync, statSync, } from "node:fs";

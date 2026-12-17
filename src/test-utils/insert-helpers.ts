@@ -7329,3 +7329,42 @@ export async function insertAssetReviews(
   } as any,).execute();
   return id;
 }
+
+/** Insert a harness_external_transcripts row. */
+export async function insertHarnessExternalTranscripts(
+  db: Db,
+  source_kind: string,
+  source_locator_hash: string,
+  source_locator: string,
+  format: string,
+  content_sha256: string,
+  normalized_json: string,
+  imported_at: string,
+  opts?: {
+    id?: string;
+    source_session_id?: string | null;
+    source_workspace?: string | null;
+    source_mtime_ms?: number | null;
+    source_size_bytes?: number | null;
+    format_version?: number;
+    redaction_mode?: string;
+    status?: string;
+    error?: string | null;
+    imported_by?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("harness_external_transcripts",).values({
+    id,
+    source_kind,
+    source_locator_hash,
+    source_locator,
+    format,
+    content_sha256,
+    normalized_json,
+    imported_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}

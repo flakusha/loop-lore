@@ -120,8 +120,12 @@ describe("057 column names (final schema)", () => {
     // integration_tokens, agent_tokens and account_tokens legitimately own a
     // token_hash for a different credential; they are not leftovers of
     // sessions.token_hash.
+    // harness_external_transcripts.format_version versions the redacted snapshot
+    // payload; it is not a leftover of sessions.format_version.
     const inScope = ddl.filter((d,) =>
-      !d.sql.includes("integration_tokens",) && !d.sql.includes("agent_tokens",) && !d.sql.includes("account_tokens",)
+      !d.sql.includes("integration_tokens",) && !d.sql.includes("agent_tokens",) &&
+      !d.sql.includes("account_tokens",) &&
+      !d.sql.includes("harness_external_transcripts",)
     );
 
     for (const old of ["format_version", "password_hash", "token_hash", "data_version", "fallback_chain",]) {

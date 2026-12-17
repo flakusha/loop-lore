@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 281
+// Cohesive route module: source listing, confinement and import audit share one request flow.
 
 /** Admin-gated external transcript preview/import routes (read-only preview, explicit import). */
 import { Elysia, t, } from "elysia";

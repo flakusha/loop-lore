@@ -5,11 +5,50 @@ import { Database, } from "bun:sqlite";
 import { describe, expect, it, } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { HARNESS_TRANSCRIPT_SOURCE_KINDS, } from "../../../../packages/core/src/config/schema/harness";
+import { HARNESS_TRANSCRIPT_MAX_BYTES_CEILING, } from "../../../../packages/core/src/config/sections/harness";
+import {
+  getHarnessTranscriptsSettings,
+  initHarnessTranscriptsSettings,
+  resetHarnessTranscriptsSettings,
+} from "../admin-settings";
 import { ompJsonlAdapter, } from "./adapters/omp-jsonl";
 import { openCodeAdapter, } from "./adapters/opencode-sqlite";
 import {
+  agyAdapter,
+  aiderAdapter,
+  ampAdapter,
+  claudeCodeAdapter,
+  clineAdapter,
+  codexAdapter,
+  cursorAdapter,
+  geminiCliAdapter,
+  genericJsonlAdapter,
+  genericTextAdapter,
+  gooseAdapter,
+  hermesAdapter,
+  kiroAdapter,
+  openclawAdapter,
+} from "./adapters/stubs";
+import {
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_JSON_DEPTH,
+  DEFAULT_MAX_LINE_BYTES,
+  DEFAULT_MAX_TURNS,
+  HARD_MAX_BYTES,
+} from "./confinement";
+import {
+  clampLimits,
+  enabledTranscriptSources,
+  getTranscriptAdapter,
   hashContent,
+  hashLocator,
+  listSessionsForSource,
+  normalizedTranscriptHash,
   previewByLocator,
+  previewTranscript,
+  requireEnabledSource,
+  resolveAllowedRoot,
   resolveAllowedTranscriptDb,
   resolveAllowedTranscriptFile,
   TranscriptPathError,
@@ -226,5 +265,184 @@ describe("previewByLocator", () => {
     expect(JSON.stringify(preview,),).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz123456",);
     expect(hashContent("x",).length,).toBe(64,);
     rmSync(root, { recursive: true, force: true, },);
+  });
+});
+
+const LIMITS = { maxBytes: 1024 * 1024, maxTurns: 200, };
+
+function cfgFor(root: string,) {
+  return {
+    enabled: true,
+    maxBytes: 1024 * 1024,
+    maxTurns: 200,
+    sources: [{ kind: "omp", enabled: true, roots: [root,], }, { kind: "codex", enabled: false, roots: [], },],
+  };
+}
+
+describe("transcript confinement limits", () => {
+  it("clamps requested limits to the hard bounds", () => {
+    expect(clampLimits({},),).toEqual({ maxBytes: DEFAULT_MAX_BYTES, maxTurns: DEFAULT_MAX_TURNS, },);
+    expect(clampLimits({ maxBytes: HARD_MAX_BYTES * 2, maxTurns: 10_000, },),)
+      .toEqual({ maxBytes: HARD_MAX_BYTES, maxTurns: 10_000, },);
+    expect(clampLimits({ maxBytes: 0, maxTurns: -5, },),).toEqual({ maxBytes: 1, maxTurns: 1, },);
+    expect(DEFAULT_MAX_BYTES,).toBeLessThanOrEqual(HARD_MAX_BYTES,);
+    expect(DEFAULT_MAX_LINE_BYTES,).toBeGreaterThan(0,);
+    expect(DEFAULT_MAX_JSON_DEPTH,).toBeGreaterThan(0,);
+  });
+
+  it("hashes locators deterministically per kind and path", () => {
+    const a = hashLocator("omp", "/x/y.jsonl",);
+    expect(a,).toMatch(/^[0-9a-f]{64}$/,);
+    expect(hashLocator("omp", "/x/y.jsonl",),).toBe(a,);
+    expect(hashLocator("opencode", "/x/y.jsonl",),).not.toBe(a,);
+    expect(hashLocator("omp", "/x/z.jsonl",),).not.toBe(a,);
+  });
+
+  it("resolves only real, absolute, non-traversing directory roots", () => {
+    const root = tmpDir();
+    expect(resolveAllowedRoot(root,),).toBe(realpathSync(root,),);
+    expect(() => resolveAllowedRoot("relative/dir",)).toThrow(TranscriptPathError,);
+    expect(() => resolveAllowedRoot(`${root}/a/../b`,)).toThrow(TranscriptPathError,);
+    expect(() => resolveAllowedRoot(join(root, "missing",),)).toThrow(TranscriptPathError,);
+    const file = join(root, "f.txt",);
+    writeFileSync(file, "x",);
+    expect(() => resolveAllowedRoot(file,)).toThrow(TranscriptPathError,);
+    rmSync(root, { recursive: true, force: true, },);
+  });
+});
+
+describe("transcript registry", () => {
+  it("exposes one adapter per configured source kind", () => {
+    expect(HARNESS_TRANSCRIPT_MAX_BYTES_CEILING,).toBe(HARD_MAX_BYTES,);
+    for (const kind of HARNESS_TRANSCRIPT_SOURCE_KINDS) {
+      expect(getTranscriptAdapter(kind,)?.kind, kind,).toBe(kind,);
+    }
+  });
+
+  it("enables only master- and source-level enabled sources", () => {
+    const cfg = cfgFor("/r",);
+    expect(enabledTranscriptSources(cfg,),).toEqual([{ kind: "omp", roots: ["/r",], },],);
+    expect(enabledTranscriptSources(undefined,),).toEqual([],);
+    expect(enabledTranscriptSources({ ...cfg, enabled: false, },),).toEqual([],);
+  });
+
+  it("enforces enabled sources when resolving limits", () => {
+    const cfg = cfgFor("/r",);
+    expect(() => requireEnabledSource(undefined, "omp",)).toThrow("disabled",);
+    expect(() => requireEnabledSource(cfg, "codex",)).toThrow("not enabled",);
+    expect(requireEnabledSource(cfg, "omp",),).toMatchObject({
+      kind: "omp",
+      roots: ["/r",],
+      maxBytes: 1024 * 1024,
+      maxTurns: 200,
+    },);
+  });
+
+  it("lists, previews and hashes an omp session through the registry", async () => {
+    const root = tmpDir();
+    const file = join(root, "sess.jsonl",);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        type: "message",
+        id: "m1",
+        timestamp: "t1",
+        message: { role: "assistant", content: [{ type: "text", text: "hello", },], },
+      },) + "\n",
+    );
+    const cfg = cfgFor(root,);
+    const refs = await listSessionsForSource(cfg, "omp", { limit: 5, },);
+    expect(refs.length,).toBe(1,);
+    const preview = await previewTranscript(cfg, "omp", refs[0]!,);
+    expect(preview.turns[0]?.text,).toContain("hello",);
+    const hashed = normalizedTranscriptHash(preview,);
+    expect(hashed,).toBe(normalizedTranscriptHash(preview,),);
+    expect(hashed,).not.toBe(normalizedTranscriptHash({ ...preview, turns: [], },),);
+    await expect(previewTranscript(cfg, "omp", { ...refs[0]!, locator: join(root, "missing.jsonl",), },),)
+      .rejects.toThrow();
+    rmSync(root, { recursive: true, force: true, },);
+  });
+});
+
+describe("stub adapters", () => {
+  it("never detect and list nothing for detect-only sources", async () => {
+    const root = tmpDir();
+    const detectOnly = [
+      clineAdapter,
+      openclawAdapter,
+      claudeCodeAdapter,
+      codexAdapter,
+      geminiCliAdapter,
+      gooseAdapter,
+      cursorAdapter,
+      kiroAdapter,
+      hermesAdapter,
+      ampAdapter,
+      genericJsonlAdapter,
+      genericTextAdapter,
+    ];
+    for (const adapter of detectOnly) {
+      expect(await adapter.detect(root,), adapter.kind,).toBe(false,);
+      expect(await adapter.listSessions(root, { ...LIMITS, limit: 10, },), adapter.kind,).toEqual([],);
+    }
+    rmSync(root, { recursive: true, force: true, },);
+  });
+
+  it("parses only a confined locator and reports mvp warnings", async () => {
+    const root = tmpDir();
+    const file = join(root, "history.md",);
+    writeFileSync(file, "# hi\n",);
+    const parsed = await genericTextAdapter.parseSession(
+      { kind: "generic_text", locator: file, locatorHash: "h", format: "markdown", },
+      root,
+      LIMITS,
+    );
+    expect(parsed.turns,).toEqual([],);
+    expect(parsed.warnings[0],).toContain("parse_not_implemented_mvp",);
+    expect(parsed.redaction,).toEqual({ mode: "strict", secretsRedacted: true, },);
+    await expect(
+      genericTextAdapter.parseSession(
+        { kind: "generic_text", locator: join(root, "missing.md",), locatorHash: "h", format: "markdown", },
+        root,
+        LIMITS,
+      ),
+    ).rejects.toThrow();
+    rmSync(root, { recursive: true, force: true, },);
+  });
+
+  it("detects and lists agy and aider sources", async () => {
+    const root = tmpDir();
+    expect(await agyAdapter.detect(root,),).toBe(false,);
+    expect(await agyAdapter.detect(join(root, "missing",),),).toBe(false,);
+    writeFileSync(join(root, "conversation_summaries.db",), "",);
+    expect(await agyAdapter.detect(root,),).toBe(true,);
+    const agyRefs = await agyAdapter.listSessions(root, { ...LIMITS, limit: 10, },);
+    expect(agyRefs.length,).toBe(1,);
+    expect(agyRefs[0]?.format,).toBe("protobuf-sqlite",);
+
+    expect(await aiderAdapter.detect(root,),).toBe(false,);
+    writeFileSync(join(root, ".aider.chat.history.md",), "# log\n",);
+    expect(await aiderAdapter.detect(root,),).toBe(true,);
+    const aiderRefs = await aiderAdapter.listSessions(root, { ...LIMITS, limit: 10, },);
+    expect(aiderRefs.length,).toBe(1,);
+    expect(aiderRefs[0]?.format,).toBe("markdown",);
+    rmSync(root, { recursive: true, force: true, },);
+  });
+});
+
+describe("transcript settings holder", () => {
+  it("stores and resets the file-layer config", () => {
+    resetHarnessTranscriptsSettings();
+    expect(getHarnessTranscriptsSettings(),).toBeUndefined();
+    initHarnessTranscriptsSettings({
+      enabled: true,
+      maxBytes: 1024,
+      maxTurns: 5,
+      redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+      sources: [],
+    },);
+    expect(getHarnessTranscriptsSettings()?.enabled,).toBe(true,);
+    resetHarnessTranscriptsSettings();
+    expect(getHarnessTranscriptsSettings(),).toBeUndefined();
   });
 });
