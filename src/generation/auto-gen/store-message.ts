@@ -29,6 +29,7 @@ import {
   retryBounded,
 } from "../../utils/swipe-retry";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
+import type { InsertKind, PersistedLayerTrace, } from "../quality";
 import type { GenDeps, } from "./deps";
 
 import { storeNpcMovement, } from "./store-npc-movement";
@@ -63,6 +64,12 @@ export interface StoreMessageOpts {
   thinking: string | undefined;
   /** Raw provider finish reason (stop, length, error, cancelled). */
   finishReason: string;
+  /** Prompt preset/template name, when known (wave2 #1 provenance). */
+  presetName?: string;
+  /** Insert provenance; defaults to generated at this stamp caller. */
+  insertKind?: InsertKind;
+  /** Bounded per-assembly layer trace, when the assembly report is at hand. */
+  layerTrace?: PersistedLayerTrace;
   /** Generation duration in milliseconds. */
   latencyMs: number;
 }
@@ -107,6 +114,9 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
     dominantEmotion,
     thinking,
     finishReason,
+    presetName,
+    insertKind,
+    layerTrace,
     latencyMs,
   } = opts;
 
@@ -187,6 +197,9 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
             metadata: buildQualityMetadata({
               repetitionRate: repetitionRate(storedText,),
               finishReason,
+              insertKind: insertKind ?? "generated",
+              ...(presetName ? { presetName, } : {}),
+              ...(layerTrace ? { layerTrace, } : {}),
             },),
             status: MessageStatus.Confirmed,
             visibility: MessageVisibility.Visible,

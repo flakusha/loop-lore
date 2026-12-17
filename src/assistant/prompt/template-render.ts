@@ -173,6 +173,7 @@ export async function assembleFromTemplate(
     sections,
     compression,
     ...(ctx.injectables ? { injectables: ctx.injectables.report(), } : {}),
+    ...(ctx.loreTrace?.length ? { loreTrace: ctx.loreTrace, } : {}),
   };
 }
 

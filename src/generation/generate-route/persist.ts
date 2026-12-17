@@ -26,6 +26,7 @@ import { indexMessageSearchTokens, } from "../../search";
 import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import { completeGeneration, } from "../cancellation-manager";
 import { buildQualityMetadata, qualityMetricsJson, repetitionRate, } from "../quality";
+import type { InsertKind, PersistedLayerTrace, QualityMetrics, } from "../quality";
 import type { GenerationResult, GenerationToolCall, TokenUsage, } from "../types";
 import { encryptStoredContent, } from "./tool-result-persist";
 
@@ -40,6 +41,12 @@ interface StoreMessageOpts {
   continuationNumber?: number;
   /** Existing pending row (smart-regen variant) to fill in place. */
   targetMessageId?: string;
+  /** Prompt preset/template name, when known (wave2 #1 provenance). */
+  presetName?: string;
+  /** Insert provenance; defaults to generated at this stamp caller. */
+  insertKind?: InsertKind;
+  /** Bounded per-assembly layer trace, when the assembly report is at hand. */
+  layerTrace?: PersistedLayerTrace;
 }
 
 /**
@@ -64,6 +71,9 @@ async function storeGeneratedMessage({
   provider,
   continuationNumber,
   targetMessageId,
+  presetName,
+  insertKind,
+  layerTrace,
 }: StoreMessageOpts,): Promise<string> {
   const messageId = randomUUID();
   const status = result.cancelled ? MessageStatus.Partial : MessageStatus.Confirmed;
@@ -83,7 +93,7 @@ async function storeGeneratedMessage({
     toolCallsJson = r.ok ? r.value : null;
   }
 
-  const qm = qualityMetrics(result,);
+  const qm = qualityMetrics(result, { presetName, insertKind, layerTrace, },);
 
   // Smart-regen variant fill: update the pending placeholder row in place
   // (it already carries role/visibility/swipe_index) instead of inserting
@@ -183,10 +193,16 @@ async function storeGeneratedMessage({
  * @param result - the generation result
  * @returns the repetition rate and the raw provider finish reason
  */
-function qualityMetrics(result: GenerationResult,): { repetitionRate: number; finishReason: string } {
+function qualityMetrics(
+  result: GenerationResult,
+  provenance?: Pick<QualityMetrics, "presetName" | "insertKind" | "layerTrace">,
+): QualityMetrics {
   return {
     repetitionRate: repetitionRate(result.content,),
     finishReason: result.finishReason ?? "stop",
+    insertKind: provenance?.insertKind ?? "generated",
+    ...(provenance?.presetName ? { presetName: provenance.presetName, } : {}),
+    ...(provenance?.layerTrace ? { layerTrace: provenance.layerTrace, } : {}),
   };
 }
 
@@ -256,6 +272,9 @@ export async function storeGenerationResult(opts: {
   provider: string;
   continuationNumber?: number;
   targetMessageId?: string;
+  presetName?: string;
+  insertKind?: InsertKind;
+  layerTrace?: PersistedLayerTrace;
 },): Promise<string> {
   const messageId = await storeGeneratedMessage({
     database: opts.db,
@@ -267,6 +286,9 @@ export async function storeGenerationResult(opts: {
     provider: opts.provider,
     continuationNumber: opts.continuationNumber,
     targetMessageId: opts.targetMessageId,
+    presetName: opts.presetName,
+    insertKind: opts.insertKind,
+    layerTrace: opts.layerTrace,
   },);
 
   await completeGeneration({ attemptId: opts.attemptId, result: opts.result, db: opts.db, },);

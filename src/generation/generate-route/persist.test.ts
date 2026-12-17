@@ -13,6 +13,7 @@ import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import { layerTraceFromAssembly, } from "../quality";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
 
 describe("generated assistant messages are searchable", () => {
@@ -98,5 +99,51 @@ describe("generated assistant messages are searchable", () => {
     `.execute(db,);
 
     expect(stale.rows.map((r,) => r.message_id),).not.toContain(messageId,);
+  });
+
+  test("storeGenerationResult stamps presetName, insertKind and layer trace", async () => {
+    const suffix = randomUUID().replaceAll("-", "",);
+    const userId = await insertUsers(db, `u-${suffix}`, "User",);
+    const actorId = await insertActors(db, "Actor", {
+      id: `actor-${suffix}`,
+      user_id: userId,
+    },);
+
+    const chatId = await insertChats(db, "Chat", userId, { id: `chat-${suffix}`, },);
+    const parentId = await insertMessages(db, chatId, actorId, MessageRole.User, "prompt",);
+    const layerTrace = layerTraceFromAssembly(
+      [{ name: "chatHistory", chars: 100, tokens: 25, dropped: false, },],
+    );
+
+    const messageId = await storeGenerationResult({
+      db,
+      attemptId: `attempt-${suffix}`,
+      result: buildGenerationResult({
+        content: "A reply.",
+        finishReason: "stop",
+        usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3, },
+      }, false,),
+      chatId,
+      parentMessageId: parentId,
+      actorId,
+      modelId: "test-model",
+      provider: "test-provider",
+      presetName: "Wave2 Preset",
+      layerTrace,
+    },);
+
+    const row = await db
+      .selectFrom("messages",)
+      .select("metadata",)
+      .where("id", "=", messageId,)
+      .executeTakeFirstOrThrow();
+
+    const parsed = JSON.parse(row.metadata ?? "{}",) as {
+      quality?: { presetName?: string; insertKind?: string; layerTrace?: unknown };
+    };
+
+    expect(parsed.quality?.presetName,).toBe("Wave2 Preset",);
+    expect(parsed.quality?.insertKind,).toBe("generated",);
+    expect(parsed.quality?.layerTrace,).toEqual(layerTrace,);
   });
 });

@@ -32,7 +32,7 @@ import {
   insertMessages,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { repetitionRate, } from "../quality";
+import { layerTraceFromAssembly, repetitionRate, } from "../quality";
 import type { GenDeps, } from "./deps";
 import { storeMessage, type StoreMessageOpts, } from "./store-message";
 
@@ -154,7 +154,7 @@ describe("storeMessage", () => {
 
     // ... and the quality blob lands under `metadata.quality`.
     const metadata = JSON.parse(row.metadata ?? "{}",) as {
-      quality?: { repetitionRate?: number; finishReason?: string };
+      quality?: { repetitionRate?: number; finishReason?: string; insertKind?: string };
       tool_catalog?: { tool_catalog_hash?: string; tool_catalog_version?: string };
     };
 
@@ -162,12 +162,65 @@ describe("storeMessage", () => {
       quality: {
         repetitionRate: repetitionRate(content,),
         finishReason: "stop",
+        insertKind: "generated",
       },
       tool_catalog: {
         tool_catalog_hash: TOOL_CATALOG_HASH,
         tool_catalog_version: TOOL_CATALOG_VERSION,
       },
     },);
+  });
+
+  test("stamps supplied presetName and bounded layer trace (wave2 #1/#2)", async () => {
+    await seedChat("chat-prov",);
+    const layerTrace = layerTraceFromAssembly(
+      [{ name: "lore", chars: 12, tokens: 4, dropped: true, },],
+      {
+        droppedTokens: 4,
+        droppedSections: ["lore",],
+        compacted: true,
+        compactedTokens: 20,
+        summary: "must not persist",
+      },
+    );
+
+    const result = await storeMessage(
+      makeOpts(db, {
+        chatId: "chat-prov",
+        actorId: "actor-chat-prov",
+        presetName: "Wave2 Preset",
+        layerTrace,
+      },),
+    );
+
+    const row = await db
+      .selectFrom("messages",)
+      .select("metadata",)
+      .where("id", "=", result.messageId,)
+      .executeTakeFirstOrThrow();
+
+    const parsed = JSON.parse(row.metadata ?? "{}",) as {
+      quality?: {
+        presetName?: string;
+        insertKind?: string;
+        layerTrace?: { sections: unknown[]; compression?: Record<string, unknown> };
+      };
+    };
+
+    expect(parsed.quality?.presetName,).toBe("Wave2 Preset",);
+    expect(parsed.quality?.insertKind,).toBe("generated",);
+    expect(parsed.quality?.layerTrace?.sections,).toEqual([
+      { name: "lore", chars: 12, tokens: 4, dropped: true, },
+    ],);
+
+    expect(parsed.quality?.layerTrace?.compression,).toEqual({
+      droppedTokens: 4,
+      droppedSections: ["lore",],
+      compacted: true,
+      compactedTokens: 20,
+    },);
+
+    expect(row.metadata,).not.toContain("must not persist",);
   });
 
   test("with parent computes swipe_index as max+1", async () => {

@@ -28,6 +28,7 @@ import type { Logger, } from "../../logger/types";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
+import type { InsertKind, PersistedLayerTrace, } from "../quality";
 import type { GenDeps, } from "./deps";
 
 /** */
@@ -45,6 +46,12 @@ export interface StoryStoreOpts {
   completionTokens: number;
   /** Raw provider finish reason (stop, length, error, cancelled). */
   finishReason: string;
+  /** Prompt preset/template name, when known (wave2 #1 provenance). */
+  presetName?: string;
+  /** Insert provenance; defaults to generated at this stamp caller. */
+  insertKind?: InsertKind;
+  /** Bounded per-assembly layer trace, when the assembly report is at hand. */
+  layerTrace?: PersistedLayerTrace;
   /** Generation duration in milliseconds. */
   latencyMs: number;
   deps: Pick<
@@ -80,6 +87,9 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
     usedProviderName,
     completionTokens,
     finishReason,
+    presetName,
+    insertKind,
+    layerTrace,
     latencyMs,
     deps,
     log,
@@ -182,6 +192,9 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
       metadata: buildQualityMetadata({
         repetitionRate: repetitionRate(response,),
         finishReason,
+        insertKind: insertKind ?? "generated",
+        ...(presetName ? { presetName, } : {}),
+        ...(layerTrace ? { layerTrace, } : {}),
       },),
       status: MessageStatus.Confirmed,
       visibility: MessageVisibility.Visible,
