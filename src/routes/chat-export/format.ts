@@ -80,6 +80,7 @@ export function formatJson(
         created_at: m.created_at,
         model_id: m.model_id,
         token_count: m.token_count_total,
+        ...(m.attachments && m.attachments.length > 0 ? { attachments: m.attachments, } : {}),
       }),),
       exported_at: new Date().toISOString(),
     },

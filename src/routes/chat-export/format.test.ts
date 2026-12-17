@@ -94,6 +94,25 @@ describe("formatJson", () => {
     expect(parsed.exported_at,).toBeDefined();
   });
 
+  test("carries attachments in the JSON export only", () => {
+    const attachments = [{ assetId: "a1", order: 0, caption: "cap", label: "image", },];
+    const messages = [msg({ content: "hi", attachments, },),];
+
+    const parsed = JSON.parse(formatJson(chatJson, messages,),) as { messages: { attachments?: unknown }[] };
+    expect(parsed.messages[0]!.attachments,).toEqual(attachments,);
+
+    for (
+      const out of [
+        formatMarkdown(chatJson, messages,),
+        formatHtml(chatJson, messages,),
+        formatPlainText(chatJson, messages,),
+        formatJsonl(messages,),
+      ]
+    ) {
+      expect(out,).not.toContain("a1",);
+    }
+  });
+
   test("pretty-prints with 2-space indent", () => {
     expect(formatJson(chatJson, [],),).toContain('\n  "chat":',);
   });

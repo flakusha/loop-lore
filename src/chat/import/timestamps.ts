@@ -22,6 +22,7 @@ export interface PendingMessage {
   parentId?: ImportedMessage["parentId"];
   modelId?: ImportedMessage["modelId"];
   tokenCount?: ImportedMessage["tokenCount"];
+  attachments?: ImportedMessage["attachments"];
 }
 
 /**
@@ -81,6 +82,7 @@ export function finalizeMessages(pending: PendingMessage[],): ImportedMessage[] 
       parentId: message.parentId,
       modelId: message.modelId,
       tokenCount: message.tokenCount,
+      attachments: message.attachments,
     },);
   }
 

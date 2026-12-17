@@ -171,4 +171,20 @@ describe("exportChatRoute - regex transforms at render time", () => {
     const line = JSON.parse(lines[0]!,) as { content: string };
     expect(line.content,).toBe("first\nsecond",);
   });
+
+  test("includes stored attachments in the JSON export only", async () => {
+    await seedChatWithMessage("with attachment",);
+    const stored = [{ assetId: "a1", order: 0, caption: "map", label: "image", },];
+    await database.updateTable("messages",).set({ attachments: JSON.stringify(stored,), },)
+      .where("chat_id", "=", "chat-1",).execute();
+
+    const app = makeApp({},);
+
+    const jsonRes = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=json",),);
+    const json = await jsonRes.json() as { messages: { attachments?: unknown }[] };
+    expect(json.messages[0]!.attachments,).toEqual(stored,);
+
+    const mdRes = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=markdown",),);
+    expect(await mdRes.text(),).not.toContain("a1",);
+  });
 });

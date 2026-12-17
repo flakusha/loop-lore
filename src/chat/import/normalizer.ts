@@ -17,7 +17,7 @@ import {
 } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
 import { finalizeMessages, type PendingMessage, } from "./timestamps";
-import type { ImportedChat, ImportParseResult, } from "./types";
+import type { ImportedAttachment, ImportedChat, ImportParseResult, } from "./types";
 
 /** Hard cap on the uploaded file, enforced server-side before parsing. */
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -25,6 +25,8 @@ export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_MESSAGES = 5000;
 
 const ATTACHMENTS_WARNING = "Attachments are not imported (v1).";
+/** Cap on restored attachments per message; the excess is counted as skipped. */
+const MAX_ATTACHMENTS_PER_MESSAGE = 20;
 const VISIBILITY_WARNING = "Some messages have no visibility in the export; they are imported as visible.";
 const STATUS_WARNING = "Message status is not in the export; messages are stored as confirmed.";
 
@@ -56,12 +58,37 @@ function numberField(value: unknown,): number | null {
 }
 
 /**
+ * Parse an untrusted `attachments` field into importable metadata.
+ *
+ * Asset ids are references only: nothing is created here and ownership is
+ * re-checked when restoring. Malformed records and overflow past the cap are
+ * counted so the caller can fold them into the skipped total.
  * @param value - untrusted `attachments` field
- * @returns true when the message carries attachment references
+ * @returns accepted attachments plus the dropped count
  */
-function hasAttachments(value: unknown,): boolean {
-  if (Array.isArray(value,)) { return value.length > 0; }
-  return typeof value === "string" && value !== "" && value !== "[]" && value !== "null";
+function parseAttachments(value: unknown,): { attachments: ImportedAttachment[]; skipped: number } {
+  if (!Array.isArray(value,)) { return { attachments: [], skipped: 0, }; }
+  const attachments: ImportedAttachment[] = [];
+  let skipped = 0;
+  for (const entry of value) {
+    const assetId = isRecord(entry,) ? stringField(entry.assetId,) : null;
+    if (assetId === null || assetId.trim() === "" || attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+      skipped += 1;
+      continue;
+    }
+
+    const order = numberField(entry.order,);
+    const caption = stringField(entry.caption,);
+    const label = stringField(entry.label,);
+    attachments.push({
+      assetId,
+      ...(order === null ? {} : { order, }),
+      ...(caption === null ? {} : { caption, }),
+      ...(label === null ? {} : { label, }),
+    },);
+  }
+
+  return { attachments, skipped, };
 }
 
 /**
@@ -77,7 +104,6 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
   const pending: PendingMessage[] = [];
   let skipped = 0;
   let missingVisibility = false;
-  let carriedAttachments = false;
   for (const entry of rawMessages) {
     if (pending.length > MAX_IMPORT_MESSAGES) { break; }
     if (!isRecord(entry,)) {
@@ -95,7 +121,8 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     const isUser = role === MessageRole.User;
     const visibility = enumMember(MessageVisibility, entry.visibility,);
     if (visibility === undefined) { missingVisibility = true; }
-    if (hasAttachments(entry.attachments,)) { carriedAttachments = true; }
+    const attachmentParse = parseAttachments(entry.attachments,);
+    skipped += attachmentParse.skipped;
     pending.push({
       role,
       speaker: stringField(entry.author,) ?? (isUser ? "User" : "Character"),
@@ -107,6 +134,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
       parentId: stringField(entry.parent_id,),
       modelId: stringField(entry.model_id,),
       tokenCount: numberField(entry.token_count,) ?? numberField(entry.token_count_total,),
+      attachments: attachmentParse.attachments.length > 0 ? attachmentParse.attachments : undefined,
     },);
   }
 
@@ -122,7 +150,6 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     warnings: [
       ...(missingVisibility ? [VISIBILITY_WARNING,] : []),
       STATUS_WARNING,
-      ...(carriedAttachments ? [ATTACHMENTS_WARNING,] : []),
     ],
   };
 }

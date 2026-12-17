@@ -12,6 +12,14 @@ import type {
 /** Formats the importer understands. */
 export type ImportFormat = "loop-lore" | "sillytavern";
 
+/** Attachment metadata carried by an imported message (asset ids are not trusted). */
+export interface ImportedAttachment {
+  assetId: string;
+  order?: number;
+  caption?: string;
+  label?: string;
+}
+
 /** One message in a normalized import, independent of the source format. */
 export interface ImportedMessage {
   role: MessageRole;
@@ -31,6 +39,8 @@ export interface ImportedMessage {
   modelId?: string | null;
   /** Total token count, when the file carries one. */
   tokenCount?: number | null;
+  /** Attachment references from the export; restored only when the asset is owned. */
+  attachments?: ImportedAttachment[];
 }
 
 /** A chat file parsed into the shape the import service consumes. */

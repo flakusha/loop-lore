@@ -14,6 +14,14 @@ export interface HandlerOpts {
   config?: Config;
 }
 
+/** Attachment metadata carried into a chat export (asset bytes stay out). */
+export interface ExportedAttachment {
+  assetId: string;
+  order?: number;
+  caption?: string;
+  label?: string;
+}
+
 /** */
 export interface MessageData {
   id: string;
@@ -23,4 +31,5 @@ export interface MessageData {
   display_name: string | null;
   model_id: string | null;
   token_count_total: number | null;
+  attachments?: ExportedAttachment[];
 }

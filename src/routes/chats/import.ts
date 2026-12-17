@@ -77,7 +77,7 @@ export function chatImportRoutes(opts: HandlerOpts, prefix = "/api",) {
       detail: {
         summary: "Import a chat",
         description:
-          "Create a chat from a loop-lore JSON export or a SillyTavern JSONL transcript. The chat is owned by the caller; attachments are not imported.",
+          "Create a chat from a loop-lore JSON export or a SillyTavern JSONL transcript. The chat is owned by the caller; attachment metadata is restored only for assets the caller owns.",
         tags: ["Chats", "Import",],
       },
     },

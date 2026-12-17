@@ -24,7 +24,7 @@ import {
 import type { DB, } from "../../db/schema";
 import { withTransaction, } from "../../db/transaction";
 import { uid, } from "../../utils";
-import { prepareContentStorage, } from "../messages/post";
+import { attachMessageAttachments, prepareContentStorage, } from "../messages/post";
 
 /** Inputs for one chat import. */
 export interface ImportChatParams {
@@ -115,16 +115,41 @@ export async function importChat({
     const warnings = [...imported.warnings,];
     const idBySource = new Map<string, string>();
     let unresolvedParents = 0;
+    let unrestoredAttachments = 0;
+    const requestedAssetIds = [
+      ...new Set(
+        imported.messages.flatMap((message,) => (message.attachments ?? []).map((a,) => a.assetId)),
+      ),
+    ];
+
+    const ownedAssetIds = new Set(
+      requestedAssetIds.length === 0 ? [] : (await trx.selectFrom("assets",).select("id",)
+        .where("id", "in", requestedAssetIds,)
+        .where("owner_id", "=", userId,)
+        .execute()).map((row,) => row.id),
+    );
+
     for (const message of imported.messages) {
       const id = uid();
       const parentId = message.parentId ? idBySource.get(message.parentId,) ?? null : null;
       if (message.parentId && parentId === null) { unresolvedParents += 1; }
       await storeImportedMessage({ database: trx, config, chatId, userId, message, actorBySpeaker, id, parentId, },);
+      const attachments = message.attachments ?? [];
+      if (attachments.length > 0) {
+        const owned = attachments.filter((a,) => ownedAssetIds.has(a.assetId,));
+        unrestoredAttachments += attachments.length - owned.length;
+        if (owned.length > 0) { await attachMessageAttachments(trx, id, owned, userId,); }
+      }
+
       if (message.sourceId) { idBySource.set(message.sourceId, id,); }
     }
 
     if (unresolvedParents > 0) {
       warnings.push(`${unresolvedParents} parent message link(s) could not be preserved.`,);
+    }
+
+    if (unrestoredAttachments > 0) {
+      warnings.push(`${unrestoredAttachments} attachment(s) could not be restored (asset missing or not owned).`,);
     }
 
     return {

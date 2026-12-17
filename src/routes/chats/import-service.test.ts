@@ -8,9 +8,9 @@
 import { describe, expect, test, } from "bun:test";
 import type { ImportedChat, } from "../../chat/import/types";
 import type { Config, } from "../../config/schema";
-import { MessageRole, MessageVisibility, } from "../../db/enums";
+import { AssetType, MessageRole, MessageVisibility, } from "../../db/enums";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import { insertActors, insertAssets, insertUsers, } from "../../test-utils/insert-helpers";
 import { importChat, } from "./import-service";
 
 const testConfig = {
@@ -145,6 +145,43 @@ describe("importChat", () => {
     },);
 
     expect(await readNote(blank.chatId,),).toBeNull();
+
+    await db.destroy();
+  });
+
+  test("restores only owned attachments and warns about the rest", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertUsers(db, "bob", "Bob", { id: "u2", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+    const owned = await insertAssets(db, "u1", "owned.png", "image/png", AssetType.Image, 10, "owned.png",);
+    const foreign = await insertAssets(db, "u2", "foreign.png", "image/png", AssetType.Image, 10, "foreign.png",);
+
+    const imported: ImportedChat = {
+      ...IMPORTED,
+      messages: [{
+        ...IMPORTED.messages[0]!,
+        attachments: [
+          { assetId: owned, order: 1, caption: "map", label: "image", },
+          { assetId: foreign, },
+          { assetId: "missing-asset", },
+        ],
+      },],
+    };
+
+    const result = await importChat({ database: db, config: testConfig, userId: "u1", imported, },);
+    const message = await db.selectFrom("messages",).select(["id", "attachments",],)
+      .where("chat_id", "=", result.chatId,).executeTakeFirstOrThrow();
+
+    expect(JSON.parse(message.attachments ?? "[]",),).toEqual([
+      { assetId: owned, order: 1, caption: "map", label: "image", },
+    ],);
+
+    expect(
+      await db.selectFrom("asset_links",).select(["asset_id", "entity_id",],).execute(),
+    ).toEqual([{ asset_id: owned, entity_id: message.id, },],);
+
+    expect(result.warnings.some((w,) => w.includes("2 attachment(s) could not be restored",)),).toBe(true,);
 
     await db.destroy();
   });

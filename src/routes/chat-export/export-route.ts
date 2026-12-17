@@ -4,12 +4,37 @@
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
+import { isRecord, safeJsonParse, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { resolveMessageContentForRender, } from "../messages/render-message-content";
 import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
-import type { HandlerOpts, MessageData, } from "./types";
+import type { ExportedAttachment, HandlerOpts, MessageData, } from "./types";
+
+/**
+ * Parse a stored `messages.attachments` JSON payload, keeping only entries
+ * that carry an asset id. Invalid or empty payloads yield an empty list.
+ * @param raw - stored JSON string
+ * @returns attachment metadata in stored order
+ */
+function parseStoredAttachments(raw: string | null,): ExportedAttachment[] {
+  if (!raw) { return []; }
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok || !Array.isArray(parsed.value,)) { return []; }
+  const out: ExportedAttachment[] = [];
+  for (const entry of parsed.value) {
+    if (!isRecord(entry,) || typeof entry.assetId !== "string" || entry.assetId === "") { continue; }
+    out.push({
+      assetId: entry.assetId,
+      ...(typeof entry.order === "number" && Number.isFinite(entry.order,) ? { order: entry.order, } : {}),
+      ...(typeof entry.caption === "string" ? { caption: entry.caption, } : {}),
+      ...(typeof entry.label === "string" ? { label: entry.label, } : {}),
+    },);
+  }
+
+  return out;
+}
 
 /**
  * @param root0
@@ -55,6 +80,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
           "messages.created_at",
           "messages.model_id",
           "messages.token_count_total",
+          "messages.attachments",
           "actors.display_name",
         ],)
         .where("messages.chat_id", "=", chatId,)
@@ -88,6 +114,7 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
           display_name: row.display_name,
           model_id: row.model_id,
           token_count_total: row.token_count_total,
+          attachments: parseStoredAttachments(row.attachments,),
         },);
       }
 

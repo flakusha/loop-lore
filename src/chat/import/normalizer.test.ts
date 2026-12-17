@@ -46,6 +46,7 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
           created_at: "2024-01-02 03:05:05",
           model_id: "m",
           token_count: 2,
+          attachments: [{ assetId: "asset-1", order: 2, caption: "map", label: "image", },],
         },
         {
           id: "m3",
@@ -81,6 +82,12 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
       ["m3", null, null, 1,],
     ],);
 
+    expect(imported.messages[1]!.attachments,).toEqual([
+      { assetId: "asset-1", order: 2, caption: "map", label: "image", },
+    ],);
+
+    expect(imported.warnings.some((w,) => w.includes("Attachments",)),).toBe(false,);
+
     expect(imported.warnings.some((w,) => w.includes("visibility",)),).toBe(true,);
     expect(imported.warnings.some((w,) => w.includes("status",)),).toBe(true,);
   });
@@ -97,6 +104,26 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
 
     expect(imported.messages,).toHaveLength(1,);
     expect(imported.skipped,).toBe(2,);
+  });
+
+  test("keeps at most 20 valid attachments and counts malformed/overflow as skipped", () => {
+    const many = Array.from({ length: 22, }, (_, i,) => ({ assetId: `a${i}`, }),);
+    const imported = expectOk(
+      normalizeChatImport(
+        JSON.stringify({
+          chat: { name: "Many", },
+          messages: [{
+            role: "user",
+            content: "hi",
+            attachments: [...many, { assetId: "", }, { assetId: 5, }, "junk", { order: 1, },],
+          },],
+        },),
+      ),
+    );
+
+    expect(imported.messages[0]!.attachments,).toHaveLength(20,);
+    expect(imported.messages[0]!.attachments![0],).toEqual({ assetId: "a0", },);
+    expect(imported.skipped,).toBe(6,);
   });
 });
 
