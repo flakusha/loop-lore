@@ -184,6 +184,8 @@ if (ISOLATED) {
   mock.module("../integrations/harness/admin-settings", () => ({
     applyStoredHarnessSettings: async () => {},
     initHarnessAdminSettings: () => {},
+    // Transcript settings holder (file-layer config): start imports the init hook.
+    initHarnessTranscriptsSettings: () => {},
     // isolation-gate imports these too — a partial mock breaks module
     // linking for every importer; keep them on the file-config fallback.
     isHarnessAdminSettingsSeeded: () => false,
