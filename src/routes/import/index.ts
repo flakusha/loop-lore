@@ -9,7 +9,8 @@
 
 import { type Context, Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import type { AuthConfig, } from "../../config/schema";
+import type { CharacterSource, } from "../../characters/sources/types";
+import type { AuthConfig, Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
 import { authenticate, } from "../../middleware/auth";
@@ -17,6 +18,7 @@ import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
 import { handleImport, } from "./handle";
+import { remoteImportRoutes, } from "./remote";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
 interface AuthContext {
@@ -35,7 +37,11 @@ type Ctx = Context & AuthContext;
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
 export function importRoutes(
-  { database, config, }: { database: Kysely<DB>; config: { auth: AuthConfig; assets?: { uploadDir?: string } } },
+  { database, config, sources, }: {
+    database: Kysely<DB>;
+    config: { auth: AuthConfig; assets?: { uploadDir?: string }; nsfw?: Config["nsfw"] };
+    sources?: CharacterSource[];
+  },
   prefix = "/api",
 ): Elysia {
   const uploadDir = config.assets?.uploadDir;
@@ -76,5 +82,6 @@ export function importRoutes(
         "Import a character card from a file upload. Supports CHARX, PNG, and JSON formats with auto-detection and asset import.",
       tags: ["Import",],
     },
-  },);
+  },)
+    .use(remoteImportRoutes({ database, config, sources, }, prefix,),);
 }

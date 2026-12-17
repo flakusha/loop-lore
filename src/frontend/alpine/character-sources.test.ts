@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// character-sources.ts uses the ambient apiFetch/showToast globals (no htmx
+// import), stubbed here per test and restored in afterEach like omni-search.
+import "./i18n.test-helper";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import type { CharacterSourceItem, CharacterSourcesState, } from "./character-sources";
+import "./character-sources";
+
+type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
+const g = globalThis as unknown as {
+  apiFetch?: ApiFetchMock;
+  characterSources?: () => CharacterSourcesState;
+  showToast?: (type: string, message: string,) => void;
+};
+
+const originalApiFetch = g.apiFetch;
+const originalShowToast = g.showToast;
+
+let calls: { url: string; opts?: RequestInit }[] = [];
+let events: string[] = [];
+let toasts: string[] = [];
+let handler: ApiFetchMock = async () => Response.json({},);
+
+function fresh(): CharacterSourcesState {
+  return g.characterSources!();
+}
+
+const onImported = (): void => {
+  events.push("character:imported",);
+};
+
+beforeEach(() => {
+  calls = [];
+  events = [];
+  toasts = [];
+  handler = async () => Response.json({},);
+  g.apiFetch = async (url: string, opts?: RequestInit,) => {
+    calls.push({ url, opts, },);
+    return handler(url, opts,);
+  };
+
+  g.showToast = (type: string, message: string,) => {
+    toasts.push(`${type}:${message}`,);
+  };
+
+  globalThis.addEventListener("character:imported", onImported,);
+  globalThis.document?.addEventListener("character:imported", onImported,);
+},);
+
+afterEach(() => {
+  g.apiFetch = originalApiFetch;
+  g.showToast = originalShowToast;
+  globalThis.removeEventListener("character:imported", onImported,);
+  globalThis.document?.removeEventListener("character:imported", onImported,);
+},);
+
+const providersBody = () =>
+  Response.json([
+    { id: "blocked-src", label: "BlockedSrc", health: "blocked", },
+    { id: "chub", label: "Chub", health: "ok", },
+  ],);
+
+const item = (over: Partial<CharacterSourceItem> = {},): CharacterSourceItem => ({
+  provider: "chub",
+  remoteId: "r1",
+  name: "Ada Lovelace",
+  creator: "someone",
+  tags: ["fantasy",],
+  nsfw: false,
+  downloads: 42,
+  ...over,
+});
+
+function route(
+  opts: { searchStatus?: number; searchBody?: unknown; importStatus?: number; importBody?: unknown },
+): ApiFetchMock {
+  return async (url: string,) => {
+    if (url === "/api/v1/character-sources") { return providersBody(); }
+    if (url.includes("/search?",)) {
+      return Response.json(opts.searchBody ?? { items: [item(),], total: 1, page: 1, }, {
+        status: opts.searchStatus ?? 200,
+      },);
+    }
+
+    if (url === "/api/v1/actors/import-remote") {
+      return Response.json(opts.importBody ?? { id: "actor-1", name: "Ada Lovelace", }, {
+        status: opts.importStatus ?? 201,
+      },);
+    }
+
+    return Response.json({}, { status: 404, },);
+  };
+}
+
+describe("characterSources providers + search", () => {
+  test("init picks the first enabled provider and renders items", async () => {
+    handler = route({},);
+    const s = fresh();
+    await s.init();
+    expect(s.providerId,).toBe("chub",);
+    expect(s.providerDisabled("blocked-src",),).toBe(true,);
+    expect(s.providerDisabled("chub",),).toBe(false,);
+    expect(s.items,).toHaveLength(1,);
+    expect(s.items[0]!.name,).toBe("Ada Lovelace",);
+    expect(s.total,).toBe(1,);
+    expect(s.hasSearched,).toBe(true,);
+    expect(s.initials(s.items[0]!,),).toBe("AL",);
+    expect(s.downloadsLabel(s.items[0]!,),).toBe("42 downloads",);
+    s.avatarError(s.items[0]!,);
+    expect(s.items[0]!.avatarBroken,).toBe(true,);
+    const searchUrl = calls.map((c,) => c.url).find((u,) => u.includes("/search?",))!;
+    expect(searchUrl,).toContain("/api/v1/character-sources/chub/search?",);
+    expect(searchUrl,).toContain("pageSize=24",);
+  });
+
+  test("all providers blocked: no search is issued", async () => {
+    handler = async (url: string,) =>
+      url === "/api/v1/character-sources"
+        ? Response.json([{ id: "b", label: "B", health: "blocked", },],)
+        : Response.json({ items: [], total: 0, },);
+
+    const s = fresh();
+    await s.init();
+    expect(s.selectedProviderDisabled(),).toBe(true,);
+    expect(calls.some((c,) => c.url.includes("/search?",)),).toBe(false,);
+  });
+
+  test("nextPage requests the next page", async () => {
+    handler = route({ searchBody: { items: [item(),], total: 50, page: 1, }, },);
+    const s = fresh();
+    await s.init();
+    expect(s.canNext(),).toBe(true,);
+    handler = route({ searchBody: { items: [item({ remoteId: "r2", },),], total: 50, page: 2, }, },);
+    await s.nextPage();
+    expect(s.page,).toBe(2,);
+    const urls = calls.map((c,) => c.url);
+    expect(urls.some((u,) => u.includes("page=2",)),).toBe(true,);
+    expect(s.items[0]!.remoteId,).toBe("r2",);
+  });
+
+  test("503 on search shows the blocked state", async () => {
+    handler = route({
+      searchStatus: 503,
+      searchBody: { message: "down", code: "SERVICE_UNAVAILABLE", data: { code: "source_blocked", }, },
+    },);
+
+    const s = fresh();
+    await s.init();
+    expect(s.blocked,).toBe(true,);
+    expect(s.items,).toEqual([],);
+  });
+
+  test("429 on search shows retry state and blocks further search", async () => {
+    handler = route({
+      searchStatus: 429,
+      searchBody: {
+        message: "slow down",
+        code: "TOO_MANY_REQUESTS",
+        data: { code: "rate_limited", retryAfterMs: 5000, },
+      },
+    },);
+
+    const s = fresh();
+    await s.init();
+    expect(s.rateLimitSeconds,).toBe(5,);
+    const before = calls.length;
+    await s.search();
+    expect(calls.length,).toBe(before,);
+  });
+});
+
+describe("characterSources import", () => {
+  test("201 marks imported and fires character:imported", async () => {
+    handler = route({ importStatus: 201, },);
+    const s = fresh();
+    await s.init();
+    await s.importItem(s.items[0]!,);
+    expect(s.items[0]!.importState,).toBe("imported",);
+    expect(events,).toEqual(["character:imported",],);
+    const post = calls.find((c,) => c.url === "/api/v1/actors/import-remote")!;
+    expect(post.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({ provider: "chub", remoteId: "r1", },);
+  });
+
+  test("409 marks the card already-imported without firing the event", async () => {
+    handler = route({
+      importStatus: 409,
+      importBody: { message: "dup", code: "CONFLICT", data: { code: "already_imported", actorId: "a9", }, },
+    },);
+
+    const s = fresh();
+    await s.init();
+    await s.importItem(s.items[0]!,);
+    expect(s.items[0]!.importState,).toBe("already_imported",);
+    expect(events,).toEqual([],);
+  });
+
+  test("429 on import shows retry state and re-enables the card", async () => {
+    handler = route({
+      importStatus: 429,
+      importBody: {
+        message: "slow down",
+        code: "TOO_MANY_REQUESTS",
+        data: { code: "rate_limited", retryAfterMs: 3000, },
+      },
+    },);
+
+    const s = fresh();
+    await s.init();
+    await s.importItem(s.items[0]!,);
+    expect(s.items[0]!.importState,).toBe("",);
+    expect(s.rateLimitSeconds,).toBe(3,);
+    const before = calls.length;
+    await s.importItem(s.items[0]!,);
+    expect(calls.length,).toBe(before,);
+  });
+});

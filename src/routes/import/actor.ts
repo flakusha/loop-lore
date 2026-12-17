@@ -87,7 +87,7 @@ export async function importActor(opts: ImportActorOpts,): Promise<Response> {
       data_source_format: opts.sourceFormat ?? format,
       data_raw: opts.rawSource ?? null,
       alternate_greetings: alternateGreetings,
-      settings: cardSettings(character,),
+      settings: cardSettings(character, opts.provenance,),
       row_version: 0,
     },)
     .execute();

@@ -30,6 +30,7 @@ import "./audio-player";
 import "./autonomy-panel";
 import "./blog";
 import "./character-extension-editor";
+import "./character-sources";
 import "./chat";
 import "./chat-outfit-switcher";
 import "./comfyui-builder";

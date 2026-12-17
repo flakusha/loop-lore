@@ -19,6 +19,7 @@ import type {
 // Imported from the component (not the types barrel): the barrel is part of the
 // backend typecheck program, and re-exporting it would drag the component —
 // and its DOM globals — into that project.
+import type { CharacterSourcesState, } from "./character-sources";
 import type { KeynavHelpState, } from "./keynav-help";
 
 declare global {
@@ -50,6 +51,7 @@ declare global {
     notificationPrefs: () => NotificationPrefsState;
     notificationCenter: () => NotificationCenterState;
     omniSearch: () => OmniSearchState;
+    characterSources: () => CharacterSourcesState;
     chatState: () => AlpineState<ChatState>;
     worldEditState: () => AlpineState<WorldEditState>;
     adminPage: () => unknown;
@@ -92,6 +94,7 @@ declare global {
   var notificationPrefs: Window["notificationPrefs"];
   var notificationCenter: Window["notificationCenter"];
   var omniSearch: Window["omniSearch"];
+  var characterSources: Window["characterSources"];
   var __USER_ID: string | undefined;
   var __SESSION_ID: string | undefined;
 }

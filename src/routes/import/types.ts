@@ -5,6 +5,13 @@ import type { Kysely, } from "kysely";
 import type { CanonicalCharacter, } from "../../characters/parser";
 import type { DB, } from "../../db/schema";
 
+export interface ImportBytesProvenance {
+  host: string;
+  remoteId: string;
+  url?: string;
+  fetchedAt: string;
+}
+
 /** */
 export interface ImportActorOpts {
   character: CanonicalCharacter;
@@ -16,4 +23,5 @@ export interface ImportActorOpts {
   sourceFormat?: string;
   charxAssets?: { name: string; type: string; data: Buffer }[];
   uploadDir?: string;
+  provenance?: ImportBytesProvenance;
 }

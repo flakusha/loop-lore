@@ -18,6 +18,15 @@
     </button>
     <button
       class="btn btn-secondary"
+      hx-get="/partials/character-sources/search"
+      hx-target="#app-root"
+      hx-swap="innerHTML"
+      data-testid="find-character-source"
+    >
+      {{{t("characterSources.title")}}}
+    </button>
+    <button
+      class="btn btn-secondary"
       hx-get="/partials/characters/export-modal"
       hx-target="#modal-container"
       hx-swap="innerHTML"
