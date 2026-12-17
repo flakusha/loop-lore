@@ -4990,7 +4990,7 @@
       "type": "table",
       "name": "chats",
       "tbl_name": "chats",
-      "sql": "CREATE TABLE chats (id text primary key, name text not null, type text default 'direct' not null, mode text default 'direct' not null, created_by text not null references users (id), world_id text references worlds (id), current_location_id text references locations (id), story_state text, gm_config text, turn_strategy text, max_turns integer, auto_advance integer, parent_chat_id text references chats (id) on update cascade, is_pinned text default 'unpinned' not null, encryption_level text default 'none' not null, response_length_preset text default 'medium' not null, response_length_custom integer, context_max_tokens integer, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, streaming integer, nsfw_override text, name_source text, template_id text references chat_setup_templates (id) on delete set null, visibility text default 'private' not null, thinking_visibility text default 'hidden' not null, quick_replies text, prompt_override text, output_style_preset text, content_version integer default 0 not null, record_hash text default '' not null, custom_instructions text, prompt_template_id text references prompt_templates (id) on delete set null, active_branch_id text references chat_branches (id) on delete set null, autonomy_config text default ('{}') not null, federation_consented_at text, purpose text, timeline_id text default 'prime' not null, visible_message_count integer default 0 not null, constraint ck_chats_type check (type IN ('direct', 'group')))"
+      "sql": "CREATE TABLE chats (id text primary key, name text not null, type text default 'direct' not null, mode text default 'direct' not null, created_by text not null references users (id), world_id text references worlds (id), current_location_id text references locations (id), story_state text, gm_config text, turn_strategy text, max_turns integer, auto_advance integer, parent_chat_id text references chats (id) on update cascade, is_pinned text default 'unpinned' not null, encryption_level text default 'none' not null, response_length_preset text default 'medium' not null, response_length_custom integer, context_max_tokens integer, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, streaming integer, nsfw_override text, name_source text, template_id text references chat_setup_templates (id) on delete set null, visibility text default 'private' not null, thinking_visibility text default 'hidden' not null, quick_replies text, prompt_override text, output_style_preset text, content_version integer default 0 not null, record_hash text default '' not null, custom_instructions text, prompt_template_id text references prompt_templates (id) on delete set null, active_branch_id text references chat_branches (id) on delete set null, autonomy_config text default ('{}') not null, federation_consented_at text, purpose text, timeline_id text default 'prime' not null, visible_message_count integer default 0 not null, author_note text, constraint ck_chats_type check (type IN ('direct', 'group')))"
     },
     {
       "type": "table",
@@ -18824,6 +18824,14 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 39,
+          "name": "author_note",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],

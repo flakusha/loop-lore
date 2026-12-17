@@ -11,6 +11,9 @@ export interface ChatPromptTemplateState {
   _promptExpanded: boolean;
   _promptOverrideDraft: string;
   _promptOverrideSaving: boolean;
+  _authorNoteDraft: string;
+  _authorNoteSaving: boolean;
   loadPromptTemplate(): Promise<void>;
   savePromptOverride(): Promise<void>;
+  saveAuthorNote(): Promise<void>;
 }

@@ -84,6 +84,12 @@ export interface PromptTemplateInfo {
   override: string | null;
   /** True when an override is currently active for this chat. */
   usingOverride: boolean;
+  /** Per-chat Author's Note override (null = use the actor default). */
+  authorNoteOverride: string | null;
+  /** Actor fallback for the Author's Note (post-history instructions). */
+  authorNoteDefault: string | null;
+  /** Effective note: the chat override when set, else the actor default. */
+  authorNote: string | null;
 }
 
 /** A quick-reply button: label + slash command, optional trigger event. */

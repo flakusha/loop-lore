@@ -2800,6 +2800,7 @@ export const SCHEMA = new SchemaManifest()
     purpose: col("text",),
     timeline_id: col("text", { notNull: true, hasDefault: true, },),
     visible_message_count: col("integer", { notNull: true, hasDefault: true, },),
+    author_note: col("text",),
   },)
   .table("messages", {
     id: col("text", { primaryKey: true, },),

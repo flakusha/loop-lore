@@ -1223,6 +1223,7 @@ export interface Chats extends AuditColumns {
   purpose: string | null;
   timeline_id: Generated<string>;
   visible_message_count: Generated<number>;
+  author_note: string | null;
 }
 
 // ── chat_random_events ────────────────────────────────────────────

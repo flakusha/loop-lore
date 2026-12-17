@@ -54,25 +54,23 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
           purpose = assistantRole === "gm" ? "gm" : "chat";
         }
 
-        // Find the primary character's system prompt from participants
-        const participants = result.participants;
-        const characterParticipant = participants.find(
-          (p: Record<string, unknown>,) => p.actor_type === "character" && p.role_in_chat !== "owner",
-        );
-
+        // Find the primary character's prompt fields. chat_participants has no
+        // actor_type column, so use getChat's resolved characterId (first
+        // non-user participant by join order).
         let characterPrompt: string | null = null;
         let characterName: string | null = null;
-        if (characterParticipant) {
-          const actorId = characterParticipant.actor_id as string;
+        let characterPostHistory: string | null = null;
+        if (result.characterId) {
           const actor = await database
             .selectFrom("actors",)
-            .select(["system_prompt", "display_name",],)
-            .where("id", "=", actorId,)
+            .select(["system_prompt", "display_name", "post_history_instructions",],)
+            .where("id", "=", result.characterId,)
             .executeTakeFirst();
 
           if (actor) {
             characterPrompt = actor.system_prompt ?? null;
             characterName = actor.display_name ?? null;
+            characterPostHistory = actor.post_history_instructions ?? null;
           }
         }
 
@@ -80,6 +78,9 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
         const registryDefault = resolveSystemPrompt(config.templates?.llm, purpose,);
         const prompt = characterPrompt || registryDefault;
         const source = characterPrompt ? "character" : "registry";
+
+        const authorNoteOverride = (chat as { author_note?: string | null }).author_note ?? null;
+        const authorNote = authorNoteOverride?.trim() ? authorNoteOverride : characterPostHistory;
 
         return jsonResponse({
           purpose,
@@ -89,6 +90,9 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
           registryDefault,
           override: (chat as { prompt_override?: string | null }).prompt_override ?? null,
           usingOverride: Boolean((chat as { prompt_override?: string | null }).prompt_override,),
+          authorNoteOverride,
+          authorNoteDefault: characterPostHistory,
+          authorNote,
         },);
       },
       { params: ChatIdParams, },

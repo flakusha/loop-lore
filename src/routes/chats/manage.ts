@@ -133,6 +133,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             renderingOverride: hasExplicit("renderingOverride",) ? body.renderingOverride : undefined,
             thinkingVisibility: body.thinkingVisibility,
             promptOverride: hasExplicit("promptOverride",) ? body.promptOverride : undefined,
+            authorNote: hasExplicit("authorNote",) ? body.authorNote : undefined,
             quickReplies: hasExplicit("quickReplies",) ? body.quickReplies : undefined,
             outputStylePreset: hasExplicit("outputStylePreset",) ? body.outputStylePreset : undefined,
             customInstructions: hasExplicit("customInstructions",) ? body.customInstructions : undefined,

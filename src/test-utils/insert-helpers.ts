@@ -3296,6 +3296,7 @@ export async function insertChats(
     purpose?: string | null;
     timeline_id?: string;
     visible_message_count?: number;
+    author_note?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

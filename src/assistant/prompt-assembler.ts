@@ -181,6 +181,7 @@ export class PromptAssembler {
           "current_location_id",
           "timeline_id",
           "prompt_override",
+          "author_note",
           "output_style_preset",
           "gm_config",
           "response_length_preset",

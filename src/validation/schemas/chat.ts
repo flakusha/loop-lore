@@ -73,6 +73,10 @@ const MAX_QUICK_REPLY_COMMAND = 5000;
 const MAX_AUTONOMY_PROPERTIES = 256;
 
 export const ChatUpdateBody = t.Object({
+  authorNote: t.Optional(t.Union([
+    t.String({ maxLength: 5000, },),
+    t.Null(),
+  ],),),
   name: t.Optional(Name,),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),

@@ -186,6 +186,10 @@ function buildChatUpdates(
     updates.prompt_override = params.promptOverride;
   }
 
+  if (params.authorNote !== undefined) {
+    updates.author_note = params.authorNote || null;
+  }
+
   if (params.quickReplies !== undefined) {
     updates.quick_replies = params.quickReplies ? jsonStringifyOr(params.quickReplies,) : null;
   }

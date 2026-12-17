@@ -24,6 +24,8 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
     _promptExpanded: false,
     _promptOverrideDraft: "",
     _promptOverrideSaving: false,
+    _authorNoteDraft: "",
+    _authorNoteSaving: false,
 
     /**
      * @returns {Promise<void>}
@@ -45,6 +47,7 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
           if (this.activeChat !== chatId) { return; }
           this._promptTemplate = info;
           this._promptOverrideDraft = info.override ?? "";
+          this._authorNoteDraft = info.authorNoteOverride ?? "";
         }
       } catch {
         /* non-critical */
@@ -81,6 +84,38 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
         this.$dispatch?.("show-toast", { type: "error", message: "Failed to save prompt override", },);
       } finally {
         this._promptOverrideSaving = false;
+      }
+    },
+
+    /**
+     * Persist the per-chat Author's Note (PUT authorNote); an empty draft clears
+     * it so the actor's post-history instructions apply again.
+     * @returns {Promise<void>}
+     */
+    async saveAuthorNote() {
+      if (!this.activeChat || this._authorNoteSaving) { return; }
+      const next = this._authorNoteDraft.trim();
+      this._authorNoteSaving = true;
+      try {
+        const res = await apiFetch(`/api/v1/chats/${this.activeChat}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ authorNote: next || null, },),
+        },);
+
+        if (res.ok) {
+          await this.loadPromptTemplate();
+          this.$dispatch?.("show-toast", {
+            type: "success",
+            message: next ? "Author's note saved" : "Author's note cleared",
+          },);
+        } else {
+          this.$dispatch?.("show-toast", { type: "error", message: "Failed to save author's note", },);
+        }
+      } catch {
+        this.$dispatch?.("show-toast", { type: "error", message: "Failed to save author's note", },);
+      } finally {
+        this._authorNoteSaving = false;
       }
     },
   };

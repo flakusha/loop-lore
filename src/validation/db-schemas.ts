@@ -2418,6 +2418,7 @@ export const ChatsSchema = t.Object({
   purpose: t.Optional(t.String(),),
   timeline_id: t.Optional(t.String(),),
   visible_message_count: t.Optional(t.Number(),),
+  author_note: t.Optional(t.String(),),
 },);
 
 // ── chat_random_events ────────────────────────────────────────────

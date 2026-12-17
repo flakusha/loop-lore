@@ -215,6 +215,8 @@ export interface AssembleChat {
    * overrides-injected-verbatim-as-system.
    */
   prompt_override?: string | null;
+  /** Per-chat Author's Note override (chats.author_note); beats the actor's post-history instructions. */
+  author_note?: string | null;
   /**
    * World-setup system prompt override applied to this actor in this
    * world (untrusted; set by the world creator). Tracked separately so
