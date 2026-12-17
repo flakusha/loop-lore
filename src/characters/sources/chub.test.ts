@@ -267,3 +267,153 @@ describe("ChubSource.avatarUrl", () => {
     }
   });
 });
+
+describe("ChubSource.searchLorebooks", () => {
+  it("normalises lorebook nodes, stripping lorebooks/ prefixes", async () => {
+    const h = harness(() =>
+      searchResponse([{
+        fullpath: "alice/lorebooks/kingdom-lore",
+        name: "Kingdom Lore",
+        topics: ["fantasy",],
+        nsfw: false,
+      }, {
+        path: "lorebooks/bob/forest-lore",
+        name: "Forest Lore",
+        username: "bob",
+      }, {
+        fullpath: "only-one-segment",
+        name: "Skipped",
+      },], 3,)
+    );
+
+    const source = new ChubSource({ limiter: h.limiter, fetchImpl: h.fetchImpl, },);
+    const page = await source.searchLorebooks({ q: "lore", },);
+    expect(page.total,).toBe(3,);
+    expect(page.items,).toEqual([{
+      provider: "chub",
+      remoteId: "alice/kingdom-lore",
+      name: "Kingdom Lore",
+      creator: "alice",
+      description: undefined,
+      tags: ["fantasy",],
+      nsfw: false,
+    }, {
+      provider: "chub",
+      remoteId: "bob/forest-lore",
+      name: "Forest Lore",
+      creator: "bob",
+      description: undefined,
+      tags: [],
+      nsfw: false,
+    },],);
+
+    const params = new URL(h.calls[0]!.url,).searchParams;
+    expect(params.get("namespace",),).toBe("lorebooks",);
+    expect(params.get("nsfw",),).toBe("false",);
+    expect(params.get("search",),).toBe("lore",);
+  });
+});
+
+describe("ChubSource.downloadLorebook", () => {
+  it("maps object-keyed entries sorted by numeric key", async () => {
+    const payload = {
+      name: "Kingdom Lore",
+      description: "A lorebook",
+      entries: {
+        "1": {
+          key: ["forest",],
+          content: "A forest.",
+          name: "Forest",
+          comment: "second",
+          enabled: false,
+          selective: true,
+          constant: true,
+          caseSensitive: true,
+          order: 9,
+          priority: 3,
+          id: 42,
+          position: "after_char",
+          extensions: { use_regex: true, },
+          secondary_keys: [["a", "b",],],
+        },
+        "0": {
+          keys: "kingdom",
+          content: "A kingdom.",
+          position: 0,
+        },
+      },
+    };
+
+    const h = harness(() =>
+      new Response(JSON.stringify(payload,), { status: 200, headers: { "content-type": "application/json", }, },)
+    );
+
+    const source = new ChubSource({ limiter: h.limiter, fetchImpl: h.fetchImpl, },);
+    const data = await source.downloadLorebook("alice/kingdom-lore",);
+    expect(h.calls[0]!.url,).toBe("https://api.chub.ai/api/lorebooks/alice/kingdom-lore?full=true",);
+    expect(data.name,).toBe("Kingdom Lore",);
+    expect(data.description,).toBe("A lorebook",);
+    expect(data.entries,).toHaveLength(2,);
+    expect(data.entries[0],).toEqual({
+      keys: ["kingdom",],
+      content: "A kingdom.",
+      name: "",
+      enabled: true,
+      selective: false,
+      constant: false,
+      case_sensitive: false,
+      insertion_order: 0,
+      priority: 10,
+      id: 0,
+      position: "before_char",
+      use_regex: false,
+    },);
+
+    expect(data.entries[1],).toEqual({
+      keys: ["forest",],
+      content: "A forest.",
+      comment: "second",
+      name: "Forest",
+      enabled: false,
+      selective: true,
+      constant: true,
+      case_sensitive: true,
+      insertion_order: 9,
+      priority: 3,
+      id: 42,
+      position: "after_char",
+      use_regex: true,
+      key_groups: [["a", "b",],],
+    },);
+  });
+
+  it("rejects traversal remoteIds with status 400 before any fetch", async () => {
+    const h = harness(() => new Response("{}", { status: 200, },));
+    const source = new ChubSource({ limiter: h.limiter, fetchImpl: h.fetchImpl, },);
+    for (const bad of [".", "..", "a", "a/b/c", "a//b", "../x",]) {
+      let caught: unknown;
+      try {
+        await source.downloadLorebook(bad,);
+      } catch (error) {
+        caught = error;
+      }
+
+      expect((caught as { status?: number }).status,).toBe(400,);
+    }
+
+    expect(h.calls.length,).toBe(0,);
+  });
+
+  it("throws status 502 on malformed payload", async () => {
+    const h = harness(() => new Response(JSON.stringify({ nope: true, },), { status: 200, },));
+    const source = new ChubSource({ limiter: h.limiter, fetchImpl: h.fetchImpl, },);
+    let caught: unknown;
+    try {
+      await source.downloadLorebook("alice/kingdom-lore",);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect((caught as { status?: number }).status,).toBe(502,);
+  });
+});

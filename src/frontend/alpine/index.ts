@@ -9,6 +9,7 @@ import "./actor-availability";
 import "./actor-emotion-avatars";
 import "./actor-entities";
 import "./actor-licensing";
+import "./actor-source-update";
 import "./actor-systems";
 import "./actor-traits";
 import "./actor-wardrobe";

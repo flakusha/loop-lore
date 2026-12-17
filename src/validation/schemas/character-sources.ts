@@ -33,6 +33,12 @@ export const ImportRemoteBody = t.Object({
   remoteId: t.String({ minLength: 1, maxLength: 512, },),
 },);
 
+/** Body of `POST /actors/:actorId/import-lorebook`. */
+export const ImportLorebookBody = t.Object({
+  provider: t.String({ minLength: 1, maxLength: 64, },),
+  remoteId: t.String({ minLength: 1, maxLength: 512, },),
+},);
+
 /** Body of `POST /actors/import-url`. */
 export const ImportUrlBody = t.Object({
   url: t.String({ minLength: 8, maxLength: 2048, },),

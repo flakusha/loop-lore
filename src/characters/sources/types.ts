@@ -6,6 +6,8 @@
 // Shared contract for remote character sources (Chub, ...): normalised
 // search results, card download-bytes, and provenance for import.
 
+import type { LorebookData, } from "../spec";
+
 export interface SourceCharacter {
   provider: string;
   remoteId: string;
@@ -45,6 +47,18 @@ export interface CharacterSource {
   search(query: SourceSearchQuery,): Promise<SourcePage>;
   download(remoteId: string,): Promise<Buffer>;
   avatarUrl?(remoteId: string,): string | undefined;
+}
+
+/** Optional lorebook capability for a character source. */
+export interface LorebookSource {
+  searchLorebooks(query: SourceSearchQuery,): Promise<SourcePage>;
+  downloadLorebook(remoteId: string,): Promise<LorebookData>;
+}
+
+/** Narrow a source to the lorebook capability. */
+export function isLorebookSource(source: CharacterSource,): source is CharacterSource & LorebookSource {
+  const candidate = source as Partial<LorebookSource>;
+  return typeof candidate.searchLorebooks === "function" && typeof candidate.downloadLorebook === "function";
 }
 
 export interface SourceProvenance {

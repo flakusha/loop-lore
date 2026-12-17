@@ -36,6 +36,35 @@
     <main class="main-content">
       <div class="chat-area" style="overflow-y: auto">
         <div class="list-toolbar" style="flex-wrap: wrap; gap: var(--space-2)">
+          <button
+            type="button"
+            class="btn"
+            :class="kind === 'characters' ? 'btn-primary' : ''"
+            x-on:click="kind = 'characters'; onKindChange()"
+            data-testid="character-source-kind-characters"
+          >
+            {{{t("characterSources.charactersKind")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            :class="kind === 'lorebooks' ? 'btn-primary' : ''"
+            x-on:click="kind = 'lorebooks'; onKindChange()"
+            data-testid="character-source-kind-lorebooks"
+          >
+            {{{t("characterSources.lorebooksKind")}}}
+          </button>
+          <label x-show="kind === 'lorebooks'">
+            <span>{{{t("characterSources.importToCharacter")}}}</span>
+            <select class="form-input" x-model="selectedActorId" data-testid="character-source-actor-select">
+              <template x-for="a in actorsList" :key="a.id">
+                <option :value="a.id" x-text="a.display_name || a.name || a.id"></option>
+              </template>
+            </select>
+          </label>
+        </div>
+
+        <div class="list-toolbar" style="flex-wrap: wrap; gap: var(--space-2)">
           <label>
             <span>{{{t("characterSources.provider")}}}</span>
             <select

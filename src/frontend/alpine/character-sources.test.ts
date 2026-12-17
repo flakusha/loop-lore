@@ -241,3 +241,57 @@ describe("characterSources import", () => {
     expect(calls.length,).toBe(before,);
   });
 });
+
+describe("characterSources lorebooks kind", () => {
+  function lorebookRoute(): ApiFetchMock {
+    return async (url: string,) => {
+      if (url === "/api/v1/actors") {
+        return Response.json({ data: [{ id: "actor-9", display_name: "Ada", },], },);
+      }
+
+      if (url === "/api/v1/character-sources") { return providersBody(); }
+      if (url.includes("/lorebook-search?",)) {
+        return Response.json({
+          items: [item({ remoteId: "creator/kingdom-lore", name: "Kingdom Lore", },),],
+          total: 1,
+          page: 1,
+        },);
+      }
+
+      if (url === "/api/v1/actors/actor-9/import-lorebook") {
+        return Response.json({ imported: 2, warnings: [], }, { status: 201, },);
+      }
+
+      return Response.json({}, { status: 404, },);
+    };
+  }
+
+  test("init loads owned actors and defaults selection to first", async () => {
+    handler = lorebookRoute();
+    const s = fresh();
+    expect(s.kind,).toBe("characters",);
+    await s.init();
+    expect(s.actorsList.map((a,) => a.id),).toEqual(["actor-9",],);
+    expect(s.selectedActorId,).toBe("actor-9",);
+  });
+
+  test("lorebooks kind search hits lorebook-search and import posts to import-lorebook", async () => {
+    handler = lorebookRoute();
+    const s = fresh();
+    await s.init();
+    s.kind = "lorebooks";
+    s.onKindChange();
+    // onKindChange fires search without awaiting; flush microtasks
+    await Promise.resolve();
+    await Promise.resolve();
+    await s.search();
+    expect(calls.some((c,) => c.url.includes("/character-sources/chub/lorebook-search?",)),).toBe(true,);
+    expect(s.items[0]!.remoteId,).toBe("creator/kingdom-lore",);
+    await s.importItem(s.items[0]!,);
+    expect(s.items[0]!.importState,).toBe("imported",);
+    const post = calls.find((c,) => c.url === "/api/v1/actors/actor-9/import-lorebook")!;
+    expect(post,).toBeDefined();
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({ provider: "chub", remoteId: "creator/kingdom-lore", },);
+    expect(events,).toContain("character:imported",);
+  });
+});

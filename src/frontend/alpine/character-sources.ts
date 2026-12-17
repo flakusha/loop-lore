@@ -40,7 +40,18 @@ export interface CharacterSourceItem {
   thumbUrl?: string;
 }
 
+export type CharacterSourceKind = "characters" | "lorebooks";
+
+export interface CharacterSourceActor {
+  id: string;
+  display_name?: string;
+  name?: string;
+}
+
 export interface CharacterSourcesState {
+  kind: CharacterSourceKind;
+  actorsList: CharacterSourceActor[];
+  selectedActorId: string;
   providers: CharacterSourceProvider[];
   providerId: string;
   q: string;
@@ -59,6 +70,8 @@ export interface CharacterSourcesState {
   /** Seconds until search/import re-enable after a 429 (0 = not limited). */
   rateLimitSeconds: number;
   init: () => Promise<void>;
+  loadActors: () => Promise<void>;
+  onKindChange: () => void;
   loadProviders: () => Promise<void>;
   search: () => Promise<void>;
   startRateLimit: (ms: number,) => void;
@@ -146,6 +159,9 @@ globalThis.characterSources = function(): CharacterSourcesState {
   let rateTimer: ReturnType<typeof setInterval> | undefined;
 
   const state: CharacterSourcesState = {
+    kind: "characters",
+    actorsList: [],
+    selectedActorId: "",
     providers: [],
     providerId: "",
     q: "",
@@ -164,10 +180,38 @@ globalThis.characterSources = function(): CharacterSourcesState {
     rateLimitSeconds: 0,
 
     async init() {
+      await this.loadActors();
       await this.loadProviders();
       if (this.providerId && !this.selectedProviderDisabled()) {
         await this.search();
       }
+    },
+
+    async loadActors() {
+      try {
+        const res = await apiFetch(`/api/v1/actors`,);
+        if (!res.ok) { return; }
+        const body = jsonParseOr<unknown>(await res.text(), null,);
+        const list = Array.isArray(body,) ? body : (body as { data?: unknown })?.data;
+        this.actorsList = (Array.isArray(list,) ? list : [])
+          .filter((a,): a is CharacterSourceActor =>
+            typeof a === "object" && a !== null && typeof (a as { id?: unknown }).id === "string"
+          )
+          .map((a,) => ({ id: a.id, display_name: a.display_name, name: a.name, }));
+
+        if (!this.actorsList.some((a,) => a.id === this.selectedActorId)) {
+          this.selectedActorId = this.actorsList[0]?.id ?? "";
+        }
+      } catch { /* actors picker is optional until lorebooks kind is used */ }
+    },
+
+    onKindChange() {
+      this.page = 1;
+      this.items = [];
+      this.total = 0;
+      this.hasSearched = false;
+      this.blocked = false;
+      void this.search();
     },
 
     async loadProviders() {
@@ -207,7 +251,8 @@ globalThis.characterSources = function(): CharacterSourcesState {
       if (this.tags.trim()) { params.set("tags", this.tags.trim(),); }
       if (this.excludeTags.trim()) { params.set("excludeTags", this.excludeTags.trim(),); }
       if (this.sort) { params.set("sort", this.sort,); }
-      const url = `/api/v1/character-sources/${encodeURIComponent(this.providerId,)}/search?${params.toString()}`;
+      const segment = this.kind === "lorebooks" ? "lorebook-search" : "search";
+      const url = `/api/v1/character-sources/${encodeURIComponent(this.providerId,)}/${segment}?${params.toString()}`;
       try {
         const res = await apiFetch(url,);
         if (seq !== requestSeq) { return; }
@@ -364,11 +409,17 @@ globalThis.characterSources = function(): CharacterSourcesState {
       if (this.rateLimitSeconds > 0) { return; }
       item.importState = "importing";
       try {
-        const res = await apiFetch(`/api/v1/actors/import-remote`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ provider: item.provider, remoteId: item.remoteId, },),
-        },);
+        const isLorebook = this.kind === "lorebooks";
+        const res = await apiFetch(
+          isLorebook
+            ? `/api/v1/actors/${encodeURIComponent(this.selectedActorId,)}/import-lorebook`
+            : `/api/v1/actors/import-remote`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", },
+            body: jsonBody({ provider: item.provider, remoteId: item.remoteId, },),
+          },
+        );
 
         const body = await bodyRecord(res,);
         const code = errCode(body,);
@@ -379,7 +430,7 @@ globalThis.characterSources = function(): CharacterSourcesState {
           // event to both targets. ponytail: a future window listener would
           // see it twice (bubbled + direct) — dedupe there if one appears.
           const detail = {
-            actorId: typeof body.id === "string" ? body.id : null,
+            actorId: typeof body.id === "string" ? body.id : (isLorebook ? this.selectedActorId : null),
             provider: item.provider,
             remoteId: item.remoteId,
           };

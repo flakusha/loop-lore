@@ -18,7 +18,9 @@ import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
 import { handleImport, } from "./handle";
+import { lorebookSourceRoutes, } from "./lorebook-source";
 import { remoteImportRoutes, } from "./remote";
+import { sourceUpdateRoutes, } from "./source-update";
 import { thumbnailRoutes, } from "./thumbnail";
 import { urlImportRoutes, } from "./url-import";
 
@@ -87,5 +89,7 @@ export function importRoutes(
   },)
     .use(remoteImportRoutes({ database, config, sources, }, prefix,),)
     .use(thumbnailRoutes({ database, config, sources, }, prefix,),)
-    .use(urlImportRoutes({ database, config, }, prefix,),);
+    .use(urlImportRoutes({ database, config, }, prefix,),)
+    .use(sourceUpdateRoutes({ database, config, }, prefix,),)
+    .use(lorebookSourceRoutes({ database, config, }, prefix,),);
 }

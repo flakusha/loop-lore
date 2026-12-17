@@ -68,6 +68,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/actors/{actorId}/availability | Delete character availability settings |
 | GET | /api/v1/actors/{actorId}/availability | Get character availability settings |
 | POST | /api/v1/actors/{actorId}/availability | Create or update character availability |
+| GET | /api/v1/actors/{actorId}/source-update | Check an imported character for remote updates |
+| POST | /api/v1/actors/{actorId}/source-update/apply | Apply selected remote update fields |
+| POST | /api/v1/actors/{actorId}/import-lorebook | Import a remote lorebook onto an owned character |
 | GET | /api/v1/actors/{actorId}/avatars | List avatars |
 | POST | /api/v1/actors/{actorId}/avatars | Create avatar |
 | DELETE | /api/v1/actors/{actorId}/avatars/{avatarId} | Delete avatar |
@@ -442,6 +445,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/character-internal-traits/prompt | Get prompt assembly section for internal traits |
 | GET | /api/v1/character-sources | List remote character sources |
 | GET | /api/v1/character-sources/{provider}/search | Search a remote character source |
+| GET | /api/v1/character-sources/{provider}/lorebook-search | Search Chub lorebooks |
 | GET | /api/v1/character-sources/{provider}/thumbnail/{remoteId} | Proxy a remote character avatar thumbnail |
 | POST | /api/v1/characters/{id}/approve | Approve character |
 | POST | /api/v1/characters/{id}/reject | Reject character |
