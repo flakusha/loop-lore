@@ -43,6 +43,8 @@ interface MediaCtx {
   _imageGenerating: Record<string, boolean>;
   _imageCancelled: Record<string, boolean>;
   _imageGenOptions: ImageGenOptions;
+  openImagePrompt: (msgId: string,) => void;
+  openedPrompts: string[];
   loadGalleryAssets: () => Promise<void>;
   $dispatch?: (event: string, detail?: unknown,) => void;
 }
@@ -55,6 +57,10 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     _imageGenerating: {},
     _imageCancelled: {},
     _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
+    openedPrompts: [],
+    openImagePrompt(msgId,) {
+      ctx.openedPrompts.push(msgId,);
+    },
     loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
       if (event === "show-toast") {
@@ -75,19 +81,19 @@ afterEach(() => {
 describeOrSkip("media.generateImageFromMessage", () => {
   test("warns when there is no active chat", async () => {
     const ctx = buildCtx({ activeChat: null, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "warning", message: expect.any(String,), },],);
     expect(calls,).toEqual([],);
   });
 
-  test("warns when the message has no usable content", async () => {
+  test("warns when the edited prompt is blank", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "   ",);
     expect(ctx.toasts[0]!.type,).toBe("warning",);
     expect(calls,).toEqual([],);
   });
 
-  test("POSTs a truncated prompt, appends the returned asset, and toasts on success", async () => {
+  test("POSTs the edited prompt, appends the returned asset, and toasts on success", async () => {
     let galleryReloads = 0;
     const ctx = buildCtx({
       messages: [{ id: "m1", content: "x".repeat(600,), },],
@@ -101,11 +107,11 @@ describeOrSkip("media.generateImageFromMessage", () => {
         data: [{ id: "asset-1", url: "/api/v1/assets/asset-1/raw", filename: "asset-1.png", mimeType: "image/png", },],
       },);
 
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "x".repeat(600,),);
     expect(calls[0]!.url,).toBe("/api/v1/generation/image",);
     expect(calls[0]!.opts.method,).toBe("POST",);
     const body = JSON.parse(String(calls[0]!.opts.body,),) as { prompt: string; chatId: string; messageId: string };
-    expect(body.prompt,).toHaveLength(500,);
+    expect(body.prompt,).toHaveLength(600,);
     expect(body.chatId,).toBe("chat-1",);
     expect(body.messageId,).toBe("m1",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
@@ -144,7 +150,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
 
     handler = async () => Response.json({ data: [], },);
 
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     const body = JSON.parse(String(calls[0]!.opts.body,),) as Record<string, unknown>;
     expect(body,).toMatchObject({ steps: 20, cfgScale: 6, negative_prompt: "blurry", n: 2, sampler_name: "euler", },);
     expect(body.output_format,).toBeUndefined();
@@ -167,7 +173,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
         ],
       },);
 
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.messages[0]!.attachments!.map((a,) => a.assetId),).toEqual(["asset-1", "asset-2",],);
     expect(ctx.messages[0]!.attachments![1]!.order,).toBe(1,);
   });
@@ -180,9 +186,9 @@ describeOrSkip("media.generateImageFromMessage", () => {
         release = resolve;
       },);
 
-    const first = media.generateImageFromMessage!.call(ctx as never, "m1",);
+    const first = media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx._imageGenerating.m1,).toBe(true,);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(calls,).toHaveLength(1,);
     release(Response.json({ data: [], },),);
     await first;
@@ -192,7 +198,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
   test("treats a cancelled (409) run as informational and clears the busy flag", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({ error: "Generation cancelled", }, { status: 409, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
     expect(ctx._imageGenerating.m1,).toBe(false,);
   });
@@ -207,7 +213,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
       },);
     };
 
-    const generating = media.generateImageFromMessage!.call(ctx as never, "m1",);
+    const generating = media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     await media.cancelImageGeneration!.call(ctx as never, "m1",);
     release(Response.json({ error: "Generation cancelled", }, { status: 409, },),);
     await generating;
@@ -226,7 +232,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
     },);
 
     handler = async () => Response.json({ data: [], },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "info", message: expect.any(String,), },],);
     expect(ctx._imageGenerating.m1,).toBe(false,);
   });
@@ -245,7 +251,7 @@ describeOrSkip("media.generateImageFromMessage", () => {
   test("reports unconfigured generation on 501", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => new Response("", { status: 501, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("info",);
     expect(ctx.toasts,).toHaveLength(1,);
   });
@@ -253,14 +259,14 @@ describeOrSkip("media.generateImageFromMessage", () => {
   test("shows the server error on other failures", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({ error: "gpu busy", }, { status: 500, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "gpu busy", },],);
   });
 
   test("falls back to a generic message when the failure body is opaque", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
     handler = async () => Response.json({}, { status: 500, },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
   });
 
@@ -270,8 +276,15 @@ describeOrSkip("media.generateImageFromMessage", () => {
       throw new Error("offline",);
     };
 
-    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts[0]!.type,).toBe("error",);
+  });
+
+  test("opens the prompt editor instead of sending when no prompt is supplied", async () => {
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "paint", },], },);
+    await media.generateImageFromMessage!.call(ctx as never, "m1",);
+    expect(ctx.openedPrompts,).toEqual(["m1",],);
+    expect(calls,).toEqual([],);
   });
 },);
 

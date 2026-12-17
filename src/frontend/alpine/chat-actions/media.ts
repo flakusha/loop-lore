@@ -6,6 +6,7 @@ import { requireActiveChat, } from "../chat-guards";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { imageGenOptions, type ImageGenOptionsState, mergeImageGenOptions, } from "../image-gen-options";
+import { capImagePrompt, imagePrompt, type ImagePromptState, } from "../image-prompt";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ChatState, MessageAttachment, } from "../types";
@@ -21,7 +22,7 @@ interface GeneratedImageAsset {
 }
 
 /** Image-generation state/actions spread into the chat component beside ChatState. */
-export interface MediaState extends ImageGenOptionsState {
+export interface MediaState extends ImageGenOptionsState, ImagePromptState {
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
   /** Messages whose in-flight run the user asked to cancel (one toast, not two). */
@@ -31,6 +32,8 @@ export interface MediaState extends ImageGenOptionsState {
    * @param messageId - Message whose in-flight generation is being stopped
    */
   cancelImageGeneration(messageId: string,): Promise<void>;
+  /** Open the prompt editor, or send when an edited prompt is supplied. */
+  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
 }
 
 /**
@@ -98,6 +101,7 @@ async function refreshGalleryQuietly(ctx: Pick<ChatState, "loadGalleryAssets">,)
 }
 
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
+  ...imagePrompt,
   ...imageGenOptions,
   _imageGenerating: {},
   _imageCancelled: {},
@@ -141,17 +145,23 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
   },
 
   /**
+   * Open the prompt editor, or generate when an edited prompt is supplied.
    * @param {string} msgId
+   * @param {string} [promptOverride] - Edited prompt; omitted opens the editor
    * @returns {Promise<void>}
    */
-  async generateImageFromMessage(msgId: string,) {
+  async generateImageFromMessage(msgId: string, promptOverride?: string,) {
     log.info("generateImageFromMessage", { messageId: msgId, },);
+    if (promptOverride === undefined) {
+      this.openImagePrompt(msgId,);
+      return;
+    }
+
     if (!requireActiveChat(this,)) { return; }
     // Busy guard: a second click while the request is in flight must not
     // queue another paid render (the button toggles to cancel instead).
     if (this._imageGenerating[msgId]) { return; }
-    const msg = this.messages.find((m,) => m.id === msgId);
-    const prompt = msg?.content?.slice(0, 500,) ?? "";
+    const prompt = capImagePrompt(promptOverride.trim(),);
     if (!prompt) {
       this.$dispatch?.("show-toast", {
         type: "warning",

@@ -5252,3 +5252,27 @@ img.nsfw-blur {
 .image-gen-options-wide {
   grid-column: 1 / -1;
 }
+
+/* ── Editable image prompt (message image action) ─────────── */
+.image-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.image-prompt-presets,
+.image-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.image-prompt-n {
+  width: 4.5rem;
+}
