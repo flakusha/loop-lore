@@ -94,7 +94,7 @@ export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const routes: Elysia = new Elysia({ name: "admin", },)
     .use(usersRoutes(opts, prefix,),)
     .use(statsRoutes(opts, prefix,),)
-    .use(providersRoutes({ database: opts.database, }, prefix,),)
+    .use(providersRoutes({ database: opts.database, config: opts.config, }, prefix,),)
     .use(reviewStatsRoutes(opts, prefix,),)
     .use(resourcesRoutes(opts, prefix,),)
     .use(modelRolesRoutes(opts, prefix,),)

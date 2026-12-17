@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Config, } from "../../config/schema";
 import { clearCachedInputTokens, noteCachedInputTokens, } from "../routing/router";
 import { AUTO_GEN, } from "../routing/task-signal";
-import { buildFailoverList, registerProvider, unregisterProvider, } from "./registry";
+import { buildFailoverList, buildProviderFallbackMap, registerProvider, unregisterProvider, } from "./registry";
 import type { LLMProvider, } from "./types";
 
 let modulePristine = false;
@@ -199,5 +199,35 @@ describeReal("buildFailoverList — cache-aware routing (BUG 10)", () => {
     // No signal => buildFailoverList must not route, even with a cache hint.
     const result = buildFailoverList("primary", config, undefined,);
     expect(names(result,),).toEqual(["primary", "fallback",],);
+  });
+},);
+
+describeReal("buildProviderFallbackMap — scan diagnostic naming", () => {
+  const registered: string[] = [];
+
+  afterEach(() => {
+    for (const name of registered.splice(0,)) { unregisterProvider(name,); }
+  },);
+
+  function reg(name: string,): void {
+    registerProvider(name, fakeProvider(),);
+    registered.push(name,);
+  }
+
+  it("maps each configured provider to the next configured one, last omitted", () => {
+    reg("alpha",);
+    reg("beta",);
+    reg("gamma",);
+    expect(buildProviderFallbackMap(configWith(["alpha", "beta", "gamma",],),),).toEqual({
+      alpha: "beta",
+      beta: "gamma",
+    },);
+  });
+
+  it("skips unregistered names and degrades to empty without config", () => {
+    reg("alpha",);
+    expect(buildProviderFallbackMap(configWith(["alpha", "ghost", "beta",],),),).toEqual({},);
+    expect(buildProviderFallbackMap(undefined,),).toEqual({},);
+    expect(buildProviderFallbackMap(configWith(["alpha",],),),).toEqual({},);
   });
 },);

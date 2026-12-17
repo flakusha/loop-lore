@@ -323,7 +323,9 @@ export async function start() {
   // Startup health check — scan after the schema exists so the boot scan
   // populates model_capabilities before the first request.
   const { scanAllProviders, } = await import("../admin/provider-health");
-  const healthResults = await scanAllProviders(database,);
+  const { buildProviderFallbackMap, } = await import("../generation/providers/registry");
+  const providerFallbacks = buildProviderFallbackMap(config,);
+  const healthResults = await scanAllProviders(database, { fallbacks: providerFallbacks, },);
   const failedProviders: (typeof healthResults)[number][] = [];
   for (const p of healthResults) {
     if (p.status !== "healthy") { failedProviders.push(p,); }
@@ -466,7 +468,7 @@ export async function start() {
   // Stored/wizard-created providers only enter the registry at materialize
   // time, so rescan now to give them a boot health verdict and populate
   // model_capabilities. Reuses the scanAllProviders binding from this scope.
-  const rescanResults = await scanAllProviders(database,);
+  const rescanResults = await scanAllProviders(database, { fallbacks: providerFallbacks, },);
   for (const p of rescanResults) {
     if (p.status !== "healthy") { failedProviders.push(p,); }
   }

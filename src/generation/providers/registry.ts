@@ -301,6 +301,34 @@ export function buildFailoverList(
 }
 
 /**
+ * Naming-only fallback map for provider-health diagnostics, derived from
+ * the configured provider order (the same pre-routing order
+ * buildFailoverList walks): each configured provider maps to the next
+ * configured one. Providers that are registered but not configured (or
+ * configured with no successor) get no entry — classifyProviderDiagnostic
+ * then suggests nothing, so the scan verdict is unchanged. No dispatch
+ * reads this map; it only names a successor in diagnostics.
+ * @param config - server config (partial configs degrade to an empty map)
+ * @returns fallback provider name per provider name
+ */
+export function buildProviderFallbackMap(
+  config?: Config,
+): Record<string, string> {
+  const providers = config?.generation?.providers;
+  const ordered: string[] = [];
+  const push = (name: string | undefined,): void => {
+    if (name && registry.has(name,) && !ordered.includes(name,)) { ordered.push(name,); }
+  };
+
+  for (const instance of providers?.openaiCompatible ?? []) { push(instance.name,); }
+  push(providers?.anthropic?.name,);
+  push(providers?.ollamaNative?.name,);
+  const fallbacks: Record<string, string> = {};
+  for (let i = 0; i + 1 < ordered.length; i++) { fallbacks[ordered[i]!] = ordered[i + 1]!; }
+  return fallbacks;
+}
+
+/**
  * Initialize providers from config on startup
  * @param config
  * @returns {void}

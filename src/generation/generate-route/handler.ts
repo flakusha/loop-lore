@@ -35,6 +35,7 @@ import {
   resolveProvider,
 } from "../providers/registry";
 import type { ResolvedProvider, } from "../providers/registry";
+import { layerTraceFromAssembly, } from "../quality";
 import { getQuotaEngine, QuotaExceededError, } from "../quota-engine";
 import { callWithResource, } from "../resource-provider";
 import { INTERACTIVE_TURN, type TaskSignal, } from "../routing/task-signal";
@@ -222,6 +223,7 @@ export async function handleGenerate({
   let messages: GenerationMessage[];
   let systemPrompt: string | undefined;
   let compression: CompressionMetadata;
+  let layerTrace: ReturnType<typeof layerTraceFromAssembly> | undefined;
   try {
     const built = await buildPrompt({
       input,
@@ -236,6 +238,9 @@ export async function handleGenerate({
     messages = built.messages;
     systemPrompt = built.systemPrompt;
     compression = built.compression;
+    layerTrace = built.sections.length
+      ? layerTraceFromAssembly(built.sections, compression,)
+      : undefined;
   } catch (error) {
     return jsonError({ message: `Prompt assembly failed: ${(error as Error).message}`, status: 422, },);
   }
@@ -324,6 +329,7 @@ export async function handleGenerate({
       providerReq: providerReqWithHarness,
       failoverList,
       compression,
+      layerTrace,
     },);
   }
 
@@ -339,5 +345,6 @@ export async function handleGenerate({
     providerReq: providerReqWithHarness,
     failoverList,
     compression,
+    layerTrace,
   },);
 }

@@ -18,6 +18,7 @@ import type { DB, } from "../../db/schema";
 import { runImmersionGatePrecheck, } from "../../immersion";
 import { getLogger, } from "../../logger";
 import { parseAssistantTuning, } from "../assistant-tuning";
+import { layerTraceFromAssembly, } from "../quality";
 import { callLlm, } from "./call-llm";
 import { combineTrackingAbortSignal, } from "./cascade-pause-watcher";
 import { checkNsfwEligibility, } from "./content-hooks";
@@ -283,6 +284,9 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
       dominantEmotion: hooks.dominantEmotion,
       thinking: llm.thinking,
       finishReason: llm.finishReason,
+      ...(prompt.sections?.length
+        ? { layerTrace: layerTraceFromAssembly(prompt.sections, prompt.compression,), }
+        : {}),
       latencyMs: Date.now() - startedAtMs,
     },);
 

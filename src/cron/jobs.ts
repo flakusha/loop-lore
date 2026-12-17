@@ -223,9 +223,10 @@ export function defaultJobs(): CronJobDef[] {
       name: "providers.health-rescan",
       schedule: "*/15 * * * *",
       enabled: true,
-      run: async ({ database, logger, },) => {
+      run: async ({ config, database, logger, },) => {
         const { scanAllProviders, } = await import("../admin/provider-health");
-        const results = await scanAllProviders(database,);
+        const { buildProviderFallbackMap, } = await import("../generation/providers/registry");
+        const results = await scanAllProviders(database, { fallbacks: buildProviderFallbackMap(config,), },);
         const failed = results.filter((r,) => r.status !== "healthy").map((r,) => r.name);
         if (failed.length > 0) {
           logger.warn("providers unreachable on rescan", { module: "cron", failed, },);

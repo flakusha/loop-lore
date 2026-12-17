@@ -69,6 +69,22 @@ describe("assembleFromTemplate", () => {
     expect(res.sections.every((s,) => !s.dropped),).toBe(true,);
   });
 
+  test("surfaces the lore scan trace collected on ctx (template-path residual)", async () => {
+    const payload: LlmTemplatePayload = {
+      sections: [
+        { identifier: "", role: "user", content: "Hello", enabled: true, priority: 1, },
+      ],
+    };
+
+    const ctx = makeCtx(10_000,);
+    ctx.loreTrace = [{ entryId: "e1", reason: "admitted", matched: 2, },];
+    const res = await assembleFromTemplate(ctx, payload,);
+    expect(res.loreTrace,).toEqual([{ entryId: "e1", reason: "admitted", matched: 2, },],);
+
+    const bare = await assembleFromTemplate(makeCtx(10_000,), payload,);
+    expect(bare.loreTrace,).toBeUndefined();
+  });
+
   test("drops low-priority sections over budget", async () => {
     const long = "x".repeat(600,);
     const payload: LlmTemplatePayload = {
