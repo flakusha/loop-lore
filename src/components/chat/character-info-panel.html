@@ -21,8 +21,18 @@
   <div class="panel-content">
     <div class="nav-section-title">Character Info</div>
     <template x-if="currentCharacter">
-      <div>
-        <h3 class="name" x-text="currentCharacter.display_name || currentCharacter.name"></h3>
+      <div x-data="characterDuplicatePrefill()">
+        <div style="display: flex; align-items: center; gap: var(--space-2)">
+          <h3 class="name" x-text="currentCharacter.display_name || currentCharacter.name"></h3>
+          <button
+            type="button"
+            class="btn btn-secondary btn-xs"
+            :disabled="!activeChat"
+            :title="activeChat ? t('chat.duplicateCharacterHint') : t('chat.duplicateCharacterNeedsChat')"
+            @click="prefillDuplicate(currentCharacter.id)"
+            data-testid="character-duplicate-prefill"
+          >{{{t("chat.duplicateCharacter")}}}</button>
+        </div>
         <p class="description" x-text="currentCharacter.description"></p>
       </div>
     </template>

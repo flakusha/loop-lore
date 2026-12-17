@@ -197,7 +197,10 @@
       "description": "Converta este chat individual em um chat em grupo para que mais participantes possam entrar. O personagem existente permanece e o histórico é preservado. Isso não pode ser desfeito.",
       "button": "Converter em grupo…",
       "confirm": "Converter este chat individual em um chat em grupo? O tipo de chat não pode ser revertido, mas o histórico é mantido."
-    }
+    },
+    "duplicateCharacter": "Duplicate…",
+    "duplicateCharacterHint": "Start a new character from this one in the composer",
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
   "settings": {
     "title": "Settings",
@@ -1967,7 +1970,10 @@
     "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
-    "noViewers": "No viewers"
+    "noViewers": "No viewers",
+    "galleryBulkTagPlaceholder": "Tag for selection…",
+    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagRemove": "Remove tag"
   },
   "personas": {
     "title": "Personas",
@@ -2451,7 +2457,11 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
+    "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
+    "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
   },
   "status": {
     "characterResponding": "O personagem está respondendo...",
@@ -2529,7 +2539,8 @@
     "availabilityDeleteFailed": "Failed to delete availability",
     "generatingProgress": "Gerando{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} caracteres"
+    "generationChars": " · {count} caracteres",
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
   },
   "commands": {
     "timeline": "Gerencia os ramos de linha do tempo do mundo (list/fork/switch)",

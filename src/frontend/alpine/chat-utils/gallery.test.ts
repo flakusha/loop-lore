@@ -1040,6 +1040,91 @@ describe("gallery batch actions", () => {
     expect(ctx.reloads,).toBe(0,);
     expect(ctx.selectedAssetIds,).toEqual(["a1", "a2",],);
   });
+
+  test("bulk tag add posts one user-scoped tag per selected asset and reloads", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "  project-x  ";
+    ctx.galleryBulkTagBusy = false;
+    const posts: { url: string; method?: string; body?: string }[] = [];
+    (globalThis as any).apiFetch = async (url: string, opts?: RequestInit,) => {
+      posts.push({ url, method: opts?.method, body: opts?.body as string | undefined, },);
+      return Response.json({ ok: true, },);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(posts.map((p,) => p.url),).toEqual(["/api/v1/assets/a1/tags", "/api/v1/assets/a2/tags",],);
+    expect(posts.every((p,) => p.method === "POST"),).toBe(true,);
+    expect(posts[0]?.body ?? "",).toContain("project-x",);
+    expect(posts[0]?.body ?? "",).toContain('"scope":"user"',);
+    expect(ctx.reloads,).toBe(1,);
+    expect(ctx.selectedAssetIds,).toEqual(["a1", "a2",],);
+    expect(toasts[0]?.type,).toBe("success",);
+  });
+
+  test("bulk tag remove uses DELETE and reports a partial failure", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "old";
+    ctx.galleryBulkTagBusy = false;
+    const methods: (string | undefined)[] = [];
+    let call = 0;
+    (globalThis as any).apiFetch = async (_url: string, opts?: RequestInit,) => {
+      methods.push(opts?.method,);
+      call += 1;
+      return call === 1 ? Response.json({ ok: true, },) : Response.json({ error: "no", }, { status: 404, },);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "remove",);
+    expect(methods,).toEqual(["DELETE", "DELETE",],);
+    expect(toasts[0]?.type,).toBe("error",);
+    expect(ctx.reloads,).toBe(1,);
+  });
+
+  test("bulk tag refuses more than the selection cap without any request", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "x";
+    ctx.galleryBulkTagBusy = false;
+    ctx.selectedAssetIds = Array.from({ length: 21, }, (_v, i,) => `asset-${i}`,);
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(ctx.reloads,).toBe(0,);
+    expect(toasts[0]?.type,).toBe("error",);
+  });
+
+  test("bulk tag no-ops on an empty tag", async () => {
+    const { ctx, toasts, } = makeBatchCtx();
+    ctx.galleryBulkTag = "   ";
+    ctx.galleryBulkTagBusy = false;
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(toasts,).toEqual([],);
+  });
+
+  test("bulk tag ignores a second click while busy", async () => {
+    const { ctx, } = makeBatchCtx();
+    ctx.galleryBulkTag = "x";
+    ctx.galleryBulkTagBusy = true;
+    let calls = 0;
+    (globalThis as any).apiFetch = async () => {
+      calls += 1;
+      return Response.json({},);
+    };
+
+    await (chatUtilsGallery as any).applyGalleryBulkTag.call(ctx, "add",);
+    expect(calls,).toBe(0,);
+    expect(ctx.reloads,).toBe(0,);
+  });
 });
 
 describe("gallery batch module wiring", () => {

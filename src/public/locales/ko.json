@@ -197,7 +197,10 @@
       "description": "이 1:1 채팅을 그룹 채팅으로 변환하여 더 많은 참가자가 참여할 수 있게 합니다. 기존 캐릭터는 유지되며 기록도 보존됩니다. 되돌릴 수 없습니다.",
       "button": "그룹으로 변환…",
       "confirm": "이 1:1 채팅을 그룹 채팅으로 변환할까요? 채팅 유형은 되돌릴 수 없지만 기록은 유지됩니다."
-    }
+    },
+    "duplicateCharacter": "Duplicate…",
+    "duplicateCharacterHint": "Start a new character from this one in the composer",
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
   "settings": {
     "title": "Settings",
@@ -1967,7 +1970,10 @@
     "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
-    "noViewers": "No viewers"
+    "noViewers": "No viewers",
+    "galleryBulkTagPlaceholder": "Tag for selection…",
+    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagRemove": "Remove tag"
   },
   "personas": {
     "title": "Personas",
@@ -2451,7 +2457,11 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
+    "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
+    "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
   },
   "status": {
     "characterResponding": "캐릭터가 응답 중...",
@@ -2529,7 +2539,8 @@
     "availabilityDeleteFailed": "Failed to delete availability",
     "generatingProgress": "생성 중{elapsed}{chars}",
     "generationElapsed": " ({seconds}초)",
-    "generationChars": " · {count}자"
+    "generationChars": " · {count}자",
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
   },
   "commands": {
     "timeline": "월드 타임라인 브랜치 관리 (list/fork/switch)",

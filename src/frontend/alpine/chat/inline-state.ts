@@ -101,6 +101,8 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   }[],
   selectedAssetIds: [] as string[],
   _gallerySelectionAnchorId: null as string | null,
+  galleryBulkTag: "",
+  galleryBulkTagBusy: false,
   userDisplayName: t("common.user",),
   userRole: "solo",
   currentCharacter: null as {

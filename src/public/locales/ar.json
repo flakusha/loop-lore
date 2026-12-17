@@ -197,7 +197,10 @@
       "description": "حوّل هذه المحادثة الفردية إلى محادثة جماعية حتى يتمكن المزيد من المشاركين من الانضمام. تبقى الشخصية الحالية ويتم حفظ السجل. لا يمكن التراجع عن هذا.",
       "button": "تحويل إلى مجموعة…",
       "confirm": "هل تحوّل هذه المحادثة الفردية إلى محادثة جماعية؟ لا يمكن التراجع عن نوع المحادثة، لكن يتم الاحتفاظ بالسجل."
-    }
+    },
+    "duplicateCharacter": "Duplicate…",
+    "duplicateCharacterHint": "Start a new character from this one in the composer",
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
   "settings": {
     "title": "Settings",
@@ -1967,7 +1970,10 @@
     "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
-    "noViewers": "No viewers"
+    "noViewers": "No viewers",
+    "galleryBulkTagPlaceholder": "Tag for selection…",
+    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagRemove": "Remove tag"
   },
   "personas": {
     "title": "Personas",
@@ -2451,7 +2457,11 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
+    "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
+    "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
   },
   "status": {
     "characterResponding": "الشخصية ترد...",
@@ -2529,7 +2539,8 @@
     "availabilityDeleteFailed": "Failed to delete availability",
     "generatingProgress": "جارٍ التوليد{elapsed}{chars}",
     "generationElapsed": " ({seconds} ثانية)",
-    "generationChars": " · {count} حرف"
+    "generationChars": " · {count} حرف",
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
   },
   "commands": {
     "timeline": "إدارة فروع الخط الزمني للعالم (list/fork/switch)",

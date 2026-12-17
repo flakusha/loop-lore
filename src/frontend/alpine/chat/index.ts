@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Chat page component (chat.html) — global bootstrap wiring ────
+import { characterDuplicatePrefill, } from "../character-duplicate";
 import { jsonParseOr, } from "../json";
 import { mobileComposer, } from "../mobile-composer";
 import { chatAnalytics, } from "./analytics";
@@ -34,3 +35,5 @@ globalThis.chatState = chatState;
 g.mobileComposer = mobileComposer;
 // Per-chat stats block in the character-info panel.
 g.chatAnalytics = chatAnalytics;
+// Character Info Duplicate… action (W05): prefills the existing /duplicate command.
+g.characterDuplicatePrefill = characterDuplicatePrefill;

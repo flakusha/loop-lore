@@ -197,7 +197,10 @@
       "description": "Konvertiere diesen Solo-Chat in einen Gruppenchat, damit mehr Teilnehmende beitreten können. Die bestehende Figur bleibt erhalten und der Verlauf wird bewahrt. Dies kann nicht rückgängig gemacht werden.",
       "button": "In Gruppe umwandeln…",
       "confirm": "Diesen Solo-Chat in einen Gruppenchat umwandeln? Der Chat-Typ kann nicht zurückgesetzt werden, der Verlauf bleibt jedoch erhalten."
-    }
+    },
+    "duplicateCharacter": "Duplicate…",
+    "duplicateCharacterHint": "Start a new character from this one in the composer",
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
   "settings": {
     "title": "Settings",
@@ -1967,7 +1970,10 @@
     "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
-    "noViewers": "No viewers"
+    "noViewers": "No viewers",
+    "galleryBulkTagPlaceholder": "Tag for selection…",
+    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagRemove": "Remove tag"
   },
   "personas": {
     "title": "Personas",
@@ -2451,7 +2457,11 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
+    "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
+    "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
   },
   "status": {
     "characterResponding": "Charakter antwortet...",
@@ -2529,7 +2539,8 @@
     "availabilityDeleteFailed": "Failed to delete availability",
     "generatingProgress": "Wird generiert{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} Zeichen"
+    "generationChars": " · {count} Zeichen",
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
   },
   "commands": {
     "timeline": "Zeitlinienzweige der Welt verwalten (list/fork/switch)",

@@ -197,7 +197,10 @@
       "description": "この1対1チャットをグループチャットに変換して、さらに参加できるようにします。既存のキャラクターは残り、履歴も保持されます。元に戻すことはできません。",
       "button": "グループに変換…",
       "confirm": "この1対1チャットをグループチャットに変換しますか？チャットタイプは元に戻せませんが、履歴は保持されます。"
-    }
+    },
+    "duplicateCharacter": "Duplicate…",
+    "duplicateCharacterHint": "Start a new character from this one in the composer",
+    "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
   "settings": {
     "title": "Settings",
@@ -1967,7 +1970,10 @@
     "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
     "seenCount": "{count} seen",
     "processingCount": "{count} processing",
-    "noViewers": "No viewers"
+    "noViewers": "No viewers",
+    "galleryBulkTagPlaceholder": "Tag for selection…",
+    "galleryBulkTagAdd": "Add tag",
+    "galleryBulkTagRemove": "Remove tag"
   },
   "personas": {
     "title": "Personas",
@@ -2451,7 +2457,11 @@
     "chooseDestinationFirst": "Choose a destination first",
     "timelineCreated": "Timeline created",
     "failedCreateTimeline": "Failed to create timeline",
-    "failedCreateChat": "Failed to create chat"
+    "failedCreateChat": "Failed to create chat",
+    "galleryBulkTagged": "Tagged {count} asset(s) with \"{tag}\"",
+    "galleryBulkUntagged": "Removed \"{tag}\" from {count} asset(s)",
+    "galleryBulkTagPartial": "Tag \"{tag}\": {succeeded} succeeded, {failed} failed",
+    "galleryBulkTagTooMany": "Select at most {limit} assets for a bulk tag change"
   },
   "status": {
     "characterResponding": "キャラクターが応答中...",
@@ -2529,7 +2539,8 @@
     "availabilityDeleteFailed": "Failed to delete availability",
     "generatingProgress": "生成中{elapsed}{chars}",
     "generationElapsed": "（{seconds}秒）",
-    "generationChars": " · {count}文字"
+    "generationChars": " · {count}文字",
+    "emotionAvatarsRegenerateEmotions": "Regenerate emotions"
   },
   "commands": {
     "timeline": "ワールドのタイムラインブランチを管理 (list/fork/switch)",

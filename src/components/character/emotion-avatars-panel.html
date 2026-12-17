@@ -133,6 +133,15 @@
             <button type="button" x-show="isJobActive(job)" @click="cancelJob(job.id)">
               Cancel
             </button>
+            <button
+              type="button"
+              x-show="isJobRegenerable(job)"
+              :disabled="busy || !(job.emotions || []).length"
+              @click="regenerate(job.emotions)"
+              data-testid="emotion-avatars-regenerate-job"
+            >
+              {{{t("status.emotionAvatarsRegenerateEmotions")}}}
+            </button>
           </td>
         </tr>
       </template>

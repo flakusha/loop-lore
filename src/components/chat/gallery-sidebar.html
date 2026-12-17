@@ -95,6 +95,31 @@
         >
           {{{t("chats.galleryBatchDelete")}}}
         </button>
+        <input
+          type="text"
+          class="form-input"
+          style="flex: 1; min-width: 8rem"
+          x-model="galleryBulkTag"
+          :placeholder="t('chats.galleryBulkTagPlaceholder')"
+          :disabled="galleryBulkTagBusy"
+          data-testid="gallery-bulk-tag-input"
+        />
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="applyGalleryBulkTag('add')"
+          :disabled="selectedAssetIds.length === 0 || galleryBulkTagBusy || !galleryBulkTag.trim()"
+          data-testid="gallery-bulk-tag-add"
+        >
+          {{{t("chats.galleryBulkTagAdd")}}}
+        </button>
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="applyGalleryBulkTag('remove')"
+          :disabled="selectedAssetIds.length === 0 || galleryBulkTagBusy || !galleryBulkTag.trim()"
+          data-testid="gallery-bulk-tag-remove"
+        >
+          {{{t("chats.galleryBulkTagRemove")}}}
+        </button>
       </div>
     </div>
   </template>

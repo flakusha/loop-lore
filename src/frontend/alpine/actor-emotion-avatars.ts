@@ -102,6 +102,9 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   isJobActive(job: EmotionAvatarJob,) {
     return job.status === "queued" || job.status === "running";
   },
+  isJobRegenerable(job: EmotionAvatarJob,) {
+    return job.status === "failed" || job.status === "cancelled";
+  },
 
   async listJobs() {
     const actorId = this._eaActorId;
