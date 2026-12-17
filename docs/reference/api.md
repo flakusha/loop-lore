@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-425 of 1127 operations have no `summary`/`description` in the spec; those rows render as `—`.
+426 of 1128 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -473,6 +473,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/chats/{id}/classifier-tags | — |
 | PUT | /api/v1/chats/{id}/classifier-tags | — |
 | GET | /api/v1/chats/{id}/context | — |
+| POST | /api/v1/chats/{id}/convert-to-group | — |
 | POST | /api/v1/chats/{id}/create-entity | — |
 | GET | /api/v1/chats/{id}/encryption-key | Get chat encryption key |
 | GET | /api/v1/chats/{id}/entity-suggestions | — |

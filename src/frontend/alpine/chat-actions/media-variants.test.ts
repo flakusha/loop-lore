@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, } from "bun:test";
-import { mediaVariants, type MediaVariantsState, } from "./media-variants";
+import { mediaVariants, type MediaVariantsState, rememberImagePrompt, } from "./media-variants";
 
 interface TestAttachment {
   assetId: string;
@@ -142,7 +142,8 @@ describe("media variants", () => {
     const ctx = makeCtx();
     await ctx.regenerateMessageImage("m1",);
     expect(ctx.sent,).toEqual([{ msgId: "m1", prompt: undefined, },],);
-    map.set("loop-lore:image-prompt:chat-1:m1", "paint a castle",);
+    rememberImagePrompt("chat-1", "m1", "paint a castle",);
+    expect(map.get("loop-lore:image-prompt:chat-1:m1",),).toBe("paint a castle",);
     await ctx.regenerateMessageImage("m1",);
     expect(ctx.sent.at(-1,),).toEqual({ msgId: "m1", prompt: "paint a castle", },);
   });

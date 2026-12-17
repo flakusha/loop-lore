@@ -4,6 +4,7 @@
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { chatSettings, } from "./chat-settings";
+import { convertActions, } from "./chat-settings/convert";
 
 // ── Network stub ──────────────────────────────────────────────────
 // chat-settings.ts imports `apiFetch` from ./htmx (a direct ESM binding), so
@@ -104,11 +105,14 @@ interface SettingsMethods {
   openChatSettings(this: Host,): Promise<void>;
   loadChatParticipants(this: Host,): Promise<void>;
   updateVnMode(this: Host,): void;
-  convertChatToGroup(this: Host,): Promise<void>;
   saveChatSettings(this: Host,): Promise<void>;
 }
 
 const methods = chatSettings as unknown as SettingsMethods;
+
+const convertMethods = convertActions as unknown as {
+  convertChatToGroup(this: Host,): Promise<void>;
+};
 
 interface ActorModelsSeen {
   config: unknown;
@@ -336,7 +340,7 @@ describe("chatSettings.convertChatToGroup", () => {
       },
     },);
 
-    await methods.convertChatToGroup.call(host,);
+    await convertMethods.convertChatToGroup.call(host,);
 
     expect(reloadedChats,).toBe(1,);
     expect(reloadedParticipants,).toBe(1,);
@@ -347,7 +351,7 @@ describe("chatSettings.convertChatToGroup", () => {
     globalThis.confirm = () => false;
     const host = freshHost({ activeChat: "chat-1", },);
 
-    await methods.convertChatToGroup.call(host,);
+    await convertMethods.convertChatToGroup.call(host,);
 
     expect(calls,).toHaveLength(0,);
   });
