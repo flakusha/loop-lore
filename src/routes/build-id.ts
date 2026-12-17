@@ -55,9 +55,10 @@ export function buildIdRoutes(opts: BuildIdRouteOpts = {},): Elysia {
 
   // Admin endpoint — gated on the admin.system capability exactly like the
   // other /api/admin/* surfaces: 401 without a session, 403 without the
-  // capability. The central auth guard does NOT allowlist this path
-  // (src/middleware/require-auth-guard.ts), so an anonymous caller never
-  // reaches the handler.
+  // capability. The central auth guard exact-allowlists this path
+  // (src/middleware/require-auth-guard.ts, exact:true so subpaths are not
+  // matched), but the allowlist only skips the session check: the capability
+  // gate below still refuses an anonymous caller before any work happens.
   app.get("/api/admin/build-id", async (ctx,) => {
     const userId = requirePermissionUserId(ctx as PermissionGuardCtx, "admin.system",);
     if (typeof userId !== "string") { return userId; }

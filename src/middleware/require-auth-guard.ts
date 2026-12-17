@@ -108,6 +108,8 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "GET", prefix: "/nodeinfo/2.1", },
   { method: "GET", prefix: "/api/instance-state", },
   { method: "GET", prefix: "/.well-known/loop-lore/build-id", },
+  // Admin build-id: EXACT match. The route gates on admin.system itself; a
+  // prefix entry would leave every /api/admin/build-id/<subpath> at the guard.
   { method: "GET", prefix: "/api/admin/build-id", exact: true, },
 ];
 
