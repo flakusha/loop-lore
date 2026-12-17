@@ -250,7 +250,8 @@ function substituteVars(
   scalars: ScalarVars,
   builtin: Map<string, GenerationMessage[]>,
 ): string {
-  const registry: MacroRegistry = { ...scalars, };
+  // ponytail: summary stays empty until the prompt lane threads CompactResult.summary pre-substitution (compactor runs post-assembly in prepare-generation); duplicate-recap suppression deferred with it.
+  const registry: MacroRegistry = { ...scalars, summary: "", };
   for (const [alias, builtinName,] of Object.entries(VARIABLE_ALIASES,)) {
     const joined = (builtin.get(builtinName,) ?? [])
       .map((msg,) => msg.content).join("\n\n",);

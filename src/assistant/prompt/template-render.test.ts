@@ -241,6 +241,14 @@ describe("assembleFromTemplate", () => {
     expect(res.messages[0]?.content,).toBe("{{unknownToken}} stays",);
   });
 
+  test("{{summary}} renders empty/stable until compactor summary is threaded (Pyre #6)", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [{ identifier: "", role: "system", content: "recap:[{{summary}}]", enabled: true, priority: 1, },],
+    },);
+
+    expect(res.messages[0]?.content,).toBe("recap:[]",);
+  });
+
   test("matches token names exactly — inner whitespace stays literal", async () => {
     const res = await assembleFromTemplate(makeCtx(10_000,), {
       sections: [{ identifier: "", role: "system", content: "{{ charName }} stays", enabled: true, priority: 1, },],
