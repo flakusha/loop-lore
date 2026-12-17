@@ -1598,6 +1598,9 @@ export const ActorsSchema = t.Object({
   review_state: t.Optional(t.String(),),
   plan_visible: t.Optional(t.Number(),),
   lore_access: t.Optional(t.String(),),
+  source_host: t.Optional(t.String(),),
+  source_path: t.Optional(t.String(),),
+  source_url: t.Optional(t.String(),),
 },);
 
 // ── emotions ────────────────────────────────────────────

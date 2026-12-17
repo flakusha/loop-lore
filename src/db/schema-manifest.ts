@@ -2442,6 +2442,9 @@ export const SCHEMA = new SchemaManifest()
     review_state: col("text", { notNull: true, hasDefault: true, },),
     plan_visible: col("integer", { notNull: true, hasDefault: true, },),
     lore_access: col("text",),
+    source_host: col("text",),
+    source_path: col("text",),
+    source_url: col("text",),
   },)
   .table("characters", {
     id: col("text", { primaryKey: true, },),

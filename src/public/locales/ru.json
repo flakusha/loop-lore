@@ -994,9 +994,21 @@
     "defaultOutfit": "Default Outfit",
     "searchCharacters": "Search characters...",
     "switchToGrid": "Switch to grid view",
-    "switchToList": "Switch to list view"
+    "switchToList": "Switch to list view",
+    "sourceUpdateTitle": "Обновления источника",
+    "sourceUpdateCheckButton": "Проверить обновления",
+    "sourceUpdateChecking": "Проверка...",
+    "sourceUpdateUpdateAvailable": "Доступно обновление",
+    "sourceUpdateCurrent": "Актуально",
+    "sourceUpdateUnknown": "Версия неизвестна",
+    "sourceUpdateApplyButton": "Применить выбранные поля",
+    "sourceUpdateApplying": "Применение...",
+    "sourceUpdateFailed": "Не удалось обновить из источника"
   },
   "characterSources": {
+    "charactersKind": "Персонажи",
+    "lorebooksKind": "Лорбуки",
+    "importToCharacter": "Импорт в персонажа",
     "title": "Найти персонажей",
     "provider": "Источник",
     "searchPlaceholder": "Поиск персонажей...",

@@ -994,9 +994,21 @@
     "defaultOutfit": "Default Outfit",
     "searchCharacters": "Search characters...",
     "switchToGrid": "Switch to grid view",
-    "switchToList": "Switch to list view"
+    "switchToList": "Switch to list view",
+    "sourceUpdateTitle": "来源更新",
+    "sourceUpdateCheckButton": "检查更新",
+    "sourceUpdateChecking": "检查中...",
+    "sourceUpdateUpdateAvailable": "有可用更新",
+    "sourceUpdateCurrent": "已是最新",
+    "sourceUpdateUnknown": "版本未知",
+    "sourceUpdateApplyButton": "应用所选字段",
+    "sourceUpdateApplying": "应用中...",
+    "sourceUpdateFailed": "来源更新失败"
   },
   "characterSources": {
+    "charactersKind": "角色",
+    "lorebooksKind": "世界书",
+    "importToCharacter": "导入到角色",
     "title": "查找角色",
     "provider": "来源",
     "searchPlaceholder": "搜索角色...",

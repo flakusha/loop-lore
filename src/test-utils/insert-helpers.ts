@@ -1685,6 +1685,9 @@ export async function insertActors(
     review_state?: string;
     plan_visible?: number;
     lore_access?: string | null;
+    source_host?: string | null;
+    source_path?: string | null;
+    source_url?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

@@ -994,9 +994,21 @@
     "defaultOutfit": "Default Outfit",
     "searchCharacters": "Search characters...",
     "switchToGrid": "Switch to grid view",
-    "switchToList": "Switch to list view"
+    "switchToList": "Switch to list view",
+    "sourceUpdateTitle": "Actualizaciones de la fuente",
+    "sourceUpdateCheckButton": "Buscar actualizaciones",
+    "sourceUpdateChecking": "Comprobando...",
+    "sourceUpdateUpdateAvailable": "Hay una actualización disponible",
+    "sourceUpdateCurrent": "Actualizado",
+    "sourceUpdateUnknown": "Versión desconocida",
+    "sourceUpdateApplyButton": "Aplicar campos seleccionados",
+    "sourceUpdateApplying": "Aplicando...",
+    "sourceUpdateFailed": "Error al actualizar desde la fuente"
   },
   "characterSources": {
+    "charactersKind": "Personajes",
+    "lorebooksKind": "Libros de lore",
+    "importToCharacter": "Importar al personaje",
     "title": "Buscar personajes",
     "provider": "Fuente",
     "searchPlaceholder": "Buscar personajes...",

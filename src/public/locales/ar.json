@@ -994,9 +994,21 @@
     "defaultOutfit": "Default Outfit",
     "searchCharacters": "Search characters...",
     "switchToGrid": "Switch to grid view",
-    "switchToList": "Switch to list view"
+    "switchToList": "Switch to list view",
+    "sourceUpdateTitle": "تحديثات المصدر",
+    "sourceUpdateCheckButton": "التحقق من التحديثات",
+    "sourceUpdateChecking": "جارٍ التحقق...",
+    "sourceUpdateUpdateAvailable": "يتوفر تحديث",
+    "sourceUpdateCurrent": "محدّث",
+    "sourceUpdateUnknown": "الإصدار غير معروف",
+    "sourceUpdateApplyButton": "تطبيق الحقول المحددة",
+    "sourceUpdateApplying": "جارٍ التطبيق...",
+    "sourceUpdateFailed": "فشل تحديث المصدر"
   },
   "characterSources": {
+    "charactersKind": "الشخصيات",
+    "lorebooksKind": "كتب المعرفة",
+    "importToCharacter": "استيراد إلى شخصية",
     "title": "البحث عن الشخصيات",
     "provider": "المصدر",
     "searchPlaceholder": "البحث عن الشخصيات...",

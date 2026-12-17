@@ -728,6 +728,9 @@ export interface Actors {
   review_state: Generated<string>;
   plan_visible: Generated<number>;
   lore_access: string | null;
+  source_host: string | null;
+  source_path: string | null;
+  source_url: string | null;
 }
 
 // ── memory_embeddings ────────────────────────────────────────────
