@@ -23,7 +23,7 @@ import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
-const log = getChildLogger({ module: "harness-transcripts-route", },);
+const log = getChildLogger("routes.harness-transcripts",);
 const REDACT = { redactSecrets: true, redactAbsoluteHomePaths: true, } as const;
 
 const NOT_ENABLED = {
@@ -64,7 +64,7 @@ function transcriptsConfig() {
 function audit(action: string, ctx: { userId?: string }, meta: Record<string, unknown>,): void {
   // Audit without raw content/secrets: source kind + locator hash only.
   try {
-    log.info({ action, actorId: ctx.userId ?? "admin", ...meta, }, "harness transcript audit",);
+    log?.info("harness transcript audit", { action, actorId: ctx.userId ?? "admin", ...meta, },);
   } catch {
     // logger may be unavailable in isolated tests
   }
@@ -138,7 +138,7 @@ export function harnessTranscriptRoutes(
 
           try {
             const refs = await listSessionsForSource(cfg as never, kind, {
-              limit: parseIntOr(query.limit, 50,),
+              limit: parseIntOr(query.limit ?? "", 50,),
               cursor: query.cursor,
             },);
 
@@ -251,7 +251,7 @@ export function harnessTranscriptRoutes(
               return jsonError({
                 message: "failed to serialize transcript",
                 status: HttpStatus.InternalServerError,
-                code: ErrorCode.InternalServerError,
+                code: ErrorCode.ServerError,
               },);
             }
 
