@@ -14,4 +14,6 @@ export interface ChatRow {
   story_state?: string;
   gm_config?: string;
   thinking_visibility?: string;
+  /** Owner (creator) user id - gates owner-only affordances. */
+  created_by?: string;
 }

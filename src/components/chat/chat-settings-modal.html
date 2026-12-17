@@ -99,7 +99,7 @@
       <!-- Convert solo chat to group (owner-only, irreversible; hidden once group) -->
       <div
         class="form-group"
-        x-show="currentChat?.type === 'direct' && canTransferOwnership()"
+        x-show="canConvertChatToGroup()"
         style="margin-top: var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-3)"
         data-testid="convert-to-group-section"
       >
