@@ -5,7 +5,7 @@
 import { AUTOROUTE_SCENARIOS, type Config, } from "../schema";
 import { FEATURE_PROFILES, } from "../schema/features";
 import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "../schema/providers";
-import { validateAcpProfiles, } from "../sections/harness";
+import { validateAcpProfiles, validateHarnessTranscripts, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
 import { PROMPT_BUDGET_BOUNDS, RECOMMENDED_CONTEXT_AUTO, RECOMMENDED_CONTEXT_BOUNDS, } from "../sections/prompt";
 
