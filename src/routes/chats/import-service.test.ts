@@ -118,4 +118,34 @@ describe("importChat", () => {
 
     await db.destroy();
   });
+
+  test("normalizes the imported author's note (trimmed, blank -> null)", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+
+    const readNote = async (chatId: string,) =>
+      (await db.selectFrom("chats",).select("author_note",).where("id", "=", chatId,)
+        .executeTakeFirstOrThrow()).author_note;
+
+    const noted = await importChat({
+      database: db,
+      config: testConfig,
+      userId: "u1",
+      imported: { ...IMPORTED, authorNote: "  keep it terse  ", },
+    },);
+
+    expect(await readNote(noted.chatId,),).toBe("keep it terse",);
+
+    const blank = await importChat({
+      database: db,
+      config: testConfig,
+      userId: "u1",
+      imported: { ...IMPORTED, authorNote: "   \n\t ", },
+    },);
+
+    expect(await readNote(blank.chatId,),).toBeNull();
+
+    await db.destroy();
+  });
 });

@@ -109,7 +109,7 @@ export async function importChat({
       createdBy: userId,
       participantIds: [...new Set(actorBySpeaker.values(),),],
       visibility: imported.visibility,
-      authorNote: imported.authorNote,
+      authorNote: imported.authorNote?.trim() || null,
     },);
 
     const warnings = [...imported.warnings,];
