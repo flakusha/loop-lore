@@ -239,6 +239,22 @@ Honkbox checks scope by route family (its `required_scope` rule): admin families
 
 Unknown rows are deliberate: loop-lore has no mapping for them, so read the 403 body rather than assuming a scope from the OpenAI-compatible path.
 
+### Honkbox OpenAI-compatible surfaces
+
+Which honkbox OpenAI-shaped endpoints loop-lore can reach by configuration alone, audited against `src/` (no live probing; statuses are config-surface facts, not reachability guarantees). `works by config` means an existing loop-lore knob can point the existing client at honkbox today.
+
+| Endpoint | Required request fields | Auth header | Response shape | Loop-lore config path + source | Status |
+| -------- | ----------------------- | ----------- | -------------- | ------------------------------ | ------ |
+| `POST /v1/chat/completions` | `model`, `messages` (+ sampling params) | Bearer `apiKey` when configured | OpenAI chat completion (SSE-capable) | `openaiCompatible` provider instance named `honkbox` (`src/integrations/honkbox/endpoint.ts:31-33`); dedicated setup + dispatch (`src/integrations/honkbox/provider.ts:212`, `:267-269`) | works by config |
+| `POST /v1/embeddings` | `model`, `input` | Bearer only via `E2E_EMBEDDINGS_KEY` (else `BYOK_E2E_API_KEY` off-loopback) | `data[0].embedding` vector | `EMBEDDINGS_API=openai` + `EMBEDDINGS_BASE_URL` (`src/memory/embed-provider.ts:53-56`, `:214-217`; wire `:155-185`) | works by config |
+| `POST /v1/rerank` | `model`, `query`, `documents`, `top_n` | None sent off the openrouter path — scoped-key honkbox needs an adapter | `results[]` `{index, score}` (`relevance_score` also accepted) | `RERANK_BASE_URL=<honkbox>/v1` + `RERANK_MODEL` (`src/memory/rerank.ts:100-103`, `:123`, `:152-155`; honkbox `score` shape `:14-16`) | works by config |
+| `POST /v1/audio/transcriptions` | multipart `file` + `response_format` (`srt`/`vtt`); optional `model`/`language`/`sample_rate` | Bearer `apiKey` when configured | Subtitle text (srt/vtt) | Honkbox STT provider (`src/generation/audio/providers/honkbox-stt.ts:206-218`) via `openaiCompatible` entry named `honkbox` or `HONKBOX_BASE_URL`/`HONKBOX_API_KEY`, gated on `audio_cpp` (`src/generation/audio/engine.ts:30-38`, `:65`) | works by config |
+| `POST /v1/audio/speech` | `model`, `input`, optional `voice`, `response_format` | Bearer (required by the loop-lore client) | Raw audio bytes | Generic TTS provider with `BYOK_E2E_BASE_URL=<honkbox>/v1` (`src/generation/audio/providers/openrouter-tts.ts:65`, `:81-97`); the dedicated honkbox TTS provider uses `/v1/synthesize` instead (`src/generation/audio/providers/honkbox-tts.ts:5`) | works by config |
+| `GET /v1/audio/voices` | — | — | — | None: no client or config path in `src/` (no `audio/voices` reference anywhere) | unknown |
+| `POST /v1/images/generations` | `prompt` (+ `model`, size, steps/cfg via the request-body builder) | Bearer `apiKey` when configured, plus `X-Honkbox-Delivery: artifact` on the delivery path | Artifact DTOs (`artifacts[]`) consumed by ingest, or inline image via the openai engine | Endpoint resolution (`src/integrations/honkbox/endpoint.ts:27-52`); dispatch (`src/integrations/honkbox/provider.ts:349-356`, body `src/integrations/honkbox/image-request.ts:174`; caller `src/generation/honkbox-image-dispatch.ts:65-82`) | works by config |
+
+Notes: the embeddings row has no dedicated honkbox client — reachability is entirely the generic OpenAI embeddings transport above. Rerank works by config only against an unauthenticated honkbox (no Bearer is sent unless the rerank provider resolves to openrouter, `src/memory/rerank.ts:146`).
+
 ## References
 
 - llama.cpp: https://github.com/ggml-org/llama.cpp

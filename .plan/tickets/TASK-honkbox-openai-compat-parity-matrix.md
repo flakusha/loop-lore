@@ -3,7 +3,7 @@
 
 # TASK: Honkbox OpenAI-compat parity matrix
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-platform-integrations
@@ -29,7 +29,31 @@ Filed from the 2026-12-05 honkbox integration gap handoff (`.tmp/research/honkbo
 
 **Acceptance Criteria:**
 
-- [ ] Matrix subsection exists in `docs/spec/integrations/llm-serving.md` with all seven endpoint rows and the six named columns.
-- [ ] Each row's status is backed by a source file:line; `works by config` rows name the existing config knobs, all other rows read `needs adapter` or `unknown`.
-- [ ] No source file, schema, dependency or test touched; no test contacts a live honkbox.
-- [ ] Markdown lint passes on the touched doc.
+- [x] Matrix subsection exists in `docs/spec/integrations/llm-serving.md` with all seven endpoint rows and the six named columns.
+- [x] Each row's status is backed by a source file:line; `works by config` rows name the existing config knobs, all other rows read `needs adapter` or `unknown`.
+- [x] No source file, schema, dependency or test touched; no test contacts a live honkbox.
+- [x] Markdown lint passes on the touched doc (`bunx markdownlint-cli2 docs/spec/integrations/llm-serving.md` → 0 issues).
+
+Evidence (2026-12-17, worktree `tree/honkbox-conformance-1216` recreated
+from dev 3d9ecc6b7): new `### Honkbox OpenAI-compatible surfaces`
+subsection after the scoped-keys section in
+`docs/spec/integrations/llm-serving.md`. Row verdicts audited against
+current `src/`: chat completions works by config (dedicated setup:
+`src/integrations/honkbox/provider.ts:212`, dispatch `:267-269`; config
+entry `endpoint.ts:31-33`); embeddings works by config via the generic
+OpenAI transport, no dedicated honkbox client
+(`src/memory/embed-provider.ts:53-56`, `:112-118`, `:155-185`,
+`:214-217`); rerank works by config unauthenticated only — Bearer is
+resolved solely on the openrouter path (`src/memory/rerank.ts:146`,
+`src/memory/background-transport.ts:49-50`), honkbox `score` shape
+accepted (`rerank.ts:14-16`); audio transcriptions works via the
+dedicated honkbox STT provider (`honkbox-stt.ts:206-218`, config +
+`audio_cpp` gate `src/generation/audio/engine.ts:30-38`, `:65`); audio
+speech works by config via the generic TTS provider base
+(`openrouter-tts.ts:65`, `:81-97`) while the dedicated honkbox TTS uses
+`/v1/synthesize` (`honkbox-tts.ts:5`); voices unknown — no `audio/voices`
+reference anywhere in `src/`; images generations works by config
+(`provider.ts:349-356`, `image-request.ts:174`,
+`endpoint.ts:27-52`). Docs-only diff: only this ticket + the spec doc
+changed; `docs/**` is dprint-excluded; markdownlint clean. Commit SHA
+in the lane report (appended post-commit).
