@@ -327,3 +327,25 @@ describe("isCooldownExpired", () => {
     expect(isCooldownExpired(boundary, 60,),).toBe(true,);
   });
 });
+
+describe("matchSelectiveKeys \u2014 reason", () => {
+  const words = new Set(["dragon",],);
+
+  test("matched, no-match, and no-keys are discriminated", () => {
+    expect(matchSelectiveKeys(entry({ keys: JSON.stringify(["dragon",],), },), words, "",).reason,).toBe("matched",);
+    expect(matchSelectiveKeys(entry({ keys: JSON.stringify(["moon",],), },), words, "",).reason,).toBe("no-match",);
+    expect(matchSelectiveKeys(entry(), words, "",).reason,).toBe("no-keys",);
+    expect(
+      matchSelectiveKeys(entry({ key_type: "regex", keys: JSON.stringify(["moon",],), },), words, "the dragon sleeps",)
+        .reason,
+    ).toBe("no-match",);
+  });
+});
+
+describe("passesActivationChance \u2014 injected randomFn", () => {
+  test("draws from the injected roll instead of Math.random", () => {
+    expect(passesActivationChance(0.5, () => 0.49,),).toBe(true,);
+    expect(passesActivationChance(0.5, () => 0.5,),).toBe(false,);
+    expect(passesActivationChance(null, () => 0.99,),).toBe(true,);
+  });
+});

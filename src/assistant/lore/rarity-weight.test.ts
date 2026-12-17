@@ -52,4 +52,9 @@ describe("passesRarityWeight", () => {
     Math.random = () => 0.4;
     expect(passesRarityWeight("rare",),).toBe(true,);
   });
+
+  test("draws from the injected roll instead of Math.random", () => {
+    expect(passesRarityWeight("artifact", () => 0.05,),).toBe(true,);
+    expect(passesRarityWeight("artifact", () => 0.5,),).toBe(false,);
+  });
 });

@@ -88,6 +88,39 @@ export interface PromptParams {
    * `gm_config.assistantRole` ("gm" → "gm", else "player").
    */
   assembleRole?: AssembleRole;
+  /**
+   * Injectable RNG for probabilistic prompt gates (lore activation_chance /
+   * rarity). Threaded into `AssembleContext.randomFn`; omitted in production,
+   * where gates fall back to `Math.random`. Tests / goldens set it for
+   * deterministic assembly.
+   */
+  randomFn?: () => number;
+}
+
+/** Why one scanned lore entry did or did not fire in one assembly. */
+export type LoreScanReason =
+  | "admitted"
+  | "matched"
+  | "no-keys"
+  | "audience"
+  | "confidence-floor"
+  | "cooldown"
+  | "reveal-malformed"
+  | "reveal-unmet"
+  | "no-match"
+  | "activation-chance"
+  | "rarity"
+  | "group-excluded"
+  | "budget-dropped";
+
+/** One lorebook scan-trace entry: the final gate outcome for one lore row. */
+export interface LoreScanTraceEntry {
+  /** Lore row id (`actor_lore_entries` / `world_lore_entries`). */
+  entryId: string;
+  /** Why the entry fired, or the gate that stopped it. */
+  reason: LoreScanReason;
+  /** Keys matched by selective activation (0 for constant/non-selective). */
+  matched: number;
 }
 
 /** */
@@ -169,6 +202,12 @@ export interface AssembledPrompt {
    * view. Absent when the gate was inactive — the pre-feature baseline.
    */
   injectables?: InjectableReport;
+  /**
+   * Lore scan trace (Pyre §2.2): one final gate outcome per lore row the
+   * lore section scanned, in load order. Absent when no lore section ran
+   * or no lore rows were scanned.
+   */
+  loreTrace?: LoreScanTraceEntry[];
 }
 
 /** Minimal actor projection the section builders need. */
@@ -259,10 +298,11 @@ export interface AssembleContext {
   /** Account tier of the two-tier custom instructions (null when unset). */
   userCustomInstructions?: string | null;
   /**
-   * Injectable RNG for the probabilistic memory-injection filter, threaded
-   * from here into `InjectionContext.randomFn`. Omitted in production, where
-   * `injection/decide.ts` falls back to `Math.random`. Tests set it so a
-   * `memorySection` end-to-end run is deterministic instead of ~25-35% flaky.
+   * Injectable RNG for probabilistic gates: the memory-injection filter
+   * (threaded into `InjectionContext.randomFn`) and lore activation_chance /
+   * rarity rolls. Omitted in production, where gates fall back to
+   * `Math.random`. Tests set it so end-to-end runs are deterministic instead
+   * of flaky coin flips (see `memories-keyphrase.test.ts`).
    */
   randomFn?: () => number;
   /** Current turn number for injection cooldowns. Derived from the chat when omitted. */
@@ -278,6 +318,12 @@ export interface AssembleContext {
    * render unfiltered (byte-identical pre-feature baseline).
    */
   injectables?: AssemblyInjectables;
+  /**
+   * Lore scan-trace sink: the assembler creates one array per assembly and
+   * the lore section pushes one entry per scanned row (final gate outcome).
+   * Direct section callers may pass their own array to capture the trace.
+   */
+  loreTrace?: LoreScanTraceEntry[];
 }
 
 /** Builds one prompt section's messages. */

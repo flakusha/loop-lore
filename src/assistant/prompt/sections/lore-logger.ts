@@ -12,6 +12,7 @@
  */
 import { getChildLogger, } from "../../../logger";
 import type { Logger, } from "../../../logger";
+import type { LoreScanTraceEntry, } from "../types";
 import type { InclusionGroupDecision, } from "./lore-activation";
 
 /** Child logger for the lore section; null when no root logger is initialized. */
@@ -35,4 +36,26 @@ export function logGroupAdmissions(decisions: readonly InclusionGroupDecision[],
       skipped_ids: decision.skipped_ids,
     },);
   }
+}
+
+/** Reasons that count as fired in the scan-trace summary. */
+const FIRED_REASONS = new Set(["admitted", "matched", "no-keys",],);
+
+/**
+ * Log one lore scan-trace summary line: rows scanned, rows fired, and skip
+ * counts keyed by the gate that stopped each remaining row (Pyre §2.2).
+ * @param trace Final per-row gate outcomes from one lore section build.
+ * @returns void
+ */
+export function logLoreScanTrace(trace: readonly LoreScanTraceEntry[],): void {
+  const log = loreLogger();
+  if (!log || trace.length === 0) { return; }
+  let fired = 0;
+  const skipped: Record<string, number> = {};
+  for (const entry of trace) {
+    if (FIRED_REASONS.has(entry.reason,)) { fired++; }
+    else { skipped[entry.reason] = (skipped[entry.reason] ?? 0) + 1; }
+  }
+
+  log.debug("lore scan trace", { scanned: trace.length, fired, skipped, },);
 }

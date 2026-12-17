@@ -58,7 +58,7 @@ import {
 import { wrapSection, } from "../../xml-utils";
 import { resolveSectionBudget, } from "../budgets";
 import { recentConversation, } from "../keywords";
-import type { SectionBuilder, } from "../types";
+import type { LoreScanReason, LoreScanTraceEntry, SectionBuilder, } from "../types";
 import {
   admitExclusiveGroups,
   clampScanDepth,
@@ -69,17 +69,15 @@ import {
 } from "./lore-activation";
 import { isLoreDisputed, passesConfidenceFloor, } from "./lore-lifecycle-gate";
 import { loadLore, } from "./lore-load";
-import { logGroupAdmissions, } from "./lore-logger";
+import { logGroupAdmissions, logLoreScanTrace, } from "./lore-logger";
 import type { LoreRow, } from "./lore-types";
 
-/** Per-entry gate outcome: admitted, and how many keys the entry matched. */
+/** Per-entry gate outcome: admitted, how many keys matched, and why. */
 interface EntryAdmission {
   admitted: boolean;
   matched: number;
+  reason: LoreScanReason;
 }
-
-/** Gate outcome for an entry that did not pass the per-entry gates. */
-const rejected: EntryAdmission = { admitted: false, matched: 0, };
 
 export const loreSection: SectionBuilder = {
   name: "lore",
@@ -131,21 +129,27 @@ export const loreSection: SectionBuilder = {
 
     // Final stochastic gates shared by every activation path: ambient
     // activation_chance, then rarity-weighted selection (epic-lore-knowledge).
-    const admitStochastically = (entry: LoreRow,): boolean =>
-      passesActivationChance(entry.activation_chance,) &&
-      passesRarityWeight(entry.rarity,);
+    // Returns the stochastic gate that blocked the entry, or null to admit.
+    // Order preserved: rarity is only rolled when activation_chance passes.
+    const stochasticBlock = (entry: LoreRow,): LoreScanReason | null => {
+      if (!passesActivationChance(entry.activation_chance, ctx.randomFn,)) { return "activation-chance"; }
+      if (!passesRarityWeight(entry.rarity, ctx.randomFn,)) { return "rarity"; }
+      return null;
+    };
+
+    const reject = (reason: LoreScanReason,): EntryAdmission => ({ admitted: false, matched: 0, reason, });
 
     const isRelevant = (entry: LoreRow,): EntryAdmission => {
       // Audience gate first — forbidden lore is never considered for activation.
       if (!isLoreVisibleTo({ audienceScope: parseLoreScope(entry.audience_scope,), }, identityWithLocation,)) {
-        return rejected;
+        return reject("audience",);
       }
 
       // Lifecycle confidence floor (TASK-world-lore-lifecycle-confidence-decay-distortion).
-      if (!passesConfidenceFloor(entry, loaded.lifecycleConfig,)) { return rejected; }
+      if (!passesConfidenceFloor(entry, loaded.lifecycleConfig,)) { return reject("confidence-floor",); }
       // Check cooldown second
       if (!isCooldownExpired(entry.last_activated, entry.cooldown_seconds,)) {
-        return rejected;
+        return reject("cooldown",);
       }
 
       // Secret-lore reveal gate (084/epic-lore-knowledge): entries with a
@@ -158,18 +162,19 @@ export const loreSection: SectionBuilder = {
           .join("\n",);
 
         const condition = parseRevealCondition(entry.reveal_condition,);
-        if (condition === null) { return rejected; }
+        if (condition === null) { return reject("reveal-malformed",); }
         const met = revealConditionMet(condition, {
           words: windowWords(revealWindow,),
           timelineEventTypes: loaded.timelineEvents.eventTypes,
           timelineEventText: loaded.timelineEvents.descriptionText,
         },);
 
-        if (!met) { return rejected; }
+        if (!met) { return reject("reveal-unmet",); }
       }
 
       if (entry.constant || !entry.selective) {
-        return { admitted: admitStochastically(entry,), matched: 0, };
+        const block = stochasticBlock(entry,);
+        return block ? reject(block,) : { admitted: true, matched: 0, reason: "admitted", };
       }
 
       // Selective: build the per-entry scan window (first `scanDepth` messages).
@@ -178,14 +183,17 @@ export const loreSection: SectionBuilder = {
       const words = windowWords(window,);
 
       const match = matchSelectiveKeys(entry, words, window,);
-      if (!match.active) { return rejected; }
-      return { admitted: admitStochastically(entry,), matched: match.matched, };
+      if (!match.active) { return reject("no-match",); }
+      const block = stochasticBlock(entry,);
+      return block ? reject(block,) : { admitted: true, matched: match.matched, reason: match.reason, };
     };
 
     const admittedEntries: LoreRow[] = [];
     const matchedKeys = new Map<LoreRow, number>();
+    const trace: LoreScanTraceEntry[] = [];
     for (const entry of allEntries) {
       const outcome = isRelevant(entry,);
+      trace.push({ entryId: entry.id, reason: outcome.reason, matched: outcome.matched, },);
       if (!outcome.admitted) { continue; }
       admittedEntries.push(entry,);
       matchedKeys.set(entry, outcome.matched,);
@@ -204,6 +212,18 @@ export const loreSection: SectionBuilder = {
     );
 
     logGroupAdmissions(groupAdmission.decisions,);
+    // Final-outcome reclassification: group losers fired the per-entry gates
+    // but were excluded by the exclusive group pass.
+    const groupAdmittedIds = new Set(groupAdmission.admitted.map((e,) => e.id),);
+    for (const t of trace) {
+      if (
+        (t.reason === "admitted" || t.reason === "matched" || t.reason === "no-keys") &&
+        !groupAdmittedIds.has(t.entryId,)
+      ) {
+        t.reason = "group-excluded";
+      }
+    }
+
     const relevantEntries: (LoreRow & { matched_keys: number })[] = groupAdmission.admitted;
 
     // Budget ordering (TASK-context-budget-lore-prune-order): high-priority
@@ -234,6 +254,20 @@ export const loreSection: SectionBuilder = {
       }),),
       { maxTokens: await resolveSectionBudget(ctx, "lore",), },
     ).map((m,) => m.entry);
+
+    // Final-outcome reclassification + surfacing: budget losers, then hand
+    // the finished trace to the assembly sink (if any) and the debug log.
+    const budgetedIds = new Set(budgeted.map((e,) => e.id),);
+    for (const t of trace) {
+      if (
+        (t.reason === "admitted" || t.reason === "matched" || t.reason === "no-keys") && !budgetedIds.has(t.entryId,)
+      ) {
+        t.reason = "budget-dropped";
+      }
+    }
+
+    if (ctx.loreTrace) { ctx.loreTrace.push(...trace,); }
+    logLoreScanTrace(trace,);
 
     relevantEntries.length = 0;
     relevantEntries.push(...budgeted,);

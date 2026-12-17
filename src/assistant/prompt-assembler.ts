@@ -119,6 +119,8 @@ export class PromptAssembler {
       compression,
       // Debug `?` provenance — only when the gate ran.
       ...(ctx.injectables ? { injectables: ctx.injectables.report(), } : {}),
+      // Lore scan trace — only when lore rows were scanned.
+      ...(ctx.loreTrace?.length ? { loreTrace: ctx.loreTrace, } : {}),
     };
   }
 
@@ -336,6 +338,8 @@ export class PromptAssembler {
       userCustomInstructions,
       isStory,
       injectables,
+      randomFn: efParams.randomFn,
+      loreTrace: [],
     };
 
     return { ctx, resolvedResponseLength, };

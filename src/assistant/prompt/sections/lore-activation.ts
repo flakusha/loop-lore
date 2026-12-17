@@ -64,7 +64,9 @@ function compileKeyRegex(key: string,): RegExp | null {
   return compileSafeRegExp(key, "i",);
 }
 
-/** Result of matching a lore entry's activation condition against the scan window. */
+/** Why a selective match came out the way it did (lore scan trace). */
+export type SelectiveMatchReason = "matched" | "no-match" | "no-keys";
+
 export interface SelectiveMatch {
   /** Whether the entry's activation condition is satisfied. */
   active: boolean;
@@ -73,6 +75,8 @@ export interface SelectiveMatch {
    * rank by (generic fallback vs. specific override).
    */
   matched: number;
+  /** Discriminant for the lore scan trace: matched, no condition, or no match. */
+  reason: SelectiveMatchReason;
 }
 
 /**
@@ -112,14 +116,14 @@ export function matchSelectiveKeys(
  */
 function matchRegexKeys(entry: ActivationEntry, text: string,): SelectiveMatch {
   const patterns = parseKeywords(entry.keys,);
-  if (patterns.length === 0) { return { active: true, matched: 0, }; }
+  if (patterns.length === 0) { return { active: true, matched: 0, reason: "no-keys", }; }
   let matched = 0;
   for (const key of patterns) {
     const re = compileKeyRegex(key,);
     if (re?.test(text,)) { matched++; }
   }
 
-  return { active: matched > 0, matched, };
+  return { active: matched > 0, matched, reason: matched > 0 ? "matched" : "no-match", };
 }
 
 /**
@@ -134,7 +138,7 @@ function matchKeyGroups(groups: string[][], words: ReadonlySet<string>,): Select
     if (group.every((k,) => words.has(k.toLowerCase(),))) { matched = Math.max(matched, group.length,); }
   }
 
-  return { active: matched > 0, matched, };
+  return { active: matched > 0, matched, reason: matched > 0 ? "matched" : "no-match", };
 }
 
 /**
@@ -145,24 +149,25 @@ function matchKeyGroups(groups: string[][], words: ReadonlySet<string>,): Select
  */
 function matchPlainKeys(entry: ActivationEntry, words: ReadonlySet<string>,): SelectiveMatch {
   const keys = parseKeywords(entry.keys,);
-  if (keys.length === 0) { return { active: true, matched: 0, }; }
+  if (keys.length === 0) { return { active: true, matched: 0, reason: "no-keys", }; }
   let matched = 0;
   for (const key of keys) {
     if (words.has(key.toLowerCase(),)) { matched++; }
   }
 
-  return { active: matched > 0, matched, };
+  return { active: matched > 0, matched, reason: matched > 0 ? "matched" : "no-match", };
 }
 
 /**
  * Whether an otherwise-relevant entry is admitted by its activation_chance.
  * @param chance
+ * @param randomFn Injectable RNG (defaults to `Math.random`)
  * @returns void
  */
-export function passesActivationChance(chance: number | null,): boolean {
+export function passesActivationChance(chance: number | null, randomFn?: () => number,): boolean {
   if (chance == null) { return true; }
   const clamped = Math.min(1, Math.max(0, chance,),);
-  return Math.random() < clamped;
+  return (randomFn ?? Math.random)() < clamped;
 }
 
 /**

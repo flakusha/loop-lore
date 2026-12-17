@@ -14,7 +14,7 @@ import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { estimateTokens, } from "../../../chat/token-utils";
 import { PromptSection, } from "../../../config/sections/prompt";
-import { MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
+import { ItemRarity, MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
 import { TraitCategory, } from "../../../db/enums-character";
 import {
   LoreEntryStatus,
@@ -34,7 +34,7 @@ import {
   insertWorlds,
   insertWorldTimelineEvents,
 } from "../../../test-utils/insert-helpers";
-import type { AssembleContext, } from "../types";
+import type { AssembleContext, LoreScanTraceEntry, } from "../types";
 import { loreSection, MAX_CONVERGENT_EVENTS, MAX_LORE_TOKENS, MAX_PROMPT_STEERINGS, } from "./lore";
 
 describe("loreSection — audience-constrained world-lore injection", () => {
@@ -1248,6 +1248,121 @@ describe("loreSection — budget prune order", () => {
       expect(text,).toBe("<lore>\nHigh priority lore.\n\nLow priority lore.\n</lore>",);
     } finally {
       await sqlite.close();
+    }
+  });
+});
+
+/**
+ * loreSection scan trace (Pyre \u00a72.2) + determinism seam (Pyre \u00a72.1): every
+ * scanned row lands on `ctx.loreTrace` with its final gate reason, and the
+ * stochastic gates draw from the injected `ctx.randomFn`, not `Math.random`.
+ */
+describe("loreSection \u2014 scan trace + injected randomFn", () => {
+  const enabled = LoreEntryStatus.Enabled;
+  const beforeChar = LorePosition.BeforeChar;
+  const CHAT_ID = "lore-trace-chat";
+
+  test("records the final gate reason per scanned entry", async () => {
+    createLoggerSafe();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "gm", "GM",);
+      const user = await db.selectFrom("users",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertActors(db, "Hero",);
+      const actor = await db.selectFrom("actors",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertWorlds(db, user.id, "Trace World",);
+      const world = await db.selectFrom("worlds",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertChats(db, "Trace Chat", user.id, { id: CHAT_ID as never, world_id: world.id, },);
+      await insertMessages(db, CHAT_ID, actor.id, MessageRole.User, "The dragon sleeps.", {
+        status: MessageStatus.Confirmed,
+        visibility: MessageVisibility.Visible,
+        created_at: new Date(Date.UTC(2026, 0, 1,),).toISOString(),
+      },);
+
+      const base = { enabled, position: beforeChar, cooldown_seconds: 0, };
+      await insertWorldLoreEntries(db, world.id, "Constant lore fires.", {
+        ...base,
+        id: "trace-constant",
+        constant: 1,
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "Dragon lore fires.", {
+        ...base,
+        id: "trace-matched",
+        selective: 1,
+        keys: JSON.stringify(["dragon",],),
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "Moon lore stays hidden.", {
+        ...base,
+        id: "trace-nomatch",
+        selective: 1,
+        keys: JSON.stringify(["moon",],),
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "Chance lore blocked.", {
+        ...base,
+        id: "trace-chance",
+        constant: 1,
+        activation_chance: 0.5,
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "Rarity lore blocked.", {
+        ...base,
+        id: "trace-rarity",
+        constant: 1,
+        rarity: ItemRarity.Artifact,
+      },);
+
+      await insertWorldLoreEntries(db, world.id, "Elf-only lore blocked.", {
+        ...base,
+        id: "trace-audience",
+        constant: 1,
+        audience_scope: JSON.stringify({ subject: { kind: "race", race: "dark elf", }, },),
+      },);
+
+      // Both rolls block either stochastic gate regardless of load order:
+      // 0.9 and 0.5 are >= the 0.5 chance and >= the 0.1 artifact weight.
+      const rolls = [0.9, 0.5,];
+      const trace: LoreScanTraceEntry[] = [];
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actor.id,
+          display_name: "Hero",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: CHAT_ID, mode: "story", world_id: world.id, current_location_id: null, },
+        params: { actorId: actor.id, chatId: CHAT_ID, modelId: "test-model", },
+        isStory: true,
+        tokenBudget: 4000,
+        randomFn: () => rolls.shift() ?? 0.99,
+        loreTrace: trace,
+      };
+
+      const built = await loreSection.build(ctx,);
+      const text = built.map((m,) => m.content).join("\n",);
+      expect(text,).toContain("Constant lore fires.",);
+      expect(text,).toContain("Dragon lore fires.",);
+      expect(text,).not.toContain("Moon lore",);
+      expect(text,).not.toContain("blocked.",);
+
+      expect(trace.length,).toBe(6,);
+      const byId = new Map(trace.map((t,) => [t.entryId, t,]),);
+      expect(byId.get("trace-constant",)?.reason,).toBe("admitted",);
+      expect(byId.get("trace-matched",),).toMatchObject({ reason: "matched", matched: 1, },);
+      expect(byId.get("trace-nomatch",)?.reason,).toBe("no-match",);
+      expect(byId.get("trace-chance",)?.reason,).toBe("activation-chance",);
+      expect(byId.get("trace-rarity",)?.reason,).toBe("rarity",);
+      expect(byId.get("trace-audience",)?.reason,).toBe("audience",);
+    } finally {
+      sqlite.close();
     }
   });
 });
