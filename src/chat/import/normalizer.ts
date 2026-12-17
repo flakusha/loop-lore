@@ -50,14 +50,6 @@ function stringField(value: unknown,): string | null {
 }
 
 /**
- * @param value - untrusted JSON value
- * @returns the value when it is a finite number, else null
- */
-function numberField(value: unknown,): number | null {
-  return typeof value === "number" && Number.isFinite(value,) ? value : null;
-}
-
-/**
  * Read one untrusted attachment record.
  * @param entry - untrusted array element
  * @returns metadata, or null when the entry carries no usable asset id
@@ -66,7 +58,7 @@ function attachmentMetadata(entry: unknown,): ImportedAttachment | null {
   if (!isRecord(entry,)) { return null; }
   const assetId = stringField(entry.assetId,);
   if (assetId === null || assetId.trim() === "") { return null; }
-  const order = numberField(entry.order,);
+  const order = typeof entry.order === "number" && Number.isFinite(entry.order,) ? entry.order : null;
   const caption = stringField(entry.caption,);
   const label = stringField(entry.label,);
   return {
@@ -160,7 +152,12 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
       sourceId: stringField(entry.id,) ?? undefined,
       parentId: stringField(entry.parent_id,),
       modelId: stringField(entry.model_id,),
-      tokenCount: numberField(entry.token_count,) ?? numberField(entry.token_count_total,),
+      tokenCount: (typeof entry.token_count === "number" && Number.isFinite(entry.token_count,)
+        ? entry.token_count
+        : null) ??
+        (typeof entry.token_count_total === "number" && Number.isFinite(entry.token_count_total,)
+          ? entry.token_count_total
+          : null),
       attachments: attachmentParse.attachments.length > 0 ? attachmentParse.attachments : undefined,
     },);
   }

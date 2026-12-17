@@ -3,20 +3,12 @@
 
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
-import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
-import { resolveMessageContentForRender, } from "../messages/render-message-content";
-import {
-  formatHtml,
-  formatJson,
-  formatJsonl,
-  formatMarkdown,
-  formatPlainText,
-  parseStoredAttachments,
-} from "./format";
-import type { HandlerOpts, MessageData, } from "./types";
+import { collectChatExport, } from "./collect";
+import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
+import type { HandlerOpts, } from "./types";
 
 /**
  * @param root0
@@ -40,65 +32,9 @@ export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/a
       const access = await checkChatAccess(database, chatId, userId, userRole,);
       if (!access.ok) { return notFound("Chat not found",); }
 
-      const chat = await database
-        .selectFrom("chats",)
-        .select(["id", "name", "type", "mode", "created_at", "author_note",],)
-        .where("id", "=", chatId,)
-        .executeTakeFirst();
-
-      if (!chat) { return notFound("Chat not found",); }
-
-      // Fetch all confirmed, visible messages
-      const rows = await database
-        .selectFrom("messages",)
-        .innerJoin("actors", "actors.id", "messages.actor_id",)
-        .select([
-          "messages.id",
-          "messages.chat_id",
-          "messages.content",
-          "messages.content_encoding",
-          "messages.key_id",
-          "messages.role",
-          "messages.created_at",
-          "messages.model_id",
-          "messages.token_count_total",
-          "messages.attachments",
-          "actors.display_name",
-        ],)
-        .where("messages.chat_id", "=", chatId,)
-        .where("messages.status", "=", MessageStatus.Confirmed,)
-        .where("messages.visibility", "=", MessageVisibility.Visible,)
-        .where("messages.role", "in", [MessageRole.User, MessageRole.Assistant, MessageRole.Character,],)
-        .orderBy("messages.created_at", "asc",)
-        .execute();
-
-      // Resolve message bodies to plaintext via the shared helper so exports
-      // carry decoded text — never raw ciphertext (data leak) nor base64 gzip
-      // (which would be opaque to importers and silently inflate file sizes).
-      // BUG-regex-transform-runs-at-store-time-not-render-time: mirror the
-      // render-time transform pipeline so an exported file matches what
-      // the user sees in the UI for the current config.
-      const regexTransforms = config?.generation?.regexTransforms ?? [];
-      const messages: MessageData[] = [];
-      for (const row of rows) {
-        let content: string;
-        try {
-          content = await resolveMessageContentForRender(database, row, regexTransforms,);
-        } catch {
-          content = "[Encrypted — unable to decrypt]";
-        }
-
-        messages.push({
-          id: row.id,
-          content,
-          role: row.role,
-          created_at: row.created_at,
-          display_name: row.display_name,
-          model_id: row.model_id,
-          token_count_total: row.token_count_total,
-          attachments: parseStoredAttachments(row.attachments,),
-        },);
-      }
+      const data = await collectChatExport(database, chatId, config,);
+      if (!data) { return notFound("Chat not found",); }
+      const { chat, messages, } = data;
 
       const safeName = chat.name.replaceAll(/[^a-z0-9]/gi, "_",);
 

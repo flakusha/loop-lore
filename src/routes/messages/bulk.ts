@@ -8,17 +8,15 @@
  */
 import { type Context, Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
-import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
-import { formatJson, formatMarkdown, parseStoredAttachments, } from "../chat-export/format";
-import type { MessageData, } from "../chat-export/types";
+import { collectChatExport, } from "../chat-export/collect";
+import { formatJson, formatMarkdown, } from "../chat-export/format";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
-import { resolveMessageContentForRender, } from "./render-message-content";
 import type { HandlerOpts, } from "./types";
 
 type Ctx = Context & AuthContext;
@@ -174,61 +172,9 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
           return notFound("Chat not found",);
         }
 
-        const chat = await database
-          .selectFrom("chats",)
-          .select(["id", "name", "type", "mode", "created_at", "author_note",],)
-          .where("id", "=", chatId,)
-          .executeTakeFirst();
-
-        if (!chat) { return notFound("Chat not found",); }
-
-        const rows = await database
-          .selectFrom("messages",)
-          .innerJoin("actors", "actors.id", "messages.actor_id",)
-          .select([
-            "messages.id",
-            "messages.chat_id",
-            "messages.content",
-            "messages.content_encoding",
-            "messages.key_id",
-            "messages.role",
-            "messages.created_at",
-            "messages.model_id",
-            "messages.token_count_total",
-            "messages.attachments",
-            "actors.display_name",
-          ],)
-          .where("messages.chat_id", "=", chatId,)
-          .where("messages.id", "in", [...new Set(body.ids,),],)
-          .where("messages.status", "=", MessageStatus.Confirmed,)
-          .where("messages.visibility", "=", MessageVisibility.Visible,)
-          .where("messages.role", "in", [MessageRole.User, MessageRole.Assistant, MessageRole.Character,],)
-          .orderBy("messages.created_at", "asc",)
-          .execute();
-
-        // Same decrypt + render-time transform path as a full chat export:
-        // never emit raw ciphertext for an encrypted chat.
-        const transforms = config?.generation?.regexTransforms ?? [];
-        const messages: MessageData[] = [];
-        for (const row of rows) {
-          let content: string;
-          try {
-            content = await resolveMessageContentForRender(database, row, transforms,);
-          } catch {
-            content = "[Encrypted — unable to decrypt]";
-          }
-
-          messages.push({
-            id: row.id,
-            content,
-            role: row.role,
-            created_at: row.created_at,
-            display_name: row.display_name,
-            model_id: row.model_id,
-            token_count_total: row.token_count_total,
-            attachments: parseStoredAttachments(row.attachments,),
-          },);
-        }
+        const data = await collectChatExport(database, chatId, config, body.ids,);
+        if (!data) { return notFound("Chat not found",); }
+        const { chat, messages, } = data;
 
         const isJson = body.format === "json";
         const safeName = chat.name.replaceAll(/[^a-z0-9]/gi, "_",);
