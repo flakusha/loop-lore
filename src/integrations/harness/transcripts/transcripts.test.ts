@@ -231,6 +231,148 @@ describe("opencode sqlite adapter", () => {
     expect(JSON.stringify(parsed,),).not.toContain("sk-1234567890",);
     rmSync(root, { recursive: true, force: true, },);
   });
+
+  it("merges parts and maps tool results from the DB", async () => {
+    const dbRoot = tmpDir();
+    const dbPath = join(dbRoot, "opencode.db",);
+    const db = new Database(dbPath,);
+    db.exec(
+      "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, title TEXT, directory TEXT, time_created TEXT, time_updated TEXT);",
+    );
+
+    db.exec(
+      "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, data TEXT, time_created TEXT);",
+    );
+
+    db.exec(
+      "CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT, PRIMARY KEY(message_id, ordinal));",
+    );
+
+    db.query("INSERT INTO session_v2 (id,title,directory,time_created,time_updated) VALUES (?,?,?,?,?)",).run(
+      "ses_2",
+      "t",
+      "/home/flak/proj",
+      "1",
+      "2",
+    );
+
+    const insertMsg = (id: string, type: string, seq: number, data: unknown, ts: string,) =>
+      db.query("INSERT INTO session_message (id,session_id,type,seq,data,time_created) VALUES (?,?,?,?,?,?)",).run(
+        id,
+        "ses_2",
+        type,
+        seq,
+        JSON.stringify(data,),
+        ts,
+      );
+
+    insertMsg("m1", "assistant", 1, { role: "assistant", }, "1",);
+    insertMsg("m2", "user", 2, {
+      content: [
+        { type: "tool-invocation", toolCallId: "c2", toolName: "read", args: { a: 1, }, },
+        "bare string part",
+        { type: "weird", text: "fallback text", },
+      ],
+    }, "2",);
+
+    const part = (ordinal: number, data: unknown,) =>
+      db.query("INSERT INTO session_part (message_id,session_id,ordinal,type,data) VALUES (?,?,?,?,?)",).run(
+        "m1",
+        "ses_2",
+        ordinal,
+        "part",
+        JSON.stringify(data,),
+      );
+
+    part(1, { type: "text", text: "part text", },);
+    part(2, { type: "reasoning", text: "think", },);
+    part(3, {
+      type: "tool-result",
+      toolCallId: "c1",
+      toolName: "bash",
+      isError: true,
+      result: { token: "sk-1234567890", },
+    },);
+
+    db.query("INSERT INTO session_part (message_id,session_id,ordinal,type,data) VALUES (?,?,?,?,?)",).run(
+      "m1",
+      "ses_2",
+      4,
+      "raw",
+      JSON.stringify("plain string part",),
+    );
+
+    db.query("INSERT INTO session_part (message_id,session_id,ordinal,type,data) VALUES (?,?,?,?,?)",).run(
+      "m1",
+      "ses_2",
+      5,
+      "junk",
+      "not json",
+    );
+
+    db.close();
+
+    const refs = await openCodeAdapter.listSessions(dbRoot, { maxBytes: 1024 * 1024, maxTurns: 200, limit: 10, },);
+    expect(refs.length,).toBe(1,);
+    const parsed = await openCodeAdapter.parseSession(refs[0]!, dbRoot, { maxBytes: 1024 * 1024, maxTurns: 200, },);
+    expect(parsed.turns[0]?.text,).toContain("part text",);
+    expect(parsed.turns[0]?.thinking,).toContain("think",);
+    expect(parsed.turns[0]?.toolResults[0]?.status,).toBe("failed",);
+    expect(parsed.turns[1]?.toolCalls[0]?.name,).toBe("read",);
+    expect(parsed.turns[1]?.text,).toContain("fallback text",);
+    expect(JSON.stringify(parsed,),).not.toContain("sk-1234567890",);
+
+    const limited = await openCodeAdapter.parseSession(refs[0]!, dbRoot, { maxBytes: 1024 * 1024, maxTurns: 1, },);
+    expect(limited.warnings,).toContain("turn_limit_reached",);
+    rmSync(dbRoot, { recursive: true, force: true, },);
+  });
+
+  it("reports a DB without a message table and detects empty roots as false", async () => {
+    const dbRoot = tmpDir();
+    expect(await openCodeAdapter.detect(dbRoot,),).toBe(false,);
+    const dbPath = join(dbRoot, "opencode.db",);
+    const db = new Database(dbPath,);
+    db.exec(
+      "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, title TEXT, directory TEXT, time_created TEXT, time_updated TEXT);",
+    );
+
+    db.query("INSERT INTO session_v2 (id,title,directory,time_created,time_updated) VALUES (?,?,?,?,?)",).run(
+      "ses_x",
+      "t",
+      "/home/flak/p",
+      "1",
+      "2",
+    );
+
+    db.close();
+
+    const refs = await openCodeAdapter.listSessions(dbRoot, { maxBytes: 1024 * 1024, maxTurns: 200, limit: 10, },);
+    expect(refs.length,).toBe(1,);
+    const parsed = await openCodeAdapter.parseSession(refs[0]!, dbRoot, { maxBytes: 1024 * 1024, maxTurns: 200, },);
+    expect(parsed.warnings,).toContain("no_message_table",);
+    expect(parsed.turns.length,).toBe(0,);
+    rmSync(dbRoot, { recursive: true, force: true, },);
+  });
+
+  it("falls back to the legacy JSON layout", async () => {
+    const legacyRoot = tmpDir();
+    const sessionDir = join(legacyRoot, "storage", "session", "proj1",);
+    mkdirSync(sessionDir, { recursive: true, },);
+    writeFileSync(
+      join(sessionDir, "ses_legacy.json",),
+      JSON.stringify({ id: "ses_legacy", directory: "/home/flak/proj", time: { created: 1, updated: 2, }, },),
+    );
+
+    expect(await openCodeAdapter.detect(legacyRoot,),).toBe(true,);
+    const refs = await openCodeAdapter.listSessions(legacyRoot, { maxBytes: 1024 * 1024, maxTurns: 200, limit: 10, },);
+    expect(refs.length,).toBe(1,);
+    expect(refs[0]?.format,).toBe("json",);
+    const parsed = await openCodeAdapter.parseSession(refs[0]!, legacyRoot, { maxBytes: 1024 * 1024, maxTurns: 200, },);
+    expect(parsed.warnings,).toContain("legacy_session_metadata_only",);
+    expect(parsed.source.sessionId,).toBe("ses_legacy",);
+    expect(JSON.stringify(parsed,),).not.toContain("/home/flak/proj",);
+    rmSync(legacyRoot, { recursive: true, force: true, },);
+  });
 });
 
 describe("previewByLocator", () => {

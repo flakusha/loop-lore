@@ -137,4 +137,97 @@ describe("harness transcript routes", () => {
     const rows = await fixture.db.selectFrom("harness_external_transcripts",).selectAll().execute();
     expect(rows.length,).toBe(1,);
   });
+
+  it("lists sources and sessions and rejects bad sources", async () => {
+    const file = join(root, "s.jsonl",);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        type: "message",
+        id: "m1",
+        timestamp: "t1",
+        message: { role: "assistant", content: [{ type: "text", text: "hi", },], },
+      },) + "\n",
+    );
+
+    initHarnessTranscriptsSettings({
+      enabled: true,
+      maxBytes: 1024 * 1024,
+      maxTurns: 200,
+      redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+      sources: [{ kind: "omp", enabled: true, roots: [root,], },],
+    },);
+
+    const src = await app(fixture.db,).handle(new Request("http://local/api/v1/harness/transcripts/sources",),);
+    expect(src.status,).toBe(200,);
+    const srcBody = await src.json() as { sources: Array<{ kind: string; available: boolean }> };
+    expect(srcBody.sources[0]?.kind,).toBe("omp",);
+    expect(srcBody.sources[0]?.available,).toBe(true,);
+
+    const badSource = await app(fixture.db,).handle(
+      new Request("http://local/api/v1/harness/transcripts/sessions?source=nope",),
+    );
+
+    expect(badSource.status,).toBe(400,);
+
+    const list = await app(fixture.db,).handle(
+      new Request("http://local/api/v1/harness/transcripts/sessions?source=omp&limit=5",),
+    );
+
+    expect(list.status,).toBe(200,);
+    const listBody = await list.json() as { sessions: Array<{ sessionId: string }> };
+    expect(listBody.sessions.length,).toBe(1,);
+  });
+
+  it("rejects bad preview and import payloads and reads imports by id", async () => {
+    const file = join(root, "s.jsonl",);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        type: "message",
+        id: "m1",
+        timestamp: "t1",
+        message: { role: "assistant", content: [{ type: "text", text: "hi", },], },
+      },) + "\n",
+    );
+
+    initHarnessTranscriptsSettings({
+      enabled: true,
+      maxBytes: 1024 * 1024,
+      maxTurns: 200,
+      redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+      sources: [{ kind: "omp", enabled: true, roots: [root,], },],
+    },);
+
+    const post = (route: string, body: unknown,) =>
+      app(fixture.db,).handle(
+        new Request(`http://local/api/v1/harness/transcripts/${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify(body,),
+        },),
+      );
+
+    expect((await post("preview", { source: "nope", locator: file, },)).status,).toBe(400,);
+    expect((await post("import", { source: "nope", locator: file, },)).status,).toBe(400,);
+    // A locator outside the configured roots throws inside the handler catch.
+    expect((await post("preview", { source: "omp", locator: "/etc/hostname", },)).status,).toBe(400,);
+    expect((await post("import", { source: "omp", locator: "/etc/hostname", },)).status,).toBe(400,);
+
+    const imported = await post("import", { source: "omp", locator: file, },);
+    expect(imported.status,).toBe(201,);
+    const importedBody = await imported.json() as { imported: { id: string } };
+
+    const got = await app(fixture.db,).handle(
+      new Request(`http://local/api/v1/harness/transcripts/imports/${importedBody.imported.id}`,),
+    );
+
+    expect(got.status,).toBe(200,);
+
+    const missing = await app(fixture.db,).handle(
+      new Request("http://local/api/v1/harness/transcripts/imports/does-not-exist",),
+    );
+
+    expect(missing.status,).toBe(404,);
+  });
 });
