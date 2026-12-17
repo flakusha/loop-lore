@@ -3,6 +3,7 @@ import {
   buildImageGenOptionsBody,
   IMAGE_GEN_OPTION_DEFAULTS,
   imageGenOptions,
+  imageGenOptionsFrom,
   mergeImageGenOptions,
 } from "./image-gen-options";
 
@@ -100,6 +101,14 @@ describe("mergeImageGenOptions", () => {
         negative_prompt: "",
       },),
     ).toEqual({ chatId: "c1", messageId: "m1", prompt: "paint", steps: 20, n: 2, },);
+  });
+});
+
+describe("imageGenOptionsFrom", () => {
+  test("reads the sheet off a carrier and yields undefined without it", () => {
+    const options = { steps: 12, };
+    expect(imageGenOptionsFrom({ _imageGenOptions: options, },),).toBe(options,);
+    expect(imageGenOptionsFrom({},),).toBeUndefined();
   });
 });
 
