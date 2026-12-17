@@ -20,7 +20,7 @@ import type { CanonicalCharacter, } from "../../characters/spec";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { authenticate, } from "../../middleware/auth";
-import { jsonParseOr, } from "../../utils";
+
 import { ActorIdParams, ErrorResponse, } from "../../validation/schemas";
 import {
   SourceUpdateApplyBody,
@@ -28,6 +28,13 @@ import {
   SourceUpdateResponse,
 } from "../../validation/schemas/character-updates";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import {
+  buildApplyUpdate,
+  computeTextDiff,
+  normalizeApplyFields,
+  settingsSource,
+  sourceUpdateStatus,
+} from "./source-update-diff";
 
 /** Plugin options. `sources` defaults to the built-in Chub source. */
 export interface SourceUpdateRoutesOpts {
@@ -36,31 +43,6 @@ export interface SourceUpdateRoutesOpts {
   sources?: CharacterSource[];
   fetchImpl?: typeof fetch;
 }
-
-/** Text fields compared/applied: public (card) name -> canonical key + actor column. */
-interface TextFieldMapping {
-  field: string;
-  canonical: keyof CanonicalCharacter;
-  column: string;
-}
-
-const TEXT_FIELDS: readonly TextFieldMapping[] = [
-  { field: "name", canonical: "name", column: "display_name", },
-  { field: "description", canonical: "description", column: "description", },
-  { field: "personality", canonical: "personality", column: "personality", },
-  { field: "appearance", canonical: "appearance", column: "appearance", },
-  { field: "scenario", canonical: "scenario", column: "scenario", },
-  { field: "first_mes", canonical: "welcome_message", column: "welcome_message", },
-  { field: "mes_example", canonical: "mes_example", column: "mes_example", },
-  { field: "system_prompt", canonical: "system_prompt", column: "system_prompt", },
-  { field: "post_history_instructions", canonical: "post_history_instructions", column: "post_history_instructions", },
-  { field: "creator_notes", canonical: "creator_notes", column: "creator_notes", },
-];
-
-/** Accepted apply-field aliases: `welcome_message` is the canonical key for `first_mes`. */
-const FIELD_ALIASES: Record<string, string> = { welcome_message: "first_mes", };
-
-const VALUE_LIMIT = 200;
 
 type ActorRow = {
   id: string;
@@ -117,30 +99,6 @@ function sourceErrorResponse(error: unknown,): Response {
     message: error instanceof Error ? error.message : "source request failed",
     status: HttpStatus.BadGateway,
   },);
-}
-
-/** Provenance recorded in `settings.source` by older imports (pre-columns). */
-function settingsSource(settings: string,): { host?: string; remoteId?: string; url?: string } {
-  const parsed = jsonParseOr<unknown>(settings ?? "{}", null,);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed,)) { return {}; }
-  const stored = (parsed as Record<string, unknown>).source;
-  if (!stored || typeof stored !== "object" || Array.isArray(stored,)) { return {}; }
-  const s = stored as Record<string, unknown>;
-  return {
-    host: typeof s.host === "string" ? s.host : undefined,
-    remoteId: typeof s.remoteId === "string" ? s.remoteId : undefined,
-    url: typeof s.url === "string" ? s.url : undefined,
-  };
-}
-
-/** Normalise a possibly-null text value for comparison. */
-function norm(value: unknown,): string {
-  return typeof value === "string" ? value : value == null ? "" : String(value,);
-}
-
-/** Truncate a diff value for the UI. */
-function short(value: string,): string {
-  return value.length > VALUE_LIMIT ? value.slice(0, VALUE_LIMIT,) : value;
 }
 
 /**
@@ -245,21 +203,8 @@ export function sourceUpdateRoutes(opts: SourceUpdateRoutesOpts, prefix = "/api"
 
       const localVersion = actor.character_version ?? null;
       const remoteVersion = remote.character_version ?? null;
-      const status = localVersion && remoteVersion
-        ? (localVersion === remoteVersion ? "current" : "update_available")
-        : "unknown";
-
-      const diff = TEXT_FIELDS.flatMap((entry,) => {
-        const localValue = norm(actor[entry.column],);
-        const remoteValue = norm(remote[entry.canonical],);
-        return localValue === remoteValue
-          ? []
-          : [{
-            field: entry.field,
-            localValue: short(localValue,),
-            remoteValue: short(remoteValue,),
-          },];
-      },);
+      const status = sourceUpdateStatus(localVersion, remoteVersion,);
+      const diff = computeTextDiff(actor, remote,);
 
       return jsonResponse({
         status,
@@ -290,9 +235,8 @@ export function sourceUpdateRoutes(opts: SourceUpdateRoutesOpts, prefix = "/api"
       if (auth instanceof Response) { return auth; }
 
       const submitted: string[] = Array.isArray(ctx.body?.fields,) ? ctx.body.fields : [];
-      const normalized = submitted.map((f,) => FIELD_ALIASES[f] ?? f);
-      const known = new Set(TEXT_FIELDS.map((e,) => e.field),);
-      if (submitted.length === 0 || normalized.some((f,) => !known.has(f,))) {
+      const normalized = normalizeApplyFields(submitted,);
+      if (normalized === null) {
         return jsonError({
           message: "fields must be a non-empty subset of the supported text fields",
           status: HttpStatus.BadRequest,
@@ -310,12 +254,7 @@ export function sourceUpdateRoutes(opts: SourceUpdateRoutesOpts, prefix = "/api"
       const remote = await fetchRemoteCard(resolved.provider, resolved.remoteId,);
       if (remote instanceof Response) { return remote; }
 
-      const update: Record<string, unknown> = {};
-      for (const field of new Set(normalized,)) {
-        const entry = TEXT_FIELDS.find((e,) => e.field === field)!;
-        const value = remote[entry.canonical];
-        update[entry.column] = typeof value === "string" ? value : value == null ? null : String(value,);
-      }
+      const update: Record<string, unknown> = buildApplyUpdate(normalized, remote,);
 
       const remoteVersion = remote.character_version ?? null;
       if (remoteVersion !== null) { update.character_version = remoteVersion; }

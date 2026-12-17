@@ -13,7 +13,8 @@
 // as upstream stores them) so a hostile id cannot escape the host prefix.
 
 import { asNumber, asRecord, asString, safeFetch, safeJsonStringify, } from "../../utils";
-import { parseExpiryMs, toDate, } from "../../utils/date";
+import { toDate, } from "../../utils/date";
+import { clampInt, httpError, PNG_MAGIC, readCapped, TIMEOUT_MS, } from "./http";
 import { ProviderRateLimiter, } from "./rate-limiter";
 import type {
   CharacterSource,
@@ -32,9 +33,7 @@ export interface CharaVaultSourceOptions {
 
 const API_BASE = "https://charavault.net/api";
 const CDN_BASE = "https://charavault.net";
-const TIMEOUT_MS = 15_000;
-const MAX_DOWNLOAD_BYTES = 16 * 1024 * 1024;
-const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,];
+
 // Upstream rejects non-browser User-Agents (403); both verified clients send
 // a browser UA + Referer. No TLS impersonation, cookies, or proxy evasion.
 const USER_AGENT =
@@ -53,11 +52,6 @@ const SORTS: Record<string, true> = {
   most_commented: true,
 };
 
-interface StatusError extends Error {
-  status?: number;
-  retryAfterMs?: number;
-}
-
 interface NormalizedQuery {
   q?: string;
   page: number;
@@ -66,33 +60,6 @@ interface NormalizedQuery {
   tags: string[];
   excludeTags: string[];
   sort?: string;
-}
-
-/** Parse a Retry-After header (delta-seconds or HTTP-date) into milliseconds. */
-function retryAfterMsFrom(headers: Headers | undefined,): number | undefined {
-  const raw = headers?.get?.("retry-after",);
-  if (!raw) { return undefined; }
-  const seconds = Number(raw,);
-  if (Number.isFinite(seconds,) && seconds >= 0) { return Math.round(seconds * 1000,); }
-  const at = parseExpiryMs(raw,);
-
-  return at === null ? undefined : Math.max(0, at - Date.now(),);
-}
-
-// Duplicated from chub.ts: it exports no shared helper and this lane must
-// not edit chub.ts. Extract to a shared module if a third source appears.
-/** Error carrying status/retryAfterMs so ProviderRateLimiter can classify it. */
-function httpError(message: string, status: number | undefined, headers: Headers | undefined,): StatusError {
-  const error = new Error(message,) as StatusError;
-  if (status !== undefined) { error.status = status; }
-  const retryAfterMs = retryAfterMsFrom(headers,);
-  if (retryAfterMs !== undefined) { error.retryAfterMs = retryAfterMs; }
-  return error;
-}
-
-function clampInt(value: number | undefined, fallback: number, min: number, max: number,): number {
-  if (value === undefined || !Number.isFinite(value,)) { return fallback; }
-  return Math.min(max, Math.max(min, Math.floor(value,),),);
 }
 
 function normalizeQuery(query: SourceSearchQuery,): NormalizedQuery {
@@ -193,41 +160,6 @@ function toSourceCharacter(node: Record<string, unknown>,): SourceCharacter | un
     downloads: asNumber(node.download_count,),
     updatedAt: updatedAtOf(node,),
   };
-}
-
-/** Read a streamed response body under a hard byte cap; cancels past the cap. */
-async function readCapped(response: Response, source: string,): Promise<Buffer> {
-  const declared = Number(response.headers?.get?.("content-length",),);
-  if (Number.isFinite(declared,) && declared > MAX_DOWNLOAD_BYTES) {
-    throw new Error(`charavault download from ${source} exceeds ${MAX_DOWNLOAD_BYTES} bytes`,);
-  }
-
-  const body = response.body as ReadableStream<Uint8Array> | null;
-  if (body === null || typeof body.getReader !== "function") {
-    const bytes = Buffer.from(await response.arrayBuffer(),);
-    if (bytes.byteLength > MAX_DOWNLOAD_BYTES) {
-      throw new Error(`charavault download from ${source} exceeds ${MAX_DOWNLOAD_BYTES} bytes`,);
-    }
-
-    return bytes;
-  }
-
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value, } = await reader.read();
-    if (done) { break; }
-    total += value.byteLength;
-    if (total > MAX_DOWNLOAD_BYTES) {
-      await reader.cancel();
-      throw new Error(`charavault download from ${source} exceeds ${MAX_DOWNLOAD_BYTES} bytes`,);
-    }
-
-    chunks.push(value,);
-  }
-
-  return Buffer.concat(chunks.map((chunk,) => Buffer.from(chunk,)), total,);
 }
 
 export class CharaVaultSource implements CharacterSource {
@@ -355,7 +287,7 @@ export class CharaVaultSource implements CharacterSource {
           : httpError(result.error.message, result.status, result.headers,);
       }
 
-      const bytes = await readCapped(result.data, remoteId,);
+      const bytes = await readCapped(result.data, remoteId, "charavault",);
       const isPng = PNG_MAGIC.every((byte, index,) => bytes[index] === byte);
       if (!isPng) { throw new Error(`charavault download for ${remoteId} is not a PNG card`,); }
 
