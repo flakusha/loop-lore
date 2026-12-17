@@ -11,7 +11,7 @@
 import { t, } from "elysia";
 
 /** Body of `POST /actors/:actorId/source-update/apply`. Field names are
- * the canonical card names (see TEXT_FIELDS in source-update.ts);
+ * the canonical card names (see TEXT_FIELDS in source-update-diff.ts);
  * membership is validated by the handler so an unknown field is a 400,
  * not a schema 422. */
 export const SourceUpdateApplyBody = t.Object({

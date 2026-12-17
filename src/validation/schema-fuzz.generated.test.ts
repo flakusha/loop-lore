@@ -72,7 +72,9 @@ import * as validation_auth from "@/validation/schemas/auth";
 import * as validation_blog from "@/validation/schemas/blog";
 import * as validation_branchMerges from "@/validation/schemas/branch-merges";
 import * as validation_characterRelations from "@/validation/schemas/character-relations";
+import * as validation_characterSources from "@/validation/schemas/character-sources";
 import * as validation_characterSystems from "@/validation/schemas/character-systems";
+import * as validation_characterUpdates from "@/validation/schemas/character-updates";
 import * as validation_chat from "@/validation/schemas/chat";
 import * as validation_comfyuiBuilder from "@/validation/schemas/comfyui-builder";
 import * as validation_comfyuiModels from "@/validation/schemas/comfyui-models";
@@ -1094,6 +1096,25 @@ describe("CharacterEmotionBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.CharacterEmotionBody,));
 });
 
+describe("CharacterSourceProviderParams", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.CharacterSourceProviderParams,));
+
+  test("survives a JSON round-trip", () =>
+    checkJsonRoundTrip(validation_characterSources.CharacterSourceProviderParams,));
+});
+
+describe("CharacterSourceSearchQuery", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.CharacterSourceSearchQuery,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.CharacterSourceSearchQuery,));
+});
+
+describe("CharacterSourceSummary", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.CharacterSourceSummary,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.CharacterSourceSummary,));
+});
+
 describe("CharacterSystemsExportBody", () => {
   test("accepts generated values", () => checkAllValid(validation_characterSystems.CharacterSystemsExportBody,));
 
@@ -1705,6 +1726,24 @@ describe("ImageEditRunBody", () => {
   test("accepts generated values", () => checkAllValid(validation_imageEdit.ImageEditRunBody,));
 
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_imageEdit.ImageEditRunBody,));
+});
+
+describe("ImportLorebookBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.ImportLorebookBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.ImportLorebookBody,));
+});
+
+describe("ImportRemoteBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.ImportRemoteBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.ImportRemoteBody,));
+});
+
+describe("ImportUrlBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.ImportUrlBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.ImportUrlBody,));
 });
 
 describe("InitCombatantBody", () => {
@@ -2609,6 +2648,42 @@ describe("skillsQuery", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.skillsQuery,));
 });
 
+describe("SourceCharacter", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.SourceCharacter,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.SourceCharacter,));
+});
+
+describe("SourceSearchResponse", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterSources.SourceSearchResponse,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSources.SourceSearchResponse,));
+});
+
+describe("SourceUpdateApplyBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterUpdates.SourceUpdateApplyBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateApplyBody,));
+});
+
+describe("SourceUpdateApplyResponse", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterUpdates.SourceUpdateApplyResponse,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateApplyResponse,));
+});
+
+describe("SourceUpdateDiffEntry", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterUpdates.SourceUpdateDiffEntry,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateDiffEntry,));
+});
+
+describe("SourceUpdateResponse", () => {
+  test("accepts generated values", () => checkAllValid(validation_characterUpdates.SourceUpdateResponse,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateResponse,));
+});
+
 describe("specializeBody", () => {
   test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.specializeBody,));
 
@@ -3193,4 +3268,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 508 schemas discovered across 635 module(s).
+// 520 schemas discovered across 644 module(s).

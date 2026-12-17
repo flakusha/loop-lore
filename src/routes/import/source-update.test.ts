@@ -201,6 +201,7 @@ describe("source-update routes", () => {
       first_mes: "local greeting",
       character_version: "1.0",
     },);
+
     const settings = JSON.stringify({
       source: {
         host: "api.chub.ai",

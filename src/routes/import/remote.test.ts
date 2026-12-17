@@ -19,6 +19,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertSessions, insertUsers, } from "../../test-utils/insert-helpers";
 import { importRoutes, } from "./index";
+import { remoteImportRoutes, } from "./remote";
 
 const JWT_SECRET = "test-secret-must-be-at-least-32-chars-long-aaaa";
 
@@ -229,5 +230,19 @@ describe("remote character-source routes", () => {
     } finally {
       stub.downloadError = undefined;
     }
+  });
+
+  test("remoteImportRoutes mounts standalone and lists sources", async () => {
+    const token = await tokenFor("remote-user", UserRole.User,);
+    const standalone = new Elysia({ name: "test-remote-standalone", },)
+      .use(remoteImportRoutes({ database: db, config: { auth: AUTH_CONFIG, }, sources: [stub,], }, "/api/v1",),) as unknown as Elysia;
+
+    const res = await standalone.handle(new Request("http://localhost/api/v1/character-sources", {
+      headers: { authorization: `Bearer ${token}`, },
+    },),);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { id: string }[];
+    expect(body.map((s,) => s.id,),).toContain("chub",);
   });
 });

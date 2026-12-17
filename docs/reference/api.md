@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-426 of 1129 operations have no `summary`/`description` in the spec; those rows render as `—`.
+426 of 1138 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -68,9 +68,6 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/actors/{actorId}/availability | Delete character availability settings |
 | GET | /api/v1/actors/{actorId}/availability | Get character availability settings |
 | POST | /api/v1/actors/{actorId}/availability | Create or update character availability |
-| GET | /api/v1/actors/{actorId}/source-update | Check an imported character for remote updates |
-| POST | /api/v1/actors/{actorId}/source-update/apply | Apply selected remote update fields |
-| POST | /api/v1/actors/{actorId}/import-lorebook | Import a remote lorebook onto an owned character |
 | GET | /api/v1/actors/{actorId}/avatars | List avatars |
 | POST | /api/v1/actors/{actorId}/avatars | Create avatar |
 | DELETE | /api/v1/actors/{actorId}/avatars/{avatarId} | Delete avatar |
@@ -94,6 +91,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/actors/{actorId}/emotions/{emotionId} | Delete actor emotion |
 | GET | /api/v1/actors/{actorId}/emotions/{emotionId} | Get actor emotion |
 | GET | /api/v1/actors/{actorId}/export | — |
+| POST | /api/v1/actors/{actorId}/import-lorebook | Import a lorebook into an actor |
 | GET | /api/v1/actors/{actorId}/items | List Item |
 | POST | /api/v1/actors/{actorId}/items | Create Item |
 | DELETE | /api/v1/actors/{actorId}/items/{entityId} | Delete Item |
@@ -144,6 +142,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/actors/{actorId}/relationships/{targetActorId} | Get actor relationship |
 | PUT | /api/v1/actors/{actorId}/relationships/{targetActorId} | Update actor relationship |
 | POST | /api/v1/actors/{actorId}/relationships/events | Log relationship event |
+| GET | /api/v1/actors/{actorId}/source-update | Check an imported character for source updates |
+| POST | /api/v1/actors/{actorId}/source-update/apply | Apply selected source-update fields to an imported character |
 | GET | /api/v1/actors/{actorId}/systems/export | Export character systems data as JSON |
 | POST | /api/v1/actors/{actorId}/systems/export | Export character systems data with filters |
 | POST | /api/v1/actors/{actorId}/systems/import | Import character systems data from body |
@@ -173,7 +173,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/actors/{actorId}/world-setup/{worldId}/resolve | Resolve character world setup |
 | POST | /api/v1/actors/import | Import a character |
 | POST | /api/v1/actors/import-remote | Import a character from a remote source |
-| POST | /api/v1/actors/import-url | Import a character card from a URL |
+| POST | /api/v1/actors/import-url | Import a character from a URL |
 | GET | /api/v1/admin/actors/{actorId}/overrides | List overrides for a specific actor |
 | POST | /api/v1/admin/actors/{actorId}/overrides | Create a character override |
 | GET | /api/v1/admin/age-gate | — |
@@ -443,10 +443,10 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/character-internal-traits | Get character internal traits |
 | PUT | /api/v1/character-internal-traits | Create or update character internal traits |
 | GET | /api/v1/character-internal-traits/prompt | Get prompt assembly section for internal traits |
-| GET | /api/v1/character-sources | List remote character sources |
-| GET | /api/v1/character-sources/{provider}/search | Search a remote character source |
-| GET | /api/v1/character-sources/{provider}/lorebook-search | Search Chub lorebooks |
-| GET | /api/v1/character-sources/{provider}/thumbnail/{remoteId} | Proxy a remote character avatar thumbnail |
+| GET | /api/v1/character-sources | List character sources |
+| GET | /api/v1/character-sources/{provider}/lorebook-search | Search source lorebooks |
+| GET | /api/v1/character-sources/{provider}/search | Search a character source |
+| GET | /api/v1/character-sources/{provider}/thumbnail/* | Proxy a character source thumbnail |
 | POST | /api/v1/characters/{id}/approve | Approve character |
 | POST | /api/v1/characters/{id}/reject | Reject character |
 | POST | /api/v1/characters/{id}/submit-for-review | Submit character for review |
