@@ -98,7 +98,10 @@ describe("createSnapshot", () => {
       insert.run(id, `live-${id}-${BODY_PAD}`,);
       liveWritten++;
     }
-    app.exec("PRAGMA wal_checkpoint(PASSIVE);",);
+    // TRUNCATE is the deterministic worst case from the ticket reproduction:
+    // it folds every WAL frame into the main file and resets the WAL, which is
+    // exactly the interleaving that made a copyFileSync pair lose the schema.
+    app.exec("PRAGMA wal_checkpoint(TRUNCATE);",);
     await snapshot;
     // VACUUM INTO produces a self-contained snapshot with no WAL sidecars.
     expect(existsSync(`${backupPath}-wal`,),).toBe(false,);

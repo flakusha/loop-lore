@@ -6,6 +6,7 @@ export { handleCancelGeneration, } from "./cancel";
 export { handleContinueGeneration, } from "./continue";
 export {
   backupResourceId,
+  handleBackupDelete,
   handleBackupHashes,
   handleBackupRestore,
   handleQuotaOverride,

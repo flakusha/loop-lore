@@ -36,6 +36,7 @@ import { handleImageCaption, } from "./caption-route";
 import { handleGenerate, } from "./generate-route";
 import {
   type ActiveMeCtx,
+  handleBackupDelete,
   handleBackupHashes,
   handleBackupRestore,
   handleCancelGeneration,
@@ -294,6 +295,12 @@ export function generationRoutes(
     const auth = ctx as unknown as { userId?: string; userRole?: string | null };
     const params = ctx.params as { id?: string };
     return handleBackupRestore(readBody(ctx,), params.id ?? "", database, auth.userId, auth.userRole,);
+  },);
+
+  app.delete(`${prefix}/settings/backups/:id`, async (ctx,) => {
+    const auth = ctx as unknown as { userId?: string };
+    const params = ctx.params as { id?: string };
+    return handleBackupDelete(params.id ?? "", database, auth.userId,);
   },);
 
   return app;

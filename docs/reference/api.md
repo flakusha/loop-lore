@@ -972,6 +972,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/sessions/{id}/switch | Switch session |
 | GET | /api/v1/settings | Get settings |
 | PATCH | /api/v1/settings | Update settings |
+| DELETE | /api/v1/settings/backups/{id} | — |
 | POST | /api/v1/settings/backups/{id}/restore | — |
 | GET | /api/v1/settings/backups/hashes | — |
 | GET | /api/v1/settings/export | Export settings |
