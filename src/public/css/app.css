@@ -1408,6 +1408,23 @@ body {
   margin-top: var(--space-1);
 }
 
+/* Image variants: one active image with prev/next/regenerate controls */
+.media-variant-nav {
+  display: flex;
+  justify-content: center;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1);
+}
+
+.media-preview-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
 /* Single image — full width */
 .media-attachments.count-1 .media-item {
   width: 100%;

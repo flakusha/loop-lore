@@ -10,6 +10,7 @@ import { capImagePrompt, imagePrompt, type ImagePromptState, } from "../image-pr
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ChatState, MessageAttachment, } from "../types";
+import { mediaVariants, type MediaVariantsState, rememberImagePrompt, } from "./media-variants";
 
 const log = rootLog.child({ module: "chat-actions", },);
 
@@ -23,7 +24,7 @@ interface GeneratedImageAsset {
 
 /** Image-generation state/actions spread into the chat component beside ChatState. */
 export interface MediaState
-  extends ImageGenOptionsState, ImagePromptState, Pick<ChatState, "generateImageFromMessage">
+  extends ImageGenOptionsState, ImagePromptState, MediaVariantsState, Pick<ChatState, "generateImageFromMessage">
 {
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
@@ -103,6 +104,7 @@ async function refreshGalleryQuietly(ctx: Pick<ChatState, "loadGalleryAssets">,)
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
   ...imagePrompt,
   ...imageGenOptions,
+  ...mediaVariants,
   _imageGenerating: {},
   _imageCancelled: {},
 
@@ -170,6 +172,9 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
 
       return;
     }
+
+    // Remember the prompt so regenerate can re-run it without the editor.
+    rememberImagePrompt(this.activeChat, msgId, prompt,);
 
     // Close only once the send is accepted: a refusal keeps the edited prompt.
     if (this._imagePromptOpen && this._imagePromptMessageId === msgId) { this.closeImagePrompt(); }

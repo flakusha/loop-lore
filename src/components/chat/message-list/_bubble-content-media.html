@@ -32,6 +32,7 @@
     <template x-for="(asset, aIdx) in msg.attachments" :key="asset.assetId">
       <div
         class="media-item"
+        x-show="asset.type !== 'image' || activeMessageImage(msg)?.assetId === asset.assetId"
         :class="[
                       (asset.type === 'image' ? 'media-image' : 'media-file') + (asset.label === 'voice-note' ? ' media-voice' : ''),
                       { 'nsfw-blur nsfw-coverable': nsfwBlurOn(asset.nsfw, asset.assetId) },
@@ -43,8 +44,46 @@
             :src="asset.url"
             :alt="asset.caption || asset.filename"
             loading="lazy"
-            @click="nsfwBlurOn(asset.nsfw, asset.assetId) ? revealNsfw(asset.assetId) : openMediaPreview(asset)"
+            @click="nsfwBlurOn(asset.nsfw, asset.assetId) ? revealNsfw(asset.assetId) : openMessageImage(msg, asset)"
           />
+        </template>
+        <template x-if="asset.type === 'image' && messageImages(msg).length > 1">
+          <span class="variant-switcher media-variant-nav">
+            <button
+              type="button"
+              class="btn-icon-action"
+              :title="t('common.previous')"
+              :aria-label="t('common.previous')"
+              @click.stop="stepMessageImage(msg, -1)"
+              data-testid="image-variant-prev"
+            >
+              ◀
+            </button>
+            <span
+              class="variant-counter"
+              x-text="(messageImageIndex(msg) + 1) + '/' + messageImages(msg).length"
+            ></span>
+            <button
+              type="button"
+              class="btn-icon-action"
+              :title="t('common.next')"
+              :aria-label="t('common.next')"
+              @click.stop="stepMessageImage(msg, 1)"
+              data-testid="image-variant-next"
+            >
+              ▶
+            </button>
+            <button
+              type="button"
+              class="btn-icon-action"
+              title="Regenerate image"
+              aria-label="Regenerate image"
+              @click.stop="regenerateMessageImage(msg.id)"
+              data-testid="image-variant-regenerate"
+            >
+              ↻
+            </button>
+          </span>
         </template>
         <template x-if="asset.type === 'audio'">
           <audio controls :src="asset.url"></audio>

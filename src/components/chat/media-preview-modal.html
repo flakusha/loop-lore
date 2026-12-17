@@ -7,13 +7,13 @@
   x-cloak
   :class="{ open: !!previewMediaAsset }"
   class="modal-overlay"
-  @click.self="previewMediaAsset = null"
+  @click.self="closeMediaPreview()"
   data-testid="media-preview-modal"
 >
   <div class="modal" style="max-width: 90vw; max-height: 90vh">
     <div class="modal-header">
       <span class="title" x-text="previewMediaAsset?.caption || previewMediaAsset?.filename"></span>
-      <button class="btn-icon" @click="previewMediaAsset = null" x-bind:aria-label="t('common.close')">&times;</button>
+      <button class="btn-icon" @click="closeMediaPreview()" x-bind:aria-label="t('common.close')">&times;</button>
     </div>
     <div class="modal-body" style="padding: 0; text-align: center">
       <template x-if="previewMediaAsset?.type === 'image'">
@@ -22,6 +22,33 @@
           style="max-width: 100%; max-height: 70vh; display: block; margin: 0 auto"
         />
       </template>
+      <div
+        class="media-preview-nav"
+        x-show="_previewImages && _previewImages.length > 1"
+        @keydown.arrow-left.prevent="stepPreviewImage(-1)"
+        @keydown.arrow-right.prevent="stepPreviewImage(1)"
+      >
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :title="t('common.previous')"
+          :aria-label="t('common.previous')"
+          @click="stepPreviewImage(-1)"
+          data-testid="preview-variant-prev"
+        >◀</button>
+        <span
+          class="variant-counter"
+          x-text="(_previewImageIndex + 1) + '/' + (_previewImages?.length ?? 0)"
+        ></span>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :title="t('common.next')"
+          :aria-label="t('common.next')"
+          @click="stepPreviewImage(1)"
+          data-testid="preview-variant-next"
+        >▶</button>
+      </div>
       <template x-if="previewMediaAsset?.type === 'audio'">
         <audio controls style="width: 100%; padding: var(--space-6)">
           <source :src="previewMediaAsset.url" />
