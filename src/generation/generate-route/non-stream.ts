@@ -57,6 +57,7 @@ export async function runNonStreaming({
   providerReq,
   failoverList,
   compression = NO_COMPRESSION,
+  layerTrace,
   scheduler,
 }: RunNonStreamingOpts,): Promise<Response> {
   const log = getLogger().child({ module: "generate-route", },);
@@ -130,6 +131,7 @@ export async function runNonStreaming({
       modelId,
       provider: providerName,
       targetMessageId: input.targetMessageId,
+      layerTrace,
     },);
     // Tool results are persisted inline by executeToolCalls when ctx.db is
     // present (BUG-tool-call-result-no-frontend-rendering); no follow-up batch

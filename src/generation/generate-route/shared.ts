@@ -16,6 +16,7 @@ import type { DB, } from "../../db/schema";
 import type { ResourceManager, } from "../../llm";
 import { extractAndStoreMemories, } from "../../memory";
 import type { GenerateRequest as ProviderRequest, LLMProvider, } from "../providers/types";
+import type { PersistedLayerTrace, } from "../quality";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
 
@@ -38,6 +39,8 @@ export interface GenerateRouteOpts {
   failoverList: { name: string; provider: LLMProvider }[];
   /** Compression metadata from prompt assembly; zeroed when omitted (tests). */
   compression?: CompressionMetadata;
+  /** Bounded per-assembly layer trace stamped on the stored message. */
+  layerTrace?: PersistedLayerTrace;
   /** Scheduler override (tests); production uses the process-wide manager. */
   scheduler?: ResourceManager;
 }

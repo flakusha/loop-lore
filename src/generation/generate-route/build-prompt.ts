@@ -12,7 +12,7 @@
 
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
+import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
@@ -73,12 +73,15 @@ export async function buildPrompt({
   systemPrompt: string | undefined;
   /** What budget drops + compaction removed (TASK-ctx-metrics). */
   compression: CompressionMetadata;
+  /** Per-section assembly report, empty for caller-supplied prompts. */
+  sections: PromptSectionReport[];
 }> {
   if (input.prompt && input.prompt.length > 0) {
     return {
       messages: input.prompt,
       systemPrompt: input.systemPrompt,
       compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+      sections: [],
     };
   }
 
@@ -124,5 +127,5 @@ export async function buildPrompt({
     }
   }
 
-  return { messages, systemPrompt, compression, };
+  return { messages, systemPrompt, compression, sections: assembled.sections, };
 }

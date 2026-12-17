@@ -142,7 +142,14 @@ const baseInput = {
 async function run(
   overrides: Partial<GenerateRequest> = {},
   opts: { userId?: string; groupParticipantIds?: string[]; includeExamples?: boolean } = {},
-): Promise<{ messages: GenerationMessage[]; systemPrompt: string | undefined; compression: CompressionMetadata }> {
+): Promise<
+  {
+    messages: GenerationMessage[];
+    systemPrompt: string | undefined;
+    compression: CompressionMetadata;
+    sections: AssembledPrompt["sections"];
+  }
+> {
   return buildPrompt({
     input: { ...baseInput, ...overrides, },
     database: {} as Kysely<DB>,
@@ -163,7 +170,8 @@ describeSelf("buildPrompt — explicit prompt passthrough", () => {
       { role: "assistant", content: "réponse", },
     ];
 
-    const { messages, systemPrompt, compression, } = await run({ prompt, systemPrompt: "custom sys", },);
+    const { messages, systemPrompt, compression, sections, } = await run({ prompt, systemPrompt: "custom sys", },);
+    expect(sections,).toEqual([],);
     expect(messages,).toBe(prompt,);
     expect(systemPrompt,).toBe("custom sys",);
     expect(assembleCalls.length,).toBe(0,);
@@ -177,9 +185,13 @@ describeSelf("buildPrompt — explicit prompt passthrough", () => {
 
   test("falls through to the assembler when the prompt list is empty", async () => {
     assembleCalls.length = 0;
-    const { messages, } = await run({ prompt: [], },);
+    const sections = [{ name: "system", chars: 3, tokens: 1, dropped: false, },];
+    assembleResult = { ...assembleResult, sections, };
+    const { messages, sections: got, } = await run({ prompt: [], },);
     expect(assembleCalls.length,).toBe(1,);
     expect(messages,).toBe(assembleResult.messages,);
+    // The assembly report surfaces so the handler can stamp the layer trace.
+    expect(got,).toBe(sections,);
   });
 },);
 

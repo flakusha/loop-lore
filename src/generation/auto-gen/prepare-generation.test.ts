@@ -29,7 +29,12 @@ function makeDeps(seen: ResolveArgs[],): GenDeps {
       };
     },
     createPromptAssembler: () => ({
-      assemble: async () => ({ messages: [], tokenBudget: 4096, }),
+      assemble: async () => ({
+        messages: [],
+        tokenBudget: 4096,
+        sections: [{ name: "system", chars: 3, tokens: 1, dropped: false, },],
+        compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+      }),
     }),
     startGenerationTracking: async () => ({
       attemptId: "attempt",
@@ -102,6 +107,10 @@ describe("prepareGeneration model-role precedence", () => {
 
       expect(prepared.resolved.resolvedProviderName,).toBe("provider-a",);
       expect(prepared.resolved.resolvedModel,).toBe("default-model",);
+      // The assembly report rides along so auto-generation can stamp the
+      // persisted layer trace from it.
+      expect(prepared.prompt.sections,).toEqual([{ name: "system", chars: 3, tokens: 1, dropped: false, },],);
+      expect(prepared.prompt.compression?.compacted,).toBe(false,);
     } finally {
       sqlite.close();
     }

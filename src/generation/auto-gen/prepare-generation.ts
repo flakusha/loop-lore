@@ -19,6 +19,7 @@
 import type { Kysely, } from "kysely";
 import { resolveModelRole, } from "../../admin/model-roles";
 import { compactPromptHistory, } from "../../assistant/prompt-budget";
+import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
 import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
@@ -54,7 +55,7 @@ export interface PreparedGeneration {
     resolveApiKey: UserApiKeyResolver;
     provider: { capabilities: { streaming: boolean } };
   };
-  prompt: { messages: GenerationMessage[] };
+  prompt: { messages: GenerationMessage[]; sections?: PromptSectionReport[]; compression?: CompressionMetadata };
   /** Generation tracking (undefined for initial greeting). */
   tracking?: { attemptId: string; abortSignal: AbortSignal };
 }

@@ -80,6 +80,7 @@ export function streamToClient({
   providerReq,
   failoverList,
   compression = NO_COMPRESSION,
+  layerTrace,
   scheduler,
 }: StreamToClientOpts,): Response {
   let streamError: string | undefined;
@@ -263,6 +264,7 @@ export function streamToClient({
           modelId,
           provider: providerName,
           continuationNumber: input.continuationNumber,
+          layerTrace,
         },);
         // Tool results are persisted inline by executeToolCalls when ctx.db is
         // present (BUG-tool-call-result-no-frontend-rendering); no follow-up
