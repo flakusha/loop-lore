@@ -42,9 +42,13 @@ export interface ImagePromptState {
   submitImagePrompt(): Promise<void>;
 }
 
-interface ImagePromptDeps extends Pick<ChatState, "messages" | "currentCharacter" | "userDisplayName"> {
+interface ImagePromptDeps extends
+  Pick<
+    ChatState,
+    "messages" | "currentCharacter" | "userDisplayName" | "generateImageFromMessage"
+  >
+{
   $dispatch?: (event: string, detail: unknown,) => void;
-  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
 }
 
 export const imagePrompt:
@@ -121,7 +125,6 @@ export const imagePrompt:
         return;
       }
 
-      this.closeImagePrompt();
       await this.generateImageFromMessage(msgId, capImagePrompt(prompt,),);
     },
   };

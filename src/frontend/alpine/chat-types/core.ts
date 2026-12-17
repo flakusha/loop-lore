@@ -90,7 +90,8 @@ export interface ChatCoreState
   loadImpersonationState(): Promise<void>;
   loadChatParticipants(): Promise<void>;
   toggleImpersonation(): Promise<void>;
-  generateImageFromMessage(msgId: string,): Promise<void>;
+  /** Open the prompt editor, or send when an edited prompt is supplied. */
+  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
   captionMessage(msgId: string,): Promise<void>;
   forwardMessage(msgId: string,): Promise<void>;
   runMessageAiAction(

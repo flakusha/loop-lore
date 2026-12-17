@@ -1,6 +1,7 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, expectTypeOf, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { IMAGE_GEN_OPTION_DEFAULTS, type ImageGenOptions, } from "../image-gen-options";
+import type { ChatState, } from "../types";
 import { media, } from "./media";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
@@ -43,6 +44,10 @@ interface MediaCtx {
   _imageGenerating: Record<string, boolean>;
   _imageCancelled: Record<string, boolean>;
   _imageGenOptions: ImageGenOptions;
+  _imagePromptOpen: boolean;
+  _imagePromptMessageId: string | null;
+  _imagePromptText: string;
+  closeImagePrompt: () => void;
   openImagePrompt: (msgId: string,) => void;
   openedPrompts: string[];
   loadGalleryAssets: () => Promise<void>;
@@ -57,9 +62,15 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     _imageGenerating: {},
     _imageCancelled: {},
     _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
+    _imagePromptOpen: false,
+    _imagePromptMessageId: null,
+    _imagePromptText: "",
     openedPrompts: [],
     openImagePrompt(msgId,) {
       ctx.openedPrompts.push(msgId,);
+    },
+    closeImagePrompt() {
+      ctx._imagePromptOpen = false;
     },
     loadGalleryAssets: async () => {},
     $dispatch: (event, detail,) => {
@@ -79,11 +90,56 @@ afterEach(() => {
 },);
 
 describeOrSkip("media.generateImageFromMessage", () => {
+  test("ChatState carries the edited-prompt override", () => {
+    expectTypeOf<ChatState["generateImageFromMessage"]>()
+      .toEqualTypeOf<(msgId: string, promptOverride?: string,) => Promise<void>>();
+  });
+
   test("warns when there is no active chat", async () => {
     const ctx = buildCtx({ activeChat: null, },);
     await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
     expect(ctx.toasts,).toEqual([{ type: "warning", message: expect.any(String,), },],);
     expect(calls,).toEqual([],);
+  });
+
+  test("keeps the edited prompt open when there is no active chat", async () => {
+    const ctx = buildCtx({
+      activeChat: null,
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(true,);
+    expect(ctx._imagePromptText,).toBe("paint",);
+    expect(ctx.toasts[0]!.type,).toBe("warning",);
+  });
+
+  test("keeps the editor open while a generation is already running", async () => {
+    const ctx = buildCtx({
+      _imageGenerating: { m1: true, },
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(true,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("closes the editor once the send is accepted", async () => {
+    const ctx = buildCtx({
+      messages: [{ id: "m1", content: "", },],
+      _imagePromptOpen: true,
+      _imagePromptMessageId: "m1",
+      _imagePromptText: "paint",
+    },);
+
+    await media.generateImageFromMessage!.call(ctx as never, "m1", "paint",);
+    expect(ctx._imagePromptOpen,).toBe(false,);
+    expect(calls.length,).toBe(1,);
   });
 
   test("warns when the edited prompt is blank", async () => {

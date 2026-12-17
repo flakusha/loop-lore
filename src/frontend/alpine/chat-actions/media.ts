@@ -22,7 +22,9 @@ interface GeneratedImageAsset {
 }
 
 /** Image-generation state/actions spread into the chat component beside ChatState. */
-export interface MediaState extends ImageGenOptionsState, ImagePromptState {
+export interface MediaState
+  extends ImageGenOptionsState, ImagePromptState, Pick<ChatState, "generateImageFromMessage">
+{
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
   /** Messages whose in-flight run the user asked to cancel (one toast, not two). */
@@ -32,8 +34,6 @@ export interface MediaState extends ImageGenOptionsState, ImagePromptState {
    * @param messageId - Message whose in-flight generation is being stopped
    */
   cancelImageGeneration(messageId: string,): Promise<void>;
-  /** Open the prompt editor, or send when an edited prompt is supplied. */
-  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
 }
 
 /**
@@ -170,6 +170,9 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
 
       return;
     }
+
+    // Close only once the send is accepted: a refusal keeps the edited prompt.
+    if (this._imagePromptOpen && this._imagePromptMessageId === msgId) { this.closeImagePrompt(); }
 
     this._imageGenerating[msgId] = true;
     try {

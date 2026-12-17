@@ -95,13 +95,13 @@ describe("imagePrompt", () => {
     expect(ctx.toasts[0]!.type,).toBe("warning",);
   });
 
-  test("submit sends the trimmed prompt and closes the editor", async () => {
+  test("submit sends the trimmed prompt and leaves closing to the send path", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", role: "user", content: "", },], },);
     ctx.openImagePrompt("m1",);
     ctx._imagePromptText = "  paint a castle  ";
     await ctx.submitImagePrompt();
     expect(ctx.sent,).toEqual([{ msgId: "m1", prompt: "paint a castle", },],);
-    expect(ctx._imagePromptOpen,).toBe(false,);
+    expect(ctx._imagePromptOpen,).toBe(true,);
   });
 
   test("submit warns and sends nothing for a blank prompt", async () => {
