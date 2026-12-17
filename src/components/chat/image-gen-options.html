@@ -5,6 +5,7 @@
 <section
   class="image-gen-options"
   x-show="$store.ui.hasActiveChat"
+  x-init="initImageGenOptions()"
   data-testid="image-gen-options"
 >
   <button
@@ -18,7 +19,7 @@
   </button>
 
   <div
-    class="form-row image-gen-options-sheet"
+    class="image-gen-options-sheet"
     x-show="_imageGenOptionsOpen"
     x-cloak
     data-testid="image-gen-options-sheet"
@@ -115,7 +116,7 @@
     <label class="form-label" for="image-gen-negative">Negative prompt</label>
     <textarea
       id="image-gen-negative"
-      class="form-input"
+      class="form-input image-gen-options-wide"
       rows="2"
       x-model="_imageGenOptions.negative_prompt"
       data-testid="image-gen-negative"

@@ -10,19 +10,22 @@
  * point, so the clamps here are UX hints, never a security boundary.
  */
 
+/** Numeric option as x-model.number writes it: a number, "" when cleared, or null. */
+export type ImageGenNumericOption = number | "" | null;
+
 /** Accepted option fields, named exactly as the route body. */
 export interface ImageGenOptions {
   /** OpenAI-shaped "WIDTHxHEIGHT"; used only when no numeric dimension is set. */
   size: string;
-  width: number | null;
-  height: number | null;
-  steps: number | null;
-  cfgScale: number | null;
-  seed: number | null;
+  width: ImageGenNumericOption;
+  height: ImageGenNumericOption;
+  steps: ImageGenNumericOption;
+  cfgScale: ImageGenNumericOption;
+  seed: ImageGenNumericOption;
   sampler_name: string;
   scheduler: string;
   negative_prompt: string;
-  n: number | null;
+  n: ImageGenNumericOption;
   output_format: string;
 }
 
@@ -32,6 +35,7 @@ export interface ImageGenOptionsState {
   _imageGenOptionsOpen: boolean;
   toggleImageGenOptions(): void;
   clearImageGenOptions(): void;
+  initImageGenOptions(): void;
 }
 
 /** Neutral starting point: every field empty, `n` at the server default. */
@@ -52,19 +56,26 @@ export const IMAGE_GEN_OPTION_DEFAULTS: ImageGenOptions = {
 const N_MIN = 1;
 const N_MAX = 4;
 
-function positiveInteger(value: number | null | undefined,): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value,) || value <= 0) { return undefined; }
-  return Math.trunc(value,);
-}
-
-function positiveNumber(value: number | null | undefined,): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value,) || value <= 0) { return undefined; }
+function finiteNumber(value: ImageGenNumericOption | undefined,): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value,)) { return undefined; }
   return value;
 }
 
-function finiteInteger(value: number | null | undefined,): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value,)) { return undefined; }
-  return Math.trunc(value,);
+function positiveInteger(value: ImageGenNumericOption | undefined,): number | undefined {
+  const num = finiteNumber(value,);
+  if (num === undefined || num <= 0) { return undefined; }
+  return Math.trunc(num,);
+}
+
+function positiveNumber(value: ImageGenNumericOption | undefined,): number | undefined {
+  const num = finiteNumber(value,);
+  if (num === undefined || num <= 0) { return undefined; }
+  return num;
+}
+
+function finiteInteger(value: ImageGenNumericOption | undefined,): number | undefined {
+  const num = finiteNumber(value,);
+  return num === undefined ? undefined : Math.trunc(num,);
 }
 
 function nonEmpty(value: string | null | undefined,): string | undefined {
@@ -129,6 +140,23 @@ export function mergeImageGenOptions<T extends Record<string, unknown>,>(
   return { ...body, ...buildImageGenOptionsBody(options,), };
 }
 
+interface ImageGenOptionsCarrier {
+  _imageGenOptions?: Partial<ImageGenOptions>;
+}
+
+function carriesImageGenOptions(ctx: object,): ctx is ImageGenOptionsCarrier {
+  return "_imageGenOptions" in ctx;
+}
+
+/**
+ * Read the options sheet off a component that spread this slice (chatState does).
+ * @param ctx - Any component state that may carry the slice
+ * @returns The selected options, or undefined when the slice is absent
+ */
+export function imageGenOptionsFrom(ctx: object,): Partial<ImageGenOptions> | undefined {
+  return carriesImageGenOptions(ctx,) ? ctx._imageGenOptions : undefined;
+}
+
 export const imageGenOptions: ImageGenOptionsState & ThisType<ImageGenOptionsState> = {
   _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
   _imageGenOptionsOpen: false,
@@ -139,5 +167,10 @@ export const imageGenOptions: ImageGenOptionsState & ThisType<ImageGenOptionsSta
 
   clearImageGenOptions() {
     this._imageGenOptions = { ...IMAGE_GEN_OPTION_DEFAULTS, };
+  },
+
+  /** Claim a per-component options object; spreads share one reference otherwise. */
+  initImageGenOptions() {
+    this.clearImageGenOptions();
   },
 };

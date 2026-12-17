@@ -76,6 +76,19 @@ describe("buildImageGenOptionsBody", () => {
 
     expect(buildImageGenOptionsBody({ seed: 0, cfgScale: 4.5, },),).toEqual({ seed: 0, cfgScale: 4.5, },);
   });
+
+  test("omits cleared x-model.number inputs instead of sending empty strings", () => {
+    expect(
+      buildImageGenOptionsBody({
+        width: "",
+        height: "",
+        steps: "",
+        cfgScale: "",
+        seed: "",
+        n: "",
+      },),
+    ).toEqual({},);
+  });
 });
 
 describe("mergeImageGenOptions", () => {
@@ -104,5 +117,15 @@ describe("imageGenOptions state", () => {
     ctx._imageGenOptions.steps = 30;
     ctx.clearImageGenOptions();
     expect(ctx._imageGenOptions,).toEqual(IMAGE_GEN_OPTION_DEFAULTS,);
+  });
+
+  test("initializes each component with its own options object", () => {
+    const first = { ...imageGenOptions, };
+    const second = { ...imageGenOptions, };
+    first.initImageGenOptions();
+    second.initImageGenOptions();
+
+    first._imageGenOptions.steps = 30;
+    expect(second._imageGenOptions.steps,).toBeNull();
   });
 });

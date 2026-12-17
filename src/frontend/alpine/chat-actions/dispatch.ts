@@ -6,6 +6,7 @@
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
+import { imageGenOptionsFrom, mergeImageGenOptions, } from "../image-gen-options";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ChatState, } from "../types";
@@ -78,8 +79,7 @@ const actionHandlers: Record<string, ActionHandler> = {
       body.bindActorAvatar = payload.bindActorAvatar;
     }
 
-    // img2img affordance: never submit while the init image is still
-    // uploading, and arm the workflow only when an asset is attached.
+    // img2img: never submit mid-upload; arm the workflow only with an asset.
     if (ctx._initImage?.uploading) {
       ctx.$dispatch?.("show-toast", { type: "warning", message: "Init image upload is still in progress", },);
       return;
@@ -90,7 +90,7 @@ const actionHandlers: Record<string, ActionHandler> = {
     const submitted = await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/image",
-      body,
+      mergeImageGenOptions(body, imageGenOptionsFrom(ctx,) ?? {},),
       "Image generation",
       chatId,
     );
