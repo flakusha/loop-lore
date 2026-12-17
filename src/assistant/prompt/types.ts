@@ -43,6 +43,14 @@ export interface PromptParams {
   includeLore?: boolean;
   /** Include example messages (default: false) */
   includeExamples?: boolean;
+  /**
+   * Opt-in reasoning return (wave2 #4): include truncated `thinking` for the
+   * last few assistant history rows. Default OFF — raw thinking is typically
+   * 2–5× answer length, so enabling it can multiply history cost with no
+   * proven continuity benefit. No caller sets this yet (section-level seam
+   * only); wiring a persisted chat preference is the follow-up.
+   */
+  includeThinking?: boolean;
   /** Current user's actor ID (for persona/impersonation) */
   userId?: string;
   /** Other participant actor IDs in a group chat (excludes self) */

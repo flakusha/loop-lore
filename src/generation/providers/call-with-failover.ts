@@ -12,12 +12,30 @@ import {
   limitHitResetAt,
 } from "../../integrations/harness/limit-hit-event";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
+import {
+  classifyRefusal,
+  recordRefusalClassification,
+} from "../refusal-classifier";
+import type { RefusalCounterRecord, } from "../refusal-classifier";
 import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
 import { circuitBreaker, } from "./circuit-breaker";
 import { RerouteBudgetExhaustedError, } from "./reroute-budget";
 import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
 import { ProviderRateLimitError, } from "./types";
+
+/**
+ * In-memory per-`provider|model` likely-refusal counts for completed replies.
+ * Telemetry only this slice: nothing reads these counts to reroute, and they
+ * are intentionally not persisted — persistence is the follow-up once a
+ * consumer (refusal-aware fallback ordering) exists.
+ */
+let refusalCounters: RefusalCounterRecord = {};
+
+/** Snapshot of the in-memory refusal counters (copy; safe to hold onto). */
+export function getRefusalCounters(): RefusalCounterRecord {
+  return { ...refusalCounters, };
+}
 
 /**
  * Call a provider with circuit breaker failover.
@@ -137,6 +155,20 @@ export async function callWithFailover(
         : await prov.complete(attempt,);
 
       circuitBreaker.onSuccess(name,);
+      // Behaviour-neutral refusal telemetry (pyre §2.4 first slice): classify
+      // the completed reply and bump the in-memory counter only. Never
+      // reroutes, never reorders fallback, never alters the returned text.
+      // classifyRefusal is total on strings; the typeof guard keeps a rogue
+      // provider returning non-string content from breaking generation.
+      if (typeof response?.content === "string") {
+        refusalCounters = recordRefusalClassification(
+          refusalCounters,
+          name,
+          req.model,
+          classifyRefusal(response.content,),
+        );
+      }
+
       logRun({ name, result: "ok", error: null, usage: response.usage, },);
       return response;
     } catch (error) {

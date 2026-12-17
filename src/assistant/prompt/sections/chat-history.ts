@@ -27,6 +27,16 @@ import type { SectionBuilder, } from "../types";
  */
 const COORDINATION_PURPOSE = "coordination";
 
+/**
+ * Reasoning-return knob (wave2 #4, default OFF): most-recent assistant rows
+ * that may carry (truncated) thinking into the prompt when
+ * `ctx.params.includeThinking` is enabled.
+ */
+export const INCLUDE_THINKING_MAX_ROWS = 3;
+
+/** Per-row thinking cap in chars (~500 tokens at the 4-chars/token estimate used here). */
+export const INCLUDE_THINKING_MAX_CHARS = 2000;
+
 export const chatHistorySection: SectionBuilder = {
   name: "chatHistory",
   // Coordination chats are player-to-player OOC: their messages never reach
@@ -43,18 +53,22 @@ export const chatHistorySection: SectionBuilder = {
   },
   build: async (ctx,) => {
     const maxMessages = Math.floor(ctx.tokenBudget / 4,);
+    const includeThinking = ctx.params.includeThinking === true;
     const rows = await ctx.db
       .selectFrom("messages",)
-      // NOTE: "thinking" column intentionally excluded — LLM reasoning is
-      // already distilled into the answer. Including raw thinking wastes
-      // context budget (2-5× answer length) with no proven benefit.
-      // If a use case emerges (e.g. chain-of-thought continuity), add a
-      // chat-level toggle and include "thinking" here conditionally:
-      //
-      //   .select(["role", "content", "content_encoding", "key_id", "actor_id",
-      //     ...(ctx.params.includeThinking ? ["thinking" as const] : [])])
-      //
-      .select(["role", "content", "content_encoding", "key_id", "actor_id",],)
+      // Reasoning-return (wave2 #4) conditional select: see includeThinking above.
+      // Default OFF: thinking is excluded (column not even selected) — LLM
+      // reasoning is already distilled into the answer, and including raw
+      // thinking wastes context budget (2-5x answer length) with no proven
+      // benefit. Opt-in via params.includeThinking selects it conditionally.
+      .select([
+        "role",
+        "content",
+        "content_encoding",
+        "key_id",
+        "actor_id",
+        ...(includeThinking ? ["thinking" as const,] : []),
+      ],)
       .where("chat_id", "=", ctx.params.chatId,)
       .where("status", "=", MessageStatus.Confirmed,)
       .where("visibility", "=", MessageVisibility.Visible,)
@@ -75,6 +89,7 @@ export const chatHistorySection: SectionBuilder = {
 
     const chatId = ctx.params.chatId;
     const out: GenerationMessage[] = [];
+    let thinkingRowsUsed = 0;
     for (const row of rows) {
       let content: string;
       try {
@@ -94,10 +109,27 @@ export const chatHistorySection: SectionBuilder = {
       // Persisted System rows are historical events, not active instructions.
       // Demote them into an escaped user-role transcript entry so history cannot
       // inject system priority or move ahead of the stable instruction prefix.
+      let shownContent = content;
+      if (
+        includeThinking &&
+        row.role === MessageRole.Assistant &&
+        thinkingRowsUsed < INCLUDE_THINKING_MAX_ROWS
+      ) {
+        const thinking = (row as { thinking?: string | null }).thinking;
+        if (typeof thinking === "string" && thinking.length > 0) {
+          thinkingRowsUsed += 1;
+          const shown = thinking.length > INCLUDE_THINKING_MAX_CHARS
+            ? `${thinking.slice(0, INCLUDE_THINKING_MAX_CHARS,)}\n[thinking truncated]`
+            : thinking;
+
+          shownContent = `[Prior reasoning] ${shown}\n\n${content}`;
+        }
+      }
+
       out.push(
         row.role === MessageRole.System
           ? { role: MessageRole.User, content: wrapSection("system_event", content,), }
-          : { role: row.role, content, },
+          : { role: row.role, content: shownContent, },
       );
     }
 

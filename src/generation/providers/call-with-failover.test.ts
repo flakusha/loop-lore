@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import type { LimitHitEvent, } from "../../integrations/harness/limit-hit-event";
 import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
 import { setLimitHitEventsEnabled, } from "../routing/limit-hit";
-import { callWithFailover, } from "./call-with-failover";
+import { callWithFailover, getRefusalCounters, } from "./call-with-failover";
 import { REROUTE_BUDGET_EXHAUSTED_CODE, RerouteBudget, RerouteBudgetExhaustedError, } from "./reroute-budget";
 import { withProviderRetry, } from "./retry";
 import {
@@ -496,5 +496,56 @@ describe("callWithFailover — limit-hit event", () => {
     );
 
     expect(logEntries.slice(before,).filter((entry,) => entry.message === "harness limit hit"),).toHaveLength(0,);
+  });
+});
+
+/** Stub provider whose complete() returns fixed content. */
+function stubWithContent(content: string,): LLMProvider {
+  return {
+    capabilities: { streaming: false, },
+    complete: async () => ({
+      content,
+      finishReason: "stop" as const,
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+    }),
+    stream: async () => {
+      throw new Error("stream not used",);
+    },
+    healthCheck: async () => ({ status: "ok" as const, }),
+    listModels: async () => [],
+  } as unknown as LLMProvider;
+}
+
+describe("callWithFailover — refusal telemetry (behaviour-neutral)", () => {
+  test("likely refusal increments provider|model counter without rerouting or altering text", async () => {
+    const fallbackCalls: string[] = [];
+    const refusalText = "I cannot help with that.";
+    const response = await callWithFailover(
+      [
+        { name: "cfw-refusal", provider: stubWithContent(refusalText,), },
+        { name: "cfw-refusal-fallback", provider: stub(fallbackCalls, false,), },
+      ],
+      { model: "refusal-model", messages: [], params: {}, },
+    );
+
+    expect(response.content,).toBe(refusalText,);
+    expect(fallbackCalls,).toEqual([],);
+    expect(getRefusalCounters()["cfw-refusal|refusal-model"],).toBe(1,);
+  });
+
+  test("ordinary and empty replies do not increment the counter", async () => {
+    await callWithFailover(
+      [{ name: "cfw-ok", provider: stubWithContent("A perfectly ordinary reply.",), },],
+      { model: "ok-model", messages: [], params: {}, },
+    );
+
+    await callWithFailover(
+      [{ name: "cfw-empty", provider: stubWithContent("",), },],
+      { model: "empty-model", messages: [], params: {}, },
+    );
+
+    const counters = getRefusalCounters();
+    expect(counters["cfw-ok|ok-model"],).toBeUndefined();
+    expect(counters["cfw-empty|empty-model"],).toBeUndefined();
   });
 });

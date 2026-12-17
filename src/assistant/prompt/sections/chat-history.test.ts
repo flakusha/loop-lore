@@ -37,7 +37,7 @@ import {
   insertUsers,
 } from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
-import { chatHistorySection, } from "./chat-history";
+import { chatHistorySection, INCLUDE_THINKING_MAX_CHARS, } from "./chat-history";
 
 /**
  * @param db
@@ -292,6 +292,59 @@ describe("chatHistorySection — content_encoding pass-through vs gzip decode", 
       const out = await chatHistorySection.build(ctx,);
       expect(out,).toHaveLength(1,);
       expect(out[0]?.content,).toBe("keep me",);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
+describe("chatHistorySection — includeThinking (wave2 #4, default OFF)", () => {
+  test("default off excludes thinking byte-identically; on includes last-3 assistant rows truncated", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const ctx = await setupContext(db,);
+      const actor = await db.selectFrom("actors",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      const chat = await db.selectFrom("chats",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      const base = { status: MessageStatus.Confirmed, visibility: MessageVisibility.Visible, };
+      const longThinking = "T".repeat(INCLUDE_THINKING_MAX_CHARS + 500,);
+
+      await insertMessages(db, chat.id, actor.id, MessageRole.User, "user turn", {
+        ...base,
+        thinking: "USER-THINKING",
+        created_at: "2025-01-01T00:00:00.000Z",
+      },);
+
+      const stamps = ["01", "02", "03", "04",];
+      for (const [i, s,] of stamps.entries()) {
+        await insertMessages(db, chat.id, actor.id, MessageRole.Assistant, `answer ${s}`, {
+          ...base,
+          thinking: i === 3 ? longThinking : `THINK-${s}`,
+          created_at: `2025-01-01T00:00:${s}.000Z`,
+        },);
+      }
+
+      const off = await chatHistorySection.build(ctx,);
+      expect(off.map((m,) => m.content),).toEqual([
+        "user turn",
+        "answer 01",
+        "answer 02",
+        "answer 03",
+        "answer 04",
+      ],);
+
+      expect(off.map((m,) => m.content).join("\n",),).not.toContain("THINK-",);
+
+      const onCtx: AssembleContext = { ...ctx, params: { ...ctx.params, includeThinking: true, }, };
+      const on = await chatHistorySection.build(onCtx,);
+      const texts = on.map((m,) => m.content);
+      expect(texts[0],).toBe("user turn",);
+      expect(texts[1],).toBe("answer 01",);
+      expect(texts[2],).toContain("[Prior reasoning] THINK-02",);
+      expect(texts[3],).toContain("[Prior reasoning] THINK-03",);
+      expect(texts[4],).toContain("[thinking truncated]",);
+      expect(texts[4],).toContain("answer 04",);
+      expect(texts[4]!.length,).toBeLessThan(longThinking.length,);
+      expect(texts.join("\n",),).not.toContain("USER-THINKING",);
     } finally {
       sqlite.close();
     }
