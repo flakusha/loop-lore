@@ -185,6 +185,18 @@
       "no": "否",
       "totalBudget": "总计 {total} / 预算 {budget}",
       "refresh": "刷新"
+    },
+    "authorNote": {
+      "title": "作者注",
+      "placeholder": "留空则使用角色的历史后指令",
+      "save": "保存备注",
+      "effective": "生效："
+    },
+    "convertToGroup": {
+      "label": "聊天类型",
+      "description": "将此单人聊天转换为群聊，以便更多参与者加入。现有角色保留，历史记录也会保留。此操作不可撤销。",
+      "button": "转换为群聊…",
+      "confirm": "要将此单人聊天转换为群聊吗？聊天类型无法还原，但历史记录会保留。"
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "作者注已保存",
+    "authorNoteCleared": "作者注已清除",
+    "failedSaveAuthorNote": "保存作者注失败",
+    "chatConvertedToGroup": "聊天已转换为群聊",
+    "failedConvertChat": "无法转换聊天",
+    "noCharacterDescription": "没有可用的角色描述。",
+    "enterImagePrompt": "生成前请输入提示词。",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "将建议的更改应用到“{name}”？",
     "entityModified": "已对{name}应用更改",

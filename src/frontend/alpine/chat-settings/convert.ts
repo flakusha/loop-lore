@@ -14,6 +14,7 @@
 import { can, } from "../../../users/permissions";
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import { t, } from "../i18n";
 import { log as rootLog, } from "../logger";
 import type { ChatState, } from "../types";
 
@@ -51,9 +52,7 @@ export const convertActions: Partial<ChatState> & ThisType<ChatState> = {
   async convertChatToGroup() {
     if (!this.activeChat) { return; }
     if (
-      !confirm(
-        "Convert this solo chat into a group chat? The chat type cannot be reverted, though its history is kept.",
-      )
+      !confirm(t("chat.convertToGroup.confirm",),)
     ) {
       return;
     }
@@ -66,7 +65,7 @@ export const convertActions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      this.$dispatch("show-toast", { type: "success", message: "Chat converted to a group chat", },);
+      this.$dispatch("show-toast", { type: "success", message: t("toasts.chatConvertedToGroup",), },);
       await this.loadChats?.();
       await this.loadChatParticipants?.();
       syncCurrentChat(this,);
@@ -76,7 +75,7 @@ export const convertActions: Partial<ChatState> & ThisType<ChatState> = {
         error: err instanceof Error ? err.message : String(err,),
       },);
 
-      this.$dispatch("show-toast", { type: "error", message: "Could not convert the chat", },);
+      this.$dispatch("show-toast", { type: "error", message: t("toasts.failedConvertChat",), },);
     }
   },
 

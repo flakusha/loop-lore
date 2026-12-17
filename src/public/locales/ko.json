@@ -185,6 +185,18 @@
       "no": "아니오",
       "totalBudget": "합계 {total} / 예산 {budget}",
       "refresh": "새로고침"
+    },
+    "authorNote": {
+      "title": "작가 노트",
+      "placeholder": "비워 두면 캐릭터의 포스트히스토리 지침을 사용합니다",
+      "save": "노트 저장",
+      "effective": "적용 중:"
+    },
+    "convertToGroup": {
+      "label": "채팅 유형",
+      "description": "이 1:1 채팅을 그룹 채팅으로 변환하여 더 많은 참가자가 참여할 수 있게 합니다. 기존 캐릭터는 유지되며 기록도 보존됩니다. 되돌릴 수 없습니다.",
+      "button": "그룹으로 변환…",
+      "confirm": "이 1:1 채팅을 그룹 채팅으로 변환할까요? 채팅 유형은 되돌릴 수 없지만 기록은 유지됩니다."
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "작가 노트가 저장되었습니다",
+    "authorNoteCleared": "작가 노트가 지워졌습니다",
+    "failedSaveAuthorNote": "작가 노트 저장에 실패했습니다",
+    "chatConvertedToGroup": "채팅이 그룹 채팅으로 변환되었습니다",
+    "failedConvertChat": "채팅을 변환할 수 없습니다",
+    "noCharacterDescription": "사용 가능한 캐릭터 설명이 없습니다.",
+    "enterImagePrompt": "생성 전에 프롬프트를 입력하세요.",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "\"{name}\"에 제안된 변경 사항을 적용하시겠습니까?",
     "entityModified": "{name}에 변경 사항을 적용했습니다",

@@ -185,6 +185,18 @@
       "no": "いいえ",
       "totalBudget": "合計 {total} / 予算 {budget}",
       "refresh": "更新"
+    },
+    "authorNote": {
+      "title": "作者ノート",
+      "placeholder": "空欄にするとキャラクターのポストヒストリー指示を使用します",
+      "save": "ノートを保存",
+      "effective": "有効："
+    },
+    "convertToGroup": {
+      "label": "チャットタイプ",
+      "description": "この1対1チャットをグループチャットに変換して、さらに参加できるようにします。既存のキャラクターは残り、履歴も保持されます。元に戻すことはできません。",
+      "button": "グループに変換…",
+      "confirm": "この1対1チャットをグループチャットに変換しますか？チャットタイプは元に戻せませんが、履歴は保持されます。"
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "作者ノートを保存しました",
+    "authorNoteCleared": "作者ノートをクリアしました",
+    "failedSaveAuthorNote": "作者ノートの保存に失敗しました",
+    "chatConvertedToGroup": "チャットをグループチャットに変換しました",
+    "failedConvertChat": "チャットを変換できませんでした",
+    "noCharacterDescription": "利用可能なキャラクター説明がありません。",
+    "enterImagePrompt": "生成前にプロンプトを入力してください。",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "「{name}」への変更を適用しますか？",
     "entityModified": "{name}に変更を適用しました",

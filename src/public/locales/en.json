@@ -268,6 +268,18 @@
       "no": "No",
       "totalBudget": "Total {total} / Budget {budget}",
       "refresh": "Refresh"
+    },
+    "authorNote": {
+      "title": "Author's Note",
+      "placeholder": "Leave empty to use the character's post-history instructions",
+      "save": "Save Note",
+      "effective": "Effective:"
+    },
+    "convertToGroup": {
+      "label": "Chat Type",
+      "description": "Convert this solo chat into a group chat so more participants can join. The existing character stays, and the history is preserved. This cannot be undone.",
+      "button": "Convert to Group…",
+      "confirm": "Convert this solo chat into a group chat? The chat type cannot be reverted, though its history is kept."
     }
   },
   "settings": {
@@ -2274,6 +2286,13 @@
     }
   },
   "toasts": {
+    "authorNoteSaved": "Author's note saved",
+    "authorNoteCleared": "Author's note cleared",
+    "failedSaveAuthorNote": "Failed to save author's note",
+    "chatConvertedToGroup": "Chat converted to a group chat",
+    "failedConvertChat": "Could not convert the chat",
+    "noCharacterDescription": "No character description available.",
+    "enterImagePrompt": "Enter a prompt before generating.",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "Apply the suggested changes to \"{name}\"?",
     "entityModified": "Changes applied to {name}",

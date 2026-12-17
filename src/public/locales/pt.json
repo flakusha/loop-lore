@@ -185,6 +185,18 @@
       "no": "Não",
       "totalBudget": "Total {total} / Orçamento {budget}",
       "refresh": "Atualizar"
+    },
+    "authorNote": {
+      "title": "Nota do autor",
+      "placeholder": "Deixe vazio para usar as instruções pós-história do personagem",
+      "save": "Salvar nota",
+      "effective": "Efetiva:"
+    },
+    "convertToGroup": {
+      "label": "Tipo de chat",
+      "description": "Converta este chat individual em um chat em grupo para que mais participantes possam entrar. O personagem existente permanece e o histórico é preservado. Isso não pode ser desfeito.",
+      "button": "Converter em grupo…",
+      "confirm": "Converter este chat individual em um chat em grupo? O tipo de chat não pode ser revertido, mas o histórico é mantido."
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "Nota do autor salva",
+    "authorNoteCleared": "Nota do autor apagada",
+    "failedSaveAuthorNote": "Falha ao salvar a nota do autor",
+    "chatConvertedToGroup": "Chat convertido em chat em grupo",
+    "failedConvertChat": "Não foi possível converter o chat",
+    "noCharacterDescription": "Nenhuma descrição do personagem disponível.",
+    "enterImagePrompt": "Digite um prompt antes de gerar.",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "Aplicar as alterações sugeridas a \"{name}\"?",
     "entityModified": "Alterações aplicadas a {name}",

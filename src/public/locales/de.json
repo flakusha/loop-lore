@@ -185,6 +185,18 @@
       "no": "Nein",
       "totalBudget": "Gesamt {total} / Budget {budget}",
       "refresh": "Aktualisieren"
+    },
+    "authorNote": {
+      "title": "Autorennotiz",
+      "placeholder": "Leer lassen, um die Post-History-Anweisungen der Figur zu verwenden",
+      "save": "Notiz speichern",
+      "effective": "Wirksam:"
+    },
+    "convertToGroup": {
+      "label": "Chat-Typ",
+      "description": "Konvertiere diesen Solo-Chat in einen Gruppenchat, damit mehr Teilnehmende beitreten können. Die bestehende Figur bleibt erhalten und der Verlauf wird bewahrt. Dies kann nicht rückgängig gemacht werden.",
+      "button": "In Gruppe umwandeln…",
+      "confirm": "Diesen Solo-Chat in einen Gruppenchat umwandeln? Der Chat-Typ kann nicht zurückgesetzt werden, der Verlauf bleibt jedoch erhalten."
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "Autorennotiz gespeichert",
+    "authorNoteCleared": "Autorennotiz gelöscht",
+    "failedSaveAuthorNote": "Autorennotiz konnte nicht gespeichert werden",
+    "chatConvertedToGroup": "Chat in Gruppenchat umgewandelt",
+    "failedConvertChat": "Chat konnte nicht umgewandelt werden",
+    "noCharacterDescription": "Keine Figurenbeschreibung verfügbar.",
+    "enterImagePrompt": "Gib einen Prompt ein, bevor du generierst.",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "Die vorgeschlagenen Änderungen auf \"{name}\" anwenden?",
     "entityModified": "Änderungen auf {name} angewendet",

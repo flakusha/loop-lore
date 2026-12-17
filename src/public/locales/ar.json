@@ -185,6 +185,18 @@
       "no": "لا",
       "totalBudget": "الإجمالي {total} / الميزانية {budget}",
       "refresh": "تحديث"
+    },
+    "authorNote": {
+      "title": "ملاحظة المؤلف",
+      "placeholder": "اتركه فارغًا لاستخدام تعليمات ما بعد السجل للشخصية",
+      "save": "حفظ الملاحظة",
+      "effective": "الفعّالة:"
+    },
+    "convertToGroup": {
+      "label": "نوع المحادثة",
+      "description": "حوّل هذه المحادثة الفردية إلى محادثة جماعية حتى يتمكن المزيد من المشاركين من الانضمام. تبقى الشخصية الحالية ويتم حفظ السجل. لا يمكن التراجع عن هذا.",
+      "button": "تحويل إلى مجموعة…",
+      "confirm": "هل تحوّل هذه المحادثة الفردية إلى محادثة جماعية؟ لا يمكن التراجع عن نوع المحادثة، لكن يتم الاحتفاظ بالسجل."
     }
   },
   "settings": {
@@ -2136,6 +2148,13 @@
     "sort": "Sort"
   },
   "toasts": {
+    "authorNoteSaved": "تم حفظ ملاحظة المؤلف",
+    "authorNoteCleared": "تم مسح ملاحظة المؤلف",
+    "failedSaveAuthorNote": "فشل حفظ ملاحظة المؤلف",
+    "chatConvertedToGroup": "تم تحويل المحادثة إلى محادثة جماعية",
+    "failedConvertChat": "تعذر تحويل المحادثة",
+    "noCharacterDescription": "لا يوجد وصف متاح للشخصية.",
+    "enterImagePrompt": "أدخل مطالبة قبل الإنشاء.",
     "newMessage": "New message in {name}",
     "confirmModifyEntity": "هل تريد تطبيق التغييرات المقترحة على \"{name}\"؟",
     "entityModified": "تم تطبيق التغييرات على {name}",

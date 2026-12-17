@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 <!-- Prompt Template Preview -->
 <div class="form-group" style="margin-top: var(--space-3)">
   <button
@@ -89,14 +91,14 @@
 
         <!-- Author's Note: per-chat override of the actor's post-history instructions -->
         <div style="margin-top: var(--space-3); border-top: 1px solid var(--border-color, #333); padding-top: var(--space-2)">
-          <span class="form-label" style="display: block">Author's Note</span>
+          <span class="form-label" style="display: block">{{{t("chat.authorNote.title")}}}</span>
           <textarea
             class="form-input form-textarea"
             rows="3"
             x-model="_authorNoteDraft"
             x-init="autoResize($el)"
             @input="autoResize($el)"
-            placeholder="Leave empty to use the character's post-history instructions"
+            :placeholder="t('chat.authorNote.placeholder')"
             style="font-size: var(--fs-xs); font-family: var(--font-mono, monospace); resize: vertical"
             data-testid="author-note-input"
           ></textarea>
@@ -107,8 +109,8 @@
               :disabled="_authorNoteSaving || _authorNoteDraft.trim() === (_promptTemplate?.authorNoteOverride ?? '')"
               data-testid="author-note-save"
             >
-              <span x-show="!_authorNoteSaving">Save Note</span>
-              <span x-show="_authorNoteSaving">Saving…</span>
+              <span x-show="!_authorNoteSaving">{{{t("chat.authorNote.save")}}}</span>
+              <span x-show="_authorNoteSaving">{{{t("common.saving")}}}</span>
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -116,11 +118,11 @@
               @click="_authorNoteDraft = ''; saveAuthorNote()"
               data-testid="author-note-clear"
             >
-              Clear
+              {{{t("common.clear")}}}
             </button>
           </div>
           <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-            Effective: <span x-text="_promptTemplate?.authorNote || '(none)'"></span>
+            {{{t("chat.authorNote.effective")}}} <span x-text="_promptTemplate?.authorNote || '(none)'"></span>
           </small>
         </div>
       </div>

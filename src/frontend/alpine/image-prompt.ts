@@ -7,6 +7,7 @@
  * State only: the request itself stays on `media.generateImageFromMessage`,
  * which this slice calls on submit so busy/cancel/options behavior is shared.
  */
+import { t, } from "./i18n";
 import type { ChatState, } from "./types";
 
 /** Backend cap on prompt length (MAX_PROMPT in src/generation/image-gen-route.ts). */
@@ -101,7 +102,7 @@ export const imagePrompt:
         case "character": {
           const description = this.currentCharacter?.description?.trim();
           if (!description) {
-            this.$dispatch?.("show-toast", { type: "warning", message: "No character description available.", },);
+            this.$dispatch?.("show-toast", { type: "warning", message: t("toasts.noCharacterDescription",), },);
             return;
           }
 
@@ -121,7 +122,7 @@ export const imagePrompt:
       const prompt = this._imagePromptText.trim();
       if (!msgId) { return; }
       if (!prompt) {
-        this.$dispatch?.("show-toast", { type: "warning", message: "Enter a prompt before generating.", },);
+        this.$dispatch?.("show-toast", { type: "warning", message: t("toasts.enterImagePrompt",), },);
         return;
       }
 

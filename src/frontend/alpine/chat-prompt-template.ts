@@ -3,6 +3,7 @@
 
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { promptSections, type PromptSectionsState, } from "./prompt-sections";
 import type { ChatState, PromptTemplateInfo, } from "./types";
@@ -107,13 +108,13 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
           await this.loadPromptTemplate();
           this.$dispatch?.("show-toast", {
             type: "success",
-            message: next ? "Author's note saved" : "Author's note cleared",
+            message: next ? t("toasts.authorNoteSaved",) : t("toasts.authorNoteCleared",),
           },);
         } else {
-          this.$dispatch?.("show-toast", { type: "error", message: "Failed to save author's note", },);
+          this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSaveAuthorNote",), },);
         }
       } catch {
-        this.$dispatch?.("show-toast", { type: "error", message: "Failed to save author's note", },);
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSaveAuthorNote",), },);
       } finally {
         this._authorNoteSaving = false;
       }
