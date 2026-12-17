@@ -79,6 +79,11 @@
           "default": 86400,
           "description": "JWT token expiry in seconds (default: 86400 = 24h)"
         },
+        "jwtIssuer": {
+          "type": "string",
+          "default": "",
+          "description": "JWT issuer (`iss`) claim for signed tokens. Empty = legacy mode (tokens carry no iss and no issuer is required on verify). Env override: AUTH_JWT_ISSUER."
+        },
         "legacyOpaqueTokenFallback": {
           "type": "boolean",
           "default": false,

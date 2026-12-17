@@ -596,6 +596,10 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/import | Import a chat |
 | GET | /api/v1/chats/joinable | — |
 | GET | /api/v1/chats/joinable/nearby | — |
+| GET | /api/v1/chats/saved-searches | List the caller's saved chat searches |
+| POST | /api/v1/chats/saved-searches | Save a chat search |
+| DELETE | /api/v1/chats/saved-searches/{id} | Delete one of the caller's saved chat searches |
+| PUT | /api/v1/chats/saved-searches/{id} | Replace one of the caller's saved chat searches |
 | GET | /api/v1/comfyui-builder/chains | List builder chains |
 | POST | /api/v1/comfyui-builder/chains | Create a builder chain |
 | DELETE | /api/v1/comfyui-builder/chains/{id} | Delete a builder chain |

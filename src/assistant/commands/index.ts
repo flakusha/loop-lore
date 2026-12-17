@@ -45,6 +45,7 @@ import "./modify";
 import "./music";
 import "./narrate";
 import "./ooc";
+import "./poll";
 import "./quest";
 import "./rag";
 import "./rag-decompose";

@@ -36,7 +36,7 @@ export interface JwtPayload {
   exp: number;
   /** Session ID for revocation tracking */
   sid: string;
-  /** Issuer (env `AUTH_JWT_ISSUER`); absent in legacy mode when unset. */
+  /** Issuer (AuthConfig `auth.jwtIssuer`); absent in legacy mode when unset. */
   iss?: string;
   /** Authentication methods (e.g. `["mfa-email"]`); absent = password only. */
   amr?: string[];
@@ -66,6 +66,8 @@ export interface SignJwtOpts {
   role: string;
   sessionId: string;
   expiresInSeconds: number;
+  /** Issuer claim (`auth.jwtIssuer`). Empty/omitted = legacy mode, no `iss`. */
+  issuer?: string;
   /** Authentication methods; echoed into `amr`. Omit for password-only. */
   amr?: string[];
   /** Step-up completion time (sec); echoed into `auth_time`. Omit when never. */
@@ -76,6 +78,8 @@ export interface SignJwtOpts {
 export interface VerifyJwtOpts {
   secret: string;
   token: string;
+  /** Expected issuer (`auth.jwtIssuer`). Empty/omitted = no issuer check. */
+  issuer?: string;
 }
 
 // ── Base64url helpers ─────────────────────────────────────────
@@ -124,17 +128,6 @@ async function importSecretKey(secret: string,): Promise<CryptoKey> {
 // ── Public API ────────────────────────────────────────────────
 
 /**
- * Resolve the configured JWT issuer. Read at call time so env changes
- * apply without a reload and tests can stub per case.
- * ponytail: env-only knob; promote to AuthConfig when the config shape
- * is next extended.
- */
-function configuredIssuer(): string | undefined {
-  const value = process.env.AUTH_JWT_ISSUER;
-  return value && value.length > 0 ? value : undefined;
-}
-
-/**
  * Sign a JWT token.
  * @param opts
  * @returns Signed JWT string (header.payload.signature)
@@ -142,7 +135,7 @@ function configuredIssuer(): string | undefined {
 export async function signJwt(opts: SignJwtOpts,): Promise<string> {
   const header = { alg: "HS256", typ: "JWT", };
   const now = Math.floor(Date.now() / 1000,);
-  const issuer = configuredIssuer();
+  const issuer = opts.issuer && opts.issuer.length > 0 ? opts.issuer : undefined;
   const payload: JwtPayload = {
     sub: opts.userId,
     role: opts.role,
@@ -238,9 +231,9 @@ export async function verifyJwt(opts: VerifyJwtOpts,): Promise<JwtResult> {
       return { valid: false, error: "Missing required claims", };
     }
 
-    // Legacy mode (no env issuer) accepts tokens with or without `iss`.
+    // Legacy mode (no issuer configured) accepts tokens with or without `iss`.
     // Once configured, a missing or mismatched issuer fails closed.
-    const expectedIssuer = configuredIssuer();
+    const expectedIssuer = opts.issuer && opts.issuer.length > 0 ? opts.issuer : undefined;
     if (expectedIssuer !== undefined && payload.iss !== expectedIssuer) {
       return { valid: false, error: "Invalid issuer", };
     }

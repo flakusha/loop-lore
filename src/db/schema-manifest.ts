@@ -1541,6 +1541,16 @@ export const SCHEMA = new SchemaManifest()
     last_active_at: col("text", { notNull: true, hasDefault: true, },),
     removed_at: col("text",),
   },)
+  .table("saved_searches", {
+    id: col("text", { primaryKey: true, },),
+    user_id: col("text", { notNull: true, },),
+    chat_id: col("text",),
+    name: col("text", { notNull: true, },),
+    query: col("text", { notNull: true, hasDefault: true, },),
+    filters: col("text",),
+    created_at: col("text", { notNull: true, hasDefault: true, },),
+    updated_at: col("text", { notNull: true, hasDefault: true, },),
+  },)
   .table("scenario_assemblies", {
     id: col("text", { primaryKey: true, },),
     scenario_id: col("text", { notNull: true, },),

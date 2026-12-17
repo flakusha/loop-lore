@@ -1850,6 +1850,18 @@
     },
     {
       "type": "index",
+      "name": "idx_saved_searches_user_chat",
+      "tbl_name": "saved_searches",
+      "sql": "CREATE INDEX idx_saved_searches_user_chat on saved_searches (user_id, chat_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_saved_searches_user_id",
+      "tbl_name": "saved_searches",
+      "sql": "CREATE INDEX idx_saved_searches_user_id on saved_searches (user_id)"
+    },
+    {
+      "type": "index",
       "name": "idx_scenario_assemblies_scenario_version",
       "tbl_name": "scenario_assemblies",
       "sql": "CREATE INDEX idx_scenario_assemblies_scenario_version on scenario_assemblies (scenario_id, version)"
@@ -3926,6 +3938,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_saved_searches_1",
+      "tbl_name": "saved_searches",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_scenario_assemblies_1",
       "tbl_name": "scenario_assemblies",
       "sql": ""
@@ -5945,6 +5963,12 @@
       "name": "rsi_agent_worktrees",
       "tbl_name": "rsi_agent_worktrees",
       "sql": "CREATE TABLE rsi_agent_worktrees (id text primary key, token_id text not null references agent_tokens (id) on delete cascade, branch text not null, path text not null unique, disk_bytes integer default 0 not null, created_at text default (datetime('now')) not null, last_active_at text default (datetime('now')) not null, removed_at text)"
+    },
+    {
+      "type": "table",
+      "name": "saved_searches",
+      "tbl_name": "saved_searches",
+      "sql": "CREATE TABLE saved_searches (id text primary key, user_id text not null references users (id) on delete cascade, chat_id text references chats (id) on delete cascade, name text not null, query text default '' not null, filters text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
     },
     {
       "type": "table",

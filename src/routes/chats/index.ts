@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+import type { HandlerOpts, } from "./types";
 import { Elysia, } from "elysia";
-import { safeJsonParse, } from "../../utils";
 import { annotationRoutes, } from "./annotations";
 import { autoTranslateRoutes, } from "./auto-translate";
 import { batchRoutes, } from "./batch";
 import { chatBranchRoutes, } from "./branches";
+import { chatFilterRoutes, } from "./filters";
+import { chatImportRoutes, } from "./import";
+import { chatOwnerRoutes, } from "./owners";
 import { classifierTagRoutes, } from "./classifier-tags";
 import { createRoutes, } from "./create";
 import { entitySuggestionRoutes, } from "./entity-suggestions";
 import { extrasRoutes, } from "./extras";
-import { chatFilterRoutes, } from "./filters";
 import { generateEntityRoutes, } from "./generate-entity";
-import { chatImportRoutes, } from "./import";
 import { listRoutes, } from "./list";
 import { manageRoutes, } from "./manage";
 import { moderationRoutes, } from "./moderation";
-import { chatOwnerRoutes, } from "./owners";
 import { ownershipRoutes, } from "./ownership";
 import { participantRoutes, } from "./participants";
-import { sideChannelRoutes, } from "./side-channels";
 import { partySplitRoutes, } from "./split";
+import { safeJsonParse, } from "../../utils";
+import { savedSearchRoutes, } from "./saved-searches";
+import { sideChannelRoutes, } from "./side-channels";
 import { templatesRoutes, } from "./templates";
 import { turnOrderRoutes, } from "./turn-order";
-import type { HandlerOpts, } from "./types";
 import { vnChoiceRoutes, } from "./vn-choices";
 import { vnQuestionRoutes, } from "./vn-questions";
 
@@ -50,6 +50,7 @@ export function chatsRoutes(opts: HandlerOpts, prefix = "/api",) {
       },)
       .use(listRoutes(opts, prefix,),)
       .use(chatFilterRoutes(opts, prefix,),)
+      .use(savedSearchRoutes(opts, prefix,),)
       .use(createRoutes(opts, prefix,),)
       .use(chatImportRoutes(opts, prefix,),)
       .use(templatesRoutes(opts, prefix,),)

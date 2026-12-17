@@ -2666,3 +2666,15 @@ export interface RagChunkEmbeddings {
   vector_blob: Uint8Array;
   created_at: number;
 }
+
+// ── saved_searches ────────────────────────────────────────────
+export interface SavedSearches {
+  id: string;
+  user_id: string;
+  chat_id: string | null;
+  name: string;
+  query: Generated<string>;
+  filters: string | null;
+  created_at: Generated<string>;
+  updated_at: Generated<string>;
+}

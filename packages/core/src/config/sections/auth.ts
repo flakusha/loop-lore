@@ -18,6 +18,7 @@ export const AUTH_DEFAULTS = {
   jwtSecret: "",
   csrfSecret: "",
   jwtExpiresIn: 86_400,
+  jwtIssuer: "",
   legacyOpaqueTokenFallback: false,
 };
 
@@ -46,6 +47,8 @@ export class AuthSection {
   jwtSecret? = AUTH_DEFAULTS.jwtSecret;
   csrfSecret? = AUTH_DEFAULTS.csrfSecret;
   jwtExpiresIn? = AUTH_DEFAULTS.jwtExpiresIn;
+  /** JWT `iss` claim; empty = legacy mode (no issuer stamped or checked). */
+  jwtIssuer? = AUTH_DEFAULTS.jwtIssuer;
   legacyOpaqueTokenFallback? = AUTH_DEFAULTS.legacyOpaqueTokenFallback;
 
   /**
@@ -131,6 +134,12 @@ export const authMeta = {
       type: "integer",
       default: AUTH_DEFAULTS.jwtExpiresIn,
       description: "JWT token expiry in seconds (default: 86400 = 24h)",
+    },
+    jwtIssuer: {
+      type: "string",
+      default: AUTH_DEFAULTS.jwtIssuer,
+      description: "JWT issuer (`iss`) claim for signed tokens. Empty = legacy mode " +
+        "(tokens carry no iss and no issuer is required on verify). Env override: AUTH_JWT_ISSUER.",
     },
     legacyOpaqueTokenFallback: {
       type: "boolean",

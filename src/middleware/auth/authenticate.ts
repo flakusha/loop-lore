@@ -54,14 +54,16 @@ function extractToken(request: Request,): string | null {
  * @param database - App database
  * @param rawToken - JWT from the request
  * @param secret - JWT signing secret
+ * @param issuer - expected JWT issuer (`auth.jwtIssuer`); undefined = no check
  * @returns Authenticated request context, or null when verification fails
  */
 async function verifyTokenContext(
   database: Kysely<DB>,
   rawToken: string,
   secret: string,
+  issuer?: string,
 ): Promise<RequestContext | null> {
-  const result = await verifyJwt({ secret, token: rawToken, },);
+  const result = await verifyJwt({ secret, token: rawToken, issuer, },);
   if (!result.valid) {
     getLog()?.debug("JWT verification failed", { error: result.error, },);
     return null;
@@ -160,7 +162,7 @@ export async function authenticate({
 
   // ── Try JWT auth first (if token presented) ──────────────
   if (rawToken && authConfig.jwtSecret) {
-    const context = await verifyTokenContext(database, rawToken, authConfig.jwtSecret,);
+    const context = await verifyTokenContext(database, rawToken, authConfig.jwtSecret, authConfig.jwtIssuer,);
     if (context) {
       return { context, };
     }

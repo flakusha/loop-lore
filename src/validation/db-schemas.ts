@@ -4536,3 +4536,14 @@ export const RagChunkEmbeddingsSchema = t.Object({
   created_at: t.Number(),
   chunk_id: t.Optional(t.String(),),
 },);
+
+// ── saved_searches ────────────────────────────────────────────
+export const SavedSearchesSchema = t.Object({
+  user_id: t.String(),
+  name: t.String(),
+  chat_id: t.Optional(t.String(),),
+  query: t.Optional(t.String(),),
+  filters: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  updated_at: t.Optional(t.String(),),
+},);

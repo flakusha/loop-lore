@@ -223,6 +223,9 @@
       "name": "ooc"
     },
     {
+      "name": "poll"
+    },
+    {
       "name": "quest"
     },
     {
@@ -407,6 +410,7 @@
         "modify",
         "narrate",
         "ooc",
+        "poll",
         "quest",
         "rag-search",
         "rag-ask",

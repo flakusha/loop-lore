@@ -173,6 +173,7 @@ export async function insertDataMigrations(
   from_version: number,
   to_version: number,
   description: string,
+
   opts?: { applied_at?: string },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -191,6 +192,7 @@ export async function insertLogEntries(
   timestamp: number,
   time: string,
   message: string,
+
   opts?: {
     id?: string;
     level?: number;
@@ -234,6 +236,7 @@ export async function insertMetaProgression(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "meta_progression", {
     ...restOpts,
   },);
@@ -246,6 +249,7 @@ export async function insertNotifications(
   user_id: string,
   type: string,
   title: string,
+
   opts?: {
     id?: string;
     body?: string | null;
@@ -274,6 +278,7 @@ export async function insertRequestResults(
   route_pattern: string,
   status: string,
   started_at: string,
+
   opts?: {
     id?: string;
     user_id?: string | null;
@@ -311,6 +316,7 @@ export async function insertSeedAudit(
   seeded_by: string,
   seeded_at: string,
   environment: string,
+
   opts?: { id?: string; metadata?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -333,6 +339,7 @@ export async function insertSessions(
   user_id: string,
   secret_hash: string,
   expires_at: string,
+
   opts?: { id?: string; ip?: string | null; user_agent?: string | null; created_at?: string; last_activity?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -354,6 +361,7 @@ export async function insertSystemConfig(
   opts: { key: string; description?: string | null; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "system_config", {
     value,
     ...restOpts,
@@ -366,6 +374,7 @@ export async function insertTelemetryEvents(
   db: Db,
   event_type: string,
   created_at: string,
+
   opts?: {
     id?: string;
     session_id?: string | null;
@@ -392,6 +401,7 @@ export async function insertUserApiKeys(
   user_id: string,
   provider_name: string,
   api_key_encrypted: string,
+
   opts?: { id?: string; created_at?: string; updated_at?: string; key_version?: number },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -411,6 +421,7 @@ export async function insertUsers(
   db: Db,
   username: string,
   display_name: string,
+
   opts?: {
     id?: string;
     secret_hash?: string | null;
@@ -446,6 +457,7 @@ export async function insertActivitypubActorKeys(
   public_jwk: string,
   encrypted_private_jwk: string,
   created_at: string,
+
   opts?: { id?: string; status?: string; rotated_at?: string | null; expires_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -469,6 +481,7 @@ export async function insertGrowthLog(
   axis: string,
   event_type: string,
   recorded_at: string,
+
   opts?: {
     id?: string;
     status?: string;
@@ -502,6 +515,7 @@ export async function insertProactiveMessagingConfig(
   db: Db,
   chat_id: string,
   actor_id: string,
+
   opts?: {
     id?: string;
     frequency?: string;
@@ -532,6 +546,7 @@ export async function insertSyntheticData(
   type: SyntheticDataType,
   source_data: string,
   generated_cases: string,
+
   opts?: {
     id?: string;
     chat_id?: string | null;
@@ -560,6 +575,7 @@ export async function insertTaskDependencies(
   db: Db,
   task_id: string,
   depends_on_task_id: string,
+
   opts?: { on_failure?: string; created_at?: string },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -577,6 +593,7 @@ export async function insertScheduledMessages(
   author_id: string,
   body: string,
   send_at: string,
+
   opts?: { id?: string; status?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -598,6 +615,7 @@ export async function insertMessageReminders(
   message_id: string,
   user_id: string,
   remind_at: string,
+
   opts?: { id?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -617,6 +635,7 @@ export async function insertPlanItems(
   db: Db,
   owner_id: string,
   title: string,
+
   opts?: {
     id?: string;
     chat_id?: string | null;
@@ -645,6 +664,7 @@ export async function insertPlanLinks(
   from_id: string,
   to_id: string,
   relation: string,
+
   opts?: { created_at?: string },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -663,6 +683,7 @@ export async function insertBackupRecords(
   owner_id: string,
   content_hash: string,
   payload: string,
+
   opts?: {
     id?: string;
     server_hash?: string | null;
@@ -690,6 +711,7 @@ export async function insertRankingSnapshots(
   source: string,
   version: string,
   next_refresh_after: string,
+
   opts?: {
     id?: string;
     source_key?: string;
@@ -719,6 +741,7 @@ export async function insertToolCallAudit(
   db: Db,
   tool: string,
   verdict: string,
+
   opts?: {
     id?: string;
     chat_id?: string;
@@ -749,6 +772,7 @@ export async function insertIntegrationTokens(
   token_hash: string,
   scopes: IntegrationTokenScope,
   issuer_admin_user_id: string,
+
   opts?: {
     id?: string;
     created_at?: string;
@@ -779,6 +803,7 @@ export async function insertHarnessQueueTurns(
   chat_id: string,
   actor_id: string,
   requested_by: string,
+
   opts?: {
     id?: string;
     status?: HarnessQueueTurnStatus;
@@ -821,6 +846,7 @@ export async function insertAuthFactors(
   user_id: string,
   kind: FactorKind,
   created_at: number,
+
   opts?: {
     id?: string;
     target?: string | null;
@@ -850,6 +876,7 @@ export async function insertAuthChallenges(
   nonce_hash: string,
   expires_at: number,
   created_at: number,
+
   opts?: { id?: string; attempts?: number; consumed?: number },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -872,6 +899,7 @@ export async function insertToolingReports(
   db: Db,
   source: string,
   category: string,
+
   opts?: {
     id?: string;
     ts?: string;
@@ -906,6 +934,7 @@ export async function insertWatchdogEvents(
   event_kind: string,
   decision_kind: string,
   at_ms: number,
+
   opts?: { created_at?: string; reason?: string | null; misses?: number | null; crashes?: number | null },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -924,6 +953,7 @@ export async function insertWorldAvatarConfig(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     selection_rule_override?: AvatarSelectionRule | null;
@@ -949,6 +979,7 @@ export async function insertWorldInvites(
   db: Db,
   world_id: string,
   code: string,
+
   opts?: {
     id?: string;
     created_by?: string | null;
@@ -975,6 +1006,7 @@ export async function insertWorldItems(
   db: Db,
   world_id: string,
   item_id: string,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -1007,6 +1039,7 @@ export async function insertWorldLoreEntries(
   db: Db,
   world_id: string,
   content: string,
+
   opts?: {
     id?: string;
     name?: string | null;
@@ -1067,6 +1100,7 @@ export async function insertWorldStates(
   db: Db,
   world_id: string,
   snapshot: string,
+
   opts?: {
     id?: string;
     trigger_message_id?: string | null;
@@ -1093,6 +1127,7 @@ export async function insertWorldTimelineEvents(
   event_type: string,
   description: string,
   occurred_at: string,
+
   opts?: {
     id?: string;
     story_id?: string | null;
@@ -1120,6 +1155,7 @@ export async function insertWorldTimelines(
   db: Db,
   world_id: string,
   name: string,
+
   opts?: { id?: string; description?: string | null; is_prime?: number; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1138,6 +1174,7 @@ export async function insertWorldEventSteerings(
   db: Db,
   world_id: string,
   description: string,
+
   opts?: {
     id?: string;
     timeline_id?: string;
@@ -1166,6 +1203,7 @@ export async function insertWorlds(
   db: Db,
   owner_id: string,
   name: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -1216,6 +1254,7 @@ export async function insertPlaythroughs(
   db: Db,
   player_id: string,
   world_id: string,
+
   opts?: {
     id?: string;
     playthrough_number?: number;
@@ -1258,6 +1297,7 @@ export async function insertWorldSimulationState(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "world_simulation_state", {
     next_tick_at,
     ...restOpts,
@@ -1271,6 +1311,7 @@ export async function insertWorldTravelBudget(
   opts: { world_id: string; spent?: number; ceiling?: number; window_start_tick?: number; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "world_travel_budget", {
     ...restOpts,
   },);
@@ -1284,6 +1325,7 @@ export async function insertWorldEventLog(
   event_type: string,
   tick_index: number,
   dedupe_key: string,
+
   opts?: { id?: string; subject_id?: string | null; actor_id?: string | null; payload?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1303,6 +1345,7 @@ export async function insertWorldEventLog(
 export async function insertWorldTimescale(
   db: Db,
   world_id: string,
+
   opts?: {
     id?: string;
     epoch?: string;
@@ -1328,6 +1371,7 @@ export async function insertWorldTimescaleHistory(
   db: Db,
   world_id: string,
   epoch: string,
+
   opts?: { id?: string; changed_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1360,6 +1404,7 @@ export async function insertWorldConditions(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "world_conditions", {
     ...restOpts,
   },);
@@ -1374,6 +1419,7 @@ export async function insertWorldConditionHistory(
   time_of_day: string,
   season: string,
   world_minute: number,
+
   opts?: { id?: string; recorded_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1394,6 +1440,7 @@ export async function insertWorldConditionHistory(
 export async function insertWorldLicenses(
   db: Db,
   world_id: string,
+
   opts?: {
     id?: string;
     spdx_or_custom?: LicenseKind;
@@ -1423,6 +1470,7 @@ export async function insertWorldMaps(
   name: string,
   width: number,
   height: number,
+
   opts?: { id?: string; map_type?: MapType; tile_asset_id?: string | null; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1474,6 +1522,7 @@ export async function insertActorCurrencies(
   actor_id: string,
   world_id: string,
   currency_type: string,
+
   opts?: { id?: string; balance?: number; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1493,6 +1542,7 @@ export async function insertActorE2ePubkeys(
   db: Db,
   actor_id: string,
   public_key_jwk: string,
+
   opts?: {
     id?: string;
     algorithm?: string;
@@ -1518,6 +1568,7 @@ export async function insertActorItems(
   actor_id: string,
   name: string,
   item_type: ItemCategory,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -1553,6 +1604,7 @@ export async function insertActorKeys(
   name: string,
   key_type: KeyType,
   encrypted_key: string,
+
   opts?: {
     id?: string;
     created_at?: string;
@@ -1579,6 +1631,7 @@ export async function insertActorLoreEntries(
   db: Db,
   actor_id: string,
   content: string,
+
   opts?: {
     id?: string;
     name?: string | null;
@@ -1628,6 +1681,7 @@ export async function insertActorNotes(
   actor_id: string,
   title: string,
   content: string,
+
   opts?: {
     id?: string;
     category?: NoteCategory;
@@ -1653,6 +1707,7 @@ export async function insertActorNotes(
 export async function insertActors(
   db: Db,
   display_name: string,
+
   opts?: {
     id?: string;
     actor_type?: ActorType;
@@ -1716,6 +1771,7 @@ export async function insertEmotions(
   valence: number,
   arousal: number,
   created_at: string,
+
   opts?: { id?: string; icon?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1741,6 +1797,7 @@ export async function insertMoodEvents(
   happiness_delta: number,
   source: string,
   created_at: string,
+
   opts?: { id?: string; world_id?: string | null; mood_override?: string | null; source_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1762,6 +1819,7 @@ export async function insertNpcStates(
   db: Db,
   actor_id: string,
   world_id: string,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -1791,6 +1849,7 @@ export async function insertActorMemories(
   db: Db,
   actor_id: string,
   content: string,
+
   opts?: {
     id?: string;
     source_chat_id?: string | null;
@@ -1843,6 +1902,7 @@ export async function insertMemoryEmbeddings(
   opts: { memory_id: string; model?: string; dimensions?: number },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "memory_embeddings", {
     vector_blob,
     created_at,
@@ -1859,6 +1919,7 @@ export async function insertActorLocations(
   opts: { actor_id: string; entered_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "actor_locations", {
     physical_location_id,
     spatial_location_id,
@@ -1873,6 +1934,7 @@ export async function insertMemoryAuditLog(
   memory_id: string,
   actor_id: string,
   action: string,
+
   opts?: { id?: string; user_id?: string | null; details?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1892,6 +1954,7 @@ export async function insertAgencyPlayCounters(
   db: Db,
   dimension: string,
   hour_bucket: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -1917,6 +1980,7 @@ export async function insertAgencyDimensionCounters(
   db: Db,
   dimension: string,
   day: string,
+
   opts?: { id?: string; world_id?: string | null; total?: number; meaningful?: number; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1936,6 +2000,7 @@ export async function insertActorDailyPlans(
   actor_id: string,
   plan_date: string,
   summary: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -1961,6 +2026,7 @@ export async function insertActorPlannedActivities(
   db: Db,
   plan_id: string,
   description: string,
+
   opts?: { id?: string; score?: number; completed?: number; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -1979,6 +2045,7 @@ export async function insertActorChatBuffers(
   db: Db,
   actor_id: string,
   partner_actor_id: string,
+
   opts?: {
     id?: string;
     last_chat_at?: string;
@@ -2006,6 +2073,7 @@ export async function insertActorPlanRevisions(
   before_priority: string,
   after_priority: string,
   reason: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2026,6 +2094,7 @@ export async function insertActorPlanRevisions(
 export async function insertActorStoryPoints(
   db: Db,
   actor_id: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2058,6 +2127,7 @@ export async function insertAutonomyBudget(
   scope_id: string,
   limit_name: string,
   window_start_at: string,
+
   opts?: { window_count?: number; updated_at?: string },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -2075,6 +2145,7 @@ export async function insertActorWardrobe(
   db: Db,
   actor_id: string,
   wardrobe_item_id: string,
+
   opts?: { id?: string; item_instance_id?: string | null; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2094,6 +2165,7 @@ export async function insertNpcMemories(
   world_id: string,
   npc_id: string,
   content: string,
+
   opts?: {
     id?: string;
     memory_type?: MemoryType;
@@ -2126,6 +2198,7 @@ export async function insertNpcRelationships(
   world_id: string,
   npc_id: string,
   target_id: string,
+
   opts?: {
     id?: string;
     standing?: number;
@@ -2152,6 +2225,7 @@ export async function insertKarmaProfiles(
   db: Db,
   world_id: string,
   actor_id: string,
+
   opts?: { id?: string; overall?: number; categories_json?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2172,6 +2246,7 @@ export async function insertKarmaEvents(
   actor_id: string,
   category: KarmaCategory,
   delta: number,
+
   opts?: { id?: string; reason?: string; occurred_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2208,6 +2283,7 @@ export async function insertAdminCharacterOverrides(
   admin_id: string,
   action: AdminOverrideAction,
   created_at: string,
+
   opts?: {
     id?: string;
     visibility_override?: VisibilityOverride | null;
@@ -2235,6 +2311,7 @@ export async function insertCharacterArc(
   actor_id: string,
   current_stage: string,
   updated_at: string,
+
   opts?: { id?: string; stage_description?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2256,6 +2333,7 @@ export async function insertCharacterArousal(
   last_update: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2284,6 +2362,7 @@ export async function insertCharacterAvailability(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     status?: string;
@@ -2311,6 +2390,7 @@ export async function insertCharacterAvatarConfig(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; selection_rule?: string; weights?: string | null; fallback_order?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2333,6 +2413,7 @@ export async function insertCharacterAvatars(
   label: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; tags?: string; is_primary?: number; sort_order?: number; outfit_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2355,6 +2436,7 @@ export async function insertCharacterBodyProfile(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     stamina?: number;
@@ -2389,6 +2471,7 @@ export async function insertCharacterDesireProfile(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     turn_ons?: string;
@@ -2420,6 +2503,7 @@ export async function insertCharacterEmotions(
   emotion_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; intensity?: number; context?: string | null; expires_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2443,6 +2527,7 @@ export async function insertCharacterFantasies(
   category: FantasyCategory,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     intensity?: string;
@@ -2475,6 +2560,7 @@ export async function insertCharacterHeatCycle(
   actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     species?: string;
@@ -2500,6 +2586,7 @@ export async function insertCharacterHeatCycle(
 export async function insertCharacterInternalTraits(
   db: Db,
   actor_id: string,
+
   opts?: {
     id?: string;
     aspirations?: string;
@@ -2530,6 +2617,7 @@ export async function insertCharacterIntimacy(
   target_actor_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2558,6 +2646,7 @@ export async function insertCharacterLicensing(
   license_type: LicenseType,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     custom_license_text?: string | null;
@@ -2589,6 +2678,7 @@ export async function insertCharacterLocationTraits(
   trait_value: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     bonus?: number | null;
@@ -2621,6 +2711,7 @@ export async function insertCharacterMood(
   last_mood_change: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2653,6 +2744,7 @@ export async function insertCharacterPermanentTraits(
   trait_value: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; immutable?: number },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2678,6 +2770,7 @@ export async function insertCharacterRelationships(
   relationship_type: RelationshipType,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2712,6 +2805,7 @@ export async function insertCharacterSeductionSkills(
   skill_name: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; level?: number; xp?: number; xp_to_next?: number; world_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2734,6 +2828,7 @@ export async function insertCharacterSkills(
   actor_id: string,
   name: string,
   category: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -2771,6 +2866,7 @@ export async function insertCharacterStats(
   hp: number,
   max_hp: number,
   ac: number,
+
   opts?: {
     id?: string;
     level?: number;
@@ -2822,6 +2918,7 @@ export async function insertCharacterWorldSetup(
   db: Db,
   actor_id: string,
   world_id: string,
+
   opts?: {
     id?: string;
     starting_inventory?: string;
@@ -2855,6 +2952,7 @@ export async function insertCharacterWorldTraits(
   trait_value: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; last_drifted_at?: string | null; drift_count?: number },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2878,6 +2976,7 @@ export async function insertCharacters(
   db: Db,
   owner_id: string,
   name: string,
+
   opts?: {
     id?: string;
     avatar_asset_id?: string | null;
@@ -2909,6 +3008,7 @@ export async function insertPersonas(
   db: Db,
   user_id: string,
   name: string,
+
   opts?: {
     id?: string;
     avatar_asset_id?: string | null;
@@ -2943,6 +3043,7 @@ export async function insertCharacterLicenseHistory(
   allow_commercial: number,
   share_alike: number,
   changed_by: string,
+
   opts?: { id?: string; custom_license_text?: string | null; attribution?: string | null; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -2964,6 +3065,7 @@ export async function insertCharacterLicenseHistory(
 export async function insertWardrobeItems(
   db: Db,
   name: string,
+
   opts?: {
     id?: string;
     actor_id?: string | null;
@@ -2999,6 +3101,7 @@ export async function insertCharacterStatAllocation(
   opts: { actor_id: string; allocated_by_user_id?: string | null },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "character_stat_allocation", {
     world_id,
     allocated_str,
@@ -3020,6 +3123,7 @@ export async function insertCharacterTraitAssignments(
   trait_id: string,
   world_id: string,
   granted_at: string,
+
   opts?: { granted_by_user_id?: string | null },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -3037,6 +3141,7 @@ export async function insertChatBackgroundAssignments(
   db: Db,
   chat_id: string,
   background_id: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3054,6 +3159,7 @@ export async function insertChatBackgroundAssignments(
 export async function insertChatBackgrounds(
   db: Db,
   name: string,
+
   opts?: {
     id?: string;
     type?: string;
@@ -3079,6 +3185,7 @@ export async function insertChatInvites(
   db: Db,
   chat_id: string,
   code: string,
+
   opts?: {
     id?: string;
     created_by?: string | null;
@@ -3105,6 +3212,7 @@ export async function insertChatKeys(
   db: Db,
   chat_id: string,
   encrypted_chat_key: string,
+
   opts?: { id?: string; created_at?: string; expires_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3123,6 +3231,7 @@ export async function insertChatLocationEvents(
   db: Db,
   chat_id: string,
   source: string,
+
   opts?: {
     id?: string;
     section_id?: string | null;
@@ -3148,6 +3257,7 @@ export async function insertChatMentions(
   db: Db,
   message_id: string,
   actor_id: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3166,6 +3276,7 @@ export async function insertChatParticipants(
   db: Db,
   chat_id: string,
   actor_id: string,
+
   opts?: {
     role_in_chat?: ChatParticipantRole;
     joined_at?: string;
@@ -3194,6 +3305,7 @@ export async function insertChatPins(
   chat_id: string,
   message_id: string,
   pinned_by: string,
+
   opts?: { id?: string; pinned_at?: string; created_at?: string | null; updated_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3213,6 +3325,7 @@ export async function insertChatSections(
   db: Db,
   chat_id: string,
   label: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -3239,6 +3352,7 @@ export async function insertChatSetupTemplates(
   db: Db,
   slug: string,
   name: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -3268,6 +3382,7 @@ export async function insertChats(
   db: Db,
   name: string,
   created_by: string,
+
   opts?: {
     id?: string;
     type?: ChatType;
@@ -3339,6 +3454,7 @@ export async function insertChatRandomEvents(
   token_count: number,
   fired_at: number,
   expires_at: number,
+
   opts?: { id?: string; fired_count?: number; created_at?: string | null; updated_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3363,6 +3479,7 @@ export async function insertGroupInitiatives(
   chat_id: string,
   scene_id: string,
   actor_id: string,
+
   opts?: { score?: number; created_at?: string; updated_at?: string },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -3380,6 +3497,7 @@ export async function insertMessageReactions(
   message_id: string,
   user_id: string,
   emoji: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3399,6 +3517,7 @@ export async function insertMessageSeen(
   db: Db,
   message_id: string,
   actor_id: string,
+
   opts?: { id?: string; state?: string; seen_at?: string | null; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3419,6 +3538,7 @@ export async function insertMessageTranslations(
   locale: string,
   content: string,
   created_at: string,
+
   opts?: {
     id?: string;
     provider?: string | null;
@@ -3452,6 +3572,7 @@ export async function insertMessages(
   actor_id: string,
   role: MessageRole,
   content: string,
+
   opts?: {
     id?: string;
     parent_id?: string | null;
@@ -3516,6 +3637,7 @@ export async function insertStoryTurns(
   actor_id: string,
   turn_type: TurnType,
   prompt_sent: string,
+
   opts?: {
     id?: string;
     response_received?: string | null;
@@ -3553,6 +3675,7 @@ export async function insertVnChoices(
   scene_index: number,
   label: string,
   created_at: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -3599,6 +3722,7 @@ export async function insertRpgQuestions(
   type: string,
   prompt: string,
   options: string,
+
   opts?: {
     id?: string;
     time_limit?: number | null;
@@ -3638,6 +3762,7 @@ export async function insertInteractionLogs(
   skill: string,
   difficulty: number,
   outcome: InteractionOutcome,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -3682,6 +3807,7 @@ export async function insertChatBranches(
   chat_id: string,
   parent_message_id: string,
   name: string,
+
   opts?: { id?: string; created_at?: string; is_active?: number; capability_grants?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3702,6 +3828,7 @@ export async function insertChatWardrobeOverrides(
   chat_id: string,
   actor_id: string,
   outfit_id: string,
+
   opts?: { id?: string; changed_by?: string | null; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3723,6 +3850,7 @@ export async function insertBranchMerges(
   base_message_id: string,
   mode: string,
   created_by: string,
+
   opts?: {
     id?: string;
     status?: string;
@@ -3753,6 +3881,7 @@ export async function insertBranchMergeSources(
   merge_id: string,
   ordinal: number,
   tip_message_id: string,
+
   opts?: { branch_id?: string | null },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -3771,6 +3900,7 @@ export async function insertVnQuestions(
   scene_index: number,
   question_text: string,
   created_at: string,
+
   opts?: {
     id?: string;
     question_type?: string;
@@ -3806,6 +3936,7 @@ export async function insertVnChoiceSelections(
   choice_id: string,
   scene_index: number,
   created_at: string,
+
   opts?: {
     id?: string;
     relationship_impact?: string;
@@ -3834,6 +3965,7 @@ export async function insertMessagePolls(
   question: string,
   options: string,
   created_by: string,
+
   opts?: { id?: string; multi?: number; closes_at?: string | null; closed_at?: string | null; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3855,6 +3987,7 @@ export async function insertPollVotes(
   poll_id: string,
   user_id: string,
   option_idx: number,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3876,6 +4009,7 @@ export async function insertImmersionFailedChecks(
   actor_id: string,
   blocked_action: string,
   reason: string,
+
   opts?: { id?: string; source?: string; created_at?: string; resolved_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3897,6 +4031,7 @@ export async function insertImmersionDecisionLog(
   chat_id: string,
   actor_id: string,
   severity: string,
+
   opts?: {
     id?: string;
     source?: string;
@@ -3925,6 +4060,7 @@ export async function insertChatOwners(
   db: Db,
   chat_id: string,
   user_id: string,
+
   opts?: { id?: string; granted_by?: string | null; granted_at?: string; reason?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -3954,6 +4090,7 @@ export async function insertChatListFilters(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "chat_list_filters", {
     updated_at,
     ...restOpts,
@@ -3967,6 +4104,7 @@ export async function insertItems(
   world_id: string,
   name: string,
   category: ItemCategory,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -3999,6 +4137,7 @@ export async function insertQuestProgress(
   db: Db,
   quest_id: string,
   chat_id: string,
+
   opts?: {
     id?: string;
     progress?: number;
@@ -4029,6 +4168,7 @@ export async function insertQuests(
   name: string,
   type: QuestType,
   target: number,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4071,6 +4211,7 @@ export async function insertCraftingAttempts(
   recipe_id: string,
   status: CraftingAttemptStatus,
   created_at: string,
+
   opts?: {
     id?: string;
     station_instance_id?: string | null;
@@ -4106,6 +4247,7 @@ export async function insertCraftingOrders(
   recipe_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     crafter_actor_id?: string | null;
@@ -4139,6 +4281,7 @@ export async function insertCraftingRecipeMaterials(
   recipe_id: string,
   item_id: string,
   created_at: string,
+
   opts?: {
     id?: string;
     quantity?: number;
@@ -4169,6 +4312,7 @@ export async function insertCraftingRecipes(
   output_item_id: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4210,6 +4354,7 @@ export async function insertCraftingStationDefs(
   station_type: CraftingStationType,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4243,6 +4388,7 @@ export async function insertCraftingStationInstances(
   current_durability: number,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; location_id?: string | null; owner_actor_id?: string | null; is_active?: number },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4267,6 +4413,7 @@ export async function insertGatheringNodeDefs(
   node_type: GatheringNodeType,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4298,6 +4445,7 @@ export async function insertGatheringNodeInstances(
   current_uses: number,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -4328,6 +4476,7 @@ export async function insertGatheringNodeMaterials(
   node_def_id: string,
   item_id: string,
   created_at: string,
+
   opts?: {
     id?: string;
     min_quantity?: number;
@@ -4357,6 +4506,7 @@ export async function insertProfessionSpecializations(
   name: string,
   bonus_type: ProfessionBonusType,
   created_at: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4386,6 +4536,7 @@ export async function insertProfessions(
   discipline: CraftingDiscipline,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; level?: number; experience?: number; title?: ProfessionTitle; world_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4409,6 +4560,7 @@ export async function insertRecipeDiscoveries(
   recipe_id: string,
   discovery_method: DiscoveryMethod,
   discovered_at: string,
+
   opts?: { id?: string; mastery_level?: number; created_at?: string | null; updated_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4432,6 +4584,7 @@ export async function insertAchievements(
   description: string,
   category: string,
   tier: string,
+
   opts?: {
     id?: string;
     icon?: string | null;
@@ -4462,6 +4615,7 @@ export async function insertBattles(
   db: Db,
   chat_id: string,
   created_by: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -4495,6 +4649,7 @@ export async function insertDiceRollHistory(
   raw_rolls: string,
   raw_total: number,
   total: number,
+
   opts?: {
     id?: string;
     chat_id?: string | null;
@@ -4527,6 +4682,7 @@ export async function insertLootEntries(
   loot_table_id: string,
   item_name: string,
   item_type: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4556,6 +4712,7 @@ export async function insertLootTables(
   db: Db,
   name: string,
   source_type: string,
+
   opts?: {
     id?: string;
     source_id?: string | null;
@@ -4581,6 +4738,7 @@ export async function insertPlayerAchievements(
   db: Db,
   player_id: string,
   achievement_id: string,
+
   opts?: {
     id?: string;
     progress?: number;
@@ -4611,6 +4769,7 @@ export async function insertTradeHistory(
   buyer_actor_id: string,
   seller_actor_id: string,
   created_at: string,
+
   opts?: {
     id?: string;
     price?: number;
@@ -4640,6 +4799,7 @@ export async function insertXpLedger(
   actor_id: string,
   amount: number,
   source: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -4666,6 +4826,7 @@ export async function insertRotationHistory(
   chat_id: string,
   reason: string,
   new_key_id: string,
+
   opts?: {
     id?: string;
     actor_id?: string | null;
@@ -4692,6 +4853,7 @@ export async function insertQuestRewardLedger(
   world_id: string,
   ledger_key: string,
   world_item_ids: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4714,6 +4876,7 @@ export async function insertStatusEffect(
   category: string,
   source: string,
   started_at: string,
+
   opts?: {
     id?: string;
     affected_stat?: string | null;
@@ -4743,6 +4906,7 @@ export async function insertStatusEffect(
 export async function insertGameStates(
   db: Db,
   chat_id: string,
+
   opts?: {
     id?: string;
     message_id?: string | null;
@@ -4769,6 +4933,7 @@ export async function insertCarriageRecords(
   scope: string,
   payload: string,
   created_at: string,
+
   opts?: { id?: string; source_chat_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4788,6 +4953,7 @@ export async function insertCarriageRecords(
 export async function insertEncounterTemplates(
   db: Db,
   name: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -4821,6 +4987,7 @@ export async function insertEncounterRolls(
   db: Db,
   world_id: string,
   template_id: string,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -4846,6 +5013,7 @@ export async function insertExtractionRolls(
   db: Db,
   world_id: string,
   node_instance_id: string,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -4872,6 +5040,7 @@ export async function insertMonsterTemplates(
   db: Db,
   name: string,
   category: MonsterCategory,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -4906,6 +5075,7 @@ export async function insertMonsterSpawns(
   world_id: string,
   location_id: string,
   template_id: string,
+
   opts?: {
     id?: string;
     spawned_at?: string;
@@ -4932,6 +5102,7 @@ export async function insertFactions(
   db: Db,
   world_id: string,
   name: string,
+
   opts?: {
     id?: string;
     description?: string;
@@ -4957,6 +5128,7 @@ export async function insertFactionMemberships(
   db: Db,
   faction_id: string,
   actor_id: string,
+
   opts?: { id?: string; role?: FactionRole; joined_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4976,6 +5148,7 @@ export async function insertFactionRelationships(
   world_id: string,
   faction_a_id: string,
   faction_b_id: string,
+
   opts?: {
     id?: string;
     standing?: number;
@@ -5002,6 +5175,7 @@ export async function insertFactionStanding(
   world_id: string,
   faction_id: string,
   actor_id: string,
+
   opts?: {
     id?: string;
     standing?: number;
@@ -5027,6 +5201,7 @@ export async function insertFactionStanding(
 /** Insert a instance_storage_budgets row. */
 export async function insertInstanceStorageBudgets(
   db: Db,
+
   opts?: {
     id?: string;
     asset_class?: StorageBudgetScope;
@@ -5053,6 +5228,7 @@ export async function insertResourceRecords(
   provider: string,
   endpoint: string,
   credential_ref: string,
+
   opts?: { id?: string; quota?: string; status?: string; created_at?: string; last_used_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5076,6 +5252,7 @@ export async function insertResourceQuotaCounters(
   opts: { resource_id: string; requests?: number; tokens?: number; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "resource_quota_counters", {
     window_start,
     ...restOpts,
@@ -5091,6 +5268,7 @@ export async function insertModelCapabilities(
   last_seen: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     context_window?: number | null;
@@ -5129,6 +5307,7 @@ export async function insertModelComparisons(
   preference: string,
   confidence: number,
   created_at: string,
+
   opts?: { id?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5160,6 +5339,7 @@ export async function insertModelRoleOverrides(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "model_role_overrides", {
     provider,
     model,
@@ -5174,6 +5354,7 @@ export async function insertAssetLinks(
   asset_id: string,
   entity_type: AssetLinkEntity,
   entity_id: string,
+
   opts?: { label?: string | null; sort_order?: number; created_at?: string; archived_at?: string | null },
 ): Promise<void> {
   const { ...restOpts } = opts ?? {};
@@ -5191,6 +5372,7 @@ export async function insertAssetShares(
   asset_id: string,
   shared_with_id: string,
   shared_by_id: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5214,6 +5396,7 @@ export async function insertAssets(
   asset_type: AssetType,
   size_bytes: number,
   storage_path: string,
+
   opts?: {
     id?: string;
     storage_backend?: StorageBackend;
@@ -5255,6 +5438,7 @@ export async function insertAssetTransforms(
   db: Db,
   asset_id: string,
   context: TransformContext,
+
   opts?: {
     crop_x?: number | null;
     crop_y?: number | null;
@@ -5286,6 +5470,7 @@ export async function insertMusicLinks(
   artist: string,
   service_track_id: string,
   service_url: string,
+
   opts?: {
     id?: string;
     section_id?: string | null;
@@ -5327,6 +5512,7 @@ export async function insertGenerationAttempts(
   idempotency_key: string,
   model_id: string,
   provider: string,
+
   opts?: {
     id?: string;
     status?: GenerationStatus;
@@ -5379,6 +5565,7 @@ export async function insertGenerationAttempts(
 export async function insertGenerationJobs(
   db: Db,
   kind: string,
+
   opts?: {
     id?: string;
     actor_id?: string | null;
@@ -5408,6 +5595,7 @@ export async function insertPromptTemplates(
   db: Db,
   owner_id: string,
   name: string,
+
   opts?: {
     id?: string;
     modality?: TemplateModality;
@@ -5444,6 +5632,7 @@ export async function insertWorkflowSessions(
   opts: { chat_id: string; step_values?: string; confirmed?: number; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "workflow_sessions", {
     workflow_id,
     ...restOpts,
@@ -5456,6 +5645,7 @@ export async function insertAssetTags(
   db: Db,
   asset_id: string,
   tag: string,
+
   opts?: { id?: string; scope?: string; owner_id?: string | null; source?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5475,6 +5665,7 @@ export async function insertAssetTagDismissals(
   asset_id: string,
   tag: string,
   user_id: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5496,6 +5687,7 @@ export async function insertModelComparisonRuns(
   prompt: string,
   results: string,
   created_at: string,
+
   opts?: { id?: string; ratings?: string; metadata?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5516,6 +5708,7 @@ export async function insertLinkPreviews(
   db: Db,
   url_hash: string,
   url: string,
+
   opts?: {
     id?: string;
     title?: string | null;
@@ -5545,6 +5738,7 @@ export async function insertModelRankings(
   basis: string,
   source: string,
   observed_at: string,
+
   opts?: {
     id?: string;
     scope_key?: string;
@@ -5578,6 +5772,7 @@ export async function insertAssetUserPreferences(
   opts: { user_id: string; download_naming?: string | null; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "asset_user_preferences", {
     ...restOpts,
   },);
@@ -5606,6 +5801,7 @@ export async function insertMeshPeers(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "mesh_peers", {
     ...restOpts,
   },);
@@ -5616,6 +5812,7 @@ export async function insertMeshPeers(
 export async function insertMeshNegotiations(
   db: Db,
   peer_origin: string,
+
   opts?: { id?: string; state?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5635,6 +5832,7 @@ export async function insertMeshReservations(
   content_hash: string,
   size_bytes: number,
   expires_at: string,
+
   opts?: { id?: string; content_type?: string; state?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5659,6 +5857,7 @@ export async function insertMeshDeliveries(
   opts: { content_id: string; received_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "mesh_deliveries", {
     origin,
     content_hash,
@@ -5675,6 +5874,7 @@ export async function insertMeshInboundKeys(
   opts: { peer_origin: string; previous_encrypted_key?: string | null; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "mesh_inbound_keys", {
     encrypted_key,
     ...restOpts,
@@ -5689,6 +5889,7 @@ export async function insertMeshDekExports(
   key_id: string,
   peer_origin: string,
   sender_origin: string,
+
   opts?: { id?: string; created_at?: string; revoked_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5711,6 +5912,7 @@ export async function insertMeshOutbox(
   content_id: string,
   envelope: string,
   next_attempt_at: string,
+
   opts?: { id?: string; attempts?: number; status?: string; created_at?: string; chat_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5732,6 +5934,7 @@ export async function insertMeshWorkAssignments(
   affinity_key: string,
   workload_class: PeerWorkloadClass,
   peer_origin: string,
+
   opts?: {
     assigned_at?: string;
     previous_origin?: string | null;
@@ -5754,6 +5957,7 @@ export async function insertFederationPerformanceBudgets(
   origin: string,
   workload_class: PeerWorkloadClass,
   updated_at: string,
+
   opts?: {
     budget_mode?: PeerBudgetMode;
     max_concurrency?: number | null;
@@ -5777,6 +5981,7 @@ export async function insertScenarios(
   world_id: string,
   owner_id: string,
   title: string,
+
   opts?: { id?: string; status?: ScenarioStatus; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5795,6 +6000,7 @@ export async function insertScenarios(
 export async function insertScenarioScenes(
   db: Db,
   scenario_id: string,
+
   opts?: {
     id?: string;
     sort_order?: number;
@@ -5825,6 +6031,7 @@ export async function insertScenarioShots(
   scene_id: string,
   end_ms: number,
   description: string,
+
   opts?: {
     id?: string;
     sort_order?: number;
@@ -5853,6 +6060,7 @@ export async function insertScenarioFragments(
   operation: FragmentOperation,
   workflow_id: string,
   workflow_hash: string,
+
   opts?: {
     id?: string;
     shot_id?: string | null;
@@ -5901,6 +6109,7 @@ export async function insertScenarioReferences(
   scenario_id: string,
   lane: ReferenceLane,
   asset_id: string,
+
   opts?: {
     id?: string;
     scene_id?: string | null;
@@ -5933,6 +6142,7 @@ export async function insertScenarioDocs(
   scenario_id: string,
   kind: ScenarioDocKind,
   body: string,
+
   opts?: { id?: string; title?: string | null; version?: number; created_at?: string; updated_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -5955,6 +6165,7 @@ export async function insertAnnotations(
   author_id: string,
   t0_ms: number,
   body: string,
+
   opts?: {
     id?: string;
     t1_ms?: number | null;
@@ -5987,6 +6198,7 @@ export async function insertScenarioAssemblies(
   status: string,
   fragment_ids: string,
   cut_points: string,
+
   opts?: {
     id?: string;
     workflow_id?: string | null;
@@ -6019,6 +6231,7 @@ export async function insertAssistantQuotaUsage(
   opts: { user_id: string; used_units?: number },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "assistant_quota_usage", {
     window_start,
     ...restOpts,
@@ -6031,6 +6244,7 @@ export async function insertAgentTokens(
   db: Db,
   token_hash: string,
   scope: AgentTokenScope,
+
   opts?: {
     id?: string;
     created_at?: string;
@@ -6056,6 +6270,7 @@ export async function insertRsiAgentWorktrees(
   token_id: string,
   branch: string,
   path: string,
+
   opts?: { id?: string; disk_bytes?: number; created_at?: string; last_active_at?: string; removed_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6076,6 +6291,7 @@ export async function insertAgentActions(
   token_digest: string,
   action: string,
   result: string,
+
   opts?: {
     user_id?: string | null;
     worktree_id?: string | null;
@@ -6099,6 +6315,7 @@ export async function insertLocationStates(
   db: Db,
   location_id: string,
   world_id: string,
+
   opts?: {
     id?: string;
     description_override?: string | null;
@@ -6128,6 +6345,7 @@ export async function insertLocations(
   db: Db,
   world_id: string,
   name: string,
+
   opts?: {
     id?: string;
     description?: string | null;
@@ -6166,6 +6384,7 @@ export async function insertLocationNsfwConfig(
   location_type: NsfwLocationType,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     privacy_level?: string;
@@ -6194,6 +6413,7 @@ export async function insertTravelRoutes(
   world_id: string,
   name: string,
   kind: TransportKind,
+
   opts?: { id?: string; waypoints?: string; loop?: number; seconds_per_unit?: number; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6214,6 +6434,7 @@ export async function insertTravelRouteStops(
   route_id: string,
   location_id: string,
   stop_order: number,
+
   opts?: {
     id?: string;
     dwell_seconds?: number;
@@ -6241,6 +6462,7 @@ export async function insertTravelParties(
   db: Db,
   world_id: string,
   name: string,
+
   opts?: {
     id?: string;
     kind?: string;
@@ -6275,6 +6497,7 @@ export async function insertNpcMigrations(
   actor_id: string,
   depart_tick: number,
   arrive_tick: number,
+
   opts?: {
     id?: string;
     origin_location_id?: string | null;
@@ -6305,6 +6528,7 @@ export async function insertLocationDiscovery(
   world_id: string,
   location_id: string,
   actor_id: string,
+
   opts?: {
     progress?: number;
     last_explored_tick?: number;
@@ -6329,6 +6553,7 @@ export async function insertLocationEdges(
   world_id: string,
   from_id: string,
   to_id: string,
+
   opts?: {
     id?: string;
     mode?: LocationEdgeMode;
@@ -6357,6 +6582,7 @@ export async function insertLocationAnomalies(
   location_id: string,
   world_id: string,
   name: string,
+
   opts?: {
     id?: string;
     type?: AnomalyType;
@@ -6392,6 +6618,7 @@ export async function insertLocationStorage(
   world_id: string,
   location_id: string,
   name: string,
+
   opts?: { id?: string; capacity?: number; security?: number; access_control?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6411,6 +6638,7 @@ export async function insertLocationStorageItems(
   db: Db,
   storage_id: string,
   item_id: string,
+
   opts?: { id?: string; quantity?: number; stored_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6433,6 +6661,7 @@ export async function insertMapZones(
   y: number,
   width: number,
   height: number,
+
   opts?: {
     id?: string;
     location_id?: string | null;
@@ -6464,6 +6693,7 @@ export async function insertShadowNotes(
   type: ShadowNoteType,
   content: string,
   created_at: string,
+
   opts?: {
     id?: string;
     status?: ShadowNoteStatus;
@@ -6496,6 +6726,7 @@ export async function insertWhitenotes(
   type: WhiteneoteType,
   content: string,
   created_at: string,
+
   opts?: {
     id?: string;
     priority?: number;
@@ -6525,6 +6756,7 @@ export async function insertBlogComments(
   post_id: string,
   author_id: string,
   body: string,
+
   opts?: { id?: string; status?: string; created_at?: string; parent_comment_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6544,6 +6776,7 @@ export async function insertBlogFollows(
   db: Db,
   follower_id: string,
   author_id: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6563,6 +6796,7 @@ export async function insertBlogPosts(
   author_id: string,
   title: string,
   body: string,
+
   opts?: {
     id?: string;
     visibility?: string;
@@ -6600,6 +6834,7 @@ export async function insertBlogRagSources(
   source_type: string,
   uri: string,
   title: string,
+
   opts?: { id?: string; relevance_score?: number; snippet?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6620,6 +6855,7 @@ export async function insertBlogTags(
   db: Db,
   post_id: string,
   tag: string,
+
   opts?: { id?: string; created_at?: string | null; updated_at?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6640,6 +6876,7 @@ export async function insertContentFlags(
   content_type: string,
   content_id: string,
   flag_reason: string,
+
   opts?: {
     id?: string;
     chat_id?: string | null;
@@ -6673,6 +6910,7 @@ export async function insertModerationActions(
   performed_by: string,
   reason: string,
   scope: string,
+
   opts?: {
     id?: string;
     scope_id?: string | null;
@@ -6705,6 +6943,7 @@ export async function insertModerationAppeals(
   action_id: string,
   reason: string,
   created_at: string,
+
   opts?: {
     id?: string;
     status?: string;
@@ -6733,6 +6972,7 @@ export async function insertNsfwConsentState(
   chat_id: string,
   action: string,
   created_at: string,
+
   opts?: {
     id?: string;
     scope?: string;
@@ -6761,6 +7001,7 @@ export async function insertNsfwEncounters(
   participants: string,
   created_at: string,
   updated_at: string,
+
   opts?: {
     id?: string;
     world_id?: string | null;
@@ -6790,6 +7031,7 @@ export async function insertNsfwEncounters(
 export async function insertNsfwUserPreferences(
   db: Db,
   user_id: string,
+
   opts?: {
     id?: string;
     nsfw_enabled?: number;
@@ -6829,6 +7071,7 @@ export async function insertPluginState(
   },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "plugin_state", {
     ...restOpts,
   },);
@@ -6843,6 +7086,7 @@ export async function insertE2eGroupWraps(
   wrapped_key: string,
   sender_eph_pub_jwk: string,
   chain_index: number,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6863,6 +7107,7 @@ export async function insertE2eGroupWraps(
 export async function insertE2eSessions(
   db: Db,
   sender_actor_id: string,
+
   opts?: {
     id?: string;
     recipient_actor_id?: string | null;
@@ -6898,6 +7143,7 @@ export async function insertE2eSkippedKeys(
   counter: number,
   encrypted_message_key: string,
   expires_at: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6921,6 +7167,7 @@ export async function insertE2eSkippedMessageKeys(
   recipient_actor_id: string,
   chain_index: number,
   message_key: string,
+
   opts?: { id?: string; created_at?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6945,6 +7192,7 @@ export async function insertHoneypotIndicators(
   source: string,
   created_at: string,
   expires_at: string,
+
   opts?: { id?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -6974,6 +7222,7 @@ export async function insertMeshIntelReports(
   created_at: string,
   expires_at: string,
   received_at: string,
+
   opts?: { id?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7000,6 +7249,7 @@ export async function insertHarnessRuns(
   task: string,
   task_type: string,
   started_at: string,
+
   opts?: {
     id?: string;
     principal_id?: string | null;
@@ -7044,6 +7294,7 @@ export async function insertHarnessCalls(
   db: Db,
   run_id: string,
   started_at: string,
+
   opts?: {
     id?: string;
     principal_id?: string | null;
@@ -7086,6 +7337,7 @@ export async function insertBackgroundJobs(
   status: string,
   created_at: string,
   updated_at: string,
+
   opts?: { id?: string; owner_slug?: string | null; payload?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7110,6 +7362,7 @@ export async function insertAccountTokens(
   token_hash: string,
   expires_at: number,
   created_at: number,
+
   opts?: { id?: string; consumed_at?: number | null; channel?: string },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7132,6 +7385,7 @@ export async function insertUserWorktreeGrants(
   user_id: string,
   worktree_ref: string,
   granted_by: string,
+
   opts?: {
     id?: string;
     granted_at?: string;
@@ -7160,6 +7414,7 @@ export async function insertGradingRuns(
   rubric_version: string,
   idempotency_key: string,
   started_at: string,
+
   opts?: {
     id?: string;
     filter_json?: string | null;
@@ -7199,6 +7454,7 @@ export async function insertModelCharacteristics(
   window_start: string,
   window_end: string,
   rubric_version: string,
+
   opts?: {
     id?: string;
     confidence?: number | null;
@@ -7241,6 +7497,7 @@ export async function insertAcpSessions(
   owner_key: string,
   chat_id: string,
   additional_directories: string,
+
   opts?: {
     id?: string;
     cwd?: string | null;
@@ -7268,6 +7525,7 @@ export async function insertAuthRecoveryCodes(
   factor_id: string,
   code_hash: string,
   created_at: number,
+
   opts?: { id?: string; used_at?: number | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7292,6 +7550,7 @@ export async function insertPendingMessages(
   opts: { chat_id: string; attempt_id?: string | null },
 ): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "pending_messages", {
     ask_id,
     question,
@@ -7304,6 +7563,7 @@ export async function insertPendingMessages(
 /** Insert a migration_hashes row. */
 export async function insertMigrationHashes(db: Db, hash: string, opts: { name: string },): Promise<string> {
   const { ...restOpts } = opts;
+
   await insertRow(db, "migration_hashes", {
     hash,
     ...restOpts,
@@ -7315,6 +7575,7 @@ export async function insertMigrationHashes(db: Db, hash: string, opts: { name: 
 export async function insertAssetReviews(
   db: Db,
   asset_id: string,
+
   opts?: {
     id?: string;
     state?: string;
@@ -7331,6 +7592,31 @@ export async function insertAssetReviews(
     asset_id,
     ...restOpts,
   },);
+  return id;
+}
+
+/** Insert a saved_searches row. */
+export async function insertSavedSearches(
+  db: Db,
+  user_id: string,
+  name: string,
+  opts: {
+    id?: string;
+    chat_id?: string | null;
+    query?: string;
+    filters?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  } = {},
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts;
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("saved_searches",).values({
+    id,
+    user_id,
+    name,
+    ...restOpts,
+  } as any,).execute();
   return id;
 }
 

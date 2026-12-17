@@ -154,7 +154,7 @@ async function resolveUserIdFromSession(
   const secret = config.jwtSecret;
   const log = getChildLogger("auth",);
   if (secret) {
-    const result = await verifyJwt({ secret, token, },);
+    const result = await verifyJwt({ secret, token, issuer: config.jwtIssuer, },);
     if (result.valid) {
       const sid = result.payload.sid;
       if (sid) {

@@ -86,6 +86,7 @@ export async function elevateSessionWithMfa(options: {
   const authTime = Math.floor(now() / 1000,);
   const token = await signJwt({
     secret: jwtSecret,
+    issuer: config.auth.jwtIssuer,
     userId,
     role: user.role,
     sessionId,

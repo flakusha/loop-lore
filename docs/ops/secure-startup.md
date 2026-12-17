@@ -48,12 +48,12 @@ removed.
       (`packages/core/src/config/load/safety.ts:201-221`; env key
       `packages/core/src/config/schema-class/env-map.ts:152`). Also set
       `AUTH_CSRF_SECRET` (`env-map.ts:153`). Never ship a placeholder.
-      `AUTH_JWT_ISSUER` is an optional env-only switch (read at call time, not in
-      the config schema): unset/empty keeps legacy tokens with no `iss` valid;
-      setting it binds `iss` on newly signed tokens and rejects every token
-      without a matching issuer — invalidating all pre-issuer tokens
-      (`src/auth/jwt.ts:134-160,249-253`). Set it before issuing tokens you
-      intend to keep.
+      `AUTH_JWT_ISSUER` is an optional switch that populates `auth.jwtIssuer`
+      (config schema default: empty): unset/empty keeps legacy tokens with no
+      `iss` valid; setting it binds `iss` on newly signed tokens and rejects
+      every token without a matching issuer — invalidating all pre-issuer
+      tokens (`src/auth/jwt.ts`). Set it before issuing tokens you intend to
+      keep.
 
 - [ ] **3. Close registration / demo defaults.** Dev defaults are
       `registrationOpen=true`, `demoAutoSetup=true`, `required=false`

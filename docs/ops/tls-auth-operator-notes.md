@@ -53,17 +53,17 @@ key provisioned before this behavior shipped.
 
 ## 3. JWT issuer opt-in (`AUTH_JWT_ISSUER`)
 
-The issuer claim is opt-in via the `AUTH_JWT_ISSUER` environment variable, which
-is read at call time (`configuredIssuer()`, `src/auth/jwt.ts:140-143`). It is not
-an entry in the config schema by design.
+The issuer claim is opt-in via the `AUTH_JWT_ISSUER` environment variable,
+which populates `auth.jwtIssuer` in the config schema (default: empty).
+`signJwt`/`verifyJwt` receive it from `AuthConfig` at their call sites
+(`src/auth/jwt.ts`).
 
 - **Unset or empty (legacy mode):** newly signed tokens carry no `iss`, and
   verification places no issuer requirement on incoming tokens. Tokens issued
-  before this behavior keep working; no compatibility window is needed
-  (`src/auth/jwt.ts:153-160,249-254`).
+  before this behavior keep working; no compatibility window is needed.
 - **Set to a value:** newly signed tokens are bound to that issuer, and
   verification rejects any token whose `iss` is missing or different with
-  `Invalid issuer` (`src/auth/jwt.ts:249-254`).
+  `Invalid issuer`.
 
 Setting the variable is an **explicit opt-in that invalidates pre-issuer tokens**.
 Roll it out at a token cutover, accepting that existing sessions stop verifying

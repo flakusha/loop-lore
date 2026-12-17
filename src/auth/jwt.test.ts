@@ -365,8 +365,8 @@ describe("verifyJwt — JOSE header assertion (regression)", () => {
   });
 });
 
-function newToken(): Promise<string> {
-  return signJwt({ secret: SECRET, userId: USER, role: ROLE, sessionId: SID, expiresInSeconds: 3600, },);
+function newToken(issuer?: string,): Promise<string> {
+  return signJwt({ secret: SECRET, userId: USER, role: ROLE, sessionId: SID, expiresInSeconds: 3600, issuer, },);
 }
 
 async function legacyPayloadToken(): Promise<string> {
@@ -387,44 +387,16 @@ function payloadOf(token: string,): Record<string, unknown> {
   return JSON.parse(Buffer.from(payloadB64!, "base64url",).toString("utf8",),) as Record<string, unknown>;
 }
 
-/**
- * Set AUTH_JWT_ISSUER for one case, restoring the prior value afterwards.
- * @param issuer
- * @param fn
- */
-async function withIssuer<T,>(issuer: string | undefined, fn: () => Promise<T>,): Promise<T> {
-  const previous = process.env.AUTH_JWT_ISSUER;
-  if (issuer === undefined) {
-    delete process.env.AUTH_JWT_ISSUER;
-  } else {
-    process.env.AUTH_JWT_ISSUER = issuer;
-  }
-
-  try {
-    return await fn();
-  } finally {
-    if (previous === undefined) {
-      delete process.env.AUTH_JWT_ISSUER;
-    } else {
-      process.env.AUTH_JWT_ISSUER = previous;
-    }
-  }
-}
-
 describe("verifyJwt — issuer claim (regression)", () => {
   test("signs iss into new tokens when an issuer is configured", async () => {
-    await withIssuer("loop-lore", async () => {
-      const token = await newToken();
-      expect(payloadOf(token,).iss,).toBe("loop-lore",);
-    },);
+    const token = await newToken("loop-lore",);
+    expect(payloadOf(token,).iss,).toBe("loop-lore",);
   });
 
   test("accepts a token with the configured issuer", async () => {
-    await withIssuer("loop-lore", async () => {
-      const token = await newToken();
-      const result = await verifyJwt({ secret: SECRET, token, },);
-      expect(result.valid,).toBe(true,);
-    },);
+    const token = await newToken("loop-lore",);
+    const result = await verifyJwt({ secret: SECRET, token, issuer: "loop-lore", },);
+    expect(result.valid,).toBe(true,);
   });
 
   test("rejects a wrong issuer when one is configured", async () => {
@@ -438,48 +410,40 @@ describe("verifyJwt — issuer claim (regression)", () => {
       iss: "someone-else",
     },),);
 
-    await withIssuer("loop-lore", async () => {
-      const result = await verifyJwt({ secret: SECRET, token, },);
-      expect(result.valid,).toBe(false,);
-      if (!result.valid) {
-        expect(result.error,).toBe("Invalid issuer",);
-      }
-    },);
+    const result = await verifyJwt({ secret: SECRET, token, issuer: "loop-lore", },);
+    expect(result.valid,).toBe(false,);
+    if (!result.valid) {
+      expect(result.error,).toBe("Invalid issuer",);
+    }
   });
 
   test("rejects a missing issuer when one is configured", async () => {
     const token = await legacyPayloadToken();
 
-    await withIssuer("loop-lore", async () => {
-      const result = await verifyJwt({ secret: SECRET, token, },);
-      expect(result.valid,).toBe(false,);
-      if (!result.valid) {
-        expect(result.error,).toBe("Invalid issuer",);
-      }
-    },);
+    const result = await verifyJwt({ secret: SECRET, token, issuer: "loop-lore", },);
+    expect(result.valid,).toBe(false,);
+    if (!result.valid) {
+      expect(result.error,).toBe("Invalid issuer",);
+    }
   });
 
   test("legacy mode verifies pre-issuer tokens and signs without iss", async () => {
     const legacyToken = await legacyPayloadToken();
 
-    await withIssuer(undefined, async () => {
-      const verified = await verifyJwt({ secret: SECRET, token: legacyToken, },);
-      expect(verified.valid,).toBe(true,);
+    const verified = await verifyJwt({ secret: SECRET, token: legacyToken, },);
+    expect(verified.valid,).toBe(true,);
 
-      const token = await newToken();
-      expect(payloadOf(token,).iss,).toBeUndefined();
-    },);
+    const token = await newToken();
+    expect(payloadOf(token,).iss,).toBeUndefined();
   });
 
-  test("empty issuer env behaves as legacy mode", async () => {
+  test("empty issuer behaves as legacy mode", async () => {
     const legacyToken = await legacyPayloadToken();
 
-    await withIssuer("", async () => {
-      const verified = await verifyJwt({ secret: SECRET, token: legacyToken, },);
-      expect(verified.valid,).toBe(true,);
+    const verified = await verifyJwt({ secret: SECRET, token: legacyToken, issuer: "", },);
+    expect(verified.valid,).toBe(true,);
 
-      const token = await newToken();
-      expect(payloadOf(token,).iss,).toBeUndefined();
-    },);
+    const token = await newToken("",);
+    expect(payloadOf(token,).iss,).toBeUndefined();
   });
 });

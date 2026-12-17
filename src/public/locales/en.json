@@ -2806,6 +2806,7 @@
     "ooc": "Out-of-character message",
     "orchestrate": "Fan a task out across the agent pool (/orchestrate [workflow] [goal...])",
     "persuade": "Persuade a character (/persuade <target> [proposal])",
+    "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "priority": "GM: set a character's turn priority (/priority <character> <high|medium|low>)",
     "quest": "Manage quests (list/create/status)",
     "rag-ask": "Ask a question over indexed docs (/rag-ask <question>)",

@@ -88,6 +88,7 @@ async function createSessionAndCookie(
   const jwtExpiresIn = config.auth.jwtExpiresIn ?? 86_400;
   const token = await signJwt({
     secret: jwtSecret,
+    issuer: config.auth.jwtIssuer,
     userId,
     role,
     sessionId,

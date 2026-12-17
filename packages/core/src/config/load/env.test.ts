@@ -577,3 +577,23 @@ describe("documented auth secret env names", () => {
     }
   });
 });
+
+describe("JWT issuer env name", () => {
+  test("AUTH_JWT_ISSUER maps onto auth.jwtIssuer", () => {
+    expect(ENV_MAP.AUTH_JWT_ISSUER,).toBe("auth.jwtIssuer",);
+  });
+
+  test("setting AUTH_JWT_ISSUER yields the same effective AuthConfig value as the old env read", () => {
+    const restore = withEnv({ AUTH_JWT_ISSUER: "loop-lore", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.auth.jwtIssuer,).toBe("loop-lore",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("auth.jwtIssuer defaults to the legacy-mode empty string", () => {
+    expect(freshConfig().auth.jwtIssuer,).toBe("",);
+  });
+});

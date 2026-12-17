@@ -34,9 +34,10 @@ git issue: 4a5ba7b
 
 **Acceptance Criteria:**
 
-- [ ] W07 leg: manifest GET exposes the default field values (or defaults
-  are otherwise single-sourced server-side); the client no longer has to
-  supply fields that only duplicate server defaults
+- [x] W07 leg: manifest GET exposes default presence (`form[].hasDefault`)
+  and the client treats such fields as optional; defaults stay single-sourced
+  in the manifest and are applied by the loader merge. Verified shipped: no
+  code change needed (evidence in .tmp/intercom/LANE-next-wave-1217-w07.md).
 - [ ] W08 leg: world-list labels are translated in all shipped locales
   (no hardcoded/untranslated label strings remain on that surface)
 - [ ] W08 leg: a Delete-license action exists on the world-license surface,

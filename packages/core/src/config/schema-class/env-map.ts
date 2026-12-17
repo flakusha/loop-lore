@@ -155,6 +155,7 @@ export const envMap = (): EnvMap => {
   // operator setting both spellings gets the documented one.
   map.AUTH_JWT_SECRET = "auth.jwtSecret";
   map.AUTH_CSRF_SECRET = "auth.csrfSecret";
+  map.AUTH_JWT_ISSUER = "auth.jwtIssuer";
   map.MESSAGE_AUTO_HIDE_INVALID = "messages.autoHideInvalid";
   map.MESSAGE_HIDE_CONFIRMATION = "messages.hideConfirmation";
   map.MESSAGE_MAX_LENGTH = "messages.maxLength";
