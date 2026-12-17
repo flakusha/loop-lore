@@ -7,6 +7,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { MAX_IMPORT_BYTES, MAX_IMPORT_MESSAGES, normalizeChatImport, } from "./normalizer";
+import { formatSqliteUtc, toSqliteUtc, } from "./timestamps";
 import type { ImportedChat, ImportParseResult, } from "./types";
 
 /** @throws when the fixture was unexpectedly rejected */
@@ -232,5 +233,20 @@ describe("normalizeChatImport — rejections", () => {
 
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.error,).toContain("messages",); }
+  });
+});
+
+describe("sqlite UTC timestamps", () => {
+  const ms = Date.UTC(2024, 0, 2, 3, 4, 5,);
+
+  test("formatSqliteUtc renders the SQLite UTC text form", () => {
+    expect(formatSqliteUtc(ms,),).toBe("2024-01-02 03:04:05",);
+  });
+
+  test("toSqliteUtc normalizes strings and epoch seconds, rejects junk", () => {
+    expect(toSqliteUtc("2024-01-02 03:04:05",),).toBe("2024-01-02 03:04:05",);
+    expect(toSqliteUtc(ms / 1000,),).toBe("2024-01-02 03:04:05",);
+    expect(toSqliteUtc(null,),).toBeNull();
+    expect(toSqliteUtc("not a date",),).toBeNull();
   });
 });
