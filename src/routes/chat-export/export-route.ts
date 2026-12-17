@@ -4,37 +4,19 @@
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
-import { isRecord, safeJsonParse, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { resolveMessageContentForRender, } from "../messages/render-message-content";
-import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
-import type { ExportedAttachment, HandlerOpts, MessageData, } from "./types";
-
-/**
- * Parse a stored `messages.attachments` JSON payload, keeping only entries
- * that carry an asset id. Invalid or empty payloads yield an empty list.
- * @param raw - stored JSON string
- * @returns attachment metadata in stored order
- */
-function parseStoredAttachments(raw: string | null,): ExportedAttachment[] {
-  if (!raw) { return []; }
-  const parsed = safeJsonParse<unknown>(raw,);
-  if (!parsed.ok || !Array.isArray(parsed.value,)) { return []; }
-  const out: ExportedAttachment[] = [];
-  for (const entry of parsed.value) {
-    if (!isRecord(entry,) || typeof entry.assetId !== "string" || entry.assetId === "") { continue; }
-    out.push({
-      assetId: entry.assetId,
-      ...(typeof entry.order === "number" && Number.isFinite(entry.order,) ? { order: entry.order, } : {}),
-      ...(typeof entry.caption === "string" ? { caption: entry.caption, } : {}),
-      ...(typeof entry.label === "string" ? { label: entry.label, } : {}),
-    },);
-  }
-
-  return out;
-}
+import {
+  formatHtml,
+  formatJson,
+  formatJsonl,
+  formatMarkdown,
+  formatPlainText,
+  parseStoredAttachments,
+} from "./format";
+import type { HandlerOpts, MessageData, } from "./types";
 
 /**
  * @param root0

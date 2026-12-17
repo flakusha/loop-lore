@@ -78,6 +78,38 @@ async function resolveCharacterActor(
   return id;
 }
 
+type AttachmentMeta = NonNullable<ImportedMessage["attachments"]>[number];
+
+/**
+ * Link the owned attachments of one imported message.
+ *
+ * Duplicate asset ids collapse to their first metadata entry, matching the
+ * attach route. Foreign or missing ids are never linked.
+ * @param database - transaction handle
+ * @param messageId - freshly inserted message
+ * @param userId - importing user (the only allowed asset owner)
+ * @param attachments - attachment metadata carried by the file
+ * @param ownedAssetIds - assets that exist and belong to `userId`
+ * @returns how many distinct attachments could not be restored
+ */
+async function restoreMessageAttachments(
+  database: Kysely<DB>,
+  messageId: string,
+  userId: string,
+  attachments: AttachmentMeta[],
+  ownedAssetIds: Set<string>,
+): Promise<number> {
+  const unique = new Map<string, AttachmentMeta>();
+  for (const attachment of attachments) {
+    if (!unique.has(attachment.assetId,)) { unique.set(attachment.assetId, attachment,); }
+  }
+
+  const candidates = [...unique.values(),];
+  const owned = candidates.filter((a,) => ownedAssetIds.has(a.assetId,));
+  if (owned.length > 0) { await attachMessageAttachments(database, messageId, owned, userId,); }
+  return candidates.length - owned.length;
+}
+
 /**
  * Import one normalized chat for the caller.
  *
@@ -134,12 +166,13 @@ export async function importChat({
       const parentId = message.parentId ? idBySource.get(message.parentId,) ?? null : null;
       if (message.parentId && parentId === null) { unresolvedParents += 1; }
       await storeImportedMessage({ database: trx, config, chatId, userId, message, actorBySpeaker, id, parentId, },);
-      const attachments = message.attachments ?? [];
-      if (attachments.length > 0) {
-        const owned = attachments.filter((a,) => ownedAssetIds.has(a.assetId,));
-        unrestoredAttachments += attachments.length - owned.length;
-        if (owned.length > 0) { await attachMessageAttachments(trx, id, owned, userId,); }
-      }
+      unrestoredAttachments += await restoreMessageAttachments(
+        trx,
+        id,
+        userId,
+        message.attachments ?? [],
+        ownedAssetIds,
+      );
 
       if (message.sourceId) { idBySource.set(message.sourceId, id,); }
     }

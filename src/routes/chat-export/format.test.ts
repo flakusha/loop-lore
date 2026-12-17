@@ -2,7 +2,14 @@
  * Tests for chat-export formatting functions (markdown/json/html/plaintext).
  */
 import { describe, expect, test, } from "bun:test";
-import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
+import {
+  formatHtml,
+  formatJson,
+  formatJsonl,
+  formatMarkdown,
+  formatPlainText,
+  parseStoredAttachments,
+} from "./format";
 import type { MessageData, } from "./types";
 
 /**
@@ -130,6 +137,23 @@ describe("formatJson", () => {
     } finally {
       JSON.stringify = realStringify;
     }
+  });
+});
+
+describe("parseStoredAttachments", () => {
+  test("drops invalid JSON, non-array payloads and entries without an asset id", () => {
+    expect(parseStoredAttachments(null,),).toEqual([],);
+    expect(parseStoredAttachments("not json",),).toEqual([],);
+    expect(parseStoredAttachments("{}",),).toEqual([],);
+    expect(parseStoredAttachments(JSON.stringify([{ order: 1, },],),),).toEqual([],);
+  });
+
+  test("keeps asset ids and their optional metadata", () => {
+    const raw = JSON.stringify([{ assetId: "a1", order: 2, caption: "cap", label: "image", }, { assetId: "a2", },],);
+    expect(parseStoredAttachments(raw,),).toEqual([
+      { assetId: "a1", order: 2, caption: "cap", label: "image", },
+      { assetId: "a2", },
+    ],);
   });
 });
 

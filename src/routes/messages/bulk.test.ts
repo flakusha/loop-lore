@@ -243,6 +243,9 @@ describe("bulkRoutes", () => {
     const app = makeApp(db, owner,);
     const inChat = await seedMessage(db, chatA, owner, "unique-export-content",);
     const otherChat = await seedMessage(db, chatB, owner, "must-not-leak",);
+    const attachments = [{ assetId: "asset-1", order: 0, caption: "map", label: "image", },];
+    await db.updateTable("messages",).set({ attachments: JSON.stringify(attachments,), },)
+      .where("id", "=", inChat,).execute();
 
     const md = await post(app, `/api/chats/${chatA}/messages/bulk/export`, {
       ids: [inChat, otherChat,],
@@ -260,8 +263,9 @@ describe("bulkRoutes", () => {
     },);
 
     expect(json.status,).toBe(200,);
-    const payload = await json.json() as { messages: { id: string }[] };
+    const payload = await json.json() as { messages: { id: string; attachments?: unknown }[] };
     expect(payload.messages.map((m,) => m.id),).toEqual([inChat,],);
+    expect(payload.messages[0]!.attachments,).toEqual(attachments,);
   });
 });
 

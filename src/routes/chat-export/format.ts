@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { MessageRole, } from "../../db/enums";
-import { safeJsonStringify, } from "../../utils";
+import { isRecord, safeJsonParse, safeJsonStringify, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { renderShortcodes, } from "../shortcode-emoji";
 // The canonical server-side helper (`Bun.escapeHTML` since the adoption).
@@ -10,7 +10,31 @@ import { renderShortcodes, } from "../shortcode-emoji";
 // encoded, only the entity spelling differs (`&#x27;` vs `&#039;`) — so the
 // duplicate table is gone.
 import { escapeHtml, } from "../views/escape-html";
-import type { MessageData, } from "./types";
+import type { ExportedAttachment, MessageData, } from "./types";
+
+/**
+ * Parse a stored `messages.attachments` JSON payload, keeping only entries
+ * that carry an asset id. Invalid or empty payloads yield an empty list.
+ * @param raw - stored JSON string
+ * @returns attachment metadata in stored order
+ */
+export function parseStoredAttachments(raw: string | null,): ExportedAttachment[] {
+  if (!raw) { return []; }
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok || !Array.isArray(parsed.value,)) { return []; }
+  const out: ExportedAttachment[] = [];
+  for (const entry of parsed.value) {
+    if (!isRecord(entry,) || typeof entry.assetId !== "string" || entry.assetId === "") { continue; }
+    out.push({
+      assetId: entry.assetId,
+      ...(typeof entry.order === "number" && Number.isFinite(entry.order,) ? { order: entry.order, } : {}),
+      ...(typeof entry.caption === "string" ? { caption: entry.caption, } : {}),
+      ...(typeof entry.label === "string" ? { label: entry.label, } : {}),
+    },);
+  }
+
+  return out;
+}
 
 /**
  * @param chat

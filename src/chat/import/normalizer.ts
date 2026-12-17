@@ -25,7 +25,7 @@ export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_MESSAGES = 5000;
 
 const ATTACHMENTS_WARNING = "Attachments are not imported (v1).";
-/** Cap on restored attachments per message; the excess is counted as skipped. */
+/** Cap on restored attachments per message; the excess is counted as a dropped entry. */
 const MAX_ATTACHMENTS_PER_MESSAGE = 20;
 const VISIBILITY_WARNING = "Some messages have no visibility in the export; they are imported as visible.";
 const STATUS_WARNING = "Message status is not in the export; messages are stored as confirmed.";
@@ -58,37 +58,61 @@ function numberField(value: unknown,): number | null {
 }
 
 /**
+ * Read one untrusted attachment record.
+ * @param entry - untrusted array element
+ * @returns metadata, or null when the entry carries no usable asset id
+ */
+function attachmentMetadata(entry: unknown,): ImportedAttachment | null {
+  if (!isRecord(entry,)) { return null; }
+  const assetId = stringField(entry.assetId,);
+  if (assetId === null || assetId.trim() === "") { return null; }
+  const order = numberField(entry.order,);
+  const caption = stringField(entry.caption,);
+  const label = stringField(entry.label,);
+  return {
+    assetId,
+    ...(order === null ? {} : { order, }),
+    ...(caption === null ? {} : { caption, }),
+    ...(label === null ? {} : { label, }),
+  };
+}
+
+/**
  * Parse an untrusted `attachments` field into importable metadata.
  *
  * Asset ids are references only: nothing is created here and ownership is
- * re-checked when restoring. Malformed records and overflow past the cap are
- * counted so the caller can fold them into the skipped total.
+ * re-checked when restoring. Malformed records, a non-array payload and
+ * overflow past the cap are counted as dropped entries.
  * @param value - untrusted `attachments` field
  * @returns accepted attachments plus the dropped count
  */
-function parseAttachments(value: unknown,): { attachments: ImportedAttachment[]; skipped: number } {
-  if (!Array.isArray(value,)) { return { attachments: [], skipped: 0, }; }
+function parseAttachments(value: unknown,): { attachments: ImportedAttachment[]; dropped: number } {
+  if (!Array.isArray(value,)) {
+    const isEmpty = value === null || value === undefined || value === "";
+    return { attachments: [], dropped: isEmpty ? 0 : 1, };
+  }
+
   const attachments: ImportedAttachment[] = [];
-  let skipped = 0;
+  let dropped = 0;
   for (const entry of value) {
-    const assetId = isRecord(entry,) ? stringField(entry.assetId,) : null;
-    if (assetId === null || assetId.trim() === "" || attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-      skipped += 1;
+    const attachment = attachmentMetadata(entry,);
+    if (attachment === null || attachments.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+      dropped += 1;
       continue;
     }
 
-    const order = numberField(entry.order,);
-    const caption = stringField(entry.caption,);
-    const label = stringField(entry.label,);
-    attachments.push({
-      assetId,
-      ...(order === null ? {} : { order, }),
-      ...(caption === null ? {} : { caption, }),
-      ...(label === null ? {} : { label, }),
-    },);
+    attachments.push(attachment,);
   }
 
-  return { attachments, skipped, };
+  return { attachments, dropped, };
+}
+
+/**
+ * @param dropped - attachment entries that could not be imported
+ * @returns a warning list (empty when nothing was dropped)
+ */
+function attachmentWarnings(dropped: number,): string[] {
+  return dropped > 0 ? [`${dropped} attachment entries were malformed or over the per-message limit.`,] : [];
 }
 
 /**
@@ -104,6 +128,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
   const pending: PendingMessage[] = [];
   let skipped = 0;
   let missingVisibility = false;
+  let droppedAttachments = 0;
   for (const entry of rawMessages) {
     if (pending.length > MAX_IMPORT_MESSAGES) { break; }
     if (!isRecord(entry,)) {
@@ -122,7 +147,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     const visibility = enumMember(MessageVisibility, entry.visibility,);
     if (visibility === undefined) { missingVisibility = true; }
     const attachmentParse = parseAttachments(entry.attachments,);
-    skipped += attachmentParse.skipped;
+    droppedAttachments += attachmentParse.dropped;
     pending.push({
       role,
       speaker: stringField(entry.author,) ?? (isUser ? "User" : "Character"),
@@ -150,6 +175,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     warnings: [
       ...(missingVisibility ? [VISIBILITY_WARNING,] : []),
       STATUS_WARNING,
+      ...attachmentWarnings(droppedAttachments,),
     ],
   };
 }

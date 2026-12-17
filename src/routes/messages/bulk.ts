@@ -11,7 +11,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
-import { formatJson, formatMarkdown, } from "../chat-export/format";
+import { formatJson, formatMarkdown, parseStoredAttachments, } from "../chat-export/format";
 import type { MessageData, } from "../chat-export/types";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
@@ -195,6 +195,7 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
             "messages.created_at",
             "messages.model_id",
             "messages.token_count_total",
+            "messages.attachments",
             "actors.display_name",
           ],)
           .where("messages.chat_id", "=", chatId,)
@@ -225,6 +226,7 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
             display_name: row.display_name,
             model_id: row.model_id,
             token_count_total: row.token_count_total,
+            attachments: parseStoredAttachments(row.attachments,),
           },);
         }
 

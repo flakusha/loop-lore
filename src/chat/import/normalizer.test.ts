@@ -106,24 +106,29 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
     expect(imported.skipped,).toBe(2,);
   });
 
-  test("keeps at most 20 valid attachments and counts malformed/overflow as skipped", () => {
+  test("keeps at most 20 valid attachments and warns about malformed/overflow entries", () => {
     const many = Array.from({ length: 22, }, (_, i,) => ({ assetId: `a${i}`, }),);
     const imported = expectOk(
       normalizeChatImport(
         JSON.stringify({
           chat: { name: "Many", },
-          messages: [{
-            role: "user",
-            content: "hi",
-            attachments: [...many, { assetId: "", }, { assetId: 5, }, "junk", { order: 1, },],
-          },],
+          messages: [
+            {
+              role: "user",
+              content: "hi",
+              attachments: [...many, { assetId: "", }, { assetId: 5, }, "junk", { order: 1, },],
+            },
+            { role: "user", content: "legacy", attachments: '[{"assetId":"x"}]', },
+          ],
         },),
       ),
     );
 
     expect(imported.messages[0]!.attachments,).toHaveLength(20,);
     expect(imported.messages[0]!.attachments![0],).toEqual({ assetId: "a0", },);
-    expect(imported.skipped,).toBe(6,);
+    expect(imported.messages[1]!.attachments,).toBeUndefined();
+    expect(imported.skipped,).toBe(0,);
+    expect(imported.warnings.some((w,) => w.includes("7 attachment entries",)),).toBe(true,);
   });
 });
 

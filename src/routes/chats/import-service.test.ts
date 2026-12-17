@@ -163,6 +163,7 @@ describe("importChat", () => {
         ...IMPORTED.messages[0]!,
         attachments: [
           { assetId: owned, order: 1, caption: "map", label: "image", },
+          { assetId: owned, caption: "duplicate", },
           { assetId: foreign, },
           { assetId: "missing-asset", },
         ],
