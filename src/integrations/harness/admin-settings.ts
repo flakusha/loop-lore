@@ -443,3 +443,27 @@ export async function saveFreeTierTosAck(
 }
 
 // Credential/ack guards live in ./admin-settings-validation.ts.
+
+/** File-layer harness transcripts config (roots are file-only). */
+let transcriptsFileConfig: {
+  enabled: boolean;
+  maxBytes: number;
+  maxTurns: number;
+  redaction: { mode: "strict"; redactSecrets: boolean; redactAbsoluteHomePaths: boolean };
+  sources: Array<{ kind: string; enabled: boolean; roots: string[] }>;
+} | undefined;
+
+/** Seed transcript settings from loaded file config (server boot). */
+export function initHarnessTranscriptsSettings(cfg: typeof transcriptsFileConfig,): void {
+  transcriptsFileConfig = cfg ? structuredClone(cfg,) : undefined;
+}
+
+/** Read the file-layer transcripts config (undefined = disabled/absent). */
+export function getHarnessTranscriptsSettings(): typeof transcriptsFileConfig {
+  return transcriptsFileConfig;
+}
+
+/** Reset transcript settings (dev/test). */
+export function resetHarnessTranscriptsSettings(): void {
+  transcriptsFileConfig = undefined;
+}

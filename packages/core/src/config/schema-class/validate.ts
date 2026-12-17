@@ -260,6 +260,7 @@ export const validate = (config: Config,): void => {
   // External harness profiles: duplicate names, unknown tier keys, and
   // non-`provider/id` models are config rot — reject at load, not at dispatch.
   validateAcpProfiles(config.harness.acp,);
+  validateHarnessTranscripts(config.harness.transcripts,);
   validateComfyUIModels(config,);
   validateComfyUIAutoStart(config,);
 };

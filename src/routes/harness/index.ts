@@ -41,6 +41,7 @@ import { resultSchema, runIdParams, taskTypeSchema, } from "./query-schema";
 import { reportRoutes, } from "./reports";
 import { profileRoutes, } from "./settings-profiles";
 import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
+import { harnessTranscriptRoutes, } from "./transcripts";
 
 /**
  * Narrow a validated query value to the closed `HarnessTaskType` union.
@@ -104,6 +105,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
     // Mounted outside the guard below: the sub-plugin guards itself (same
     // `admin.system` permission as every endpoint here).
     .use(profileRoutes({ database, }, prefix,),)
+    .use(harnessTranscriptRoutes({ database, }, prefix,),)
     .guard({ beforeHandle: guard, }, (app,) =>
       app
         .get(`${prefix}/harness/runs`, async (ctx,) => {

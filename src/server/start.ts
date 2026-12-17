@@ -32,7 +32,11 @@ import { initDefaultHooks, } from "../generation/hooks";
 import { hydratePendingMessages, } from "../generation/pending-message-store";
 import { bindSharedQuotaEngine, } from "../generation/quota-engine";
 import { setVideoBackendInstances, } from "../generation/video-backend-instances";
-import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
+import {
+  applyStoredHarnessSettings,
+  initHarnessAdminSettings,
+  initHarnessTranscriptsSettings,
+} from "../integrations/harness/admin-settings";
 import { applyStoredInboundSettings, initInboundSettings, } from "../integrations/inbound/settings";
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
 import { runBootIntegrityGate, } from "../integrity/boot";
@@ -133,6 +137,7 @@ export async function start() {
   const harnessAcp = config.harness?.acp ?? { enabled: false, profiles: [], };
   if (features.harness) {
     initHarnessAdminSettings(harnessAcp,);
+    initHarnessTranscriptsSettings(config.harness?.transcripts,);
   }
 
   // Inbound MCP/ACP studio servers (§3.3): seed the effective-settings store

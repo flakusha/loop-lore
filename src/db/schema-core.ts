@@ -2471,6 +2471,27 @@ export interface HarnessCalls {
   actor_id: string | null;
 }
 
+// ── harness_external_transcripts ────────────────────────────────────────────
+export interface HarnessExternalTranscripts {
+  id: string;
+  source_kind: string;
+  source_locator_hash: string;
+  source_session_id: string | null;
+  source_locator: string;
+  source_workspace: string | null;
+  source_mtime_ms: number | null;
+  source_size_bytes: number | null;
+  format: string;
+  format_version: Generated<number>;
+  redaction_mode: Generated<string>;
+  content_sha256: string;
+  normalized_json: string;
+  status: Generated<string>;
+  error: string | null;
+  imported_by: string | null;
+  imported_at: string;
+}
+
 // ── background_jobs ────────────────────────────────────────────
 export interface BackgroundJobs {
   id: string;

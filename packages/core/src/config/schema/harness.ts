@@ -202,6 +202,63 @@ export interface RepoAccessConfig {
    */
   enabled: boolean;
 }
+/** External transcript source kinds (runtime list: validation cannot drift). */
+export const HARNESS_TRANSCRIPT_SOURCE_KINDS = [
+  "omp",
+  "opencode",
+  "agy",
+  "aider",
+  "cline",
+  "openclaw",
+  "claude_code",
+  "codex",
+  "gemini_cli",
+  "goose",
+  "cursor",
+  "kiro",
+  "hermes",
+  "amp",
+  "generic_jsonl",
+  "generic_text",
+] as const;
+
+/** One supported external transcript source kind. */
+export type HarnessTranscriptSourceKind = (typeof HARNESS_TRANSCRIPT_SOURCE_KINDS)[number];
+
+/** Redaction policy for imported external transcripts. Strict only. */
+export interface HarnessTranscriptRedactionConfig {
+  /** Redaction mode; only "strict" is accepted. */
+  mode: "strict";
+  /** Redact token/key/auth/env-like secret values. */
+  redactSecrets: boolean;
+  /** Redact absolute home-directory paths. */
+  redactAbsoluteHomePaths: boolean;
+}
+
+/** One configured external transcript source root set. */
+export interface HarnessTranscriptSourceConfig {
+  /** Source kind (allowlist). */
+  kind: HarnessTranscriptSourceKind;
+  /** Master per-source enable flag (default false). */
+  enabled: boolean;
+  /** Absolute, realpath-confined roots allowed for this source. */
+  roots: string[];
+}
+
+/** `harness.transcripts` sub-config: external transcript import (default off). */
+export interface HarnessTranscriptsConfig {
+  /** Master switch; false means no reads/imports. */
+  enabled: boolean;
+  /** Per-file max bytes (hard ceiling 16 MiB). */
+  maxBytes: number;
+  /** Max normalized turns kept. */
+  maxTurns: number;
+  /** Redaction policy (strict only). */
+  redaction: HarnessTranscriptRedactionConfig;
+  /** Explicit source allowlist; unknown kinds rejected. */
+  sources: HarnessTranscriptSourceConfig[];
+}
+
 /** Top-level `harness` section. */
 export interface HarnessConfig {
   acp: HarnessAcpConfig;
@@ -211,4 +268,8 @@ export interface HarnessConfig {
    * unconfigured sections, so absence must never widen access).
    */
   repoAccess?: RepoAccessConfig;
+  /**
+   * External transcript/log/session import. Optional: absence means disabled.
+   */
+  transcripts?: HarnessTranscriptsConfig;
 }

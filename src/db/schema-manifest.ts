@@ -777,6 +777,25 @@ export const SCHEMA = new SchemaManifest()
     chat_id: col("text",),
     actor_id: col("text",),
   },)
+  .table("harness_external_transcripts", {
+    id: col("text", { primaryKey: true, notNull: true, },),
+    source_kind: col("text", { notNull: true, },),
+    source_locator_hash: col("text", { notNull: true, },),
+    source_session_id: col("text",),
+    source_locator: col("text", { notNull: true, },),
+    source_workspace: col("text",),
+    source_mtime_ms: col("integer",),
+    source_size_bytes: col("integer",),
+    format: col("text", { notNull: true, },),
+    format_version: col("integer", { notNull: true, hasDefault: true, },),
+    redaction_mode: col("text", { notNull: true, hasDefault: true, },),
+    content_sha256: col("text", { notNull: true, },),
+    normalized_json: col("text", { notNull: true, },),
+    status: col("text", { notNull: true, hasDefault: true, },),
+    error: col("text",),
+    imported_by: col("text",),
+    imported_at: col("text", { notNull: true, },),
+  },)
   .table("harness_queue_turns", {
     id: col("text", { primaryKey: true, },),
     batch_id: col("text", { notNull: true, },),

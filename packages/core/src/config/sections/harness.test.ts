@@ -18,6 +18,7 @@ import {
   HarnessSection,
   isConcreteModelId,
   validateAcpProfiles,
+  validateHarnessTranscripts,
 } from "./harness";
 
 /** A minimal valid profile for mutation in tests. */
@@ -38,7 +39,17 @@ function acp(profiles: unknown[], enabled = true,): HarnessAcpConfig {
 
 describe("harness.acp config section", () => {
   it("defaults to disabled with no profiles", () => {
-    expect(HARNESS_DEFAULTS,).toEqual({ acp: { enabled: false, profiles: [], }, repoAccess: { enabled: false, }, },);
+    expect(HARNESS_DEFAULTS,).toEqual({
+      acp: { enabled: false, profiles: [], },
+      repoAccess: { enabled: false, },
+      transcripts: {
+        enabled: false,
+        maxBytes: 1024 * 1024,
+        maxTurns: 200,
+        redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
+        sources: [],
+      },
+    },);
   });
 
   it("section class applies overrides", () => {
@@ -282,5 +293,50 @@ describe("harness.acp config section", () => {
     // Validation error text is derived from these lists — keep them in sync.
     expect(() => validateAcpProfiles(acp([profile({ tiers: { bogus: { model: "a/b", capabilities: [], }, }, },),],),))
       .toThrow(/allowed: good, fast/,);
+  });
+});
+
+describe("harness.transcripts config validation", () => {
+  const base = () => structuredClone(HARNESS_DEFAULTS.transcripts,)!;
+
+  it("accepts disabled default", () => {
+    expect(() => validateHarnessTranscripts(undefined,)).not.toThrow();
+    expect(() => validateHarnessTranscripts(base(),)).not.toThrow();
+  });
+
+  it("rejects unknown source kind", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "nope" as never, enabled: true, roots: [process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/unknown kind/,);
+  });
+
+  it("rejects relative and traversal roots", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "omp", enabled: true, roots: ["relative/path",], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/must be absolute/,);
+    cfg.sources = [{ kind: "omp", enabled: true, roots: ["/tmp/../x",], },];
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/\.\./,);
+  });
+
+  it("rejects out-of-bounds caps and non-strict redaction", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.maxBytes = 16 * 1024 * 1024 + 1;
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/maxBytes/,);
+    cfg.maxBytes = 1024;
+    cfg.maxTurns = 0;
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/maxTurns/,);
+    cfg.maxTurns = 10;
+    cfg.redaction = { mode: "strict", redactSecrets: false, redactAbsoluteHomePaths: true, };
+    expect(() => validateHarnessTranscripts(cfg,)).toThrow(/redactSecrets/,);
+  });
+
+  it("accepts a valid enabled source", () => {
+    const cfg = base();
+    cfg.enabled = true;
+    cfg.sources = [{ kind: "omp", enabled: true, roots: [process.cwd(),], },];
+    expect(() => validateHarnessTranscripts(cfg,)).not.toThrow();
   });
 });
