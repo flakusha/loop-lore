@@ -11,6 +11,7 @@ import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { ChubSource, } from "../../characters/sources/chub";
 import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
+import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, SourceSearchQuery, } from "../../characters/sources/types";
 import { isLorebookSource, } from "../../characters/sources/types";
 import type { AuthConfig, } from "../../config/schema";
@@ -115,7 +116,9 @@ function isValidLorebookRemoteId(remoteId: string,): boolean {
  */
 export function lorebookSourceRoutes(opts: LorebookSourceRoutesOpts, prefix = "/api",): Elysia {
   const { database, config, } = opts;
-  const sources: CharacterSource[] = opts.sources ?? [new ChubSource({ fetchImpl: opts.fetchImpl, },),];
+  const sources: CharacterSource[] = opts.sources ??
+    (opts.fetchImpl ? [new ChubSource({ fetchImpl: opts.fetchImpl, },),] : defaultCharacterSources());
+
   const lorebookById = (id: string,) => {
     const source = sources.find((s,) => s.id === id);
     return source && isLorebookSource(source,) ? source : undefined;

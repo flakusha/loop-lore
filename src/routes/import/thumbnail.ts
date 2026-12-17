@@ -11,7 +11,7 @@
 
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { ChubSource, } from "../../characters/sources/chub";
+import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, } from "../../characters/sources/types";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -109,7 +109,7 @@ function sniffContentType(bytes: Buffer,): string | undefined {
  */
 export function thumbnailRoutes(opts: ThumbnailRoutesOpts, prefix = "/api",): Elysia {
   const { database, config, fetchImpl, } = opts;
-  const sources: CharacterSource[] = opts.sources ?? [new ChubSource(),];
+  const sources: CharacterSource[] = opts.sources ?? defaultCharacterSources();
   const byId = (id: string,): CharacterSource | undefined => sources.find((s,) => s.id === id);
 
   return new Elysia({ name: "import-thumbnail", },)

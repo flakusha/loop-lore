@@ -9,8 +9,8 @@
 
 import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { ChubSource, } from "../../characters/sources/chub";
 import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
+import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, SourceSearchQuery, } from "../../characters/sources/types";
 import type { AuthConfig, Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -107,7 +107,7 @@ function tagList(value: string | string[] | undefined,): string[] | undefined {
 export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api",): Elysia {
   const { database, config, } = opts;
   const uploadDir = config.assets?.uploadDir;
-  const sources: CharacterSource[] = opts.sources ?? [new ChubSource(),];
+  const sources: CharacterSource[] = opts.sources ?? defaultCharacterSources();
   const byId = (id: string,): CharacterSource | undefined => sources.find((s,) => s.id === id);
 
   return new Elysia({ name: "import-remote", },)

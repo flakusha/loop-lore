@@ -14,6 +14,7 @@ import type { Kysely, } from "kysely";
 import { parseCharacterCard, } from "../../characters/parser";
 import { ChubSource, } from "../../characters/sources/chub";
 import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
+import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, } from "../../characters/sources/types";
 import type { CanonicalCharacter, } from "../../characters/spec";
 import type { AuthConfig, } from "../../config/schema";
@@ -176,7 +177,8 @@ async function fetchRemoteCard(
  */
 export function sourceUpdateRoutes(opts: SourceUpdateRoutesOpts, prefix = "/api",): Elysia {
   const { database, config, fetchImpl, } = opts;
-  const sources: CharacterSource[] = opts.sources ?? [new ChubSource({ fetchImpl, },),];
+  const sources: CharacterSource[] = opts.sources ??
+    (fetchImpl ? [new ChubSource({ fetchImpl, },),] : defaultCharacterSources());
 
   async function loadOwnedActor(actorId: string, userId: string,): Promise<ActorRow | null> {
     const row = await database
