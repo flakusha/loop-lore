@@ -20,6 +20,7 @@ import { HttpStatus, jsonError, } from "../http-utils";
 import { handleImport, } from "./handle";
 import { remoteImportRoutes, } from "./remote";
 import { thumbnailRoutes, } from "./thumbnail";
+import { urlImportRoutes, } from "./url-import";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
 interface AuthContext {
@@ -85,5 +86,6 @@ export function importRoutes(
     },
   },)
     .use(remoteImportRoutes({ database, config, sources, }, prefix,),)
-    .use(thumbnailRoutes({ database, config, sources, }, prefix,),);
+    .use(thumbnailRoutes({ database, config, sources, }, prefix,),)
+    .use(urlImportRoutes({ database, config, }, prefix,),);
 }

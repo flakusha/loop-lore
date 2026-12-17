@@ -170,6 +170,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/actors/{actorId}/world-setup/{worldId}/resolve | Resolve character world setup |
 | POST | /api/v1/actors/import | Import a character |
 | POST | /api/v1/actors/import-remote | Import a character from a remote source |
+| POST | /api/v1/actors/import-url | Import a character card from a URL |
 | GET | /api/v1/admin/actors/{actorId}/overrides | List overrides for a specific actor |
 | POST | /api/v1/admin/actors/{actorId}/overrides | Create a character override |
 | GET | /api/v1/admin/age-gate | — |

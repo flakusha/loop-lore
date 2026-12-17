@@ -33,6 +33,11 @@ export const ImportRemoteBody = t.Object({
   remoteId: t.String({ minLength: 1, maxLength: 512, },),
 },);
 
+/** Body of `POST /actors/import-url`. */
+export const ImportUrlBody = t.Object({
+  url: t.String({ minLength: 8, maxLength: 2048, },),
+},);
+
 /** One row of `GET /character-sources`. */
 export const CharacterSourceSummary = t.Object({
   id: t.String(),
