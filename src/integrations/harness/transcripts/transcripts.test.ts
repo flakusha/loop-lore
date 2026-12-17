@@ -284,6 +284,7 @@ describe("transcript confinement limits", () => {
     expect(clampLimits({},),).toEqual({ maxBytes: DEFAULT_MAX_BYTES, maxTurns: DEFAULT_MAX_TURNS, },);
     expect(clampLimits({ maxBytes: HARD_MAX_BYTES * 2, maxTurns: 10_000, },),)
       .toEqual({ maxBytes: HARD_MAX_BYTES, maxTurns: 10_000, },);
+
     expect(clampLimits({ maxBytes: 0, maxTurns: -5, },),).toEqual({ maxBytes: 1, maxTurns: 1, },);
     expect(DEFAULT_MAX_BYTES,).toBeLessThanOrEqual(HARD_MAX_BYTES,);
     expect(DEFAULT_MAX_LINE_BYTES,).toBeGreaterThan(0,);
@@ -350,6 +351,7 @@ describe("transcript registry", () => {
         message: { role: "assistant", content: [{ type: "text", text: "hello", },], },
       },) + "\n",
     );
+
     const cfg = cfgFor(root,);
     const refs = await listSessionsForSource(cfg, "omp", { limit: 5, },);
     expect(refs.length,).toBe(1,);
@@ -360,6 +362,7 @@ describe("transcript registry", () => {
     expect(hashed,).not.toBe(normalizedTranscriptHash({ ...preview, turns: [], },),);
     await expect(previewTranscript(cfg, "omp", { ...refs[0]!, locator: join(root, "missing.jsonl",), },),)
       .rejects.toThrow();
+
     rmSync(root, { recursive: true, force: true, },);
   });
 });
@@ -381,10 +384,12 @@ describe("stub adapters", () => {
       genericJsonlAdapter,
       genericTextAdapter,
     ];
+
     for (const adapter of detectOnly) {
       expect(await adapter.detect(root,), adapter.kind,).toBe(false,);
       expect(await adapter.listSessions(root, { ...LIMITS, limit: 10, },), adapter.kind,).toEqual([],);
     }
+
     rmSync(root, { recursive: true, force: true, },);
   });
 
@@ -397,6 +402,7 @@ describe("stub adapters", () => {
       root,
       LIMITS,
     );
+
     expect(parsed.turns,).toEqual([],);
     expect(parsed.warnings[0],).toContain("parse_not_implemented_mvp",);
     expect(parsed.redaction,).toEqual({ mode: "strict", secretsRedacted: true, },);
@@ -407,6 +413,7 @@ describe("stub adapters", () => {
         LIMITS,
       ),
     ).rejects.toThrow();
+
     rmSync(root, { recursive: true, force: true, },);
   });
 
@@ -441,6 +448,7 @@ describe("transcript settings holder", () => {
       redaction: { mode: "strict", redactSecrets: true, redactAbsoluteHomePaths: true, },
       sources: [],
     },);
+
     expect(getHarnessTranscriptsSettings()?.enabled,).toBe(true,);
     resetHarnessTranscriptsSettings();
     expect(getHarnessTranscriptsSettings(),).toBeUndefined();
