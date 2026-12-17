@@ -4,7 +4,7 @@
 // Cohesive adapter: bounded parse, tool pairing and normalization stay readable in one file.
 
 /** OMP JSONL transcript adapter (read-only, bounded). */
-import { readdirSync, readFileSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { safeJsonParse, safeJsonStringify, } from "../../../../utils";
 import { isSecretBasename, } from "../../env-scrub";
@@ -50,7 +50,7 @@ function collectJsonlFiles(root: string, limit: number,): string[] {
     const dir = stack.pop() as string;
     let entries: string[] = [];
     try {
-      entries = readdirSync(dir,).sort().reverse();
+      entries = fs.readdirSync(dir,).sort().reverse();
     } catch {
       continue;
     }
@@ -60,7 +60,7 @@ function collectJsonlFiles(root: string, limit: number,): string[] {
       const full = join(dir, name,);
       let st;
       try {
-        st = statSync(full,);
+        st = fs.statSync(full,);
       } catch {
         continue;
       }
@@ -85,7 +85,7 @@ function readJsonlLines(
   maxBytes: number,
   maxLineBytes: number,
 ): { lines: string[]; truncated: boolean } {
-  const raw = readFileSync(path,);
+  const raw = fs.readFileSync(path,);
   const buf = raw.byteLength > maxBytes ? raw.subarray(0, maxBytes,) : raw;
   const text = buf.toString("utf8",);
   const lines: string[] = [];

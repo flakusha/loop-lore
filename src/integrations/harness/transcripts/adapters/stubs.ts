@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Detect-only stubs for sources not fully parsed in MVP. */
-import { existsSync, readdirSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { hashLocator, resolveAllowedRoot, resolveAllowedTranscriptFile, } from "../confinement";
 import type {
@@ -44,13 +44,13 @@ function stub(
 
 export const agyAdapter: ExternalTranscriptAdapter = stub(
   "agy",
-  (root,) => existsSync(join(root, "conversation_summaries.db",),) || existsSync(join(root, "conversations",),),
+  (root,) => fs.existsSync(join(root, "conversation_summaries.db",),) || fs.existsSync(join(root, "conversations",),),
   (root, limit,) => {
     const refs: ExternalSessionRef[] = [];
     const db = join(root, "conversation_summaries.db",);
-    if (existsSync(db,)) {
+    if (fs.existsSync(db,)) {
       try {
-        const st = statSync(db,);
+        const st = fs.statSync(db,);
         refs.push({
           kind: "agy",
           locator: db,
@@ -68,20 +68,20 @@ export const agyAdapter: ExternalTranscriptAdapter = stub(
 
 export const aiderAdapter: ExternalTranscriptAdapter = stub(
   "aider",
-  (root,) => existsSync(join(root, ".aider.chat.history.md",),),
+  (root,) => fs.existsSync(join(root, ".aider.chat.history.md",),),
   (root, limit,) => {
     const refs: ExternalSessionRef[] = [];
     // look for .aider.chat.history.md in root and one level of subdirs
     const candidates = [join(root, ".aider.chat.history.md",),];
     try {
-      for (const name of readdirSync(root,)) {
+      for (const name of fs.readdirSync(root,)) {
         candidates.push(join(root, name, ".aider.chat.history.md",),);
       }
     } catch { /* ignore */ }
 
     for (const p of candidates) {
       try {
-        const st = statSync(p,);
+        const st = fs.statSync(p,);
         if (!st.isFile()) { continue; }
         refs.push({
           kind: "aider",

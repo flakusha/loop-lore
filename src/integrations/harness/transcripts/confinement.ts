@@ -3,7 +3,7 @@
 
 /** Path confinement + secret deny + size caps for external transcript reads. */
 import { createHash, } from "node:crypto";
-import { realpathSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { basename, isAbsolute, resolve, sep, } from "node:path";
 import { isSecretBasename, } from "../env-scrub";
 
@@ -54,12 +54,12 @@ export function resolveAllowedRoot(root: string,): string {
 
   let real: string;
   try {
-    real = realpathSync(resolve(root,),);
+    real = fs.realpathSync(resolve(root,),);
   } catch {
     throw new TranscriptPathError("transcript root does not exist",);
   }
 
-  const st = statSync(real,);
+  const st = fs.statSync(real,);
   if (!st.isDirectory()) {
     throw new TranscriptPathError("transcript root is not a directory",);
   }
@@ -95,7 +95,7 @@ export function resolveAllowedTranscriptFile(
 
   let realPath: string;
   try {
-    realPath = realpathSync(resolve(locator,),);
+    realPath = fs.realpathSync(resolve(locator,),);
   } catch {
     throw new TranscriptPathError("transcript locator does not exist",);
   }
@@ -104,7 +104,7 @@ export function resolveAllowedTranscriptFile(
     throw new TranscriptPathError("transcript locator is outside the allowed root",);
   }
 
-  const st = statSync(realPath,);
+  const st = fs.statSync(realPath,);
   if (!st.isFile()) {
     throw new TranscriptPathError("transcript locator is not a regular file",);
   }

@@ -5,7 +5,7 @@
 
 /** OpenCode transcript adapter (read-only SQLite / legacy JSON, bounded). */
 import { Database, } from "bun:sqlite";
-import { existsSync, readdirSync, readFileSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { safeJsonParse, safeJsonStringify, } from "../../../../utils";
 import {
@@ -43,7 +43,7 @@ const r = (v: unknown,): string => typeof v === "string" ? redactText(v, REDACT,
 
 function findDb(root: string,): string | null {
   const candidate = join(root, "opencode.db",);
-  if (existsSync(candidate,)) { return candidate; }
+  if (fs.existsSync(candidate,)) { return candidate; }
   return null;
 }
 
@@ -315,11 +315,11 @@ function parseFromDb(
 
 function listLegacy(root: string, limit: number,): ExternalSessionRef[] {
   const storage = join(root, "storage", "session",);
-  if (!existsSync(storage,)) { return []; }
+  if (!fs.existsSync(storage,)) { return []; }
   const refs: ExternalSessionRef[] = [];
   let projects: string[] = [];
   try {
-    projects = readdirSync(storage,);
+    projects = fs.readdirSync(storage,);
   } catch {
     return [];
   }
@@ -328,7 +328,7 @@ function listLegacy(root: string, limit: number,): ExternalSessionRef[] {
     const dir = join(storage, proj,);
     let files: string[] = [];
     try {
-      files = readdirSync(dir,);
+      files = fs.readdirSync(dir,);
     } catch {
       continue;
     }
@@ -337,7 +337,7 @@ function listLegacy(root: string, limit: number,): ExternalSessionRef[] {
       if (!file.endsWith(".json",)) { continue; }
       const full = join(dir, file,);
       try {
-        const st = statSync(full,);
+        const st = fs.statSync(full,);
         if (!st.isFile()) { continue; }
         const sessionId = file.replace(/\.json$/, "",);
         refs.push({
@@ -365,7 +365,7 @@ function parseLegacy(
 ): NormalizedExternalTranscript {
   const limits = clampLimits(opts,);
   const file = resolveAllowedTranscriptFile(root, ref.locator, limits.maxBytes,);
-  const raw = readFileSync(file.realPath, "utf8",);
+  const raw = fs.readFileSync(file.realPath, "utf8",);
   const data = asObj(safeJson(raw,),) ?? {};
   const sessionId = asStr(data.id,) ?? ref.sessionId;
   // legacy layout: message files are separate; MVP: return session metadata + warning
@@ -394,7 +394,7 @@ export const openCodeAdapter: ExternalTranscriptAdapter = {
   async detect(root: string,): Promise<boolean> {
     try {
       const real = resolveAllowedRoot(root,);
-      return !!findDb(real,) || existsSync(join(real, "storage", "session",),);
+      return !!findDb(real,) || fs.existsSync(join(real, "storage", "session",),);
     } catch {
       return false;
     }
