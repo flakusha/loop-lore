@@ -88,7 +88,9 @@ function attachmentMetadata(entry: unknown,): ImportedAttachment | null {
  */
 function parseAttachments(value: unknown,): { attachments: ImportedAttachment[]; dropped: number } {
   if (!Array.isArray(value,)) {
-    const isEmpty = value === null || value === undefined || value === "";
+    const isEmpty = value === null || value === undefined || value === "" ||
+      (typeof value === "string" && value.trim() === "[]");
+
     return { attachments: [], dropped: isEmpty ? 0 : 1, };
   }
 

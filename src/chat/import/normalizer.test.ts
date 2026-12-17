@@ -106,6 +106,20 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
     expect(imported.skipped,).toBe(2,);
   });
 
+  test("treats a legacy empty-array attachment string as empty", () => {
+    const imported = expectOk(
+      normalizeChatImport(
+        JSON.stringify({
+          chat: { name: "Legacy", },
+          messages: [{ role: "user", content: "hi", attachments: "[]", },],
+        },),
+      ),
+    );
+
+    expect(imported.messages[0]!.attachments,).toBeUndefined();
+    expect(imported.warnings.some((w,) => w.includes("attachment entries",)),).toBe(false,);
+  });
+
   test("keeps at most 20 valid attachments and warns about malformed/overflow entries", () => {
     const many = Array.from({ length: 22, }, (_, i,) => ({ assetId: `a${i}`, }),);
     const imported = expectOk(

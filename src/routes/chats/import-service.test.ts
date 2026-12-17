@@ -119,6 +119,38 @@ describe("importChat", () => {
     await db.destroy();
   });
 
+  test("rolls back the whole import when an attachment link fails", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+    const owned = await insertAssets(db, "u1", "owned.png", "image/png", AssetType.Image, 10, "owned.png",);
+
+    const failing = db.withPlugin({
+      transformQuery: ({ node, },) => {
+        if (node.kind === "InsertQueryNode" && node.into?.table.identifier.name === "asset_links") {
+          throw new Error("forced attachment link failure",);
+        }
+
+        return node;
+      },
+      transformResult: async ({ result, },) => await result,
+    },);
+
+    const imported: ImportedChat = {
+      ...IMPORTED,
+      messages: [{ ...IMPORTED.messages[0]!, attachments: [{ assetId: owned, },], },],
+    };
+
+    await expect(importChat({ database: failing, config: testConfig, userId: "u1", imported, },),)
+      .rejects.toThrow("forced attachment link failure",);
+
+    expect(await db.selectFrom("chats",).select("id",).execute(),).toEqual([],);
+    expect(await db.selectFrom("messages",).select("id",).execute(),).toEqual([],);
+    expect(await db.selectFrom("asset_links",).select("asset_id",).execute(),).toEqual([],);
+
+    await db.destroy();
+  });
+
   test("normalizes the imported author's note (trimmed, blank -> null)", async () => {
     const { db, } = await createTestDb();
     await insertUsers(db, "ada", "Ada", { id: "u1", },);

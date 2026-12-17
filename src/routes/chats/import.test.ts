@@ -10,9 +10,10 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { MAX_IMPORT_BYTES, } from "../../chat/import/normalizer";
 import type { Config, } from "../../config/schema";
+import { AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import { insertActors, insertAssets, insertUsers, } from "../../test-utils/insert-helpers";
 import { chatImportRoutes, } from "./import";
 
 const testConfig = {
@@ -118,6 +119,7 @@ async function readMessages(db: Kysely<DB>, chatId: string,) {
       "messages.content_plaintext",
       "messages.created_at",
       "messages.parent_id",
+      "messages.attachments",
       "messages.model_id",
       "messages.token_count_total",
       "actors.display_name",
@@ -168,6 +170,34 @@ describe("POST /api/chats/import", () => {
       .where("display_name", "=", "Merlin",).execute();
 
     expect(merlin,).toHaveLength(1,);
+
+    await db.destroy();
+  });
+
+  test("round-trips an owned attachment through the import route", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const assetId = await insertAssets(db, USER_ID, "pic.png", "image/png", AssetType.Image, 10, "pic.png",);
+    const attachments = [{ assetId, order: 0, caption: "map", label: "image", },];
+    const content = JSON.stringify({
+      chat: { name: "With media", type: "direct", mode: "story", },
+      messages: [{
+        id: "m1",
+        role: "user",
+        author: "Ada",
+        content: "see attachment",
+        created_at: "2024-01-02 03:04:05",
+        attachments,
+      },],
+    },);
+
+    const res = await postImport(makeApp(db, USER_ID,), { content, },);
+    const body = await res.json() as { chatId: string; warnings: string[] };
+
+    expect(res.status,).toBe(201,);
+    expect(body.warnings.some((w,) => w.includes("could not be restored",)),).toBe(false,);
+    const messages = await readMessages(db, body.chatId,);
+    expect(JSON.parse(messages[0]!.attachments ?? "[]",),).toEqual(attachments,);
 
     await db.destroy();
   });
