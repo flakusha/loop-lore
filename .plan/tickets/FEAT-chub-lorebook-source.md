@@ -3,7 +3,7 @@
 
 # FEAT: Chub lorebook source
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** low
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
