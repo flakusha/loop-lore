@@ -40,6 +40,8 @@ export interface ImportedChat {
   type: ChatType;
   mode: ChatMode;
   visibility?: ChatVisibility;
+  /** Per-chat Author's Note override; null keeps the actor default. */
+  authorNote: string | null;
   messages: ImportedMessage[];
   /** Entries in the file that carried no importable message. */
   skipped: number;

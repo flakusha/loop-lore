@@ -176,7 +176,7 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         const chat = await database
           .selectFrom("chats",)
-          .select(["id", "name", "type", "mode", "created_at",],)
+          .select(["id", "name", "type", "mode", "created_at", "author_note",],)
           .where("id", "=", chatId,)
           .executeTakeFirst();
 

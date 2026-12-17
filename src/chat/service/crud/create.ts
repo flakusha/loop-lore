@@ -84,6 +84,7 @@ export async function createChat(
         max_turns: params.maxTurns ?? null,
         auto_advance: params.autoAdvance ?? null,
         prompt_override: params.promptOverride ?? null,
+        author_note: params.authorNote ?? null,
       },)
       .execute();
 

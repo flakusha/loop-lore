@@ -116,6 +116,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     type: enumMember(ChatType, chat.type,) ?? ChatType.Direct,
     mode: enumMember(ChatMode, chat.mode,) ?? ChatMode.Direct,
     visibility: enumMember(ChatVisibility, chat.visibility,),
+    authorNote: stringField(chat.author_note,),
     messages: finalizeMessages(pending,),
     skipped,
     warnings: [
@@ -187,6 +188,7 @@ function parseSillyTavernJsonl(lines: string[], filename?: string,): ImportedCha
     name: filename ? filename.replace(/\.[^.]*$/, "",) : `${characterName} chat`,
     type: ChatType.Direct,
     mode: ChatMode.Direct,
+    authorNote: null,
     messages: finalizeMessages(pending,),
     skipped,
     warnings: [ATTACHMENTS_WARNING,],

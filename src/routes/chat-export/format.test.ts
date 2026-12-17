@@ -68,17 +68,25 @@ describe("formatMarkdown", () => {
 });
 
 describe("formatJson", () => {
-  const chatJson = { id: "c1", name: "N", type: "type", mode: "mode", created_at: "t", } as const;
+  const chatJson = {
+    id: "c1",
+    name: "N",
+    type: "type",
+    mode: "mode",
+    created_at: "t",
+    author_note: "Keep it terse",
+  } as const;
 
   test("serializes chat and message fields", () => {
     const out = formatJson(chatJson, [msg({ content: "hi", role: "user", model_id: "model-x", },),],);
     const parsed = JSON.parse(out,) as {
-      chat: { id: string; name: string };
+      chat: { id: string; name: string; author_note: string | null };
       messages: { role: string; author: string | null; model_id: string | null; token_count: number | null }[];
       exported_at: string;
     };
 
     expect(parsed.chat.id,).toBe("c1",);
+    expect(parsed.chat.author_note,).toBe("Keep it terse",);
     expect(parsed.messages[0]!.role,).toBe("user",);
     expect(parsed.messages[0]!.author,).toBe("Alice",);
     expect(parsed.messages[0]!.model_id,).toBe("model-x",);

@@ -108,12 +108,16 @@ describe("exportChatRoute - regex transforms at render time", () => {
 
   test("exports JSON when format=json", async () => {
     await seedChatWithMessage("hello-json",);
+    await database.updateTable("chats",).set({ author_note: "Stay in character", },)
+      .where("id", "=", "chat-1",).execute();
+
     const app = makeApp({},);
     const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=json",),);
     expect(res.status,).toBe(200,);
     expect(res.headers.get("content-type",),).toContain("application/json",);
-    const body = await res.text();
-    expect(body,).toContain("hello-json",);
+    const body = await res.json() as { chat: { author_note: string | null }; messages: { content: string }[] };
+    expect(body.messages.map((m,) => m.content),).toContain("hello-json",);
+    expect(body.chat.author_note,).toBe("Stay in character",);
   });
 
   test("exports HTML when format=html", async () => {

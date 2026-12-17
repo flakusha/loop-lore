@@ -25,6 +25,7 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
         mode: "story",
         visibility: "private",
         created_at: "2024-01-02 03:04:05",
+        author_note: "Tavern voice",
       },
       messages: [
         {
@@ -67,6 +68,7 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
     expect(imported.type,).toBe("direct",);
     expect(imported.mode,).toBe("story",);
     expect(imported.visibility,).toBe("private",);
+    expect(imported.authorNote,).toBe("Tavern voice",);
     expect(imported.messages.map((m,) => [m.role, m.speaker, m.content, m.createdAt, m.visibility,]),).toEqual([
       ["user", "Ada", "First", "2024-01-02 03:04:05", "visible",],
       ["assistant", "Merlin", "Second", "2024-01-02 03:05:05", "visible",],
@@ -119,6 +121,7 @@ describe("normalizeChatImport — SillyTavern JSONL", () => {
     ],);
 
     expect(imported.skipped,).toBe(1,);
+    expect(imported.authorNote,).toBeNull();
     expect(imported.warnings.some((w,) => w.includes("Attachments",)),).toBe(true,);
   });
 

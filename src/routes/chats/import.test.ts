@@ -57,7 +57,14 @@ function postImport(
 
 /** A loop-lore JSON export with two speakers. */
 const LOOP_LORE_EXPORT = JSON.stringify({
-  chat: { id: "source-chat", name: "Round trip", type: "direct", mode: "story", created_at: "2024-01-02 03:04:05", },
+  chat: {
+    id: "source-chat",
+    name: "Round trip",
+    type: "direct",
+    mode: "story",
+    created_at: "2024-01-02 03:04:05",
+    author_note: "Keep it terse",
+  },
   messages: [
     {
       id: "m1",
@@ -95,7 +102,7 @@ const LOOP_LORE_EXPORT = JSON.stringify({
 async function readChat(db: Kysely<DB>, chatId: string,) {
   return await db
     .selectFrom("chats",)
-    .select(["id", "name", "type", "mode", "created_by",],)
+    .select(["id", "name", "type", "mode", "created_by", "author_note",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 }
@@ -134,7 +141,13 @@ describe("POST /api/chats/import", () => {
     expect(body.skipped,).toBe(0,);
 
     const chat = await readChat(db, body.chatId,);
-    expect(chat,).toMatchObject({ name: "Round trip", type: "direct", mode: "story", created_by: USER_ID, },);
+    expect(chat,).toMatchObject({
+      name: "Round trip",
+      type: "direct",
+      mode: "story",
+      created_by: USER_ID,
+      author_note: "Keep it terse",
+    },);
 
     const messages = await readMessages(db, body.chatId,);
     expect(
@@ -155,6 +168,24 @@ describe("POST /api/chats/import", () => {
       .where("display_name", "=", "Merlin",).execute();
 
     expect(merlin,).toHaveLength(1,);
+
+    await db.destroy();
+  });
+
+  test("imports a note-less export with a null author's note", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const content = JSON.stringify({
+      chat: { name: "No note", type: "direct", mode: "story", },
+      messages: [{ role: "user", content: "hello", },],
+    },);
+
+    const res = await postImport(makeApp(db, USER_ID,), { content, },);
+    const body = await res.json() as { chatId: string };
+
+    expect(res.status,).toBe(201,);
+    const chat = await readChat(db, body.chatId,);
+    expect(chat?.author_note,).toBeNull();
 
     await db.destroy();
   });

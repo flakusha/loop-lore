@@ -69,6 +69,8 @@ export interface CreateChatParams {
   talkativity?: number | null;
   /** System prompt override seeded from variant defaults. */
   promptOverride?: string | null;
+  /** Per-chat Author's Note override; null keeps the actor default. */
+  authorNote?: string | null;
 }
 
 /** */

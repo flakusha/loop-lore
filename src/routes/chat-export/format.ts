@@ -54,11 +54,12 @@ export function formatMarkdown(chat: { name: string; type: string; mode: string 
  * @param chat.type
  * @param chat.mode
  * @param chat.created_at
+ * @param chat.author_note
  * @param messages
  * @returns {string}
  */
 export function formatJson(
-  chat: { id: string; name: string; type: string; mode: string; created_at: string },
+  chat: { id: string; name: string; type: string; mode: string; created_at: string; author_note: string | null },
   messages: MessageData[],
 ): string {
   const sr = safeJsonStringify(
@@ -69,6 +70,7 @@ export function formatJson(
         type: chat.type,
         mode: chat.mode,
         created_at: chat.created_at,
+        author_note: chat.author_note,
       },
       messages: Array.from(messages, (m,) => ({
         id: m.id,

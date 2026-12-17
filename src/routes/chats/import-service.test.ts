@@ -25,6 +25,7 @@ const IMPORTED: ImportedChat = {
   name: "Shared Merlin",
   type: "direct",
   mode: "story",
+  authorNote: null,
   messages: [{
     role: MessageRole.Character,
     speaker: "Merlin",
