@@ -3,7 +3,7 @@
 
 # TASK: Honkbox model metadata role hints
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-platform-integrations
@@ -29,7 +29,33 @@ Filed from the 2026-12-05 honkbox integration gap handoff (`.tmp/research/honkbo
 
 **Acceptance Criteria:**
 
-- [ ] Pure mapping helper exists with tests using honkbox-shaped records; absent/malformed fields produce empty hints and no throw.
-- [ ] Kind and nested input/output modality drive hints without flattening the two sides; unknown values are carried or ignored, never fabricated.
-- [ ] No diff in `src/admin/model-roles.ts`, generation dispatch or `honkboxModelLimits` (byte-identical output pinned by an existing test).
-- [ ] Focused honkbox and model-role suites pass; no live network call.
+- [x] Pure mapping helper exists with tests using honkbox-shaped records; absent/malformed fields produce empty hints and no throw.
+- [x] Kind and nested input/output modality drive hints without flattening the two sides; unknown values are carried or ignored, never fabricated.
+- [x] No diff in `src/admin/model-roles.ts`, generation dispatch or `honkboxModelLimits` (byte-identical output pinned by an existing test).
+- [x] Focused honkbox and model-role suites pass; no live network call.
+
+**Evidence (worktree `honkbox-conformance-1216`, dev `5c626ed7b`):**
+
+- `honkboxModelRoleHints` added at `src/integrations/honkbox/models.ts`
+  (after `honkboxModelLimits`), exported from
+  `src/integrations/honkbox/index.ts` with `HonkboxModelRoleHints`.
+- Derivation: `chat` from `kind === "llm"`, `embeddings` from
+  `kind === "embedding"`, `vision` only from `modality.input` naming
+  `"image"` (image *output*, e.g. kind `sd`, yields no vision hint —
+  sides never flattened), `contextLength` passed through unbucketed
+  when finite and positive.
+- Tool-calling: the parsed record carries no tool metadata field, so
+  no tool-calling hint is derived (AC2: never fabricated). Revisit if
+  honkbox advertises per-model tool support on `/v1/models` and the
+  parser grows a field for it.
+- Five direct tests in `src/integrations/honkbox/models.test.ts`
+  (`honkboxModelRoleHints` describe) pin derivation, side-separation,
+  unknown-kind degradation and malformed-record no-throw behavior.
+- Diff touches only `models.ts`, `index.ts`, `models.test.ts`;
+  `src/admin/model-roles.ts` and dispatch untouched; the byte-identical
+  `honkboxModelLimits` pin (`models.test.ts:126-127`) still passes.
+- Verification: `bun test src/integrations/honkbox` 266 pass / 0 fail
+  (18 files); `bun test src/admin/model-roles.test.ts
+  src/routes/admin/model-roles.test.ts` 28 pass / 0 fail;
+  `bun run typecheck:backend` PASS; eslint + dprint clean on changed
+  files. Commit SHA in the lane report (appended post-commit).

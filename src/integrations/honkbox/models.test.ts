@@ -11,6 +11,8 @@ import {
   discoverHonkboxModels,
   HONKBOX_MODELS_PATH,
   honkboxModelLimits,
+  type HonkboxModelRecord,
+  honkboxModelRoleHints,
 } from "./models";
 
 const running: Bun.Server<never>[] = [];
@@ -266,5 +268,61 @@ describe("nested model modality", () => {
 
     const modality = model?.["modality"] as { input?: string[] } | undefined;
     expect(modality?.input,).toEqual(["text", "hologram",],);
+  });
+});
+
+describe("honkboxModelRoleHints", () => {
+  const record = (overrides: Partial<HonkboxModelRecord>,): HonkboxModelRecord => ({
+    id: "local-chat",
+    slug: "llm:qwen",
+    kind: "llm",
+    ...overrides,
+  } as HonkboxModelRecord);
+
+  test("derives chat + vision + context from an llm record", () => {
+    const hints = honkboxModelRoleHints(record({
+      contextLength: 131_072,
+      modality: { input: ["text", "image",], output: ["text",], },
+    },),);
+
+    expect(hints,).toEqual({ chat: true, vision: true, contextLength: 131_072, },);
+  });
+
+  test("does not flatten sides: image output yields no vision hint", () => {
+    const hints = honkboxModelRoleHints(record({
+      kind: "sd",
+      modality: { input: ["text",], output: ["image",], },
+    },),);
+
+    expect(hints,).toEqual({},);
+  });
+
+  test("derives embeddings from the embedding kind only", () => {
+    expect(honkboxModelRoleHints(record({ kind: "embedding", },),),).toEqual({ embeddings: true, },);
+    expect(honkboxModelRoleHints(record({ kind: "embed", },),),).toEqual({},);
+  });
+
+  test("unknown kind and unnamed modality degrade to empty hints", () => {
+    expect(honkboxModelRoleHints(record({ kind: "unknown", },),),).toEqual({},);
+    expect(honkboxModelRoleHints(record({ modality: { input: ["audio",], }, },),),).toEqual({ chat: true, },);
+  });
+
+  test("malformed records produce empty hints and never throw", () => {
+    const malformed = [
+      null,
+      undefined,
+      "llm",
+      record({ kind: 7 as never, },),
+      record({ modality: { input: "image" as never, }, },),
+      record({ contextLength: Number.NaN, },),
+      record({ contextLength: -1, },),
+    ];
+
+    for (const model of malformed) {
+      expect(() => honkboxModelRoleHints(model as HonkboxModelRecord,)).not.toThrow();
+    }
+
+    expect(honkboxModelRoleHints(null as never,),).toEqual({},);
+    expect(honkboxModelRoleHints(record({ contextLength: Number.NaN, },),),).toEqual({ chat: true, },);
   });
 });

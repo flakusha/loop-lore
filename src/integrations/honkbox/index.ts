@@ -173,3 +173,5 @@ export type {
   HonkboxModelReadOperation,
   HonkboxModelReadResult,
 } from "./model-lifecycle";
+export { honkboxModelRoleHints, } from "./models";
+export type { HonkboxModelRoleHints, } from "./models";

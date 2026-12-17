@@ -203,3 +203,48 @@ export function honkboxModelLimits(models: HonkboxModelRecord[],): Record<string
     ] as const
   ),);
 }
+
+/**
+ * Read-only role-selection hints derived from one catalog record —
+ * display/ranking input only. Hints never switch roles or providers
+ * automatically and never override `resolveModelRole`.
+ *
+ * A field is present only when the record positively supports it:
+ * unknown kinds/modalities and missing fields yield no hint for that
+ * side, never a fabricated one. The record carries no tool-calling
+ * metadata, so no tool-calling hint is derived. Input and output
+ * modality stay separate: image *output* (e.g. an `sd` entry) does not
+ * produce a vision hint.
+ */
+export interface HonkboxModelRoleHints {
+  /** `kind: "llm"` — candidate for chat roles. */
+  readonly chat?: true;
+  /** `modality.input` names `"image"` — candidate for vision input. */
+  readonly vision?: true;
+  /** `kind: "embedding"` — candidate for embedding roles. */
+  readonly embeddings?: true;
+  /** Probed context length, passed through unbucketed when present. */
+  readonly contextLength?: number;
+}
+
+/**
+ * Map one honkbox catalog record to its read-only role hints. Pure and
+ * total: malformed records degrade to empty hints, never a throw.
+ * @param model - one parsed catalog record
+ * @returns the derived hints (absent fields mean "no evidence")
+ */
+export function honkboxModelRoleHints(model: HonkboxModelRecord,): HonkboxModelRoleHints {
+  if (typeof model !== "object" || model === null) { return {}; }
+
+  const input = model.modality?.input;
+  const contextLength = model.contextLength;
+
+  return {
+    ...(model.kind === "llm" ? { chat: true as const, } : {}),
+    ...(Array.isArray(input,) && input.includes("image",) ? { vision: true as const, } : {}),
+    ...(model.kind === "embedding" ? { embeddings: true as const, } : {}),
+    ...(typeof contextLength === "number" && Number.isFinite(contextLength,) && contextLength > 0
+      ? { contextLength, }
+      : {}),
+  };
+}
