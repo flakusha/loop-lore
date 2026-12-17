@@ -257,9 +257,9 @@ describe("parseHonkboxCapabilities", () => {
     if (!parsed.ok) { return; }
     expect(parsed.capabilities.downloads,).toEqual({
       providers: [
-        { provider: "hf", implemented: true, },
-        { provider: "direct", implemented: true, },
-        { provider: "civitai", implemented: false, },
+        { provider: "hf", implemented: true, integrity: "digest", resume: true, rateLimitPolicy: "none", },
+        { provider: "direct", implemented: true, integrity: "etag_only", resume: true, rateLimitPolicy: "none", },
+        { provider: "civitai", implemented: false, integrity: "none", resume: false, rateLimitPolicy: "none", },
       ],
     },);
     // no model_lifecycle advertised -> stays absent

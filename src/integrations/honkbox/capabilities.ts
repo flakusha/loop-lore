@@ -89,7 +89,9 @@ export type HonkboxCapabilityKey =
   | "queue"
   | "openapi"
   | "models"
-  | "model_lifecycle";
+  | "model_lifecycle"
+  | "model_catalog_search"
+  | "downloads";
 
 /** Server identity (`Capabilities::server`). */
 export interface HonkboxServerInfo {
@@ -247,10 +249,26 @@ export interface HonkboxModelLifecycleSharing {
   readonly consumers: readonly string[];
 }
 
+/** Remote catalog search surface (`Capabilities::model_catalog_search`):
+ * the provider sources this server can actually query (e.g. `"hf"`).
+ * Absent on older servers; loop-lore gates search on a non-empty list. */
+export interface HonkboxModelCatalogSearchCapability {
+  readonly sources: readonly string[];
+}
+
 /** Top-level `Capabilities.downloads` (real server advertises this as a sibling
- * of `model_lifecycle`, not nested inside it). */
+ * of `model_lifecycle`, not nested inside it). Provider rows carry the
+ * advertised `implemented` flag plus optional integrity/resume facts; the
+ * roster is dynamic (new providers appear without a client change), so
+ * callers must gate on the rows, never a hardcoded provider list. */
 export interface HonkboxDownloadsCapability {
-  readonly providers: readonly { readonly provider: string; readonly implemented: boolean }[];
+  readonly providers: readonly {
+    readonly provider: string;
+    readonly implemented: boolean;
+    readonly integrity?: string;
+    readonly resume?: boolean;
+    readonly rateLimitPolicy?: string;
+  }[];
 }
 
 /** Server-side model lifecycle (`Capabilities::model_lifecycle`, PLAN H1):
@@ -279,6 +297,7 @@ export interface HonkboxCapabilities {
   readonly queue: HonkboxQueue;
   readonly modelLifecycle?: HonkboxModelLifecycle;
   readonly downloads?: HonkboxDownloadsCapability;
+  readonly modelCatalogSearch?: HonkboxModelCatalogSearchCapability;
   /** Image-ops descriptor; `mattingAvailable` mirrors the sidecar liveness flag. */
   readonly imageOps?: { readonly ops: readonly string[]; readonly mattingAvailable: boolean };
   readonly tools?: {
@@ -793,6 +812,7 @@ export function parseHonkboxCapabilities(
   const lifecycleDownloads = asRecord(modelLifecycle?.downloads,);
   const lifecycleSharing = asRecord(modelLifecycle?.sharing,);
   const downloads = asRecord(doc.downloads,);
+  const modelCatalogSearch = asRecord(doc.model_catalog_search,);
 
   return {
     ok: true,
@@ -971,10 +991,24 @@ export function parseHonkboxCapabilities(
       ...(downloads
         ? {
           downloads: {
-            providers: asRecordArray(downloads.providers,).map((row,) => ({
-              provider: asString(row.provider,) ?? "",
-              implemented: asBool(row.implemented,),
-            })).filter((row,) => row.provider.length > 0),
+            providers: asRecordArray(downloads.providers,).map((row,) => {
+              const integrity = asString(row.integrity,);
+              const rateLimitPolicy = asString(row.rate_limit_policy,);
+              return {
+                provider: asString(row.provider,) ?? "",
+                implemented: asBool(row.implemented,),
+                ...(integrity ? { integrity, } : {}),
+                ...(row.resume === true || row.resume === false ? { resume: row.resume, } : {}),
+                ...(rateLimitPolicy ? { rateLimitPolicy, } : {}),
+              };
+            },).filter((row,) => row.provider.length > 0),
+          },
+        }
+        : {}),
+      ...(modelCatalogSearch
+        ? {
+          modelCatalogSearch: {
+            sources: asStringArray(modelCatalogSearch.sources,),
           },
         }
         : {}),

@@ -12,8 +12,9 @@
  * is issued — support is never inferred from route names. Refresh, delete,
  * unload, download create/cancel and sharing writes are deliberately absent
  * here; they are later slices (L2/L3/L4) and must never appear on this
- * surface. Catalog search/detail are also absent: the parser does not yet
- * advertise `model_catalog_search`, so there is nothing honest to gate on.
+ * surface. Catalog search/detail live on the separate gated bridge in
+ * `catalog-search.ts`, and download writes on the client in
+ * `downloads.ts`; neither belongs on this read-only surface.
  */
 
 import {
