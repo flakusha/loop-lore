@@ -6,16 +6,16 @@ import { assertValidLorebookRemoteId, LOREBOOK_API_BASE, toLorebookData, toSourc
 
 describe("assertValidLorebookRemoteId", () => {
   test("accepts a two-segment id", () => {
-    expect(assertValidLorebookRemoteId("someone/my-book",)).toEqual(["someone", "my-book",]);
+    expect(assertValidLorebookRemoteId("someone/my-book",),).toEqual(["someone", "my-book",],);
   });
 
   test("rejects traversal, extra segments, and single segment with status 400", () => {
     for (const bad of ["../x", "a/b/c", "solo", "a/", "/b",]) {
       try {
         assertValidLorebookRemoteId(bad,);
-        throw new Error(`accepted ${bad}`);
+        throw new Error(`accepted ${bad}`,);
       } catch (err) {
-        expect((err as Error & { status?: number }).status).toBe(400);
+        expect((err as Error & { status?: number }).status,).toBe(400,);
       }
     }
   });
@@ -23,15 +23,15 @@ describe("assertValidLorebookRemoteId", () => {
 
 describe("toSourceLorebook", () => {
   test("strips the lorebooks/ prefix in either position", () => {
-    const a = toSourceLorebook({ fullpath: "lorebooks/someone/book", name: "Book", });
-    expect(a?.remoteId).toBe("someone/book");
-    const b = toSourceLorebook({ path: "someone/lorebooks/book", name: "Book", });
-    expect(b?.remoteId).toBe("someone/book");
+    const a = toSourceLorebook({ fullpath: "lorebooks/someone/book", name: "Book", },);
+    expect(a?.remoteId,).toBe("someone/book",);
+    const b = toSourceLorebook({ path: "someone/lorebooks/book", name: "Book", },);
+    expect(b?.remoteId,).toBe("someone/book",);
   });
 
   test("returns undefined for non-two-segment paths", () => {
-    expect(toSourceLorebook({ fullpath: "a/b/c", })).toBeUndefined();
-    expect(toSourceLorebook({ name: "nope", })).toBeUndefined();
+    expect(toSourceLorebook({ fullpath: "a/b/c", },),).toBeUndefined();
+    expect(toSourceLorebook({ name: "nope", },),).toBeUndefined();
   });
 });
 
@@ -43,11 +43,11 @@ describe("toLorebookData", () => {
         "1": { key: ["b",], content: "second", insertion_order: 2, },
         "0": { key: ["a",], content: "first", insertion_order: 1, },
       },
-    });
+    },);
 
-    expect(data.name).toBe("Book");
-    expect(data.entries.map((e,) => e.content,)).toEqual(["first", "second",]);
-    expect(data.entries[0]?.keys).toEqual(["a",]);
+    expect(data.name,).toBe("Book",);
+    expect(data.entries.map((e,) => e.content),).toEqual(["first", "second",],);
+    expect(data.entries[0]?.keys,).toEqual(["a",],);
   });
 
   test("throws status 502 on a malformed payload", () => {
@@ -57,6 +57,6 @@ describe("toLorebookData", () => {
 
 describe("LOREBOOK_API_BASE", () => {
   test("points at the Chub lorebooks API", () => {
-    expect(LOREBOOK_API_BASE).toBe("https://api.chub.ai/api/lorebooks");
+    expect(LOREBOOK_API_BASE,).toBe("https://api.chub.ai/api/lorebooks",);
   });
 });

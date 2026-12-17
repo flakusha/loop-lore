@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:te
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { signJwt, } from "../../auth/jwt";
+import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
 import type { CharacterSource, LorebookSource, SourcePage, SourceSearchQuery, } from "../../characters/sources/types";
 import type { LorebookData, } from "../../characters/spec";
 import type { AuthConfig, } from "../../config/schema/auth";
@@ -66,6 +67,8 @@ class StubLorebookSource implements CharacterSource, LorebookSource {
   readonly hosts = ["api.chub.ai",] as const;
   searches: SourceSearchQuery[] = [];
   downloads: string[] = [];
+  searchError: unknown;
+  downloadError: unknown;
   health(): "ok" {
     return "ok";
   }
@@ -77,6 +80,7 @@ class StubLorebookSource implements CharacterSource, LorebookSource {
   }
   async searchLorebooks(query: SourceSearchQuery,): Promise<SourcePage> {
     this.searches.push(query,);
+    if (this.searchError !== undefined) { throw this.searchError; }
     return {
       items: [{
         provider: "chub",
@@ -93,6 +97,7 @@ class StubLorebookSource implements CharacterSource, LorebookSource {
   }
   async downloadLorebook(remoteId: string,): Promise<LorebookData> {
     this.downloads.push(remoteId,);
+    if (this.downloadError !== undefined) { throw this.downloadError; }
     return LOREBOOK;
   }
 }
@@ -129,6 +134,8 @@ describe("lorebook source routes", () => {
   beforeEach(() => {
     stub.searches = [];
     stub.downloads = [];
+    stub.searchError = undefined;
+    stub.downloadError = undefined;
   },);
 
   afterAll(async () => {
@@ -264,5 +271,57 @@ describe("lorebook source routes", () => {
 
     expect(res.status,).toBe(403,);
     expect(stub.downloads,).toEqual([],);
+  });
+
+  test("comma-string tags/excludeTags are split into lists", async () => {
+    const token = await tokenFor("lb-owner", UserRole.User,);
+    const res = await app().handle(
+      new Request("http://localhost/api/character-sources/chub/lorebook-search?tags=fantasy,%20world&excludeTags=", {
+        headers: { Authorization: `Bearer ${token}`, },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(stub.searches[0]!.tags,).toEqual(["fantasy", "world",],);
+    expect(stub.searches[0]!.excludeTags,).toBeUndefined();
+  });
+
+  test("provider failures map to 503/429/400/502 with public codes", async () => {
+    const token = await tokenFor("lb-owner", UserRole.User,);
+    const cases: [unknown, number, string | undefined,][] = [
+      [new SourceBlockedError(9000,), 503, "source_blocked",],
+      [new SourceRateLimitedError(5000,), 429, "rate_limited",],
+      [Object.assign(new Error("bad id",), { status: 400, },), 400, undefined,],
+      [new Error("upstream exploded",), 502, undefined,],
+    ];
+
+    for (const [error, status, code,] of cases) {
+      stub.searchError = error;
+      const res = await app().handle(
+        new Request("http://localhost/api/character-sources/chub/lorebook-search?q=x", {
+          headers: { Authorization: `Bearer ${token}`, },
+        },),
+      );
+
+      expect(res.status,).toBe(status,);
+      const body = await res.json() as { data?: { code?: string } };
+      expect(body.data?.code,).toBe(code,);
+    }
+  });
+
+  test("blocked download maps to 503 source_blocked", async () => {
+    const token = await tokenFor("lb-owner", UserRole.User,);
+    stub.downloadError = new SourceBlockedError(3000,);
+    const res = await app().handle(
+      new Request("http://localhost/api/actors/actor-owned/import-lorebook", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json", },
+        body: JSON.stringify({ provider: "chub", remoteId: "creator/kingdom-lore", },),
+      },),
+    );
+
+    expect(res.status,).toBe(503,);
+    const body = await res.json() as { data?: { code?: string } };
+    expect(body.data?.code,).toBe("source_blocked",);
   });
 });

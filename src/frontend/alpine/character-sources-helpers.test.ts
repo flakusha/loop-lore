@@ -15,7 +15,12 @@ import {
   loadSourceProviders,
   numField,
 } from "./character-sources-helpers";
-import type { CharacterSourceItem, CharacterSourcesState, } from "./character-sources-helpers";
+import type {
+  CharacterSourceActor,
+  CharacterSourceItem,
+  CharacterSourceProvider,
+  CharacterSourcesState,
+} from "./character-sources-helpers";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 const g = globalThis as unknown as {
@@ -41,57 +46,58 @@ afterEach(() => {
 
 describe("health and body helpers", () => {
   test("isDisabledHealth covers blocked and needs_key only", () => {
-    expect(isDisabledHealth("blocked",)).toBe(true);
-    expect(isDisabledHealth("needs_key",)).toBe(true);
-    expect(isDisabledHealth("ok",)).toBe(false);
-    expect(isDisabledHealth("rate_limited",)).toBe(false);
+    expect(isDisabledHealth("blocked",),).toBe(true,);
+    expect(isDisabledHealth("needs_key",),).toBe(true,);
+    expect(isDisabledHealth("ok",),).toBe(false,);
+    expect(isDisabledHealth("rate_limited",),).toBe(false,);
   });
 
   test("numField reads finite numbers only", () => {
-    expect(numField({ a: 3, }, "a",)).toBe(3);
-    expect(numField({ a: "3", }, "a",)).toBeUndefined();
-    expect(numField({}, "a",)).toBeUndefined();
+    expect(numField({ a: 3, }, "a",),).toBe(3,);
+    expect(numField({ a: "3", }, "a",),).toBeUndefined();
+    expect(numField({}, "a",),).toBeUndefined();
   });
 
   test("errData/errCode unwrap the house error envelope", () => {
     const body = { code: "top", data: { code: "nested", retryAfterMs: 5, }, };
-    expect(errData(body,)).toEqual({ code: "nested", retryAfterMs: 5, });
-    expect(errCode(body,)).toBe("nested");
-    expect(errCode({ code: "top", },)).toBe("top");
-    expect(errCode({},)).toBeUndefined();
-    expect(errData({ data: 42, },)).toEqual({});
+    expect(errData(body,),).toEqual({ code: "nested", retryAfterMs: 5, },);
+    expect(errCode(body,),).toBe("nested",);
+    expect(errCode({ code: "top", },),).toBe("top",);
+    expect(errCode({},),).toBeUndefined();
+    expect(errData({ data: 42, },),).toEqual({},);
   });
 
   test("bodyRecord parses JSON and falls back to {}", async () => {
-    const ok = new Response(JSON.stringify({ x: 1, }),);
-    expect(await bodyRecord(ok,)).toEqual({ x: 1, });
+    const ok = new Response(JSON.stringify({ x: 1, },),);
+    expect(await bodyRecord(ok,),).toEqual({ x: 1, },);
     const bad = new Response("nope",);
-    expect(await bodyRecord(bad,)).toEqual({});
+    expect(await bodyRecord(bad,),).toEqual({},);
   });
 });
 
 describe("loadSourceProviders", () => {
   test("picks the first enabled provider", async () => {
-    handler = async () => Response.json([
-      { id: "blocked-src", label: "BlockedSrc", health: "blocked", },
-      { id: "chub", label: "Chub", health: "ok", },
-    ],);
+    handler = async () =>
+      Response.json([
+        { id: "blocked-src", label: "BlockedSrc", health: "blocked", },
+        { id: "chub", label: "Chub", health: "ok", },
+      ],);
 
-    const state = { providers: [], providerId: "", error: false, };
+    const state = { providers: [] as CharacterSourceProvider[], providerId: "", error: false, };
     await loadSourceProviders(state,);
-    expect(state.providers.map((p,) => p.id,)).toEqual(["blocked-src", "chub",]);
-    expect(state.providerId).toBe("chub");
-    expect(state.error).toBe(false);
+    expect(state.providers.map((p,) => p.id),).toEqual(["blocked-src", "chub",],);
+    expect(state.providerId,).toBe("chub",);
+    expect(state.error,).toBe(false,);
   });
 });
 
 describe("loadSourceActors", () => {
   test("loads the picker list and selects the first actor", async () => {
     handler = async () => Response.json({ data: [{ id: "a1", name: "A1", }, { bad: true, },], },);
-    const state = { actorsList: [], selectedActorId: "", };
+    const state = { actorsList: [] as CharacterSourceActor[], selectedActorId: "", };
     await loadSourceActors(state,);
-    expect(state.actorsList).toEqual([{ id: "a1", display_name: undefined, name: "A1", },]);
-    expect(state.selectedActorId).toBe("a1");
+    expect(state.actorsList,).toEqual([{ id: "a1", display_name: undefined, name: "A1", },],);
+    expect(state.selectedActorId,).toBe("a1",);
   });
 });
 
@@ -136,13 +142,13 @@ describe("importSourceItem", () => {
     handler = async () => Response.json({ id: "new-actor", }, { status: 201, },);
     const { state, item, } = itemState();
     await importSourceItem(state, item,);
-    expect(item.importState).toBe("imported");
+    expect(item.importState,).toBe("imported",);
   });
 
   test("409 marks the item already_imported", async () => {
     handler = async () => Response.json({ data: { code: "already_imported", }, }, { status: 409, },);
     const { state, item, } = itemState();
     await importSourceItem(state, item,);
-    expect(item.importState).toBe("already_imported");
+    expect(item.importState,).toBe("already_imported",);
   });
 });
