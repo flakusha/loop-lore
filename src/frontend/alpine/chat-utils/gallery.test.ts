@@ -145,7 +145,12 @@ describe("getMediaStyle — detailLevel sizing", () => {
 describe("openAssetPreview", () => {
   /** */
   function makeCtx() {
-    return { previewMediaAsset: null as any, };
+    return {
+      previewMediaAsset: null as any,
+      _previewImages: [{ id: "b1", },] as any,
+      _previewImageIndex: 2,
+      _previewMessageId: "msg-1" as string | null,
+    };
   }
 
   test("populates preview state with URL and caption from filename", () => {
@@ -176,6 +181,14 @@ describe("openAssetPreview", () => {
     const c = makeCtx();
     (chatUtilsGallery as any).openAssetPreview.call(c, { id: "", },);
     expect(c.previewMediaAsset,).toBeNull();
+  });
+
+  test("resets stale bubble-variant state so modal stepping cannot navigate it", () => {
+    const c = makeCtx();
+    (chatUtilsGallery as any).openAssetPreview.call(c, { id: "asset-9", filename: "x.png", },);
+    expect(c._previewImages,).toBeNull();
+    expect(c._previewImageIndex,).toBe(0,);
+    expect(c._previewMessageId,).toBeNull();
   });
 });
 
@@ -427,11 +440,20 @@ describe("loadGalleryAssets / loadMoreGalleryAssets / deletePreviewAsset", () =>
   });
 
   test("delete closes the preview and refreshes the sidebar", async () => {
-    const ctx: any = { ...makeGalleryCtx(), previewMediaAsset: { id: "a", }, };
+    const ctx: any = {
+      ...makeGalleryCtx(),
+      previewMediaAsset: { id: "a", },
+      _previewImages: [{ id: "b1", },],
+      _previewImageIndex: 3,
+      _previewMessageId: "msg-9",
+    };
     (globalThis as any).deleteAssetPreview = async () => true;
     (globalThis as any).apiFetch = async () => Response.json({ data: [], pagination: { total: 0, }, },);
     await (chatUtilsGallery as any).deletePreviewAsset.call(ctx,);
     expect(ctx.previewMediaAsset,).toBeNull();
+    expect(ctx._previewImages,).toBeNull();
+    expect(ctx._previewImageIndex,).toBe(0,);
+    expect(ctx._previewMessageId,).toBeNull();
     expect(ctx.galleryAssets,).toEqual([],);
   });
 

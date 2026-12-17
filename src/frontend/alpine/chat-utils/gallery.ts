@@ -63,6 +63,12 @@ export const chatUtilsGallery: ChatUtilsGallery = {
     },
   ) {
     if (!asset?.id) { return; }
+    // Reset stale bubble-variant state: this asset is not part of the
+    // previewed message's variant list, so modal stepping must not
+    // navigate it (mirrors the clears in closeMediaPreview).
+    this._previewImages = null;
+    this._previewImageIndex = 0;
+    this._previewMessageId = null;
     const url = `/api/v1/assets/${asset.id}/raw`;
     this.previewMediaAsset = {
       id: asset.id,
@@ -95,6 +101,9 @@ export const chatUtilsGallery: ChatUtilsGallery = {
     const deleted = await globalThis.deleteAssetPreview?.();
     if (!deleted) { return; }
     this.previewMediaAsset = null;
+    this._previewImages = null;
+    this._previewImageIndex = 0;
+    this._previewMessageId = null;
     await this.loadGalleryAssets();
   },
 
