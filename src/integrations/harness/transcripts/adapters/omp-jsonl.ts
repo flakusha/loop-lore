@@ -218,11 +218,13 @@ function normalizeOmp(
     const mapped = mapContentBlocks(msg.content,);
     const toolResults = mapped.toolCalls.map((tc,) => {
       const tr = toolResultById.get(tc.id,);
+      const isError = tr?.isError ?? false;
       return {
         toolCallId: tc.id,
-        toolName: tr?.name ?? tc.name,
+        name: tr?.name ?? tc.name ?? null,
+        status: tr ? (isError ? "failed" : "completed") : "unknown",
         content: tr?.content ?? "",
-        isError: tr?.isError ?? false,
+        error: isError,
       };
     },);
 

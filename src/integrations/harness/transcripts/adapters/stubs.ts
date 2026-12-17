@@ -5,15 +5,11 @@
 import { existsSync, readdirSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import { hashLocator, resolveAllowedRoot, resolveAllowedTranscriptFile, } from "../confinement";
-import { redactText, } from "../redaction";
 import type {
   ExternalSessionRef,
   ExternalTranscriptAdapter,
-  ExternalTranscriptLimits,
   NormalizedExternalTranscript,
 } from "../types";
-
-const REDACT = { redactSecrets: true, redactAbsoluteHomePaths: true, } as const;
 
 function stub(
   kind: ExternalTranscriptAdapter["kind"],

@@ -103,16 +103,18 @@ function mapPartToText(
       })(),
     },);
   } else if (type === "tool-result" || type === "tool_result") {
+    const isError = obj.isError === true;
     out.toolResults.push({
       toolCallId: r(obj.toolCallId ?? obj.id ?? obj.callID ?? "",),
-      toolName: r(obj.toolName ?? obj.name ?? "tool",),
+      name: r(obj.toolName ?? obj.name ?? "tool",) || null,
+      status: isError ? "failed" : "completed",
       content: r(
         typeof obj.result === "string" ? obj.result : (() => {
           const s = safeJsonStringify(redactUnknown(obj.result ?? obj.output ?? obj.content ?? "", REDACT,),);
           return s.ok ? s.value : "";
         })(),
       ),
-      isError: obj.isError === true,
+      error: isError,
     },);
   } else if (typeof obj.text === "string") {
     out.text = r(obj.text,);
@@ -182,7 +184,7 @@ function normalizeMessages(
   return { turns, warnings, };
 }
 
-function listFromDb(dbPath: string, root: string, limit: number,): ExternalSessionRef[] {
+function listFromDb(dbPath: string, limit: number,): ExternalSessionRef[] {
   const db = openRo(dbPath,);
   try {
     const table = hasTable(db, "session_v2",) ? "session_v2" : hasTable(db, "session",) ? "session" : null;
@@ -212,7 +214,6 @@ function listFromDb(dbPath: string, root: string, limit: number,): ExternalSessi
 function parseFromDb(
   dbPath: string,
   sessionId: string,
-  root: string,
   opts: ExternalTranscriptLimits,
 ): NormalizedExternalTranscript {
   const limits = clampLimits(opts,);
@@ -405,7 +406,7 @@ export const openCodeAdapter: ExternalTranscriptAdapter = {
     const dbPath = findDb(realRoot,);
     if (dbPath) {
       const allowed = resolveAllowedTranscriptDb(realRoot, dbPath,);
-      return listFromDb(allowed.realPath, realRoot, limit,);
+      return listFromDb(allowed.realPath, limit,);
     }
 
     return listLegacy(realRoot, limit,);
@@ -421,8 +422,6 @@ export const openCodeAdapter: ExternalTranscriptAdapter = {
 
     const dbPath = findDb(realRoot,) ?? ref.locator;
     const allowed = resolveAllowedTranscriptDb(realRoot, dbPath,);
-    return parseFromDb(allowed.realPath, ref.sessionId ?? "", realRoot, opts,);
+    return parseFromDb(allowed.realPath, ref.sessionId ?? "", opts,);
   },
 };
-
-const HARD_MAX_BYTES_FALLBACK = 16 * 1024 * 1024;
