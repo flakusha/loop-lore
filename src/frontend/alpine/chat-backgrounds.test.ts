@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { type ChatBackgroundRow, chatBackgrounds, } from "./chat-backgrounds";
+import { IMAGE_GEN_OPTION_DEFAULTS, } from "./image-gen-options";
 import type { ChatState, } from "./types";
 
 // Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
@@ -353,6 +354,22 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
     expect(ctx._backgroundPrompt,).toBe("",);
     expect(ctx._backgroundGenerating,).toBe(false,);
     expect(toasts[0]!.type,).toBe("info",);
+  });
+
+  test("merges the selected image options into the request", async () => {
+    handler = async () => okJson([],);
+    const ctx = buildCtx("chat-1",) as ChatState & { _imageGenOptions: Record<string, unknown> };
+    ctx._backgroundPrompt = "a misty forest";
+    ctx._imageGenOptions = { ...IMAGE_GEN_OPTION_DEFAULTS, width: 512, steps: 12, };
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    const gen = calls.find((c,) => c.url === "/api/v1/generation/image");
+    const body = JSON.parse(String(gen!.opts.body,),) as Record<string, unknown>;
+    expect(body.width,).toBe(512,);
+    expect(body.steps,).toBe(12,);
+    expect(body.chatId,).toBe("chat-1",);
+    expect(body.setAsChatBackground,).toBe(true,);
   });
 
   test("shows an info toast when image generation is not configured", async () => {

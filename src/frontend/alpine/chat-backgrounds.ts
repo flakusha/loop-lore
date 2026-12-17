@@ -10,6 +10,7 @@
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
+import { type ImageGenOptionsState, mergeImageGenOptions, } from "./image-gen-options";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
@@ -188,7 +189,12 @@ export const chatBackgrounds:
         const res = await apiFetch("/api/v1/generation/image", {
           method: "POST",
           headers: { "Content-Type": "application/json", },
-          body: jsonBody({ chatId: this.activeChat, prompt, setAsChatBackground: true, },),
+          body: jsonBody(
+            mergeImageGenOptions(
+              { chatId: this.activeChat, prompt, setAsChatBackground: true, },
+              (this as ChatState & Partial<ImageGenOptionsState>)._imageGenOptions ?? {},
+            ),
+          ),
         },);
 
         if (res.ok) {

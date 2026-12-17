@@ -10,7 +10,7 @@ import { capImagePrompt, imagePrompt, type ImagePromptState, } from "../image-pr
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { ChatState, MessageAttachment, } from "../types";
-import { mediaVariants, type MediaVariantsState, rememberImagePrompt, } from "./media-variants";
+import { mediaVariants, type MediaVariantsState, } from "./media-variants";
 
 const log = rootLog.child({ module: "chat-actions", },);
 
@@ -179,7 +179,7 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
     }
 
     // Remember the prompt so regenerate can re-run it without the editor.
-    rememberImagePrompt(this.activeChat, msgId, prompt,);
+    this.rememberImagePrompt(msgId, prompt,);
 
     // Close only once the send is accepted: a refusal keeps the edited prompt.
     if (this._imagePromptOpen && this._imagePromptMessageId === msgId) { this.closeImagePrompt(); }

@@ -8,6 +8,7 @@
   :class="{ open: !!previewMediaAsset }"
   class="modal-overlay"
   @click.self="closeMediaPreview()"
+  x-init="$watch('previewMediaAsset', (v) => v && $nextTick(() => $refs.previewNav?.focus()))"
   data-testid="media-preview-modal"
 >
   <div class="modal" style="max-width: 90vw; max-height: 90vh">
@@ -24,6 +25,8 @@
       </template>
       <div
         class="media-preview-nav"
+        x-ref="previewNav"
+        tabindex="-1"
         x-show="_previewImages && _previewImages.length > 1"
         @keydown.arrow-left.prevent="stepPreviewImage(-1)"
         @keydown.arrow-right.prevent="stepPreviewImage(1)"

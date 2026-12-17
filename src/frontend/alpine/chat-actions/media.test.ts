@@ -49,6 +49,7 @@ interface MediaCtx {
   _imagePromptText: string;
   closeImagePrompt: () => void;
   selectMessageImage?: (msgId: string, assetId: string,) => void;
+  rememberImagePrompt: (msgId: string, prompt: string,) => void;
   openImagePrompt: (msgId: string,) => void;
   openedPrompts: string[];
   loadGalleryAssets: () => Promise<void>;
@@ -67,6 +68,7 @@ function buildCtx(overrides?: Partial<MediaCtx>,): MediaCtx {
     _imagePromptMessageId: null,
     _imagePromptText: "",
     selectMessageImage: () => {},
+    rememberImagePrompt: () => {},
     openedPrompts: [],
     openImagePrompt(msgId,) {
       ctx.openedPrompts.push(msgId,);
