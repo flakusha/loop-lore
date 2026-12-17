@@ -187,7 +187,9 @@ function buildChatUpdates(
   }
 
   if (params.authorNote !== undefined) {
-    updates.author_note = params.authorNote || null;
+    // Trim, and store a blank note as NULL: the prompt section treats a
+    // whitespace-only note as absent, so the DB must agree with it.
+    updates.author_note = params.authorNote?.trim() || null;
   }
 
   if (params.quickReplies !== undefined) {

@@ -106,6 +106,21 @@ describe("PUT /chats/:id authorNote", () => {
     expect(await storedNote(db,),).toBeNull();
   });
 
+  test("a whitespace-only note is stored as NULL and echoed as null", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const app = makeApp(db, OWNER_ID,);
+
+    await put(app, { authorNote: "real note", },);
+    const res = await put(app, { authorNote: "   \n\t ", },);
+    expect(res.status,).toBe(200,);
+    expect(await storedNote(db,),).toBeNull();
+
+    const detail = await app.handle(new Request(`http://localhost/api/chats/${CHAT_ID}`,),);
+    const body = await detail.json() as { author_note: string | null };
+    expect(body.author_note,).toBeNull();
+  });
+
   test("a plain member is 403 and nothing is written", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
