@@ -52,12 +52,24 @@ afterEach(() => {
 
 test("loadSdCppDiscovery stores probed instances", async () => {
   handler = async () =>
-    Response.json({ probedAt: "2026-11-18T00:00:00Z", providers: [{ name: "local", reachable: true, },], },);
+    Response.json({
+      probedAt: "2026-11-18T00:00:00Z",
+      providers: [{
+        name: "local",
+        reachable: true,
+        models: ["checkpoints/qwen3-8b.gguf",],
+        modelFits: [{ id: "checkpoints/qwen3-8b.gguf", fitLevel: "Perfect", bestQuant: "Q8_0", },],
+      },],
+    },);
 
   await sdState.loadSdCppDiscovery!.call(state,);
 
   expect(calls[0]?.url,).toBe("/api/v1/admin/sd-status/sdcpp",);
   expect(state.sdcppProviders,).toHaveLength(1,);
+  expect(state.sdcppProviders[0]?.modelFits,).toEqual([
+    { id: "checkpoints/qwen3-8b.gguf", fitLevel: "Perfect", bestQuant: "Q8_0", },
+  ],);
+
   expect(state.sdcppProbedAt,).toBe("2026-11-18T00:00:00Z",);
   expect(state.sdcppLoading,).toBe(false,);
 });

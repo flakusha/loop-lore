@@ -9,6 +9,7 @@ import { registerProvider, unregisterProvider, } from "../generation/providers/r
 import type { ModelInfo, } from "../generation/providers/types";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
+  classifyProviderDiagnostic,
   getHealthCache,
   getProviderHealth,
   getUnhealthyProviders,
@@ -55,6 +56,73 @@ describe("hasLlmCapableModel", () => {
   });
 });
 
+// Pure diagnostic classifier: runs unconditionally (no registry stubs).
+describe("classifyProviderDiagnostic", () => {
+  const cases: [
+    string,
+    Parameters<typeof classifyProviderDiagnostic>[0],
+    ReturnType<typeof classifyProviderDiagnostic>["kind"],
+    string?,
+  ][] = [
+    ["healthy is ok", { status: "healthy", }, "ok",],
+    ["healthy ignores stale error text", { status: "healthy", error: "ENOENT", }, "ok",],
+    ["exec format error is wrong-arch", { status: "error", error: "spawn /bin/x: exec format error", }, "wrong-arch",],
+    ["ENOEXEC is wrong-arch", { status: "error", error: "Error: ENOEXEC", }, "wrong-arch",],
+    [
+      "illegal instruction is wrong-arch",
+      { status: "error", error: "SIGILL: illegal instruction (missing AVX)", },
+      "wrong-arch",
+    ],
+    ["ENOENT spawn is missing-binary", { status: "error", error: "spawn llama-server ENOENT", }, "missing-binary",],
+    [
+      "command not found is missing-binary",
+      { status: "unreachable", error: "llmfit: command not found", },
+      "missing-binary",
+    ],
+    ["no such file is missing-binary", { status: "error", error: "No such file or directory", }, "missing-binary",],
+    [
+      "timed out is load-timeout",
+      { status: "unreachable", error: "health check timed out after 5s", },
+      "load-timeout",
+    ],
+    ["ETIMEDOUT is load-timeout", { status: "error", error: "connect ETIMEDOUT 127.0.0.1:11434", }, "load-timeout",],
+    [
+      "connection refused is unreachable",
+      { status: "unreachable", error: "connect ECONNREFUSED 127.0.0.1:8080", },
+      "unreachable",
+    ],
+    ["unreachable status without signals", { status: "unreachable", error: "boom", }, "unreachable",],
+    ["unregistered provider is unknown", { status: "error", error: "Provider not found in registry", }, "unknown",],
+    ["generic error is unknown", { status: "error", error: "kaboom", }, "unknown",],
+    ["no signals is unknown", {}, "unknown",],
+  ];
+
+  for (const [name, input, kind,] of cases) {
+    test(name, () => {
+      expect(classifyProviderDiagnostic(input,).kind,).toBe(kind,);
+    },);
+  }
+
+  test("suggestedFallback names the configured fallback on failure only", () => {
+    const fallbacks = { local: "cloud", };
+    expect(
+      classifyProviderDiagnostic({ name: "local", status: "unreachable", error: "boom", }, fallbacks,),
+    ).toEqual({ kind: "unreachable", suggestedFallback: "cloud", },);
+
+    expect(
+      classifyProviderDiagnostic({ name: "local", status: "healthy", }, fallbacks,),
+    ).toEqual({ kind: "ok", },);
+
+    expect(
+      classifyProviderDiagnostic({ name: "local", status: "error", error: "ENOENT", }, { local: "local", },),
+    ).toEqual({ kind: "missing-binary", },);
+
+    expect(
+      classifyProviderDiagnostic({ name: "other", status: "error", error: "ENOENT", }, fallbacks,),
+    ).toEqual({ kind: "missing-binary", },);
+  });
+});
+
 // Coverage mode (non-strict): the mock.module stub below does not apply, so
 // exercise scanAllProviders against the real registry with uniquely-named
 // fakes. Skipped under test:unit, where the strict suite owns the registry.
@@ -85,6 +153,8 @@ describe("hasLlmCapableModel", () => {
     expect(byName.get(LIVE[0],)?.latencyMs,).toBe(12,);
     expect(byName.get(LIVE[1],)?.status,).toBe("unreachable",);
     expect(byName.get(LIVE[1],)?.error,).toBe("boom",);
+    expect(byName.get(LIVE[0],)?.diagnostic,).toEqual({ kind: "ok", },);
+    expect(byName.get(LIVE[1],)?.diagnostic,).toEqual({ kind: "unreachable", },);
     expect(byName.get(LIVE[2],)?.status,).toBe("unreachable",);
     expect(byName.get(LIVE[2],)?.error,).toContain("kaboom",);
     expect(byName.get(LIVE[2],)?.models,).toEqual([],);
@@ -96,6 +166,12 @@ describe("hasLlmCapableModel", () => {
     expect(bad,).toContain(LIVE[1],);
     expect(bad,).toContain(LIVE[2],);
     expect(providerToSummary(byName.get(LIVE[0],)!,).modelCount,).toBe(2,);
+  });
+
+  test("scan names a configured fallback in the diagnostic", async () => {
+    const results = await scanAllProviders(undefined, { fallbacks: { [LIVE[1]]: LIVE[0], }, },);
+    const sick = results.find((r,) => r.name === LIVE[1]);
+    expect(sick?.diagnostic,).toEqual({ kind: "unreachable", suggestedFallback: LIVE[0], },);
   });
 
   test("all-healthy fleet takes the no-warning path", async () => {
@@ -276,6 +352,7 @@ describeOrSkipStrict("provider-health", () => {
         modelCount: 1,
         latencyMs: 5,
         error: undefined,
+        diagnostic: undefined,
       },);
     });
   },);

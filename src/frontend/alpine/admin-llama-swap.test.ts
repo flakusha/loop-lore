@@ -18,6 +18,7 @@ const STATUS: LlamaSwapStatus = {
   configPath: "/etc/llama-swap.yml",
   running: false,
   note: "runtime state unavailable",
+  models: [{ id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", },],
 };
 
 let calls: { url: string; opts?: RequestInit }[] = [];
@@ -50,6 +51,27 @@ test("loadStatus stores contracted fields including the runtime note", async () 
   expect(state.form,).toEqual({ autoStartEnabled: true, listenPort: "8080", configPath: "/etc/llama-swap.yml", },);
   expect(state.loading,).toBe(false,);
   expect(calls[0]?.url,).toBe("/api/v1/admin/llama-swap/status",);
+});
+
+test("loadStatus drops malformed model entries and coerces fit fields", async () => {
+  handler = async () =>
+    Response.json({
+      ...STATUS,
+      models: [
+        { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", },
+        { id: "", fitLevel: "Perfect", },
+        { fitLevel: "Perfect", },
+        "nope",
+        { id: "llama-3", fitLevel: 42, },
+      ],
+    },);
+
+  await state.loadStatus();
+
+  expect(state.status.models,).toEqual([
+    { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", },
+    { id: "llama-3", fitLevel: null, bestQuant: null, },
+  ],);
 });
 
 test("loadStatus surfaces the server error", async () => {

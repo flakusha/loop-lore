@@ -21,6 +21,7 @@ export interface SdCppDiscoveryEntry {
   version?: string;
   state?: string;
   models?: string[];
+  modelFits?: { id: string; fitLevel: string | null; bestQuant: string | null }[];
   reason?: string;
   detail?: string;
   httpStatus?: number;

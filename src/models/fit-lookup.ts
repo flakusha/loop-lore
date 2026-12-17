@@ -25,6 +25,7 @@ import { latestRankings, } from "./rankings";
 export interface ModelFit {
   score: number;
   fitLevel: string | null;
+  bestQuant: string | null;
   estimatedTps: number | null;
   confidence: string | null;
   fingerprint: string;
@@ -110,6 +111,7 @@ export async function fitForModels(
     out.set(id, {
       score: hit.value,
       fitLevel: typeof meta["fit_level"] === "string" ? meta["fit_level"] : null,
+      bestQuant: typeof meta["best_quant"] === "string" ? meta["best_quant"] : null,
       estimatedTps: typeof meta["estimated_tps"] === "number" ? meta["estimated_tps"] : null,
       confidence: typeof meta["estimate_confidence"] === "string" ? meta["estimate_confidence"] : null,
       fingerprint: hit.scope_key,

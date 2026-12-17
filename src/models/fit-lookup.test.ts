@@ -22,13 +22,14 @@ describe("fit lookup", () => {
         basis: "formula",
         source: "llmfit",
         observedAt,
-        meta: { fit_level: "Perfect", estimated_tps: 40, estimate_confidence: "estimated", },
+        meta: { fit_level: "Perfect", best_quant: "Q8_0", estimated_tps: 40, estimate_confidence: "estimated", },
       },);
 
       const out = await fitForModels(db, ["qwen3-8b", "unknown-model-xyz",], "hw_abc",);
       const hit = out.get("qwen3-8b",);
       expect(hit?.score,).toBe(0.9,);
       expect(hit?.fitLevel,).toBe("Perfect",);
+      expect(hit?.bestQuant,).toBe("Q8_0",);
       expect(hit?.estimatedTps,).toBe(40,);
       expect(hit?.fingerprint,).toBe("hw_abc",);
       expect(out.get("unknown-model-xyz",),).toBeNull();

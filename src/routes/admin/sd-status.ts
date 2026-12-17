@@ -56,6 +56,32 @@ export function sdStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             ...(reachable.serverError ? { serverError: reachable.serverError, } : {}),
           };
         },
+        attachEntries: async (providers, routeOpts,) => {
+          // Presentation only: attach cached llmfit verdicts to probed
+          // model ids. A miss (or any failure) leaves the entry untouched.
+          try {
+            const ids = [
+              ...new Set(
+                providers.flatMap((p,) => Array.isArray(p["models"],) ? p["models"] as string[] : []),
+              ),
+            ];
+
+            if (ids.length === 0) { return; }
+            const { fitForModels, } = await import("../../models/fit-lookup");
+            const fits = await fitForModels(routeOpts.database, ids,);
+            for (const p of providers) {
+              const models = Array.isArray(p["models"],) ? p["models"] as string[] : [];
+              const modelFits = models.flatMap((id,) => {
+                const fit = fits.get(id,);
+                return fit ? [{ id, fitLevel: fit.fitLevel, bestQuant: fit.bestQuant, },] : [];
+              },);
+
+              if (modelFits.length > 0) { p["modelFits"] = modelFits; }
+            }
+          } catch {
+            // No fit data is a valid answer; never fail the sweep for it.
+          }
+        },
         responseSchema: AdminSdCppDiscoveryResponse,
         summary: "Probe every sd.cpp instance",
         description: "Probes the native /sdcpp/v1/capabilities endpoint of each candidate sd.cpp " +

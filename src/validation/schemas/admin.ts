@@ -158,6 +158,12 @@ export const AdminSdCppDiscoveryEntry = t.Object({
   /** Loaded-model state from the native runtime status. */
   state: t.Optional(t.String(),),
   models: t.Optional(t.Array(t.String(),),),
+  /** Cached llmfit verdicts for probed models (present only on a hit). */
+  modelFits: t.Optional(t.Array(t.Object({
+    id: t.String(),
+    fitLevel: t.Union([t.String(), t.Null()],),
+    bestQuant: t.Union([t.String(), t.Null()],),
+  },),),),
   serverError: t.Optional(t.String(),),
   /** Structured skip reason when unreachable. */
   reason: t.Optional(t.String(),),
@@ -285,6 +291,12 @@ export const AdminLlamaSwapStatusResponse = t.Object({
   listenPort: t.Union([t.Integer(), t.Null()],),
   configPath: t.Union([t.String(), t.Null()],),
   running: t.Boolean(),
+  /** Warm model ids with cached llmfit verdicts (fit fields null on a miss). */
+  models: t.Optional(t.Array(t.Object({
+    id: t.String(),
+    fitLevel: t.Union([t.String(), t.Null()],),
+    bestQuant: t.Union([t.String(), t.Null()],),
+  },),),),
 },);
 
 /** Path parameter for both sd.cpp and ComfyUI setup deletes. */

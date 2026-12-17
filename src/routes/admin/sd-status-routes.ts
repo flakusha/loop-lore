@@ -72,6 +72,8 @@ export interface SdStatusRouteConfig {
   extraFields: (candidate: SdStatusCandidate,) => Record<string, unknown>;
   /** Entry fields carried only by a reachable probe (devices/models, versions). */
   reachableFields: (probe: SdStatusProbeLike,) => Record<string, unknown>;
+  /** Optional post-processing of sweep entries before responding (e.g. fit attachment). Must never throw. */
+  attachEntries?: (providers: Record<string, unknown>[], opts: AdminRouteOpts,) => Promise<void>;
   /** TypeBox response schema for the sweep endpoint. */
   responseSchema: TSchema;
   /** OpenAPI summary for the sweep endpoint. */
@@ -226,6 +228,10 @@ export function sdStatusDiscoveryRoutes(
 
           return probeToEntry(cfg, entry.value.candidate, entry.value.probe,);
         },);
+
+        if (cfg.attachEntries) {
+          await cfg.attachEntries(providers as Record<string, unknown>[], opts,);
+        }
 
         return jsonResponse({ probedAt: new Date().toISOString(), providers, },);
       }, {

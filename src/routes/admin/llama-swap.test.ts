@@ -17,6 +17,8 @@ import {
   LLAMA_SWAP_AUTOSTART_ENABLED_KEY,
   LLAMA_SWAP_AUTOSTART_LISTEN_PORT_KEY,
 } from "../../llm/llama-swap-effective-config";
+import { detectSystem, hardwareFingerprint, } from "../../models/llmfit-fit";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { llamaSwapRoutes, } from "./llama-swap";
 
@@ -30,7 +32,7 @@ beforeAll(async () => {
   originalFetch = globalThis.fetch;
   globalThis.fetch = (async () =>
     probeReachable
-      ? Response.json({ running: [], },)
+      ? Response.json({ running: [{ model: "qwen3-8b", },], },)
       : Promise.reject(new Error("llama-swap unreachable",),)) as unknown as typeof fetch;
 
   fixture = await createTestDb();
@@ -76,6 +78,7 @@ interface LlamaSwapStatus {
   listenPort: number | null;
   configPath: string | null;
   running: boolean;
+  models: { id: string; fitLevel: string | null; bestQuant: string | null }[];
 }
 
 describe("admin llama-swap routes", () => {
@@ -103,6 +106,7 @@ describe("admin llama-swap routes", () => {
       listenPort: 8080,
       configPath: "/etc/llama-swap.yaml",
       running: false,
+      models: [],
     },);
   });
 
@@ -112,6 +116,38 @@ describe("admin llama-swap routes", () => {
       const res = await handle(makeApp("admin",), "GET", "/api/admin/llama-swap/status",);
       expect(res.status,).toBe(200,);
       expect(((await res.json()) as LlamaSwapStatus).running,).toBe(true,);
+    } finally {
+      probeReachable = false;
+    }
+  });
+
+  test("status lists warm models with cached llmfit verdicts", async () => {
+    const system = detectSystem();
+    if (system) {
+      await recordRanking(db, {
+        scope: "instance",
+        scopeKey: hardwareFingerprint(system,),
+        subjectKey: "llmfit:qwen3-8b|ctx8192",
+        metric: "fit_score",
+        value: 0.9,
+        unit: "score",
+        basis: "formula",
+        source: "llmfit",
+        observedAt: "2026-06-25T00:00:00.000Z",
+        meta: { fit_level: "Perfect", best_quant: "Q8_0", },
+      },);
+    }
+
+    probeReachable = true;
+    try {
+      const res = await handle(makeApp("admin",), "GET", "/api/admin/llama-swap/status",);
+      expect(res.status,).toBe(200,);
+      const body = (await res.json()) as LlamaSwapStatus;
+      expect(body.models,).toEqual([
+        system
+          ? { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", }
+          : { id: "qwen3-8b", fitLevel: null, bestQuant: null, },
+      ],);
     } finally {
       probeReachable = false;
     }

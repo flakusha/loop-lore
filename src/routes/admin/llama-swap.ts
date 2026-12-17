@@ -54,6 +54,22 @@ async function readStatus(opts: AdminRouteOpts,) {
     ? { ok: false, ids: [], }
     : await readRunningModels({ llamaSwapBase: base, timeoutMs: 1_500, },);
 
+  // Presentation only: cached llmfit verdicts for the warm ids the probe
+  // already returned. Fit fields stay null on a miss; never a guess.
+  let models = probe.ids.map((id,) => ({ id, fitLevel: null as string | null, bestQuant: null as string | null, }));
+  if (probe.ids.length > 0) {
+    try {
+      const { fitForModels, } = await import("../../models/fit-lookup");
+      const fits = await fitForModels(opts.database, probe.ids,);
+      models = probe.ids.map((id,) => {
+        const fit = fits.get(id,);
+        return { id, fitLevel: fit?.fitLevel ?? null, bestQuant: fit?.bestQuant ?? null, };
+      },);
+    } catch {
+      // Keep the null-fit models;
+    }
+  }
+
   return {
     configured: effective?.configPath !== undefined && effective.configPath !== "",
     autoStartEnabled: effective?.enabled ?? false,
@@ -62,6 +78,7 @@ async function readStatus(opts: AdminRouteOpts,) {
     // `ok` is a real reachability signal from GET /running: an idle proxy still
     // answers ok:true with no ids; an unreachable/malformed proxy answers ok:false.
     running: probe.ok,
+    models,
   };
 }
 

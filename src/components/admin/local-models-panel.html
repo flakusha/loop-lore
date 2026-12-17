@@ -69,6 +69,18 @@
                   ></span>
                 </div>
                 <div
+                  x-show="provider.modelFits && provider.modelFits.length > 0"
+                  style="color: var(--text-secondary)"
+                  data-testid="sdcpp-fit"
+                >
+                  <template x-for="fit in provider.modelFits" :key="fit.id">
+                    <div>
+                      <span x-text="fit.id"></span>: <span x-text="fit.fitLevel"></span><span x-show="fit.bestQuant">
+                        · <span x-text="fit.bestQuant"></span></span>
+                    </div>
+                  </template>
+                </div>
+                <div
                   x-show="provider.detail"
                   style="color: var(--color-danger, #dc3545); word-break: break-all"
                   x-text="provider.detail"
@@ -355,6 +367,17 @@
           x-text="status.running ? t('admin.localModels.yes') : t('admin.localModels.no')"
           data-testid="llama-swap-running"
         ></span>
+      </div>
+      <div x-show="status.models && status.models.length > 0" data-testid="llama-swap-models">
+        <span x-text="t('admin.localModels.models')"></span>:
+        <template x-for="m in status.models" :key="m.id">
+          <div>
+            <span x-text="m.id"></span><span x-show="m.fitLevel"> — <span x-text="m.fitLevel"></span></span><span
+              x-show="m.bestQuant"
+            >
+              · <span x-text="m.bestQuant"></span></span>
+          </div>
+        </template>
       </div>
       <div x-show="status.note" style="color: var(--text-secondary)" x-text="status.note" data-testid="llama-swap-note">
       </div>
