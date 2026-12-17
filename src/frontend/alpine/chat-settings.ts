@@ -4,6 +4,7 @@
 import type { OutputStylePreset, } from "../../chat/output-style";
 import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
+import { convertActions, } from "./chat-settings/convert";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
 import { presentationGmConfig, } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
@@ -23,6 +24,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   ...personaActions,
   ...vnQaActions,
   ...classifierTagsActions,
+  ...convertActions,
   _chatSettingsName: "",
   _chatSettingsMode: "story",
   _chatSettingsTurnStrategy: "round_robin",

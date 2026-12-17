@@ -96,6 +96,28 @@
           {{{t("chat.owners.addOwner")}}}
         </button>
       </div>
+      <!-- Convert solo chat to group (owner-only, irreversible; hidden once group) -->
+      <div
+        class="form-group"
+        x-show="currentChat?.type === 'direct' && canTransferOwnership()"
+        style="margin-top: var(--space-3); border-top: 1px solid var(--border); padding-top: var(--space-3)"
+        data-testid="convert-to-group-section"
+      >
+        <label class="form-label">Chat Type</label>
+        <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-2)">
+          Convert this solo chat into a group chat so more participants can join. The existing character stays, and the
+          history is preserved. This cannot be undone.
+        </p>
+        <button
+          type="button"
+          class="btn btn-warning"
+          @click="convertChatToGroup()"
+          data-testid="convert-to-group"
+        >
+          Convert to Group…
+        </button>
+      </div>
+
       {{> chat/chat-settings-modal/_chat-behavior.html }} {{> chat/chat-settings-modal/_per-chat-overrides.html }} {{>
       chat/chat-settings-modal/_classifier-tags.html }} {{> chat/chat-settings-modal/_mood.html }}
 

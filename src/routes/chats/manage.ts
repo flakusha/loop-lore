@@ -9,6 +9,7 @@ import {
   hardDeleteChat,
   migrateChat,
   updateChat,
+  convertChatToGroup,
 } from "../../chat/service";
 import { jsonParseOr, } from "../../utils";
 import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
@@ -30,6 +31,10 @@ import { promptSectionsRoutes, } from "./prompt-sections";
 import { promptTemplateRoutes, } from "./prompt-template";
 import { turnSkipRoutes, } from "./turn-skip-routes";
 import type { HandlerOpts, } from "./types";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * @param opts
@@ -215,6 +220,29 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonResponse({ ok: true, },);
         },
         { body: ChatRenameBody, params: ChatIdParams, },
+      )
+      .post(
+        `${prefix}/chats/:id/convert-to-group`,
+        async (ctx: any,) => {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+          const id = (ctx.params as { id: string }).id;
+
+          const result = await convertChatToGroup(database, id, userId, ctx.userRole as string | null,);
+          if ("code" in result) {
+            const statusMap: Record<string, HttpStatusCode> = {
+              not_found: HttpStatus.NotFound,
+              conflict: HttpStatus.Conflict,
+              bad_request: HttpStatus.BadRequest,
+              forbidden: HttpStatus.Forbidden,
+            };
+
+            return jsonError(result.message, statusMap[result.code] ?? HttpStatus.Forbidden, result.code as never,);
+          }
+
+          return jsonResponse({ ok: true, chatId: result.chatId, addedParticipantIds: result.addedParticipantIds, },);
+        },
+        { params: ChatIdParams, },
       )
       .delete(
         `${prefix}/chats/:id`,

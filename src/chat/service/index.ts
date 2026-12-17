@@ -83,6 +83,9 @@ export {
   type PartyLeaveResult,
 } from "./party";
 
+// ── Convert solo chat to group ────────────────────────────────
+export { convertChatToGroup, type ConvertChatToGroupResult, } from "./convert";
+
 // ── Party split / reunion (C7 Phase 3) ─────────────────────────
 export {
   detectReuniteIntent,

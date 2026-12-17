@@ -18,6 +18,8 @@ export interface ChatCoreChatListActions {
   closeOwnershipTransferModal(): void;
   submitOwnershipTransfer(): Promise<void>;
   canTransferOwnership(): boolean;
+  /** Convert the active solo chat into a group chat (owner-only, irreversible). */
+  convertChatToGroup(): Promise<void>;
   loadChatOwners(): Promise<void>;
   ownerCapReached(): boolean;
   ownerName(userId: string,): string;

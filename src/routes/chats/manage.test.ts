@@ -14,9 +14,16 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
+import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { manageRoutes, } from "./manage";
 import { promptTemplateRoutes, } from "./prompt-template";
 
@@ -129,6 +136,86 @@ describe("PUT /chats/:id authorNote", () => {
     const res = await put(app, { authorNote: "not allowed", },);
     expect(res.status,).toBe(403,);
     expect(await storedNote(db,),).toBeNull();
+  });
+});
+
+describe("POST /chats/:id/convert-to-group", () => {
+  const convert = (app: ReturnType<typeof makeApp>,) =>
+    app.handle(new Request(`http://localhost/api/chats/${CHAT_ID}/convert-to-group`, { method: "POST", },),);
+
+  test("owner converts a solo chat, the speaker joins, and the chat stays readable", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", OWNER_ID, { id: OWNER_ID, } as never,);
+    await insertActors(db, "owner", { id: OWNER_ID, user_id: OWNER_ID, owner_id: OWNER_ID, } as never,);
+    await insertActors(db, "Char", {
+      id: CHARACTER_ID,
+      actor_type: "character",
+      owner_id: OWNER_ID,
+    } as never,);
+
+    await insertChats(db, "Solo", OWNER_ID, { id: CHAT_ID, } as never,);
+    await insertChatParticipants(db, CHAT_ID, OWNER_ID, { role_in_chat: "owner", } as never,);
+    // The character has spoken but is not yet on the roster.
+    await insertMessages(db, CHAT_ID, CHARACTER_ID, MessageRole.Character, "Hello there",);
+    const app = makeApp(db, OWNER_ID,);
+
+    const res = await convert(app,);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { ok: boolean; addedParticipantIds: string[] };
+    expect(body.ok,).toBe(true,);
+    expect(body.addedParticipantIds,).toEqual([CHARACTER_ID,],);
+
+    const chat = await db.selectFrom("chats",).select("type",).where("id", "=", CHAT_ID,).executeTakeFirst();
+    expect(chat?.type,).toBe("group",);
+    const participant = await db
+      .selectFrom("chat_participants",)
+      .select("actor_id",)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "=", CHARACTER_ID,)
+      .executeTakeFirst();
+
+    expect(participant?.actor_id,).toBe(CHARACTER_ID,);
+
+    const detail = await app.handle(new Request(`http://localhost/api/chats/${CHAT_ID}`,),);
+    expect(detail.status,).toBe(200,);
+  });
+
+  test("an already-group chat is 409 and the type is unchanged", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", OWNER_ID, { id: OWNER_ID, } as never,);
+    await insertActors(db, "owner", { id: OWNER_ID, user_id: OWNER_ID, owner_id: OWNER_ID, } as never,);
+    await insertChats(db, "Group", OWNER_ID, { id: CHAT_ID, type: "group", } as never,);
+    await insertChatParticipants(db, CHAT_ID, OWNER_ID, { role_in_chat: "owner", } as never,);
+    const app = makeApp(db, OWNER_ID,);
+
+    const res = await convert(app,);
+    expect(res.status,).toBe(409,);
+    const chat = await db.selectFrom("chats",).select("type",).where("id", "=", CHAT_ID,).executeTakeFirst();
+    expect(chat?.type,).toBe("group",);
+  });
+
+  test("a plain member is 403 and the type is unchanged", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", OWNER_ID, { id: OWNER_ID, } as never,);
+    await insertActors(db, "owner", { id: OWNER_ID, user_id: OWNER_ID, owner_id: OWNER_ID, } as never,);
+    await insertUsers(db, "member", MEMBER_ID, { id: MEMBER_ID, } as never,);
+    await insertActors(db, "member", { id: MEMBER_ID, user_id: MEMBER_ID, owner_id: MEMBER_ID, } as never,);
+    await insertChats(db, "Solo", OWNER_ID, { id: CHAT_ID, } as never,);
+    await insertChatParticipants(db, CHAT_ID, MEMBER_ID, { role_in_chat: "member", } as never,);
+    const app = makeApp(db, MEMBER_ID,);
+
+    const res = await convert(app,);
+    expect(res.status,).toBe(403,);
+    const chat = await db.selectFrom("chats",).select("type",).where("id", "=", CHAT_ID,).executeTakeFirst();
+    expect(chat?.type,).toBe("direct",);
+  });
+
+  test("an unknown chat is 404", async () => {
+    const { db, } = await createTestDb();
+    const app = makeApp(db, OWNER_ID,);
+
+    const res = await convert(app,);
+    expect(res.status,).toBe(404,);
   });
 });
 

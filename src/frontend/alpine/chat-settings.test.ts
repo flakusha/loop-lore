@@ -104,6 +104,7 @@ interface SettingsMethods {
   openChatSettings(this: Host,): Promise<void>;
   loadChatParticipants(this: Host,): Promise<void>;
   updateVnMode(this: Host,): void;
+  convertChatToGroup(this: Host,): Promise<void>;
   saveChatSettings(this: Host,): Promise<void>;
 }
 
@@ -305,6 +306,50 @@ describe("chatSettings.openChatSettings", () => {
 
     await methods.openChatSettings.call(host,);
     expect(host._chatOnline,).toBe(false,);
+  });
+});
+
+describe("chatSettings.convertChatToGroup", () => {
+  const originalConfirm = globalThis.confirm;
+
+  afterEach(() => {
+    globalThis.confirm = originalConfirm;
+  },);
+
+  test("POSTs the conversion and reloads the chat and participants", async () => {
+    globalThis.confirm = () => true;
+    let reloadedChats = 0;
+    let reloadedParticipants = 0;
+    handler = async (url, method,) => {
+      expect(url,).toBe("/api/v1/chats/chat-1/convert-to-group",);
+      expect(method,).toBe("POST",);
+      return Response.json({ ok: true, chatId: "chat-1", addedParticipantIds: [], },);
+    };
+
+    const host = freshHost({
+      activeChat: "chat-1",
+      loadChats: async () => {
+        reloadedChats += 1;
+      },
+      loadChatParticipants: async () => {
+        reloadedParticipants += 1;
+      },
+    },);
+
+    await methods.convertChatToGroup.call(host,);
+
+    expect(reloadedChats,).toBe(1,);
+    expect(reloadedParticipants,).toBe(1,);
+    expect(toasts,).toEqual([{ type: "success", message: "Chat converted to a group chat", },],);
+  });
+
+  test("does nothing when the confirmation is declined", async () => {
+    globalThis.confirm = () => false;
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await methods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
   });
 });
 
