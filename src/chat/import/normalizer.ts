@@ -25,6 +25,8 @@ export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_MESSAGES = 5000;
 
 const ATTACHMENTS_WARNING = "Attachments are not imported (v1).";
+const VISIBILITY_WARNING = "Some messages have no visibility in the export; they are imported as visible.";
+const STATUS_WARNING = "Message status is not in the export; messages are stored as confirmed.";
 
 /**
  * Read `raw` as a member of a string-valued enum object.
@@ -46,6 +48,23 @@ function stringField(value: unknown,): string | null {
 }
 
 /**
+ * @param value - untrusted JSON value
+ * @returns the value when it is a finite number, else null
+ */
+function numberField(value: unknown,): number | null {
+  return typeof value === "number" && Number.isFinite(value,) ? value : null;
+}
+
+/**
+ * @param value - untrusted `attachments` field
+ * @returns true when the message carries attachment references
+ */
+function hasAttachments(value: unknown,): boolean {
+  if (Array.isArray(value,)) { return value.length > 0; }
+  return typeof value === "string" && value !== "" && value !== "[]" && value !== "null";
+}
+
+/**
  * Parse loop-lore's own `GET /api/chats/:id/export?format=json` shape.
  * @param doc - parsed JSON document
  * @returns the normalized chat, or null when the document is another format
@@ -57,6 +76,8 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
 
   const pending: PendingMessage[] = [];
   let skipped = 0;
+  let missingVisibility = false;
+  let carriedAttachments = false;
   for (const entry of rawMessages) {
     if (pending.length > MAX_IMPORT_MESSAGES) { break; }
     if (!isRecord(entry,)) {
@@ -72,13 +93,20 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
 
     const role = enumMember(MessageRole, entry.role,) ?? MessageRole.Assistant;
     const isUser = role === MessageRole.User;
+    const visibility = enumMember(MessageVisibility, entry.visibility,);
+    if (visibility === undefined) { missingVisibility = true; }
+    if (hasAttachments(entry.attachments,)) { carriedAttachments = true; }
     pending.push({
       role,
       speaker: stringField(entry.author,) ?? (isUser ? "User" : "Character"),
       isUser,
       content,
       timestamp: entry.created_at,
-      visibility: enumMember(MessageVisibility, entry.visibility,) ?? MessageVisibility.Visible,
+      visibility: visibility ?? MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? undefined,
+      parentId: stringField(entry.parent_id,),
+      modelId: stringField(entry.model_id,),
+      tokenCount: numberField(entry.token_count,) ?? numberField(entry.token_count_total,),
     },);
   }
 
@@ -90,7 +118,11 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     visibility: enumMember(ChatVisibility, chat.visibility,),
     messages: finalizeMessages(pending,),
     skipped,
-    warnings: [],
+    warnings: [
+      ...(missingVisibility ? [VISIBILITY_WARNING,] : []),
+      STATUS_WARNING,
+      ...(carriedAttachments ? [ATTACHMENTS_WARNING,] : []),
+    ],
   };
 }
 
@@ -136,10 +168,11 @@ function parseSillyTavernJsonl(lines: string[], filename?: string,): ImportedCha
     }
 
     const name = stringField(entry.name,);
-    const isUser = typeof entry.is_user === "boolean" ? entry.is_user : name === userName;
+    const isSystem = entry.is_system === true;
+    const isUser = !isSystem && (typeof entry.is_user === "boolean" ? entry.is_user : name === userName);
     pending.push({
-      role: isUser ? MessageRole.User : MessageRole.Character,
-      speaker: name ?? (isUser ? userName : characterName),
+      role: isSystem ? MessageRole.System : isUser ? MessageRole.User : MessageRole.Character,
+      speaker: name ?? (isSystem ? "System" : isUser ? userName : characterName),
       isUser,
       content,
       timestamp: entry.send_date,

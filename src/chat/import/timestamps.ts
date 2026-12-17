@@ -18,6 +18,10 @@ export interface PendingMessage {
   content: string;
   timestamp: unknown;
   visibility: ImportedMessage["visibility"];
+  sourceId?: ImportedMessage["sourceId"];
+  parentId?: ImportedMessage["parentId"];
+  modelId?: ImportedMessage["modelId"];
+  tokenCount?: ImportedMessage["tokenCount"];
 }
 
 /**
@@ -73,6 +77,10 @@ export function finalizeMessages(pending: PendingMessage[],): ImportedMessage[] 
       content: message.content,
       createdAt: formatSqliteUtc(ms,),
       visibility: message.visibility,
+      sourceId: message.sourceId,
+      parentId: message.parentId,
+      modelId: message.modelId,
+      tokenCount: message.tokenCount,
     },);
   }
 

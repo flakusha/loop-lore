@@ -23,6 +23,14 @@ export interface ImportedMessage {
   /** SQLite UTC timestamp, monotonically increasing in file order. */
   createdAt: string;
   visibility: MessageVisibility;
+  /** Source id of this message, when the file carries one. */
+  sourceId?: string;
+  /** Source id of the parent message, when the file carries one. */
+  parentId?: string | null;
+  /** Model that produced the message, when the file carries one. */
+  modelId?: string | null;
+  /** Total token count, when the file carries one. */
+  tokenCount?: number | null;
 }
 
 /** A chat file parsed into the shape the import service consumes. */

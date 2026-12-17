@@ -22,6 +22,7 @@ import {
   MessageStatus,
 } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { uid, } from "../../utils";
 import { prepareContentStorage, } from "../messages/post";
 
@@ -91,35 +92,48 @@ export async function importChat({
   userId,
   imported,
 }: ImportChatParams,): Promise<ImportChatResult> {
-  const actorBySpeaker = new Map<string, string>();
-  for (const message of imported.messages) {
-    if (message.isUser) { continue; }
-    const key = message.speaker.trim().toLowerCase();
-    if (actorBySpeaker.has(key,)) { continue; }
-    actorBySpeaker.set(key, await resolveCharacterActor(database, userId, message.speaker,),);
-  }
+  return await withTransaction(database, async (trx,) => {
+    const actorBySpeaker = new Map<string, string>();
+    for (const message of imported.messages) {
+      if (message.isUser) { continue; }
+      const key = message.speaker.trim().toLowerCase();
+      if (actorBySpeaker.has(key,)) { continue; }
+      actorBySpeaker.set(key, await resolveCharacterActor(trx, userId, message.speaker,),);
+    }
 
-  const chatId = await createChat(database, {
-    name: imported.name,
-    type: imported.type,
-    mode: imported.mode,
-    createdBy: userId,
-    participantIds: [...new Set(actorBySpeaker.values(),),],
-    visibility: imported.visibility,
+    const chatId = await createChat(trx, {
+      name: imported.name,
+      type: imported.type,
+      mode: imported.mode,
+      createdBy: userId,
+      participantIds: [...new Set(actorBySpeaker.values(),),],
+      visibility: imported.visibility,
+    },);
+
+    const warnings = [...imported.warnings,];
+    const idBySource = new Map<string, string>();
+    let unresolvedParents = 0;
+    for (const message of imported.messages) {
+      const id = uid();
+      const parentId = message.parentId ? idBySource.get(message.parentId,) ?? null : null;
+      if (message.parentId && parentId === null) { unresolvedParents += 1; }
+      await storeImportedMessage({ database: trx, config, chatId, userId, message, actorBySpeaker, id, parentId, },);
+      if (message.sourceId) { idBySource.set(message.sourceId, id,); }
+    }
+
+    if (unresolvedParents > 0) {
+      warnings.push(`${unresolvedParents} parent message link(s) could not be preserved.`,);
+    }
+
+    return {
+      chatId,
+      name: imported.name,
+      format: imported.format,
+      imported: imported.messages.length,
+      skipped: imported.skipped,
+      warnings,
+    };
   },);
-
-  for (const message of imported.messages) {
-    await storeImportedMessage({ database, config, chatId, userId, message, actorBySpeaker, },);
-  }
-
-  return {
-    chatId,
-    name: imported.name,
-    format: imported.format,
-    imported: imported.messages.length,
-    skipped: imported.skipped,
-    warnings: imported.warnings,
-  };
 }
 
 /** Store one imported message with the chat's at-rest encryption tier. */
@@ -130,6 +144,8 @@ async function storeImportedMessage({
   userId,
   message,
   actorBySpeaker,
+  id,
+  parentId,
 }: {
   database: Kysely<DB>;
   config: Config;
@@ -137,6 +153,8 @@ async function storeImportedMessage({
   userId: string;
   message: ImportedMessage;
   actorBySpeaker: Map<string, string>;
+  id: string;
+  parentId: string | null;
 },): Promise<void> {
   const actorId = message.isUser
     ? userId
@@ -147,10 +165,10 @@ async function storeImportedMessage({
   await database
     .insertInto("messages",)
     .values({
-      id: uid(),
+      id,
       chat_id: chatId,
       actor_id: actorId,
-      parent_id: null,
+      parent_id: parentId,
       role: message.role,
       content: stored.storedContent,
       key_id: stored.storedKeyId,
@@ -158,6 +176,8 @@ async function storeImportedMessage({
       content_type: MessageContentType.Text,
       content_format: MessageContentFormat.Markdown,
       content_encoding: stored.contentEncoding,
+      model_id: message.modelId ?? null,
+      token_count_total: message.tokenCount ?? null,
       status: MessageStatus.Confirmed,
       visibility: message.visibility,
       created_at: message.createdAt,

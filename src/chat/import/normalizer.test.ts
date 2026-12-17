@@ -41,6 +41,7 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
           role: "assistant",
           author: "Merlin",
           content: "Second",
+          parent_id: "m1",
           created_at: "2024-01-02 03:05:05",
           model_id: "m",
           token_count: 2,
@@ -71,6 +72,15 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
       ["assistant", "Merlin", "Second", "2024-01-02 03:05:05", "visible",],
       ["user", "Ada", "Third", "2024-01-02 03:06:05", "hidden_by_user",],
     ],);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId, m.modelId, m.tokenCount,]),).toEqual([
+      ["m1", null, null, 1,],
+      ["m2", "m1", "m", 2,],
+      ["m3", null, null, 1,],
+    ],);
+
+    expect(imported.warnings.some((w,) => w.includes("visibility",)),).toBe(true,);
+    expect(imported.warnings.some((w,) => w.includes("status",)),).toBe(true,);
   });
 
   test("counts messages without content as skipped", () => {
@@ -124,6 +134,26 @@ describe("normalizeChatImport — SillyTavern JSONL", () => {
 
     expect(times,).toEqual([...times,].sort(),);
     expect(new Set(times,).size,).toBe(3,);
+  });
+
+  test("maps is_system turns to the system role", () => {
+    const jsonl = [
+      JSON.stringify({ user_name: "Ada", character_name: "Merlin", },),
+      JSON.stringify({
+        name: "Narrator",
+        is_system: true,
+        mes: "The night falls.",
+        send_date: "2024-01-02T03:04:05.000Z",
+      },),
+      JSON.stringify({ name: "Merlin", is_user: false, mes: "Greetings", send_date: "2024-01-02T03:05:05.000Z", },),
+    ].join("\n",);
+
+    const imported = expectOk(normalizeChatImport(jsonl,),);
+
+    expect(imported.messages.map((m,) => [m.role, m.isUser, m.speaker, m.content,]),).toEqual([
+      ["system", false, "Narrator", "The night falls.",],
+      ["character", false, "Merlin", "Greetings",],
+    ],);
   });
 });
 

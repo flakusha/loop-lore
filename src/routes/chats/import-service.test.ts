@@ -65,4 +65,56 @@ describe("importChat", () => {
 
     await db.destroy();
   });
+
+  test("rolls back the chat and every message when a message insert fails", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+
+    let messageInserts = 0;
+    const failing = db.withPlugin({
+      transformQuery: ({ node, },) => {
+        if (node.kind === "InsertQueryNode" && node.into?.table.identifier.name === "messages") {
+          messageInserts += 1;
+          if (messageInserts === 2) { throw new Error("forced message insert failure",); }
+        }
+
+        return node;
+      },
+      transformResult: async ({ result, },) => await result,
+    },);
+
+    const imported: ImportedChat = {
+      ...IMPORTED,
+      messages: [
+        {
+          role: MessageRole.Character,
+          speaker: "Merlin",
+          isUser: false,
+          content: "first",
+          createdAt: "2024-01-02 03:04:05",
+          visibility: MessageVisibility.Visible,
+        },
+        {
+          role: MessageRole.Character,
+          speaker: "Merlin",
+          isUser: false,
+          content: "second",
+          createdAt: "2024-01-02 03:04:06",
+          visibility: MessageVisibility.Visible,
+        },
+      ],
+    };
+
+    await expect(importChat({ database: failing, config: testConfig, userId: "u1", imported, },),)
+      .rejects.toThrow("forced message insert failure",);
+
+    expect(await db.selectFrom("chats",).select("id",).execute(),).toEqual([],);
+    expect(await db.selectFrom("messages",).select("id",).execute(),).toEqual([],);
+    expect(
+      await db.selectFrom("actors",).select("id",).where("display_name", "=", "Merlin",).execute(),
+    ).toEqual([],);
+
+    await db.destroy();
+  });
 });

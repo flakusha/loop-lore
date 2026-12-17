@@ -81,6 +81,7 @@ const LOOP_LORE_EXPORT = JSON.stringify({
       id: "m3",
       role: "assistant",
       author: "Merlin",
+      parent_id: "m2",
       content: "Again",
       created_at: "2024-01-02 03:06:05",
       model_id: "m",
@@ -105,9 +106,13 @@ async function readMessages(db: Kysely<DB>, chatId: string,) {
     .selectFrom("messages",)
     .innerJoin("actors", "actors.id", "messages.actor_id",)
     .select([
+      "messages.id",
       "messages.role",
       "messages.content_plaintext",
       "messages.created_at",
+      "messages.parent_id",
+      "messages.model_id",
+      "messages.token_count_total",
       "actors.display_name",
     ],)
     .where("messages.chat_id", "=", chatId,)
@@ -132,11 +137,18 @@ describe("POST /api/chats/import", () => {
     expect(chat,).toMatchObject({ name: "Round trip", type: "direct", mode: "story", created_by: USER_ID, },);
 
     const messages = await readMessages(db, body.chatId,);
-    expect(messages.map((m,) => [m.role, m.display_name, m.content_plaintext, m.created_at,]),).toEqual([
-      ["user", "Ada", "Hi there", "2024-01-02 03:04:05",],
-      ["assistant", "Merlin", "Well met", "2024-01-02 03:05:05",],
-      ["assistant", "Merlin", "Again", "2024-01-02 03:06:05",],
+    expect(
+      messages.map((
+        m,
+      ) => [m.role, m.display_name, m.content_plaintext, m.created_at, m.model_id, m.token_count_total,]),
+    ).toEqual([
+      ["user", "Ada", "Hi there", "2024-01-02 03:04:05", null, 2,],
+      ["assistant", "Merlin", "Well met", "2024-01-02 03:05:05", "m", 2,],
+      ["assistant", "Merlin", "Again", "2024-01-02 03:06:05", "m", 1,],
     ],);
+
+    // The export's parent id is remapped to the imported message's new id.
+    expect(messages[2]!.parent_id,).toBe(messages[1]!.id,);
 
     // One actor for the repeated character speaker; the user turn uses the caller.
     const merlin = await db.selectFrom("actors",).select("id",)
