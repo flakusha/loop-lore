@@ -520,7 +520,6 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/pins | Pin a message in a chat |
 | DELETE | /api/v1/chats/{id}/pins/{pinId} | Unpin a message from a chat |
 | GET | /api/v1/chats/{id}/polls | List all polls in a chat |
-| GET | /api/v1/chats/{id}/prompt-sections | Preview prompt section token metrics |
 | GET | /api/v1/chats/{id}/prompt-template | — |
 | DELETE | /api/v1/chats/{id}/purge | — |
 | GET | /api/v1/chats/{id}/questions | List open RPG questions for a chat |
