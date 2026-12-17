@@ -369,6 +369,40 @@ describe("chatSettings.convertChatToGroup", () => {
 
     expect(calls,).toHaveLength(0,);
   });
+
+  test("does nothing without an active chat", async () => {
+    globalThis.confirm = () => true;
+    const host = freshHost({},);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  // The fetch chain throws on non-2xx, so a refusal (409) lands in the
+  // catch path rather than the res.ok branch.
+  test("toasts a generic error on refusal", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => Response.json({ error: "Chat is already a group chat", }, { status: 409, },);
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
+
+  test("toasts a generic error when the request throws", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => {
+      throw new Error("network down",);
+    };
+
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
 });
 
 describe("chatSettings.canConvertChatToGroup", () => {
@@ -392,6 +426,16 @@ describe("chatSettings.canConvertChatToGroup", () => {
 
     expect(convertMethods.canConvertChatToGroup.call(asOwner,),).toBe(true,);
     expect(convertMethods.canConvertChatToGroup.call(asCreator,),).toBe(true,);
+  });
+
+  test("allows an admin even without a user id", () => {
+    globalThis.__USER_ID = undefined;
+    const host = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      userRole: "admin",
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(host,),).toBe(true,);
   });
 
   test("allows a GM participant", () => {

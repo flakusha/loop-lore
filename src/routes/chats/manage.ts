@@ -5,11 +5,11 @@ import { Elysia, } from "elysia";
 import {
   checkChatAccess,
   checkChatSettingsAccess,
+  convertChatToGroup,
   getChat,
   hardDeleteChat,
   migrateChat,
   updateChat,
-  convertChatToGroup,
 } from "../../chat/service";
 import { jsonParseOr, } from "../../utils";
 import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
@@ -31,7 +31,6 @@ import { promptSectionsRoutes, } from "./prompt-sections";
 import { promptTemplateRoutes, } from "./prompt-template";
 import { turnSkipRoutes, } from "./turn-skip-routes";
 import type { HandlerOpts, } from "./types";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
