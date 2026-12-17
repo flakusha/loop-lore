@@ -17,6 +17,7 @@ import type { AssetView, } from "./asset-view";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
 import type { HarnessView, } from "./harness";
+import type { HelpOverlay, } from "./help-overlay";
 import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
@@ -31,6 +32,7 @@ export interface KeyBindingHost {
   assets: AssetView;
   chatPicker: ChatPicker;
   harness: HarnessView;
+  help: HelpOverlay;
   models: ModelsOverlay;
   settings: SettingsOverlay;
   admin: AdminStatusOverlay;
@@ -58,7 +60,7 @@ export interface FullScreenOverlay {
  * @returns the unsubscribe for tests
  */
 export function bindGlobalKeys(host: KeyBindingHost,): () => void {
-  const { chat, chatPicker, models, harness, assets, tui, settings, admin, login, userKeys, } = host;
+  const { chat, chatPicker, models, harness, help, assets, tui, settings, admin, login, userKeys, } = host;
 
   /**
    * Close every full-screen overlay except `keep`.
@@ -68,14 +70,25 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
    * take the keyboard.
    */
   const closeOtherOverlays = (keep: FullScreenOverlay,): void => {
-    for (const overlay of [chatPicker, harness, models, settings, admin, login, userKeys,]) {
+    for (const overlay of [chatPicker, harness, help, models, settings, admin, login, userKeys,]) {
       if (overlay !== keep) { overlay.dismiss(); }
     }
   };
 
   const overlayOpen = (): boolean =>
-    chatPicker.isVisible() || harness.isVisible() || models.isVisible() ||
+    chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
     settings.isVisible() || admin.isVisible() || login.isVisible() || userKeys.isVisible();
+
+  /** `?` and F4 toggle the full key map. */
+  const toggleHelp = (): void => {
+    if (help.isVisible()) {
+      help.hide();
+      chat.focusInput();
+    } else {
+      closeOtherOverlays(help,);
+      help.show();
+    }
+  };
 
   // An open overlay swallows the key: Esc/q/Ctrl+C closes it rather than
   // killing the process. With nothing open, the key quits as before. Every
@@ -92,7 +105,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   const quitOrDismiss = (key: "escape" | "ctrl+c" | "q",): void => {
     if (
       login.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
-      chatPicker.dismiss() || models.dismiss() || harness.dismiss()
+      chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss()
     ) {
       quitArmedUntil = 0;
       chat.focusInput();
@@ -142,9 +155,9 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // ? - print the full key map once; it is a help key, never a quit key.
-    if (data === "?" && !host.isTyping()) {
-      host.updateStatus(tuiT("tui.helpMap",),);
+    // ? / F4 - open the full key map; a help key, never a quit key.
+    if ((data === "?" && !host.isTyping()) || matchesKey(data, "f4",)) {
+      toggleHelp();
       return { consume: true, };
     }
 

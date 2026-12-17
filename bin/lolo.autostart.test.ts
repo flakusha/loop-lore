@@ -19,6 +19,13 @@ mock.module("../src/cli/server-autostart", () => ({
     seen.push({ kind: "autostart", noAutoStart: options.noAutoStart ?? false, },);
     return undefined;
   },
+  // bin/lolo.ts imports this for its catch branch; the mock must carry it too.
+  LocalServerStartError: class LocalServerStartError extends Error {
+    constructor(message: string, readonly exitCode: number,) {
+      super(message,);
+      this.name = "LocalServerStartError";
+    }
+  },
 }),);
 
 mock.module("../src/tui/app", () => ({
@@ -82,24 +89,28 @@ async function run(argv: string[],): Promise<number | undefined> {
 }
 
 describe("lolo autostart dispatch", () => {
-  test("no subcommand starts the server before the TUI", async () => {
+  test("no subcommand boots the TUI, which owns autostart", async () => {
     expect(await run([],),).toBeUndefined();
-    expect(seen,).toEqual([
-      { kind: "autostart", noAutoStart: false, },
-      { kind: "tui", },
-    ],);
+    expect(seen,).toEqual([{ kind: "tui", },],);
   });
 
   test("--no-autostart is forwarded to the TUI boot", async () => {
-    expect(await run(["--no-autostart",],),).toBeUndefined();
-    expect(seen,).toEqual([
-      { kind: "autostart", noAutoStart: true, },
-      { kind: "tui", },
-    ],);
+    const previous = process.env.LOOP_LORE_NO_AUTOSTART;
+    try {
+      expect(await run(["--no-autostart",],),).toBeUndefined();
+      expect(seen,).toEqual([{ kind: "tui", },],);
+      expect(process.env.LOOP_LORE_NO_AUTOSTART,).toBe("1",);
+    } finally {
+      if (previous === undefined) { delete process.env.LOOP_LORE_NO_AUTOSTART; }
+      else { process.env.LOOP_LORE_NO_AUTOSTART = previous; }
+    }
   });
 
   test("help and version never start a server", async () => {
-    expect(await run(["--help",],),).toBe(0,);
+    process.exitCode = undefined;
+    await run(["--help",],);
+    expect(process.exitCode ?? -1,).toBe(0,);
+    process.exitCode = undefined;
     expect(await run(["--version",],),).toBe(0,);
     expect(seen,).toEqual([],);
   });

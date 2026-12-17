@@ -55,6 +55,7 @@ function build(): {
     models: { ...hidden, show: () => {}, hide: () => {}, },
     settings: { ...hidden, show: () => {}, hide: () => {}, },
     admin: { ...hidden, show: () => {}, hide: () => {}, },
+    help: hidden,
     login: hidden,
     userKeys: hidden,
     isTyping: () => false,

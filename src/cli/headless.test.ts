@@ -20,6 +20,7 @@ import {
   headlessCharacterImport,
   headlessChatCreate,
   headlessChatHistory,
+  headlessChatList,
   headlessChatSend,
   headlessGenerate,
   headlessGenerateStream,
@@ -147,6 +148,17 @@ describe("headless chat", () => {
     expect(get?.url,).toContain("/api/v1/chats/c1/messages?",);
     expect(get?.url,).toContain("page=2",);
     expect(get?.url,).toContain("pageSize=5",);
+  });
+
+  it("lists chats with paging", async () => {
+    stubFetch(jsonHandler({ data: [], total: 0, },),);
+    const res = await headlessChatList("session-tok", 3, 10,);
+    expect(res,).toEqual({ ok: true, data: { data: [], total: 0, }, },);
+
+    const get = calls.find((c,) => c.url.includes("page=3",));
+    expect(get?.url,).toContain("/api/v1/chats?",);
+    expect(get?.url,).toContain("pageSize=10",);
+    expect(get?.headers.get("Authorization",),).toBe("Bearer session-tok",);
   });
 
   it("returns the server error body", async () => {

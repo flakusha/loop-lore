@@ -116,7 +116,7 @@ export async function handleSend(
   attachments?: MessageAttachment[],
 ): Promise<void> {
   if (!host.chatId) {
-    host.showError("No active chat. Create or select a chat first.",);
+    host.showError("No active chat. Press F1 to pick one, or create a chat first.",);
     return;
   }
 
@@ -368,7 +368,7 @@ export type UploadResult =
  */
 export async function generateImage(host: ChatHost, prompt: string,): Promise<ImageGenResult> {
   if (!host.chatId) {
-    return { ok: false, error: "No active chat. Create or select a chat first.", };
+    return { ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", };
   }
 
   const trimmed = prompt.trim();

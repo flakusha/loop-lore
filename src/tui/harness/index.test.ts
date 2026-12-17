@@ -370,8 +370,10 @@ describe("HarnessView", () => {
           usageLoads++;
           return usageLoads === 1
             ? firstUsage.promise as unknown as Promise<FetchResult<T>>
-            : ok({ items: [], } as T,);
+            : ok(STATS as T,);
         }
+
+        if (url.includes("/stats",)) { return ok(STATS as T,); }
 
         if (url.includes("/runs?",)) {
           return usageLoads === 1
@@ -396,7 +398,7 @@ describe("HarnessView", () => {
     await tick(2,);
     expect(stripRows(view.render(80,),).join("\n",),).toContain("fresh run",);
 
-    firstUsage.resolve(await ok({ items: [], },),);
+    firstUsage.resolve(await ok(STATS,),);
     firstRuns.resolve(await ok({ items: [{ ...RUNS[0]!, runId: "stale-1", task: "stale run", },], },),);
     await first;
     await tick(2,);

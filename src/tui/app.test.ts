@@ -38,6 +38,7 @@ import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, } from "./harness";
+import { HelpOverlay, } from "./help-overlay";
 import { LoginOverlay, } from "./login-overlay";
 import { MenuList, } from "./menu";
 import { setFetch as setModelsFetch, } from "./models-api";
@@ -71,6 +72,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   },);
 
   const admin = new AdminStatusOverlay({},);
+  const help = new HelpOverlay();
   const login = new LoginOverlay({},);
   const userKeys = new UserKeysOverlay({},);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
@@ -84,6 +86,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     models,
     settings,
     admin,
+    help,
     login,
     userKeys,
     isTyping: () => {
@@ -91,7 +94,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
       if (chatPicker.isPromptOpen()) { return true; }
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
-        harness.isVisible() || chatPicker.isVisible()
+        harness.isVisible() || chatPicker.isVisible() || help.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();
@@ -221,14 +224,22 @@ describe("global key router", () => {
     expect(() => host.tui.injectDebugInput("q",)).toThrow("exit",);
   });
 
-  it("? shows the full key map without quitting", () => {
+  it("? opens the help overlay without quitting and toggles it closed", () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
     host.chat.handleTab(); // transcript focus: `?` is no longer text
     host.tui.injectDebugInput("?",);
     expect(log.exits,).toBe(0,);
-    expect(log.status.at(-1,),).toContain("F8 admin",);
-    expect(log.status.at(-1,),).toContain("Ctrl+L",);
+    expect(host.help.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("?",);
+    expect(host.help.isVisible(),).toBe(false,);
+  });
+
+  it("F4 opens the help overlay", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.tui.injectDebugInput("\x1bOS",); // F4
+    expect(host.help.isVisible(),).toBe(true,);
   });
 
   it("? is ordinary text while an input is focused", () => {

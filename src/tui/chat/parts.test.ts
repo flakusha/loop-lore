@@ -19,8 +19,8 @@ describe("ChatInputField", () => {
       changes++;
     };
 
-    expect(field.handleInput("h",),).toBe(true,);
-    expect(field.handleInput("i",),).toBe(true,);
+    field.handleInput("h",);
+    field.handleInput("i",);
     expect(changes,).toBe(2,);
     expect(field.getValue(),).toBe("hi",);
   });

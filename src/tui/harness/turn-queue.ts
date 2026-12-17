@@ -9,7 +9,14 @@
  */
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { cancelQueueTurn, interruptQueueTurn, loadQueue, type QueuedTurn, setQueueTurnPriority, } from "./api";
+import {
+  cancelQueueTurn,
+  type HarnessQueueFilters,
+  interruptQueueTurn,
+  loadQueue,
+  type QueuedTurn,
+  setQueueTurnPriority,
+} from "./api";
 
 /** Key that cancels the highlighted queued turn. */
 export const CANCEL_KEY = "x";
@@ -115,9 +122,9 @@ export class TurnQueue {
    * @param sessionToken - admin session token
    * @throws never — a failure lands on the rendered message
    */
-  async load(sessionToken: string | undefined,): Promise<void> {
+  async load(sessionToken: string | undefined, filters: HarnessQueueFilters = {},): Promise<void> {
     const seq = ++this.loadSeq;
-    const result = await loadQueue(sessionToken,);
+    const result = await loadQueue(undefined, sessionToken, filters,);
     if (seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.items = [];
@@ -251,7 +258,7 @@ export class TurnQueue {
     }
 
     lines.push(
-      `{gray-fg}[${ENQUEUE_KEY}] enqueue  [${CANCEL_KEY}] cancel queued  [${PRIORITY_KEY}] bump priority  [${INTERRUPT_KEY}] interrupt running  [Tab] switch list{/gray-fg}`,
+      `{gray-fg}[${ENQUEUE_KEY}] enqueue  [${CANCEL_KEY}] cancel queued  [${PRIORITY_KEY}] bump priority  [P] exact priority  [f] filter  [${INTERRUPT_KEY}] interrupt running  [Tab] switch list{/gray-fg}`,
     );
 
     return lines;

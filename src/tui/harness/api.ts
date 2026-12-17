@@ -35,6 +35,7 @@ export {
   loadStats,
   loadUsage,
 } from "./api-endpoints";
+export type { HarnessQueueFilters, HarnessRunFilters, } from "./api-endpoints";
 export { buildResult, doFetch, postAction, setFetch, } from "./api-fetch";
 export type { HarnessFetchResult, } from "./api-fetch";
 export type {

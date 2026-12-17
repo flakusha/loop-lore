@@ -10,6 +10,7 @@
  * `import-purity.test.ts` enforces the subpath-only rule by source scan.
  */
 
+export { Editor, } from "@oh-my-pi/pi-tui/components/editor";
 export { Input as PiInput, } from "@oh-my-pi/pi-tui/components/input";
 export { ScrollView, } from "@oh-my-pi/pi-tui/components/scroll-view";
 export {
@@ -25,6 +26,7 @@ export {
 export { ProcessTerminal, } from "@oh-my-pi/pi-tui/terminal";
 export {
   ensureThemeSync,
+  getEditorTheme,
   initThemeSync,
   onTerminalAppearanceChange,
   onThemeChange,

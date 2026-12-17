@@ -27,9 +27,23 @@ export interface LocalServerOptions {
 /** The child surface autostart needs; a fake satisfies it in unit tests. */
 export interface ServerChild {
   readonly pid?: number;
+  /** Captured startup stderr, drained so the child never blocks on a full pipe. */
+  readonly stderr?: NodeJS.ReadableStream | null;
   once(event: "exit", listener: (code: number | null,) => void,): unknown;
   once(event: "error", listener: (error: Error,) => void,): unknown;
   kill(signal?: NodeJS.Signals,): boolean;
+}
+
+/** Startup failure carrying the child exit code (75 = supervised retry). */
+export class LocalServerStartError extends Error {
+  /**
+   * @param message - operator-facing failure text with the stderr tail
+   * @param exitCode - the code the CLI should exit with
+   */
+  constructor(message: string, readonly exitCode: number,) {
+    super(message,);
+    this.name = "LocalServerStartError";
+  }
 }
 
 /** Spawn inputs derived from the requested API base. */
@@ -45,6 +59,8 @@ const PROBE_TIMEOUT_MS = 1500;
 const START_TIMEOUT_MS = 30_000;
 const STOP_TIMEOUT_MS = 2000;
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP",] as const;
+/** First-boot contention exit code the server uses (see src/server/index.ts). */
+const FIRST_BOOT_RETRY_EXIT = 75;
 
 let probeForTests: ProbeServer | undefined;
 let spawnForTests: SpawnServer | undefined;
@@ -94,7 +110,8 @@ function defaultSpawn(options: SpawnOptions,): ServerChild {
   return spawn("bun", ["run", "src/server/index.ts",], {
     cwd: options.cwd,
     env: { ...process.env, ...options.env, },
-    stdio: ["ignore", "ignore", "ignore",],
+    // stderr is piped so a startup crash can quote its reason in the thrown error.
+    stdio: ["ignore", "ignore", "pipe",],
   },);
 }
 
@@ -142,7 +159,16 @@ async function maybeStart(
   },);
 
   let exited: string | undefined;
+  let exitCode: number | undefined;
+  /** Last chunk of the child's stderr, quoted in the startup error. */
+  let stderrTail = "";
+  const STDERR_TAIL_MAX = 2048;
+  child.stderr?.on("data", (chunk: Buffer | string,) => {
+    stderrTail = `${stderrTail}${String(chunk,)}`.slice(-STDERR_TAIL_MAX,);
+  },);
+
   const onExit = (code: number | null,) => {
+    exitCode = code ?? undefined;
     exited = `server exited during startup (code ${code ?? "unknown"})`;
   };
 
@@ -190,16 +216,25 @@ async function maybeStart(
   const hint =
     `Start it manually with \`bun run start\`, or disable autostart with --no-autostart / LOOP_LORE_NO_AUTOSTART=1.`;
 
+  /** Quote the child stderr tail and keep its exit code (75 = retry). */
+  const startupError = (): LocalServerStartError => {
+    const tail = stderrTail.trim();
+    const reason = exited ?? `did not become healthy within ${timeoutMs}ms`;
+    return new LocalServerStartError(
+      `Could not start Loop Lore at ${apiBase}: ${reason}.${tail === "" ? "" : `\n${tail}`} ${hint}`,
+      exitCode === FIRST_BOOT_RETRY_EXIT ? FIRST_BOOT_RETRY_EXIT : 1,
+    );
+  };
+
   try {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if (exited) { throw new Error(`Could not start Loop Lore at ${apiBase}: ${exited}. ${hint}`,); }
+      if (exited) { throw startupError(); }
       if (await probe(healthUrl, AbortSignal.timeout(PROBE_TIMEOUT_MS,),)) { return handle; }
       await sleep(Math.min(100, Math.max(0, deadline - Date.now(),),),);
     }
 
-    if (exited) { throw new Error(`Could not start Loop Lore at ${apiBase}: ${exited}. ${hint}`,); }
-    throw new Error(`Loop Lore server did not become healthy at ${apiBase} within ${timeoutMs}ms. ${hint}`,);
+    throw startupError();
   } catch (error: unknown) {
     await stop();
     throw error;

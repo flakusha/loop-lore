@@ -15,8 +15,10 @@ import {
   headlessCharacterImport,
   headlessChatCreate,
   headlessChatHistory,
+  headlessChatList,
   headlessChatSend,
   headlessGenerate,
+  type HeadlessGenerateBody,
   headlessGenerateStream,
   type HeadlessResult,
 } from "../src/cli/headless";
@@ -45,7 +47,7 @@ import {
 } from "../src/cli/parser";
 import type { InferValue, } from "../src/cli/parser";
 
-import { ensureLocalServer, } from "../src/cli/server-autostart";
+import { ensureLocalServer, LocalServerStartError, } from "../src/cli/server-autostart";
 
 import { collectDoctorChecks, runDoctorReport, } from "../src/cli/doctor";
 import { initParser, runInit, } from "../src/cli/init";
@@ -145,6 +147,7 @@ const USAGE: Record<string, string> = {
     "  chat create --name N [--json]",
     "  chat send <chatId> -m TEXT [--idempotency-key K] [--asset <assetId>...] [--json]",
     "  chat history <chatId> [--page N] [--page-size N] [--json]",
+    "  chat list [--page N] [--page-size N] [--json]",
   ].join("\n",),
   generate: `  generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
              [--provider P] [--model M] [--temperature T] [--max-tokens N] [--stream] [--json]`,
@@ -201,7 +204,8 @@ Options:
   -h, --help       Show this help text (or per-command usage) and exit
   -v, --version    Print the lolo version and exit
   --instance NAME  State instance dir ($STATE_ROOT/<name>/; default: LOOP_LORE_INSTANCE or port-derived)
-  --token TOKEN    Bearer token for headless calls (default: stored session token)
+  --token TOKEN    Bearer token for headless calls; "-" reads stdin
+                   (default: LOOP_LORE_TOKEN, then the stored session token)
   --json           Print a parseable { data } / { error } envelope
   --no-autostart  Do not start a local server (also: LOOP_LORE_NO_AUTOSTART=1)
 
@@ -226,19 +230,9 @@ Secrets:
 
 Environment:
   LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
-  LOOP_LORE_NO_AUTOSTART=1   Disable local server autostart
+  LOOP_LORE_TOKEN          Bearer token for headless calls
+  LOOP_LORE_NO_AUTOSTART=1 Disable local server autostart
 `;
-
-/** Flags consumed only by the non-streaming generate path. */
-const STREAM_IGNORED_FLAGS = [
-  "--prompt",
-  "-p",
-  "--idempotency-key",
-  "--provider",
-  "--model",
-  "--temperature",
-  "--max-tokens",
-] as const;
 
 const loloParser = object({
   json: withDefault(flag("--json",), false,),
@@ -273,6 +267,14 @@ const loloParser = object({
             object({
               action: constant("history",),
               chatId: argument(string(),),
+              page: withDefault(option("--page", string(),), "1",),
+              pageSize: withDefault(option("--page-size", string(),), "20",),
+            },),
+          ),
+          command(
+            "list",
+            object({
+              action: constant("list",),
               page: withDefault(option("--page", string(),), "1",),
               pageSize: withDefault(option("--page-size", string(),), "20",),
             },),
@@ -527,8 +529,25 @@ type AdminCommand = Extract<LoloCommand, { action: "admin" }>;
 type AdminSub = AdminCommand["sub"];
 type HarnessCommand = Extract<LoloCommand, { action: "harness" }>;
 type HarnessSub = HarnessCommand["sub"];
+/**
+ * Resolve the bearer token: `--token -` reads stdin, `--token` argv warns,
+ * then the env var, then the stored session token.
+ */
 function resolveToken(cliToken: string | undefined,): string | undefined {
-  return cliToken ?? readSessionToken();
+  if (cliToken === "-") {
+    const piped = readFileSync(0, "utf8",).trim();
+    return piped === "" ? undefined : piped;
+  }
+
+  if (cliToken !== undefined) {
+    process.stderr.write(
+      "warning: --token is visible in process listings; prefer LOOP_LORE_TOKEN or --token -\n",
+    );
+
+    return cliToken;
+  }
+
+  return process.env.LOOP_LORE_TOKEN ?? readSessionToken();
 }
 
 function emit(json: boolean, result: HeadlessResult<unknown>,): void {
@@ -578,7 +597,7 @@ async function runChat(
           : {}),
       },),
     );
-  } else {
+  } else if (sub.action === "history") {
     return emit(
       json,
       await headlessChatHistory(
@@ -588,7 +607,27 @@ async function runChat(
         Number(sub.pageSize,),
       ),
     );
+  } else {
+    return emit(json, await headlessChatList(token, Number(sub.page,), Number(sub.pageSize,),),);
   }
+}
+
+/** Shared POST body for the streaming and non-streaming generate paths. */
+function buildGenerateBody(parsed: GenerateCommand,): HeadlessGenerateBody {
+  return {
+    chatId: parsed.chatId,
+    parentMessageId: parsed.parent,
+    actorId: parsed.actor,
+    idempotencyKey: parsed.idempotencyKey ?? randomUUID(),
+    stream: false,
+    ...(parsed.prompt === undefined
+      ? {}
+      : { prompt: [{ role: "user" as const, content: parsed.prompt, },], }),
+    ...(parsed.provider === undefined ? {} : { provider: parsed.provider, }),
+    ...(parsed.model === undefined ? {} : { modelId: parsed.model, }),
+    ...(parsed.temperature === undefined ? {} : { temperature: Number(parsed.temperature,), }),
+    ...(parsed.maxTokens === undefined ? {} : { maxTokens: Number(parsed.maxTokens,), }),
+  };
 }
 
 async function runGenerate(
@@ -597,16 +636,13 @@ async function runGenerate(
   token: string | undefined,
 ): Promise<void> {
   if (parsed.stream) {
-    const ignored = STREAM_IGNORED_FLAGS.filter((flag,) =>
-      process.argv.slice(2,).some((arg,) => arg === flag || arg.startsWith(`${flag}=`,))
-    );
-
-    if (ignored.length > 0) {
-      process.stderr.write(`warning: --stream ignores ${ignored.join(", ",)}\n`,);
-    }
-
+    // Start the turn first: the SSE route only tails an existing generation
+    // buffer, so tailing before any POST hung until "No active generation".
+    const generation = headlessGenerate(buildGenerateBody(parsed,), token,);
     const result = await headlessGenerateStream(parsed.chatId, token,);
+    const posted = await generation;
     if (!result.ok) { return emit(json, result,); }
+    if (!posted.ok) { return emit(json, posted,); }
     if (json) {
       process.stdout.write(`${jsonStringifyOr({ data: result.data, },)}\n`,);
     } else {
@@ -617,23 +653,7 @@ async function runGenerate(
     return;
   }
 
-  return emit(
-    json,
-    await headlessGenerate({
-      chatId: parsed.chatId,
-      parentMessageId: parsed.parent,
-      actorId: parsed.actor,
-      idempotencyKey: parsed.idempotencyKey ?? randomUUID(),
-      stream: false,
-      ...(parsed.prompt === undefined
-        ? {}
-        : { prompt: [{ role: "user" as const, content: parsed.prompt, },], }),
-      ...(parsed.provider === undefined ? {} : { provider: parsed.provider, }),
-      ...(parsed.model === undefined ? {} : { modelId: parsed.model, }),
-      ...(parsed.temperature === undefined ? {} : { temperature: Number(parsed.temperature,), }),
-      ...(parsed.maxTokens === undefined ? {} : { maxTokens: Number(parsed.maxTokens,), }),
-    }, token,),
-  );
+  return emit(json, await headlessGenerate(buildGenerateBody(parsed,), token,),);
 }
 
 async function runAssets(
@@ -898,7 +918,9 @@ async function runHarness(
 function runHelp(cmd: HelpCommand,): void {
   const target = cmd.target;
   if (target && USAGE[target]) {
-    process.stdout.write(`${USAGE[target]}\nRun \`lolo --help\` for all commands.\n`,);
+    process.stdout.write(
+      `Usage: lolo ${target} [options]\n\n${USAGE[target]}\nRun \`lolo --help\` for all commands.\n`,
+    );
   } else {
     process.stdout.write(HELP_TEXT,);
   }
@@ -906,16 +928,69 @@ function runHelp(cmd: HelpCommand,): void {
   process.exitCode = 0;
 }
 
+/** Global options that carry a value; their next argv slot is the value. */
+const GLOBAL_VALUE_OPTIONS = new Set(["--instance", "--token", "--feature",],);
+
+/** First bare word in argv, skipping global options and their values. */
+function firstCommandWord(argv: string[],): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (GLOBAL_VALUE_OPTIONS.has(arg,)) {
+      i++;
+      continue;
+    }
+
+    if (arg.startsWith("-",)) { continue; }
+    return arg;
+  }
+
+  return undefined;
+}
+
+/** True when argv carries only global options, so the TUI is the target. */
+function isGlobalOnly(argv: string[],): boolean {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === "--json") { continue; }
+    if (GLOBAL_VALUE_OPTIONS.has(arg,) || GLOBAL_VALUE_OPTIONS.has(arg.split("=",)[0]!,)) {
+      if (!arg.includes("=",)) { i++; }
+      continue;
+    }
+
+    return false;
+  }
+
+  return true;
+}
+
 export async function main(argv: string[] = process.argv.slice(2,),): Promise<void> {
   // `--no-autostart` is a global escape hatch, not grammar: strip it before
   // parsing and forward it to the server boot below.
   const noAutoStart = argv.includes("--no-autostart",);
   const filtered = noAutoStart ? argv.filter((arg,) => arg !== "--no-autostart") : argv;
-  // Zero argv keeps the legacy TUI launch (after autostart). Any argv goes
-  // through the grammar, so an unknown command is a parse error instead of
-  // an accidental TUI boot.
-  if (filtered.length === 0) {
-    await ensureLocalServer({ noAutoStart, },);
+
+  // -h/--help is intercepted so it prints the curated HELP_TEXT instead of
+  // the parser-genned per-node dump (JSON-escaped descriptions).
+  if (filtered.some((arg,) => arg === "-h" || arg === "--help")) {
+    const target = firstCommandWord(filtered,);
+    const usage = target === undefined ? undefined : USAGE[target];
+    process.stdout.write(
+      usage === undefined
+        ? HELP_TEXT
+        : `Usage: lolo ${target} [options]\n\n${usage}\nRun \`lolo --help\` for all commands.\n`,
+    );
+
+    process.exitCode = 0;
+    return;
+  }
+
+  // Zero argv (or only global options) keeps the legacy TUI launch. The TUI
+  // starts the local server itself, paint-first, so nothing is awaited here;
+  // any real command goes through the grammar, so an unknown one is a parse
+  // error instead of an accidental TUI boot.
+  if (filtered.length === 0 || isGlobalOnly(filtered,)) {
+    // The TUI boot reads the documented env opt-out; the flag was stripped.
+    if (noAutoStart) { process.env.LOOP_LORE_NO_AUTOSTART = "1"; }
     createTUIApp();
     return;
   }
@@ -982,6 +1057,7 @@ if (import.meta.main) {
     await main();
   } catch (error: unknown) {
     process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
-    process.exitCode = 1;
+    // A supervised first-boot retry keeps its 75; everything else is a crash.
+    process.exitCode = error instanceof LocalServerStartError ? error.exitCode : 1;
   }
 }

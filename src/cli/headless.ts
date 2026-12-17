@@ -15,9 +15,14 @@
  * touching the network.
  */
 
+import type { GenerateRequest, } from "../generation/generate-route/types";
+
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
 
 import { resolveApiBase, } from "../utils/api-base";
+
+/** Body for POST /api/v1/generation/generate (CLI-relevant subset). */
+export type HeadlessGenerateBody = Omit<GenerateRequest, "repetitionDetection" | "policyDetection" | "responseLimit">;
 
 export const HEADLESS_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -208,22 +213,24 @@ export function headlessChatHistory(
   page = 1,
   pageSize = 20,
 ): Promise<HeadlessResult<{ data: unknown[]; total: number }>> {
-  const query = new URLSearchParams({ page: String(page,), pageSize: String(pageSize,), },);
-  return getJson(`/api/v1/chats/${encodeURIComponent(chatId,)}/messages?${query}`, sessionToken,);
+  return getJson(
+    `/api/v1/chats/${encodeURIComponent(chatId,)}/messages?page=${page}&pageSize=${pageSize}`,
+    sessionToken,
+  );
 }
 
-/** Body for POST /api/v1/generation/generate (CLI-relevant subset). */
-export interface HeadlessGenerateBody {
-  chatId: string;
-  parentMessageId: string;
-  actorId: string;
-  idempotencyKey: string;
-  stream?: boolean;
-  prompt?: { role: "user" | "system"; content: string }[];
-  provider?: string;
-  modelId?: string;
-  temperature?: number;
-  maxTokens?: number;
+/**
+ * List the caller's chats via GET /api/v1/chats.
+ * @param sessionToken - bearer token; omit for solo anonymous
+ * @param page - 1-based page
+ * @param pageSize - rows per page
+ */
+export function headlessChatList(
+  sessionToken: string | undefined,
+  page = 1,
+  pageSize = 20,
+): Promise<HeadlessResult<{ data: unknown[]; total: number }>> {
+  return getJson(`/api/v1/chats?page=${page}&pageSize=${pageSize}`, sessionToken,);
 }
 
 /**

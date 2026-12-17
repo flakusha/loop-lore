@@ -18,7 +18,6 @@
  * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
-import { toDate, } from "../../utils/date";
 import { renderFramed, } from "../frame";
 import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
@@ -27,6 +26,8 @@ import { type Component, type Focusable, matchesKey, PiInput, } from "../pi";
 import {
   type DiscoveredModel,
   enqueueQueueTurn,
+  type HarnessQueueFilters,
+  type HarnessRunFilters,
   type LedgerRow,
   loadRunDetail,
   loadRuns,
@@ -36,23 +37,14 @@ import {
   type PendingPermission,
   type PermissionDecision,
   type QueuedTurn,
-  type QueueEnqueuePayload,
   type SandboxFilesView,
   saveSettings,
   type SettingsView,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
-import {
-  emptyEnqueueDraft,
-  ENQUEUE_FIELDS,
-  type EnqueueField,
-  enqueuePromptLabel,
-  formatProfilePickerLines,
-  isAcceptedEffort,
-  resolveProfilePick,
-  sortedProfileOptions,
-} from "./enqueue-form";
+import { EnqueuePrompt, } from "./enqueue-prompt";
 import { PendingEscalations, } from "./escalations";
+import { formatFilterPairs, parseQueueFilters, parseRunFilters, } from "./filters";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
 import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
@@ -101,6 +93,8 @@ export {
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+/** Inline prompts the overlay can open over the pane body. */
+type PromptMode = "run-filter" | "queue-filter" | "priority";
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -130,16 +124,23 @@ export class HarnessView implements Component, Focusable {
   private readonly pending: PendingPermissions;
   /** Queued harness turns; only `queued` ones can be cancelled. */
   private readonly queue: TurnQueue;
-  /** Which canonical field the inline enqueue prompt is collecting, when open. */
-  private enqueueField: number | null = null;
-  /** Raw typed values; the route owns all validation and authorization. */
-  private enqueueDraft: Record<EnqueueField, string> = emptyEnqueueDraft();
-  /** Last enqueue refusal, rendered beside the queue block. */
-  private enqueueError: string | null = null;
-  /** True while an enqueue POST is in flight. */
-  private submitting = false;
-  /** The shell's existing single-line input, reused without a new UI system. */
-  private readonly enqueueInput = new PiInput();
+  /** Inline enqueue form shared with the queue pane. */
+  private readonly enqueuePrompt = new EnqueuePrompt({
+    profiles: () => this.settings.getView()?.profiles ?? [],
+    sessionToken: () => this.sessionToken,
+    requestRender: () => this.requestRender(),
+    post: (payload,) => enqueueQueueTurn(payload, this.sessionToken,),
+    reloadQueue: () => this.queue.load(this.sessionToken, this.queueFilters,),
+  },); /** Stats block, loaded on every refresh whether or not runs exist. */
+  private statsLines: string[] = [];
+  /** Server-side run filters, editable from the runs pane. */
+  private runFilters: HarnessRunFilters = {};
+  /** Server-side queue filters, editable from the queue pane. */
+  private queueFilters: HarnessQueueFilters = {};
+  /** Inline prompt for filters or exact priority, when open. */
+  private promptMode: PromptMode | null = null;
+  private readonly promptInput = new PiInput();
+  private promptError: string | null = null;
   /** Pending repo-access root-change requests. */
   private readonly escalations: PendingEscalations;
   /** Read-only harness model discovery rows. */
@@ -200,121 +201,17 @@ export class HarnessView implements Component, Focusable {
 
   /** @returns whether the inline enqueue prompt owns the keyboard */
   isEnqueuePromptOpen(): boolean {
-    return this.enqueueField !== null;
+    return this.enqueuePrompt.isOpen();
   }
 
   /**
    * Keep Esc/`q` inside the prompt instead of letting the shell close the
    * overlay; function keys still belong to the shell.
    * @param _data - raw key data (only the open state matters)
-   * @returns true while the enqueue prompt is collecting a field
+   * @returns true while a prompt is collecting input
    */
   capturesInput(_data: string,): boolean {
-    return this.visibleFlag && this.enqueueField !== null;
-  }
-
-  /** Open the prompt on the first canonical field; one POST per completed form. */
-  private startEnqueue(): void {
-    if (this.submitting || this.enqueueField !== null) { return; }
-    this.enqueueDraft = emptyEnqueueDraft();
-    this.enqueueError = null;
-    this.enqueueField = 0;
-    this.enqueueInput.setValue("",);
-    this.enqueueInput.prompt = enqueuePromptLabel(ENQUEUE_FIELDS[0]!,);
-  }
-
-  /** Commit one field, then ask for the next or POST the finished body. */
-  private commitEnqueueField(): void {
-    if (this.enqueueField === null) { return; }
-    const field = ENQUEUE_FIELDS[this.enqueueField];
-    if (field === undefined) { return; }
-    const value = field === "profile"
-      ? resolveProfilePick(
-        this.enqueueInput.getValue(),
-        sortedProfileOptions(this.settings.getView()?.profiles ?? [],),
-      )
-      : this.enqueueInput.getValue();
-
-    if (field === "effort" && value !== "" && !isAcceptedEffort(value,)) {
-      this.enqueueError = "effort must be one of: low, medium, high (or empty)";
-      this.enqueueInput.setValue("",);
-      return;
-    }
-
-    if (field === "priority" && value !== "" && !/^-?\d+$/.test(value,)) {
-      this.enqueueError = "priority must be a safe integer (or empty)";
-      this.enqueueInput.setValue("",);
-      return;
-    }
-
-    if (field === "priority" && value !== "" && !Number.isSafeInteger(Number(value,),)) {
-      this.enqueueError = "priority must be a safe integer (or empty)";
-      this.enqueueInput.setValue("",);
-      return;
-    }
-
-    if (
-      field === "deadline" && value !== "" &&
-      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value,) || Number.isNaN(toDate(value,).getTime(),))
-    ) {
-      this.enqueueError = "deadline must be an ISO date-time (or empty)";
-      this.enqueueInput.setValue("",);
-      return;
-    }
-
-    this.enqueueDraft[field] = value;
-    this.enqueueError = null;
-    const next = this.enqueueField + 1;
-    if (next < ENQUEUE_FIELDS.length) {
-      this.enqueueField = next;
-      this.enqueueInput.setValue("",);
-      this.enqueueInput.prompt = enqueuePromptLabel(ENQUEUE_FIELDS[next]!,);
-      return;
-    }
-
-    this.enqueueField = null;
-    void this.enqueueQueued();
-  }
-
-  /** Drop the prompt; a POST already in flight still finishes on its own. */
-  private cancelEnqueue(): void {
-    this.enqueueField = null;
-    this.enqueueInput.setValue("",);
-  }
-
-  /**
-   * POST the typed fields as the canonical enqueue body and reload the queue.
-   * @throws never — a refusal lands on the queue message
-   */
-  private async enqueueQueued(): Promise<void> {
-    if (this.submitting) { return; }
-    this.submitting = true;
-    const { profile, chatId, actorId, prompt, model, effort, priority, worktreeRef, turnKey, deadline, batchId, } =
-      this.enqueueDraft;
-
-    const turn: QueueEnqueuePayload["turns"][number] = { profile, prompt, chatId, actorId, };
-    if (model !== "") { turn.model = model; }
-    if (effort === "low" || effort === "medium" || effort === "high") { turn.effort = effort; }
-    if (priority !== "") { turn.priority = Number(priority,); }
-    if (worktreeRef !== "") { turn.worktreeRef = worktreeRef; }
-    if (turnKey.trim() !== "") { turn.turnKey = turnKey.trim(); }
-    if (deadline.trim() !== "") { turn.deadline = toDate(deadline.trim(),).toISOString(); }
-    const payload: QueueEnqueuePayload = { turns: [turn,], };
-    if (batchId.trim() !== "") { payload.batchId = batchId.trim(); }
-
-    try {
-      const result = await enqueueQueueTurn(payload, this.sessionToken,);
-      if (!result.ok) {
-        this.enqueueError = result.error;
-        return;
-      }
-
-      this.enqueueError = null;
-      await this.queue.load(this.sessionToken,);
-    } finally {
-      this.submitting = false;
-      this.requestRender();
-    }
+    return this.visibleFlag && (this.enqueuePrompt.isOpen() || this.promptMode !== null);
   }
 
   /** @param width */
@@ -396,20 +293,13 @@ export class HarnessView implements Component, Focusable {
           lines.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
 
-        if (!this.queue.hasItems() && this.enqueueField === null) {
+        if (!this.queue.hasItems() && !this.enqueuePrompt.isOpen()) {
           lines.push(`{gray-fg}[${ENQUEUE_KEY}] enqueue a turn{/gray-fg}`,);
         }
 
-        if (this.enqueueField !== null) {
-          if (ENQUEUE_FIELDS[this.enqueueField] === "profile") {
-            lines.push(...formatProfilePickerLines(sortedProfileOptions(this.settings.getView()?.profiles ?? [],),),);
-          }
-
-          lines.push("", ...this.enqueueInput.render(Math.max(1, inner - 2,),),);
-        }
-
-        if (this.enqueueError !== null) {
-          lines.push(`{red-fg}Enqueue failed: ${escapeMarkup(this.enqueueError,)}{/red-fg}`,);
+        lines.push(...this.enqueuePrompt.render(inner,),);
+        if (this.promptMode === "queue-filter" || this.promptMode === "priority") {
+          lines.push(...this.renderPrompt(inner,),);
         }
 
         break;
@@ -500,7 +390,8 @@ export class HarnessView implements Component, Focusable {
           lines.push(`{bold}Runs ←{/bold}`, ...this.menu.render(inner,),);
         }
 
-        lines.push(...this.detailLines, ...this.usageLines,);
+        lines.push(...this.detailLines, ...this.usageLines, ...this.statsLines,);
+        if (this.promptMode === "run-filter") { lines.push(...this.renderPrompt(inner,),); }
         break;
       }
     }
@@ -513,12 +404,19 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag) { return; }
     this.ensureVisibleFocus();
 
-    if (this.enqueueField !== null) {
-      if (matchesKey(data, "escape",)) { this.cancelEnqueue(); }
-      else if (matchesKey(data, "enter",)) {
-        this.commitEnqueueField();
+    if (this.enqueuePrompt.handleInput(data,)) {
+      this.requestRender();
+      return;
+    }
+
+    if (this.promptMode !== null) {
+      if (matchesKey(data, "escape",)) {
+        this.promptMode = null;
+        this.promptError = null;
+      } else if (matchesKey(data, "enter",)) {
+        void this.commitPrompt();
       } else {
-        this.enqueueInput.handleInput(data,);
+        this.promptInput.handleInput(data,);
       }
 
       this.requestRender();
@@ -543,7 +441,9 @@ export class HarnessView implements Component, Focusable {
         this.pending.handleInput(data,);
       }
     } else if (this.focus === "queue") {
-      if (data === ENQUEUE_KEY) { this.startEnqueue(); }
+      if (data === ENQUEUE_KEY) { this.enqueuePrompt.start(); }
+      else if (data === "/") { this.startPrompt("queue-filter",); }
+      else if (data === "P") { this.startPrompt("priority",); }
       else if (this.queue.hasItems()) {
         if (data === CANCEL_KEY) {
           void this.cancelQueued();
@@ -625,7 +525,9 @@ export class HarnessView implements Component, Focusable {
       }
     } else if (this.focus === "runs") {
       const run = this.runs[this.menu.getCursor()];
-      if (data === FILES_KEY && run !== undefined) {
+      if (data === "/") {
+        this.startPrompt("run-filter",);
+      } else if (data === FILES_KEY && run !== undefined) {
         void this.files.load(this.sessionToken, run.runId, "",);
         this.focus = "files";
       } else {
@@ -693,7 +595,7 @@ export class HarnessView implements Component, Focusable {
     await this.pending.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
-    await this.queue.load(this.sessionToken,);
+    await this.queue.load(this.sessionToken, this.queueFilters,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
     await this.escalations.load(this.sessionToken,);
@@ -721,7 +623,7 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? formatUsage(usage.data.items ?? [],).split("\n",) : [];
 
-    const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
+    const result = await loadRuns(RUN_LIMIT, this.sessionToken, this.runFilters,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];
@@ -738,15 +640,16 @@ export class HarnessView implements Component, Focusable {
     this.menu.resetCursor();
     this.renderList();
 
+    // Stats are always served, so load them even when runs exist: the detail
+    // pane used to hide them behind an empty run list.
+    const stats = await loadStats(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.statsLines = stats.ok && stats.data ? formatStats(stats.data,).split("\n",) : [];
+
     if (this.runs.length > 0) {
       void this.showDetail(0, seq,);
     } else {
-      const stats = await loadStats(this.sessionToken,);
-      if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
-      if (stats.ok && stats.data) {
-        this.detailLines = formatStats(stats.data,).split("\n",);
-        this.requestRender();
-      }
+      this.requestRender();
     }
   }
 
@@ -883,6 +786,59 @@ export class HarnessView implements Component, Focusable {
       this.settings.setSaving(false,);
       this.requestRender();
     }
+  }
+
+  /** Open the inline filter/priority prompt pre-filled with the current value. */
+  private startPrompt(mode: PromptMode,): void {
+    this.promptMode = mode;
+    this.promptError = null;
+    if (mode === "run-filter") {
+      this.promptInput.setValue(formatFilterPairs({ ...this.runFilters, },),);
+      this.promptInput.prompt = "run filters key=value...: ";
+    } else if (mode === "queue-filter") {
+      this.promptInput.setValue(formatFilterPairs({ ...this.queueFilters, },),);
+      this.promptInput.prompt = "queue filters key=value...: ";
+    } else {
+      this.promptInput.setValue(String(this.queue.highlighted()?.priority ?? "",),);
+      this.promptInput.prompt = "exact priority: ";
+    }
+  }
+
+  /** Parse and apply the open prompt, then reload the affected list. */
+  private async commitPrompt(): Promise<void> {
+    const mode = this.promptMode;
+    const raw = this.promptInput.getValue().trim();
+    this.promptMode = null;
+    this.promptError = null;
+    try {
+      if (mode === "run-filter") {
+        this.runFilters = parseRunFilters(raw,);
+        await this.refresh();
+      } else if (mode === "queue-filter") {
+        this.queueFilters = parseQueueFilters(raw,);
+        await this.queue.load(this.sessionToken, this.queueFilters,);
+      } else if (mode === "priority") {
+        if (!/^-?\d+$/.test(raw,) || !Number.isSafeInteger(Number(raw,),)) {
+          throw new Error("priority must be a safe integer",);
+        }
+
+        await this.queue.setPriority(this.sessionToken, Number(raw,),);
+      }
+    } catch (error) {
+      this.promptError = error instanceof Error ? error.message : String(error,);
+    }
+
+    this.requestRender();
+  }
+
+  /** @param inner - inner frame width */
+  private renderPrompt(inner: number,): string[] {
+    const rows = ["", ...this.promptInput.render(Math.max(1, inner - 2,),),];
+    if (this.promptError !== null) {
+      rows.push(`{red-fg}${escapeMarkup(this.promptError,)}{/red-fg}`,);
+    }
+
+    return rows;
   }
 
   private renderList(): void {

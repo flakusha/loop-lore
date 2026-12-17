@@ -107,7 +107,7 @@ describe("generateImage", () => {
     }) as unknown as typeof fetch;
 
     const result = await generateImage(makeHost({ chatId: null, },), "a cat",);
-    expect(result,).toEqual({ ok: false, error: "No active chat. Create or select a chat first.", },);
+    expect(result,).toEqual({ ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", },);
   });
 
   it("errors without fetching on a blank prompt", async () => {

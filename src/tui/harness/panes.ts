@@ -40,9 +40,9 @@ export const PANE_LABELS: Record<PaneFocus, string> = {
 };
 
 export const PANE_HINTS: Record<PaneFocus, string> = {
-  runs: "[Enter] detail  [f] files  [Tab] next  [Esc] close",
+  runs: "[Enter] detail  [f] files  [/] filters  [Tab] next  [Esc] close",
   pending: "[a] approve  [d] deny  [Tab] next",
-  queue: "[n] enqueue  [x] cancel  [p] bump  [X] interrupt  [Tab] next",
+  queue: "[n] enqueue  [x] cancel  [p] bump  [P] exact  [/] filter  [Tab]",
   escalations: "[a] approve  [d] deny  [Tab] next",
   models: "[Tab] next",
   settings: "[e] enable  [space] ack  [s] save  [Tab] next",

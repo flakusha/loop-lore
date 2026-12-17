@@ -174,7 +174,7 @@ describe("handleSend", () => {
     const host = makeHost({ chatId: null, },);
     setFetch(fetchMustNotBeCalled(),);
     await handleSend(host, "hello",);
-    expect(host.showErrorMessages,).toEqual(["No active chat. Create or select a chat first.",],);
+    expect(host.showErrorMessages,).toEqual(["No active chat. Press F1 to pick one, or create a chat first.",],);
   });
 
   it("returns without sending when isSending is already true", async () => {

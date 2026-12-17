@@ -11,6 +11,7 @@ import { resetEffectiveServerBindForTests, setEffectiveServerBind, } from "../co
 import { getApiBase, } from "../utils/api-base";
 import {
   ensureLocalServer,
+  LocalServerStartError,
   resetAutostartForTests,
   type ServerChild,
   setAutostartSeamsForTests,
@@ -174,7 +175,7 @@ describe("ensureLocalServer", () => {
   test("health never arrives → actionable error, child killed, singleton cleared", async () => {
     await expect(
       ensureLocalServer({ apiBase: BASE, timeoutMs: 30, },),
-    ).rejects.toThrow(/did not become healthy at http:\/\/127\.0\.0\.1:4567/,);
+    ).rejects.toThrow(/did not become healthy within 30ms/,);
 
     expect(fake.signals,).toEqual(["SIGTERM",],);
     expect(await ensureLocalServer({ apiBase: BASE, noAutoStart: true, },),).toBeUndefined();
@@ -213,5 +214,12 @@ describe("ensureLocalServer", () => {
     expect(process.listenerCount("exit",),).toBe(before + 1,);
     await handle?.stop();
     expect(process.listenerCount("exit",),).toBe(before,);
+  });
+
+  test("start error keeps the child exit code", () => {
+    const error = new LocalServerStartError("boom", 75,);
+    expect(error.name,).toBe("LocalServerStartError",);
+    expect(error.exitCode,).toBe(75,);
+    expect(error.message,).toBe("boom",);
   });
 });

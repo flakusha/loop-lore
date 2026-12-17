@@ -146,12 +146,6 @@ export class ChatWidget implements Component, ChatHost {
 
   /** @param width */
   render(width: number,): readonly string[] {
-    // Transcript gets everything above the completion strip (1) and the
-    // framed input (3).
-    const transcriptHeight = Math.max(1, this.bodyHeight - 4,);
-    this.transcript.setHeight(transcriptHeight,);
-    if (width !== this.renderWidth) { this.rewrapTranscript(width,); }
-    this.applyTranscript();
     const strip = this.completionHint
       ? truncateToWidth(tagsToAnsi(`{cyan-fg}${this.completionHint}{/cyan-fg}`,), width,)
       : "";
@@ -162,6 +156,12 @@ export class ChatWidget implements Component, ChatHost {
       width,
       color: "cyan",
     },);
+
+    // The multi-line editor grows with its buffer: the transcript gets every
+    // row the completion strip (1) and the framed input do not need.
+    this.transcript.setHeight(Math.max(1, this.bodyHeight - 1 - framed.length,),);
+    if (width !== this.renderWidth) { this.rewrapTranscript(width,); }
+    this.applyTranscript();
 
     return [...this.transcript.render(width,), strip, ...framed,];
   }
@@ -532,7 +532,14 @@ export class ChatWidget implements Component, ChatHost {
    * @returns resolves after dispatching to the API and updating local state.
    */
   async handleSend(text: string, attachments?: MessageAttachment[],): Promise<void> {
-    return handleSendDispatch(this, text, attachments,);
+    // The editor clears its buffer before onSubmit runs; disabling submit
+    // keeps whatever the user types during the turn instead of dropping it.
+    this.input.disableSubmit = true;
+    try {
+      return await handleSendDispatch(this, text, attachments,);
+    } finally {
+      this.input.disableSubmit = false;
+    }
   }
 
   /**

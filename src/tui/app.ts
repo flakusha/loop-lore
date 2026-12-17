@@ -27,6 +27,7 @@ import { AssetView, } from "./asset-view";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, type HarnessView, } from "./harness";
+import { HelpOverlay, } from "./help-overlay";
 import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
 import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
@@ -186,6 +187,7 @@ export class TUIApp {
   chat!: ChatWidget;
   assets!: AssetView;
   harness!: HarnessView;
+  help!: HelpOverlay;
   chatPicker!: ChatPicker;
   models!: ModelsOverlay;
   settings!: SettingsOverlay;
@@ -212,7 +214,9 @@ export class TUIApp {
     if (options.startLocalServer === undefined) { setServerReadyGate(whenServerReady,); }
     let sendTimeoutMs: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
-    // default so a broken config file still yields a working TUI.
+    // default so a broken config file still yields a working TUI, but keep
+    // the reason so the first paint can say why the defaults are in use.
+    let configError: string | undefined;
     let tuiEnabled = TUI_DEFAULTS.enabled;
     try {
       const config = loadConfig();
@@ -222,7 +226,8 @@ export class TUIApp {
       sendTimeoutMs = config.tui.sendTimeoutMs;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
-      getLogger().warn(`tui: failed to load config; using defaults: ${(error as Error).message}`,);
+      configError = (error as Error).message;
+      getLogger().warn(`tui: failed to load config; using defaults: ${configError}`,);
     }
 
     // The shared token store is authoritative; read it after the bind is
@@ -390,6 +395,8 @@ export class TUIApp {
       onSessionTokenChange: onTokenChange,
     },);
 
+    this.help = new HelpOverlay();
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -406,7 +413,10 @@ export class TUIApp {
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.firstRunLine = firstRunStatus(this.tokenPresent, "starting",);
+    this.firstRunLine = configError === undefined
+      ? firstRunStatus(this.tokenPresent, "starting",)
+      : `config: ${configError} (using defaults)`;
+
     this.updateStatus(this.firstRunLine,);
 
     // Paint first, then bind the API base to whatever the bounded boot chose.
@@ -429,6 +439,7 @@ export class TUIApp {
       const overlay of [
         this.chatPicker,
         this.harness,
+        this.help,
         this.models,
         this.settings,
         this.admin,
@@ -442,7 +453,12 @@ export class TUIApp {
       overlay.show = (): void => {
         if (handle) { handle.setHidden(false,); }
         else {
-          handle = this.tui.showOverlay(overlay, { fullscreen: true, anchor: "top-left", },);
+          handle = this.tui.showOverlay(overlay, {
+            fullscreen: true,
+            anchor: "top-left",
+            // No mouse handlers exist in src/tui: keep native select/copy working.
+            mouseTracking: false,
+          },);
         }
 
         originalShow();
@@ -528,7 +544,7 @@ export class TUIApp {
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
-      this.harness.isVisible() || this.chatPicker.isVisible()
+      this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();

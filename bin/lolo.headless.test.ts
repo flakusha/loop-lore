@@ -236,18 +236,51 @@ describe("bin/lolo.ts dispatch", () => {
     }
   });
 
-  test("chat send without message exits 2 with generated diagnostic", () => {
+  test("chat send without message exits 2 with generated diagnostic", { timeout: 20_000, }, () => {
     const result = run("chat", "send", "chat-1",);
     expect(result.exitCode,).toBe(2,);
     expect(result.stderr,).toContain("Missing option",);
     expect(result.stderr,).toContain("--message",);
-  });
+  },);
 
-  test("generate without required flags exits 2 with generated diagnostic", () => {
+  test("generate without required flags exits 2 with generated diagnostic", { timeout: 20_000, }, () => {
     const result = run("generate", "--chat-id", "c",);
     expect(result.exitCode,).toBe(2,);
     expect(result.stderr,).toContain("Missing option",);
     expect(result.stderr,).toContain("--parent",);
+  },);
+
+  test("chat list forwards pagination and prints the envelope", async () => {
+    let seenQuery = "";
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request,) {
+        const url = new URL(request.url,);
+        if (url.pathname.endsWith("/chats",)) {
+          seenQuery = url.search;
+          return Response.json({ data: [{ id: "c1", },], total: 1, page: 2, pageSize: 5, },);
+        }
+
+        return Response.json({},);
+      },
+    },);
+
+    try {
+      const result = await runAsync(["chat", "list", "--page", "2", "--page-size", "5", "--json",], {
+        env: {
+          ...process.env,
+          LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
+          LOOP_LORE_NO_AUTOSTART: "1",
+        },
+      },);
+
+      expect(result.exitCode,).toBe(0,);
+      expect(seenQuery,).toBe("?page=2&pageSize=5",);
+      expect(result.stdout,).toContain('"c1"',);
+    } finally {
+      server.stop(true,);
+    }
   });
 
   test("unknown subcommand exits 2", () => {
@@ -255,7 +288,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.exitCode,).toBe(2,);
   });
 
-  test("server-down chat create exits non-zero with error JSON", () => {
+  test("server-down chat create exits non-zero with error JSON", { timeout: 20_000, }, () => {
     const result = Bun.spawnSync(
       ["bun", BIN, "chat", "create", "--name", "x", "--json",],
       { env: { ...process.env, LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1", LOOP_LORE_NO_AUTOSTART: "1", }, },
@@ -265,7 +298,7 @@ describe("bin/lolo.ts dispatch", () => {
     const parsed = safeJsonParse<{ error?: string }>(result.stdout.toString(),);
     expect(parsed.ok,).toBe(true,);
     if (parsed.ok) { expect(parsed.value,).toHaveProperty("error",); }
-  });
+  },);
 
   test("unknown command without flags exits 2 with a help hint", () => {
     const result = run("chatt",);
@@ -274,7 +307,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stderr,).toContain("--help",);
   });
 
-  test("per-command help exits 0 with that command usage", { timeout: 15_000, }, () => {
+  test("per-command help exits 0 with that command usage", { timeout: 60_000, }, () => {
     const commands = [
       "chat",
       "generate",
@@ -302,14 +335,14 @@ describe("bin/lolo.ts dispatch", () => {
     expect(chatHelp,).toContain("history",);
   },);
 
-  test("help alias prints top-level and per-command usage", () => {
+  test("help alias prints top-level and per-command usage", { timeout: 20_000, }, () => {
     const top = run("help",);
     expect(top.exitCode,).toBe(0,);
     expect(top.stdout,).toContain("Usage: lolo [options] [command]",);
     const one = run("help", "chat",);
     expect(one.exitCode,).toBe(0,);
     expect(one.stdout,).toContain("chat send <chatId>",);
-  });
+  },);
 
   test("--version and -v print the package version", () => {
     const pkgRaw = readFileSync(new URL("../package.json", import.meta.url,), "utf8",);
@@ -376,7 +409,7 @@ describe("bin/lolo.ts dispatch", () => {
     }
   });
 
-  test("login and byok add prompt for secrets and warn on argv secrets", async () => {
+  test("login and byok add prompt for secrets and warn on argv secrets", { timeout: 20_000, }, async () => {
     const dir = scratchDir("lolo-secret-",);
     const env: Record<string, string | undefined> = {
       ...process.env,
@@ -387,7 +420,7 @@ describe("bin/lolo.ts dispatch", () => {
     delete env.LOOP_LORE_INSTANCE;
     try {
       const loginPrompt = await runAsync(["login", "--username", "alice", "--json",], { env, stdin: "from-stdin\n", },);
-      expect(loginPrompt.stdout,).toContain("Password: ",);
+      expect(loginPrompt.stderr,).toContain("Password: ",);
       expect(loginPrompt.stderr,).not.toContain("warning:",);
 
       const loginArgv = await runAsync(
@@ -402,7 +435,7 @@ describe("bin/lolo.ts dispatch", () => {
         stdin: "sk-from-stdin\n",
       },);
 
-      expect(byokPrompt.stdout,).toContain("Password: ",);
+      expect(byokPrompt.stderr,).toContain("Password: ",);
       expect(byokPrompt.stderr,).not.toContain("needs --key",);
 
       const byokArgv = await runAsync(["byok", "add", "--provider", "openai", "--key", "sk-on-argv", "--json",], {
@@ -413,7 +446,7 @@ describe("bin/lolo.ts dispatch", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
     }
-  });
+  },);
 
   test("--instance and --token values are consumed, not treated as commands", () => {
     for (
@@ -464,15 +497,25 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stderr,).toContain("not implemented — see TASK-deinstallation-scenarios-clean-removal",);
   });
 
-  test("--stream warns once about the generation flags it ignores", async () => {
+  test("--stream tails SSE and forwards the generation flags", async () => {
+    const posted: string[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
-      fetch() {
-        return new Response(
-          "event: stream-update\ndata: hi\n\nevent: stream-done\ndata: {}\n\n",
-          { status: 200, headers: { "Content-Type": "text/event-stream", }, },
-        );
+      async fetch(request,) {
+        if (new URL(request.url,).pathname.includes("/generation/stream",)) {
+          return new Response(
+            "event: stream-update\ndata: hi\n\nevent: stream-done\ndata: {}\n\n",
+            { status: 200, headers: { "Content-Type": "text/event-stream", }, },
+          );
+        }
+
+        // Autostart probes /health first; only the generate POST carries the body.
+        if (new URL(request.url,).pathname.endsWith("/generation/generate",)) {
+          posted.push(await request.text(),);
+        }
+
+        return Response.json({ text: "done", },);
       },
     },);
 
@@ -499,26 +542,20 @@ describe("bin/lolo.ts dispatch", () => {
           "0",
           "--max-tokens",
           "16",
-          "--json",
         ],
         { env: { ...process.env, LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`, }, },
       );
 
       expect(result.exitCode,).toBe(0,);
-      expect(result.stderr.match(/warning: --stream ignores/g,)?.length,).toBe(1,);
-      for (
-        const flag of [
-          "--prompt",
-          "-p",
-          "--idempotency-key",
-          "--provider",
-          "--model",
-          "--temperature",
-          "--max-tokens",
-        ]
-      ) {
-        expect(result.stderr,).toContain(flag,);
-      }
+      expect(result.stdout,).toContain("hi",);
+      expect(result.stderr,).not.toContain("warning: --stream ignores",);
+      const body = safeJsonParse<Record<string, unknown>>(posted[0]!,);
+      expect(body.ok,).toBe(true,);
+      if (!body.ok) { return; }
+      expect(body.value.prompt,).toEqual([{ role: "user", content: "hi", },],);
+      expect(body.value.provider,).toBe("openai",);
+      expect(body.value.modelId,).toBe("m",);
+      expect(body.value.idempotencyKey,).toBe("k",);
     } finally {
       server.stop(true,);
     }

@@ -85,7 +85,8 @@ type PasswordInput = NodeJS.ReadableStream & {
 
 /**
  * Read a secret without echoing it. A TTY gets readline raw mode (echo off);
- * piped stdin keeps the muted output stream. The prompt goes to stdout.
+ * piped stdin keeps the muted output stream. The prompt goes to stderr so
+ * `--json` stdout stays a single parseable envelope.
  * @param input - secret source, stdin by default.
  * @returns the typed password.
  */
@@ -93,10 +94,10 @@ export async function promptPassword(input: PasswordInput = process.stdin,): Pro
   // TTY mode attaches resize listeners, so the muted sink must be an emitter.
   const muted = Object.assign(new EventEmitter(), { write: () => false, },) as unknown as NodeJS.WritableStream;
   const rl = createInterface({ input, output: muted, terminal: Boolean(input.isTTY,), },);
-  process.stdout.write("Password: ",);
+  process.stderr.write("Password: ",);
   const answer = await new Promise<string>((resolve,) => rl.question("", resolve,));
   rl.close();
-  process.stdout.write("\n",);
+  process.stderr.write("\n",);
   return answer;
 }
 

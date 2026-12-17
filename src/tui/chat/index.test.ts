@@ -307,8 +307,8 @@ describe("ChatWidget focus + completion", () => {
     chat.setChatId("chat-1",);
     await tick(2,);
 
-    chat.input.setValue("/h",);
-    chat.input.onChange?.();
+    chat.input.handleInput("/",);
+    chat.input.handleInput("h",);
     await tick(2,);
 
     const withHint = stripRows(chat.render(60,),).join("\n",);

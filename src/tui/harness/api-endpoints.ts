@@ -20,18 +20,33 @@ import type {
 } from "./api-types";
 import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
+/** Server-side run filters the runs route accepts. */
+export interface HarnessRunFilters {
+  model?: string;
+  profile?: string;
+  taskType?: string;
+  result?: string;
+  turnId?: string;
+}
+
 /**
  * Load recent harness runs.
  * @param limit - max number of runs to return
  * @param sessionToken - admin session token
+ * @param filters - optional server-side run filters
  * @returns the fetch result carrying up to `limit` run summaries
  */
 export async function loadRuns(
   limit: number,
   sessionToken: string | undefined,
+  filters: HarnessRunFilters = {},
 ): Promise<HarnessFetchResult<{ items: HarnessRunSummary[] }>> {
-  const url = `${API_BASE}/api/v1/harness/runs?limit=${encodeURIComponent(String(limit,),)}`;
-  return doFetch(url, sessionToken,);
+  const query = new URLSearchParams({ limit: String(limit,), },);
+  for (const [key, value,] of Object.entries(filters,)) {
+    if (value !== undefined && value !== "") { query.set(key, value,); }
+  }
+
+  return doFetch(`${API_BASE}/api/v1/harness/runs?${query.toString()}`, sessionToken,);
 }
 
 /**
@@ -157,17 +172,30 @@ export async function loadPendingPermissions(
 
 /**
  * Load the harness turn queue (newest first, with live occupancy).
+ * @param limitOrToken - max rows, or the session token (legacy one-arg form)
  * @param sessionToken - admin session token
+ * @param filters - optional server-side status/batch/limit filters
  * @returns the fetch result carrying the listed turns
  */
+export interface HarnessQueueFilters {
+  batchId?: string;
+  status?: string;
+  limit?: number;
+}
+
 export async function loadQueue(
   limitOrToken?: number | string,
   sessionToken?: string,
+  filters: HarnessQueueFilters = {},
 ): Promise<HarnessFetchResult<QueueView>> {
-  const limit = typeof limitOrToken === "number" ? limitOrToken : undefined;
-  const token = typeof limitOrToken === "number" ? sessionToken : limitOrToken;
-  const suffix = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit,),)}`;
-  return doFetch(`${API_BASE}/api/v1/harness/queue${suffix}`, token,);
+  const limit = typeof limitOrToken === "number" ? limitOrToken : filters.limit;
+  const token = typeof limitOrToken === "string" ? limitOrToken : sessionToken;
+  const query = new URLSearchParams();
+  if (limit !== undefined) { query.set("limit", String(limit,),); }
+  if (filters.batchId !== undefined && filters.batchId !== "") { query.set("batchId", filters.batchId,); }
+  if (filters.status !== undefined && filters.status !== "") { query.set("status", filters.status,); }
+  const qs = query.toString();
+  return doFetch(`${API_BASE}/api/v1/harness/queue${qs === "" ? "" : `?${qs}`}`, token,);
 }
 
 /**
