@@ -151,5 +151,9 @@ export function chatState() {
   // (as in chatSettings) would freeze it to a static empty array.
   mergeReactiveSource(state, actorModelActions,);
 
+  // Object-valued slice fields spread by reference; claim per-instance copies
+  // so two chat components cannot share image-variant state.
+  (state as unknown as { initMediaVariants?: () => void }).initMediaVariants?.();
+
   return state as unknown as AlpineState<ChatState>;
 }

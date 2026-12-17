@@ -43,6 +43,8 @@ export interface MediaVariantsState {
   _previewImages: MessageAttachment[] | null;
   _previewImageIndex: number;
   _previewMessageId: string | null;
+  /** Claim per-component copies of the object-valued state above. */
+  initMediaVariants(): void;
   /**
    * Image attachments of a message, in stored order.
    * @param msg - Chat message
@@ -107,6 +109,14 @@ export const mediaVariants:
     _previewImages: null,
     _previewImageIndex: 0,
     _previewMessageId: null,
+
+    initMediaVariants() {
+      this._imageVariantIndex = {};
+      this._lastImagePrompt = {};
+      this._previewImages = null;
+      this._previewImageIndex = 0;
+      this._previewMessageId = null;
+    },
 
     messageImages(msg,) {
       return (msg.attachments ?? []).filter((a,) => a.type === "image");

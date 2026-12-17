@@ -48,15 +48,12 @@ function makeCtx(): TestCtx {
     },
   };
 
-  Object.assign(ctx, mediaVariants, {
-    _imageVariantIndex: {},
-    _lastImagePrompt: {},
-    _previewImages: null,
-    _previewImageIndex: 0,
-    _previewMessageId: null,
-  },);
+  const instance = ctx as unknown as TestCtx;
+  Object.assign(instance, mediaVariants,);
+  // Same hook chatState() runs: claim per-instance copies of the shared objects.
+  instance.initMediaVariants();
 
-  return ctx as unknown as TestCtx;
+  return instance;
 }
 
 describe("media variants", () => {
@@ -90,9 +87,17 @@ describe("media variants", () => {
     const first = makeCtx();
     const second = makeCtx();
     const msg = { id: "m1", attachments: [attachment("a1",), attachment("a2",),], };
+    first.openMessageImage(msg, attachment("a1",),);
     first.stepMessageImage(msg, 1,);
+    first.rememberImagePrompt("m1", "paint",);
     expect(first.activeMessageImage(msg,)?.assetId,).toBe("a2",);
     expect(second.activeMessageImage(msg,)?.assetId,).toBe("a1",);
+    expect(second._lastImagePrompt.m1,).toBeUndefined();
+    expect(second._previewImages,).toBeNull();
+    // Production init copies the objects, so the shared slice stays untouched.
+    expect(mediaVariants._imageVariantIndex,).toEqual({},);
+    expect(mediaVariants._lastImagePrompt,).toEqual({},);
+    expect(mediaVariants._previewImages,).toBeNull();
   });
 
   test("preview navigation mirrors the pick and close clears it", () => {
