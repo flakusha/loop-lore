@@ -12,7 +12,7 @@
  * XML-delimited to prevent prompt injection via the wrapped content.
  */
 import { wrapSection, } from "../../xml-utils";
-import type { AssembleContext, SectionBuilder, } from "../types";
+import type { SectionBuilder, } from "../types";
 
 /**
  * Resolve the note this section renders: chat override > actor > none.
@@ -20,7 +20,10 @@ import type { AssembleContext, SectionBuilder, } from "../types";
  * @returns {string | null}
  */
 export function effectiveAuthorNote(
-  ctx: Pick<AssembleContext, "chat" | "actor">,
+  ctx: {
+    chat: { author_note?: string | null };
+    actor: { post_history_instructions: string | null };
+  },
 ): string | null {
   const chatNote = ctx.chat.author_note;
   if (chatNote && chatNote.trim().length > 0) { return chatNote; }

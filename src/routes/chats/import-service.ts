@@ -133,7 +133,6 @@ export async function importChat({
       actorBySpeaker.set(key, await resolveCharacterActor(trx, userId, message.speaker,),);
     }
 
-    // TODO: carry the export's chat-level created_at once createChat accepts a timestamp.
     const chatId = await createChat(trx, {
       name: imported.name,
       type: imported.type,
@@ -142,6 +141,7 @@ export async function importChat({
       participantIds: [...new Set(actorBySpeaker.values(),),],
       visibility: imported.visibility,
       authorNote: imported.authorNote?.trim() || null,
+      createdAt: imported.createdAt ?? undefined,
     },);
 
     const warnings = [...imported.warnings,];

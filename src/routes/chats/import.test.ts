@@ -103,7 +103,7 @@ const LOOP_LORE_EXPORT = JSON.stringify({
 async function readChat(db: Kysely<DB>, chatId: string,) {
   return await db
     .selectFrom("chats",)
-    .select(["id", "name", "type", "mode", "created_by", "author_note",],)
+    .select(["id", "name", "type", "mode", "created_by", "author_note", "created_at",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 }
@@ -149,6 +149,7 @@ describe("POST /api/chats/import", () => {
       mode: "story",
       created_by: USER_ID,
       author_note: "Keep it terse",
+      created_at: "2024-01-02 03:04:05",
     },);
 
     const messages = await readMessages(db, body.chatId,);
@@ -271,15 +272,14 @@ describe("POST /api/chats/import", () => {
     await db.destroy();
   });
 
-  test("rejects an oversized file", async () => {
+  test("rejects an oversized file at the schema layer", async () => {
     const { db, } = await createTestDb();
     await seed(db,);
 
     const res = await postImport(makeApp(db, USER_ID,), { content: "a".repeat(MAX_IMPORT_BYTES + 1,), },);
-    const body = await res.json() as { error: string };
 
-    expect(res.status,).toBe(400,);
-    expect(body.error,).toContain("too large",);
+    // Elysia schema validation rejects before the handler/normalizer runs.
+    expect(res.status,).toBe(422,);
     await db.destroy();
   });
 

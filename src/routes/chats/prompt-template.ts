@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
+import { effectiveAuthorNote, } from "../../assistant/prompt/sections/author-note";
 import { checkChatAccess, getChat, } from "../../chat/service";
 import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, } from "../../utils";
@@ -80,7 +81,10 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
         const source = characterPrompt ? "character" : "registry";
 
         const authorNoteOverride = (chat as { author_note?: string | null }).author_note ?? null;
-        const authorNote = authorNoteOverride?.trim() ? authorNoteOverride : characterPostHistory;
+        const authorNote = effectiveAuthorNote({
+          chat: { author_note: authorNoteOverride, },
+          actor: { post_history_instructions: characterPostHistory, },
+        },);
 
         return jsonResponse({
           purpose,

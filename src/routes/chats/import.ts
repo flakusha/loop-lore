@@ -6,7 +6,7 @@
  * SillyTavern JSONL transcript and creates a chat owned by the caller.
  */
 import { type Context, Elysia, t, } from "elysia";
-import { normalizeChatImport, } from "../../chat/import/normalizer";
+import { MAX_IMPORT_BYTES, normalizeChatImport, } from "../../chat/import/normalizer";
 import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -28,8 +28,13 @@ interface AuthContext {
 type Ctx = Context & AuthContext;
 
 const ChatImportBody = t.Object({
-  /** Raw file text; the format is detected server-side. */
-  content: t.String(),
+  /**
+   * Raw file text; the format is detected server-side. The character cap
+   * mirrors the normalizer byte cap so an oversized upload is rejected at
+   * the schema layer before parsing (the normalizer still enforces the
+   * exact UTF-8 byte limit for multi-byte text).
+   */
+  content: t.String({ maxLength: MAX_IMPORT_BYTES, },),
   /** Original filename, used to name SillyTavern imports. */
   filename: t.Optional(t.String({ maxLength: 255, },),),
 },);

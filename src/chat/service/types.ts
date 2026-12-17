@@ -71,6 +71,8 @@ export interface CreateChatParams {
   promptOverride?: string | null;
   /** Per-chat Author's Note override; null keeps the actor default. */
   authorNote?: string | null;
+  /** Explicit `chats.created_at` (SQLite UTC text) for imports; DB default when omitted. */
+  createdAt?: string;
 }
 
 /** */

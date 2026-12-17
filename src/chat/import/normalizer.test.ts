@@ -70,6 +70,7 @@ describe("normalizeChatImport — loop-lore JSON export", () => {
     expect(imported.mode,).toBe("story",);
     expect(imported.visibility,).toBe("private",);
     expect(imported.authorNote,).toBe("Tavern voice",);
+    expect(imported.createdAt,).toBe("2024-01-02 03:04:05",);
     expect(imported.messages.map((m,) => [m.role, m.speaker, m.content, m.createdAt, m.visibility,]),).toEqual([
       ["user", "Ada", "First", "2024-01-02 03:04:05", "visible",],
       ["assistant", "Merlin", "Second", "2024-01-02 03:05:05", "visible",],

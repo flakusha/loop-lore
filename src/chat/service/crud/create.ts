@@ -85,6 +85,9 @@ export async function createChat(
         auto_advance: params.autoAdvance ?? null,
         prompt_override: params.promptOverride ?? null,
         author_note: params.authorNote ?? null,
+        // ponytail: undefined omits the column so the DB default applies;
+        // only the chat importer passes an explicit timestamp.
+        created_at: params.createdAt ?? undefined,
       },)
       .execute();
 

@@ -102,8 +102,10 @@ export interface MediaVariantsState {
 export const mediaVariants:
   & MediaVariantsState
   & ThisType<ChatState & MediaVariantsState> = {
-    // TODO: persist the selected image variant and last prompt per chat/message
-    // once a backend field exists; no backend mechanism for now.
+    // ponytail: variant pick + last prompt are session-only (reset on reload);
+    // persist when a per-message backend field exists (e.g. a messages meta
+    // variant index + last image prompt) - no field/convention today, and no
+    // speculative schema migration for this.
     _imageVariantIndex: {},
     _lastImagePrompt: {},
     _previewImages: null,

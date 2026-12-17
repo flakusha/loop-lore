@@ -49,8 +49,19 @@ export function parseTimestamp(value: unknown,): number | null {
  * @param ms - epoch milliseconds
  * @returns the SQLite UTC text form (`YYYY-MM-DD HH:MM:SS`)
  */
-function formatSqliteUtc(ms: number,): string {
+export function formatSqliteUtc(ms: number,): string {
   return toDate(ms,).toISOString().slice(0, 19,).replace("T", " ",);
+}
+
+/**
+ * Normalize an untrusted timestamp to SQLite UTC text, or null. Used for
+ * the chat-level `created_at` carried by a loop-lore export.
+ * @param value - number or date string from the export
+ * @returns SQLite UTC text, or null when unparseable
+ */
+export function toSqliteUtc(value: unknown,): string | null {
+  const ms = parseTimestamp(value,);
+  return ms === null ? null : formatSqliteUtc(ms,);
 }
 
 /**

@@ -16,7 +16,7 @@ import {
   MessageVisibility,
 } from "../../db/enums";
 import { isRecord, safeJsonParse, } from "../../utils";
-import { finalizeMessages, type PendingMessage, } from "./timestamps";
+import { finalizeMessages, type PendingMessage, toSqliteUtc, } from "./timestamps";
 import type { ImportedAttachment, ImportedChat, ImportParseResult, } from "./types";
 
 /** Hard cap on the uploaded file, enforced server-side before parsing. */
@@ -169,6 +169,7 @@ function parseLoopLoreExport(doc: Record<string, unknown>,): ImportedChat | null
     mode: enumMember(ChatMode, chat.mode,) ?? ChatMode.Direct,
     visibility: enumMember(ChatVisibility, chat.visibility,),
     authorNote: stringField(chat.author_note,),
+    createdAt: toSqliteUtc(chat.created_at,),
     messages: finalizeMessages(pending,),
     skipped,
     warnings: [

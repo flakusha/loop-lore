@@ -52,6 +52,8 @@ export interface ImportedChat {
   visibility?: ChatVisibility;
   /** Per-chat Author's Note override; null keeps the actor default. */
   authorNote: string | null;
+  /** Chat-level `created_at` from a loop-lore export, normalized; null when absent. */
+  createdAt?: string | null;
   messages: ImportedMessage[];
   /** Entries in the file that carried no importable message. */
   skipped: number;
