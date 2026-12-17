@@ -1,5 +1,5 @@
 import { describe, expect, test, } from "bun:test";
-import { imagePrompt, MAX_IMAGE_PROMPT, } from "./image-prompt";
+import { capImagePrompt, imagePrompt, MAX_IMAGE_PROMPT, } from "./image-prompt";
 
 interface PromptMsg {
   id: string;
@@ -121,5 +121,10 @@ describe("imagePrompt", () => {
     expect(ctx.sent,).toEqual([],);
     expect(ctx._imagePromptOpen,).toBe(false,);
     expect(ctx._imagePromptText,).toBe("",);
+  });
+
+  test("capImagePrompt truncates to the backend limit", () => {
+    expect(capImagePrompt("short",),).toBe("short",);
+    expect(capImagePrompt("a".repeat(MAX_IMAGE_PROMPT + 50,),),).toHaveLength(MAX_IMAGE_PROMPT,);
   });
 });

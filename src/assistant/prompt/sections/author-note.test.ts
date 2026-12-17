@@ -28,7 +28,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import type { GenerationMessage, } from "../../../generation/gen-types-options";
 import type { AssembleActor, AssembleChat, AssembleContext, } from "../types";
-import { authorNoteSection, } from "./author-note";
+import { authorNoteSection, effectiveAuthorNote, } from "./author-note";
 import { postHistorySection, } from "./post-history";
 
 const DUMMY_DB = {} as unknown as Kysely<DB>;
@@ -159,5 +159,11 @@ describe("author-note precedence (chat override > actor > skipped)", () => {
     expect(authorNoteSection.enabled(ctxWith(null,),),).toBe(false,);
     expect(authorNoteSection.enabled(ctxWith(null, "  ",),),).toBe(false,);
     expect(authorNoteSection.enabled(ctxWith("", "",),),).toBe(false,);
+  });
+
+  test("effectiveAuthorNote resolves override, fallback and none", () => {
+    expect(effectiveAuthorNote(ctxWith(NOTE, CHAT_NOTE,),),).toBe(CHAT_NOTE,);
+    expect(effectiveAuthorNote(ctxWith(NOTE, "  ",),),).toBe(NOTE,);
+    expect(effectiveAuthorNote(ctxWith(null, null,),),).toBeNull();
   });
 });
