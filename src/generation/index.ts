@@ -132,3 +132,14 @@ export type {
   AssetPipelineResult,
 } from "./asset-pipeline";
 export { buildAssetPipeline, } from "./asset-pipeline";
+export {
+  classifyRefusal,
+  getRefusalCount,
+  recordRefusal,
+  recordRefusalClassification,
+  REFUSAL_SHORT_TEXT_MAX_WORDS,
+  type RefusalClassification,
+  refusalCounterKey,
+  type RefusalCounterRecord,
+  type RefusalVerdict,
+} from "./refusal-classifier";
