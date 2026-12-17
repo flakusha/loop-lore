@@ -52,10 +52,35 @@ describe("resolveStateRoot", () => {
 
   test("blank XDG_STATE_HOME falls back to ~/.local/state", () => {
     for (const env of [{}, { XDG_STATE_HOME: "", }, { XDG_STATE_HOME: "   ", },] as StateEnv[]) {
-      expect(resolveStateRoot(env,),).toBe(
+      expect(resolveStateRoot(env, "linux",),).toBe(
         path.join(os.homedir(), ".local", "state", APP_STATE_DIR_NAME,),
       );
     }
+  });
+
+  test("darwin uses Application Support", () => {
+    expect(resolveStateRoot({}, "darwin",),).toBe(
+      path.join(os.homedir(), "Library", "Application Support", APP_STATE_DIR_NAME,),
+    );
+  });
+
+  test("win32 uses LOCALAPPDATA", () => {
+    expect(resolveStateRoot({ LOCALAPPDATA: "C:\\Local", }, "win32",),).toBe(
+      path.join("C:\\Local", APP_STATE_DIR_NAME,),
+    );
+  });
+
+  test("win32 falls back to APPDATA", () => {
+    expect(resolveStateRoot({ APPDATA: "C:\\Roaming", }, "win32",),).toBe(
+      path.join("C:\\Roaming", APP_STATE_DIR_NAME,),
+    );
+  });
+
+  test("env overrides win on any platform", () => {
+    expect(resolveStateRoot({ LOOP_LORE_STATE_DIR: "/srv/x", }, "darwin",),).toBe("/srv/x",);
+    expect(resolveStateRoot({ XDG_STATE_HOME: "/xdg", }, "win32",),).toBe(
+      path.join("/xdg", APP_STATE_DIR_NAME,),
+    );
   });
 });
 

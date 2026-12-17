@@ -116,9 +116,13 @@ export function sanitizeInstanceSlug(raw: string,): string {
 
 /**
  * @param env - environment to read (defaults to process.env)
- * @returns LOOP_LORE_STATE_DIR, else $XDG_STATE_HOME/loop-lore, else ~/.local/state/loop-lore
+ * @param platform - OS platform (defaults to process.platform)
+ * @returns LOOP_LORE_STATE_DIR, else $XDG_STATE_HOME/loop-lore, else an OS-specific default state dir
  */
-export function resolveStateRoot(env: StateEnv = process.env,): string {
+export function resolveStateRoot(
+  env: StateEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string {
   const override = pick(env, STATE_DIR_ENV_VAR,);
   if (override) {
     return override;
@@ -127,7 +131,18 @@ export function resolveStateRoot(env: StateEnv = process.env,): string {
   if (xdg) {
     return path.join(xdg, APP_STATE_DIR_NAME,);
   }
-  return path.join(os.homedir(), ".local", "state", APP_STATE_DIR_NAME,);
+  const home = os.homedir();
+  if (platform === "darwin") {
+    return path.join(home, "Library", "Application Support", APP_STATE_DIR_NAME,);
+  }
+  if (platform === "win32") {
+    const local = pick(env, "LOCALAPPDATA",) ?? pick(env, "APPDATA",);
+    if (local) {
+      return path.join(local, APP_STATE_DIR_NAME,);
+    }
+    return path.join(home, "AppData", "Local", APP_STATE_DIR_NAME,);
+  }
+  return path.join(home, ".local", "state", APP_STATE_DIR_NAME,);
 }
 
 /**
@@ -246,8 +261,9 @@ function emitPortWarningOnce(env: StateEnv, server?: ServerBind,): void {
 export function resolveInstanceDir(
   env: StateEnv = process.env,
   server: ServerBind | undefined = effectiveServerBind,
+  platform: NodeJS.Platform = process.platform,
 ): string {
-  return path.join(resolveStateRoot(env,), resolveInstanceSlug(env, server,),);
+  return path.join(resolveStateRoot(env, platform,), resolveInstanceSlug(env, server,),);
 }
 
 /**
