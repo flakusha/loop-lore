@@ -149,6 +149,7 @@ describe("two independent stores on one database do not share a spill path", () 
       LOOP_LORE_STATE_DIR: cwd,
       LOOP_LORE_INSTANCE: "spawn-test",
     };
+
     // Scrub the test preload's spill redirect: this helper exercises the
     // production default, which the env seam would otherwise shadow.
     delete childEnv.LOOP_LORE_SPILL_DIR;
