@@ -47,6 +47,7 @@ describe("HarnessQueueErrorCode", () => {
     expect(HarnessQueueErrorCode.RoleDenied,).toBe("role_denied",);
     expect(HarnessQueueErrorCode.ProfileUnknown,).toBe("profile_unknown",);
     expect(HarnessQueueErrorCode.PromptInjectionBlocked,).toBe("prompt_injection_blocked",);
+    expect(HarnessQueueErrorCode.BudgetExceeded,).toBe("budget_exceeded",);
     expect(HarnessQueueErrorCode.TurnFailed,).toBe("turn_failed",);
     expect(HarnessQueueErrorCode.Interrupted,).toBe("interrupted",);
     expect(HarnessQueueErrorCode.DeadlineExpired,).toBe("deadline_expired",);
@@ -59,6 +60,7 @@ describe("HarnessQueueErrorCode", () => {
       role_denied: true,
       profile_unknown: true,
       prompt_injection_blocked: true,
+      budget_exceeded: true,
       turn_failed: true,
       interrupted: true,
       deadline_expired: true,
@@ -71,6 +73,7 @@ describe("HarnessQueueErrorCode", () => {
         "RoleDenied",
         "ProfileUnknown",
         "PromptInjectionBlocked",
+        "BudgetExceeded",
         "TurnFailed",
         "Interrupted",
         "DeadlineExpired",

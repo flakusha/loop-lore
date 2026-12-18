@@ -5342,6 +5342,42 @@
     },
     {
       "type": "table",
+      "name": "lore_fts",
+      "tbl_name": "lore_fts",
+      "sql": "CREATE VIRTUAL TABLE lore_fts USING fts5( entry_id UNINDEXED, source UNINDEXED, keys )"
+    },
+    {
+      "type": "table",
+      "name": "lore_fts_config",
+      "tbl_name": "lore_fts_config",
+      "sql": "CREATE TABLE 'lore_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
+      "name": "lore_fts_content",
+      "tbl_name": "lore_fts_content",
+      "sql": "CREATE TABLE 'lore_fts_content'(id INTEGER PRIMARY KEY, c0, c1, c2)"
+    },
+    {
+      "type": "table",
+      "name": "lore_fts_data",
+      "tbl_name": "lore_fts_data",
+      "sql": "CREATE TABLE 'lore_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+      "type": "table",
+      "name": "lore_fts_docsize",
+      "tbl_name": "lore_fts_docsize",
+      "sql": "CREATE TABLE 'lore_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+      "type": "table",
+      "name": "lore_fts_idx",
+      "tbl_name": "lore_fts_idx",
+      "sql": "CREATE TABLE 'lore_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
       "name": "map_zones",
       "tbl_name": "map_zones",
       "sql": "CREATE TABLE map_zones (id text default (lower(hex(randomblob(16)))) primary key, map_id text not null references world_maps (id) on delete cascade, location_id text references locations (id) on delete set null, name text not null, zone_type text default 'region' not null, x integer not null, y integer not null, width integer not null, height integer not null, z integer default 0 not null, metadata text default '{}' not null, created_at text default (datetime('now')) not null, constraint ck_map_zones_extent check (width >= 1 AND height >= 1))"
@@ -6128,6 +6164,24 @@
     },
     {
       "type": "trigger",
+      "name": "actor_lore_entries_fts_ad",
+      "tbl_name": "actor_lore_entries",
+      "sql": "CREATE TRIGGER actor_lore_entries_fts_ad AFTER DELETE ON actor_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'actor'; END"
+    },
+    {
+      "type": "trigger",
+      "name": "actor_lore_entries_fts_ai",
+      "tbl_name": "actor_lore_entries",
+      "sql": "CREATE TRIGGER actor_lore_entries_fts_ai AFTER INSERT ON actor_lore_entries BEGIN INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'actor', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
+    },
+    {
+      "type": "trigger",
+      "name": "actor_lore_entries_fts_au",
+      "tbl_name": "actor_lore_entries",
+      "sql": "CREATE TRIGGER actor_lore_entries_fts_au AFTER UPDATE OF keys, key_groups ON actor_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'actor'; INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'actor', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
+    },
+    {
+      "type": "trigger",
       "name": "actor_memories_fts_ad",
       "tbl_name": "actor_memories",
       "sql": "CREATE TRIGGER actor_memories_fts_ad AFTER DELETE ON actor_memories BEGIN DELETE FROM memories_fts WHERE rowid = old.rowid; END"
@@ -6263,6 +6317,24 @@
       "name": "world_lore_entries_distortion_check_update",
       "tbl_name": "world_lore_entries",
       "sql": "CREATE TRIGGER world_lore_entries_distortion_check_update BEFORE UPDATE OF distortion_level ON world_lore_entries FOR EACH ROW WHEN NEW.distortion_level < 0 OR NEW.distortion_level > 100 BEGIN SELECT RAISE(ABORT, 'world_lore_entries.distortion_level must be 0..100'); END"
+    },
+    {
+      "type": "trigger",
+      "name": "world_lore_entries_fts_ad",
+      "tbl_name": "world_lore_entries",
+      "sql": "CREATE TRIGGER world_lore_entries_fts_ad AFTER DELETE ON world_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'world'; END"
+    },
+    {
+      "type": "trigger",
+      "name": "world_lore_entries_fts_ai",
+      "tbl_name": "world_lore_entries",
+      "sql": "CREATE TRIGGER world_lore_entries_fts_ai AFTER INSERT ON world_lore_entries BEGIN INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'world', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
+    },
+    {
+      "type": "trigger",
+      "name": "world_lore_entries_fts_au",
+      "tbl_name": "world_lore_entries",
+      "sql": "CREATE TRIGGER world_lore_entries_fts_au AFTER UPDATE OF keys, key_groups ON world_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'world'; INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'world', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
     }
   ],
   "tables": {
@@ -22341,6 +22413,164 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "entry_id",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 1,
+          "name": "source",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "keys",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts_config": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "k",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "v",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts_content": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "c0",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "c1",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "c2",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts_data": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "block",
+          "type": "BLOB",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts_docsize": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "sz",
+          "type": "BLOB",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "lore_fts_idx": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "segid",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "term",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "pgno",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],

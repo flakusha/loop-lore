@@ -70,6 +70,7 @@ import {
 import { isLoreDisputed, passesConfidenceFloor, } from "./lore-lifecycle-gate";
 import { loadLore, } from "./lore-load";
 import { logGroupAdmissions, logLoreScanTrace, } from "./lore-logger";
+import { prefilterLoreEntries, } from "./lore-prefilter";
 import type { LoreRow, } from "./lore-types";
 
 /** Per-entry gate outcome: admitted, how many keys matched, and why. */
@@ -126,6 +127,13 @@ export const loreSection: SectionBuilder = {
 
       return words;
     };
+
+    // FTS prefilter (AC3): drop entries whose plain-key activation cannot fire
+    // for this window before any regex compile or window slice. The window is
+    // the full scan (a superset of each entry's scan-depth slice) and the
+    // activation gate below stays the final authority - the prefilter only
+    // narrows, never decides.
+    const ftsCandidates = await prefilterLoreEntries(ctx.db, allEntries, windowWords(recentMessages.join("\n",),),);
 
     // Final stochastic gates shared by every activation path: ambient
     // activation_chance, then rarity-weighted selection (epic-lore-knowledge).
@@ -192,6 +200,11 @@ export const loreSection: SectionBuilder = {
     const matchedKeys = new Map<LoreRow, number>();
     const trace: LoreScanTraceEntry[] = [];
     for (const entry of allEntries) {
+      if (!ftsCandidates.has(entry.id,)) {
+        trace.push({ entryId: entry.id, reason: "no-match", matched: 0, },);
+        continue;
+      }
+
       const outcome = isRelevant(entry,);
       trace.push({ entryId: entry.id, reason: outcome.reason, matched: outcome.matched, },);
       if (!outcome.admitted) { continue; }

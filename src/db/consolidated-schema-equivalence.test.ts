@@ -83,13 +83,13 @@ describe("consolidated migration baseline", () => {
           .toEqual(table.foreignKeys,);
       }
 
-      expect(Object.keys(golden.tables,).length,).toBe(279,);
+      expect(Object.keys(golden.tables,).length,).toBe(285,);
     } finally {
       await db.destroy();
     }
   });
 
-  test("has exactly 266 inline creates and both FTS tables", async () => {
+  test("has exactly 266 inline creates and all FTS tables", async () => {
     const creates = fileNames.flatMap((name,) => {
       const source = readFileSync(path.join(MIGRATIONS_DIR, name,), "utf-8",);
       return [...source.matchAll(/\.createTable\("([^"]+)",\)/g,),].map((m,) => m[1]!);
@@ -103,7 +103,7 @@ describe("consolidated migration baseline", () => {
     const db = new Kysely({ dialect: createSqliteDialect(sqlite,), },);
     try {
       await applyBaseline(db,);
-      for (const fts of ["memories_fts", "messages_fts",]) {
+      for (const fts of ["memories_fts", "messages_fts", "lore_fts",]) {
         const row = sqlite.query(
           `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`,
         ).get(fts,) as { sql: string } | undefined;

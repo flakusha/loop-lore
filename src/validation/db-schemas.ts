@@ -309,6 +309,7 @@ export const HarnessQueueErrorCodeSchema = t.UnionEnum([
   "role_denied",
   "profile_unknown",
   "prompt_injection_blocked",
+  "budget_exceeded",
   "turn_failed",
   "interrupted",
   "deadline_expired",

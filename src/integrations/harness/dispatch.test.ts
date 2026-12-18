@@ -14,6 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, } from "node:fs";
 import { dirname, join, } from "node:path";
+import { type ProviderLimits, SessionBudget, } from "../../assistant/session-budget";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";
 import { encryptValue, } from "../../crypto/byok";
@@ -1138,6 +1139,99 @@ describe("dispatchHarnessTurn", () => {
     expect(lines[0]?.profile,).not.toBe("default",);
     expect(lines[0]?.turn_id,).toBe("alias-failure-turn",);
     expect(typeof lines[0]?.error,).toBe("string",);
+  });
+
+  it("stops a turn whose session budget is exhausted with a structured budget code", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    const budget = new SessionBudget({ ceilings: { maxToolCalls: 0, }, },);
+
+    const refusal = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "over budget",
+      database: fixture.db,
+      chatId,
+      actorId,
+      budget,
+    },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).code,).toBe("budget_exceeded",);
+    expect((refusal as HarnessDispatchError).message,).toContain("toolCalls",);
+    // The stop lands before any adapter runs.
+    expect(logs.get("omp",)?.prompts ?? [],).toHaveLength(0,);
+  });
+
+  it("stops a turn over its ACP profile ledger limits through the same budget", async () => {
+    const acp: HarnessAcpConfig = {
+      ...acpConfig(),
+      profiles: acpConfig().profiles.map((profile,) =>
+        profile.name === "omp" ? { ...profile, limits: { tokensPerDay: 10, }, } : profile
+      ),
+    };
+
+    initHarnessAdminSettings(acp,);
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp, factory, },);
+    const budget = new SessionBudget({
+      ledger: { check: () => ({ allowed: false, reason: "tokensPerDay", retryAtMs: null, }), },
+    },);
+
+    const refusal = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "over provider limit",
+      database: fixture.db,
+      chatId,
+      actorId,
+      budget,
+    },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).code,).toBe("budget_exceeded",);
+    expect((refusal as HarnessDispatchError).message,).toContain("tokensPerDay",);
+  });
+
+  it("admits a turn within budget and consults the selected profile limits", async () => {
+    const acp: HarnessAcpConfig = {
+      ...acpConfig(),
+      profiles: acpConfig().profiles.map((profile,) =>
+        profile.name === "omp" ? { ...profile, limits: { tokensPerDay: 10, }, } : profile
+      ),
+    };
+
+    initHarnessAdminSettings(acp,);
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp, factory, },);
+    const seen: Array<{ profile: string; limits?: ProviderLimits }> = [];
+    const budget = new SessionBudget({
+      ledger: {
+        check: (profile, limits,) => {
+          seen.push({ profile, limits, },);
+          return { allowed: true, };
+        },
+      },
+    },);
+
+    const outcome = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "within budget",
+      database: fixture.db,
+      chatId,
+      actorId,
+      budget,
+    },);
+
+    expect(outcome.turn.profile,).toBe("omp",);
+    expect(seen,).toEqual([{ profile: "omp", limits: { tokensPerDay: 10, }, },],);
   });
 
   it("keeps the exec-log fixture under the harness app temp root", () => {

@@ -33,6 +33,7 @@
 import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
+import { type ProviderLimitLedger, SessionBudget, } from "../../assistant/session-budget";
 import type { DB, } from "../../db/schema";
 import { type TaskType, toHarnessTaskType, } from "../../generation/routing/task-signal";
 import { appendExecLog, } from "../../harness/exec-log";
@@ -136,12 +137,27 @@ function publishedCostClass(model: string,): CostClass {
   return price === undefined ? "unknown" : price === 0 ? "free" : "paid";
 }
 
+/** One budget guard per usage ledger, so per-session counters survive across turns. */
+const turnBudgets = new WeakMap<ProviderLimitLedger, SessionBudget>();
+
+/** The process-wide turn budget bound to a runtime's usage ledger. */
+function turnBudgetFor(ledger: ProviderLimitLedger,): SessionBudget {
+  let budget = turnBudgets.get(ledger,);
+  if (budget === undefined) {
+    budget = new SessionBudget({ ledger, },);
+    turnBudgets.set(ledger, budget,);
+  }
+
+  return budget;
+}
+
 /** Why a dispatch was refused. Machine-readable, never a thrown string. */
 export type HarnessDispatchCode =
   | "harness_disabled"
   | "role_denied"
   | "profile_unknown"
   | "prompt_injection_blocked"
+  | "budget_exceeded"
   | "auth_required"
   | "turn_failed";
 
@@ -229,6 +245,11 @@ export interface DispatchHarnessTurnOptions {
   turnKey?: string;
   /** Injected job-ledger read; absent uses the recall-backed default reader. */
   jobLedgerReader?: HarnessJobLedgerReader;
+  /**
+   * Injected budget guard; absent uses the process-wide guard bound to the
+   * runtime's usage ledger (one per ledger, so counters persist across turns).
+   */
+  budget?: SessionBudget;
 }
 
 /** What one dispatch produced. */
@@ -512,6 +533,27 @@ export async function dispatchHarnessTurn(
         ...(scope ? { connection: "thread", scope, } as const : { connection: "shared", } as const),
         // Called for the candidate actually chosen, before any adapter runs.
         authorizeCandidate: async (candidate,) => {
+          // Per-session budget for the turn's tool work: the in-memory
+          // counters (calls/repeats) plus the ACP profile's ledger limits.
+          // Selection already denies an over-limit profile; this enforces the
+          // session layer across turns and re-reads the ledger at the chosen
+          // candidate, so a stop becomes a structured terminal code.
+          const limits = options.runtime.registry.config(candidate.profile,)?.limits;
+          const budget = options.budget ?? turnBudgetFor(options.runtime.ledger,);
+          const budgetVerdict = budget.check(`${options.userId ?? "anonymous"}:${options.chatId}`, {
+            tool: "harness_turn",
+            args: [turnKey,],
+            countRepeats: false,
+            provider: { profile: candidate.profile, limits, },
+          },);
+
+          if (budgetVerdict.status === "budget_exceeded" && budgetVerdict.hard) {
+            throw new HarnessDispatchError(
+              "budget_exceeded",
+              `budget exceeded (${budgetVerdict.limit}): ${budgetVerdict.detail}`,
+            );
+          }
+
           const candidateId = modelIdentity(candidate.model, candidate.profile, options.runtime.registry,);
           const verdict = admitAliasDispatch(aliases, {
             requested: requestedIdentity ?? candidateId,

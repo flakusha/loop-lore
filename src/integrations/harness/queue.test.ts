@@ -467,6 +467,26 @@ describe("batch run", () => {
     expect(stub.calls,).toHaveLength(1,);
   });
 
+  it("a budget stop is terminal with the structured budget code", async () => {
+    await queue.enqueue({ requestedBy: userId, requestedRole: "admin", turns: [spec("omp", "budgeted",),], },);
+    await flush();
+
+    stub.fail(
+      "budgeted",
+      new HarnessDispatchError(
+        "budget_exceeded",
+        "budget exceeded (provider): omp is over its provider limit (tokensPerDay)",
+      ),
+    );
+
+    await queue.idle();
+
+    const row = (await rowsByPrompt()).get("budgeted",);
+    expect(row?.status,).toBe("failed",);
+    expect(row?.error_code,).toBe("budget_exceeded",);
+    expect(row?.result_message_id,).toBeNull();
+  });
+
   it("an unknown throw reads turn_failed", async () => {
     await queue.enqueue({ requestedBy: userId, requestedRole: "admin", turns: [spec("omp", "boom",),], },);
     await flush();
