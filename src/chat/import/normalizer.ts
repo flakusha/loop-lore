@@ -904,12 +904,6 @@ function characterAiMessages(value: unknown,): unknown[] | null {
 
   return null;
 }
-
-/** @returns true when the value looks like a Character.AI chat export. */
-function looksLikeCharacterAi(value: unknown,): boolean {
-  return characterAiMessages(value,) !== null;
-}
-
 /** Parse a Character.AI chat export (JSON object or top-level array). */
 function parseCharacterAi(value: unknown, filename?: string,): ImportedChat | null {
   const raw = characterAiMessages(value,);
@@ -941,18 +935,20 @@ function parseCharacterAi(value: unknown, filename?: string,): ImportedChat | nu
 
     if (entry.src || entry.image_rel_path || entry.attachments) { lossy = true; }
     const src = isRecord(entry.src,) ? entry.src : null;
-    const srcChar = src && isRecord(src.character,) ? src.character : null;
+    const srcChar = src && isRecord(src["character"],) ? src["character"] : null;
+    const srcUser = src && isRecord(src["user"],) ? src["user"] : null;
+    const srcParticipant = srcChar && isRecord(srcChar["participant"],) ? srcChar["participant"] : null;
     const isUser = entry.is_human;
     pending.push({
       role: isUser ? MessageRole.User : MessageRole.Character,
-      speaker: firstString(entry.name, entry.sender_name, src?.name, src?.user?.name,) ??
+      speaker: firstString(entry.name, entry.sender_name, src?.["name"], srcUser?.["name"],) ??
         (isUser ? "User" : "Character"),
       isUser,
       content,
       timestamp: entry.send_date ?? entry.created_at ?? entry.create_time ?? entry.timestamp ?? entry.createdAt,
       visibility: MessageVisibility.Visible,
       sourceId: stringField(entry.id,) ?? stringField(entry.uuid,) ?? undefined,
-      modelId: firstString(srcChar?.name, src?.character?.participant?.name,),
+      modelId: firstString(srcChar?.["name"], srcParticipant?.["name"],),
     },);
   }
 
@@ -1059,6 +1055,7 @@ function looksLikeGenericRoleChat(doc: Record<string, unknown>,): boolean {
   const hasAgnaisticMsg = doc.messages.some((m,) =>
     isRecord(m,) && typeof m.msg === "string" && ("userId" in m || "characterId" in m)
   );
+
   if (hasAgnaisticMsg) { return true; }
   return hasRoleMessages;
 }
@@ -1093,6 +1090,7 @@ function parseGenericRoleChat(doc: Record<string, unknown>, filename?: string,):
 
     const isUser = roleInfo.isUser ||
       (entry.userId !== undefined && entry.characterId === undefined && entry.role === undefined);
+
     pending.push({
       role: isUser ? MessageRole.User : roleInfo.role,
       speaker: trimmed(entry.name,) ?? (isUser ? "User" : "Character"),

@@ -7,7 +7,6 @@ import path from "node:path";
 import { isRecord, safeJsonParse, } from "../../utils";
 import {
   defaultRedactHomePath,
-  OpenWebUiImportError,
   redactHomePath,
   resolvePathWithinRoot,
   resolveSourceRoot,

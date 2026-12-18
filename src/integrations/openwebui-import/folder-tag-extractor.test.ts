@@ -9,7 +9,9 @@ import {
   extractOpenWebUiFoldersAndTags,
   extractOpenWebUiFoldersAndTagsFromDb,
   extractOpenWebUiFoldersAndTagsFromSnapshot,
+  readOpenWebUiFoldersAndTags,
 } from "./folder-tag-extractor";
+import { folderTagSupport, } from "./folder-tag-support";
 
 setDefaultTimeout(30_000,);
 
@@ -86,17 +88,17 @@ function makeFixtureDb(dbPath: string,): Database {
 
   let n = 0;
   // Spread links across chats c1/c2/c3 deterministically.
-  const chats = ["c1", "c2", "c3",];
+  const chats = ["c1", "c2", "c3",] as const;
   for (let i = 0; i < 64; i++) {
-    const chatId = chats[i % chats.length];
+    const chatId = chats[i % chats.length] ?? chats[0];
     insertLink.run(chatId, `tag-${i}`, 1700000000 + n,);
     n++;
   }
 
   // 94 more links (to reach 158) by linking additional (chat,tag) pairs without duplicating.
   for (let i = 0; i < 64; i++) {
-    const primary = chats[i % chats.length];
-    const secondary = chats[(i + 1) % chats.length];
+    const primary = chats[i % chats.length] ?? chats[0];
+    const secondary = chats[(i + 1) % chats.length] ?? chats[0];
     if (secondary !== primary) {
       insertLink.run(secondary, `tag-${i}`, 1700001000 + n,);
       n++;
@@ -105,8 +107,8 @@ function makeFixtureDb(dbPath: string,): Database {
   }
 
   for (let i = 0; i < 64 && n < 158; i++) {
-    const primary = chats[i % chats.length];
-    const tertiary = chats[(i + 2) % chats.length];
+    const primary = chats[i % chats.length] ?? chats[0];
+    const tertiary = chats[(i + 2) % chats.length] ?? chats[0];
     if (tertiary !== primary) {
       insertLink.run(tertiary, `tag-${i}`, 1700002000 + n,);
       n++;
@@ -291,5 +293,37 @@ describe("openwebui folder/tag extractor", () => {
     const b = extractOpenWebUiFoldersAndTags(dbPath,);
     expect(b,).toEqual(a,);
     expect(a.folders.map((f,) => f.path),).toEqual(["Projects", "Projects/RPG",],);
+  });
+
+  test("readOpenWebUiFoldersAndTags snapshots the source root and returns a manifest", () => {
+    dir = makeTmpRoot();
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const db = makeFixtureDb(path.join(sourceRoot, "webui.db",),);
+    db.close();
+
+    const out = readOpenWebUiFoldersAndTags(sourceRoot, { redactHomePath: null, },);
+    try {
+      expect(out.folders.map((f,) => f.path),).toEqual(["Projects", "Projects/RPG",],);
+      expect(out.manifest.counts.folder,).toBe(2,);
+      expect(out.sourceRoot,).toBe(fs.realpathSync(sourceRoot,),);
+    } finally {
+      out.cleanup();
+    }
+  });
+
+  test("folderTagSupport exposes deterministic helpers shared by the extractor modules", () => {
+    expect(folderTagSupport.compareStrings("a", "b",),).toBe(-1,);
+    expect(folderTagSupport.compareStrings("b", "a",),).toBe(1,);
+    expect(folderTagSupport.compareStrings("a", "a",),).toBe(0,);
+    expect(folderTagSupport.normalizeTagKey("  Topic 1 ",),).toBe("topic 1",);
+
+    const inert = folderTagSupport.parseFolderInertData(
+      JSON.stringify({ system_prompt: "inert", model_ids: ["m1", "", 2,], },),
+    );
+
+    expect(inert.systemPrompt,).toBe("inert",);
+    expect(inert.modelIds,).toEqual(["m1",],);
+    expect(folderTagSupport.parseFolderInertData(null,),).toEqual({ systemPrompt: null, modelIds: [], },);
   });
 });

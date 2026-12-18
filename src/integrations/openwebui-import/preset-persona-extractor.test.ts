@@ -11,6 +11,7 @@ import {
   extractOpenWebUiPresetPersonaData,
   extractOpenWebUiPromptTemplates,
   readOpenWebUiPresetPersonaData,
+  sanitizeModelIdRef,
 } from "./preset-persona-extractor";
 
 setDefaultTimeout(30_000,);
@@ -66,6 +67,8 @@ function assertNoSecretsOrRawHome(value: unknown, homePath: string,): void {
 
   const keys = collectKeys(value,).map((k,) => k.toLowerCase());
   for (const key of keys) {
+    // manifest.skippedSecrets is a COUNT of denied rows, not a secret-bearing field.
+    if (key === "skippedsecrets") { continue; }
     expect(key.includes("password",),).toBe(false,);
     expect(key.includes("api_key",),).toBe(false,);
     expect(key.includes("apikey",),).toBe(false,);
@@ -468,5 +471,20 @@ describe("openwebui preset/persona extractor", () => {
     } finally {
       res.cleanup();
     }
+  });
+
+  test("sanitizeModelIdRef redacts home paths and labels local model paths", () => {
+    expect(sanitizeModelIdRef("llama3",),).toEqual({ original: "llama3", label: "llama3", kind: "ref", },);
+    expect(sanitizeModelIdRef("  hf.co/org/model  ",),).toEqual({
+      original: "hf.co/org/model",
+      label: "hf.co/org/model",
+      kind: "ref",
+    },);
+
+    expect(sanitizeModelIdRef("/home/alice/models/tiny.gguf", "/home/alice",),).toEqual({
+      original: "local:tiny.gguf",
+      label: "tiny.gguf",
+      kind: "local_path",
+    },);
   });
 });

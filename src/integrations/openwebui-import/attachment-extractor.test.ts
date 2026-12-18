@@ -10,7 +10,9 @@ import type { Config, } from "../../config/schema";
 import { importChat, } from "../../routes/chats/import-service";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
+import { attachmentAssets, } from "./attachment-assets";
 import { decodeDataImageUrl, relinkOpenWebUiAttachments, } from "./attachment-extractor";
+import { attachmentSupport, } from "./attachment-support";
 
 const PNG_1X1 = Buffer.from(
   "89504e470d0a1a0a0000000d4948445200000001000000010806000000" +
@@ -204,17 +206,20 @@ describe("relinkOpenWebUiAttachments", () => {
     expect(relink.linkedAttachments,).toBe(1,);
     expect(relink.skipped,).toBe(0,);
 
-    const assets = await (db as never).selectFrom("assets",).selectAll().execute();
+    const assets = await db.selectFrom("assets",).selectAll().execute();
     expect(assets.length,).toBe(1,);
-    expect(assets[0].owner_id,).toBe("user-1",);
-    expect(assets[0].mime_type,).toBe("image/png",);
+    expect(assets[0]?.owner_id,).toBe("user-1",);
+    expect(assets[0]?.mime_type,).toBe("image/png",);
 
-    const links = await (db as never).selectFrom("asset_links",).selectAll().execute();
+    const links = await db.selectFrom("asset_links",).selectAll().execute();
     expect(links.length,).toBe(1,);
-    expect(links[0].entity_type,).toBe("message",);
-    expect(links[0].entity_id,).toBe(result.sourceMessageIdToMessageId["owui-msg-1"],);
+    const mappedId = result.sourceMessageIdToMessageId["owui-msg-1"];
+    expect(mappedId,).toBeString();
+    if (!mappedId) { throw new Error("missing mapped message id",); }
+    expect(links[0]?.entity_type,).toBe("message",);
+    expect(links[0]?.entity_id,).toBe(mappedId,);
 
-    const tags = await (db as never).selectFrom("asset_tags",).selectAll().where("source", "=", "openwebui",).execute();
+    const tags = await db.selectFrom("asset_tags",).selectAll().where("source", "=", "openwebui",).execute();
     expect(tags.length,).toBeGreaterThan(0,);
   });
 
@@ -251,7 +256,8 @@ describe("relinkOpenWebUiAttachments", () => {
     expect(relink.skipped,).toBe(0,);
 
     const msgId = result.sourceMessageIdToMessageId["owui-msg-2"];
-    const msg = await (db as never).selectFrom("messages",).selectAll().where("id", "=", msgId,)
+    if (!msgId) { throw new Error("missing mapped message id",); }
+    const msg = await db.selectFrom("messages",).selectAll().where("id", "=", msgId,)
       .executeTakeFirstOrThrow();
 
     const content = String(msg.content_plaintext ?? msg.content ?? "",);
@@ -306,7 +312,7 @@ describe("relinkOpenWebUiAttachments", () => {
     expect(first.importedAssets,).toBe(1,);
     expect(second.importedAssets,).toBe(0,);
 
-    const assets = await (db as never).selectFrom("assets",).selectAll().execute();
+    const assets = await db.selectFrom("assets",).selectAll().execute();
     expect(assets.length,).toBe(1,);
   });
 
@@ -370,7 +376,7 @@ describe("relinkOpenWebUiAttachments", () => {
     // No base64 payload leaked in warnings.
     expect(relink.warnings.join("\n",),).not.toContain("A".repeat(128,),);
 
-    const assets = await (db as never).selectFrom("assets",).selectAll().execute();
+    const assets = await db.selectFrom("assets",).selectAll().execute();
     expect(assets.length,).toBe(0,);
   });
 });
@@ -391,5 +397,15 @@ describe("decodeDataImageUrl", () => {
       expect(res.value.mime,).toBe("image/png",);
       expect(res.value.bytes.length,).toBe(PNG_1X1.length,);
     }
+  });
+});
+
+describe("attachment split modules", () => {
+  test("support and asset bundles keep their helpers wired", () => {
+    expect(attachmentSupport.MAX_UPLOAD_BYTES,).toBe(20 * 1024 * 1024,);
+    expect(attachmentSupport.sniffImageMime(PNG_1X1, "image/png",),).toBe("image/png",);
+    expect(typeof attachmentAssets.createImageAsset,).toBe("function",);
+    expect(typeof attachmentAssets.attachAssetsToMessage,).toBe("function",);
+    expect(typeof attachmentAssets.updateMessageContent,).toBe("function",);
   });
 });

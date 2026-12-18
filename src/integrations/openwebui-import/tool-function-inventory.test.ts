@@ -8,8 +8,11 @@ import path from "node:path";
 import {
   extractOpenWebUiToolFunctionInventoryFromDb,
   extractOpenWebUiToolFunctionInventoryFromSnapshot,
+  readOpenWebUiToolFunctionInventory,
   TOOL_FUNCTION_INVENTORY_WARNING,
 } from "./tool-function-inventory";
+import { toolFunctionInventoryRows, } from "./tool-function-inventory-rows";
+import { toolFunctionInventorySupport, } from "./tool-function-inventory-support";
 
 setDefaultTimeout(30_000,);
 
@@ -446,5 +449,33 @@ describe("openwebui tool/function inventory (S8)", () => {
     expect(joined.includes("/home/alice",),).toBe(false,);
     expect(joined.includes("print('secret')",),).toBe(false,);
     expect(joined.includes("SECRET",),).toBe(false,);
+
+    const viaRoot = readOpenWebUiToolFunctionInventory(
+      root,
+      { homePath: "/home/alice", },
+      { redactHomePath: null, },
+    );
+
+    try {
+      expect(viaRoot.items,).toHaveLength(1,);
+      expect(viaRoot.manifest.counts.tool,).toBe(1,);
+    } finally {
+      viaRoot.cleanup();
+    }
+  });
+
+  test("split support/row bundles stay wired to the inventory", () => {
+    expect(toolFunctionInventorySupport.TOOL_TABLES,).toEqual(["tool", "tool_history",],);
+    expect(toolFunctionInventorySupport.kindForTable("skill_history",),).toBe("skill_history",);
+    expect(toolFunctionInventorySupport.normalizeEpoch("7",),).toBe(7,);
+
+    const db = new Database(":memory:",);
+    dbs.push(db,);
+    db.exec("CREATE TABLE tool (id TEXT PRIMARY KEY, name TEXT, content TEXT);",);
+    db.exec("INSERT INTO tool (id, name, content) VALUES ('t1', 'MyTool', 'print(1)');",);
+
+    const rows = toolFunctionInventoryRows.readInventoryRows(db, "tool", null,);
+    expect(rows.items,).toHaveLength(1,);
+    expect(rows.items[0]?.codeState,).toBe("quarantined_omitted",);
   });
 });

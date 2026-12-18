@@ -105,8 +105,8 @@ export function redactManifestPaths<T,>(value: T, homePath?: string | null,): T 
 }
 
 export class OpenWebUiImportError extends Error {
-  constructor(message: string,) {
-    super(message,);
+  constructor(message: string, detail?: string,) {
+    super(detail ? `${message}: ${detail}` : message,);
     this.name = "OpenWebUiImportError";
   }
 }

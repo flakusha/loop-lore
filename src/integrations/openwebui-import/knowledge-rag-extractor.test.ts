@@ -495,6 +495,9 @@ describe("openwebui knowledge/rag extractor (S7)", () => {
       fs.chmodSync(path.join(seg, f,), 0o000,);
     }
 
+    const direct = extractOpenWebUiKnowledgeRagFromSnapshot(dbPath, { sourceRoot: root, homePath: null, },);
+    expect(direct.vectorDbPresent,).toBe(true,);
+
     // Convenience reader should work from source root (creates snapshot itself).
     const out = readOpenWebUiKnowledgeRag(root, { redactHomePath: null, },);
     try {

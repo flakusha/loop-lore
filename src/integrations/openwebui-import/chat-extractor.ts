@@ -9,6 +9,7 @@ import { isRecord, safeJsonParse, } from "../../utils";
 import { defaultRedactHomePath, OpenWebUiImportError, redactHomePath, redactManifestPaths, } from "./redaction";
 import {
   collectOpenWebUiCounts,
+  countOpenWebUiSkippedSecrets,
   detectOpenWebUiSchema,
   openReadOnlySqlite,
   snapshotOpenWebUiDb,
@@ -574,6 +575,7 @@ export function readOpenWebUiChats(
         counts,
         warnings: [...snapshot.warnings, ...schema.warnings,],
         features: schema.features,
+        skippedSecrets: countOpenWebUiSkippedSecrets(db,),
       };
 
       const redactionHome = opts.redactHomePath === undefined ? defaultRedactHomePath() : opts.redactHomePath;

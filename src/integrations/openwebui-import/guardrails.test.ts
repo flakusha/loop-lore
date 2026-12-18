@@ -294,7 +294,7 @@ describe("openwebui import guardrails (S9)", () => {
 
     // The denylist constants remain explicit (not empty).
     expect(DENIED_SECRET_TABLES.has("auth",),).toBe(true,);
-    expect(DENIED_SECRET_COLUMNS.user.includes("password",),).toBe(true,);
+    expect(DENIED_SECRET_COLUMNS.user?.includes("password",),).toBe(true,);
   });
 
   test("omitDeniedColumns strips denied fields and drops denied-table rows", () => {

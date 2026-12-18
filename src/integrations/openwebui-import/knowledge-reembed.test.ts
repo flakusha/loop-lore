@@ -16,6 +16,7 @@ import {
   planOpenWebUiKnowledgeReembedFromDb,
   reembedOpenWebUiKnowledge,
   reembedOpenWebUiKnowledgeFromDb,
+  reembedOpenWebUiKnowledgeFromSnapshot,
 } from "./knowledge-reembed";
 
 setDefaultTimeout(30_000,);
@@ -345,17 +346,24 @@ describe("openwebui knowledge re-embed (S7 part 2)", () => {
       },
     },);
 
+    const snapshotPath = result.snapshotPath;
+    if (snapshotPath === null) { throw new Error("expected a snapshot path",); }
+
     try {
       expect(result.optIn,).toBe(true,);
       expect(result.ingestAttempted,).toBe(true,);
       expect(ingested,).toEqual(["f1", "f2",],);
       expect(result.records.every((r,) => r.status === "ingested"),).toBe(true,);
       expect(result.sourceRoot,).toBe(path.resolve(root,),);
-      expect(fs.existsSync(result.snapshotPath,),).toBe(true,);
+      expect(fs.existsSync(snapshotPath,),).toBe(true,);
+
+      const direct = await reembedOpenWebUiKnowledgeFromSnapshot(snapshotPath, root, { optIn: false, },);
+      expect(direct.optIn,).toBe(false,);
+      expect(direct.warnings,).toContain(KNOWLEDGE_REEMBED_OPT_IN_WARNING,);
     } finally {
       result.cleanup();
     }
 
-    expect(fs.existsSync(result.snapshotPath,),).toBe(false,);
+    expect(fs.existsSync(snapshotPath,),).toBe(false,);
   });
 });

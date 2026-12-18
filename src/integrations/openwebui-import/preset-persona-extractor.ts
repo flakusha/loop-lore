@@ -6,12 +6,12 @@ import { isRecord, safeJsonParse, } from "../../utils";
 import {
   defaultRedactHomePath,
   isDeniedConfigKey,
-  OpenWebUiImportError,
   redactHomePath,
   redactManifestPaths,
 } from "./redaction";
 import {
   collectOpenWebUiCounts,
+  countOpenWebUiSkippedSecrets,
   detectOpenWebUiSchema,
   openReadOnlySqlite,
   snapshotOpenWebUiDb,
@@ -593,7 +593,8 @@ export function extractOpenWebUiPersonaMappingCandidate(
   const homePath = opts.homePath === undefined ? defaultRedactHomePath() : opts.homePath;
   const warnings: string[] = [];
   const rows = readUserRows(db,);
-  if (rows.length === 0) {
+  const row = rows[0];
+  if (!row) {
     if (!hasTable(db, "user",)) {
       warnings.push("OpenWebUI source has no user table; no persona mapping candidate emitted.",);
     }
@@ -607,7 +608,6 @@ export function extractOpenWebUiPersonaMappingCandidate(
     );
   }
 
-  const row = rows[0];
   const displayNameRaw = (typeof row.name === "string" && row.name.trim() !== "" ? row.name : null) ??
     (typeof row.username === "string" && row.username.trim() !== "" ? row.username : null);
 
@@ -700,6 +700,7 @@ export function readOpenWebUiPresetPersonaData(
         counts,
         warnings: [...snapshot.warnings, ...schema.warnings,],
         features: schema.features,
+        skippedSecrets: countOpenWebUiSkippedSecrets(db,),
       };
 
       const redactionHome = opts.redactHomePath === undefined ? defaultRedactHomePath() : opts.redactHomePath;

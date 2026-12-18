@@ -28,6 +28,7 @@ export {
 export type { OpenWebUiProbeTable, OpenWebUiSchemaInfo, } from "./source-reader";
 export {
   collectOpenWebUiCounts,
+  countOpenWebUiSkippedSecrets,
   detectOpenWebUiSchema,
   inspectSourceDbFiles,
   openReadOnlySqlite,

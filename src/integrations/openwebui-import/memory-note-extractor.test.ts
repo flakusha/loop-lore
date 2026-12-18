@@ -6,12 +6,16 @@ import { afterEach, describe, expect, setDefaultTimeout, test, } from "bun:test"
 import fs from "node:fs";
 import path from "node:path";
 import {
+  extractNoteContentText,
+  extractOpenWebUiMemoriesNotes,
   extractOpenWebUiMemoriesNotesFromDb,
   extractOpenWebUiMemoriesNotesFromSnapshot,
   MEMORY_NOTE_OPT_IN_WARNING,
   MEMORY_NOTE_SENSITIVE_WARNING,
+  readOpenWebUiMemoriesNotes,
   renderOpenWebUiMemoryNoteMarkdown,
 } from "./memory-note-extractor";
+import { memoryNoteSupport, } from "./memory-note-support";
 
 setDefaultTimeout(30_000,);
 
@@ -294,5 +298,80 @@ describe("openwebui memory/note extractor", () => {
     expect(md,).toContain("opt_in: false",);
     expect(md,).toContain(MEMORY_NOTE_OPT_IN_WARNING,);
     expect(md,).toContain("_No memories imported._",);
+  });
+
+  test("extractNoteContentText normalizes string, rich-text and JSON payloads", () => {
+    expect(extractNoteContentText("plain text",),).toEqual({ contentText: "plain text", contentFormat: "text", },);
+    expect(extractNoteContentText("## Heading",),).toEqual({ contentText: "## Heading", contentFormat: "markdown", },);
+    expect(extractNoteContentText("   ",),).toEqual({ contentText: "", contentFormat: "empty", },);
+    expect(extractNoteContentText(null,),).toEqual({ contentText: "", contentFormat: "empty", },);
+    expect(extractNoteContentText({ text: "from text key", },),).toEqual({
+      contentText: "from text key",
+      contentFormat: "text",
+    },);
+
+    expect(
+      extractNoteContentText({ content: { type: "doc", content: [{ type: "text", text: "Hello", },], }, },),
+    ).toEqual({ contentText: "Hello", contentFormat: "text", },);
+
+    const json = extractNoteContentText({ content: { foo: "bar", }, },);
+    expect(json.contentFormat,).toBe("json",);
+    expect(json.contentText,).toContain("foo",);
+  });
+
+  test("extractOpenWebUiMemoriesNotes accepts a Database or a snapshot path", () => {
+    const root = makeTmpRoot();
+    roots.push(root,);
+    const dbPath = path.join(root, "webui.db",);
+    const db = makeFixtureDb(dbPath,);
+    dbs.push(db,);
+
+    const fromDb = extractOpenWebUiMemoriesNotes(db, { optIn: true, },);
+    expect(fromDb.memories,).toHaveLength(7,);
+    expect(fromDb.notes,).toHaveLength(5,);
+
+    const fromPath = extractOpenWebUiMemoriesNotes(dbPath, { optIn: true, },);
+    expect(fromPath.memories,).toHaveLength(7,);
+  });
+
+  test("readOpenWebUiMemoriesNotes snapshots the source root and returns a manifest", () => {
+    const root = makeTmpRoot();
+    roots.push(root,);
+    const sourceRoot = path.join(root, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const db = makeFixtureDb(path.join(sourceRoot, "webui.db",),);
+    db.close();
+
+    const out = readOpenWebUiMemoriesNotes(sourceRoot, {
+      optIn: true,
+      tmpDir: path.join(root, "tmp",),
+    },);
+
+    try {
+      expect(out.memories,).toHaveLength(7,);
+      expect(out.manifest.counts.memory,).toBe(7,);
+      expect(out.sourceRoot,).toBe(fs.realpathSync(sourceRoot,),);
+    } finally {
+      out.cleanup();
+    }
+  });
+
+  test("memoryNoteSupport helpers normalize types and read rows", () => {
+    expect(memoryNoteSupport.normalizeMemoryType(" USER ",),).toBe("user",);
+    expect(memoryNoteSupport.memoryTags("context",),).toEqual([
+      "openwebui",
+      "memory",
+      "memory_type:context",
+      "context",
+    ],);
+
+    expect(memoryNoteSupport.normalizeEpoch(1.9,),).toBe(1,);
+
+    const root = makeTmpRoot();
+    roots.push(root,);
+    const db = makeFixtureDb(path.join(root, "webui.db",),);
+    dbs.push(db,);
+    expect(memoryNoteSupport.readMemoryRows(db,).length,).toBe(7,);
+    expect(memoryNoteSupport.readNoteRows(db,).length,).toBe(5,);
   });
 });

@@ -4,18 +4,25 @@
 import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
+  collectOpenWebUiCounts,
+  countOpenWebUiSkippedSecrets,
+  defaultRedactHomePath,
+  detectOpenWebUiSchema,
+  inspectSourceDbFiles,
   isDeniedConfigKey,
   isDeniedSecretColumn,
   isDeniedSecretTable,
   omitDeniedColumns,
+  openReadOnlySqlite,
+  OPENWEBUI_PROBE_TABLES,
   OpenWebUiImportError,
   readOpenWebUiSource,
   redactHomePath,
   redactManifestPaths,
   resolvePathWithinRoot,
+  resolveSourceRoot,
   snapshotOpenWebUiDb,
 } from "./index";
 
@@ -349,6 +356,36 @@ describe("openwebui import source reader", () => {
       result.cleanup();
     }
   });
+
+  test("inspects source files and reads schema/counts through the read-only handle", () => {
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const sourceDbPath = path.join(sourceRoot, "webui.db",);
+    const db = makeOpenWebUiFixtureDb(sourceDbPath,);
+    db.close();
+
+    const inspected = inspectSourceDbFiles(sourceRoot,);
+    expect(inspected.sourceDbPath,).toBe(sourceDbPath,);
+    expect(inspected.walExists,).toBe(false,);
+    expect(inspected.shmExists,).toBe(false,);
+    expect(inspected.warnings,).toEqual([],);
+
+    const ro = openReadOnlySqlite(inspected.sourceDbPath,);
+    try {
+      const schema = detectOpenWebUiSchema(ro,);
+      expect(schema.alembicVersion,).toBe("3b7e1c9a5f20",);
+      expect(schema.tablesPresent,).toContain(OPENWEBUI_PROBE_TABLES[0],);
+      expect(schema.tablesPresent,).toContain("chat",);
+      expect(schema.features.normalized_chat_message,).toBe(true,);
+
+      const counts = collectOpenWebUiCounts(ro, schema.tablesPresent,);
+      expect(counts.chat,).toBe(2,);
+      expect(counts.chat_message,).toBe(3,);
+      expect(countOpenWebUiSkippedSecrets(ro,),).toBe(0,);
+    } finally {
+      ro.close();
+    }
+  });
 });
 
 describe("openwebui import redaction/path safety", () => {
@@ -412,5 +449,29 @@ describe("openwebui import redaction/path safety", () => {
     );
 
     expect(redacted,).toEqual({ sourceRoot: "~/src", nested: ["~/x", { p: "~/y", },], },);
+  });
+
+  test("default home redaction and source root resolution", () => {
+    const previousHome = process.env.HOME;
+    process.env.HOME = dir;
+    try {
+      expect(defaultRedactHomePath(),).toBe(dir,);
+      expect(redactHomePath(path.join(dir, "x.db",), defaultRedactHomePath(),),).toBe("~/x.db",);
+    } finally {
+      if (previousHome === undefined) {
+        delete process.env.HOME;
+      } else {
+        process.env.HOME = previousHome;
+      }
+    }
+
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const db = makeOpenWebUiFixtureDb(path.join(sourceRoot, "webui.db",),);
+    db.close();
+
+    expect(resolveSourceRoot(sourceRoot,),).toBe(fs.realpathSync(sourceRoot,),);
+    expect(resolveSourceRoot(path.join(sourceRoot, "webui.db",),),).toBe(fs.realpathSync(sourceRoot,),);
+    expect(() => resolveSourceRoot(path.join(dir, "missing",),)).toThrow(OpenWebUiImportError,);
   });
 });
