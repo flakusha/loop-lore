@@ -89,6 +89,7 @@ test("loadStatus projects the contracted status fields", async () => {
     { id: "blender", available: true, },
     { id: "ffmpeg", available: false, },
   ],);
+
   expect(state.status.live.queue.live,).toBe(true,);
   expect(state.status.live.queue.queued,).toBe(3,);
   expect(state.status.live.memory.residentSlugs,).toEqual(["qwen",],);
@@ -243,6 +244,7 @@ test("loadModels projects inventory, fit and download rows", async () => {
     requiredBytes: 100,
     availableBytes: null,
   },],);
+
   expect(state.downloads,).toEqual([{ id: "dl1", state: "done", kind: "llm", },],);
   expect(state.modelsLoading,).toBe(false,);
 });
@@ -320,6 +322,7 @@ test("submitPlan posts a dry run and projects the plan; verify posts kind/path",
     file: "m.gguf",
     dryRun: true,
   },);
+
   expect(state.plan,).toEqual({
     provider: "hf",
     files: [{ path: "m.gguf", bytes: 42, },],

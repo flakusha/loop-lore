@@ -163,6 +163,7 @@ describe("honkbox video client", () => {
         body = await request.json();
         return Response.json({ job_id: "job-8", }, { status: 202, },);
       }
+
       return new Response("not found", { status: 404, },);
     },);
 
@@ -193,6 +194,7 @@ describe("honkbox video client", () => {
     await expect(
       client.submit({ templateId: "", templateVersion: "1", },),
     ).rejects.toThrow("template id and version",);
+
     expect(auth(),).toBeNull();
   });
 

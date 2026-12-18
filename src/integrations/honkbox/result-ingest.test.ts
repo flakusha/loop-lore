@@ -296,6 +296,7 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
           sha256: hash,
         },),
       };
+
       yield { event: "job_finished", id: "evt-2", data: JSON.stringify({ id: jobId, },), };
     }
 

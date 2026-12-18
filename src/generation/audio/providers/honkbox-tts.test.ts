@@ -227,6 +227,7 @@ describe("discoverHonkboxTtsVoices", () => {
           "af-heart",
           "am-adam",
         ],);
+
         expect(await discoverHonkboxTtsVoices({ baseUrl: url, },),).toEqual(["af-heart", "am-adam",],);
         expect(fetches,).toBe(1,);
         expect(peekHonkboxTtsVoices(url,),).toEqual(["af-heart", "am-adam",],);

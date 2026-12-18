@@ -222,6 +222,7 @@ describe("image job and observability", () => {
         const body = calls === 1
           ? "id: evt-1\nevent: job_progress\ndata: {}\n\n"
           : "id: evt-2\nevent: job_progress\ndata: {}\n\n";
+
         return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream", }, },);
       },
       async (urls,) => {
@@ -229,11 +230,13 @@ describe("image job and observability", () => {
         for await (const envelope of readHonkboxFramesResuming({ config: config(), probe: liveProbe(), },)) {
           if (envelope.id) { ids.push(envelope.id,); }
         }
+
         expect(ids,).toEqual(["evt-1", "evt-2",],);
         expect(urls,).toEqual([
           "http://127.0.0.1:9010/v1/events",
           "http://127.0.0.1:9010/v1/events?since=evt-1",
         ],);
+
         expect(calls,).toBe(2,);
       },
     );

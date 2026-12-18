@@ -19,7 +19,6 @@ import {
   setVideoBackendInstances,
 } from "./video-backend-instances";
 import { runVideoPreDispatchHook, } from "./video-dispatch-gate";
-import "./video-gen-settle";
 import { honkboxEndpointForVideo, } from "./video-gen-settle";
 
 createLogger({ level: "error", },);
@@ -89,6 +88,7 @@ describe("honkboxEndpointForVideo", () => {
         },
         database: {},
       } as unknown as Parameters<typeof honkboxEndpointForVideo>[0];
+
       await expect(honkboxEndpointForVideo(opts,),)
         .resolves.toEqual({ baseUrl: "http://127.0.0.1:2222", apiKey: "file-secret", },);
     } finally {
@@ -105,6 +105,7 @@ describe("honkboxEndpointForVideo", () => {
         config: { generation: { providers: { openaiCompatible: [], }, }, },
         database: {},
       } as unknown as Parameters<typeof honkboxEndpointForVideo>[0];
+
       await expect(honkboxEndpointForVideo(opts,),)
         .resolves.toEqual({ baseUrl: "http://127.0.0.1:3333", apiKey: undefined, },);
     } finally {

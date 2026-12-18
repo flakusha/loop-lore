@@ -28,6 +28,7 @@ function stubFetch(
     authorization = new Headers(init?.headers,).get("authorization",);
     return routes[new URL(String(url,),).pathname]?.() ?? new Response("nope", { status: 404, },);
   }) as typeof fetch;
+
   return { authorization: () => authorization, };
 }
 
@@ -98,12 +99,14 @@ describe("fetchHonkboxLiveReads", () => {
       position: 0,
       ttlSecs: 60,
     },],);
+
     expect(reads.queue.capacities,).toEqual({
       gpuSlots: 1,
       vramBytes: null,
       ramBytes: 17179869184,
       cpuThreads: null,
     },);
+
     expect(reads.queue.perKind[0]?.kind,).toBe("images",);
 
     expect(reads.warnings.warnings,).toEqual([{

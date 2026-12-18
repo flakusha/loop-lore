@@ -102,6 +102,7 @@ describe("honkboxImageRequestBody", () => {
       { axis: "steps", values: [10, 20,], },
       { axis: "seed", values: [1, 2,], },
     ],);
+
     expect("n" in body,).toBe(false,);
   });
 

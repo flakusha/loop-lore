@@ -251,6 +251,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
         hrScale: 1.5,
         denoise: 0.6,
       },);
+
       // The submit path must not pin ingest to the first artifact.
       const ingestOpts = ingestCalls[0] as Record<string, unknown>;
       expect(ingestOpts.artifactId,).toBeUndefined();
@@ -267,6 +268,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
         { artifact_id: "art-2", content_type: "image/png", size_bytes: BYTES.byteLength, },
       ],
     };
+
     const frame = (artifactId: string, index: number,) =>
       `event: job_result\ndata: ${
         JSON.stringify({
@@ -279,6 +281,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
           size_bytes: BYTES.byteLength,
         },)
       }\n\n`;
+
     events = new Response(frame("art-2", 1,) + frame("art-1", 0,),);
 
     await withBytes(async () => {
@@ -300,6 +303,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
       expect(outcome.artifacts.map((a,) => a.artifactId),).toEqual(["art-1", "art-2",],);
       const rows = await fixture.db.selectFrom("assets",).select("id",).where("owner_id", "=", ownerId,)
         .execute();
+
       expect(rows.length,).toBe(2,);
     },);
   });
@@ -310,6 +314,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
       { axis: "steps", values: [10, 20,] as const, },
       { axis: "seed", values: [1, 2,] as const, },
     ];
+
     runOutcome = {
       ok: true,
       job_id: "job-1",
@@ -319,6 +324,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
         size_bytes: BYTES.byteLength,
       })),
     };
+
     const frames = [1, 2, 3, 4,].map((n,) =>
       `event: job_result\ndata: ${
         JSON.stringify({
@@ -332,6 +338,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
         },)
       }\n\n`
     ).join("",);
+
     events = new Response(frames,);
 
     await withBytes(async () => {
