@@ -19,7 +19,7 @@ import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import { describePristine, } from "../../../../../src/test-utils/pristine";
 import { makeMinimalPng, } from "../test-helpers";
 import { createAsset, } from "./create";
-import { encodeDHash, } from "./phash";
+import { computePerceptualHash, DHASH_PREFIX, DHASH_SIZE, DHASH_TIMEOUT_SECONDS, encodeDHash, } from "./phash";
 
 // 32x32 grayscale ramp (x*7 + y*13 mod 256) as PNG. Embedded, not generated,
 // so the expected dHash below is a fixed fixture rather than a second sharp run.
@@ -43,6 +43,22 @@ async function chatKeyMaterial() {
 test("dHash is deterministic for a known fixture", async () => {
   expect(await encodeDHash(fixturePng(),),).toBe(FIXTURE_DHASH,);
   expect(await encodeDHash(fixturePng(),),).toBe(FIXTURE_DHASH,);
+});
+
+test("the stored format is self-describing", async () => {
+  const hash = await encodeDHash(fixturePng(),);
+  expect(hash.startsWith(DHASH_PREFIX,),).toBe(true,);
+  // One hex char per nibble: DHASH_SIZE comparisons per row over DHASH_SIZE rows.
+  expect(hash.slice(DHASH_PREFIX.length,),).toMatch(/^[0-9a-f]+$/,);
+  expect(hash.length - DHASH_PREFIX.length,).toBe((DHASH_SIZE * DHASH_SIZE) / 4,);
+  // Bounded decode: a slow or hostile image must not stall the upload.
+  expect(DHASH_TIMEOUT_SECONDS,).toBe(5,);
+});
+
+test("computePerceptualHash is best-effort", async () => {
+  await expect(computePerceptualHash(fixturePng(),),).resolves.toBe(FIXTURE_DHASH,);
+  // Undecodable bytes are logged and yield null; the caller keeps its upload.
+  await expect(computePerceptualHash(Buffer.from("not an image",),),).resolves.toBeNull();
 });
 
 // image-gen-route.test.ts can replace ../assets/service/create process-wide
