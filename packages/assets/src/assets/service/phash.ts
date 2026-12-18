@@ -12,6 +12,9 @@
  *
  * Best-effort like thumbnails: decode failure, unsupported input or timeout
  * yields null and never fails the upload.
+ *
+ * Current scope: only multipart/voice uploads through `handleUpload` compute
+ * it; generated-image paths (`dedupe: false`) do not yet.
  */
 import sharp from "sharp";
 import { getChildLogger, } from "../../../../../src/logger";

@@ -12,6 +12,7 @@ import { afterAll, expect, test, } from "bun:test";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import sharp from "sharp";
 import { AssetType, } from "../../../../../src/db/enums";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
@@ -27,6 +28,17 @@ const FIXTURE_PNG_BASE64 =
 const FIXTURE_DHASH = "dhash8x8:v1:0002082080000208";
 
 const fixturePng = (): Buffer => Buffer.from(FIXTURE_PNG_BASE64, "base64",);
+
+/** Real chat-key material: a non-public tier is only legal with it. */
+async function chatKeyMaterial() {
+  const rawKey = crypto.getRandomValues(new Uint8Array(32,),);
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM", }, false, ["encrypt", "decrypt",],);
+  return {
+    chatKey: { key, keyId: "test-chat-key", rawKey, },
+    keyId: "test-chat-key",
+    pipelineConfig: { threshold: 128, algorithm: "gzip" as const, },
+  };
+}
 
 test("dHash is deterministic for a known fixture", async () => {
   expect(await encodeDHash(fixturePng(),),).toBe(FIXTURE_DHASH,);
@@ -148,6 +160,84 @@ describeReal("createAsset perceptual hash", () => {
       expect(asset.phash,).toBeNull();
       const row = await db.selectFrom("assets",).select("phash",).executeTakeFirstOrThrow();
       expect(row.phash,).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("encrypted asset is skipped even with the flag on", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "phash-enc", "Phash Enc",);
+      const buffer = fixturePng();
+      const { asset, } = await createAsset({
+        database: db,
+        uploadDir,
+        perceptualHash: true,
+        input: {
+          ownerId: await ownerIdFor(db, "phash-enc",),
+          filename: "secret.png",
+          mimeType: "image/png",
+          assetType: AssetType.Image,
+          sizeBytes: buffer.length,
+          buffer,
+          encryptionTier: "standard",
+          ...(await chatKeyMaterial()),
+        },
+      },);
+
+      expect(asset.encryption_tier,).toBe("standard",);
+      // No plaintext derivative of a secret image: neither thumbnail nor hash.
+      expect(asset.phash,).toBeNull();
+      expect(asset.thumbnail_path,).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("equal perceptual hashes never collapse rows", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "phash-similar", "Phash Similar",);
+      const ownerId = await ownerIdFor(db, "phash-similar",);
+      // Same pixels (same dHash), different bytes (different SHA-256 key).
+      const original = fixturePng();
+      const reencoded = await sharp(original,).png({ compressionLevel: 0, },).toBuffer();
+      expect(reencoded.equals(original,),).toBe(false,);
+
+      const first = await createAsset({
+        database: db,
+        uploadDir,
+        perceptualHash: true,
+        input: {
+          ownerId,
+          filename: "a.png",
+          mimeType: "image/png",
+          assetType: AssetType.Image,
+          sizeBytes: original.length,
+          buffer: original,
+        },
+      },);
+      const second = await createAsset({
+        database: db,
+        uploadDir,
+        perceptualHash: true,
+        input: {
+          ownerId,
+          filename: "b.png",
+          mimeType: "image/png",
+          assetType: AssetType.Image,
+          sizeBytes: reencoded.length,
+          buffer: reencoded,
+        },
+      },);
+
+      expect(first.asset.id,).not.toBe(second.asset.id,);
+      expect(first.asset.phash,).toBe(FIXTURE_DHASH,);
+      expect(second.asset.phash,).toBe(FIXTURE_DHASH,);
+      // The identical perceptual hash is a signal, never a conflict target.
+      const rows = await db.selectFrom("assets",).select(["id", "phash",],).execute();
+      expect(rows.length,).toBe(2,);
     } finally {
       sqlite.close();
     }

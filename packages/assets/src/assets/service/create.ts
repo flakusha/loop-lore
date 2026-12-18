@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 375
+// size-allow: 380
 // Cohesive create path: encryption, storage, dedupe fallback, and backup all
 // share one transaction-shaped flow; splitting it would scatter the
 // invariants.
@@ -306,6 +306,15 @@ export async function createAsset(
       // with them.
       if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
       deleteFile(uploadDir, storagePath,);
+
+      // The winner may predate the opt-in flag: fill its NULL hash from this
+      // upload bytes. Same content hash means the same image, so the update
+      // cannot conflict - and phash is never a dedup key.
+      if (phash !== null && existing.phash === null) {
+        await database.updateTable("assets",).set({ phash, },).where("id", "=", existing.id,)
+          .where("phash", "is", null,).execute();
+        existing.phash = phash;
+      }
 
       // Backup scheduling on the dedupe-hit path too: the upload resolved
       // to an existing row, still a completed upload. Failure-safe.
