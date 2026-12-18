@@ -70,7 +70,7 @@ describe("resolveUploadDir — cross-platform forbidden roots", () => {
     expect(isForbiddenUploadPath("C:\\Users\\tester\\child", home,),).toBe(true,);
     expect(isForbiddenUploadPath("C:\\Users\\tester\\projects\\uploads", home,),).toBe(false,);
     expect(isForbiddenUploadPath("C:\\UsersEvil\\x", home,),).toBe(false,);
-    expect(isForbiddenUploadPath("C:\\Windows\\System32", home,),).toBe(false,);
+    expect(isForbiddenUploadPath("C:\\Windows\\System32", home,),).toBe(true,);
   });
 
   test("mixed separators and .. cannot bypass the Windows guard", () => {

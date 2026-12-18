@@ -61,7 +61,31 @@ export function scrubEnv(env: NodeJS.ProcessEnv = process.env,): NodeJS.ProcessE
 }
 
 /** The env names a THREAD child may inherit: what a binary needs to run. */
-const THREAD_ENV_ALLOWLIST = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TERM",];
+const THREAD_ENV_ALLOWLIST = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "SystemRoot",
+  "ComSpec",
+  "PATHEXT",
+  "ProgramFiles",
+  "ProgramFiles(x86)",
+  "ProgramData",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "OS",
+  "WINDIR",
+  "PROCESSOR_ARCHITECTURE",
+];
 
 /**
  * The environment a THREAD child starts from: an ALLOWLIST of the names a

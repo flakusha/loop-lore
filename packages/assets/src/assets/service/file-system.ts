@@ -13,12 +13,26 @@ import { resolveInstanceDir, } from "../../../../../src/config/state-dir";
 /**
  * Dangerous root paths that must never be used as upload directories.
  */
-const FORBIDDEN_ROOTS = ["/", "/home", "/root", "/etc", "/usr", "/bin", "/lib", "/var", "/opt",];
+const POSIX_FORBIDDEN_ROOTS = ["/", "/home", "/root", "/etc", "/usr", "/bin", "/lib", "/var", "/opt",];
+
+/** Windows system directories that must never be used as upload directories. */
+const WINDOWS_FORBIDDEN_ROOTS = [
+  "C:\\Windows",
+  "C:\\Program Files",
+  "C:\\Program Files (x86)",
+  "C:\\ProgramData",
+];
 
 /** POSIX baseline with each root's depth budget preserved. */
-const BASELINE_ROOTS = FORBIDDEN_ROOTS.map((root,) => ({
+const POSIX_BASELINE_ROOTS = POSIX_FORBIDDEN_ROOTS.map((root,) => ({
   root,
   depth: root === "/" ? 0 : root === "/home" ? 1 : Infinity,
+}));
+
+/** Windows baseline: whole subtree of each system directory is forbidden. */
+const WINDOWS_BASELINE_ROOTS = WINDOWS_FORBIDDEN_ROOTS.map((root,) => ({
+  root,
+  depth: Infinity,
 }));
 
 /** Path API matching a path's separator style (win32 for drive-letter paths). */
@@ -37,10 +51,11 @@ function pathOpsFor(pathValue: string,) {
 export function isForbiddenUploadPath(absolutePath: string, home: string = homedir(),): boolean {
   const ops = pathOpsFor(absolutePath,);
   const homeOps = pathOpsFor(home,);
+  const baselineRoots = ops === win32 ? WINDOWS_BASELINE_ROOTS : POSIX_BASELINE_ROOTS;
   const rules = [
     { root: homeOps.parse(home,).root, depth: 0, },
     { root: homeOps.dirname(home,), depth: 1, },
-    ...BASELINE_ROOTS,
+    ...baselineRoots,
     { root: home, depth: 1, },
   ];
 
