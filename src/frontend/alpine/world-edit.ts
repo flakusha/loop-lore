@@ -23,6 +23,7 @@ import { worldLocations, } from "./world-locations";
       rpgEnabled: true,
       rpgXp: true,
       rpgSkills: true,
+      promptBudgetRatio: 1,
     },
     tagsStr: "",
     loading: true,
@@ -58,6 +59,7 @@ import { worldLocations, } from "./world-locations";
           rpg_xp?: number;
           rpg_skills?: number;
           settings?: string;
+          prompt_budget_ratio?: number;
         }>(this.worldId, "",);
 
         if (data) {
@@ -70,6 +72,7 @@ import { worldLocations, } from "./world-locations";
             rpgEnabled: (data.rpg_enabled ?? 0) === 1,
             rpgXp: (data.rpg_xp ?? 0) === 1,
             rpgSkills: (data.rpg_skills ?? 0) === 1,
+            promptBudgetRatio: typeof data.prompt_budget_ratio === "number" ? data.prompt_budget_ratio : 1,
           };
 
           if (data.settings) {

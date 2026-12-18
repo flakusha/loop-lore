@@ -49,7 +49,7 @@ viewer explicitly.
 
 ## Not implemented / aspirational
 
-- `src/generation/context-compressor/` — `strategies.ts` implements `truncateStrategy` + `slidingStrategy`; config-driven lifecycle (YAML `memory:` block) remains aspirational.
+- Config-driven compression strategies (truncate/sliding) and the YAML `memory:` lifecycle block remain aspirational. The shipped compactor is `src/generation/context-compactor.ts` (extractive or injected-LLM summarization over a keep-last window).
 - Config-driven lifecycle (the YAML `memory:` block: maxAgeDays, confidenceThreshold, decay, consolidation) — design only.
 - Forgetting curves, consolidation, interference resolution; emotional/social/creative memory types; memory replay, memory-informed fine-tuning, cross-agent sharing, visualization tools.
 - Asset-backed polymorphic storage (memories as `assets` rows) — superseded by the `actor_memories` table design.

@@ -37,7 +37,9 @@ export async function flagNsfwUserMessage(
       .where("user_id", "=", userId,)
       .executeTakeFirst();
 
-    const maxRating = userPrefs?.max_rating ?? "sfw";
+    // Match the DB/service default for a missing row (migration 013,
+    // preferences.ts `getOrCreateOwn`): nsfw_mild.
+    const maxRating = userPrefs?.max_rating ?? "nsfw_mild";
     const lower = content.toLowerCase();
     let detectedNsfw = false;
     for (const kw of NSFW_KEYWORDS) {

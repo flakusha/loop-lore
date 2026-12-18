@@ -17,6 +17,7 @@ import {
   compactHarnessRecallPrefix,
   compactPromptHistory,
   dropOverBudgetSections,
+  reconcileSectionsAfterCompaction,
   reorderPromptMessages,
   trimHistoryToBudget,
 } from "./prompt-budget";
@@ -147,6 +148,36 @@ describe("reorderPromptMessages", () => {
     const sections = [section("system", 10,), section("examples", 10, true,),];
     const out = reorderPromptMessages(messages, sections,);
     expect(out.map((m,) => m.content),).toEqual(["s",],);
+  });
+
+  test("sections stay index-aligned with the reordered messages", () => {
+    const messages = [msg("user", "u1",), msg("system", "s1",), msg("user", "u2",),];
+    const sections = [section("chatHistory", 1,), section("system", 1,), section("postHistory", 1, true,),];
+    reorderPromptMessages(messages, sections,);
+    expect(sections.map((s,) => [s.name, s.dropped,]),).toEqual([
+      ["system", false,],
+      ["chatHistory", false,],
+      ["postHistory", true,],
+    ],);
+  });
+});
+
+describe("reconcileSectionsAfterCompaction", () => {
+  test("survivors keep refreshed rows, the summary gets its own row, folded rows are marked dropped", () => {
+    const system = msg("system", "policy",);
+    const old = msg("user", "old turn",);
+    const recent = msg("user", "recent turn",);
+    const sections = [section("system", 1,), section("chatHistory", 2,), section("chatHistory", 2,),];
+    const summary = msg("system", "[Conversation Summary]\nold",);
+
+    const report = reconcileSectionsAfterCompaction([system, old, recent,], sections, [system, summary, recent,],);
+
+    expect(report.map((s,) => [s.name, s.dropped,]),).toEqual([
+      ["system", false,],
+      ["conversationSummary", false,],
+      ["chatHistory", false,],
+      ["chatHistory", true,],
+    ],);
   });
 });
 

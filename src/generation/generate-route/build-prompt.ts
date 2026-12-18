@@ -12,6 +12,7 @@
 
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
+import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
 import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -105,27 +106,28 @@ export async function buildPrompt({
   },);
 
   let messages = assembled.messages;
+  let sections = assembled.sections;
   const systemPrompt = assembled.systemPrompt;
   const compression: CompressionMetadata = assembled.compression ??
     { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, };
 
-  if (assembled.tokenCount > assembled.tokenBudget * 0.85) {
-    try {
-      const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
-      const { messages: compacted, compacted: didCompact, droppedTokens, } = await compactor.compact(
-        messages,
-        assembled.tokenBudget,
-      );
+  try {
+    const compactor = new ContextCompactor();
+    const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactor.compact(
+      messages,
+      assembled.tokenBudget,
+    );
 
-      if (didCompact) {
-        messages = compacted;
-        compression.compacted = true;
-        compression.compactedTokens = droppedTokens;
-      }
-    } catch {
-      /* compaction is best-effort; proceed with full context on failure */
+    if (didCompact) {
+      sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);
+      messages = compacted;
+      compression.compacted = true;
+      compression.compactedTokens = droppedTokens;
+      if (summary !== undefined) { compression.summary = summary; }
     }
+  } catch {
+    /* compaction is best-effort; proceed with full context on failure */
   }
 
-  return { messages, systemPrompt, compression, sections: assembled.sections, };
+  return { messages, systemPrompt, compression, sections, };
 }

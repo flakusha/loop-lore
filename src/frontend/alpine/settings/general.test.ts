@@ -57,6 +57,9 @@ interface Host {
   loadNsfwConsent(): Promise<void>;
   nsfwRestrictionText(): string;
   onNsfwBlurChange(): Promise<void>;
+  saveNsfwPrefs(patch: { nsfwEnabled?: boolean; maxRating?: string; nsfwBlurMedia?: boolean },): Promise<void>;
+  onNsfwEnabledChange(): Promise<void>;
+  onNsfwMaxRatingChange(): Promise<void>;
   saveGeneral(): Promise<void>;
   onLocaleChange(): Promise<void>;
   exportAllData(): Promise<void>;
@@ -172,6 +175,9 @@ function freshHost(): Host {
     loadNsfwConsent: async () => {},
     nsfwRestrictionText: () => "",
     onNsfwBlurChange: async () => {},
+    saveNsfwPrefs: async () => {},
+    onNsfwEnabledChange: async () => {},
+    onNsfwMaxRatingChange: async () => {},
     saveGeneral: async () => {},
     onLocaleChange: async () => {},
     exportAllData: async () => {},
@@ -648,6 +654,72 @@ describe("settings general onNsfwBlurChange", () => {
 
     expect(calls,).toHaveLength(1,);
     expect(storage.get("nsfw-blur-media",),).toBe("1",);
+  });
+});
+
+// ── onNsfwEnabledChange / onNsfwMaxRatingChange ─────────────────────
+
+describe("settings general onNsfwEnabledChange", () => {
+  test("PUTs the enabled flag", async () => {
+    globalThis.__USER_ID = "user-1";
+    handler = async () => Response.json({ data: {}, },);
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: false,
+      maxRating: "",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwEnabledChange();
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.url,).toBe("/api/v1/nsfw/moderation/preferences/user-1",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ nsfwEnabled: false, },);
+  });
+});
+
+describe("settings general onNsfwMaxRatingChange", () => {
+  test("PUTs the selected rating", async () => {
+    globalThis.__USER_ID = "user-1";
+    handler = async () => Response.json({ data: {}, },);
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: true,
+      maxRating: "nsfw_moderate",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwMaxRatingChange();
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.url,).toBe("/api/v1/nsfw/moderation/preferences/user-1",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ maxRating: "nsfw_moderate", },);
+  });
+
+  test("never sends an empty rating", async () => {
+    globalThis.__USER_ID = "user-1";
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: true,
+      maxRating: "",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwMaxRatingChange();
+
+    expect(calls,).toHaveLength(0,);
   });
 });
 

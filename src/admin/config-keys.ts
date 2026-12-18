@@ -128,16 +128,16 @@ export const REQUIRES_RESTART_KEYS: Readonly<Record<string, true>> = {
 };
 
 /**
- * Config keys that moderators may override per chat from the chat settings modal.
- * Server defaults apply when a chat has no override. Mirrors the keys handled
- * in `src/frontend/alpine/chat-settings/gm-config-tuning.ts` plus model overrides.
+ * Config keys that have a per-chat counterpart in the chat settings modal.
+ * The per-chat value is stored in the chat's `gm_config` (`llmConfig` /
+ * `assistantTuning`), NOT as an override of the global system_config row:
+ * the badge only tells admins where else the value can be set.
  */
 export const PER_CHAT_OVERRIDABLE_KEYS: Readonly<Record<string, true>> = {
   assistant_temperature: true,
   assistant_max_tokens: true,
-  default_provider: true, // chat-level provider override
-  default_model: true, // chat-level model override
-  auto_moderation: true,
+  default_provider: true, // chat-level provider override (gm_config.llmConfig)
+  default_model: true, // chat-level model override (gm_config.llmConfig)
 };
 
 /**

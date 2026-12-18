@@ -26,13 +26,36 @@
       <template x-if="nsfwConsent">
         <div style="display: grid; grid-template-columns: 200px 1fr; gap: var(--space-2) var(--space-4); margin-top: var(--space-3)">
           <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwStatus")}}}</div>
-          <div
-            style="font-size: 13px"
-            x-text="nsfwConsent.nsfwEnabled ? t('settings.nsfwEnabled') : t('settings.nsfwDisabled')"
-          >
+          <div style="display: flex; align-items: center; gap: var(--space-2)">
+            <label class="toggle">
+              <input
+                type="checkbox"
+                x-model="nsfwConsent.nsfwEnabled"
+                @change="onNsfwEnabledChange()"
+                data-testid="nsfw-enabled-toggle"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+            <span
+              style="font-size: 13px"
+              x-text="nsfwConsent.nsfwEnabled ? t('settings.nsfwEnabled') : t('settings.nsfwDisabled')"
+            ></span>
           </div>
           <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwMaxRating")}}}</div>
-          <div style="font-size: 13px" x-text="nsfwConsent.maxRating"></div>
+          <!-- Options mirror the NSFWContentRating enum; the preferences API enum-validates the value. -->
+          <select
+            class="form-input"
+            style="font-size: 13px"
+            x-model="nsfwConsent.maxRating"
+            @change="onNsfwMaxRatingChange()"
+            data-testid="nsfw-max-rating"
+          >
+            <option value="sfw">SFW</option>
+            <option value="nsfw_mild">NSFW mild</option>
+            <option value="nsfw_moderate">NSFW moderate</option>
+            <option value="nsfw_intense">NSFW intense</option>
+            <option value="nsfw_extreme">NSFW extreme</option>
+          </select>
           <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwRestrictions")}}}</div>
           <div style="font-size: 13px" x-text="nsfwRestrictionText()"></div>
           <div class="form-group" style="grid-column: 1 / -1; margin-top: var(--space-2)">

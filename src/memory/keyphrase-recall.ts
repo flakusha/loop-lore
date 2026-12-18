@@ -11,9 +11,11 @@
  *
  * Matching is a case-insensitive substring test — reliable recall beats
  * precision here (the ticket's own guidance: use unique, non-generic
- * keyphrases). Cooldown state is process-local: one injection per
- * (chat, memory) within the TTL, so a repeated mention cannot flood the
- * prompt with the same entry on every turn.
+ * keyphrases). Cooldown state is a process-local cache over the durable
+ * memory audit log: one injection per (chat, memory) within the TTL, so a
+ * repeated mention cannot flood the prompt with the same entry on every
+ * turn. The ledger is seeded from audit rows at assembly time, so a restart
+ * does not reset it.
  */
 
 /** Max keyphrase-triggered recalls injected for one message (ticket default). */
@@ -131,6 +133,22 @@ export function recordKeyphraseRecall(opts: KeyphraseCooldownOpts,): void {
   }
 
   cooldowns.set(cooldownKey(opts,), opts.now ?? Date.now(),);
+}
+
+/**
+ * Seed the cooldown ledger from persisted history (the audit log is the
+ * durable store; this Map is only a per-process cache). The newest timestamp
+ * wins, so seeding never shortens an existing cooldown.
+ * @param entries - one entry per (chat, memory) with its last injection time
+ */
+export function seedKeyphraseRecallCooldowns(
+  entries: Iterable<{ chatId: string; memoryId: string; at: number }>,
+): void {
+  for (const entry of entries) {
+    const key = cooldownKey(entry,);
+    const previous = cooldowns.get(key,);
+    if (previous === undefined || entry.at > previous) { cooldowns.set(key, entry.at,); }
+  }
 }
 
 /** Clear all cooldown state (tests; also safe on config reload). */

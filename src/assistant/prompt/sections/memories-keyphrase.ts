@@ -25,11 +25,14 @@ import { MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enum
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
 import { type AuditLogEntry, recordAuditLog, } from "../../../memory/audit";
+import { loadKeyphraseCooldownHistory, } from "../../../memory/injection/history";
 import {
+  DEFAULT_KEYPHRASE_COOLDOWN_MS,
   DEFAULT_MAX_KEYPHRASE_RECALLS,
   findKeyphraseMatches,
   keyphraseRecallAllowed,
   recordKeyphraseRecall,
+  seedKeyphraseRecallCooldowns,
 } from "../../../memory/keyphrase-recall";
 import type { MemoryEntry, } from "../../../memory/types";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
@@ -121,6 +124,12 @@ export async function collectKeyphraseHits(
   const text = await recentMessageText(ctx,);
   if (text === "") { return []; }
   const now = Date.now();
+  // The Map is a cache: hydrate it from the audit log so a restart cannot
+  // re-inject an entry still inside its cooldown window.
+  seedKeyphraseRecallCooldowns(
+    await loadKeyphraseCooldownHistory(ctx.db, ctx.chat.id, DEFAULT_KEYPHRASE_COOLDOWN_MS, now,),
+  );
+
   const candidates = entries.filter(
     (entry,) =>
       entry.keywords.length > 0 &&

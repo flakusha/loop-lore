@@ -18,7 +18,7 @@
  */
 import type { Kysely, } from "kysely";
 import { resolveModelRole, } from "../../admin/model-roles";
-import { compactPromptHistory, } from "../../assistant/prompt-budget";
+import { compactPromptHistory, reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
 import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
 import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
@@ -137,6 +137,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   // Compact against the budget the assembler actually enforced, not the 32K
   // default: a model with a smaller context window would otherwise pass a
   // prompt the provider rejects straight through.
+  const beforeCompaction = [...prompt.messages,];
   const compaction = await compactPromptHistory(prompt.messages, prompt.tokenBudget,);
   if (compaction.compacted) {
     let compactedTokenCount = 0;
@@ -149,6 +150,10 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
       compactedTokens: compaction.compactedTokens,
       summary: compaction.summary,
     };
+
+    if (prompt.sections) {
+      prompt.sections = reconcileSectionsAfterCompaction(beforeCompaction, prompt.sections, prompt.messages,);
+    }
   }
 
   log.debug("prompt assembled", { messageCount: prompt.messages.length, },);

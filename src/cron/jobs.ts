@@ -129,8 +129,11 @@ export function defaultJobs(): CronJobDef[] {
         // Soft-mark only; hard delete stays an explicit config opt-in.
         const { purgeStaleMemories, } = await import("../memory/purge");
         const result = await purgeStaleMemories(database,);
-        logger.info("memory purge complete", { module: "cron", ...result, },);
-        return result;
+        // Same daily pass bounds the audit log the injection history reads.
+        const { purgeAuditLog, } = await import("../memory/audit");
+        const auditDeleted = await purgeAuditLog(database,);
+        logger.info("memory purge complete", { module: "cron", ...result, auditDeleted, },);
+        return { ...result, auditDeleted, };
       },
     },),
     defineJob({

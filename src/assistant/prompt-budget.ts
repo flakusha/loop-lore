@@ -21,7 +21,7 @@ import { wrapSection, } from "./xml-utils";
  *
  * After the assembler drops low-priority sections, if the remaining messages
  * still exceed the budget, the ContextCompactor summarizes the older messages
- * (all but the last 10) into a single system message.
+ * (all but the configured keep-last window) into a single system message.
  * @param messages - Assembled message list (mutated in place)
  * @param tokenBudget - Maximum token budget
  * @returns Result object: `compacted` flags whether compaction occurred,
@@ -33,11 +33,8 @@ export async function compactPromptHistory(
   messages: GenerationMessage[],
   tokenBudget: number,
 ): Promise<{ compacted: boolean; summary?: string; compactedTokens: number }> {
-  const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
+  const compactor = new ContextCompactor();
   const total = compactor.totalTokens(messages,);
-  if (total <= tokenBudget * 0.85) {
-    return { compacted: false, compactedTokens: 0, };
-  }
 
   const {
     messages: compacted,
@@ -227,17 +224,78 @@ export function reorderPromptMessages(
   sections: PromptSectionReport[],
 ): GenerationMessage[] {
   const finalMessages: GenerationMessage[] = [];
+  const liveSections: PromptSectionReport[] = [];
+  const droppedSections: PromptSectionReport[] = [];
   let sysEnd = 0;
   for (const [i, msg,] of messages.entries()) {
-    if (sections[i]?.dropped) { continue; }
+    const section = sections[i]!;
+    if (section.dropped) {
+      droppedSections.push(section,);
+      continue;
+    }
+
     if (msg.role === "system") {
-      finalMessages.splice(sysEnd++, 0, msg,);
+      finalMessages.splice(sysEnd, 0, msg,);
+      liveSections.splice(sysEnd, 0, section,);
+      sysEnd++;
     } else {
       finalMessages.push(msg,);
+      liveSections.push(section,);
     }
   }
 
+  // Keep the report index-aligned with the messages it describes: live rows
+  // in message order, dropped rows trailing.
+  sections.length = 0;
+  sections.push(...liveSections, ...droppedSections,);
+
   return finalMessages;
+}
+
+/**
+ * Re-derive the section report after {@link ContextCompactor} rewrote the
+ * message list, so the debug/metrics breakdown describes the prompt actually
+ * sent: surviving messages get refreshed rows, the summary message gets its
+ * own row, and folded rows stay visible as dropped.
+ *
+ * Precondition: `original` and `sections` are index-aligned (the assembler's
+ * reorder keeps them in lockstep) and `compacted` reuses the surviving message
+ * objects.
+ * @param original - message list before compaction
+ * @param sections - section report aligned with `original`
+ * @param compacted - message list returned by the compactor
+ * @returns the re-derived report
+ */
+export function reconcileSectionsAfterCompaction(
+  original: readonly GenerationMessage[],
+  sections: readonly PromptSectionReport[],
+  compacted: readonly GenerationMessage[],
+): PromptSectionReport[] {
+  const byMessage = new Map<GenerationMessage, PromptSectionReport>();
+  for (const [i, message,] of original.entries()) {
+    const section = sections[i];
+    if (section) { byMessage.set(message, section,); }
+  }
+
+  const survivors = new Set(compacted,);
+  const report: PromptSectionReport[] = [];
+  for (const message of compacted) {
+    const section = byMessage.get(message,);
+    const content = message.content ?? "";
+    report.push({
+      name: section?.name ?? "conversationSummary",
+      chars: content.length,
+      tokens: defaultTokenCount(content,),
+      dropped: false,
+    },);
+  }
+
+  for (const [i, message,] of original.entries()) {
+    const section = sections[i];
+    if (section && !survivors.has(message,)) { report.push({ ...section, dropped: true, },); }
+  }
+
+  return report;
 }
 
 /**

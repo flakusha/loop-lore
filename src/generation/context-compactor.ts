@@ -14,6 +14,7 @@
 // without external dependencies.
 
 import { estimateTokens, } from "../chat/token-utils";
+import { DEFAULT_CONTEXT_WINDOW, } from "./context-window-config";
 import type { GenerationMessage, } from "./gen-types-options";
 
 /** */
@@ -52,8 +53,8 @@ export class ContextCompactor {
    * @param options
    */
   constructor(options: ContextCompactorOptions = {},) {
-    this.threshold = options.threshold ?? 0.85;
-    this.keepLast = options.keepLast ?? 10;
+    this.threshold = options.threshold ?? DEFAULT_CONTEXT_WINDOW.compressionThreshold;
+    this.keepLast = options.keepLast ?? DEFAULT_CONTEXT_WINDOW.minRecentMessages;
     this.summarizer = options.summarizer ?? extractiveSummarize;
   }
 

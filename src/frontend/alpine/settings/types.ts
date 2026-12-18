@@ -136,6 +136,9 @@ export interface SettingsState {
   loadNsfwConsent(): Promise<void>;
   nsfwRestrictionText(): string;
   onNsfwBlurChange(): Promise<void>;
+  saveNsfwPrefs(patch: { nsfwEnabled?: boolean; maxRating?: string; nsfwBlurMedia?: boolean },): Promise<void>;
+  onNsfwEnabledChange(): Promise<void>;
+  onNsfwMaxRatingChange(): Promise<void>;
   saveGeneral(): Promise<void>;
   onLocaleChange(): Promise<void>;
   onContentLocaleChange(): Promise<void>;

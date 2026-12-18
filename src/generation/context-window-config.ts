@@ -26,14 +26,10 @@ export interface ContextMessage {
 export interface ContextWindowConfig {
   /** Context window size in tokens (default: 32000) */
   maxContextTokens: number;
-  /** Minimum recent messages to preserve verbatim (default: 8) */
+  /** Most-recent messages preserved verbatim when compacting (default: 10) */
   minRecentMessages: number;
-  /** Compression strategy */
-  strategy: "sliding" | "summarize" | "truncate";
-  /** Threshold to trigger compression (% of maxContextTokens, default: 0.75) */
+  /** Fraction of the budget at which compaction triggers, 0–1 (default: 0.85) */
   compressionThreshold: number;
-  /** Minimum turns (user+assistant pairs) to keep after compression (default: 1) */
-  minTurnsAfterCompression: number;
 }
 
 // ── Callbacks (opt-in, caller wires the LLM) ────────────────
@@ -54,10 +50,8 @@ export type ExtractFn = (messagePair: {
 
 export const DEFAULT_CONTEXT_WINDOW: ContextWindowConfig = {
   maxContextTokens: 32_000,
-  minRecentMessages: 8,
-  strategy: "sliding",
-  compressionThreshold: 0.75,
-  minTurnsAfterCompression: 1,
+  minRecentMessages: 10,
+  compressionThreshold: 0.85,
 };
 
 /**

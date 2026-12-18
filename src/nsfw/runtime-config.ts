@@ -24,7 +24,9 @@ const DEFAULTS: NsfwRuntimeConfig = {
   defaultNsfwScope: "chat",
   consentRequired: true,
   auditLogging: true,
-  useLlmClassifier: false,
+  // Mirrors the canonical file default (packages/core/src/config/sections/
+  // nsfw.ts NSFW_DEFAULTS); the store must not invent a different default.
+  useLlmClassifier: true,
 };
 
 /** Singleton store — prevents module-level mutable state issues. */

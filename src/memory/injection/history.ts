@@ -34,6 +34,55 @@ export async function resolveChatTurnNumber(
 }
 
 /**
+ * Load recent keyphrase-triggered injections for one chat so the
+ * process-local keyphrase cooldown ledger survives restarts: the audit log is
+ * the durable store, the Map is only a cache.
+ * @param db
+ * @param chatId
+ * @param ttlMs - cooldown window
+ * @param now - injectable clock (ms since epoch)
+ * @returns one entry per memory id with its last keyphrase injection time
+ */
+export async function loadKeyphraseCooldownHistory(
+  db: Kysely<DB>,
+  chatId: string,
+  ttlMs: number,
+  now: number = Date.now(),
+): Promise<{ chatId: string; memoryId: string; at: number }[]> {
+  const rows = await db
+    .selectFrom("memory_audit_log",)
+    .select([
+      "memory_id",
+      "details",
+      sql<number>`(julianday('now') - julianday(created_at)) * 86400000`.as("age_ms",),
+    ],)
+    .where("action", "=", "inject",)
+    .where(sql<boolean>`json_valid(details)
+      AND json_extract(details, '$.chatId') = ${chatId}
+      AND json_extract(details, '$.keyphrase') = 1`,)
+    .where(sql<boolean>`julianday('now') - julianday(created_at) <= ${ttlMs / 86_400_000}`,)
+    .orderBy("created_at", "desc",)
+    .limit(HISTORY_SCAN_LIMIT,)
+    .execute();
+
+  const history: { chatId: string; memoryId: string; at: number }[] = [];
+  for (const row of rows) {
+    const at = now - Number(row.age_ms ?? 0,);
+    const parsed = safeJsonParse<unknown>(row.details,);
+    const details = parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value,)
+      ? parsed.value as Record<string, unknown>
+      : {};
+
+    const raw = Array.isArray(details.keyphraseIds,) ? details.keyphraseIds : [row.memory_id,];
+    for (const id of raw) {
+      if (typeof id === "string") { history.push({ chatId, memoryId: id, at, },); }
+    }
+  }
+
+  return history;
+}
+
+/**
  * Load the last injected turn per memory for one chat from the audit log.
  * Rows without a numeric `turnNumber` are skipped so legacy history never
  * starts a cooldown on data we cannot order.

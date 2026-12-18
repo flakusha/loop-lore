@@ -27,6 +27,17 @@ const DEFAULT_THRESHOLDS: ContextThresholds = {
 // ─── Threshold State ───────────────────────────────────────────
 
 /**
+ * Convert a 0–1 usage fraction to the 0–100 percentage this module's
+ * thresholds use. The two vocabularies meet only here: token-counter keeps
+ * its public fraction API and converts at the boundary.
+ * @param fraction - usage as a fraction of the budget (0–1)
+ * @returns usage as a percentage (0–100)
+ */
+export function toPercent(fraction: number,): number {
+  return fraction * 100;
+}
+
+/**
  * Get the current context threshold state.
  * @param usagePercentage - Current usage as percentage (0-100)
  * @param thresholds - Threshold configuration

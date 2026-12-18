@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { MessageRole, MessageStatus, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
+import { recordAuditLog, } from "../../../memory/audit";
 import {
   clearKeyphraseRecallCooldowns,
   keyphraseRecallAllowed,
@@ -218,6 +219,25 @@ describe("collectKeyphraseHits", () => {
       expect(await collectKeyphraseHits(f.ctx, entries,),).toHaveLength(1,);
       recordKeyphraseRecall({ chatId: f.ctx.chat.id, memoryId: "e1", },);
       expect(await collectKeyphraseHits(f.ctx, entries,),).toEqual([],);
+    } finally {
+      f.sqlite.close();
+    }
+  });
+
+  test("cooldown survives a restart by seeding from the audit log", async () => {
+    const f = await setup({ withMatchMessage: true, },);
+    try {
+      await recordAuditLog(f.ctx.db, [{
+        memoryId: "e1",
+        actorId: f.ctx.actor.id,
+        action: "inject",
+        details: { chatId: f.ctx.chat.id, keyphrase: true, keyphraseIds: ["e1",], },
+      },],);
+
+      // Simulate a fresh process: the in-memory ledger is empty, the DB row is not.
+      clearKeyphraseRecallCooldowns();
+
+      expect(await collectKeyphraseHits(f.ctx, [makeEntry("e1", [KEY_PHRASE,],),],),).toEqual([],);
     } finally {
       f.sqlite.close();
     }

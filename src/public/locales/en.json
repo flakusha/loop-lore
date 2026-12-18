@@ -1177,6 +1177,8 @@
     "loading": "Loading world...",
     "loadFailed": "Failed to load world",
     "tabGeneral": "General",
+    "promptBudgetRatio": "Prompt budget ratio",
+    "promptBudgetRatioHint": "Scales this world's lore and memory prompt budgets (0.25-4, default 1).",
     "tabLocations": "Locations",
     "saveWorld": "Save World",
     "tagsPlaceholder": "fantasy, adventure (comma separated)",
