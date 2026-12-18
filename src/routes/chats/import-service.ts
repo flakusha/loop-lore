@@ -252,6 +252,7 @@ export async function importChat({
       imported: imported.messages.length,
       skipped: imported.skipped,
       warnings,
+      sourceMessageIdToMessageId: Object.fromEntries(idBySource,),
     };
   },);
 }

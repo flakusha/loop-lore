@@ -74,4 +74,6 @@ export interface ImportChatResult {
   imported: number;
   skipped: number;
   warnings: string[];
+  /** Map of source OpenWebUI/source message id -> created loop-lore message id. */
+  sourceMessageIdToMessageId: Record<string, string>;
 }
