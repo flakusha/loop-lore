@@ -260,6 +260,7 @@ export class SDServerEditProvider implements ImageEditProvider, SDServerHost {
           dedupe: false,
         },
         uploadDir,
+        perceptualHash: config.assets.perceptualHash,
       },);
 
       if (request.chatId) {

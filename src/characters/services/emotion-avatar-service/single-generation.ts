@@ -101,6 +101,7 @@ export async function generateEmotionAvatar(
   const persisted = await persistGeneratedImages({
     database: svc.db,
     uploadDir: opts.uploadDir,
+    perceptualHash: opts.perceptualHash,
     images,
     mimeType,
     ownerId: assetOwnerId,

@@ -216,7 +216,8 @@ export class HonkboxEditProvider implements ImageEditProvider {
     opts: ImageEditExecuteOpts,
   ): Promise<ImageEditResult[]> {
     const database = this.opts.database ?? getDatabase();
-    const uploadDir = this.opts.uploadDir ?? loadConfig().assets.uploadDir;
+    const config = loadConfig();
+    const uploadDir = this.opts.uploadDir ?? config.assets.uploadDir;
     const images = template.parameters.filter((p,) => p.type === "image");
     const sourceParam = images.find((p,) => !/mask/i.test(p.name,));
     const maskParam = images.find((p,) => /mask/i.test(p.name,));
@@ -263,6 +264,7 @@ export class HonkboxEditProvider implements ImageEditProvider {
           dedupe: false,
         },
         uploadDir,
+        perceptualHash: config.assets.perceptualHash,
       },);
 
       if (request.chatId) {

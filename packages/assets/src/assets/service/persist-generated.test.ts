@@ -9,6 +9,7 @@ import { afterAll, expect, test, } from "bun:test";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import sharp from "sharp";
 import { AssetLinkEntity, AssetVisibility, } from "../../../../../src/db/enums";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
@@ -17,6 +18,7 @@ import { makeMinimalPng, } from "../test-helpers";
 import { createAsset, } from "./create";
 import { getAssetLinks, } from "./links";
 import { persistGeneratedImages, } from "./persist-generated";
+import { encodeDHash, } from "./phash";
 
 // image-gen-route.test.ts replaces ../assets/service/create process-wide
 // with mockCreateAsset (fixed fixture row); skip rather than assert the stub.
@@ -199,6 +201,108 @@ describeReal("persistGeneratedImages", () => {
       expect(persisted,).toHaveLength(1,);
       expect(persisted[0]!.asset.encryption_tier,).toBe("standard",);
       expect(persisted[0]!.asset.encrypted_key_id,).toBe("test-chat-key",);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("forwards the perceptual hash flag: on stores the versioned hash", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "phash-on", "Phash On",);
+      const ownerId = (await db.selectFrom("users",).select("id",).where(
+        "username",
+        "=",
+        "phash-on",
+      ).executeTakeFirstOrThrow()).id;
+      // A real decodable image: makeMinimalPng is header-only.
+      const image = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
+      },).png().toBuffer();
+
+      const persisted = await persistGeneratedImages({
+        database: db,
+        uploadDir,
+        images: [image,],
+        mimeType: "image/png",
+        ownerId,
+        altText: "phash on",
+        links: [{ entityType: AssetLinkEntity.Character, entityId: "char-phash", },],
+        perceptualHash: true,
+      },);
+
+      expect(persisted[0]!.asset.phash,).toBe(await encodeDHash(image,),);
+      expect(persisted[0]!.asset.phash,).toMatch(/^dhash8x8:v1:[0-9a-f]{16}$/,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("forwards the perceptual hash flag: off stores NULL", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "phash-off", "Phash Off",);
+      const ownerId = (await db.selectFrom("users",).select("id",).where(
+        "username",
+        "=",
+        "phash-off",
+      ).executeTakeFirstOrThrow()).id;
+      const image = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
+      },).png().toBuffer();
+
+      const persisted = await persistGeneratedImages({
+        database: db,
+        uploadDir,
+        images: [image,],
+        mimeType: "image/png",
+        ownerId,
+        altText: "phash off",
+        links: [{ entityType: AssetLinkEntity.Character, entityId: "char-phash", },],
+      },);
+
+      expect(persisted[0]!.asset.phash,).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("the perceptual hash never dedupes: identical bytes stay distinct rows", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "phash-dedupe", "Phash Dedupe",);
+      const ownerId = (await db.selectFrom("users",).select("id",).where(
+        "username",
+        "=",
+        "phash-dedupe",
+      ).executeTakeFirstOrThrow()).id;
+      const image = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
+      },).png().toBuffer();
+
+      const opts = {
+        database: db,
+        uploadDir,
+        images: [image,],
+        mimeType: "image/png",
+        ownerId,
+        altText: "phash dedupe",
+        links: [{ entityType: AssetLinkEntity.Character, entityId: "char-phash", },],
+        makeFilename: () => "phash-repeat.png",
+        perceptualHash: true,
+      };
+
+      const first = await persistGeneratedImages({ ...opts, },);
+      const second = await persistGeneratedImages({ ...opts, },);
+
+      // Same bytes, same filename, same perceptual hash - still two rows
+      // because dedupe:false is the caller's identity choice.
+      expect(first[0]!.duplicate,).toBe(false,);
+      expect(second[0]!.duplicate,).toBe(false,);
+      expect(second[0]!.asset.id,).not.toBe(first[0]!.asset.id,);
+      expect(first[0]!.asset.phash,).toBe(second[0]!.asset.phash,);
+      const rows = await db.selectFrom("assets",).select("id",).execute();
+      expect(rows.length,).toBe(2,);
     } finally {
       sqlite.close();
     }

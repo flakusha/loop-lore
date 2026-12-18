@@ -273,6 +273,7 @@ export class ComfyUIEditProvider implements ImageEditProvider {
           dedupe: false,
         },
         uploadDir,
+        perceptualHash: config.assets.perceptualHash,
       },);
 
       if (request.chatId) {

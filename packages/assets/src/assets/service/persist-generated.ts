@@ -47,6 +47,12 @@ export interface PersistGeneratedImagesOpts {
   chatKey?: ChatKey | null;
   keyId?: string | null;
   pipelineConfig?: PipelineConfig;
+  /**
+   * Opt-in perceptual hash for image outputs (config `assets.perceptualHash`).
+   * A similarity signal only; createAsset skips encrypted assets and
+   * non-image mime types on its own.
+   */
+  perceptualHash?: boolean;
 }
 
 /** */
@@ -100,6 +106,7 @@ export async function persistGeneratedImages(
         pipelineConfig: opts.pipelineConfig,
       },
       uploadDir: opts.uploadDir,
+      perceptualHash: opts.perceptualHash,
     },);
 
     for (const link of opts.links) {

@@ -576,6 +576,7 @@ export async function handleImageGeneration(
       return `Generated: ${meta.width}x${meta.height} ${meta.format}`;
     },
     links,
+    perceptualHash: config.assets.perceptualHash,
   },);
 
   if (discard.isDiscarded()) {

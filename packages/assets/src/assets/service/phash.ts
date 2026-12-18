@@ -13,8 +13,9 @@
  * Best-effort like thumbnails: decode failure, unsupported input or timeout
  * yields null and never fails the upload.
  *
- * Current scope: only multipart/voice uploads through `handleUpload` compute
- * it; generated-image paths (`dedupe: false`) do not yet.
+ * Current scope: multipart/voice uploads through `handleUpload` and
+ * generated-image persistence (the image-edit providers and
+ * `persistGeneratedImages`) compute it when `assets.perceptualHash` is on.
  */
 import sharp from "sharp";
 import { getChildLogger, } from "../../../../../src/logger";
