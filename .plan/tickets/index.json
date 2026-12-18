@@ -58478,6 +58478,253 @@
     "source": ".plan/tickets/TASK-openscad-parametric-render-via-cli-allowlist.md",
     "status": "done"
   },
+  "TASK-OPENWEBUI-IMPORT-S0-SOURCE-READER": {
+    "hash": "8ac6ca4",
+    "git_issue": "8ac6ca4",
+    "extid": "TASK-OPENWEBUI-IMPORT-S0-SOURCE-READER",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s0-source-reader: OpenWebUI source reader (WAL-safe, schema-detect)",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "sqlite",
+      "p0"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s0-source-reader.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S1-CHAT-JSON-NORMALIZER": {
+    "hash": "ba723f5",
+    "git_issue": "ba723f5",
+    "extid": "TASK-OPENWEBUI-IMPORT-S1-CHAT-JSON-NORMALIZER",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s1-chat-json-normalizer: OpenWebUI chat JSON export normalizer",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "chat",
+      "normalizer",
+      "p0"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s1-chat-json-normalizer.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S10-DB-RESTORE-GUARD": {
+    "hash": "13329f5",
+    "git_issue": "13329f5",
+    "extid": "TASK-OPENWEBUI-IMPORT-S10-DB-RESTORE-GUARD",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s10-db-restore-guard: OpenWebUI DB is not a restore target",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "db",
+      "guardrails",
+      "p0"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s10-db-restore-guard.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S11-OTHER-CHAT-APPS": {
+    "hash": "b0c6ecb",
+    "git_issue": "b0c6ecb",
+    "extid": "TASK-OPENWEBUI-IMPORT-S11-OTHER-CHAT-APPS",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s11-other-chat-apps: Other chat app import normalizers (P3)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "chat",
+      "normalizer",
+      "p3",
+      "kobold",
+      "jan",
+      "risuai",
+      "characterai",
+      "chub",
+      "agnaistic"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s11-other-chat-apps.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S2-DB-CHAT-EXTRACTOR": {
+    "hash": "32a1188",
+    "git_issue": "32a1188",
+    "extid": "TASK-OPENWEBUI-IMPORT-S2-DB-CHAT-EXTRACTOR",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s2-db-chat-extractor: OpenWebUI DB chat/message extractor",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "sqlite",
+      "chat",
+      "p0"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s2-db-chat-extractor.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S3-ATTACHMENTS-RELINK": {
+    "hash": "8a71207",
+    "git_issue": "8a71207",
+    "extid": "TASK-OPENWEBUI-IMPORT-S3-ATTACHMENTS-RELINK",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s3-attachments-relink: OpenWebUI attachments/uploads relink",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "assets",
+      "attachments",
+      "p1"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s3-attachments-relink.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S4-FOLDERS-TAGS": {
+    "hash": "056d732",
+    "git_issue": "056d732",
+    "extid": "TASK-OPENWEBUI-IMPORT-S4-FOLDERS-TAGS",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s4-folders-tags: OpenWebUI folders/tags/chat-tag links",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "tags",
+      "folders",
+      "p1"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s4-folders-tags.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S5-PRESETS-PERSONA": {
+    "hash": "0d94497",
+    "git_issue": "0d94497",
+    "extid": "TASK-OPENWEBUI-IMPORT-S5-PRESETS-PERSONA",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s5-presets-persona: OpenWebUI model presets/prompts/persona mapping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "prompts",
+      "models",
+      "persona",
+      "p1"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s5-presets-persona.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S6-MEMORIES-NOTES": {
+    "hash": "7497fbd",
+    "git_issue": "7497fbd",
+    "extid": "TASK-OPENWEBUI-IMPORT-S6-MEMORIES-NOTES",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s6-memories-notes: OpenWebUI memories/notes import (opt-in)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "memories",
+      "notes",
+      "p2",
+      "opt-in"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s6-memories-notes.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S7-KNOWLEDGE-RAG": {
+    "hash": "63bffd5",
+    "git_issue": "63bffd5",
+    "extid": "TASK-OPENWEBUI-IMPORT-S7-KNOWLEDGE-RAG",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s7-knowledge-rag: OpenWebUI knowledge/RAG re-embed (deferred)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "rag",
+      "knowledge",
+      "p2",
+      "deferred"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s7-knowledge-rag.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S8-TOOLS-INVENTORY": {
+    "hash": "8d0674d",
+    "git_issue": "8d0674d",
+    "extid": "TASK-OPENWEBUI-IMPORT-S8-TOOLS-INVENTORY",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s8-tools-inventory: OpenWebUI tools/functions inventory (no auto-import)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "tools",
+      "security",
+      "p2"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s8-tools-inventory.md",
+    "status": "open"
+  },
+  "TASK-OPENWEBUI-IMPORT-S9-GUARDRAILS": {
+    "hash": "a20aa5e",
+    "git_issue": "a20aa5e",
+    "extid": "TASK-OPENWEBUI-IMPORT-S9-GUARDRAILS",
+    "type": "TASK",
+    "title": "# TASK-openwebui-import-s9-guardrails: OpenWebUI import guardrails (deny secrets/vectors/restore)",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-chat-app-import",
+    "project": "",
+    "tags": [
+      "import",
+      "openwebui",
+      "security",
+      "guardrails",
+      "p0"
+    ],
+    "source": ".plan/tickets/TASK-openwebui-import-s9-guardrails.md",
+    "status": "open"
+  },
   "TASK-OPERATOR-PLATFORM-CREDENTIAL-STORE": {
     "epic": "epic-platform-integrations",
     "extid": "TASK-OPERATOR-PLATFORM-CREDENTIAL-STORE",
