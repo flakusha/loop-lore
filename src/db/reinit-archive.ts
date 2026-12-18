@@ -93,6 +93,7 @@ export function archiveFile(p: string, log: Logger, options: ArchiveDirOptions =
       log.warn(`Could not archive ${p} (${String(err,)}); copy failed (${String(copyErr,)})`,);
       return;
     }
+
     log.warn(`Could not rename ${p} (${String(err,)}); copied instead`,);
   }
 

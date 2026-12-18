@@ -220,11 +220,14 @@ async function honkboxImageResponse(opts: {
 
   if (discard.isDiscarded()) {
     if (ingested?.ok && ingested.asset?.id) {
-      try { await deleteAsset({ database, assetId: ingested.asset.id, uploadDir, },); } catch { /* ignore */ }
+      try {
+        await deleteAsset({ database, assetId: ingested.asset.id, uploadDir, },);
+      } catch { /* ignore */ }
     }
 
     return cancelledGenerationResponse();
   }
+
   if (!ingested.ok) {
     const status = ingested.reason === "cancelled" ? 409 : 502;
     return Response.json({ error: ingested.detail, status, }, { status, },);
@@ -554,7 +557,9 @@ export async function handleImageGeneration(
 
   if (discard.isDiscarded()) {
     for (const { asset, } of persisted) {
-      try { await deleteAsset({ database: db, assetId: asset.id, uploadDir: config.assets.uploadDir, },); } catch { /* ignore */ }
+      try {
+        await deleteAsset({ database: db, assetId: asset.id, uploadDir: config.assets.uploadDir, },);
+      } catch { /* ignore */ }
     }
 
     return cancelledGenerationResponse();
