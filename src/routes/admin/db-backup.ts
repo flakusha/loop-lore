@@ -120,6 +120,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             log().info("Admin requested database backup", { userId: ctx.userId, name: backup.name, },);
             return jsonResponse({ backup: { name: backup.name, sizeBytes: backup.sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
             log().error("Database backup failed", asError(error,),);
             return jsonError({
               message: `Backup failed: ${asError(error,).message}`,
@@ -170,7 +171,9 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           } catch (error) {
             log().error("Database restore failed", asError(error,),);
             const message = error instanceof InvalidSnapshotError
-              ? "Restore failed: snapshot is not a valid SQLite database"
+              ? (error.message.startsWith("Refusing to restore an OpenWebUI database",)
+                ? `Restore failed: ${error.message}`
+                : "Restore failed: snapshot is not a valid SQLite database")
               : `Restore failed: ${asError(error,).message}`;
 
             return jsonError({
@@ -343,8 +346,9 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             return jsonResponse({ backup: { name, sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
             if (error instanceof InvalidSnapshotError) {
+              const isOpenWebUi = error.message.startsWith("Refusing to restore an OpenWebUI database",);
               return jsonError({
-                message: "Snapshot is not a valid SQLite database",
+                message: isOpenWebUi ? error.message : "Snapshot is not a valid SQLite database",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);

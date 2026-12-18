@@ -5,6 +5,10 @@ import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveDbPath, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
+import {
+  detectOpenWebUiRestoreTarget,
+  OPENWEBUI_RESTORE_REFUSAL_MESSAGE,
+} from "../integrations/openwebui-import/restore-guard";
 import { getLogger, } from "../logger";
 import { archiveDir, } from "./reinit-archive";
 
@@ -111,6 +115,13 @@ export function validateSqliteSnapshot(p: string,): void {
   try {
     if (db.query<{ integrity_check: string }, []>("PRAGMA integrity_check;",).get()?.integrity_check !== "ok") {
       throw new InvalidSnapshotError("Snapshot failed SQLite integrity check",);
+    }
+
+    // S10: OpenWebUI DBs are import sources, not loop-lore restore snapshots.
+    const owui = detectOpenWebUiRestoreTarget(db,);
+    if (owui.isOpenWebUiDb) {
+      const evidence = owui.reasons.length > 0 ? ` Detected: ${owui.reasons.join(", ",)}.` : "";
+      throw new InvalidSnapshotError(`${OPENWEBUI_RESTORE_REFUSAL_MESSAGE}${evidence}`,);
     }
 
     const tables = new Set(

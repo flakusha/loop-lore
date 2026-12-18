@@ -365,6 +365,44 @@ describe("db backup/restore service", () => {
     expect(() => validateSqliteSnapshot(foreign,)).toThrow(/loop-lore database/,);
   });
 
+  test("validateSqliteSnapshot rejects an OpenWebUI-shaped database with actionable message", () => {
+    const owui = path.join(dir, "webui.db",);
+    const owuiDb = new Database(owui,);
+    owuiDb.exec("CREATE TABLE alembic_version (version_num TEXT NOT NULL);",);
+    owuiDb.exec("CREATE TABLE chat (id TEXT PRIMARY KEY);",);
+    owuiDb.exec("CREATE TABLE chat_message (id TEXT PRIMARY KEY);",);
+    owuiDb.close();
+
+    expect(() => validateSqliteSnapshot(owui,)).toThrow(InvalidSnapshotError,);
+    expect(() => validateSqliteSnapshot(owui,)).toThrow(/OpenWebUI database/,);
+    expect(() => validateSqliteSnapshot(owui,)).toThrow(/extractor\/import flow/,);
+  });
+
+  test("restoreDbBackup refuses an OpenWebUI snapshot without touching live data", async () => {
+    insertUser(db, 1, "safe",);
+    const before = readFileSync(livePath,);
+    const owui = path.join(dir, "webui-restore.db",);
+    const owuiDb = new Database(owui,);
+    owuiDb.exec("CREATE TABLE alembic_version (version_num TEXT NOT NULL);",);
+    owuiDb.exec("CREATE TABLE chat (id TEXT PRIMARY KEY);",);
+    owuiDb.exec("CREATE TABLE auth (id TEXT PRIMARY KEY);",);
+    owuiDb.close();
+
+    let closed = false;
+    await expect(restoreDbBackup({
+      backupPath: owui,
+      livePath,
+      sqlite: db,
+      dir,
+      closeDb: async () => {
+        closed = true;
+      },
+    },),).rejects.toThrow(/OpenWebUI database/,);
+
+    expect(closed,).toBe(false,);
+    expect(readFileSync(livePath,),).toEqual(before,);
+  });
+
   test("restoreDbBackup checkpoints WAL and keeps live DB intact when closeDb fails before rename", async () => {
     insertUser(db, 1, "original",);
     const backup = await createDbBackup({ sqlite: db, dir, },);
