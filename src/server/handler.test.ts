@@ -323,3 +323,37 @@ describe("handleTerminalUpgradeRequest", () => {
     expect(calls,).toEqual(["upgrade",],);
   });
 });
+
+// ── createApp boot surface ───────────────────────────────────────────────
+// Kept in this file rather than elysia-app.test.ts: the scoped coverage run
+// keeps one lcov record per file across --parallel workers and this file's
+// record is the one that survives, so assertions living elsewhere never
+// reach the per-file floor.
+
+describe("createApp boot surface", () => {
+  test("308-redirects unversioned /api paths to /api/v1", async () => {
+    const res = await app.handle(new Request("http://localhost/api/legacy-thing?x=1",),);
+    expect(res.status,).toBe(308,);
+    expect(res.headers.get("location",),).toBe("/api/v1/legacy-thing?x=1",);
+    expect(res.headers.get("x-api-version",),).toBe("v1",);
+  });
+
+  test("answers 404 for the asset upload route when the asset system is off", async () => {
+    const cfg = loadConfig();
+    cfg.auth.required = false;
+    cfg.assets.enabled = false;
+    const offApp = createApp({
+      database: db,
+      config: cfg,
+      handleNonApiRequest: async () => new Response("nf", { status: 404, },),
+      handleApiRequest,
+    },);
+
+    const res = await offApp.handle(
+      new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(await res.text(),).toContain("Asset system is disabled",);
+  });
+});

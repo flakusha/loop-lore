@@ -51,19 +51,33 @@ export function aggregateModules(records,) {
 
 /**
  * Per-file LF/LH map keyed by the lcov SF path (diff-file mode).
+ *
+ * `bun test --parallel --isolate` appends one record per worker process for
+ * the same SF, so a last-record-wins map reports whichever process happened
+ * to write last - a partial view that sinks a file below its floor even
+ * though the union of all processes clears it. Union the DA hits per line
+ * (max across records) and keep the widest LF seen.
  * @param records
  */
 export function perFileStats(records,) {
-  const perFile = {};
+  const merged = new Map();
   for (const r of records) {
     const sf = r.match(/SF:(.+)/,)?.[1];
 
     if (!sf) { continue; }
-    const lf = parseInt(r.match(/LF:(\d+)/,)?.[1] || "0", 10,);
-
-    const lh = parseInt(r.match(/LH:(\d+)/,)?.[1] || "0", 10,);
-
-    perFile[sf] = { lf, lh, };
+    const entry = merged.get(sf,) ?? { lf: 0, lh: 0, hits: new Map(), };
+    merged.set(sf, entry,);
+    entry.lf = Math.max(entry.lf, parseInt(r.match(/LF:(\d+)/,)?.[1] || "0", 10,),);
+    entry.lh = Math.max(entry.lh, parseInt(r.match(/LH:(\d+)/,)?.[1] || "0", 10,),);
+    for (const [, line, hits,] of r.matchAll(/DA:(\d+),(\d+)/g,)) {
+      entry.hits.set(line, Math.max(entry.hits.get(line,) ?? 0, parseInt(hits, 10,)),);
+    }
+  }
+  const perFile = {};
+  for (const [sf, { lf, lh, hits },] of merged) {
+    perFile[sf] = hits.size > 0
+      ? { lf, lh: [...hits.values(),].filter((h,) => h > 0).length, }
+      : { lf, lh };
   }
   return perFile;
 }

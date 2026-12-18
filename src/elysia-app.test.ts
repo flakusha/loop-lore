@@ -120,6 +120,7 @@ describe("createApp multipart upload route", () => {
     const res = await app.handle(
       new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
     );
+
     expect(res.status,).toBe(404,);
   });
 
@@ -129,6 +130,7 @@ describe("createApp multipart upload route", () => {
     const res = await app.handle(
       new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
     );
+
     expect(res.status,).toBe(404,);
     const text = await res.text();
     expect(text,).toContain("Asset system is disabled",);
