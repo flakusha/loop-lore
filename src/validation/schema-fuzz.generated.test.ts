@@ -478,6 +478,18 @@ describe("AdminFederationWorkloadBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminFederation.AdminFederationWorkloadBody,));
 });
 
+describe("AdminHonkboxCatalogSearchQuery", () => {
+  test("accepts generated values", () => checkAllValid(validation_admin.AdminHonkboxCatalogSearchQuery,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminHonkboxCatalogSearchQuery,));
+});
+
+describe("AdminHonkboxDownloadCreateBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_admin.AdminHonkboxDownloadCreateBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminHonkboxDownloadCreateBody,));
+});
+
 describe("AdminInferenceAddResponse [validation/responses]", () => {
   test("accepts generated values", () => checkAllValid(validation_responses.AdminInferenceAddResponse,));
 
@@ -3268,4 +3280,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 520 schemas discovered across 646 module(s).
+// 522 schemas discovered across 646 module(s).
