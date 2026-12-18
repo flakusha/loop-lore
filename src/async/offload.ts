@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import fs from "node:fs";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { runOffloadPass, } from "./offload-pass";
@@ -12,6 +11,7 @@ import type { AsyncStoreConfig, } from "./store";
 export type { OffloadPassOpts, } from "./offload-pass";
 export { runOffloadPass, } from "./offload-pass";
 export {
+  ensureSpillDir,
   offloadDir,
   offloadDiskBytes,
   offloadExists,
@@ -79,7 +79,7 @@ export class OffloadDaemon {
     this.ttlMs = config.ttlMs ?? DEFAULT_TTL_MS;
     this.maxInlineBytes = getMaxInlineBytes(config.maxInlineBytes, asyncStoreConfig,);
     this.state = { rowCount: 0, lastWriteAt: Date.now(), eventLoopLagMs: 0, };
-    fs.mkdirSync(offloadDir(), { recursive: true, },);
+    ensureSpillDir();
   }
 
   /** Start the interval timer. No-op when already started. */

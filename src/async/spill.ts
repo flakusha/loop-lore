@@ -43,6 +43,24 @@ let spillDirOverride: string | undefined;
  */
 let spillRootOverride: string | undefined;
 
+let spillDirCached = false;
+let spillDirCachedPath: string | undefined;
+
+/** Ensure the process spill directory exists, using a cached flag to skip repeated mkdirSync. TOCTOU-safe: callers retry on ENOENT. */
+export function ensureSpillDir(): void {
+  const dir = offloadDir();
+  if (spillDirCached && spillDirCachedPath === dir) { return; }
+  fs.mkdirSync(dir, { recursive: true, },);
+  spillDirCached = true;
+  spillDirCachedPath = dir;
+}
+
+/** Invalidate the cached spill-dir existence flag (e.g. after a directory is removed). */
+export function invalidateSpillDirCache(): void {
+  spillDirCached = false;
+  spillDirCachedPath = undefined;
+}
+
 /**
  * Directory this process spills into.
  * @returns absolute path to the current process spill namespace.
@@ -83,6 +101,7 @@ export function spillRootDir(): string {
 export function setOffloadDir(dir: string,): void {
   spillDirOverride = dir;
   spillRootOverride = dir;
+  invalidateSpillDirCache();
 }
 
 /**
@@ -94,6 +113,7 @@ export function setOffloadDir(dir: string,): void {
 export function resetOffloadDir(): void {
   spillDirOverride = undefined;
   spillRootOverride = undefined;
+  invalidateSpillDirCache();
 }
 
 /**
@@ -147,11 +167,12 @@ export async function spill(id: string, body: string,): Promise<string> {
   // given directory at most once, and `recursive` recreates it. Only ENOENT
   // retries: ENOSPC/EACCES must surface rather than masquerade as a race.
   try {
-    fs.mkdirSync(offloadDir(), { recursive: true, },);
+    ensureSpillDir();
     fs.writeFileSync(filePath, compressed,);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") { throw error; }
-    fs.mkdirSync(offloadDir(), { recursive: true, },);
+    invalidateSpillDirCache();
+    ensureSpillDir();
     fs.writeFileSync(filePath, compressed,);
   }
 

@@ -57,3 +57,25 @@ describe("createInstanceLock", () => {
     expect(await lock.withLock("a", async () => "second",),).toBe("second",);
   });
 });
+
+describe("createInstanceLock timeout", () => {
+  test("rejects on timeout and releases the lock for subsequent tasks", async () => {
+    const lock = createInstanceLock();
+    await expect(lock.withLock("a", async () => {
+      await Bun.sleep(10_000,);
+      return "never";
+    }, 20,),).rejects.toThrow(/timed out/,);
+
+    expect(await lock.withLock("a", async () => "ok",),).toBe("ok",);
+  });
+
+  test("aborts on signal", async () => {
+    const lock = createInstanceLock();
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 10,);
+    await expect(lock.withLock("a", async () => {
+      await Bun.sleep(10_000,);
+      return "never";
+    }, controller.signal,),).rejects.toThrow(/aborted/,);
+  });
+});
