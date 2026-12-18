@@ -10,6 +10,7 @@
  */
 import { join, resolve, } from "node:path";
 import { DEFAULT_INSTANCE_SLUG, resolveInstanceDir, resolveInstanceSlugOrNull, } from "../config/state-dir";
+import { isProtectedSystemPath, } from "../config/protected-paths";
 
 export interface AssetRoots {
   /** Repo root, used as the build's explicit cwd. */
@@ -29,7 +30,10 @@ export interface AssetRoots {
 export function resolveAssetRoots(env: NodeJS.ProcessEnv = process.env,): AssetRoots {
   const repoRoot = resolve(import.meta.dir, "../..",);
   const sourceDocsDir = join(repoRoot, "docs", ".vitepress", "dist",);
-  const explicit = env.LOOP_LORE_ASSET_OUTPUT_DIR;
+  const explicitRaw = env.LOOP_LORE_ASSET_OUTPUT_DIR;
+  const explicit = explicitRaw && isProtectedSystemPath(explicitRaw)
+    ? (console.warn(`LOOP_LORE_ASSET_OUTPUT_DIR points to a protected system directory (${explicitRaw}); falling back to default`,), undefined)
+    : explicitRaw;
   // A derived (bind/PORT) slug also counts as per-instance: two instances
   // differentiated only by config-file port share no state dir, so their
   // build/compression outputs must not share `dist/` either.

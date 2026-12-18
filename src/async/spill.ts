@@ -5,6 +5,7 @@ import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync, } from "node:zlib";
+import { isProtectedSystemPath, } from "../config/protected-paths";
 import { resolveInstanceDir, } from "../config/state-dir";
 import { safeFromString, } from "../utils/safe-buffer";
 
@@ -59,7 +60,14 @@ export function spillRootDir(): string {
   // LOOP_LORE_SPILL_DIR mirrors LOOP_LORE_DB_PATH: test preload points it at
   // a per-process tmpdir so test workers never spill into the real instance
   // root (see tests/setup-globals.ts).
-  return spillRootOverride ?? process.env.LOOP_LORE_SPILL_DIR ?? defaultSpillRoot();
+  if (spillRootOverride) { return spillRootOverride; }
+  const spillEnv = process.env.LOOP_LORE_SPILL_DIR;
+  if (spillEnv && isProtectedSystemPath(spillEnv,)) {
+    console.warn(`LOOP_LORE_SPILL_DIR points to a protected system directory (${spillEnv}); falling back to default`,);
+  } else if (spillEnv) {
+    return spillEnv;
+  }
+  return defaultSpillRoot();
 }
 
 /**

@@ -8,7 +8,7 @@
  * production reinits accumulate full plaintext PII snapshots forever.
  * Both limits are env-overridable for operations tuning.
  */
-import { copyFileSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync, } from "node:fs";
 import path from "node:path";
 import { resolveInstanceDir, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
 import type { Logger, } from "../logger";
@@ -82,19 +82,11 @@ export function archiveFile(p: string, log: Logger, options: ArchiveDirOptions =
   const dir = archiveDir(options,);
   mkdirSync(dir, { recursive: true, },);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-",);
-  const dest = path.join(dir, `${stamp}-${path.basename(p,)}`,);
   try {
-    renameSync(p, dest,);
+    renameSync(p, path.join(dir, `${stamp}-${path.basename(p,)}`,),);
   } catch (err) {
-    try {
-      copyFileSync(p, dest,);
-      unlinkSync(p,);
-    } catch (copyErr) {
-      log.warn(`Could not archive ${p} (${String(err,)}); copy failed (${String(copyErr,)})`,);
-      return;
-    }
-
-    log.warn(`Could not rename ${p} (${String(err,)}); copied instead`,);
+    log.warn(`Could not archive ${p} (${String(err,)}); removing instead`,);
+    unlinkSync(p,);
   }
 
   pruneArchives(dir, log,);

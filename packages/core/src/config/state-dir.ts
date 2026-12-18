@@ -20,6 +20,7 @@ import { existsSync, } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, } from "node:url";
+import { isProtectedSystemPath, } from "./protected-paths";
 
 /** Full-tree override for the state root (tests, packaging). Wins over XDG. */
 export const STATE_DIR_ENV_VAR = "LOOP_LORE_STATE_DIR";
@@ -111,11 +112,7 @@ function pick(env: StateEnv, key: string,): string | undefined {
  */
 export function sanitizeInstanceSlug(raw: string,): string {
   const slug = raw.trim().replace(/[^A-Za-z0-9._-]/g, "-",);
-  // Collapse leading dots (prevents `..foo`-style slugs / directory escape).
-  const noLeadingDots = slug.replace(/^\.+/, "",);
-  // Strip trailing dots/spaces (Windows filename quirk).
-  const cleaned = noLeadingDots.replace(/[. ]+$/, "",);
-  return cleaned === "" || cleaned === "." || cleaned === ".." ? DEFAULT_INSTANCE_SLUG : cleaned;
+  return slug === "" || slug === "." || slug === ".." ? DEFAULT_INSTANCE_SLUG : slug;
 }
 
 /**
@@ -130,14 +127,18 @@ export function resolveStateRoot(
   const override = pick(env, STATE_DIR_ENV_VAR,);
   if (override) {
     return override;
+  const override = pick(env, STATE_DIR_ENV_VAR,);
+  if (override) {
+    if (isProtectedSystemPath(override, platform,)) {
+      console.warn(`LOOP_LORE_STATE_DIR points to a protected system directory (${override}); falling back to default`,);
+    } else {
+      return override;
+    }
   }
   const xdg = pick(env, XDG_STATE_HOME_ENV_VAR,);
   if (xdg) {
     return path.join(xdg, APP_STATE_DIR_NAME,);
   }
-  const home = os.homedir();
-  if (platform === "darwin") {
-    return path.join(home, "Library", "Application Support", APP_STATE_DIR_NAME,);
   }
   if (platform === "win32") {
     const local = pick(env, "LOCALAPPDATA",) ?? pick(env, "APPDATA",);
@@ -274,15 +275,20 @@ export function resolveInstanceDir(
  * @param env - environment to read (defaults to process.env)
  * @param server - resolved server bind; defaults to the stored effective bind
  * @returns LOOP_LORE_DB_PATH, else the XDG per-instance default
- */
 export function resolveDbPath(
   env: StateEnv = process.env,
   server: ServerBind | undefined = effectiveServerBind,
 ): string {
-  return pick(env, DB_PATH_ENV_VAR,) ?? path.join(resolveInstanceDir(env, server,), SQLITE_FILE_NAME,);
+  const override = pick(env, DB_PATH_ENV_VAR,);
+  if (override) {
+    if (isProtectedSystemPath(override,)) {
+      console.warn(`LOOP_LORE_DB_PATH points to a protected system directory (${override}); falling back to default`,);
+    } else {
+      return override;
+    }
+  }
+  return path.join(resolveInstanceDir(env, server,), SQLITE_FILE_NAME,);
 }
-
-const CORE_CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url,),);
 
 /** Pre-XDG repo-local data dir — migration source only, never written. */
 export const LEGACY_DATA_DIR = path.resolve(CORE_CONFIG_DIR, "..", "..", "loop-lore-data",);

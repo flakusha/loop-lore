@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isProtectedSystemPath, } from "../protected-paths";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import { CONFIG_FILES, NETWORK_FS_PREFIXES, } from "./constants";
 
@@ -94,8 +95,12 @@ export function explicitConfigFile(cwd: string,): { path: string; ext: string } 
   const raw = process.env.LOOP_LORE_CONFIG?.trim();
   if (!raw) { return null; }
   const resolved = path.resolve(cwd, raw,);
+  const resolved = path.resolve(cwd, raw,);
+  if (isProtectedSystemPath(resolved,)) {
+    console.warn(`LOOP_LORE_CONFIG points to a protected system directory (${resolved}); falling back to default`,);
+    return null;
+  }
   if (!fs.existsSync(resolved,)) {
-    throw new Error(`LOOP_LORE_CONFIG points to a missing file: ${resolved}`,);
   }
   return { path: resolved, ext: resolved.split(".",).pop() as string, };
 }
