@@ -83,7 +83,7 @@ describe("gpg unlock cache helpers", () => {
 
   test("cache key namespaces by user, kind and key id", () => {
     expect(gpgUnlockCacheKey({ userId: "u1", kind: "user", }, "KEY123",),).toBe("u1\u0000user\u0000KEY123",);
-    expect(gpgUnlockCacheKey({ userId: undefined, kind: "agent", }, undefined,),).toBe("\u0000agent\u0000",);
+    expect(gpgUnlockCacheKey({ userId: null, kind: "agent", }, undefined,),).toBe("\u0000agent\u0000",);
   });
 
   test("cache size counts live entries and drops on clear", async () => {
