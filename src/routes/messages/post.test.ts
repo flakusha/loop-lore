@@ -11,6 +11,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import { getChatEncryptionLevel, } from "../../crypto";
 import { initSmk, SmkMissingError, } from "../../crypto/smk";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
@@ -85,6 +86,27 @@ function withFailingInsert(db: Kysely<DB>, table: string, error: unknown,): Kyse
   },) as unknown as Kysely<DB>;
 }
 
+/**
+ * Wrap `db` so every SELECT from `chats` is counted; all other queries run.
+ * @param db
+ */
+function countChatSelects(db: Kysely<DB>,): { db: Kysely<DB>; counts: { chats: number } } {
+  const counts = { chats: 0, };
+  return {
+    counts,
+    db: db.withPlugin({
+      transformQuery: ({ node, },) => {
+        if (node.kind === "SelectQueryNode" && JSON.stringify(node,).includes('"chats"',)) {
+          counts.chats += 1;
+        }
+
+        return node;
+      },
+      transformResult: async ({ result, },) => await result,
+    },),
+  };
+}
+
 describe("post.ts", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
@@ -149,6 +171,23 @@ describe("post.ts", () => {
       expect(result.storedPlaintext,).toBe("short body",);
     });
 
+    test("reuses a pre-read encryption level instead of re-reading the chat", async () => {
+      const chatId = await seedNoneChat("Hoisted tier chat",);
+      const counted = countChatSelects(db,);
+
+      await prepareContentStorage(counted.db, testConfig, chatId, owner, "first",);
+      await prepareContentStorage(counted.db, testConfig, chatId, owner, "second",);
+      expect(counted.counts.chats,).toBe(2,);
+
+      const level = await getChatEncryptionLevel(db, chatId,);
+      counted.counts.chats = 0;
+      const hoisted = await prepareContentStorage(counted.db, testConfig, chatId, owner, "third", level,);
+      const plain = await prepareContentStorage(db, testConfig, chatId, owner, "third",);
+
+      expect(counted.counts.chats,).toBe(0,);
+      expect(hoisted,).toEqual(plain,);
+    });
+
     test("refuses to store plaintext for a standard-tier chat when the SMK is missing", async () => {
       const actorId = uid();
       await seedUser(db, actorId, "Owner",);
@@ -157,6 +196,11 @@ describe("post.ts", () => {
 
       await expect(
         prepareContentStorage(db, testConfig, chatId, actorId, "secret body",),
+      ).rejects.toBeInstanceOf(SmkMissingError,);
+
+      // Supplying the tier must not skip the fail-closed key check.
+      await expect(
+        prepareContentStorage(db, testConfig, chatId, actorId, "secret body", "standard",),
       ).rejects.toBeInstanceOf(SmkMissingError,);
     });
   });
@@ -178,6 +222,21 @@ describe("post.ts", () => {
         compressAlgorithm: "gzip",
       },);
     },);
+
+    test("encrypts with a pre-read tier without re-reading the chat", async () => {
+      const actorId = uid();
+      await seedUser(db, actorId, "Owner",);
+      const chatId = uid();
+      await insertChats(db, "Encrypted chat", actorId, { id: chatId, encryption_level: "standard", },);
+      const level = await getChatEncryptionLevel(db, chatId,);
+      const counted = countChatSelects(db,);
+
+      const result = await prepareContentStorage(counted.db, testConfig, chatId, actorId, "secret body", level,);
+
+      expect(counted.counts.chats,).toBe(0,);
+      expect(result.storedKeyId,).not.toBeNull();
+      expect(result.storedPlaintext,).toBe("secret body",);
+    });
 
     test("encrypts at rest for a standard-tier chat", async () => {
       const actorId = uid();

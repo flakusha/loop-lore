@@ -181,6 +181,64 @@ describe("importChat", () => {
     await db.destroy();
   });
 
+  test("batches attachment links and writes one attachment JSON update per message", async () => {
+    const { db, } = await createTestDb();
+    await insertUsers(db, "ada", "Ada", { id: "u1", },);
+    await insertActors(db, "Ada", { id: "u1", user_id: "u1", owner_id: "u1", },);
+    const first = await insertAssets(db, "u1", "first.png", "image/png", AssetType.Image, 10, "first.png",);
+    const second = await insertAssets(db, "u1", "second.png", "image/png", AssetType.Image, 10, "second.png",);
+
+    const counts = { linkInserts: 0, attachmentUpdates: 0, };
+    const counting = db.withPlugin({
+      transformQuery: ({ node, },) => {
+        if (node.kind === "InsertQueryNode" && node.into?.table.identifier.name === "asset_links") {
+          counts.linkInserts += 1;
+        }
+
+        // The attachment JSON write is the only UPDATE an import runs.
+        if (node.kind === "UpdateQueryNode") {
+          counts.attachmentUpdates += 1;
+        }
+
+        return node;
+      },
+      transformResult: async ({ result, },) => await result,
+    },);
+
+    const imported: ImportedChat = {
+      ...IMPORTED,
+      messages: [
+        {
+          ...IMPORTED.messages[0]!,
+          content: "one",
+          attachments: [{ assetId: first, }, { assetId: second, },],
+        },
+        { ...IMPORTED.messages[0]!, content: "two", attachments: [{ assetId: first, },], },
+      ],
+    };
+
+    const result = await importChat({ database: counting, config: testConfig, userId: "u1", imported, },);
+
+    // One multi-row asset_links insert for both messages, one JSON update each.
+    expect(counts.linkInserts,).toBe(1,);
+    expect(counts.attachmentUpdates,).toBe(2,);
+
+    const links = await db.selectFrom("asset_links",).select("asset_id",).execute();
+    const messages = await db.selectFrom("messages",).select("attachments",)
+      .where("chat_id", "=", result.chatId,).orderBy("content_plaintext",).execute();
+
+    expect(links.map((l,) => l.asset_id).sort(),).toEqual([first, first, second,].sort(),);
+    expect(messages.map((m,) => JSON.parse(m.attachments ?? "[]",)),).toEqual([
+      [
+        { assetId: first, order: 0, caption: "", label: "message-attachment", },
+        { assetId: second, order: 1, caption: "", label: "message-attachment", },
+      ],
+      [{ assetId: first, order: 0, caption: "", label: "message-attachment", },],
+    ],);
+
+    await db.destroy();
+  });
+
   test("restores only owned attachments and warns about the rest", async () => {
     const { db, } = await createTestDb();
     await insertUsers(db, "ada", "Ada", { id: "u1", },);

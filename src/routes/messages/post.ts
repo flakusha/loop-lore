@@ -9,7 +9,7 @@ import type { Config, } from "../../config/schema";
 import { encodeContent, } from "../../content/encode";
 import type { ContentEncoding, } from "../../content/types";
 import {
-  assertChatKeyAvailable,
+  assertTierKeyAvailable,
   encryptAtRest,
   ensureActorKey,
   getChatEncryptionLevel,
@@ -18,6 +18,7 @@ import {
   isEncryptionEnabled,
   validateClientEncryptedPayload,
 } from "../../crypto";
+import type { EncryptionLevel, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { extractMentionedActorIds, } from "../../group-chat/mention-parser";
 import { notifyMention, } from "../../notifications/service";
@@ -44,6 +45,8 @@ export interface StoredContent {
  * @param chatId
  * @param actorId
  * @param plaintext
+ * @param chatEncryptionLevel - the chat's tier, already read by a caller
+ * storing many messages in one chat; the read is skipped when omitted
  * @returns {Promise<StoredContent>}
  */
 export async function prepareContentStorage(
@@ -52,6 +55,7 @@ export async function prepareContentStorage(
   chatId: string,
   actorId: string,
   plaintext: string,
+  chatEncryptionLevel?: EncryptionLevel,
 ): Promise<StoredContent> {
   if (isEncryptedPayload(plaintext,)) {
     // The key id in the envelope is CLIENT supplied. It must name a LIVE key
@@ -75,11 +79,11 @@ export async function prepareContentStorage(
     };
   }
 
-  await assertChatKeyAvailable(database, chatId,);
+  const encryptionLevel = chatEncryptionLevel ?? await getChatEncryptionLevel(database, chatId,);
+  if (!isEncryptionEnabled()) { assertTierKeyAvailable(encryptionLevel,); }
   if (isEncryptionEnabled()) {
     const smk = getSmk() ?? undefined;
     if (smk) { await ensureActorKey({ database, actorId, smk, },); }
-    const encryptionLevel = await getChatEncryptionLevel(database, chatId,);
     const result = await encryptAtRest({
       database,
       chatId,

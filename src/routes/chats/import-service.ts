@@ -16,15 +16,18 @@ import type {
 } from "../../chat/import/types";
 import { createChat, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
+import { getChatEncryptionLevel, } from "../../crypto";
 import {
+  AssetLinkEntity,
+  type EncryptionLevel,
   MessageContentFormat,
   MessageContentType,
   MessageStatus,
 } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { withTransaction, } from "../../db/transaction";
-import { uid, } from "../../utils";
-import { attachMessageAttachments, prepareContentStorage, } from "../messages/post";
+import { safeJsonStringify, uid, } from "../../utils";
+import { prepareContentStorage, } from "../messages/post";
 
 /** Inputs for one chat import. */
 export interface ImportChatParams {
@@ -81,33 +84,72 @@ async function resolveCharacterActor(
 type AttachmentMeta = NonNullable<ImportedMessage["attachments"]>[number];
 
 /**
- * Link the owned attachments of one imported message.
+ * Rows per multi-row `asset_links` insert. Four bound columns per row keeps
+ * even a full chunk far under SQLite's bind-variable limit.
+ */
+const ASSET_LINK_INSERT_CHUNK = 500;
+
+/**
+ * Link every restorable attachment of the import in one pass.
  *
- * Duplicate asset ids collapse to their first metadata entry, matching the
- * attach route. Foreign or missing ids are never linked.
+ * Per message, duplicate asset ids collapse to their first metadata entry and
+ * foreign or missing ids are dropped (they surface as warnings). Surviving
+ * links go in as chunked multi-row `asset_links` inserts, and each message's
+ * attachment JSON is written exactly once.
  * @param database - transaction handle
- * @param messageId - freshly inserted message
- * @param userId - importing user (the only allowed asset owner)
- * @param attachments - attachment metadata carried by the file
- * @param ownedAssetIds - assets that exist and belong to `userId`
+ * @param work - message ids paired with the attachment metadata carried by the file
+ * @param ownedAssetIds - assets that exist and belong to the importing user
  * @returns how many distinct attachments could not be restored
  */
-async function restoreMessageAttachments(
+async function restoreAttachments(
   database: Kysely<DB>,
-  messageId: string,
-  userId: string,
-  attachments: AttachmentMeta[],
+  work: { messageId: string; attachments: AttachmentMeta[] }[],
   ownedAssetIds: Set<string>,
 ): Promise<number> {
-  const unique = new Map<string, AttachmentMeta>();
-  for (const attachment of attachments) {
-    if (!unique.has(attachment.assetId,)) { unique.set(attachment.assetId, attachment,); }
+  let unrestored = 0;
+  const links: Insertable<DB["asset_links"]>[] = [];
+  const attachmentJson: { messageId: string; json: string }[] = [];
+
+  for (const { messageId, attachments, } of work) {
+    const unique = new Map<string, AttachmentMeta>();
+    for (const attachment of attachments) {
+      if (!unique.has(attachment.assetId,)) { unique.set(attachment.assetId, attachment,); }
+    }
+
+    const candidates = [...unique.values(),];
+    const owned = candidates.filter((a,) => ownedAssetIds.has(a.assetId,));
+    unrestored += candidates.length - owned.length;
+    if (owned.length === 0) { continue; }
+
+    const attachData = owned.map((a, i,) => ({
+      assetId: a.assetId,
+      order: a.order ?? i,
+      caption: a.caption ?? "",
+      label: a.label ?? "message-attachment",
+    }));
+
+    for (const a of attachData) {
+      links.push({
+        asset_id: a.assetId,
+        entity_type: AssetLinkEntity.Message,
+        entity_id: messageId,
+        label: a.label,
+      },);
+    }
+
+    const serialized = safeJsonStringify(attachData,);
+    attachmentJson.push({ messageId, json: serialized.ok ? serialized.value : "[]", },);
   }
 
-  const candidates = [...unique.values(),];
-  const owned = candidates.filter((a,) => ownedAssetIds.has(a.assetId,));
-  if (owned.length > 0) { await attachMessageAttachments(database, messageId, owned, userId,); }
-  return candidates.length - owned.length;
+  for (let i = 0; i < links.length; i += ASSET_LINK_INSERT_CHUNK) {
+    await database.insertInto("asset_links",).values(links.slice(i, i + ASSET_LINK_INSERT_CHUNK,),).execute();
+  }
+
+  for (const { messageId, json, } of attachmentJson) {
+    await database.updateTable("messages",).set({ attachments: json, },).where("id", "=", messageId,).execute();
+  }
+
+  return unrestored;
 }
 
 /**
@@ -144,6 +186,9 @@ export async function importChat({
       createdAt: imported.createdAt ?? undefined,
     },);
 
+    // The import targets one chat: read its encryption tier once instead of
+    // once per message inside prepareContentStorage.
+    const chatEncryptionLevel = await getChatEncryptionLevel(trx, chatId,);
     const warnings = [...imported.warnings,];
     const idBySource = new Map<string, string>();
     let unresolvedParents = 0;
@@ -177,6 +222,7 @@ export async function importChat({
           actorBySpeaker,
           id,
           parentId,
+          chatEncryptionLevel,
         },),
       );
 
@@ -189,15 +235,7 @@ export async function importChat({
       await trx.insertInto("messages",).values(messageRows.slice(i, i + MESSAGE_INSERT_CHUNK,),).execute();
     }
 
-    for (const work of attachmentWork) {
-      unrestoredAttachments += await restoreMessageAttachments(
-        trx,
-        work.messageId,
-        userId,
-        work.attachments,
-        ownedAssetIds,
-      );
-    }
+    unrestoredAttachments += await restoreAttachments(trx, attachmentWork, ownedAssetIds,);
 
     if (unresolvedParents > 0) {
       warnings.push(`${unresolvedParents} parent message link(s) could not be preserved.`,);
@@ -234,6 +272,7 @@ async function buildImportedMessageRow({
   actorBySpeaker,
   id,
   parentId,
+  chatEncryptionLevel,
 }: {
   database: Kysely<DB>;
   config: Config;
@@ -243,12 +282,20 @@ async function buildImportedMessageRow({
   actorBySpeaker: Map<string, string>;
   id: string;
   parentId: string | null;
+  chatEncryptionLevel: EncryptionLevel;
 },): Promise<Insertable<DB["messages"]>> {
   const actorId = message.isUser
     ? userId
     : (actorBySpeaker.get(message.speaker.trim().toLowerCase(),) ?? userId);
 
-  const stored = await prepareContentStorage(database, config, chatId, actorId, message.content,);
+  const stored = await prepareContentStorage(
+    database,
+    config,
+    chatId,
+    actorId,
+    message.content,
+    chatEncryptionLevel,
+  );
 
   return {
     id,
