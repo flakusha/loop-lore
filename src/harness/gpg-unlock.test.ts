@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
 import type { GiwtResult, } from "../agent/api/types";
-import { clearGpgUnlockCache, isGpgUnlockCached, unlockGpg, } from "./gpg-unlock";
+import {
+  clearGpgUnlockCache,
+  DEFAULT_GPG_UNLOCK_TTL_MS,
+  gpgUnlockCacheKey,
+  gpgUnlockCacheSize,
+  isGpgUnlockCached,
+  unlockGpg,
+} from "./gpg-unlock";
 import type { WorkCredentials, WorkPrincipal, } from "./work-credentials";
 
 const principal: WorkPrincipal = { userId: "u1", kind: "user", };
@@ -66,5 +73,34 @@ describe("unlockGpg", () => {
     const r = await unlockGpg(principal, creds, { runner, now: () => 1000, },);
     expect(r.ok,).toBe(false,);
     expect(r.error ?? "",).toContain("blocked",);
+  });
+});
+
+describe("cache primitives", () => {
+  test("default TTL keeps an unlock for the full default window", async () => {
+    const runner = async (): Promise<GiwtResult> => ({ code: 0, stdout: "ok", stderr: "", });
+    const base = 10_000;
+    await unlockGpg(principal, creds, { runner, now: () => base, },);
+    expect(isGpgUnlockCached(principal, creds.gpgKeyId, () => base + DEFAULT_GPG_UNLOCK_TTL_MS - 1,),).toBe(true,);
+    expect(isGpgUnlockCached(principal, creds.gpgKeyId, () => base + DEFAULT_GPG_UNLOCK_TTL_MS,),).toBe(false,);
+  });
+
+  test("cache key separates principal and key id", () => {
+    const key = gpgUnlockCacheKey(principal, "KEY123",);
+    expect(key,).toBe(gpgUnlockCacheKey({ userId: "u1", kind: "user", }, "KEY123",),);
+    expect(key,).not.toBe(gpgUnlockCacheKey({ userId: "u2", kind: "user", }, "KEY123",),);
+    expect(key,).not.toBe(gpgUnlockCacheKey({ userId: "u1", kind: "external-agent", }, "KEY123",),);
+    expect(key,).not.toBe(gpgUnlockCacheKey(principal, "KEY456",),);
+    expect(key,).not.toBe(gpgUnlockCacheKey(principal, undefined,),);
+  });
+
+  test("cache size tracks unlocks and expiry eviction", async () => {
+    const runner = async (): Promise<GiwtResult> => ({ code: 0, stdout: "ok", stderr: "", });
+    expect(gpgUnlockCacheSize(),).toBe(0,);
+    await unlockGpg(principal, creds, { runner, now: () => 1000, ttlMs: 10, },);
+    await unlockGpg({ userId: "u2", kind: "user", }, creds, { runner, now: () => 1000, ttlMs: 10, },);
+    expect(gpgUnlockCacheSize(),).toBe(2,);
+    expect(isGpgUnlockCached(principal, creds.gpgKeyId, () => 1020,),).toBe(false,);
+    expect(gpgUnlockCacheSize(),).toBe(1,);
   });
 });
