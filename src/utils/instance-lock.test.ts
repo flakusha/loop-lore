@@ -81,6 +81,7 @@ describe("createInstanceLock timeout and abort", () => {
         events.push("second-start",);
         return Promise.resolve("ok",);
       },);
+
       await Promise.resolve();
       await Promise.resolve();
       expect(events,).toEqual([],);
@@ -114,6 +115,7 @@ describe("createInstanceLock timeout and abort", () => {
       events.push("second-start",);
       return Promise.resolve("ok",);
     },);
+
     await Promise.resolve();
     await Promise.resolve();
     expect(events,).toEqual([],);

@@ -10,11 +10,13 @@
  * test never leaks a directory. BUG-test-async-store-offload-dir-fixed-path-race.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { uid, } from "../utils";
 import {
+  ensureSpillDir,
+  invalidateSpillDirCache,
   offloadDir,
   offloadDiskBytes,
   offloadExists,
@@ -89,5 +91,20 @@ describe("spill", () => {
 
       rmSync(envDir, { recursive: true, force: true, },);
     }
+  });
+
+  test("ensureSpillDir caches the directory until invalidated", () => {
+    const nested = path.join(dir, "nested",);
+    setOffloadDir(nested,);
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(true,);
+
+    rmSync(nested, { recursive: true, force: true, },);
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(false,);
+
+    invalidateSpillDirCache();
+    ensureSpillDir();
+    expect(existsSync(nested,),).toBe(true,);
   });
 });

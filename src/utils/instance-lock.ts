@@ -101,6 +101,7 @@ export function createInstanceLock(): InstanceLock {
         () => timeoutGate.reject(new Error(`instance lock timed out after ${timeout}ms`,),),
         timeout,
       );
+
       timeoutPromise = timeoutGate.promise;
     }
 

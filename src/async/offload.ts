@@ -5,7 +5,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { runOffloadPass, } from "./offload-pass";
-import { offloadDir, } from "./spill";
+import { ensureSpillDir, } from "./spill";
 import type { AsyncStoreConfig, } from "./store";
 
 export type { OffloadPassOpts, } from "./offload-pass";
