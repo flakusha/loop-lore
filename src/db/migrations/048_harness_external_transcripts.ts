@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/** 047_harness_external_transcripts - admin-gated external transcript import snapshots. */
+/** 048_harness_external_transcripts - admin-gated external transcript import snapshots. */
 import type { Kysely, } from "kysely";
 
 export async function up(db: Kysely<unknown>,): Promise<void> {
