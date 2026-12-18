@@ -16,7 +16,7 @@ import {
   insertModerationActions,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { deleteUserData, exportUserData, } from "./data";
+import { deleteUserData, EXPORT_FLAGS_MAX, exportUserData, } from "./data";
 import type { NsfwModerationServiceContext, } from "./types";
 
 let db: Kysely<DB>;
@@ -410,6 +410,37 @@ describe("exportUserData", () => {
       limit: Number.NaN,
       offset: Number.POSITIVE_INFINITY,
     },);
+
     expect(exported.flags.length,).toBe(1,);
+  });
+
+  test("EXPORT_FLAGS_MAX caps an explicit export limit", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < EXPORT_FLAGS_MAX + 1; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-capped-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-capped-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
+    }
+
+    const exported = await exportUserData({
+      thisL: ctx,
+      userId: TARGET,
+      exportedBy: ADMIN,
+      limit: EXPORT_FLAGS_MAX + 100,
+    },);
+
+    expect(exported.flags.length,).toBe(EXPORT_FLAGS_MAX,);
   });
 });

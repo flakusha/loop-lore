@@ -117,6 +117,7 @@ export async function exportUserData(
   const flagLimit = typeof argsLimit === "number" && Number.isFinite(argsLimit,)
     ? Math.min(Math.max(Math.trunc(argsLimit,), 1,), EXPORT_FLAGS_MAX,)
     : null;
+
   const flagOffset = typeof argsOffset === "number" && Number.isFinite(argsOffset,)
     ? Math.max(Math.trunc(argsOffset,), 0,)
     : 0;
@@ -125,6 +126,7 @@ export async function exportUserData(
     "created_at",
     "desc",
   );
+
   if (flagLimit !== null) { flagQuery = flagQuery.limit(flagLimit,); }
   if (flagOffset > 0) { flagQuery = flagQuery.offset(flagOffset,); }
   const flagRows = await flagQuery.selectAll().execute();

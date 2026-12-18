@@ -174,6 +174,7 @@ describe("worldScoped", () => {
       created_at: now,
       updated_at: now,
     }),);
+
     // Chunked so the insert stays under SQLite's bound-parameter limit.
     for (let i = 0; i < instances.length; i += 50) {
       await db
@@ -185,16 +186,19 @@ describe("worldScoped", () => {
     const capped = await worldScoped(db, "crafting_station_instances", worldId,)
       .selectAll()
       .execute();
+
     expect(capped.length,).toBe(5,);
 
     const limited = await worldScoped(db, "crafting_station_instances", worldId, 2,)
       .selectAll()
       .execute();
+
     expect(limited.length,).toBe(2,);
 
     const nonFinite = await worldScoped(db, "crafting_station_instances", worldId, Number.POSITIVE_INFINITY,)
       .selectAll()
       .execute();
+
     expect(nonFinite.length,).toBe(5,);
   });
 });
