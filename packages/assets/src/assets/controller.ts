@@ -653,6 +653,7 @@ export async function handleUpload({
       pipelineConfig,
     },
     uploadDir,
+    perceptualHash: config?.assets?.perceptualHash === true,
   },);
 
   const body = {

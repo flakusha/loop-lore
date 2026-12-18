@@ -13,6 +13,7 @@
   "ASSETS_UPLOADDIR": "assets.uploadDir",
   "ASSETS_MAXFILESIZE": "assets.maxFileSize",
   "ASSETS_COMPRESSION": "assets.compression",
+  "ASSETS_PERCEPTUALHASH": "assets.perceptualHash",
   "ASSETS_DOWNLOADNAMING": "assets.downloadNaming",
   "ASSETS_SIGNEDURLSECRET": "assets.signedUrlSecret",
   "ASSETS_SIGNEDURLEXPIRYSECONDS": "assets.signedUrlExpirySeconds",

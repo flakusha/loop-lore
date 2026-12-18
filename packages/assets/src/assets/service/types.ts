@@ -37,6 +37,7 @@ export interface AssetRecord {
   encrypted_key_id: string | null;
   alpha_status: AssetAlphaStatus;
   thumbnail_path: string | null;
+  phash: string | null;
 }
 
 /** */
@@ -83,6 +84,8 @@ export interface CreateAssetOpts {
   database: Kysely<DB>;
   input: CreateAssetInput;
   uploadDir: string;
+  /** Compute a perceptual hash for image uploads (opt-in, best-effort; never part of the dedup key). */
+  perceptualHash?: boolean;
 }
 
 /** */

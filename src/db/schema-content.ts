@@ -58,6 +58,7 @@ export interface Assets {
   thumbnail_path: string | null;
   license: string | null;
   attribution: string | null;
+  phash: string | null;
 }
 
 // ── asset_tags ────────────────────────────────────────────

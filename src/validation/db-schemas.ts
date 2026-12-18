@@ -3395,6 +3395,7 @@ export const AssetsSchema = t.Object({
   thumbnail_path: t.Optional(t.String(),),
   license: t.Optional(t.String(),),
   attribution: t.Optional(t.String(),),
+  phash: t.Optional(t.String(),),
 },);
 
 // ── asset_transforms ────────────────────────────────────────────

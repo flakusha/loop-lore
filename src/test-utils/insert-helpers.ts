@@ -5225,6 +5225,7 @@ export async function insertAssets(
     thumbnail_path?: string | null;
     license?: string | null;
     attribution?: string | null;
+    phash?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

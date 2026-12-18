@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 360
+// size-allow: 375
 // Cohesive create path: encryption, storage, dedupe fallback, and backup all
 // share one transaction-shaped flow; splitting it would scatter the
 // invariants.
@@ -19,6 +19,7 @@ import { isEncryptedAsset, } from "../encryption";
 import { extractImageMetadata, } from "../metadata";
 import { initialAlphaStatus, } from "./alpha-status";
 import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
+import { computePerceptualHash, } from "./phash";
 import { writeThumbnail, } from "./thumbnail";
 import { seedBaseTransform, } from "./transforms";
 import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
@@ -60,6 +61,7 @@ const ASSET_RECORD_COLUMNS = [
   "alpha_status",
   "owner_id",
   "thumbnail_path",
+  "phash",
 ] as const;
 
 /**
@@ -81,7 +83,9 @@ export function hashBuffer(buffer: Buffer,): string {
  * @returns Promise<unknown>
  * @throws {Error} when a non-public encryption tier lacks chat key material, or the row insert fails
  */
-export async function createAsset({ database, input, uploadDir, }: CreateAssetOpts,): Promise<CreateAssetResult> {
+export async function createAsset(
+  { database, input, perceptualHash, uploadDir, }: CreateAssetOpts,
+): Promise<CreateAssetResult> {
   // Content hash for idempotent upload detection. Callers that already hashed
   // the bytes (persist-generated keys the on-disk filename on it) pass it in
   // rather than pay a second full-buffer pass.
@@ -140,6 +144,8 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     encryptedKeyId = result.keyId;
   }
 
+  const encrypted = isEncryptedAsset({ encryption_tier: encryptionTier, encrypted_key_id: encryptedKeyId, },);
+
   const storagePath = storeFile(uploadDir, id, input.filename, storageBuffer,);
 
   // Extract image metadata from original buffer (before encryption)
@@ -147,12 +153,17 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
   let height = input.height ?? null;
   let altText = input.altText ?? null;
   let alphaStatus: AssetRecord["alpha_status"] = "unknown";
+  // Opt-in perceptual hash: a similarity signal only, never a dedup key.
+  // Best-effort like the thumbnail; encrypted assets are skipped because a
+  // hash of the plaintext is a fingerprint of the secret image.
+  let phash: string | null = null;
   if (input.mimeType.startsWith("image/",)) {
     const meta = extractImageMetadata(input.buffer,);
     if (width === null && meta.width > 0) { width = meta.width; }
     if (height === null && meta.height > 0) { height = meta.height; }
     if (altText === null && meta.caption) { altText = meta.caption; }
     alphaStatus = initialAlphaStatus(input.mimeType, meta.hasAlpha,);
+    if (perceptualHash === true && !encrypted) { phash = await computePerceptualHash(input.buffer,); }
   }
 
   // Sanitize alt_text: strip HTML tags, limit length
@@ -169,7 +180,6 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
   // a plaintext derivative of a secret image. The serve path refuses previews
   // for encrypted assets anyway, so skipping the file costs nothing.
   let thumbnailPath: string | null = null;
-  const encrypted = isEncryptedAsset({ encryption_tier: encryptionTier, encrypted_key_id: encryptedKeyId, },);
   if (input.mimeType.startsWith("image/",) && !encrypted) {
     thumbnailPath = await writeThumbnail(uploadDir, id, input.buffer,);
   }
@@ -194,6 +204,7 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     encrypted_key_id: encryptedKeyId,
     alpha_status: alphaStatus,
     thumbnail_path: thumbnailPath,
+    phash,
   };
 
   const values = {
@@ -215,6 +226,7 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     alpha_status: asset.alpha_status,
     content_hash: dedupeKey,
     thumbnail_path: asset.thumbnail_path,
+    phash: asset.phash,
   };
 
   // The INSERT is the arbiter. A pre-read followed by an insert is a

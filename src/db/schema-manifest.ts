@@ -2578,6 +2578,7 @@ export const SCHEMA = new SchemaManifest()
     thumbnail_path: col("text",),
     license: col("text",),
     attribution: col("text",),
+    phash: col("text",),
   },)
   // ── Blog System ──────────────────────────────────────────────
   .table("blog_comments", {

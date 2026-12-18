@@ -126,6 +126,11 @@
           "default": true,
           "description": "Compress uploaded assets"
         },
+        "perceptualHash": {
+          "type": "boolean",
+          "default": false,
+          "description": "Compute an opt-in dHash for image assets. A similarity signal only: never used for dedup or row collapsing"
+        },
         "downloadNaming": {
           "type": "string",
           "enum": [
@@ -153,7 +158,8 @@
         "enabled",
         "uploadDir",
         "maxFileSize",
-        "compression"
+        "compression",
+        "perceptualHash"
       ]
     },
     "assistant": {

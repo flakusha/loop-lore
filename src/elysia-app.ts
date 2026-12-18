@@ -2548,6 +2548,7 @@ export function createApp(deps: AppDeps,) {
       database,
       uploadDir: config.assets.uploadDir,
       maxFileSize: config.assets.maxFileSize,
+      config,
     },);
   };
 

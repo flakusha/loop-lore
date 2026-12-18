@@ -10,6 +10,7 @@ export const ASSETS_DEFAULTS = {
   uploadDir: `${DATA_DIR}/uploads`,
   maxFileSize: 10_485_760,
   compression: true,
+  perceptualHash: false,
   downloadNaming: "raw",
   signedUrlSecret: "",
   signedUrlExpirySeconds: 900,
@@ -21,6 +22,7 @@ export class AssetsSection {
   uploadDir = ASSETS_DEFAULTS.uploadDir;
   maxFileSize = ASSETS_DEFAULTS.maxFileSize;
   compression = ASSETS_DEFAULTS.compression;
+  perceptualHash = ASSETS_DEFAULTS.perceptualHash;
   downloadNaming: string = ASSETS_DEFAULTS.downloadNaming;
   signedUrlSecret? = ASSETS_DEFAULTS.signedUrlSecret;
   signedUrlExpirySeconds? = ASSETS_DEFAULTS.signedUrlExpirySeconds;
@@ -56,6 +58,12 @@ export const assetsMeta = {
       default: ASSETS_DEFAULTS.compression,
       description: "Compress uploaded assets",
     },
+    perceptualHash: {
+      type: "boolean",
+      default: ASSETS_DEFAULTS.perceptualHash,
+      description:
+        "Compute an opt-in dHash for image assets. A similarity signal only: never used for dedup or row collapsing",
+    },
     downloadNaming: {
       type: "string",
       enum: ["raw", "datetime", "hash", "datetime-hash",],
@@ -76,5 +84,5 @@ export const assetsMeta = {
       description: "Signed-URL lifetime in seconds (default: 900 = 15 min)",
     },
   },
-  required: ["enabled", "uploadDir", "maxFileSize", "compression",] as const,
+  required: ["enabled", "uploadDir", "maxFileSize", "compression", "perceptualHash",] as const,
 };
