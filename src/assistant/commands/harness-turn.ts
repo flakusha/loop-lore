@@ -33,7 +33,7 @@ function usage(): string {
   const known = profiles.length > 0 ? profiles.join(", ",) : "none configured";
   return [
     "**Usage:** `/harness <profile> <prompt>`",
-    "**Options:** `--model <provider/id> --priority <number> --effort <none|low|medium|high>` before the profile.",
+    "**Options:** `--model <provider/id> --priority <number> --effort <none|low|medium|high> --persona <id>` before the profile.",
     "",
     `Runs one turn on an external ACP harness and answers in this chat. Configured profiles: ${known}.`,
   ].join("\n",);
@@ -59,10 +59,11 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     };
   }
 
-  const options: { model?: string; priority?: number; effort?: HarnessEffortLevel } = {};
+  const options: { model?: string; priority?: number; effort?: HarnessEffortLevel; persona?: string } = {};
   let words = args;
   while (
-    words.length >= 2 && (words[0] === "--model" || words[0] === "--priority" || words[0] === "--effort")
+    words.length >= 2 &&
+    (words[0] === "--model" || words[0] === "--priority" || words[0] === "--effort" || words[0] === "--persona")
   ) {
     const [flag, value, ...tail] = words;
     if (value === undefined) { break; }
@@ -87,6 +88,8 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
       }
 
       options.priority = priority;
+    } else if (flag === "--persona") {
+      options.persona = value;
     } else {
       options.model = value;
     }
@@ -127,6 +130,7 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
       ...(options.model !== undefined ? { model: options.model, } : {}),
       ...(options.priority !== undefined ? { priority: options.priority, } : {}),
       ...(options.effort !== undefined ? { effort: options.effort, } : {}),
+      ...(options.persona !== undefined ? { personaId: options.persona, } : {}),
     };
 
     const outcome = await dispatchHarnessTurn(dispatchOptions,);

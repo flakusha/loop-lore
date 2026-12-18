@@ -324,6 +324,63 @@ describe("enqueue", () => {
     await queue.idle();
   });
 
+  it("folds a persona voice into the persisted prompt", async () => {
+    const personaId = `persona-${tag}`;
+    await fixture.db.insertInto("personas",).values({
+      id: personaId,
+      user_id: userId,
+      name: "Ada",
+      description: "Speaks in short sentences.",
+    },).execute();
+
+    await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [{ ...spec("omp", "urgent",), personaId, },],
+    },);
+
+    await flush();
+
+    const expected = "[persona voice: Ada]\nSpeaks in short sentences.\n[/persona voice]\nurgent";
+    expect(stub.calls[0]?.prompt,).toBe(expected,);
+    expect((await rowsByPrompt()).has(expected,),).toBe(true,);
+
+    stub.settle(expected, "msg-persona",);
+    await queue.idle();
+  });
+
+  it("refuses a persona the requester does not own", async () => {
+    const personaId = `persona-foreign-${tag}`;
+    const otherUserId = `user-other-${tag}`;
+    await fixture.db.insertInto("users",).values({
+      id: otherUserId,
+      username: `other-${tag}`,
+      display_name: "Other",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await fixture.db.insertInto("personas",).values({ id: personaId, user_id: otherUserId, name: "Mallory", },)
+      .execute();
+
+    let refusal: unknown;
+    try {
+      await queue.enqueue({
+        requestedBy: userId,
+        requestedRole: "admin",
+        turns: [{ ...spec("omp", "never",), personaId, },],
+      },);
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(refusal,).toBeInstanceOf(HarnessQueueError,);
+    expect((refusal as HarnessQueueError).code,).toBe("persona_unknown",);
+    expect(stub.calls,).toHaveLength(0,);
+    expect((await rowsByPrompt()).size,).toBe(0,);
+  });
+
   it("refuses to enqueue while the integration is disabled", async () => {
     const disabled = createHarnessTurnQueue({ database: fixture.db, runtime: () => null, dispatch: stub.dispatch, },);
     try {

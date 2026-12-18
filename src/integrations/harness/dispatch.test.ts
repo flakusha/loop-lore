@@ -1383,3 +1383,111 @@ describeTelemetry("dispatch turn telemetry", () => {
     expect(rows.map((row,) => row.event_type),).toEqual(["harness.turn.started", "harness.turn.cancelled",],);
   });
 },);
+
+describe("persona voice", () => {
+  /** Insert one persona row; the voice fields are the ones the renderer reads. */
+  async function insertPersona(
+    id: string,
+    owner: string,
+    fields: { name: string; title?: string | null; description?: string | null },
+  ): Promise<void> {
+    await fixture.db.insertInto("personas",).values({
+      id,
+      user_id: owner,
+      name: fields.name,
+      title: fields.title ?? null,
+      description: fields.description ?? null,
+    },).execute();
+  }
+
+  it("renders the persona voice ahead of the caller prompt", async () => {
+    const personaId = `persona-${tag}`;
+    await insertPersona(personaId, userId, {
+      name: "Ada",
+      title: "Archivist",
+      description: "Speaks in short sentences.",
+    },);
+
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "do the thing",
+      personaId,
+      database: fixture.db,
+      chatId,
+      actorId,
+    },);
+
+    expect(logs.get("omp",)?.prompts,).toEqual([
+      "[persona voice: Ada]\nTitle: Archivist\nSpeaks in short sentences.\n[/persona voice]\ndo the thing",
+    ],);
+  });
+
+  it("refuses an unknown persona before any adapter runs", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    let refusal: unknown;
+    try {
+      await dispatchHarnessTurn({
+        runtime,
+        role: "solo",
+        userId,
+        profile: "omp",
+        prompt: "nope",
+        personaId: "missing-persona",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },);
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).code,).toBe("turn_failed",);
+    expect((refusal as HarnessDispatchError).message,).toContain("unknown",);
+    expect(logs.get("omp",)?.prompts ?? [],).toHaveLength(0,);
+  });
+
+  it("refuses another user persona as unknown", async () => {
+    const personaId = `persona-foreign-${tag}`;
+    const otherUserId = `user-other-${tag}`;
+    await fixture.db.insertInto("users",).values({
+      id: otherUserId,
+      username: `other-${tag}`,
+      display_name: "Other",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await insertPersona(personaId, otherUserId, { name: "Mallory", description: "Not yours.", },);
+
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    let refusal: unknown;
+    try {
+      await dispatchHarnessTurn({
+        runtime,
+        role: "solo",
+        userId,
+        profile: "omp",
+        prompt: "nope",
+        personaId,
+        database: fixture.db,
+        chatId,
+        actorId,
+      },);
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).message,).toContain("unknown",);
+  });
+});

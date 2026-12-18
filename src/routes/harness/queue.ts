@@ -68,6 +68,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
               chatId: string;
               actorId: string;
               turnKey?: string;
+              personaId?: string;
               model?: string;
               effort?: HarnessEffortLevel;
               priority?: number;

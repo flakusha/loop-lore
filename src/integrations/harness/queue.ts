@@ -64,6 +64,7 @@ import {
   type DispatchHarnessTurnOutcome,
   HarnessDispatchError,
 } from "./dispatch";
+import { resolvePersonaVoice, } from "./persona-voice";
 import {
   cancelQueuedTurn,
   cancelRunningTurn,
@@ -72,6 +73,7 @@ import {
   failQueuedTurn,
   getQueuedTurn,
   HarnessQueueError,
+  type InsertQueuedTurn,
   insertQueuedTurns,
   listQueuedTurns,
   type QueuedTurnRow,
@@ -96,6 +98,11 @@ export interface HarnessQueueTurnSpec {
   profile: string;
   /** The prompt the harness works on. */
   prompt: string;
+  /**
+   * Optional persona whose voice is folded into the persisted prompt. Its
+   * owner is the enqueueing principal; an unknown id refuses the batch.
+   */
+  personaId?: string;
   /** The chat the turn's rows land in. */
   chatId: string;
   /** The actor the turn's rows are attributed to. */
@@ -166,7 +173,8 @@ export interface HarnessTurnQueue {
    * turns run in the background.
    * @throws {HarnessQueueError} `harness_disabled` when no runtime is
    * composed, `empty_batch` when `turns` is empty, `duplicate_turn_key` when
-   * a live turn already carries the same profile and turn key.
+   * a live turn already carries the same profile and turn key, and
+   * `persona_unknown` when a turn names a persona the requester does not own.
    */
   enqueue(options: EnqueueHarnessTurnBatchOptions,): Promise<{ batchId: string; turnIds: string[] }>;
   /**
@@ -210,6 +218,29 @@ export interface HarnessTurnQueue {
    * work never satisfies it.
    */
   idle(): Promise<void>;
+}
+
+/**
+ * Resolve a spec persona and prefix its prompt with the rendered voice.
+ * @param database - the queue database
+ * @param personaId - the persona reference from the enqueue spec
+ * @param userId - the enqueueing principal (the persona owner)
+ * @param prompt - the turn prompt to prefix
+ * @returns the prompt carrying the delimited voice block
+ * @throws {HarnessQueueError} `persona_unknown` when the id is missing or not the requester own.
+ */
+async function personaPrompt(
+  database: Kysely<DB>,
+  personaId: string,
+  userId: string,
+  prompt: string,
+): Promise<string> {
+  const persona = await resolvePersonaVoice(database, personaId, userId,);
+  if (!persona.ok) {
+    throw new HarnessQueueError("persona_unknown", persona.message,);
+  }
+
+  return [persona.block, prompt,].filter(Boolean,).join("\n",);
 }
 
 /**
@@ -520,23 +551,33 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       // random uuid and shuffle batch order. Millisecond offsets keep the
       // enqueue order — the observable contract — deterministic.
       const baseMs = Date.now();
-      const turns = enqueueOptions.turns.map((spec, index,) => ({
-        id: randomUUID(),
-        batchId,
-        profile: spec.profile,
-        prompt: spec.prompt,
-        chatId: spec.chatId,
-        actorId: spec.actorId,
-        requestedBy: enqueueOptions.requestedBy,
-        requestedRole: enqueueOptions.requestedRole,
-        worktreeRef: spec.worktreeRef,
-        turnKey: spec.turnKey,
-        requestedModel: spec.model ?? null,
-        effort: spec.effort ?? null,
-        priority: spec.priority ?? 0,
-        deadlineAt: spec.deadline ?? null,
-        createdAt: toDate(baseMs + index,).toISOString(),
-      }));
+      const turns: InsertQueuedTurn[] = [];
+      for (const [index, spec,] of enqueueOptions.turns.entries()) {
+        // The queue row has no persona column (a nullable column would need a
+        // migration), so the voice is folded into the persisted prompt: the
+        // claimed turn carries it across processes and restarts.
+        const prompt = spec.personaId === undefined
+          ? spec.prompt
+          : await personaPrompt(options.database, spec.personaId, enqueueOptions.requestedBy, spec.prompt,);
+
+        turns.push({
+          id: randomUUID(),
+          batchId,
+          profile: spec.profile,
+          prompt,
+          chatId: spec.chatId,
+          actorId: spec.actorId,
+          requestedBy: enqueueOptions.requestedBy,
+          requestedRole: enqueueOptions.requestedRole,
+          worktreeRef: spec.worktreeRef,
+          turnKey: spec.turnKey,
+          requestedModel: spec.model ?? null,
+          effort: spec.effort ?? null,
+          priority: spec.priority ?? 0,
+          deadlineAt: spec.deadline ?? null,
+          createdAt: toDate(baseMs + index,).toISOString(),
+        },);
+      }
 
       await insertQueuedTurns(options.database, turns,);
       log()?.info("harness batch enqueued", {

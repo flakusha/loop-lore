@@ -59,6 +59,7 @@ import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-s
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, type HarnessIsolationVerdict, } from "./isolation-gate";
 import { publishedCost, } from "./model-discovery";
+import { resolvePersonaVoice, } from "./persona-voice";
 import type { ProfileRegistry, } from "./profile-registry";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
@@ -221,6 +222,11 @@ export interface DispatchHarnessTurnOptions {
   profile?: string;
   /** The prompt the harness works on. */
   prompt: string;
+  /**
+   * Optional persona whose voice is rendered into the prompt. Resolved for
+   * `userId` (the owner), never converted into a character actor.
+   */
+  personaId?: string;
   /** Requested model from the queued row; admission still applies every gate. */
   requestedModel?: string;
   /** Reasoning-effort level for the turn; absent = the harness's own default. */
@@ -357,7 +363,19 @@ export async function dispatchHarnessTurn(
   // The prompt is user text about to drive an external process: the
   // deterministic injection scan refuses hard at the block score (no aux-LLM
   // confirm is available at this seam — fail closed).
-  const injection = detectInjectionSignals(options.prompt,);
+  // A persona reference renders its voice into the prompt the model sees, so
+  // it is resolved BEFORE the scan and scanned together with the caller text.
+  let personaVoice = "";
+  if (options.personaId !== undefined) {
+    const persona = await resolvePersonaVoice(options.database, options.personaId, options.userId,);
+    if (!persona.ok) {
+      throw new HarnessDispatchError("turn_failed", persona.message,);
+    }
+
+    personaVoice = persona.block;
+  }
+
+  const injection = detectInjectionSignals([personaVoice, options.prompt,].filter(Boolean,).join("\n",),);
   if (injection.score >= PROMPT_INJECTION_BLOCK_SCAN_SCORE) {
     log()?.warn("harness dispatch refused", {
       code: "prompt_injection_blocked",
@@ -445,7 +463,7 @@ export async function dispatchHarnessTurn(
     { actorId: options.actorId, chatId: options.chatId, },
   );
 
-  const prompt = [jobSection, prefix, options.prompt,].filter(Boolean,).join("\n",);
+  const prompt = [jobSection, prefix, personaVoice, options.prompt,].filter(Boolean,).join("\n",);
 
   // The gate allowed the turn, so — and only now — the thread's own keys are
   // materialized as 0600 files inside the thread dir, and its auth HOME is

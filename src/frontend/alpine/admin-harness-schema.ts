@@ -454,6 +454,7 @@ export const HarnessQueueEnqueueRequest = Type.Object({
     chatId: Type.String({ minLength: 1, },),
     actorId: Type.String({ minLength: 1, },),
     turnKey: Type.Optional(Type.String({ minLength: 1, },),),
+    personaId: Type.Optional(Type.String({ minLength: 1, },),),
     model: Type.Optional(Type.String({ minLength: 1, },),),
     effort: Type.Optional(HarnessEffortLevelSchema,),
     priority: Type.Optional(Type.Number(),),

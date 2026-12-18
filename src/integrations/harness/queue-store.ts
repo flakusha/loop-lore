@@ -26,7 +26,7 @@ import { type HarnessEffortLevel, } from "./adapter-types";
 import { listInterruptedTurns, } from "./queue-store-reads";
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
-export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key";
+export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key" | "persona_unknown";
 
 /** A refused queue operation. */
 export class HarnessQueueError extends Error {
