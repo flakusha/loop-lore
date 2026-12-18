@@ -112,6 +112,7 @@ const scenarioCoverage = async (): Promise<Record<string, unknown>> => ({
   // oxlint-disable-next-line no-eval — this fixture explicitly probes eval() sandboxing
   // oxlint-disable-next-line no-eval — this fixture explicitly probes eval() sandboxing
   eval: attempt(() => globalThis.eval("1+1")),
+  // oxlint-disable-next-line typescript/no-implied-eval -- fixture probes whether Function() is sandboxed
   newFunction: attempt(() => new Function("return 1")()),
   vmScript: attempt(() => new vm.Script("1+1")),
   dataUrlImport: await importOutcome(runtimeDataUrl),

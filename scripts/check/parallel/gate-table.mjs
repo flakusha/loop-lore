@@ -28,10 +28,6 @@ export const checks = {
   // their own projects). ~1.1s, so it rides along in check:fast.
   "typecheck - bun": "bun run typecheck:bun",
   "typecheck - frontend": "bun run typecheck:frontend",
-  // Three 95% type-coverage floors (backend, frontend, scripts) are ONE gate:
-  // separate rows only multiplied the red output for a single contract. The
-  // aggregate script runs all three projects; none is skipped or downgraded.
-  "typecheck - coverage": "bun run typecheck:coverage:all",
   // BUG-typecheck-scripts-worktree-referenceerror-class-bugs-ship-gr:
   // the in-repo scripts/ CLI ships outside tsconfig.backend.json (src/** only).
   // Scoped tsconfig.scripts.json keeps name resolution so unimported

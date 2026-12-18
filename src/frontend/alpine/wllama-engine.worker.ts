@@ -157,7 +157,7 @@ async function loadModel(request: LoadRequest,): Promise<string> {
     }
   }
 
-  throw lastError ?? new Error("wllama load failed",);
+  throw lastError instanceof Error ? lastError : new Error(String(lastError ?? "wllama load failed",),);
 }
 
 /**

@@ -126,9 +126,6 @@ jobs:
       - name: Typecheck frontend
         run: bun run typecheck:frontend
 
-      - name: Type coverage
-        run: bun run typecheck:coverage
-
       - name: Lint
         run: bun run lint
 

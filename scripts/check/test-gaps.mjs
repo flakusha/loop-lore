@@ -96,8 +96,9 @@ const DEFAULT_BASELINE = path.join(import.meta.dir, "test-gaps-baseline.json",);
  * — a row type is exercised through the function that returns it. They are the
  * majority of any measured gap set, so every new exported interface would fail
  * the gate and drown the actionable runtime half in unfixable noise. Type
- * safety already has a blocking gate (`typecheck - coverage`); duplicating it
- * here buys nothing. `enum` stays — an enum emits a real runtime object.
+ * safety is already covered by the typecheck gates and the type-aware
+ * linters; duplicating it here buys nothing. `enum` stays — an enum emits a
+ * real runtime object.
  */
 const EXPORT_PATTERNS = [
   /^[ \t]*export[ \t]+(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)/gm,

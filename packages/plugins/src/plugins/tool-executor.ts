@@ -162,7 +162,10 @@ export async function executePluginTool(
 
       handler.then(
         (result) => { clearTimeout(timer); resolve(withReceipt(result, destructive,),); },
-        (error: unknown) => { clearTimeout(timer); reject(error); },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error instanceof Error ? error : new Error(String(error)));
+        },
       );
     });
   } catch (error) {

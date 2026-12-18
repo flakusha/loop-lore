@@ -112,7 +112,7 @@ async function loadPipeline(request: LoadRequest,): Promise<string> {
     }
   }
 
-  throw lastError ?? new Error("pipeline load failed",);
+  throw lastError instanceof Error ? lastError : new Error(String(lastError ?? "pipeline load failed",),);
 }
 
 /**
