@@ -115,6 +115,53 @@ export {
 } from "./memory-note-extractor";
 
 export type {
+  ExtractOpenWebUiKnowledgeRagOptions,
+  OpenWebUiKnowledgeRagExtraction,
+  OpenWebUiKnowledgeSourceKind,
+  OpenWebUiKnowledgeSourceRecord as OpenWebUiKnowledgeRagSourceRecord,
+  OpenWebUiVectorCollectionAction,
+  OpenWebUiVectorCollectionClass,
+  OpenWebUiVectorCollectionInventoryItem as OpenWebUiKnowledgeRagVectorCollectionItem,
+  ReadOpenWebUiKnowledgeRagResult,
+} from "./knowledge-rag-extractor";
+export {
+  extractOpenWebUiKnowledgeRagFromDb,
+  extractOpenWebUiKnowledgeRagFromSnapshot,
+  KNOWLEDGE_NO_EMBEDDING_RUN_WARNING,
+  KNOWLEDGE_RAG_REBUILD_WARNING,
+  KNOWLEDGE_USER_MEMORY_SIGNAL_WARNING,
+  KNOWLEDGE_WEB_SEARCH_CACHE_WARNING,
+  readOpenWebUiKnowledgeRag,
+} from "./knowledge-rag-extractor";
+
+export type {
+  ExtractOpenWebUiKnowledgeReembedOptions,
+  OpenWebUiKnowledgeIngestFn,
+  OpenWebUiKnowledgeIngestResult,
+  OpenWebUiKnowledgeRecordStatus,
+  OpenWebUiKnowledgeReembedPlan,
+  OpenWebUiKnowledgeSourceRecord as OpenWebUiKnowledgeReembedSourceRecord,
+  OpenWebUiVectorCollectionDisposition,
+  OpenWebUiVectorCollectionInventoryItem as OpenWebUiKnowledgeReembedVectorCollectionItem,
+  OpenWebUiVectorCollectionKind,
+  OpenWebUiVectorDbInventory,
+  ReadOpenWebUiKnowledgeReembedResult,
+} from "./knowledge-reembed";
+export {
+  classifyOpenWebUiVectorCollection,
+  importOpenWebUiKnowledgeWithExplicitReembed,
+  inventoryOpenWebUiVectorDb,
+  KNOWLEDGE_REEMBED_NO_PIPELINE_WARNING,
+  KNOWLEDGE_REEMBED_OPT_IN_WARNING,
+  KNOWLEDGE_REEMBED_SENSITIVE_WARNING,
+  KNOWLEDGE_VECTOR_NOT_IMPORTED_WARNING,
+  planOpenWebUiKnowledgeReembedFromDb,
+  reembedOpenWebUiKnowledge,
+  reembedOpenWebUiKnowledgeFromDb,
+  reembedOpenWebUiKnowledgeFromSnapshot,
+} from "./knowledge-reembed";
+
+export type {
   ExtractOpenWebUiToolFunctionInventoryOptions,
   OpenWebUiConfigKeyInventoryItem,
   OpenWebUiToolFunctionInventory,
