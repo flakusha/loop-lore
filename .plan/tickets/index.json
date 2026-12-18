@@ -6310,6 +6310,19 @@
     "source": ".plan/tickets/BUG-hi-dpi-resize-breaks-canvas-hit-testing.md",
     "status": "open"
   },
+  "BUG-HONKBOX-TTS-VOICE-ENGINE-FAMILY": {
+    "hash": "pending",
+    "extid": "BUG-HONKBOX-TTS-VOICE-ENGINE-FAMILY",
+    "type": "BUG",
+    "title": "Honkbox TTS sends engine family as voice",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "epic-tts-foundation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-honkbox-tts-voice-engine-family.md",
+    "status": "in_progress"
+  },
   "BUG-HONKBOX-UPLOAD-DROPS-ARTIFACT-MIME-METADATA": {
     "hash": "3e5f3ce",
     "git_issue": "3e5f3ce",
@@ -49956,6 +49969,32 @@
     "title": "Hold inbound http 3 until bun ws over h3",
     "type": "TASK"
   },
+  "TASK-HONKBOX-ADMIN-FRONTEND-FIT-CATALOG-VERIFY": {
+    "hash": "pending",
+    "extid": "TASK-HONKBOX-ADMIN-FRONTEND-FIT-CATALOG-VERIFY",
+    "type": "TASK",
+    "title": "Honkbox admin frontend fit catalog verify",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-admin-frontend-fit-catalog-verify.md",
+    "status": "in_progress"
+  },
+  "TASK-HONKBOX-ADMIN-LIVE-QUEUE-READS": {
+    "hash": "pending",
+    "extid": "TASK-HONKBOX-ADMIN-LIVE-QUEUE-READS",
+    "type": "TASK",
+    "title": "Honkbox admin live queue reads",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-admin-live-queue-reads.md",
+    "status": "in_progress"
+  },
   "TASK-HONKBOX-AUDIO-ROUTES-FOR-TTS-STT-VAD": {
     "hash": "a999467",
     "git_issue": "a999467",
@@ -49986,6 +50025,19 @@
     "source": ".plan/tickets/TASK-honkbox-capability-golden-fixture-and-feature-key-reconciliation.md",
     "status": "open"
   },
+  "TASK-HONKBOX-DIARIZED-TRANSCRIPTION-CLIENT": {
+    "hash": "pending",
+    "extid": "TASK-HONKBOX-DIARIZED-TRANSCRIPTION-CLIENT",
+    "type": "TASK",
+    "title": "Honkbox diarized transcription client",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-tts-foundation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-diarized-transcription-client.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-EMBEDDED-RECIPE-INGEST": {
     "hash": "ede9c53",
     "git_issue": "ede9c53",
@@ -49999,6 +50051,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-honkbox-embedded-recipe-ingest.md",
     "status": "open"
+  },
+  "TASK-HONKBOX-ENDPOINT-AND-AUTOSTART-CONFIG-HONESTY": {
+    "hash": "pending",
+    "extid": "TASK-HONKBOX-ENDPOINT-AND-AUTOSTART-CONFIG-HONESTY",
+    "type": "TASK",
+    "title": "Honkbox endpoint and autostart config honesty",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-endpoint-and-autostart-config-honesty.md",
+    "status": "in_progress"
   },
   "TASK-HONKBOX-FACE-DETECTION-CONSUMER-FOR-AVATAR-CROP-GATE": {
     "hash": "9352e23",
@@ -50084,7 +50149,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-honkbox-image-edit-route-provider-case.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-HONKBOX-JOB-ARTIFACT-PIPELINE-DISPATCH-OR-DELETE": {
     "hash": "c042a88",
@@ -50242,7 +50307,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-honkbox-probe-branch.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-HONKBOX-PROVIDER-WIRING-AND-GPU-ADMISSION-OWNERSHIP": {
     "hash": "a7794f8",
@@ -50273,6 +50338,19 @@
     ],
     "source": ".plan/tickets/TASK-honkbox-residency-control-plane-for-pre-render-release.md",
     "status": "open"
+  },
+  "TASK-HONKBOX-VIDEO-VIA-COMFYUI-WORKFLOW-JOBS": {
+    "hash": "pending",
+    "extid": "TASK-HONKBOX-VIDEO-VIA-COMFYUI-WORKFLOW-JOBS",
+    "type": "TASK",
+    "title": "Honkbox video via comfyui workflow jobs",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-image-video-scenario-studio",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-video-via-comfyui-workflow-jobs.md",
+    "status": "in_progress"
   },
   "TASK-HOOK-CHAIN-AND-MODERATION-ROBUSTNESS-IN-GENERATION-PIPELINE": {
     "epic": "epic-chat-lifecycle-moderation",
