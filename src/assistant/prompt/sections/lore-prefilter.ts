@@ -7,7 +7,7 @@
  * The lore injector matches each entry's `keys` / `key_groups` against the
  * conversation scan window (see `lore-activation.ts`). That check is the final
  * authority; this module only rules out entries whose plain-key activation can
- * never fire, using the `lore_fts` index (migration 049) in one MATCH query.
+ * never fire, using the `lore_fts` index (migration 050) in one MATCH query.
  *
  * Safety invariant: the prefilter NEVER drops an entry the activation gate
  * could inject. Entries whose activation does not depend on plain keyword

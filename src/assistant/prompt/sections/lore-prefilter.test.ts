@@ -10,7 +10,7 @@ import { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Kysely, sql, } from "kysely";
 import { createSqliteDialect, } from "../../../db";
-import { up as upLoreFts, } from "../../../db/migrations/049_lore_fts";
+import { up as upLoreFts, } from "../../../db/migrations/050_lore_fts";
 import type { DB, } from "../../../db/schema";
 import { type ActivationEntry, matchSelectiveKeys, } from "./lore-activation";
 import {

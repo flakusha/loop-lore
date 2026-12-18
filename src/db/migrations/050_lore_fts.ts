@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 049_lore_fts - FTS5 index over lorebook activation keys.
+ * 050_lore_fts - FTS5 index over lorebook activation keys.
  *
  * Prompt-time lore activation matches an entry's `keys` / `key_groups` against
  * the conversation scan window. Both source tables (`actor_lore_entries`,
