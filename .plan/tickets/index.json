@@ -30677,6 +30677,19 @@
     "source": ".plan/tickets/TASK-asset-metadata-shadow-overrides.md",
     "status": "Not Started"
   },
+  "TASK-ASSET-PERCEPTUAL-HASH-OPTIN": {
+    "hash": "pending",
+    "extid": "TASK-ASSET-PERCEPTUAL-HASH-OPTIN",
+    "type": "TASK",
+    "title": "Opt-in perceptual hash for image assets",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-multimodal-asset-reuse",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-asset-perceptual-hash-optin.md",
+    "status": "in_progress"
+  },
   "TASK-ASSET-PLATFORM-B1-CONTENT-FOUNDATION": {
     "epic": "epic-asset-platform-capabilities",
     "extid": "TASK-ASSET-PLATFORM-B1-CONTENT-FOUNDATION",
