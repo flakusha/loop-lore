@@ -34,6 +34,8 @@ export interface SpawnLoggedOptions {
   name: string;
   /** Manager runtime state; supplies the logger. */
   host: ServerExternalHost;
+  /** Extra env for the child, merged over process.env. Values are never logged. */
+  env?: Record<string, string>;
 }
 
 /**
@@ -46,7 +48,12 @@ export interface SpawnLoggedOptions {
  * @returns the spawned subprocess with both streams being consumed
  */
 export function spawnLogged(options: SpawnLoggedOptions,): Subprocess {
-  const proc = spawn({ cmd: options.cmd, stdout: "pipe", stderr: "pipe", },);
+  const proc = spawn({
+    cmd: options.cmd,
+    stdout: "pipe",
+    stderr: "pipe",
+    ...(options.env ? { env: { ...process.env, ...options.env, }, } : {}),
+  },);
   const child = options.host.log.child({ module: "server-external", child: options.name, },);
   drainInto(proc.stdout, `${options.name} stdout`, child,);
   drainInto(proc.stderr, `${options.name} stderr`, child,);

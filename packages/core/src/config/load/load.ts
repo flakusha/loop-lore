@@ -16,6 +16,7 @@ import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
 import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
+import { loadInstanceEnvFile, } from "./instance-env";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
@@ -142,6 +143,12 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   // 5. Apply env var overrides — highest priority
   config = applyEnvironmentOverrides(config, ENV_MAP,);
   applyProviderEnvVars(config,);
+
+  // 5.5. Load the per-instance env file (<instanceDir>/env) into process.env
+  //      for keys not already set. Runs after config is final so the
+  //      instance slug matches the runtime dir; feeds call-time env readers
+  //      that bypass config (HONKBOX_API_KEY, HONKBOX_BASE_URL).
+  loadInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, },);
 
   // 6. Load template configs from configs/templates/ directory
   config.templates = loadTemplateConfig(directory,);

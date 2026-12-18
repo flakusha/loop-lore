@@ -31,6 +31,7 @@ export {
 export { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 export type { LegacyFirstBootMigration, } from "./first-boot-migrate";
 export { domainConfigsDir, explicitConfigFile, } from "./fs";
+export { INSTANCE_ENV_FILE, loadInstanceEnvFile, parseInstanceEnvContent, } from "./instance-env";
 export { loadConfig, validateConfig, } from "./load";
 export { coerceValue, deepMerge, setByPath, } from "./parse";
 export { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";

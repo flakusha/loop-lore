@@ -54,11 +54,15 @@ const warn = mock((..._args: unknown[]) => {},);
 // race on a fixed shared name, and the whole dir is removed in afterAll.
 const stubDir = mkdtempSync(join(appTmpRoot("honkbox",), "honkbox-stub-",),);
 const argsOut = join(stubDir, "honkbox-stub-args.json",);
+const envOut = join(stubDir, "honkbox-stub-env.json",);
 const stubPath = join(stubDir, "honkbox-stub.mjs",);
 const stubSrc = `#!${process.execPath}\n` +
   `const fs=require("node:fs");\n` +
   `const a=process.argv.slice(2);const g=(f)=>{const i=a.indexOf(f);return i<0?null:a[i+1]};\n` +
   `fs.writeFileSync(${JSON.stringify(argsOut,)}, JSON.stringify(a,), "utf8",);\n` +
+  `fs.writeFileSync(${
+    JSON.stringify(envOut,)
+  }, JSON.stringify({honkboxApiKey:process.env.HONKBOX_API_KEY??null}), "utf8",);\n` +
   `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:()=>new Response("OK",)},);\n` +
   `await new Promise(()=>{});\n`;
 
@@ -160,5 +164,15 @@ test("startHonkbox pushes the instance and spawns serve --port --host on success
   expect(cfgIdx,).toBeGreaterThan(-1,);
   expect(argv[cfgIdx + 1],).not.toContain("~",);
 
+  inst?.process.kill();
+});
+
+test("startHonkbox passes the configured apiKey to the child env", async () => {
+  const port = freshPort();
+  const inst = await startHonkbox(makeHost(), { enabled: true, port, apiKey: "test-bearer-key", },);
+  expect(inst,).not.toBeNull();
+  await waitForListen(port,);
+  const env = JSON.parse(readFileSync(envOut, "utf8",),) as { honkboxApiKey: string | null };
+  expect(env.honkboxApiKey,).toBe("test-bearer-key",);
   inst?.process.kill();
 });

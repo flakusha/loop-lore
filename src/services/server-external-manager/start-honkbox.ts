@@ -81,10 +81,14 @@ export async function startHonkbox(
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
   host.log.info("Starting honkbox", { binary, port: opts.port, host: bindHost, },);
+  // Honkbox reads its bearer key from its own process env per request
+  // (default HONKBOX_API_KEY), so hand the configured key to the child.
+  // Without it, an auth-enabled honkbox 401s every loop-lore call.
   const proc = spawnLogged({
     cmd: args,
     name: "honkbox",
     host,
+    ...(opts.apiKey ? { env: { HONKBOX_API_KEY: opts.apiKey, }, } : {}),
   },);
 
   // GET /health is honkbox's readiness endpoint (exempt from auth).

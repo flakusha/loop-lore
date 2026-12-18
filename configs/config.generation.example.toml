@@ -17,6 +17,8 @@ openaiCompatible = [] # list of { name, baseUrl, apiKey, models }
 # Honkbox is a Custom provider: same OpenAI-compatible shape, capabilities are
 # probed at setup (never assumed). The base URL must include /v1.
 # { name = "honkbox", label = "Honkbox", baseUrl = "http://127.0.0.1:9010/v1", apiKey = "...", model = "local-chat", timeout = 60000, retries = 2, allowUserApiKey = true }
+# apiKey must match honkbox's bearer key ([server] auth = "bearer"); or set HONKBOX_API_KEY
+# in the instance env file (<state-dir>/loop-lore/<instance>/env) for env-only readers.
 # Alternative: let loop-lore spawn honkbox itself via [generation.autoStart.honkbox]
 # (see config.example.toml) — the provider above is then registered automatically.
 # sd = [] # stable diffusion providers; allowUserApiKey (default true) gates per-user BYOK keys

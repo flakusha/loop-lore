@@ -215,7 +215,8 @@ generation:
   #   #   port: 9010                         # GET /health readiness probe (60s timeout)
   #   #   # host: 127.0.0.1                  # loopback only — honkbox refuses unauthenticated
   #   #                                    # non-loopback binds
-  #   #   # apiKey: "..."                    # bearer credential (loopback usually needs none)
+  #   #   # apiKey: "..."                    # bearer credential honkbox requires ([server] auth = "bearer");
+  #   #                                    # also accepted via HONKBOX_API_KEY in the instance env file
   #   #   # configPath: "~/git-ai/honkbox/config.toml"  # ~ expands to $HOME
   #   #   # model: local-chat                # model alias via the OpenAI-compatible API
   #   #   # extraArgs: ["--log-level", "debug"]
