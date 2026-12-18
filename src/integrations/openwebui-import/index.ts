@@ -46,3 +46,52 @@ export {
   extractOpenWebUiChatsFromSnapshot,
   readOpenWebUiChats,
 } from "./chat-extractor";
+
+export type {
+  OpenWebUiAttachmentRelinkResult,
+  RelinkOpenWebUiAttachmentsParams,
+} from "./attachment-extractor";
+export {
+  decodeDataImageUrl,
+  relinkOpenWebUiAttachments,
+} from "./attachment-extractor";
+
+export type {
+  ExtractOpenWebUiFoldersAndTagsOptions,
+  OpenWebUiChatFolderProvenance,
+  OpenWebUiChatTagLink,
+  OpenWebUiFolderInertData,
+  OpenWebUiFolderTagExtraction,
+  OpenWebUiImportedFolder,
+  OpenWebUiImportedTag,
+  ReadOpenWebUiFoldersAndTagsResult,
+} from "./folder-tag-extractor";
+export {
+  extractOpenWebUiFoldersAndTags,
+  extractOpenWebUiFoldersAndTagsFromDb,
+  extractOpenWebUiFoldersAndTagsFromSnapshot,
+  readOpenWebUiFoldersAndTags,
+} from "./folder-tag-extractor";
+
+export type {
+  ExtractOpenWebUiPresetPersonaOptions,
+  OpenWebUiAllowlistedSamplingParams,
+  OpenWebUiModelIdKind,
+  OpenWebUiModelIdRef,
+  OpenWebUiModelPresetImport,
+  OpenWebUiModelPresetProvenance,
+  OpenWebUiPersonaAvatar,
+  OpenWebUiPersonaMappingCandidate,
+  OpenWebUiPresetPersonaExtraction,
+  OpenWebUiPromptTemplateImport,
+  OpenWebUiPromptTemplateProvenance,
+  ReadOpenWebUiPresetPersonaResult,
+} from "./preset-persona-extractor";
+export {
+  extractOpenWebUiModelPresets,
+  extractOpenWebUiPersonaMappingCandidate,
+  extractOpenWebUiPresetPersonaData,
+  extractOpenWebUiPromptTemplates,
+  readOpenWebUiPresetPersonaData,
+  sanitizeModelIdRef,
+} from "./preset-persona-extractor";
