@@ -305,3 +305,36 @@ describe("findFirstLegacyDb", () => {
     expect(LEGACY_DATA_DIRS.some((dir,) => dir.endsWith(path.sep + "data",)),).toBe(true,);
   });
 });
+
+describe("sanitizeInstanceSlug", () => {
+  test("normal slugs pass through", () => {
+    expect(sanitizeInstanceSlug("my-instance",),).toBe("my-instance",);
+    expect(sanitizeInstanceSlug("port-4000",),).toBe("port-4000",);
+  });
+
+  test(".. collapses to default", () => {
+    expect(sanitizeInstanceSlug("..",),).toBe(DEFAULT_INSTANCE_SLUG,);
+  });
+
+  test("..foo collapses leading dots", () => {
+    expect(sanitizeInstanceSlug("..foo",),).toBe("foo",);
+  });
+
+  test("trailing dots are stripped", () => {
+    expect(sanitizeInstanceSlug("foo.",),).toBe("foo",);
+    expect(sanitizeInstanceSlug("foo..",),).toBe("foo",);
+  });
+
+  test("trailing spaces are stripped", () => {
+    expect(sanitizeInstanceSlug("foo ",),).toBe("foo",);
+  });
+
+  test("path separators become dashes", () => {
+    expect(sanitizeInstanceSlug("a/b\\c:e",),).toBe("a-b-c-e",);
+  });
+
+  test("empty string becomes default", () => {
+    expect(sanitizeInstanceSlug("",),).toBe(DEFAULT_INSTANCE_SLUG,);
+    expect(sanitizeInstanceSlug("   ",),).toBe(DEFAULT_INSTANCE_SLUG,);
+  });
+});

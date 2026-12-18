@@ -111,7 +111,11 @@ function pick(env: StateEnv, key: string,): string | undefined {
  */
 export function sanitizeInstanceSlug(raw: string,): string {
   const slug = raw.trim().replace(/[^A-Za-z0-9._-]/g, "-",);
-  return slug === "" || slug === "." || slug === ".." ? DEFAULT_INSTANCE_SLUG : slug;
+  // Collapse leading dots (prevents `..foo`-style slugs / directory escape).
+  const noLeadingDots = slug.replace(/^\.+/, "",);
+  // Strip trailing dots/spaces (Windows filename quirk).
+  const cleaned = noLeadingDots.replace(/[. ]+$/, "",);
+  return cleaned === "" || cleaned === "." || cleaned === ".." ? DEFAULT_INSTANCE_SLUG : cleaned;
 }
 
 /**
