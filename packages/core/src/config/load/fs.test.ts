@@ -116,7 +116,7 @@ describe("explicitConfigFile", () => {
     const dir = tempRoot();
     const restore = withLoopLoreConfig(path.join(dir, "missing.yaml",),);
     try {
-      expect(() => explicitConfigFile(dir,)).toThrow(/LOOP_LORE_CONFIG points to a missing file/,);
+      expect(() => explicitConfigFile(dir,)).toThrow(/Explicit config file does not exist/,);
     } finally {
       restore();
     }

@@ -100,6 +100,7 @@ export function explicitConfigFile(cwd: string,): { path: string; ext: string } 
     return null;
   }
   if (!fs.existsSync(resolved,)) {
+    throw new Error(`Explicit config file does not exist: ${resolved}`,);
   }
   return { path: resolved, ext: resolved.split(".",).pop() as string, };
 }

@@ -415,7 +415,7 @@ configPath = "/tmp/llama-swap.yaml"
     try {
       process.env.LOOP_LORE_CONFIG = join(tmpDir, "missing.yaml",);
       expect(() => loadConfig(tmpDir, { skipFirstBootPromotion: true, },)).toThrow(
-        /LOOP_LORE_CONFIG points to a missing file/,
+        /Explicit config file does not exist/,
       );
     } finally {
       if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }

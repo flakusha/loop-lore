@@ -35,10 +35,10 @@ export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
 
         const result = await trx
           .deleteFrom("telemetry_events",)
-          .where("id", "in", rows.map((row,) => row.id,),)
+          .where("id", "in", rows.map((row,) => row.id),)
           .executeTakeFirst();
 
-        const resultShape = result as unknown as { numDeletedRows?: number | bigint; } | undefined;
+        const resultShape = result as unknown as { numDeletedRows?: number | bigint } | undefined;
         return Number(resultShape?.numDeletedRows ?? rows.length,);
       },);
 

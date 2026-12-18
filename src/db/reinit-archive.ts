@@ -10,6 +10,7 @@
  */
 import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync, } from "node:fs";
 import path from "node:path";
+import { isProtectedSystemPath, } from "../config/protected-paths";
 import { resolveInstanceDir, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
 import type { Logger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
@@ -64,7 +65,14 @@ export function archiveDir(options: ArchiveDirOptions = {},): string {
   const server = options.server;
   const override = process.env.LOOP_LORE_BACKUP_DIR?.trim();
   if (override !== undefined && override !== "") {
-    return path.join(override, resolveInstanceSlug(process.env, server,),);
+    if (isProtectedSystemPath(override,)) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `LOOP_LORE_BACKUP_DIR points to a protected system directory (${override}); falling back to default`,
+      );
+    } else {
+      return path.join(override, resolveInstanceSlug(process.env, server,),);
+    }
   }
 
   return path.join(resolveInstanceDir(process.env, server,), "backups",);
