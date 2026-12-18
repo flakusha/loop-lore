@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import type { Kysely, } from "kysely";
+import fs from "node:fs";
+import path from "node:path";
+import type { DB, } from "../db/schema";
+import { sha256Hex, } from "./ingest/hash";
+import { ingestRagDocument, } from "./ingest/ingest";
+import type { IngestOptions, RagDocumentInput, RagEmbedFn, } from "./ingest/types";
+
+/**
+ * Structural mirror of S7's `OpenWebUiKnowledgeSourceRecord`
+ * (`src/integrations/openwebui-import/knowledge-reembed.ts`). This branch does
+ * not carry the openwebui-import modules, so the shape is duck-typed here;
+ * swap for the real import once the S7 branch lands.
+ */
+export interface OpenWebUiKnowledgeSourceRecord {
+  kind?: string;
+  source?: string;
+  sourceFileId?: string;
+  sourceId?: string;
+  sourceTable?: string;
+  sourceKnowledgeId?: string | null;
+  sourceKnowledgeName?: string | null;
+  linkedKnowledgeIds?: string[];
+  linkedKnowledgeNames?: Array<string | null>;
+  sourceUserId?: string | null;
+  filename?: string | null;
+  title?: string | null;
+  resolvedPath?: string;
+  sourceResolvedPath?: string;
+  relativePath?: string;
+  sizeBytes?: number;
+  sha256?: string;
+  hash?: string | null;
+  mimeType?: string | null;
+  fileRef?: string | null;
+  status?: string;
+}
+
+/** Structural mirror of S7's `OpenWebUiKnowledgeIngestResult`. */
+export interface OpenWebUiKnowledgeIngestResult {
+  status: "ingested" | "skipped" | "failed";
+  chunks?: number;
+  embeddingIds?: string[];
+  reason?: string;
+}
+
+/** Structural mirror of S7's `OpenWebUiKnowledgeIngestFn`. */
+export type OpenWebUiKnowledgeIngestFn = (
+  record: OpenWebUiKnowledgeSourceRecord,
+) => Promise<OpenWebUiKnowledgeIngestResult>;
+
+export interface CreateOpenWebUiKnowledgeIngestOptions {
+  db: Kysely<DB>;
+  sourceRoot: string;
+  embed?: RagEmbedFn;
+  /** Maximum source file size in bytes. Defaults to 1 MiB. */
+  maxBytes?: number;
+  model?: string;
+  maxChunkChars?: number;
+  overlapChars?: number;
+}
+
+const DEFAULT_MAX_BYTES = 1024 * 1024;
+
+const TEXT_EXTENSIONS: Record<string, true> = {
+  ".txt": true,
+  ".text": true,
+  ".md": true,
+  ".markdown": true,
+  ".rst": true,
+  ".json": true,
+  ".jsonl": true,
+  ".ndjson": true,
+  ".csv": true,
+  ".tsv": true,
+  ".yaml": true,
+  ".yml": true,
+  ".toml": true,
+  ".ini": true,
+  ".cfg": true,
+  ".log": true,
+  ".xml": true,
+  ".html": true,
+  ".htm": true,
+  ".css": true,
+  ".js": true,
+  ".ts": true,
+  ".sql": true,
+};
+
+const TEXT_APPLICATION_MIMES: Record<string, true> = {
+  "application/json": true,
+  "application/x-ndjson": true,
+  "application/xml": true,
+  "application/javascript": true,
+  "application/x-javascript": true,
+  "application/yaml": true,
+  "application/x-yaml": true,
+  "application/toml": true,
+  "application/sql": true,
+};
+
+function textValue(value: unknown,): string | null {
+  if (typeof value !== "string") { return null; }
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+function isAllowedTextType(filePath: string, mimeType: string | null,): boolean {
+  const ext = path.extname(filePath,).toLowerCase();
+  if (!mimeType) { return TEXT_EXTENSIONS[ext] === true; }
+  const normalized = mimeType.split(";",)[0]!.trim().toLowerCase();
+  if (!normalized) { return TEXT_EXTENSIONS[ext] === true; }
+  if (normalized === "application/octet-stream") { return TEXT_EXTENSIONS[ext] === true; }
+  const textMime = normalized.startsWith("text/",) ||
+    normalized.endsWith("+json",) || normalized.endsWith("+xml",) ||
+    TEXT_APPLICATION_MIMES[normalized] === true;
+
+  if (!textMime) { return false; }
+  return ext === "" || TEXT_EXTENSIONS[ext] === true;
+}
+
+/**
+ * Create the S7 OpenWebUI knowledge re-embed ingest callback.
+ *
+ * Reads only record source text files confined under `sourceRoot` (extension/
+ * mime allowlist, UTF-8 decode, size cap) and hands them to
+ * `ingestRagDocument`. Never touches `vector_db`, HNSW, or secret columns, and
+ * never throws for a bad record so a batch can continue.
+ */
+export function createOpenWebUiKnowledgeIngestFn(
+  options: CreateOpenWebUiKnowledgeIngestOptions,
+): OpenWebUiKnowledgeIngestFn {
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  let root: string | null = null;
+  let rootError: string | null = null;
+  try {
+    root = fs.realpathSync(path.resolve(options.sourceRoot,),);
+  } catch {
+    rootError = "source_root_unavailable";
+  }
+
+  const ingestOptions: IngestOptions = {};
+  if (options.embed !== undefined) { ingestOptions.embed = options.embed; }
+  if (options.model !== undefined) { ingestOptions.model = options.model; }
+  if (options.maxChunkChars !== undefined) { ingestOptions.maxChunkChars = options.maxChunkChars; }
+  if (options.overlapChars !== undefined) { ingestOptions.overlapChars = options.overlapChars; }
+
+  async function ingestRecord(record: OpenWebUiKnowledgeSourceRecord,): Promise<OpenWebUiKnowledgeIngestResult> {
+    if (!root) { return { status: "failed", reason: rootError ?? "source_root_unavailable", }; }
+
+    const rawPath = textValue(record.resolvedPath,) ?? textValue(record.sourceResolvedPath,);
+    if (!rawPath) { return { status: "failed", reason: "missing_resolved_path", }; }
+
+    const sourceId = textValue(record.sourceFileId,) ?? textValue(record.sourceId,);
+    if (!sourceId) { return { status: "failed", reason: "missing_source_id", }; }
+
+    const candidate = path.isAbsolute(rawPath,) ? rawPath : path.resolve(root, rawPath,);
+    let realPath: string;
+    try {
+      realPath = fs.realpathSync(candidate,);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      return { status: "failed", reason: code === "ENOENT" ? "file_not_found" : "path_unresolved", };
+    }
+
+    const relFromRoot = path.relative(root, realPath,);
+    const withinRoot = relFromRoot !== "" && relFromRoot !== ".." &&
+      !relFromRoot.startsWith(`..${path.sep}`,) && !path.isAbsolute(relFromRoot,);
+
+    if (!withinRoot) { return { status: "skipped", reason: "path_outside_source_root", }; }
+
+    if (!isAllowedTextType(realPath, textValue(record.mimeType,),)) {
+      return { status: "skipped", reason: "unsupported_file_type", };
+    }
+
+    let stats: fs.Stats;
+    try {
+      stats = fs.statSync(realPath,);
+    } catch {
+      return { status: "failed", reason: "file_not_found", };
+    }
+
+    if (!stats.isFile()) { return { status: "skipped", reason: "not_regular_file", }; }
+    if (stats.size > maxBytes) { return { status: "skipped", reason: "file_too_large", }; }
+
+    let bytes: Buffer;
+    try {
+      bytes = fs.readFileSync(realPath,);
+    } catch {
+      return { status: "failed", reason: "read_failed", };
+    }
+
+    if (bytes.byteLength > maxBytes) { return { status: "skipped", reason: "file_too_large", }; }
+    if (bytes.includes(0,)) { return { status: "skipped", reason: "binary_content", }; }
+
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true, },).decode(bytes,);
+    } catch {
+      return { status: "skipped", reason: "binary_content", };
+    }
+
+    if (text.trim() === "") { return { status: "skipped", reason: "empty_text", }; }
+
+    const relativePath = path.relative(root, realPath,).split(path.sep,).join("/",);
+    const knowledgeIds = Array.isArray(record.linkedKnowledgeIds,)
+      ? record.linkedKnowledgeIds.filter((id,): id is string => typeof id === "string" && id.trim() !== "")
+      : [];
+
+    const primaryKnowledgeId = textValue(record.sourceKnowledgeId,);
+    if (knowledgeIds.length === 0 && primaryKnowledgeId) { knowledgeIds.push(primaryKnowledgeId,); }
+
+    const title = textValue(record.sourceKnowledgeName,) ?? textValue(record.title,) ??
+      textValue(record.filename,) ?? textValue(record.fileRef,) ?? sourceId;
+
+    const input: RagDocumentInput = {
+      sourceKind: "openwebui_knowledge",
+      sourceId,
+      title,
+      sourceUri: relativePath,
+      text,
+      meta: {
+        knowledgeId: primaryKnowledgeId,
+        knowledgeIds,
+        sourceTable: textValue(record.sourceTable,) ?? textValue(record.kind,) ?? "knowledge_file",
+        contentHash: sha256Hex(text,),
+        sourceHash: textValue(record.sha256,) ?? textValue(record.hash,),
+        relativePath,
+        sourceFileId: textValue(record.sourceFileId,),
+        openwebuiSourceId: textValue(record.sourceId,),
+        filename: textValue(record.filename,),
+      },
+    };
+
+    if (typeof record.mimeType === "string" && record.mimeType.trim() !== "") {
+      input.mimeType = record.mimeType.trim();
+    }
+
+    const result = await ingestRagDocument(options.db, input, ingestOptions,);
+    if (result.status === "failed") {
+      return { status: "failed", reason: result.reason ?? "ingest_failed", };
+    }
+
+    return {
+      status: "ingested",
+      chunks: result.chunks,
+      embeddingIds: result.embeddingIds,
+    };
+  }
+
+  return async (record,) => {
+    try {
+      return await ingestRecord(record,);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error,);
+      const safeMessage = root ? message.split(root,).join("<sourceRoot>",) : message;
+      return { status: "failed", reason: `unexpected_error: ${safeMessage}`, };
+    }
+  };
+}
