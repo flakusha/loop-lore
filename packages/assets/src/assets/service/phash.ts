@@ -24,10 +24,10 @@ import { getChildLogger, } from "../../../../../src/logger";
 export const DHASH_PREFIX = "dhash8x8:v1:";
 
 /** Edge of the compared pixel grid (8 comparisons per row, 8 rows = 64 bits). */
-export const DHASH_SIZE = 8;
+const DHASH_SIZE = 8;
 
 /** Bounded decode time; a slow or hostile image must not stall the upload. */
-export const DHASH_TIMEOUT_SECONDS = 5;
+const DHASH_TIMEOUT_SECONDS = 5;
 
 /**
  * Compute the 8x8 difference hash of an image.

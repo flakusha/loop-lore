@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Tests for the opt-in perceptual hash (dHash) on asset uploads.
  *
@@ -8,18 +7,19 @@
  * the caller opts in for an unencrypted image, and every failure path leaves
  * the upload intact with a NULL value. It is never a dedup key.
  */
-import { afterAll, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
 import sharp from "sharp";
 import { AssetType, } from "../../../../../src/db/enums";
-import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
-import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
-import { describePristine, } from "../../../../../src/test-utils/pristine";
-import { makeMinimalPng, } from "../test-helpers";
-import { createAsset, } from "./create";
+import { afterAll, expect, test, } from "bun:test";
 import { computePerceptualHash, DHASH_PREFIX, DHASH_SIZE, DHASH_TIMEOUT_SECONDS, encodeDHash, } from "./phash";
+import { computePerceptualHash, DHASH_PREFIX, encodeDHash, } from "./phash";
+import { createAsset, } from "./create";
+import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
+import { describePristine, } from "../../../../../src/test-utils/pristine";
+import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
+import { join, } from "node:path";
+import { makeMinimalPng, } from "../test-helpers";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 
 // 32x32 grayscale ramp (x*7 + y*13 mod 256) as PNG. Embedded, not generated,
 // so the expected dHash below is a fixed fixture rather than a second sharp run.
@@ -43,6 +43,14 @@ async function chatKeyMaterial() {
 test("dHash is deterministic for a known fixture", async () => {
   expect(await encodeDHash(fixturePng(),),).toBe(FIXTURE_DHASH,);
   expect(await encodeDHash(fixturePng(),),).toBe(FIXTURE_DHASH,);
+});
+
+test("computePerceptualHash keeps the versioned format and swallows decode errors", async () => {
+  const hashed = await computePerceptualHash(fixturePng(),);
+  expect(hashed,).toBe(FIXTURE_DHASH,);
+  expect(hashed?.startsWith(DHASH_PREFIX,),).toBe(true,);
+  expect(hashed?.slice(DHASH_PREFIX.length,),).toMatch(/^[0-9a-f]{16}$/,);
+  expect(await computePerceptualHash(Buffer.from("not an image",),),).toBeNull();
 });
 
 test("the stored format is self-describing", async () => {

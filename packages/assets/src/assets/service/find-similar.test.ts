@@ -13,14 +13,17 @@ import { AssetType, } from "../../../../../src/db/enums";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import {
+  DEFAULT_MAX_DISTANCE,
+  DEFAULT_SIMILAR_LIMIT,
   findSimilarAssets,
   findSimilarForOwner,
   hammingDistance,
   parseDHash,
   rankSimilarHashes,
 } from "./find-similar";
+import { DHASH_PREFIX, } from "./phash";
 
-const hash = (hex: string,): string => `dhash8x8:v1:${hex}`;
+const hash = (hex: string,): string => `${DHASH_PREFIX}${hex}`;
 
 describe("parseDHash", () => {
   test("parses a well-formed stored value", () => {
@@ -80,6 +83,20 @@ describe("rankSimilarHashes", () => {
   test("returns nothing for a bad target or a non-positive limit", () => {
     expect(rankSimilarHashes("nope", [{ id: "a", phash: hash("0000000000000000",), },],),).toEqual([],);
     expect(rankSimilarHashes(target, [{ id: "a", phash: target, },], { limit: 0, },),).toEqual([],);
+  });
+
+  test("applies the documented defaults", () => {
+    // The default threshold is inclusive: exactly DEFAULT_MAX_DISTANCE bits still match.
+    const atThreshold = hash((2 ** DEFAULT_MAX_DISTANCE - 1).toString(16,).padStart(16, "0",),);
+    const beyond = hash((2 ** (DEFAULT_MAX_DISTANCE + 1) - 1).toString(16,).padStart(16, "0",),);
+    expect(rankSimilarHashes(target, [{ id: "edge", phash: atThreshold, },],),).toHaveLength(1,);
+    expect(rankSimilarHashes(target, [{ id: "beyond", phash: beyond, },],),).toHaveLength(0,);
+
+    const many = Array.from({ length: DEFAULT_SIMILAR_LIMIT + 1, }, (_, i,) => ({
+      id: `id-${String(i,).padStart(2, "0",)}`,
+      phash: target,
+    }),);
+    expect(rankSimilarHashes(target, many,),).toHaveLength(DEFAULT_SIMILAR_LIMIT,);
   });
 });
 

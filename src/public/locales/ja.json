@@ -1396,7 +1396,11 @@
     "characterInfo": "Character Info",
     "chatSettings": "Chat Settings",
     "toggleGallery": "Toggle Gallery",
-    "userPreferences": "User Preferences"
+    "userPreferences": "User Preferences",
+    "findSimilar": "Find similar",
+    "findSimilarEmpty": "No similar assets found",
+    "findSimilarFailed": "Could not load similar assets",
+    "findSimilarDistance": "Distance {distance}"
   },
   "blog": {
     "title": "ブログ",

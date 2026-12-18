@@ -364,6 +364,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/{id}/share | — |
 | GET | /api/v1/assets/{id}/shares | — |
 | POST | /api/v1/assets/{id}/signed-url/{action} | — |
+| GET | /api/v1/assets/{id}/similar | — |
 | DELETE | /api/v1/assets/{id}/tag-propositions | Dismiss a proposed tag |
 | GET | /api/v1/assets/{id}/tag-propositions | Propose asset tags |
 | DELETE | /api/v1/assets/{id}/tags | Remove an asset tag |

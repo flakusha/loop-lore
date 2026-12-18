@@ -118,6 +118,7 @@ describeOrSkip("findSimilar", () => {
       { id: "close", phash: "dhash8x8:v1:0000000000000000", distance: 2, },
       { id: "far", phash: "dhash8x8:v1:ffffffffffffffff", distance: 9, },
     ];
+
     let requested = "";
     feHandler = (url,) => {
       requested = url;
