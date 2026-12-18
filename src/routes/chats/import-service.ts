@@ -8,7 +8,7 @@
  * Lives in the route layer because content storage reuses
  * {@link prepareContentStorage} from the messages route module.
  */
-import { type Kysely, sql, } from "kysely";
+import { type Insertable, type Kysely, sql, } from "kysely";
 import type {
   ImportChatResult,
   ImportedChat,
@@ -161,20 +161,42 @@ export async function importChat({
         .execute()).map((row,) => row.id),
     );
 
+    const messageRows: Insertable<DB["messages"]>[] = [];
+    const attachmentWork: { messageId: string; attachments: AttachmentMeta[] }[] = [];
     for (const message of imported.messages) {
       const id = uid();
       const parentId = message.parentId ? idBySource.get(message.parentId,) ?? null : null;
       if (message.parentId && parentId === null) { unresolvedParents += 1; }
-      await storeImportedMessage({ database: trx, config, chatId, userId, message, actorBySpeaker, id, parentId, },);
-      unrestoredAttachments += await restoreMessageAttachments(
-        trx,
-        id,
-        userId,
-        message.attachments ?? [],
-        ownedAssetIds,
+      messageRows.push(
+        await buildImportedMessageRow({
+          database: trx,
+          config,
+          chatId,
+          userId,
+          message,
+          actorBySpeaker,
+          id,
+          parentId,
+        },),
       );
 
+      attachmentWork.push({ messageId: id, attachments: message.attachments ?? [], },);
+
       if (message.sourceId) { idBySource.set(message.sourceId, id,); }
+    }
+
+    for (let i = 0; i < messageRows.length; i += MESSAGE_INSERT_CHUNK) {
+      await trx.insertInto("messages",).values(messageRows.slice(i, i + MESSAGE_INSERT_CHUNK,),).execute();
+    }
+
+    for (const work of attachmentWork) {
+      unrestoredAttachments += await restoreMessageAttachments(
+        trx,
+        work.messageId,
+        userId,
+        work.attachments,
+        ownedAssetIds,
+      );
     }
 
     if (unresolvedParents > 0) {
@@ -196,8 +218,14 @@ export async function importChat({
   },);
 }
 
-/** Store one imported message with the chat's at-rest encryption tier. */
-async function storeImportedMessage({
+/**
+ * Rows per multi-row message insert. 16 bound columns × 500 rows stays well
+ * under SQLite's bind-variable limit and matches the repo's 500-id batch policy.
+ */
+const MESSAGE_INSERT_CHUNK = 500;
+
+/** Build one imported message row with the chat's at-rest encryption tier. */
+async function buildImportedMessageRow({
   database,
   config,
   chatId,
@@ -215,32 +243,29 @@ async function storeImportedMessage({
   actorBySpeaker: Map<string, string>;
   id: string;
   parentId: string | null;
-},): Promise<void> {
+},): Promise<Insertable<DB["messages"]>> {
   const actorId = message.isUser
     ? userId
     : (actorBySpeaker.get(message.speaker.trim().toLowerCase(),) ?? userId);
 
   const stored = await prepareContentStorage(database, config, chatId, actorId, message.content,);
 
-  await database
-    .insertInto("messages",)
-    .values({
-      id,
-      chat_id: chatId,
-      actor_id: actorId,
-      parent_id: parentId,
-      role: message.role,
-      content: stored.storedContent,
-      key_id: stored.storedKeyId,
-      content_plaintext: stored.storedPlaintext,
-      content_type: MessageContentType.Text,
-      content_format: MessageContentFormat.Markdown,
-      content_encoding: stored.contentEncoding,
-      model_id: message.modelId ?? null,
-      token_count_total: message.tokenCount ?? null,
-      status: MessageStatus.Confirmed,
-      visibility: message.visibility,
-      created_at: message.createdAt,
-    },)
-    .execute();
+  return {
+    id,
+    chat_id: chatId,
+    actor_id: actorId,
+    parent_id: parentId,
+    role: message.role,
+    content: stored.storedContent,
+    key_id: stored.storedKeyId,
+    content_plaintext: stored.storedPlaintext,
+    content_type: MessageContentType.Text,
+    content_format: MessageContentFormat.Markdown,
+    content_encoding: stored.contentEncoding,
+    model_id: message.modelId ?? null,
+    token_count_total: message.tokenCount ?? null,
+    status: MessageStatus.Confirmed,
+    visibility: message.visibility,
+    created_at: message.createdAt,
+  };
 }

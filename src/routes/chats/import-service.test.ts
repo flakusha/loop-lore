@@ -77,7 +77,7 @@ describe("importChat", () => {
       transformQuery: ({ node, },) => {
         if (node.kind === "InsertQueryNode" && node.into?.table.identifier.name === "messages") {
           messageInserts += 1;
-          if (messageInserts === 2) { throw new Error("forced message insert failure",); }
+          if (messageInserts === 1) { throw new Error("forced message insert failure",); }
         }
 
         return node;
