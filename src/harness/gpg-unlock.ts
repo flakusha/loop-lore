@@ -26,6 +26,7 @@ function pruneGpgUnlockCache(now: number = Date.now(),): void {
   for (const [key, entry,] of cache) {
     if (entry.expiresAt <= now) { cache.delete(key,); }
   }
+
   while (cache.size >= GPG_UNLOCK_CACHE_MAX_ENTRIES && cache.size > 0) {
     const oldestKey = cache.keys().next().value;
     if (oldestKey === undefined) { break; }

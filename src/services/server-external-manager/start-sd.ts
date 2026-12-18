@@ -20,6 +20,7 @@ export function expandPath(path: string,): string {
   if (path === "~") {
     return homedir();
   }
+
   if (path.startsWith("~/",)) {
     return `${homedir()}${path.slice(1,)}`;
   }

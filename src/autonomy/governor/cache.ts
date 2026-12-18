@@ -45,6 +45,7 @@ export class BudgetCache {
     for (const [key, entry,] of this.#entries) {
       if (entry.expiresAtMs <= nowMs) { this.#entries.delete(key,); }
     }
+
     while (this.#entries.size >= BUDGET_CACHE_MAX_ENTRIES && this.#entries.size > 0) {
       const oldestKey = this.#entries.keys().next().value;
       if (oldestKey === undefined) { break; }
@@ -115,6 +116,7 @@ export class BudgetCache {
       if (oldestKey === undefined) { break; }
       this.#entries.delete(oldestKey,);
     }
+
     this.#entries.set(cacheKey(scope, limitName,), {
       row,
       expiresAtMs: nowMs + this.#ttlMs,

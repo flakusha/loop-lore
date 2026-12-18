@@ -117,11 +117,13 @@ export class ProviderRateLimiter {
     for (const [k, entry,] of this.#cache) {
       if (now >= entry.expiresAt) { this.#cache.delete(k,); }
     }
+
     while (this.#cache.size >= CACHE_MAX_ENTRIES && this.#cache.size > 0) {
       const oldestKey = this.#cache.keys().next().value;
       if (oldestKey === undefined) { break; }
       this.#cache.delete(oldestKey,);
     }
+
     this.#cache.set(key, { value, expiresAt: now + CACHE_TTL_MS, },);
   }
 

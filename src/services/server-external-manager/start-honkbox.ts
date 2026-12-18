@@ -21,12 +21,14 @@ export function expandPath(path: string,): string {
   if (path === "~") {
     return homedir();
   }
+
   if (path.startsWith("~/",)) {
     return `${homedir()}${path.slice(1,)}`;
   }
 
   return path;
 }
+
 /**
  * Start honkbox server (`honkbox serve`) on the given port.
  *
