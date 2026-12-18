@@ -112,3 +112,13 @@ export {
   rankSimilarHashes,
 } from "./find-similar";
 export type { FindSimilarOptions, SimilarAsset, } from "./find-similar";
+
+export {
+  backfillPerceptualHashes,
+  DEFAULT_PHASH_BACKFILL_BATCH_SIZE,
+} from "./phash-backfill";
+export type {
+  PhashBackfillOptions,
+  PhashBackfillSkips,
+  PhashBackfillSummary,
+} from "./phash-backfill";

@@ -125,6 +125,7 @@
     "backfill:users:encryption-secret:dry": "bun run src/scripts/backfill-users-encryption-secret.ts --dry-run",
     "backfill:messages:search-tokens": "bun run src/scripts/backfill-message-tokens.ts",
     "backfill:messages:search-tokens:dry": "bun run src/scripts/backfill-message-tokens.ts --dry-run",
+    "phash:backfill": "bun run scripts/phash-backfill.ts",
     "schemas:check": "bun run scripts/check-schemas.ts",
     "schemas:check:fix": "bun run scripts/fix-schemas.ts",
     "check:giwt-pin": "bun run scripts/check/giwt-pin-check.mjs",
