@@ -77,6 +77,31 @@ function removeEmptyNamespaces(dir: string,): void {
   }
 }
 
+function isProcessAlive(pid: number,): boolean {
+  try {
+    process.kill(pid, 0,);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+/**
+ * True when `filePath` sits in a numeric per-process namespace whose process
+ * is gone. Such files are unreachable once older than one TTL (rows expire
+ * at TTL), so the sweep collects them at TTL instead of 2×TTL — dead test
+ * and CLI workers otherwise accumulate for the full double window, and the
+ * app-server sweep may not run at all on dev machines.
+ * @param filePath - spill file path under the sweep root
+ * @returns true for a dead-process namespace file
+ */
+function isDeadNamespaceFile(filePath: string,): boolean {
+  const ns = path.basename(path.dirname(filePath,),);
+  if (!/^\d+$/.test(ns,)) { return false; }
+  const pid = Number(ns,);
+  return pid !== process.pid && !isProcessAlive(pid,);
+}
+
 /**
  * Retention cap for spill files nothing references any more. Phase 3 of
  * `runOffloadPass` only deletes spills it can map back to an `expired` row;
@@ -105,7 +130,9 @@ export async function pruneOrphanSpills(
   // `setOffloadDir` gets its own root instead, so a test's sweep can never
   // delete a concurrent process's spill files.
   const dir = opts.dir ?? spillRootDir();
-  const cutoffMs = (opts.now ?? Date.now()) - 2 * opts.ttlMs;
+  const now = opts.now ?? Date.now();
+  const cutoffMs = now - 2 * opts.ttlMs;
+  const deadPidCutoffMs = now - opts.ttlMs;
   const found = collectSpillFiles(dir,);
   const candidates: string[] = [];
   for (const filePath of found) {
@@ -116,7 +143,9 @@ export async function pruneOrphanSpills(
       /* raced with another writer/sweeper */ continue;
     }
 
-    if (mtimeMs <= cutoffMs) { candidates.push(filePath,); }
+    if (mtimeMs <= cutoffMs || (mtimeMs <= deadPidCutoffMs && isDeadNamespaceFile(filePath,))) {
+      candidates.push(filePath,);
+    }
   }
 
   // Clean namespaces on BOTH exit paths: a dead process's namespace can be empty

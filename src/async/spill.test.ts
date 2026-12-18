@@ -23,6 +23,7 @@ import {
   setOffloadDir,
   spill,
   spillFileStem,
+  spillRootDir,
 } from "./spill";
 
 describe("spill", () => {
@@ -68,6 +69,25 @@ describe("spill", () => {
       expect(readOffloadedBody(filePath,),).toBeNull();
     } finally {
       rmSync(filePath, { force: true, },);
+    }
+  });
+
+  test("LOOP_LORE_SPILL_DIR env overrides the default root", async () => {
+    const envDir = mkdtempSync(path.join(tmpdir(), "loop-lore-spillenv-",),);
+    const prev = process.env.LOOP_LORE_SPILL_DIR;
+    // beforeEach leased via setOffloadDir (module override wins); reset so
+    // the env seam is what resolves.
+    resetOffloadDir();
+    process.env.LOOP_LORE_SPILL_DIR = envDir;
+    try {
+      expect(spillRootDir(),).toBe(envDir,);
+      const filePath = await spill(`env-${uid()}`, "env body",);
+      expect(filePath.startsWith(envDir,),).toBe(true,);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_SPILL_DIR; }
+      else { process.env.LOOP_LORE_SPILL_DIR = prev; }
+
+      rmSync(envDir, { recursive: true, force: true, },);
     }
   });
 });

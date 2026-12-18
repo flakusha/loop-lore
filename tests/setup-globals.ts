@@ -44,6 +44,26 @@ if (typeof process !== "undefined") {
       process.exit(143,);
     },);
   }
+  // Same redirect for async-store spill files: without it, test workers that
+  // complete oversized async jobs through server-boot paths spill into the
+  // real instance root (~/.local/state/loop-lore/default/spill/<pid>/),
+  // leaking hundreds of MB per check run that nothing ever prunes.
+  if (!process.env.LOOP_LORE_SPILL_DIR) {
+    const spillDir = mkdtempSync(join(testRoot, "spill-",),);
+    process.env.LOOP_LORE_SPILL_DIR = spillDir;
+    const releaseSpill = () => {
+      try {
+        rmSync(spillDir, { recursive: true, force: true, },);
+      } catch {
+        // Best-effort test scratch cleanup.
+      }
+    };
+    process.on("exit", releaseSpill,);
+    process.on("SIGTERM", () => {
+      releaseSpill();
+      process.exit(143,);
+    },);
+  }
 }
 if (typeof globalThis.document === "undefined") {
   (globalThis as any).document = {

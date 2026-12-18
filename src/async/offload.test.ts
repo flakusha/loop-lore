@@ -144,12 +144,20 @@ describe("two independent stores on one database do not share a spill path", () 
       console.log(JSON.stringify({ root: m.SPILL_ROOT, dir, file, pid: process.pid }));
     `;
 
+    const childEnv: Record<string, string | undefined> = {
+      ...process.env,
+      LOOP_LORE_STATE_DIR: cwd,
+      LOOP_LORE_INSTANCE: "spawn-test",
+    };
+    // Scrub the test preload's spill redirect: this helper exercises the
+    // production default, which the env seam would otherwise shadow.
+    delete childEnv.LOOP_LORE_SPILL_DIR;
     const proc = Bun.spawnSync({
       cmd: [process.execPath, "-e", script, path.join(import.meta.dir, "spill.ts",), id, cwd, mode,],
       // Pin the child's state root to its sandbox: the spill root is derived
       // from `resolveInstanceDir()`, so an explicit env root keeps every byte
       // out of the running app's instance and away from other suites.
-      env: { ...process.env, LOOP_LORE_STATE_DIR: cwd, LOOP_LORE_INSTANCE: "spawn-test", },
+      env: childEnv,
       cwd,
       timeout: 10_000,
     },);

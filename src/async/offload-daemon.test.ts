@@ -14,7 +14,8 @@
 import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { spawnSync, } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import type { DB, } from "../db/schema";
@@ -763,6 +764,33 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
     }
   });
 
+  test("prunes dead-process namespace files past one TTL, keeps live-process ones", async () => {
+    const ctx = await createTestDb();
+    try {
+      const child = spawnSync(process.execPath, ["-e", "",], { stdio: "ignore", },);
+      const deadNs = path.join(sweepDir, String(child.pid,),);
+      const aliveNs = path.join(sweepDir, String(process.pid,),);
+      mkdirSync(deadNs, { recursive: true, },);
+      mkdirSync(aliveNs, { recursive: true, },);
+      const midTs = new Date(Date.now() - Math.floor(1.5 * TTL_MS,),);
+      const deadFile = path.join(deadNs, "orphan.json.gz",);
+      const aliveFile = path.join(aliveNs, "live.json.gz",);
+      writeFileSync(deadFile, "x",);
+      writeFileSync(aliveFile, "x",);
+      utimesSync(deadFile, midTs, midTs,);
+      utimesSync(aliveFile, midTs, midTs,);
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, },);
+
+      expect(pruned,).toBe(1,);
+      expect(existsSync(deadFile,),).toBe(false,);
+      expect(existsSync(aliveFile,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
   test("keeps a namespace dir that still holds a live spill", async () => {
     const ctx = await createTestDb();
     try {
@@ -849,6 +877,10 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
     const stateRoot = mkdtempSync(path.join(tmpdir(), "loop-lore-two-instances-",),);
     const savedState = process.env.LOOP_LORE_STATE_DIR;
     const savedInstance = process.env.LOOP_LORE_INSTANCE;
+    // The preload's spill redirect would shadow instance-root resolution;
+    // this test exercises exactly that resolution.
+    const savedSpillDir = process.env.LOOP_LORE_SPILL_DIR;
+    delete process.env.LOOP_LORE_SPILL_DIR;
     const ctxA = await createTestDb();
     const ctxB = await createTestDb();
     try {
@@ -895,6 +927,7 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
     } finally {
       restoreEnv("LOOP_LORE_STATE_DIR", savedState,);
       restoreEnv("LOOP_LORE_INSTANCE", savedInstance,);
+      restoreEnv("LOOP_LORE_SPILL_DIR", savedSpillDir,);
       resetOffloadDir();
       await ctxA.db.destroy();
       ctxA.sqlite.close();

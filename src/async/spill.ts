@@ -56,7 +56,10 @@ export function offloadDir(): string {
  * @returns absolute path to the sweep root.
  */
 export function spillRootDir(): string {
-  return spillRootOverride ?? defaultSpillRoot();
+  // LOOP_LORE_SPILL_DIR mirrors LOOP_LORE_DB_PATH: test preload points it at
+  // a per-process tmpdir so test workers never spill into the real instance
+  // root (see tests/setup-globals.ts).
+  return spillRootOverride ?? process.env.LOOP_LORE_SPILL_DIR ?? defaultSpillRoot();
 }
 
 /**
