@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-431 of 1143 operations have no `summary`/`description` in the spec; those rows render as `—`.
+431 of 1147 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -228,8 +228,12 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
 | GET | /api/v1/admin/honkbox/catalog | List honkbox curated catalog |
 | GET | /api/v1/admin/honkbox/downloads | List honkbox download jobs |
+| POST | /api/v1/admin/honkbox/downloads | Create a honkbox managed download |
+| DELETE | /api/v1/admin/honkbox/downloads/{id} | Cancel a honkbox managed download |
 | GET | /api/v1/admin/honkbox/downloads/{id} | Read one honkbox download job |
 | GET | /api/v1/admin/honkbox/fit | Read honkbox host fit advice |
+| GET | /api/v1/admin/honkbox/model-catalog/{source}/* | Read one honkbox remote catalog model |
+| GET | /api/v1/admin/honkbox/model-catalog/search | Search the honkbox remote model catalog |
 | GET | /api/v1/admin/honkbox/models | List honkbox installed models |
 | GET | /api/v1/admin/honkbox/models/{slug}/fit | Read honkbox fit for one model slug |
 | GET | /api/v1/admin/honkbox/status | Read honkbox capability and queue status |
