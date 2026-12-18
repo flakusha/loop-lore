@@ -126,6 +126,7 @@ describe("SkillsService", () => {
         service.createSkill({ actorId, name: "Page B", category: SkillCategory.Combat, },),
         service.createSkill({ actorId, name: "Page C", category: SkillCategory.Combat, },),
       ],);
+
       try {
         const all = await service.getActorSkills(actorId,);
         const page = await service.getActorSkills(actorId, undefined, { limit: 2, offset: 1, },);
@@ -137,6 +138,7 @@ describe("SkillsService", () => {
           undefined,
           { limit: 1, },
         );
+
         expect(byCategory,).toHaveLength(1,);
       } finally {
         for (const skill of created) {

@@ -47,6 +47,7 @@ describe("resolveListWindow", () => {
       limit: MAX_LIST_LIMIT,
       offset: 0,
     },);
+
     expect(resolveListWindow({ limit: Number.POSITIVE_INFINITY, },),).toEqual({
       limit: MAX_LIST_LIMIT,
       offset: 0,

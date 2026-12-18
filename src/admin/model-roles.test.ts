@@ -379,6 +379,7 @@ describeReal("model-roles", () => {
       await db.insertInto("model_role_overrides",)
         .values({ role: "not-a-valid-role", provider: TEST_PROVIDER, model: "stray", } as never,)
         .execute();
+
       expect(await getModelRoleOverrides(db,),).toEqual({},);
     });
 

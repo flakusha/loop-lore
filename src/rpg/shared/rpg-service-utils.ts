@@ -40,6 +40,7 @@ export function resolveListWindow(
   const offset = rawOffset === undefined || !Number.isFinite(rawOffset,)
     ? 0
     : Math.max(Math.trunc(rawOffset,), 0,);
+
   const rawLimit = opts?.limit;
   let limit: number | undefined;
   if (rawLimit === undefined) {
@@ -49,6 +50,7 @@ export function resolveListWindow(
   } else {
     limit = Math.min(Math.max(Math.trunc(rawLimit,), 1,), MAX_LIST_LIMIT,);
   }
+
   return { limit, offset, };
 }
 

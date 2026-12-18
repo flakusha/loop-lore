@@ -83,6 +83,7 @@ export class SkillsService {
    * @param opts - Optional limit/offset window.
    * @returns the actor's skills, world-scoped when one is given
    */
+  // eslint-disable-next-line local/options-object-params -- positional (actorId, worldId?) is the pre-existing call shape; the window is optional.
   async getActorSkills(actorId: string, worldId?: string, opts?: ListWindowOpts,): Promise<Skill[]> {
     return getActorSkillsDispatch(this.db, actorId, worldId, opts,);
   }
@@ -95,6 +96,7 @@ export class SkillsService {
    * @param opts - Optional limit/offset window.
    * @returns the actor's skills in that one category
    */
+  // eslint-disable-next-line local/options-object-params -- positional (actorId, category, worldId?) is the pre-existing call shape; the window is optional.
   async getSkillsByCategory(
     actorId: string,
     category: SkillCategory,
@@ -156,6 +158,7 @@ export class SkillsService {
    * @param worldId
    * @returns whether every prerequisite is met, and the names of those that are not
    */
+  // eslint-disable-next-line local/options-object-params -- positional (actorId, prerequisites, worldId?) is the pre-existing call shape.
   async checkPrerequisites(
     actorId: string,
     prerequisites: string[],
