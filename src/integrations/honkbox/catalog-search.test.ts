@@ -9,6 +9,8 @@ import {
 } from "./capabilities";
 import {
   createHonkboxCatalogSearchBridge,
+  DEFAULT_HONKBOX_CATALOG_READ_TIMEOUT_MS,
+  HONKBOX_CATALOG_DETAIL_PATH,
   HONKBOX_CATALOG_SEARCH_PATH,
   honkboxCatalogDetailPath,
   honkboxCatalogSearchPath,
@@ -266,9 +268,10 @@ describe("createHonkboxCatalogSearchBridge gating", () => {
 
     const detail = await bridge.getCatalogModel("hf", "org/example-llama",);
     expect(detail.ok,).toBe(true,);
+    expect(DEFAULT_HONKBOX_CATALOG_READ_TIMEOUT_MS,).toBeGreaterThan(0,);
     if (detail.ok) { expect(detail.data.files,).toHaveLength(1,); }
     expect(transport.calls,).toEqual([
-      { url: `${BASE}/model-catalog/hf/org/example-llama`, method: "GET", },
+      { url: `${BASE}${HONKBOX_CATALOG_DETAIL_PATH}/hf/org/example-llama`, method: "GET", },
     ],);
 
     expect(await bridge.getCatalogModel("hf", "../etc",),).toMatchObject({
