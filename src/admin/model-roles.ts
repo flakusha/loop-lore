@@ -337,6 +337,7 @@ export async function getModelRoleOverrides(
     .limit(VALID_ROLES.length,)
     .selectAll()
     .execute();
+
   const overrides: Record<
     string,
     { provider: string; model: string; temperature: number | null; maxTokens: number | null }

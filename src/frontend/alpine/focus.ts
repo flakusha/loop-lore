@@ -48,8 +48,8 @@ export function trapFocus(container: Element,): () => void {
     return () => {};
   }
 
-  const handleKeyDown = (e: KeyboardEvent,) => {
-    if (e.key !== "Tab") { return; }
+  const handleKeyDown = (e: Event,) => {
+    if (!(e instanceof KeyboardEvent) || e.key !== "Tab") { return; }
 
     const target = eventTarget(e,);
     if (!target || !container.contains(target,)) { return; }
