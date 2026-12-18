@@ -21,7 +21,7 @@ import { createConfigSchema, } from "../../../../src/config/schema-class";
 import { AssetType, AssetVisibility, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
-import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
+import { insertAssets, insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { assetRoutes, handleUpload, } from "./controller";
 import { createAsset, deleteAsset, } from "./service";
 import { makeMinimalPng, } from "./test-helpers";
@@ -899,6 +899,117 @@ describe("PUT /api/assets/:id/transform (owner gate)", () => {
       );
 
       expect(res.status,).toBe(404,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+});
+
+describe("GET /api/assets/:id/similar", () => {
+  const hash = (hex: string,) => `dhash8x8:v1:${hex}`;
+
+  test("ranks the owner own similar assets by distance", async () => {
+    const fx = await seed();
+    try {
+      await fx.db.updateTable("assets",).set({ phash: hash("0000000000000000",), },)
+        .where("id", "=", fx.assetId,).execute();
+      const close = await insertAssets(
+        fx.db,
+        fx.ownerId,
+        "close.png",
+        "image/png",
+        AssetType.Image,
+        10,
+        "similar/close.png",
+        {
+          phash: hash("0000000000000001",),
+        },
+      );
+      const mid = await insertAssets(
+        fx.db,
+        fx.ownerId,
+        "mid.png",
+        "image/png",
+        AssetType.Image,
+        10,
+        "similar/mid.png",
+        {
+          phash: hash("0000000000000007",),
+        },
+      );
+      await insertAssets(fx.db, fx.ownerId, "far.png", "image/png", AssetType.Image, 10, "similar/far.png", {
+        phash: hash("ffffffffffffffff",),
+      },);
+      await insertAssets(
+        fx.db,
+        fx.outsiderId,
+        "other-owner.png",
+        "image/png",
+        AssetType.Image,
+        10,
+        "similar/other.png",
+        {
+          phash: hash("0000000000000000",),
+        },
+      );
+
+      const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/similar?maxDistance=8`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      const json = (await res.json()) as { id: string; phash: string; distance: number }[];
+      expect(json.map((row,) => row.id),).toEqual([close, mid,],);
+      expect(json.map((row,) => row.distance),).toEqual([1, 3,],);
+      expect(json[0]!.phash,).toBe(hash("0000000000000001",),);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("404 for a non-owner, indistinguishable from a missing asset", async () => {
+    const fx = await seed();
+    try {
+      const app = makeApp(fx.db, fx.outsiderId, fx.uploadDir,);
+      const foreign = await app.handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/similar`,),
+      );
+      const missing = await app.handle(
+        new Request(`http://localhost/api/assets/${randomUUID()}/similar`,),
+      );
+
+      expect(foreign.status,).toBe(404,);
+      expect(missing.status,).toBe(404,);
+      expect(await foreign.json(),).toEqual(await missing.json(),);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("400 for out-of-range or non-numeric query params", async () => {
+    const fx = await seed();
+    try {
+      const app = makeApp(fx.db, fx.ownerId, fx.uploadDir,);
+      for (const query of ["maxDistance=65", "maxDistance=-1", "maxDistance=abc", "limit=0", "limit=101",]) {
+        const res = await app.handle(
+          new Request(`http://localhost/api/assets/${fx.assetId}/similar?${query}`,),
+        );
+        expect(res.status,).toBe(400,);
+      }
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("empty list for a source asset without a hash", async () => {
+    const fx = await seed();
+    try {
+      const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/similar`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(await res.json(),).toEqual([],);
     } finally {
       await cleanup(fx,);
     }

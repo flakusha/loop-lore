@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 590
+// size-allow: 620
 
 /**
  * Asset Controller
@@ -24,7 +24,7 @@
  *   PUT    /api/assets/:id/transform — upsert framing metadata (owner only)
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
 import { deriveChatKeyForChat, getSmk, } from "../../../../src/crypto";
@@ -64,6 +64,7 @@ import {
   deleteAsset,
   deleteAssetLink,
   detectAssetType,
+  findSimilarAssets,
   getAssetLinks,
   getAssetShares,
   getOwnedAsset,
@@ -146,6 +147,12 @@ export async function requireAssetOwner(
  * @throws {Error}
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { assets: { get: { body: unknown; params: {}; query: unknown; headers: unknown; response: { ...; }; }; }; }; } & ... ...}
  */
+/** Query bounds for the asset similarity endpoint. */
+const SimilarAssetsQuery = t.Object({
+  maxDistance: t.Optional(t.Integer({ minimum: 0, maximum: 64, },),),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, },),),
+},);
+
 export function assetRoutes({ database, config, }: { database: Kysely<DB>; config: Config }, prefix = "/api",) {
   return (
     new Elysia({ name: "assets", },)
@@ -200,6 +207,26 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           ...resolved.asset,
           matted_asset_id: matted?.asset_id ?? null,
         },);
+      },)
+      // ── Similar assets ──────────────────────────────
+      // Owner-scoped: the source asset owner bounds the search, and a
+      // non-owner gets the same 404 as a missing asset (no existence leak).
+      .get(`${prefix}/assets/:id/similar`, (ctx,) =>
+        withUserAuth(ctx, async (userId,) => {
+          const owned = await requireAssetOwner(database, ctx.params.id, userId,);
+          if (owned instanceof Response) { return owned; }
+          const { maxDistance, limit, } = ctx.query as { maxDistance?: number; limit?: number };
+          return jsonResponse(
+            await findSimilarAssets(database, owned.id, { maxDistance, limit, },),
+          );
+        },), {
+        params: t.Object({ id: t.String(), },),
+        query: SimilarAssetsQuery,
+        error({ code, },) {
+          // Caller input, not a protocol error: query-schema violations answer
+          // 400 here (the app-global handler defaults to 422).
+          if (code === "VALIDATION") { return badRequestResponse("Invalid query parameters",); }
+        },
       },)
       .patch(`${prefix}/assets/:id`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
