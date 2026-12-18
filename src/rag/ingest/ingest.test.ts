@@ -214,6 +214,7 @@ describe("ingestRagDocument", () => {
       fakeEmbed,
       doc({ text: "The zephyrquartz chronicles. ".repeat(10,), },),
     );
+
     const hits = fixture.sqlite
       .query("SELECT chunk_id FROM rag_chunks_fts WHERE rag_chunks_fts MATCH ?",)
       .all("zephyrquartz",) as { chunk_id: string }[];
