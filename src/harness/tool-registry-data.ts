@@ -8,7 +8,7 @@
  * only, while the registry queries and schema lookup stay in tool-registry.ts
  * (which re-exports the table, so consumers keep importing from there).
  */
-import { SKILLS, } from "../agents/skills/tool";
+import { DISCOVER_SKILLS, SKILLS, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, } from "../integrations/harness/job-tools";
 import {
@@ -92,6 +92,17 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   {
     // Native deferred catalog: list/load/read, no external binary.
     name: SKILLS,
+    domain: "skills",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    // Names-only discovery over the same loader; never a body.
+    name: DISCOVER_SKILLS,
     domain: "skills",
     cost: "free",
     sideEffects: "none",

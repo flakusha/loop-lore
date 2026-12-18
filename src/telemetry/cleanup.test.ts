@@ -12,7 +12,7 @@
 import { describe, expect, it, mock, } from "bun:test";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
-import { runRetentionCleanup, } from "./cleanup";
+import { runRetentionCleanup, TELEMETRY_RETENTION_CHUNK_SIZE, } from "./cleanup";
 import { isTelemetryEnabled, } from "./service";
 
 // Bun's mock.module is process-global and cannot be unmocked: mirror the
@@ -54,6 +54,33 @@ describeReal("runRetentionCleanup", () => {
 
     const rows = await db.selectFrom("telemetry_events",).select("event_type",).execute();
     expect(rows.map((r,) => r.event_type),).toEqual(["fresh-event",],);
+    sqlite.close();
+  });
+
+  it("deletes every eligible row across multiple bounded batches", async () => {
+    retentionStub.days = 90;
+    const { db, sqlite, } = await createTestDb();
+    const staleCount = TELEMETRY_RETENTION_CHUNK_SIZE + 1;
+    await db.insertInto("telemetry_events",).values(
+      Array.from({ length: staleCount, }, (_, index,) => ({
+        id: `batch-old-${String(index,)}`,
+        event_type: "old-event",
+        created_at: "0001-01-01T00:00:00.000Z",
+      }),),
+    ).execute();
+
+    await db.insertInto("telemetry_events",).values({
+      id: "batch-fresh",
+      event_type: "fresh-event",
+      created_at: new Date().toISOString(),
+    },).execute();
+
+    await runRetentionCleanup(db,);
+
+    const rows = await db.selectFrom("telemetry_events",).select("id",).execute();
+    // One row more than a chunk forces a second batch; the loop stops on the
+    // short tail without touching the fresh row.
+    expect(rows.map((r,) => r.id),).toEqual(["batch-fresh",],);
     sqlite.close();
   });
 

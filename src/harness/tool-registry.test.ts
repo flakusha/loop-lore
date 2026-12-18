@@ -9,7 +9,7 @@
  * injected deps so nothing reads the process env.
  */
 import { describe, expect, test, } from "bun:test";
-import { SKILLS, } from "../agents/skills/tool";
+import { DISCOVER_SKILLS, SKILLS, } from "../agents/skills/tool";
 import { createExternalToolCommands, } from "../assistant/commands/external-tools";
 import type { McpConfig, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
@@ -20,6 +20,7 @@ import { AST_GREP_SEARCH, } from "./ast-grep-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import { CTX_CALL, RTK_RUN, } from "./external-tools";
 import {
+  capabilityName,
   catalogLines,
   filterRegistry,
   mcpRegistryEntries,
@@ -27,6 +28,7 @@ import {
   registryEntryFor,
   roleRank,
   schemaFor,
+  structureFirstRefusal,
   subagentSubset,
   TOOL_REGISTRY,
   type ToolRegistryEntry,
@@ -56,7 +58,15 @@ describe("tool registry filtering", () => {
     expect(names("member",).length,).toBe(TOOL_REGISTRY.length,);
     // Write tools declare minRole member: a guest is denied them even with
     // an explicit allowWrite grant; read-only entries stay guest-visible.
-    expect(names("guest",),).toEqual(["rtk_run", "web_search", "ast_grep_search", "skills", "ask_user",],);
+    expect(names("guest",),).toEqual([
+      "rtk_run",
+      "web_search",
+      "ast_grep_search",
+      "skills",
+      "discover_skills",
+      "ask_user",
+    ],);
+
     expect(names("guest",),).not.toContain("memory_recall",);
     expect(names("guest",),).not.toContain("memory_remember",);
     expect(names("guest",),).not.toContain("ctx_call",);
@@ -122,6 +132,14 @@ describe("catalog vs schema loading", () => {
     const schema = schemaFor(SKILLS,);
     expect(schema?.name,).toBe(SKILLS,);
     expect(schema?.description,).toContain("Deferred skills catalog",);
+  });
+
+  test("discover_skills is a names-only skills row", () => {
+    const entry = registryEntryFor(DISCOVER_SKILLS,);
+    expect(entry?.domain,).toBe("skills",);
+    expect(entry?.requiresExternalTools,).toBe(false,);
+    expect(entry?.sideEffects,).toBe("none",);
+    expect(schemaFor(DISCOVER_SKILLS,)?.name,).toBe(DISCOVER_SKILLS,);
   });
 });
 
@@ -192,6 +210,7 @@ describe("worktree tool factory", () => {
       "ast_grep_search",
       "ast_grep_rewrite",
       "skills",
+      "discover_skills",
       "memory_recall",
       "memory_remember",
       "job_update",
@@ -225,6 +244,7 @@ describe("worktree tool factory", () => {
       "ast_grep_search",
       "ast_grep_rewrite",
       "skills",
+      "discover_skills",
       "memory_recall",
       "memory_remember",
       "job_update",
@@ -234,7 +254,7 @@ describe("worktree tool factory", () => {
 
   test("defaults to read-only: write tools need an explicit grant", () => {
     const names = toolsForWorktree("/srv/worktree", {},).map((tool,) => tool.name);
-    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS, ASK_USER,],);
+    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS, DISCOVER_SKILLS, ASK_USER,],);
     expect(names,).not.toContain(CTX_CALL,);
   });
 });
@@ -403,5 +423,24 @@ describe("MCP catalog discovery without connections", () => {
     const schemas = Object.fromEntries(defs.map((def,) => [def.name, def,]),);
     expect(schemaFor("files__read_file", rows, schemas,)?.name,).toBe("files__read_file",);
     expect(schemaFor("off__read_file", rows, schemas,),).toBeUndefined();
+  });
+});
+
+describe("structure-first gating", () => {
+  test("capability names unwrap ctx and rtk subcommands", () => {
+    expect(capabilityName("ctx_call", { tool: "ctx_read", args: {}, },),).toBe("ctx_read",);
+    expect(capabilityName("rtk_run", { argv: ["tree", ".",], },),).toBe("rtk_tree",);
+    expect(capabilityName("web_search", {},),).toBe("web_search",);
+    // A bundled tool with no subcommand stays itself: never classified as a read.
+    expect(capabilityName("ctx_call", {},),).toBe("ctx_call",);
+  });
+
+  test("content reads are refused until structure is discovered", () => {
+    expect(structureFirstRefusal("ctx_read", [],),).toContain("Structure discovery first",);
+    expect(structureFirstRefusal("rtk_read", ["ctx_glob",],),).toBeUndefined();
+    expect(structureFirstRefusal("ctx_search", ["rtk_ls",],),).toBeUndefined();
+    // Structure discovery and unrelated capabilities are never blocked.
+    expect(structureFirstRefusal("ctx_tree", [],),).toBeUndefined();
+    expect(structureFirstRefusal("web_search", [],),).toBeUndefined();
   });
 });

@@ -124,3 +124,46 @@ export function createSkillsTool(options: SkillsToolOptions = {},): ToolDefiniti
 
 /** Default tool definition used by the registry's deferred schema expansion. */
 export const skillsTool = createSkillsTool();
+
+/** Canonical native tool name for names-only skill discovery. */
+export const DISCOVER_SKILLS = "discover_skills";
+
+/** JSON Schema: discovery takes no arguments. */
+const DISCOVER_PARAMETERS = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+};
+
+/**
+ * Build the names-only discovery tool over the same catalog loader.
+ * Managed and user skills are listed; bodies are never inlined.
+ * @param options - root, acknowledgements and optional filesystem seam
+ * @returns a tool definition returning skill names
+ */
+export function createDiscoverSkillsTool(options: SkillsToolOptions = {},): ToolDefinition {
+  return {
+    name: DISCOVER_SKILLS,
+    description:
+      'Discover available skills: returns names only (managed + user). Load one body with the skills tool {operation:"load", name}.',
+    parameters: DISCOVER_PARAMETERS,
+    handler: async (): Promise<ToolResult> => {
+      const root = options.root ?? process.cwd();
+      try {
+        const catalog = await loadSkillCatalog({ root, fs: options.fs, acknowledged: options.acknowledged, },);
+        return {
+          content: jsonStringifyOr({
+            skills: catalog.items.map((skill,) => skill.name),
+            issues: catalog.issues.map((issue,) => issue.code),
+          },),
+          isError: false,
+        };
+      } catch (error) {
+        return refusal("skills_failed", error instanceof Error ? error.message : String(error,),);
+      }
+    },
+  };
+}
+
+/** Default definition used by the registry's discovery row. */
+export const discoverSkillsTool = createDiscoverSkillsTool();

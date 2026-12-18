@@ -302,6 +302,42 @@ describeReal("executeToolCalls context forwarding", () => {
     expect(results[0]?.tool_call_id,).toBe("call-strict",);
     expect(results[0]?.content,).toContain(STRICT_CODEGEN_FLAG,);
   });
+
+  test("structure-first gate refuses a read before discovery and allows it after", async () => {
+    const invoked: Record<string, unknown>[] = [];
+    registry.addTools("test-plugin", [
+      {
+        name: "ctx_call",
+        description: "external tool",
+        parameters: {},
+        handler: async (params,) => {
+          invoked.push(params,);
+          return { content: "ok", };
+        },
+      },
+    ],);
+
+    const turnState = { used: [] as string[], };
+    const readCall = {
+      id: "read-1",
+      function: { name: "ctx_call", arguments: JSON.stringify({ tool: "ctx_read", args: {}, },), },
+    };
+
+    const refused = await executeToolCalls([readCall,], { ...ctx, turnState, },);
+    expect(invoked,).toEqual([],);
+    const refusal = JSON.parse(refused[0]?.content ?? "{}",) as { code: string; tool: string };
+    expect(refusal.code,).toBe("structure_first_required",);
+    expect(refusal.tool,).toBe("ctx_read",);
+
+    const treeCall = {
+      id: "tree-1",
+      function: { name: "ctx_call", arguments: JSON.stringify({ tool: "ctx_tree", args: {}, },), },
+    };
+
+    const allowed = await executeToolCalls([treeCall, readCall,], { ...ctx, turnState, },);
+    expect(allowed.map((result,) => result.content),).toEqual(["ok", "ok",],);
+    expect(invoked,).toEqual([{ tool: "ctx_tree", args: {}, }, { tool: "ctx_read", args: {}, },],);
+  });
 },);
 
 describeReal("tool output sanitization (BUG-generation-error-handling-gaps)", () => {

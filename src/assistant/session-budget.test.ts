@@ -9,6 +9,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import {
+  type ProviderLimits,
   PRUNE_INTERVAL_MS,
   REPEAT_THRESHOLDS,
   repeatKey,
@@ -180,6 +181,62 @@ describe("session-budget", () => {
       budget.check("s", { tool: "a", args: [], },);
       budget.recordOutput("s", { bytes: -5, },);
       expect(budget.probe("s",),).toBeNull();
+    });
+  });
+
+  describe("provider limits", () => {
+    test("a ledger refusal hard-stops the call for that profile", () => {
+      const seen: Array<{ profile: string; limits: ProviderLimits | undefined }> = [];
+      const ledger = {
+        check: (profile: string, limits: ProviderLimits | undefined,) => {
+          seen.push({ profile, limits, },);
+          return { allowed: false as const, reason: "rpm" as const, retryAtMs: 2_000_000, };
+        },
+      };
+
+      const budget = new SessionBudget({ ledger, },);
+      const verdict = budget.check("s", {
+        tool: "a",
+        args: [],
+        provider: { profile: "acp-fast", limits: { rpm: 30, }, },
+      },);
+
+      expect(verdict.status,).toBe("budget_exceeded",);
+      if (verdict.status !== "budget_exceeded") { throw new Error("unreachable",); }
+      expect(verdict.limit,).toBe("provider",);
+      expect(verdict.hard,).toBe(true,);
+      expect(verdict.detail,).toContain("acp-fast",);
+      expect(verdict.detail,).toContain("rpm",);
+      expect(seen,).toEqual([{ profile: "acp-fast", limits: { rpm: 30, }, },],);
+      // Refused hard and uncounted: the same session stays refused.
+      expect(budget.check("s", { tool: "b", args: [], provider: { profile: "acp-fast", }, },).status,).toBe(
+        "budget_exceeded",
+      );
+    });
+
+    test("consults the provider only when both a ledger and a provider are present", () => {
+      let consulted = 0;
+      const ledger = {
+        check: () => {
+          consulted += 1;
+          return { allowed: true as const, };
+        },
+      };
+
+      // No ledger: provider limits are not enforced.
+      expect(new SessionBudget().check("s", { tool: "a", args: [], provider: { profile: "p", }, },).status,).toBe(
+        "ok",
+      );
+
+      // Ledger but no provider on the call: not consulted.
+      expect(new SessionBudget({ ledger, },).check("s", { tool: "a", args: [], },).status,).toBe("ok",);
+      expect(consulted,).toBe(0,);
+      // Both: consulted, and an allowing ledger leaves the call ok.
+      expect(
+        new SessionBudget({ ledger, },).check("s", { tool: "a", args: [], provider: { profile: "p", }, },).status,
+      ).toBe("ok",);
+
+      expect(consulted,).toBe(1,);
     });
   });
 

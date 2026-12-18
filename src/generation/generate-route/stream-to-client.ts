@@ -119,6 +119,7 @@ export function streamToClient({
         const turnSignal = abortController?.signal;
 
         let { currentMessages, finalResponse, allToolResults, } = startToolLoop(messages,);
+        const turnState = { used: [] as string[], };
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           let roundContent = "";
           let _roundThinking = "";
@@ -226,6 +227,7 @@ export function streamToClient({
             actorId: input.actorId,
             chatId: input.chatId,
             allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
+            turnState,
           },);
 
           currentMessages = [...currentMessages, ...toolResults,];

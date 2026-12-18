@@ -19,6 +19,16 @@
 
 /** Budget ceilings for one assistant session (defaults, constants on purpose). */
 import { safeJsonStringify, } from "../utils";
+import {
+  type ProviderLimitCallOptions,
+  providerLimitFailure,
+  type ProviderLimitLedger,
+  type ProviderLimitOptions,
+} from "./session-budget-provider";
+import { type BudgetExceeded, type BudgetVerdict, exceeded, } from "./session-budget-verdict";
+
+export * from "./session-budget-provider";
+export * from "./session-budget-verdict";
 
 export const SESSION_BUDGET_DEFAULTS = {
   /** Max tool calls in one session window. */
@@ -40,32 +50,6 @@ export const REPEAT_THRESHOLDS = {
 /** How often `check` self-triggers a prune sweep (ms). */
 export const PRUNE_INTERVAL_MS = 60_000;
 
-/** Which budget was hit. */
-export type SessionBudgetLimit = "toolCalls" | "outputBytes" | "repeat";
-
-/** Successful pre-flight: the call may proceed (and is counted). */
-export interface BudgetOk {
-  status: "ok";
-  /** Session tool-call count including this call. */
-  toolCalls: number;
-}
-
-/** Advisory confirm (hard: false, call already counted) or hard stop (hard: true). */
-export interface BudgetExceeded {
-  status: "budget_exceeded";
-  /** Which ceiling/threshold was hit. */
-  limit: SessionBudgetLimit;
-  /** Human-readable detail for the caller's message. */
-  detail: string;
-  /** Occurrences per (tool + canonical args) key — repeat verdicts only. */
-  repeats?: number;
-  /** Advisory confirm (`false`, call already counted) or hard stop (`true`). */
-  hard: boolean;
-}
-
-/** Discriminated union the guard checks before running a tool. */
-export type BudgetVerdict = BudgetOk | BudgetExceeded;
-
 /** Counters for one session window. */
 interface SessionCounters {
   toolCalls: number;
@@ -78,7 +62,7 @@ interface SessionCounters {
 }
 
 /** One guarded call for {@link SessionBudget.check}. */
-export interface SessionCallOptions {
+export interface SessionCallOptions extends ProviderLimitCallOptions {
   /** Registered command name. */
   tool: string;
   /** Positional arguments. */
@@ -116,7 +100,7 @@ export function repeatKey(tool: string, args: string[],): string {
 }
 
 /** Construction options for {@link SessionBudget}. */
-export interface SessionBudgetOptions {
+export interface SessionBudgetOptions extends ProviderLimitOptions {
   /** Overridable ceilings/thresholds (defaults from SESSION_BUDGET_DEFAULTS + REPEAT_THRESHOLDS). */
   ceilings?: SessionBudgetCeilings;
   /** Injectable clock (defaults to Date.now). */
@@ -131,12 +115,15 @@ export class SessionBudget {
   private readonly sessions = new Map<string, SessionCounters>();
   private readonly ceilings: Required<SessionBudgetCeilings>;
   private readonly now: () => number;
+  /** Provider limits, when the caller bound an ACP profile to this guard. */
+  private readonly ledger?: ProviderLimitLedger;
   /** Timestamp of the last self-triggered prune sweep. */
   private lastPruneAt = 0;
 
   constructor(options: SessionBudgetOptions = {},) {
     const ceilings = options.ceilings ?? {};
     this.now = options.now ?? Date.now;
+    this.ledger = options.ledger;
     this.ceilings = {
       maxToolCalls: ceilings.maxToolCalls ?? SESSION_BUDGET_DEFAULTS.maxToolCalls,
       maxOutputBytes: ceilings.maxOutputBytes ?? SESSION_BUDGET_DEFAULTS.maxOutputBytes,
@@ -186,6 +173,15 @@ export class SessionBudget {
         true,
         `${session.outputBytes} output bytes (ceiling ${this.ceilings.maxOutputBytes})`,
       );
+    }
+
+    // Provider-based limits for ACP profiles: the usage ledger is the
+    // authority when the call names one, so a profile never dispatches past
+    // its rpm / daily-token / quota ceiling. Refused hard and uncounted, like
+    // the other hard ceilings.
+    if (call.provider !== undefined && this.ledger !== undefined) {
+      const failure = providerLimitFailure(this.ledger, call.provider,);
+      if (failure !== null) { return exceeded("provider", true, failure,); }
     }
 
     const key = repeatKey(call.tool, call.args,);
@@ -297,20 +293,6 @@ export class SessionBudget {
     this.sessions.set(sessionKey, fresh,);
     return fresh;
   }
-}
-
-/**
- * Build the structured `budget_exceeded` verdict.
- * @param limit - Which budget was hit
- * @param hard - Whether the call is stopped (true) or advisory-flagged (false)
- * @param detail - Human-readable reason
- * @param repeats - Repeat count for repeat verdicts
- * @returns The structured verdict
- */
-function exceeded(limit: SessionBudgetLimit, hard: boolean, detail: string, repeats?: number,): BudgetExceeded {
-  return repeats === undefined
-    ? { status: "budget_exceeded", limit, hard, detail, }
-    : { status: "budget_exceeded", limit, hard, detail, repeats, };
 }
 
 /** Process-wide guard instance (the guard pipeline's default seam). */

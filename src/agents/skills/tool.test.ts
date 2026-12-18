@@ -4,7 +4,7 @@
 /** Deferred catalog, quarantine refusal and scoped auxiliary reads. */
 import { describe, expect, test, } from "bun:test";
 import type { ToolResult, } from "../../plugins/types";
-import { createSkillsTool, SKILLS, } from "./tool";
+import { createDiscoverSkillsTool, createSkillsTool, DISCOVER_SKILLS, SKILLS, } from "./tool";
 import type { SkillFs, } from "./types";
 
 const ROOT = "/root";
@@ -93,5 +93,16 @@ describe("native skills tool", () => {
     const tool = createSkillsTool({ root: ROOT, fs: fakeFs(), },);
     expect(payload(await tool.handler({ operation: "nope", },),).error,).toBe("skills_operation_invalid",);
     expect(payload(await tool.handler({ operation: "load", name: "missing", },),).error,).toBe("skills_unknown",);
+  });
+
+  test("discover_skills returns names only, never descriptions or bodies", async () => {
+    const tool = createDiscoverSkillsTool({ root: ROOT, fs: fakeFs(), },);
+    expect(tool.name,).toBe(DISCOVER_SKILLS,);
+    const result = await tool.handler({},);
+    expect(result.isError,).toBe(false,);
+    expect(payload(result,).skills,).toEqual(["alpha", "beta",],);
+    // Names-only: neither a description nor a body leaks into the payload.
+    expect(result.content,).not.toContain("trusted skill",);
+    expect(result.content,).not.toContain("Body.",);
   });
 });

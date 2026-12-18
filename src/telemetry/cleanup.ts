@@ -14,6 +14,7 @@ const CHUNK_SIZE = 5_000;
  * @returns {Promise<void>}
  */
 export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const log = getLogger().child({ module: "telemetry", },);
   const days = getRetentionDays();
 
@@ -58,3 +59,6 @@ export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
     log.warn("Retention cleanup failed", { error: String(error,), },);
   }
 }
+
+/** Rows deleted per statement; retention never runs one unbounded delete. */
+export const TELEMETRY_RETENTION_CHUNK_SIZE = 5_000;

@@ -505,4 +505,28 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
     expect(refused.budgetExceeded?.hard,).toBe(true,);
     expect(refused.result?.systemMessage,).toContain("Budget exceeded (outputBytes)",);
   });
+
+  it("enforces the ACP profile's provider limits from the usage ledger", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({
+      ledger: { check: () => ({ allowed: false as const, reason: "rpm" as const, retryAtMs: null, }), },
+    },);
+
+    handlerRan = false;
+    const stopped = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: [],
+      ctx: context(),
+      origin: "natural-language",
+      content: "fast",
+      budget,
+      provider: { profile: "acp-fast", limits: { rpm: 30, }, },
+    }, db,);
+
+    expect(handlerRan,).toBe(false,);
+    expect(stopped.allowed,).toBe(false,);
+    expect(stopped.budgetExceeded?.limit,).toBe("provider",);
+    expect(stopped.budgetExceeded?.hard,).toBe(true,);
+    expect(stopped.budgetExceeded?.detail,).toContain("acp-fast",);
+  });
 });

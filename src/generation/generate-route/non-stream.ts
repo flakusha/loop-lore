@@ -64,6 +64,7 @@ export async function runNonStreaming({
   try {
     const startedAt = Date.now();
     let { currentMessages, finalResponse, allToolResults, } = createToolLoopState(messages,);
+    const turnState = { used: [] as string[], };
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       // Scheduler id: stable per attempt+round (manager rejects live
       // duplicates; each tool round is a distinct dispatch).
@@ -94,6 +95,7 @@ export async function runNonStreaming({
         actorId: input.actorId,
         chatId: input.chatId,
         allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
+        turnState,
       },);
 
       currentMessages = [...currentMessages, ...toolResults,];

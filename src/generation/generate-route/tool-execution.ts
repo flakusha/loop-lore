@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 251
 
 /**
  * Tool execution — gate plugin tools by agent role and run provider tool calls
@@ -21,15 +20,6 @@
  * correlate through `metadata.tool_call_id` rather than the parent_id FK.
  */
 
-import { randomUUID, } from "node:crypto";
-import {
-  ContentEncoding,
-  MessageContentFormat,
-  MessageContentType,
-  MessageRole,
-  MessageStatus,
-  MessageVisibility,
-} from "../../db/enums";
 import {
   createCtxCallTool,
   CTX_CALL,
@@ -37,7 +27,7 @@ import {
   type ExternalSpawn,
   externalToolsEnabled,
 } from "../../harness/external-tools";
-import { TOOL_REGISTRY, } from "../../harness/tool-registry";
+import { capabilityName, structureFirstRefusal, TOOL_REGISTRY, type TurnToolState, } from "../../harness/tool-registry";
 import { getLogger, type Logger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
@@ -50,11 +40,10 @@ import {
   stripScriptTags,
   stripUnsafeUrlAttributes,
 } from "../../regex/html-sanitize";
-import { indexMessageSearchTokens, } from "../../search";
-import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
+import { jsonStringifyOr, } from "../../utils";
 import type { GenerationMessage, } from "../types";
 import { healToolCallArguments, } from "./tool-args-heal";
-import { encryptStoredContent, } from "./tool-result-persist";
+import { type PersistedToolResult, persistToolResults, } from "./tool-result-persist";
 
 import { rerouteCatalogTool, toolCatalogStamp, } from "../../harness/tool-catalog";
 
@@ -177,73 +166,8 @@ interface ToolCallItem {
  */
 interface ToolCallExecutionContext extends ToolExecutionContext {
   readonly allowedToolNames?: readonly string[];
-}
-
-/** Tool result plus the bubble metadata persisted to `messages.metadata`. */
-interface PersistedToolResult extends GenerationMessage {
-  toolName?: string;
-  toolError?: boolean;
-}
-
-/**
- * Persist each tool result as a `tool_result` row in the `messages` table,
- * following the same server-side encryption path as generated messages and
- * linking the row back to its tool call via `metadata.tool_call_id`.
- * `parent_id` stays null because `executeToolCalls` does not have the
- * assistant message id; rows correlate through `metadata.tool_call_id`.
- * @param ctx
- * @param results
- */
-async function persistToolResults(
-  ctx: ToolExecutionContext,
-  results: PersistedToolResult[],
-): Promise<void> {
-  for (const result of results) {
-    const toolResultId = randomUUID();
-    const { storedContent, storedKeyId, } = await encryptStoredContent({
-      database: ctx.db,
-      chatId: ctx.chatId,
-      actorId: ctx.actorId,
-      plaintext: result.content,
-    },);
-
-    const metadata = safeJsonStringify({
-      tool_call_id: result.tool_call_id ?? null,
-      tool_name: result.toolName ?? null,
-      tool_error: result.toolError ?? false,
-      ...toolCatalogStamp(),
-    },);
-
-    await ctx.db
-      .insertInto("messages",)
-      .values({
-        id: toolResultId,
-        chat_id: ctx.chatId,
-        actor_id: ctx.actorId,
-        parent_id: null,
-        role: MessageRole.Assistant,
-        content: storedContent,
-        key_id: storedKeyId,
-        content_plaintext: result.content,
-        content_type: MessageContentType.ToolResult,
-        content_format: MessageContentFormat.Markdown,
-        content_encoding: ContentEncoding.Identity,
-        status: MessageStatus.Confirmed,
-        visibility: MessageVisibility.Visible,
-        metadata: metadata.ok ? metadata.value : null,
-      },)
-      .execute();
-
-    // The mirror above feeds FTS5; blind tokens are only a fallback for rows
-    // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
-    await indexMessageSearchTokens(ctx.db, {
-      messageId: toolResultId,
-      chatId: ctx.chatId,
-      plaintext: result.content,
-      keyId: storedKeyId,
-      plaintextMirror: result.content,
-    },);
-  }
+  /** Capabilities already invoked this turn; enables the structure-first gate. */
+  readonly turnState?: TurnToolState;
 }
 
 /**
@@ -321,6 +245,28 @@ export async function executeToolCalls(
     }
 
     const params = parsed.value;
+    const capability = capabilityName(tc.function.name, params,);
+    const structureRefusal = ctx?.turnState
+      ? structureFirstRefusal(capability, ctx.turnState.used,)
+      : undefined;
+
+    if (structureRefusal !== undefined) {
+      results.push({
+        role: "tool",
+        content: sanitizeToolOutput(jsonStringifyOr({
+          code: "structure_first_required",
+          error: structureRefusal,
+          tool: capability,
+        },),),
+        tool_call_id: tc.id,
+        toolName: tc.function.name,
+        toolError: true,
+      },);
+
+      continue;
+    }
+
+    ctx?.turnState?.used.push(capability,);
     // FEAT-049: route every tool (plugin and builtin) through the ToolExecutor
     // so the timeout + single failure contract is uniform. `executePluginTool`
     // never rejects: handler throws and timeouts come back as `isError`.

@@ -30,7 +30,7 @@ import {
   getCommandNetworkHosts,
   getCommandRequirement,
 } from "../commands/registry";
-import { type BudgetExceeded, type BudgetVerdict, sessionBudget, } from "../session-budget";
+import { type BudgetExceeded, type BudgetVerdict, type ProviderLimitCall, sessionBudget, } from "../session-budget";
 import { recordToolCallAudit, } from "./audit";
 import type { ToolAuditVerdict, } from "./audit";
 import { judgeToolCall, } from "./judge";
@@ -47,7 +47,10 @@ export type GuardSandbox = <T,>(ctx: SandboxContext, fn: () => Promise<T>,) => P
 
 /** The session budget layer, replaceable in tests. */
 export interface GuardBudget {
-  check(sessionKey: string, call: { tool: string; args: string[]; countRepeats?: boolean },): BudgetVerdict;
+  check(
+    sessionKey: string,
+    call: { tool: string; args: string[]; countRepeats?: boolean; provider?: ProviderLimitCall },
+  ): BudgetVerdict;
   recordOutput(sessionKey: string, output: { bytes: number },): void;
   probe(sessionKey: string,): BudgetVerdict | null;
 }
@@ -66,6 +69,12 @@ interface ToolCallBase {
   sandbox?: GuardSandbox;
   /** Test seam: replaces the per-session budget layer (default: process-wide sessionBudget). */
   budget?: GuardBudget;
+  /**
+   * The provider this call spends from (a harness profile and its caps), so
+   * the session budget can enforce the usage ledger's rolling limits too.
+   * Absent for in-memory-only commands.
+   */
+  provider?: ProviderLimitCall;
 }
 
 /**
@@ -217,6 +226,7 @@ function sessionBudgetGate(
     tool: req.tool,
     args: req.args,
     countRepeats: req.origin !== "slash-command",
+    ...(req.provider === undefined ? {} : { provider: req.provider, }),
   },);
 
   if (verdict.status === "budget_exceeded" && verdict.hard) {

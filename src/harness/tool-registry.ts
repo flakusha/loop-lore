@@ -18,7 +18,7 @@
  * Subagents inherit a SUBSET: read-only entries (`sideEffects: "none"`)
  * by default; write tools need an explicit grant (`allowWrite`).
  */
-import { SKILLS, skillsTool, } from "../agents/skills/tool";
+import { DISCOVER_SKILLS, discoverSkillsTool, SKILLS, skillsTool, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
 import {
@@ -174,6 +174,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [AST_GREP_SEARCH]: astGrepSearchTool,
   [AST_GREP_REWRITE]: astGrepRewriteTool,
   [SKILLS]: skillsTool,
+  [DISCOVER_SKILLS]: discoverSkillsTool,
   [MEMORY_RECALL]: memoryRecallTool,
   [MEMORY_REMEMBER]: memoryRememberTool,
   [HARNESS_JOB_UPDATE]: harnessJobUpdateTool,
@@ -215,6 +216,72 @@ export function schemaFor(
  */
 export function subagentSubset(allowWrite = false,): readonly ToolRegistryEntry[] {
   return TOOL_REGISTRY.filter((entry,) => allowWrite || entry.sideEffects === "none");
+}
+
+/** Capability names that discover repo structure before content is read. */
+export const STRUCTURE_DISCOVERY: readonly string[] = [
+  "ctx_tree",
+  "ctx_glob",
+  "ctx_callgraph",
+  "ctx_graph",
+  "ctx_compose",
+  "ctx_session",
+  "rtk_status",
+  "rtk_ls",
+  "rtk_tree",
+];
+
+/** Capability names that read content and must follow structure discovery. */
+export const CONTENT_READS: readonly string[] = [
+  "ctx_read",
+  "ctx_search",
+  "ctx_delta",
+  "rtk_read",
+  "rtk_grep",
+  "rtk_rg",
+];
+
+/**
+ * Per-turn memory of the capabilities already invoked, shared across the
+ * tool-loop rounds so the structure-first gate spans one generation turn.
+ */
+export interface TurnToolState {
+  /** Capability names (see {@link capabilityName}) invoked this turn. */
+  used: string[];
+}
+
+/**
+ * Capability name of one tool call: the ctx subcommand (`ctx_call` + `tool`),
+ * the rtk subcommand (`rtk_run` + `argv[0]`) or the tool name itself.
+ * @param toolName canonical tool name
+ * @param args parsed tool arguments
+ * @returns the capability the structure-first policy reasons about
+ */
+export function capabilityName(toolName: string, args: Record<string, unknown> = {},): string {
+  if (toolName === CTX_CALL) {
+    return typeof args.tool === "string" ? args.tool : toolName;
+  }
+
+  if (toolName === RTK_RUN) {
+    const [sub,] = Array.isArray(args.argv,) ? args.argv : [];
+    return typeof sub === "string" ? `rtk_${sub}` : toolName;
+  }
+
+  return toolName;
+}
+
+/**
+ * Structure-first gate for a minimal-context turn: a content read runs only
+ * after a structure-discovery call. The refusal is a normal tool error, so
+ * the model can recover by discovering structure first.
+ * @param capability capability about to run (see {@link capabilityName})
+ * @param used capabilities already run this turn
+ * @returns the refusal message, or undefined when the call may run
+ */
+export function structureFirstRefusal(capability: string, used: readonly string[],): string | undefined {
+  if (!CONTENT_READS.includes(capability,)) { return undefined; }
+  if (used.some((name,) => STRUCTURE_DISCOVERY.includes(name,))) { return undefined; }
+  return `Structure discovery first: run ctx_tree/ctx_glob/ctx_callgraph (or rtk status/ls/tree) before ${capability}.`;
 }
 
 export { TOOL_REGISTRY, };

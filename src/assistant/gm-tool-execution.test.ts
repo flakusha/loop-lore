@@ -23,6 +23,7 @@ import type { CommandContext, } from "./commands/registry";
 import { getCommand, getCommandCapabilities, getCommandRequirement, registerCommand, } from "./commands/registry";
 import type { GmToolDetection, } from "./gm-tool-detection";
 import { executeGmToolRequest, isGmModeChat, } from "./gm-tool-execution";
+import { SessionBudget, } from "./session-budget";
 
 // ─── Setup ────────────────────────────────────────────────────
 
@@ -358,6 +359,57 @@ describe("executeGmToolRequest", () => {
     } finally {
       if (original) {
         registerCommand("stats", original, {
+          requiredRole: originalRequirement,
+          capabilities: originalCapabilities?.tags,
+          limits: originalCapabilities?.limits,
+        },);
+      }
+    }
+  });
+
+  it("surfaces a hard session-budget stop to the parent instead of a silent no-op", async () => {
+    const { db, chatId, userId, } = await setupChat(true,);
+    // Zero tool calls allowed: the first guarded call is hard-refused.
+    const budget = new SessionBudget({ ceilings: { maxToolCalls: 0, }, },);
+    let handlerRan = false;
+    const original = getCommand("roll",);
+    const originalRequirement = getCommandRequirement("roll",);
+    const originalCapabilities = getCommandCapabilities("roll",);
+    try {
+      registerCommand("roll", async () => {
+        handlerRan = true;
+        return { handled: true, systemMessage: "roll-ok", };
+      }, { requiredRole: originalRequirement, capabilities: ["read-chat",], },);
+
+      const outcome = await executeGmToolRequest({
+        database: db,
+        config,
+        actorId: userId,
+        chatId,
+        content: "roll a d20",
+        detect: async () => detection("roll_dice", 0.9, { dice: "d20", },),
+        budget,
+      },);
+
+      expect(handlerRan,).toBe(false,);
+      expect(outcome.handled,).toBe(true,);
+      if (!outcome.handled) { return; }
+      expect(outcome.response.status,).toBe(429,);
+      const body = await outcome.response.json() as {
+        error?: string;
+        budgetExceeded?: { limit?: string; hard?: boolean };
+        systemMessage?: string;
+      };
+
+      expect(body.error,).toBe("budget_exceeded",);
+      expect(body.budgetExceeded?.limit,).toBe("toolCalls",);
+      expect(body.budgetExceeded?.hard,).toBe(true,);
+      expect(body.systemMessage,).toContain("Budget exceeded",);
+      // The stop is reported, not persisted as a system message.
+      expect(await systemMessageCount(db, chatId,),).toBe(0,);
+    } finally {
+      if (original) {
+        registerCommand("roll", original, {
           requiredRole: originalRequirement,
           capabilities: originalCapabilities?.tags,
           limits: originalCapabilities?.limits,

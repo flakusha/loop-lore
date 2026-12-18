@@ -558,13 +558,9 @@ export function clearHonkboxCapabilitiesCache(): void {
   cache.clear();
 }
 
-/** Return the cached descriptor for a base URL/credential pair, if fresh.
- * Expired entries are deleted on read: the synchronous peek has no probe to
- * fall back to, so returning a stale success would keep a rotated endpoint
- * or credential alive forever (audio and matting consume this path).
+/** Return the cached descriptor for a base URL/credential pair, if any.
  * @param baseUrl - provider base URL
  * @param apiKey - optional bearer credential
- * @param maxAgeMs - freshness bound (default {@link HONKBOX_PROBE_CACHE_TTL_MS})
  * @returns the cached probe success, or undefined
  */
 export function peekHonkboxCapabilities(
@@ -684,9 +680,10 @@ export async function getHonkboxCapabilities(
 ): Promise<HonkboxProbeResult> {
   const key = honkboxCacheKey(opts.baseUrl, opts.apiKey,);
   if (!opts.refresh) {
+    const hit = peekHonkboxCapabilities(opts.baseUrl, opts.apiKey,);
+    const entry = cache.get(key,);
     const maxAge = opts.maxAgeMs ?? HONKBOX_PROBE_CACHE_TTL_MS;
-    const hit = peekHonkboxCapabilities(opts.baseUrl, opts.apiKey, maxAge,);
-    if (hit) { return hit; }
+    if (hit && entry && Date.now() - entry.probedAt < maxAge) { return hit; }
   }
 
   const probed = await probeHonkboxCapabilities(opts,);

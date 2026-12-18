@@ -6,7 +6,7 @@
  * worktree. Split out of tool-registry.ts (size gate); the registry
  * re-exports toolsForWorktree so existing imports keep working.
  */
-import { createSkillsTool, SKILLS, } from "../agents/skills/tool";
+import { createDiscoverSkillsTool, createSkillsTool, DISCOVER_SKILLS, SKILLS, } from "../agents/skills/tool";
 import type { McpServerEntry, } from "../config/schema";
 import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
 import type { ToolDefinition, } from "../plugins/types";
@@ -45,6 +45,7 @@ export function toolsForWorktree(
     [AST_GREP_SEARCH, createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),],
     [AST_GREP_REWRITE, createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),],
     [SKILLS, createSkillsTool({ root, },),],
+    [DISCOVER_SKILLS, createDiscoverSkillsTool({ root, },),],
     [MEMORY_RECALL, memoryRecallTool,],
     [MEMORY_REMEMBER, memoryRememberTool,],
     [HARNESS_JOB_UPDATE, harnessJobUpdateTool,],
