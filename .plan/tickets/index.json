@@ -32091,7 +32091,7 @@
     "epic": "epic-context-injection-templates",
     "tags": [],
     "source": ".plan/tickets/TASK-author-note-distinct-column-decision-add-db-column-vs-reuse-.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-AUTHOR-SUGGESTION-RESOLUTION-SURFACE": {
     "hash": "a0c8d9d",
