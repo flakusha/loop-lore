@@ -101,3 +101,14 @@ export type {
   UnshareAssetOpts,
   UpdateVisibilityOpts,
 } from "./types";
+
+export {
+  DEFAULT_MAX_DISTANCE,
+  DEFAULT_SIMILAR_LIMIT,
+  findSimilarAssets,
+  findSimilarForOwner,
+  hammingDistance,
+  parseDHash,
+  rankSimilarHashes,
+} from "./find-similar";
+export type { FindSimilarOptions, SimilarAsset, } from "./find-similar";
