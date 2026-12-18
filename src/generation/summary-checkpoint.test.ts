@@ -8,6 +8,7 @@ import {
   findValidCheckpoint,
   isCheckpointValid,
   MAX_CHECKPOINT_SUMMARY_CHARS,
+  SUMMARY_CHECKPOINT_METADATA_KEY,
   type SummaryCheckpoint,
   withCheckpointMetadata,
 } from "./summary-checkpoint";
@@ -175,6 +176,7 @@ describe("metadata blob + cap", () => {
 
     const parsed = JSON.parse(meta,) as Record<string, unknown>;
     expect(parsed.quality,).toEqual({ presetName: "p", },);
+    expect(parsed[SUMMARY_CHECKPOINT_METADATA_KEY],).toBeDefined();
     expect(checkpointFromMetadata(meta,),).toEqual(cp,);
   });
 

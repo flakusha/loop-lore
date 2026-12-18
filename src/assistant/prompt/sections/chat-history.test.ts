@@ -37,7 +37,7 @@ import {
   insertUsers,
 } from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
-import { chatHistorySection, INCLUDE_THINKING_MAX_CHARS, } from "./chat-history";
+import { chatHistorySection, INCLUDE_THINKING_MAX_CHARS, INCLUDE_THINKING_MAX_ROWS, } from "./chat-history";
 
 /**
  * @param db
@@ -345,6 +345,7 @@ describe("chatHistorySection — includeThinking (wave2 #4, default OFF)", () =>
       expect(texts[4],).toContain("answer 04",);
       expect(texts[4]!.length,).toBeLessThan(longThinking.length,);
       expect(texts.join("\n",),).not.toContain("USER-THINKING",);
+      expect(texts.filter((t,) => t.includes("[Prior reasoning]",)).length,).toBe(INCLUDE_THINKING_MAX_ROWS,);
     } finally {
       sqlite.close();
     }
