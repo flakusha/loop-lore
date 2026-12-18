@@ -19,7 +19,7 @@ if (ISOLATED) {
 
 // Static import would evaluate before the gated mock.module above; this test
 // intentionally controls module-load order.
-const { openAssetPreviewById, } = await import("./asset-preview-modal");
+const { assetPreviewModal, openAssetPreviewById, } = await import("./asset-preview-modal");
 
 function jsonResponse(body: unknown,): Response {
   return new Response(JSON.stringify(body,), { status: 200, },);
@@ -103,5 +103,58 @@ describeOrSkip("openAssetPreviewById", () => {
     expect(opened.map((asset,) => asset.id),).toEqual([id,],);
     expect(opened[0]!.url,).toBe(`${encoded}/raw`,);
     expect(toasts,).toEqual([],);
+  });
+},);
+
+function previewState(assetId: string,) {
+  const state = assetPreviewModal();
+  state.asset = { id: assetId, };
+  return state;
+}
+
+describeOrSkip("findSimilar", () => {
+  test("lists matches with their Hamming distance", async () => {
+    const matches = [
+      { id: "close", phash: "dhash8x8:v1:0000000000000000", distance: 2, },
+      { id: "far", phash: "dhash8x8:v1:ffffffffffffffff", distance: 9, },
+    ];
+    let requested = "";
+    feHandler = (url,) => {
+      requested = url;
+      return jsonResponse(matches,);
+    };
+
+    const state = previewState("a/1",);
+    await state.findSimilar();
+
+    expect(requested,).toBe("/api/v1/assets/a%2F1/similar",);
+    expect(state.similar,).toEqual(matches,);
+    expect(state.similarError,).toBeNull();
+    expect(state.similarLoading,).toBe(false,);
+  });
+
+  test("an empty result renders the empty state", async () => {
+    feHandler = () => jsonResponse([],);
+
+    const state = previewState("src",);
+    await state.findSimilar();
+
+    expect(state.similar,).toEqual([],);
+    expect(state.similarError,).toBeNull();
+  });
+
+  test("a non-owner 404 surfaces the error state, not matches", async () => {
+    // feFetch throws on non-2xx; the route answers a non-owner with the same
+    // 404 as a missing asset, so the UI can only show a generic failure.
+    feHandler = () => {
+      throw new Error("Asset not found",);
+    };
+
+    const state = previewState("someone-elses",);
+    await state.findSimilar();
+
+    expect(state.similar,).toBeNull();
+    expect(state.similarError,).toBe("gallery.findSimilarFailed",);
+    expect(state.similarLoading,).toBe(false,);
   });
 },);
