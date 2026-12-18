@@ -6,9 +6,9 @@
 // success pushes the instance with `serve --port --host` argv.
 
 import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
-import { readFileSync, writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { join, sep, } from "node:path";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import * as realExternalServerUtils from "../external-server-utils";
 import { startHonkbox, } from "./start-honkbox";
 import type { HonkboxOptions, ServerExternalHost, } from "./types";
@@ -33,7 +33,7 @@ mock.module("../external-server-utils", () => ({
   binaryResolutionHint: (type: string,) => `hint:${type}`,
   findBinary: mock((type: string, options?: { binaryPath?: string },) => {
     findBinaryCalls.push({ type, options, },);
-    return type === noBinary ? null : join(tmpdir(), "honkbox-stub.mjs",);
+    return type === noBinary ? null : stubPath;
   },),
   isPortFree: mock(async (_port: number,) => portFree),
   waitForHealth: mock(async (_url: string, _opts: unknown,) => healthOk),
@@ -44,12 +44,17 @@ mock.module("../external-server-utils", () => ({
 // the stub cannot leak into later files in a shared-process run.
 afterAll(() => {
   mock.module("../external-server-utils", () => ({ ...REAL_EXTERNAL_SERVER_UTILS, }),);
+  rmSync(stubDir, { recursive: true, force: true, },);
 },);
 
 const warn = mock((..._args: unknown[]) => {},);
 
 // Stub honkbox: records argv (JSON) and serves GET on the --port it received.
-const argsOut = join(tmpdir(), "honkbox-stub-args.json",);
+// One unique leaf under the shared honkbox temp bucket: parallel runs never
+// race on a fixed shared name, and the whole dir is removed in afterAll.
+const stubDir = mkdtempSync(join(appTmpRoot("honkbox",), "honkbox-stub-",),);
+const argsOut = join(stubDir, "honkbox-stub-args.json",);
+const stubPath = join(stubDir, "honkbox-stub.mjs",);
 const stubSrc = `#!${process.execPath}\n` +
   `const fs=require("node:fs");\n` +
   `const a=process.argv.slice(2);const g=(f)=>{const i=a.indexOf(f);return i<0?null:a[i+1]};\n` +
@@ -57,7 +62,7 @@ const stubSrc = `#!${process.execPath}\n` +
   `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:()=>new Response("OK",)},);\n` +
   `await new Promise(()=>{});\n`;
 
-writeFileSync(join(tmpdir(), "honkbox-stub.mjs",), stubSrc, { encoding: "utf8", mode: 0o755, },);
+writeFileSync(stubPath, stubSrc, { encoding: "utf8", mode: 0o755, },);
 
 beforeEach(() => {
   noBinary = "";
@@ -82,6 +87,8 @@ function freshPort(): number {
 }
 
 async function waitForListen(port: number,): Promise<void> {
+  // Integration wait against a real spawned process: poll the actual listener
+  // instead of guessing one fixed delay.
   for (let i = 0; i < 200; i++) {
     const status = await fetch(`http://127.0.0.1:${port}/health`,).then((r,) => r.status, () => null,);
     if (status === 200) { return; }
@@ -141,6 +148,7 @@ test("startHonkbox pushes the instance and spawns serve --port --host on success
   expect(inst?.process.exitCode,).toBeNull();
 
   await waitForListen(port,);
+  expect(argsOut.startsWith(`${appTmpRoot("honkbox",)}${sep}`,),).toBe(true,);
   const argv = JSON.parse(readFileSync(argsOut, "utf8",),) as string[];
   expect(argv[0],).toBe("serve",);
   expect(argv,).toContain("--port",);
