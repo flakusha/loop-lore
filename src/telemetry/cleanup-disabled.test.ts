@@ -22,20 +22,18 @@ if (ISOLATED) {
 }
 
 describeOrSkip("runRetentionCleanup — telemetry disabled", () => {
-  it("returns without deleting when telemetry is off", async () => {
+  it("deletes previously collected events even when telemetry is off", async () => {
     const { db, sqlite, } = await createTestDb();
     await db.insertInto("telemetry_events",).values({
       id: "cleanup-disabled-old",
       event_type: "old-event",
-      // Would fall inside any retention window's cutoff — the enabled
-      // path would delete it, so survival proves the early return.
       created_at: "0001-01-01T00:00:00.000Z",
     },).execute();
 
     await runRetentionCleanup(db,);
 
     const rows = await db.selectFrom("telemetry_events",).select("id",).execute();
-    expect(rows.map((r,) => r.id),).toEqual(["cleanup-disabled-old",],);
+    expect(rows.map((r,) => r.id),).toEqual([],);
     sqlite.close();
   });
 },);

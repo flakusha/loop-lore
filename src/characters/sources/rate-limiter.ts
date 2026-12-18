@@ -50,6 +50,7 @@ const RETRY_CAP_MS = 300_000;
 const CIRCUIT_BREAK_MS = 5 * 60_000;
 const BLOCK_MS = 15 * 60_000;
 const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_MAX_ENTRIES = 256;
 const BACKOFF_MS = [2_000, 4_000, 8_000,];
 
 function numericProp(error: unknown, key: string,): number | undefined {
@@ -102,7 +103,8 @@ export class ProviderRateLimiter {
   cacheGet<T,>(key: string,): T | undefined {
     const entry = this.#cache.get(key,);
     if (entry === undefined) { return undefined; }
-    if (this.#now() >= entry.expiresAt) {
+    const now = this.#now();
+    if (now >= entry.expiresAt) {
       this.#cache.delete(key,);
       return undefined;
     }
@@ -111,7 +113,16 @@ export class ProviderRateLimiter {
   }
 
   cacheSet<T,>(key: string, value: T,): void {
-    this.#cache.set(key, { value, expiresAt: this.#now() + CACHE_TTL_MS, },);
+    const now = this.#now();
+    for (const [k, entry,] of this.#cache) {
+      if (now >= entry.expiresAt) { this.#cache.delete(k,); }
+    }
+    while (this.#cache.size >= CACHE_MAX_ENTRIES && this.#cache.size > 0) {
+      const oldestKey = this.#cache.keys().next().value;
+      if (oldestKey === undefined) { break; }
+      this.#cache.delete(oldestKey,);
+    }
+    this.#cache.set(key, { value, expiresAt: now + CACHE_TTL_MS, },);
   }
 
   /**

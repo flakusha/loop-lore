@@ -532,6 +532,22 @@ interface CachedEntry {
 
 const cache = new Map<string, CachedEntry>();
 
+/** Maximum live entries kept in the capability cache; oldest (by probe time) evicted. */
+export const HONKBOX_CAPABILITIES_CACHE_MAX_ENTRIES = 64;
+
+/** Evict expired entries, then trim to the cap by oldest probe time. */
+function pruneHonkboxCapabilitiesCache(now: number = Date.now(),): void {
+  for (const [key, entry,] of cache) {
+    if (now - entry.probedAt >= HONKBOX_PROBE_CACHE_TTL_MS) {
+      cache.delete(key,);
+    }
+  }
+  while (cache.size >= HONKBOX_CAPABILITIES_CACHE_MAX_ENTRIES && cache.size > 0) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) { break; }
+    cache.delete(oldestKey,);
+  }
+}
 /** Clear the process-wide capability cache (tests and provider rebuilds).
  * @returns {void}
  */
@@ -547,9 +563,15 @@ export function clearHonkboxCapabilitiesCache(): void {
 export function peekHonkboxCapabilities(
   baseUrl: string,
   apiKey?: string,
+  maxAgeMs: number = HONKBOX_PROBE_CACHE_TTL_MS,
 ): HonkboxProbeSuccess | undefined {
-  const hit = cache.get(honkboxCacheKey(baseUrl, apiKey,),);
+  const key = honkboxCacheKey(baseUrl, apiKey,);
+  const hit = cache.get(key,);
   if (!hit) { return undefined; }
+  if (Date.now() - hit.probedAt >= maxAgeMs) {
+    cache.delete(key,);
+    return undefined;
+  }
   return {
     ok: true,
     capabilities: hit.capabilities,
@@ -662,12 +684,14 @@ export async function getHonkboxCapabilities(
 
   const probed = await probeHonkboxCapabilities(opts,);
   if (probed.ok) {
+    pruneHonkboxCapabilitiesCache();
     cache.set(key, {
       capabilities: probed.capabilities,
       supported: probed.supported,
       ...(probed.warning ? { warning: probed.warning, } : {}),
       probedAt: Date.now(),
     },);
+    pruneHonkboxCapabilitiesCache();
   } else {
     cache.delete(key,);
   }

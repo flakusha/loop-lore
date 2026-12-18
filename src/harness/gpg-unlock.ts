@@ -19,7 +19,19 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+const GPG_UNLOCK_CACHE_MAX_ENTRIES = 256;
 const cache = new Map<string, CacheEntry>();
+
+function pruneGpgUnlockCache(now: number = Date.now(),): void {
+  for (const [key, entry,] of cache) {
+    if (entry.expiresAt <= now) { cache.delete(key,); }
+  }
+  while (cache.size >= GPG_UNLOCK_CACHE_MAX_ENTRIES && cache.size > 0) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) { break; }
+    cache.delete(oldestKey,);
+  }
+}
 
 export function gpgUnlockCacheKey(principal: WorkPrincipal, keyId: string | undefined,): string {
   return `${principal.userId ?? ""}\u0000${principal.kind}\u0000${keyId ?? ""}`;
@@ -100,7 +112,9 @@ export async function unlockGpg(
         last = result;
         const ok = result.code === 0 && !giwtBlockedBySigning(result,);
         if (ok) {
+          pruneGpgUnlockCache(now(),);
           cache.set(key, { expiresAt: now() + ttlMs, },);
+          pruneGpgUnlockCache(now(),);
           return { ok: true, };
         }
       } catch {

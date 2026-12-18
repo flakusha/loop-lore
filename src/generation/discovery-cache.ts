@@ -18,7 +18,19 @@ interface CacheEntry {
   expiresAt: number;
 }
 
+const DISCOVERY_CACHE_MAX_ENTRIES = 256;
 const cache = new Map<string, CacheEntry>();
+
+function pruneDiscoveryCache(now: number = Date.now(),): void {
+  for (const [key, entry,] of cache) {
+    if (entry.expiresAt <= now) { cache.delete(key,); }
+  }
+  while (cache.size >= DISCOVERY_CACHE_MAX_ENTRIES && cache.size > 0) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) { break; }
+    cache.delete(oldestKey,);
+  }
+}
 
 /** Options for {@link cachedDiscovery}. */
 export interface CachedDiscoveryOptions<T,> {
@@ -49,7 +61,9 @@ export async function cachedDiscovery<T,>(
 
   const value = await load();
   if (options?.shouldCache?.(value,) ?? true) {
+    pruneDiscoveryCache();
     cache.set(key, { value, expiresAt: Date.now() + (options?.ttlMs ?? DISCOVERY_TTL_MS), },);
+    pruneDiscoveryCache();
   }
 
   return value;
@@ -58,6 +72,7 @@ export async function cachedDiscovery<T,>(
 /** Live cached values whose key starts with `prefix`. */
 export function cachedValues<T,>(prefix: string,): T[] {
   const now = Date.now();
+  pruneDiscoveryCache(now,);
   const values: T[] = [];
   for (const [key, entry,] of cache) {
     if (key.startsWith(prefix,) && entry.expiresAt > now) { values.push(entry.value as T,); }

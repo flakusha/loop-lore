@@ -1,48 +1,53 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/**
- * Telemetry Cleanup
- *
- * Deletes events older than TELEMETRY_RETENTION_DAYS. Scheduling belongs to
- * the cron registry (`telemetry.retention` job); this module only owns the
- * single-pass unit so it stays directly testable.
- */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
-import { getRetentionDays, isTelemetryEnabled, } from "./service";
+import { getRetentionDays, } from "./service";
 
-/**
- * Run one retention cleanup pass. No-op when telemetry is disabled.
- * @param db
- * @returns {Promise<void>}
- */
+const CHUNK_SIZE = 5_000;
+
 export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
-  if (!isTelemetryEnabled()) { return; }
-
+  const log = getLogger().child({ module: "telemetry", },);
   const days = getRetentionDays();
-  // Defense in depth: a non-positive window builds a future cutoff and
-  // deletes every row. Never reach the delete query with an invalid value.
-  if (!Number.isFinite(days,) || days <= 0) {
-    getLogger()
-      .child({ module: "telemetry", },)
-      .warn("Retention cleanup skipped: invalid retention days", { retentionDays: days, },);
 
+  if (!Number.isFinite(days,) || days <= 0) {
+    log.warn("Retention cleanup skipped: invalid retention days", { retentionDays: days, },);
     return;
   }
 
   const cutoff = new Date(Date.now() - days * 86_400_000,).toISOString();
 
+  let deleted = 0;
   try {
-    await db.deleteFrom("telemetry_events",).where("created_at", "<", cutoff,).execute();
+    while (true) {
+      const deletedInChunk = await db.transaction().execute(async (trx,) => {
+        const rows = await trx
+          .selectFrom("telemetry_events",)
+          .select("id",)
+          .where("created_at", "<", cutoff,)
+          .orderBy("created_at", "asc",)
+          .limit(CHUNK_SIZE,)
+          .execute();
 
-    getLogger()
-      .child({ module: "telemetry", },)
-      .info("Retention cleanup complete", { retentionDays: days, cutoff, },);
+        if (rows.length === 0) { return 0; }
+
+        const result = await trx
+          .deleteFrom("telemetry_events",)
+          .where("id", "in", rows.map((row,) => row.id,),)
+          .executeTakeFirst();
+
+        const resultShape = result as unknown as { numDeletedRows?: number | bigint; } | undefined;
+        return Number(resultShape?.numDeletedRows ?? rows.length,);
+      },);
+
+      deleted += deletedInChunk;
+      if (deletedInChunk < CHUNK_SIZE) { break; }
+    }
+
+    log.info("Retention cleanup complete", { retentionDays: days, cutoff, deleted, },);
   } catch (error: unknown) {
-    getLogger()
-      .child({ module: "telemetry", },)
-      .warn("Retention cleanup failed", { error: String(error,), },);
+    log.warn("Retention cleanup failed", { error: String(error,), },);
   }
 }

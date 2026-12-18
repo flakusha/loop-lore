@@ -7,6 +7,7 @@
 import type { Kysely, } from "kysely";
 import { extractImageMetadata, } from "../assets/metadata";
 import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";
+import { deleteAsset, } from "../assets/service/delete";
 import type { AssetLinkInput, } from "../assets/service/types";
 import { bindGeneratedActorAvatar, } from "../characters/services/avatar-service";
 import { loadConfig, } from "../config/load";
@@ -217,7 +218,13 @@ async function honkboxImageResponse(opts: {
     return Response.json({ error: detail, status: 502, }, { status: 502, },);
   }
 
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+  if (discard.isDiscarded()) {
+    if (ingested?.ok && ingested.asset?.id) {
+      try { await deleteAsset({ database, assetId: ingested.asset.id, uploadDir, },); } catch { /* ignore */ }
+    }
+
+    return cancelledGenerationResponse();
+  }
   if (!ingested.ok) {
     const status = ingested.reason === "cancelled" ? 409 : 502;
     return Response.json({ error: ingested.detail, status, }, { status, },);
@@ -545,7 +552,13 @@ export async function handleImageGeneration(
     links,
   },);
 
-  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+  if (discard.isDiscarded()) {
+    for (const { asset, } of persisted) {
+      try { await deleteAsset({ database: db, assetId: asset.id, uploadDir: config.assets.uploadDir, },); } catch { /* ignore */ }
+    }
+
+    return cancelledGenerationResponse();
+  }
 
   // Avatar Dogfood (slice 1): bind each persisted image as a `generated`
   // avatar variant on the target actor (see bindGeneratedVariants).
