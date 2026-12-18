@@ -200,6 +200,7 @@ export async function resolveModelRole(
     const dbOverride = await db
       .selectFrom("model_role_overrides",)
       .where("role", "=", role,)
+      .limit(1,)
       .selectAll()
       .executeTakeFirst();
 
@@ -328,7 +329,14 @@ export async function clearModelRoleOverride(role: ModelRole, db: Kysely<DB>,): 
 export async function getModelRoleOverrides(
   db: Kysely<DB>,
 ): Promise<Record<string, { provider: string; model: string; temperature: number | null; maxTokens: number | null }>> {
-  const rows = await db.selectFrom("model_role_overrides",).selectAll().execute();
+  // Writes validate against VALID_ROLES; filter and cap so stray rows cannot
+  // turn this into a whole-table read.
+  const rows = await db
+    .selectFrom("model_role_overrides",)
+    .where("role", "in", [...VALID_ROLES,],)
+    .limit(VALID_ROLES.length,)
+    .selectAll()
+    .execute();
   const overrides: Record<
     string,
     { provider: string; model: string; temperature: number | null; maxTokens: number | null }

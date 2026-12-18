@@ -180,6 +180,9 @@ describe("getPlayerPlaythroughs + getPlaythroughCount", () => {
     const worldOne = await getPlayerPlaythroughs(db, "user-1", "world-1",);
     expect(worldOne.map((p,) => p.id),).toEqual(["run-2", "run-1",],);
 
+    const page = await getPlayerPlaythroughs(db, "user-1", undefined, { limit: 1, offset: 1, },);
+    expect(page.map((p,) => p.id),).toEqual(["run-3",],);
+
     expect(await getPlayerPlaythroughs(db, "user-2",),).toEqual([],);
     expect(await getPlaythroughCount(db, "user-1", "world-1",),).toBe(2,);
     expect(await getPlaythroughCount(db, "user-1", "world-2",),).toBe(1,);

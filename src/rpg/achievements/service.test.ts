@@ -126,6 +126,25 @@ describe("AchievementsService", () => {
       expect(await service.listAchievements(undefined, true,),).toHaveLength(4,);
     });
 
+    it("listAchievements honors limit and offset", async () => {
+      const { db, } = await createTestDb();
+      const service = new AchievementsService(db,);
+      for (const name of ["Page 1", "Page 2", "Page 3",]) {
+        await service.createAchievement({
+          name,
+          description: "",
+          category: AchievementCategory.Combat,
+          tier: AchievementTier.Bronze,
+          unlockCondition: { type: "simple", },
+        },);
+      }
+
+      const all = await service.listAchievements();
+      expect(all,).toHaveLength(3,);
+      const page = await service.listAchievements(undefined, false, { limit: 2, offset: 1, },);
+      expect(page.map((a,) => a.id),).toEqual(all.slice(1, 3,).map((a,) => a.id),);
+    });
+
     it("updateAchievement applies partial updates only", async () => {
       const { db, } = await createTestDb();
       const service = new AchievementsService(db,);

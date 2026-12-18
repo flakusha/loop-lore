@@ -160,6 +160,10 @@ describe("EncounterService", () => {
     const romantic = await service.listEncounters("world-1", { type: "romantic", },);
     expect(romantic.length,).toBe(1,);
     expect(romantic[0]?.encounterType,).toBe("romantic",);
+
+    const all = await service.listEncounters("world-1",);
+    const page = await service.listEncounters("world-1", { limit: 1, offset: 1, },);
+    expect(page.map((e,) => e.id),).toEqual([all[1]!.id,],);
   });
 
   test("listEncounters filters by completion", async () => {

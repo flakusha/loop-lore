@@ -119,5 +119,30 @@ describe("SkillsService", () => {
       await service.deleteSkill(base.id,);
       await service.deleteSkill(advanced.id,);
     });
+
+    it("paginates actor skills with limit/offset", async () => {
+      const created = await Promise.all([
+        service.createSkill({ actorId, name: "Page A", category: SkillCategory.Combat, },),
+        service.createSkill({ actorId, name: "Page B", category: SkillCategory.Combat, },),
+        service.createSkill({ actorId, name: "Page C", category: SkillCategory.Combat, },),
+      ],);
+      try {
+        const all = await service.getActorSkills(actorId,);
+        const page = await service.getActorSkills(actorId, undefined, { limit: 2, offset: 1, },);
+        expect(page.map((s,) => s.id),).toEqual(all.slice(1, 3,).map((s,) => s.id),);
+
+        const byCategory = await service.getSkillsByCategory(
+          actorId,
+          SkillCategory.Combat,
+          undefined,
+          { limit: 1, },
+        );
+        expect(byCategory,).toHaveLength(1,);
+      } finally {
+        for (const skill of created) {
+          await service.deleteSkill(skill.id,);
+        }
+      }
+    });
   });
 });

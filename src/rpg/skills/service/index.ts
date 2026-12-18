@@ -13,6 +13,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import {
   createSkill as createSkillDispatch,
   deleteSkill as deleteSkillDispatch,
@@ -79,10 +80,11 @@ export class SkillsService {
    * Get all skills for an actor
    * @param actorId
    * @param worldId
+   * @param opts - Optional limit/offset window.
    * @returns the actor's skills, world-scoped when one is given
    */
-  async getActorSkills(actorId: string, worldId?: string,): Promise<Skill[]> {
-    return getActorSkillsDispatch(this.db, actorId, worldId,);
+  async getActorSkills(actorId: string, worldId?: string, opts?: ListWindowOpts,): Promise<Skill[]> {
+    return getActorSkillsDispatch(this.db, actorId, worldId, opts,);
   }
 
   /**
@@ -90,14 +92,16 @@ export class SkillsService {
    * @param actorId
    * @param category
    * @param worldId
+   * @param opts - Optional limit/offset window.
    * @returns the actor's skills in that one category
    */
   async getSkillsByCategory(
     actorId: string,
     category: SkillCategory,
     worldId?: string,
+    opts?: ListWindowOpts,
   ): Promise<Skill[]> {
-    return getSkillsByCategoryDispatch(this.db, actorId, category, worldId,);
+    return getSkillsByCategoryDispatch(this.db, actorId, category, worldId, opts,);
   }
 
   /**

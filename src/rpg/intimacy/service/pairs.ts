@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { jsonParseOr, uid, } from "../../../utils";
+import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
 import type { IntimacyPair, } from "./types";
 
 /**
@@ -126,17 +127,20 @@ export async function getPair(
  * @param db
  * @param actorId
  * @param worldId
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<IntimacyPair[]>}
  */
 export async function getActorPairs(
   db: Kysely<DB>,
   actorId: string,
   worldId?: string | null,
+  opts?: ListWindowOpts,
 ): Promise<IntimacyPair[]> {
   let query = db
     .selectFrom("character_intimacy",)
     .where("actor_id", "=", actorId,)
-    .orderBy("score", "desc",);
+    .orderBy("score", "desc",)
+    .orderBy("id", "asc",);
 
   if (worldId !== undefined && worldId !== null) {
     query = query.where("world_id", "=", worldId,);
@@ -144,6 +148,7 @@ export async function getActorPairs(
     query = query.where("world_id", "is", null,);
   }
 
-  const rows = await query.selectAll().execute();
+  const { limit, offset, } = resolveListWindow(opts,);
+  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
   return Array.from(rows, (r,) => rowToPair(r,),);
 }

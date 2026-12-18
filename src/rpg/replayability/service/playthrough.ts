@@ -4,7 +4,12 @@
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../../db";
 import { jsonStringifyOr, } from "../../../utils";
-import { getRpgLog, parseJsonField, } from "../../shared/rpg-service-utils";
+import {
+  getRpgLog,
+  type ListWindowOpts,
+  parseJsonField,
+  resolveListWindow,
+} from "../../shared/rpg-service-utils";
 import type { CreatePlaythroughInput, Playthrough, } from "./types";
 import { PlusDifficulty, } from "./types";
 
@@ -133,23 +138,27 @@ export async function getPlaythrough(
  * @param db
  * @param playerId
  * @param worldId
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<Playthrough[]>}
  */
 export async function getPlayerPlaythroughs(
   db: Kysely<DB>,
   playerId: string,
   worldId?: string,
+  opts?: ListWindowOpts,
 ): Promise<Playthrough[]> {
   let query = (db as any)
     .selectFrom("playthroughs",)
     .where("player_id", "=", playerId,)
-    .orderBy("playthrough_number", "desc",);
+    .orderBy("playthrough_number", "desc",)
+    .orderBy("id", "asc",);
 
   if (worldId) {
     query = query.where("world_id", "=", worldId,);
   }
 
-  const rows = await query.selectAll().execute();
+  const { limit, offset, } = resolveListWindow(opts,);
+  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
   return Array.from(rows, (row: any,) => rowToPlaythrough(row,),);
 }
 

@@ -6,6 +6,7 @@ import { registerContentVersion, } from "../../../db/content-version";
 import type { CraftingDiscipline, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { jsonStringifyOr, uid, } from "../../../utils";
+import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
 import { recipeMaterialInsertRows, rowToRecipeWithMaterials, } from "./helpers";
 import type {
   CreateRecipeOpts,
@@ -110,18 +111,21 @@ export async function getRecipe(db: Kysely<DB>, recipeId: string,): Promise<Reci
  * @param opts
  * @param opts.discipline
  * @param opts.tier
+ * @param opts.limit - Optional page size cap.
+ * @param opts.offset - Optional row offset.
  * @returns {Promise<RecipeWithMaterials[]>}
  */
 export async function listRecipes(
   db: Kysely<DB>,
   worldId: string,
-  opts?: { discipline?: CraftingDiscipline; tier?: number },
+  opts?: { discipline?: CraftingDiscipline; tier?: number } & ListWindowOpts,
 ): Promise<RecipeWithMaterials[]> {
   let query = db
     .selectFrom("crafting_recipes",)
     .where("world_id", "=", worldId,)
     .orderBy("tier", "asc",)
-    .orderBy("name", "asc",);
+    .orderBy("name", "asc",)
+    .orderBy("id", "asc",);
 
   if (opts?.discipline) {
     query = query.where("discipline", "=", opts.discipline,);
@@ -131,7 +135,8 @@ export async function listRecipes(
     query = query.where("tier", "=", opts.tier,);
   }
 
-  const recipes = await query.selectAll().execute();
+  const { limit, offset, } = resolveListWindow(opts,);
+  const recipes = await query.limit(limit,).offset(offset,).selectAll().execute();
 
   const result: RecipeWithMaterials[] = [];
   for (const recipe of recipes) {

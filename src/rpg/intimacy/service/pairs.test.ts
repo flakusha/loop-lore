@@ -143,6 +143,9 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
     expect(pairs.length,).toBe(2,);
     expect(pairs[0]!.score,).toBe(80,);
     expect(pairs[1]!.score,).toBe(30,);
+
+    const page = await getActorPairs(db, "actor-a", undefined, { limit: 1, offset: 1, },);
+    expect(page.map((p,) => p.id),).toEqual(["p1",],);
   });
 
   it("concurrent first-touch getPair calls with NULL world collapse to one row", async () => {

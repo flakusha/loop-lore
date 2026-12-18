@@ -375,6 +375,13 @@ describeReal("model-roles", () => {
       expect(afterClear.source,).toBe("default",);
     });
 
+    test("ignores roles outside VALID_ROLES", async () => {
+      await db.insertInto("model_role_overrides",)
+        .values({ role: "not-a-valid-role", provider: TEST_PROVIDER, model: "stray", } as never,)
+        .execute();
+      expect(await getModelRoleOverrides(db,),).toEqual({},);
+    });
+
     test("set throws on unknown provider", async () => {
       await expect(
         setModelRoleOverride(ModelRole.Main, "no-such-provider", "m", db,),

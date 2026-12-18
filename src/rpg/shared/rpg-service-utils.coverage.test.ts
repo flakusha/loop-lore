@@ -18,10 +18,13 @@ import { uid, } from "../../utils.js";
 import {
   assertRowDeleted,
   assertRowUpdated,
+  DEFAULT_LIST_LIMIT,
   getOrCreateRow,
   getRpgLog,
+  MAX_LIST_LIMIT,
   nowAndId,
   parseJsonField,
+  resolveListWindow,
 } from "./rpg-service-utils.js";
 
 let db: Kysely<DB>;
@@ -33,6 +36,18 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.destroy();
 },);
+
+describe("resolveListWindow", () => {
+  test("defaults, clamps, and floors limit/offset", () => {
+    expect(resolveListWindow(),).toEqual({ limit: DEFAULT_LIST_LIMIT, offset: 0, },);
+    expect(resolveListWindow({ limit: 25, offset: 10, },),).toEqual({ limit: 25, offset: 10, },);
+    expect(resolveListWindow({ limit: 0, offset: -5, },),).toEqual({ limit: 1, offset: 0, },);
+    expect(resolveListWindow({ limit: MAX_LIST_LIMIT + 1, offset: Number.NaN, },),).toEqual({
+      limit: MAX_LIST_LIMIT,
+      offset: 0,
+    },);
+  });
+});
 
 describe("nowAndId", () => {
   test("returns a uuid id and an ISO timestamp", () => {

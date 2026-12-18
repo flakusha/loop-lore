@@ -14,6 +14,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
+import { listRecipes, } from "./crud";
 import { updateRecipe, } from "./update";
 
 createLogger({ level: "error", },);
@@ -67,5 +68,21 @@ describe("updateRecipe", () => {
     const after = await row();
     expect(after?.discovered_by_default,).toBe(1,);
     expect(JSON.parse((after?.tags ?? "[]") as string,),).toEqual(["sharp", "metal",],);
+  });
+});
+
+describe("listRecipes", () => {
+  test("honors limit and offset", async () => {
+    await insertCraftingRecipes(db, "world-1", "Iron Axe", "smithing", "item-1", "2026-01-01", "2026-01-01", {
+      id: "recipe-2",
+    },);
+    await insertCraftingRecipes(db, "world-1", "Iron Dagger", "smithing", "item-1", "2026-01-01", "2026-01-01", {
+      id: "recipe-3",
+    },);
+
+    const all = await listRecipes(db, "world-1",);
+    expect(all.map((r,) => r.id),).toEqual(["recipe-2", "recipe-3", "recipe-1",],);
+    const page = await listRecipes(db, "world-1", { limit: 1, offset: 1, },);
+    expect(page.map((r,) => r.id),).toEqual(["recipe-3",],);
   });
 });

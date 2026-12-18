@@ -16,6 +16,7 @@ import type { CraftingStationType, } from "../../db/enums-crafting.js";
 import type { DB, } from "../../db/schema.js";
 import { worldScoped, } from "../../db/world-scope.js";
 import { uid, } from "../../utils.js";
+import { type ListWindowOpts, resolveListWindow, } from "../shared/rpg-service-utils.js";
 import {
   mapDef,
   mapInstance,
@@ -93,18 +94,24 @@ export class StationsService {
    * List station definitions for a world, optionally filtered by type.
    * @param worldId
    * @param type
+   * @param opts - Optional limit/offset window.
    * @returns the world's station definitions, by tier then name
    */
   async listStationDefs(
     worldId: string,
     type?: CraftingStationType,
+    opts?: ListWindowOpts,
   ): Promise<StationDef[]> {
     let q = worldScoped(this.db, "crafting_station_defs", worldId,)
       .orderBy("tier", "asc",)
-      .orderBy("name", "asc",);
+      .orderBy("name", "asc",)
+      .orderBy("id", "asc",);
 
     if (type) { q = q.where("station_type", "=", type,); }
-    const rows = (await q.selectAll().execute()) as unknown as Parameters<typeof mapDef>[0][];
+    const { limit, offset, } = resolveListWindow(opts,);
+    const rows = (await q.limit(limit,).offset(offset,).selectAll().execute()) as unknown as Parameters<
+      typeof mapDef
+    >[0][];
     return Array.from(rows, mapDef,);
   }
 
@@ -210,17 +217,23 @@ export class StationsService {
    * List station instances for a world, optionally filtered by location.
    * @param worldId
    * @param locationId
+   * @param opts - Optional limit/offset window.
    * @returns the world's placed stations, oldest first
    */
   async listInstances(
     worldId: string,
     locationId?: string,
+    opts?: ListWindowOpts,
   ): Promise<StationInstance[]> {
     let q = worldScoped(this.db, "crafting_station_instances", worldId,)
-      .orderBy("created_at", "asc",);
+      .orderBy("created_at", "asc",)
+      .orderBy("id", "asc",);
 
     if (locationId) { q = q.where("location_id", "=", locationId,); }
-    const rows = (await q.selectAll().execute()) as unknown as Parameters<typeof mapInstance>[0][];
+    const { limit, offset, } = resolveListWindow(opts,);
+    const rows = (await q.limit(limit,).offset(offset,).selectAll().execute()) as unknown as Parameters<
+      typeof mapInstance
+    >[0][];
     return Array.from(rows, mapInstance,);
   }
 

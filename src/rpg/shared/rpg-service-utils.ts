@@ -9,6 +9,36 @@ import { getLogger, } from "../../logger";
 import type { Logger, } from "../../logger";
 import { safeJsonParse, uid, } from "../../utils";
 
+/** Default page size for RPG service list queries. */
+export const DEFAULT_LIST_LIMIT = 100;
+/** Hard upper bound for a single RPG service list page. */
+export const MAX_LIST_LIMIT = 500;
+
+/** Optional limit/offset window accepted by RPG list services. */
+export interface ListWindowOpts {
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * Normalize a list window so every RPG list query stays bounded.
+ * Defaults to `DEFAULT_LIST_LIMIT` and caps at `MAX_LIST_LIMIT`; non-finite
+ * values fall back to defaults and offsets are floored at 0.
+ * @param opts
+ * @returns clamped `{ limit, offset }`
+ */
+export function resolveListWindow(opts?: ListWindowOpts,): { limit: number; offset: number } {
+  const rawLimit = opts?.limit;
+  const limit = rawLimit === undefined || !Number.isFinite(rawLimit,)
+    ? DEFAULT_LIST_LIMIT
+    : Math.min(Math.max(Math.trunc(rawLimit,), 1,), MAX_LIST_LIMIT,);
+  const rawOffset = opts?.offset;
+  const offset = rawOffset === undefined || !Number.isFinite(rawOffset,)
+    ? 0
+    : Math.max(Math.trunc(rawOffset,), 0,);
+  return { limit, offset, };
+}
+
 /**
  * Create a module-scoped logger for RPG services.
  * Replaces the per-service `getLog()` wrapper pattern.

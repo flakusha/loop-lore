@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonStringifyOr, uid, } from "../utils";
+import { resolveListWindow, } from "./shared/rpg-service-utils";
 
 /**
  * Shared status-effect store (TASK-035/039/044).
@@ -86,17 +87,20 @@ export interface ActiveStatusEffect {
  * @param filter
  * @param filter.category
  * @param filter.effectId
+ * @param filter.limit - Optional page size cap.
+ * @param filter.offset - Optional row offset.
  * @returns {Promise<ActiveStatusEffect[]>}
  */
 export async function getActiveEffects(
   db: Kysely<DB>,
   actorId: string,
-  filter?: { category?: string; effectId?: string },
+  filter?: { category?: string; effectId?: string; limit?: number; offset?: number },
 ): Promise<ActiveStatusEffect[]> {
   const now = new Date().toISOString();
   let query = db
     .selectFrom("status_effect",)
     .where("actor_id", "=", actorId,)
+    .orderBy("id", "asc",)
     .where((eb,) =>
       eb.or([
         eb("expires_at", "is", null,),
@@ -112,7 +116,8 @@ export async function getActiveEffects(
     query = query.where("effect_id", "=", filter.effectId,);
   }
 
-  const rows = await query.selectAll().execute();
+  const { limit, offset, } = resolveListWindow(filter,);
+  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
   return rows.map((row,) => ({
     id: row.id,
     effectId: row.effect_id,
