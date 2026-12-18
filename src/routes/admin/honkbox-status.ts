@@ -28,6 +28,14 @@ import {
   HonkboxCapabilitiesResponse,
   type HonkboxCapabilitiesView,
 } from "./honkbox-status-capabilities";
+import {
+  emptyLiveReads,
+  fetchHonkboxLiveReads,
+  HonkboxLiveMemoryResponse,
+  HonkboxLiveQueueResponse,
+  type HonkboxLiveReads,
+  HonkboxLiveWarningsResponse,
+} from "./honkbox-status-live";
 import type { AdminRouteOpts, } from "./types";
 
 export type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
@@ -41,6 +49,8 @@ export interface HonkboxStatusRouteOpts extends AdminRouteOpts {
   readonly resolveEndpoint?: () => Promise<HonkboxEndpoint | undefined>;
   /** Probe capabilities. Omitted means the shared cached probe. */
   readonly probe?: (endpoint: HonkboxEndpoint,) => Promise<HonkboxProbeResult>;
+  /** Fetch live queue/warnings/memory reads. Omitted means the HTTP bridge. */
+  readonly fetchLive?: (endpoint: HonkboxEndpoint,) => Promise<HonkboxLiveReads>;
 }
 
 /** Sanitized status projection — no raw URL, credential or probe detail. */
@@ -61,6 +71,8 @@ interface HonkboxStatusView {
   readonly cached: boolean;
   /** Parsed capability surface; empty when honkbox is unavailable. */
   readonly capabilities: HonkboxCapabilitiesView;
+  /** Live queue/warnings/memory reads; empty sections when unavailable. */
+  readonly live: HonkboxLiveReads;
 }
 
 const HonkboxStatusResponse = t.Object({
@@ -86,6 +98,11 @@ const HonkboxStatusResponse = t.Object({
   },),),
   cached: t.Boolean(),
   capabilities: HonkboxCapabilitiesResponse,
+  live: t.Object({
+    queue: HonkboxLiveQueueResponse,
+    warnings: HonkboxLiveWarningsResponse,
+    memory: HonkboxLiveMemoryResponse,
+  },),
 },);
 
 /**
@@ -112,6 +129,7 @@ function unavailableStatus(configured: boolean, reason: string,): HonkboxStatusV
     externalTools: [],
     cached: false,
     capabilities: emptyCapabilitiesView(),
+    live: emptyLiveReads(),
   };
 }
 
@@ -154,11 +172,14 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
     return unavailableStatus(true, reason,);
   }
 
+  const live = await (opts.fetchLive ?? fetchHonkboxLiveReads)(endpoint,).catch(() => emptyLiveReads());
+
   if (!probe.supported) {
     return {
       ...unavailableStatus(true, probe.warning ?? "unsupported-contract",),
       state: "degraded",
       capabilities: capabilitiesView(probe,),
+      live,
     };
   }
 
@@ -182,6 +203,7 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
     })),
     cached: probe.cached === true,
     capabilities: capabilitiesView(probe,),
+    live,
   };
 }
 

@@ -455,7 +455,9 @@ port = 9010
 host = "127.0.0.1"
 apiKey = "secret-token"
 configPath = "/tmp/honkbox.yaml"
-model = "local-chat"
+dataDir = "/tmp/honkbox-data"
+envFile = "/tmp/honkbox.env"
+llmBackend = "llama-server"
 extraArgs = ["--verbose"]
 `,
     },);
@@ -466,7 +468,9 @@ extraArgs = ["--verbose"]
       expect(config.generation.autoStart?.honkbox?.host,).toBe("127.0.0.1",);
       expect(config.generation.autoStart?.honkbox?.apiKey,).toBe("secret-token",);
       expect(config.generation.autoStart?.honkbox?.configPath,).toBe("/tmp/honkbox.yaml",);
-      expect(config.generation.autoStart?.honkbox?.model,).toBe("local-chat",);
+      expect(config.generation.autoStart?.honkbox?.dataDir,).toBe("/tmp/honkbox-data",);
+      expect(config.generation.autoStart?.honkbox?.envFile,).toBe("/tmp/honkbox.env",);
+      expect(config.generation.autoStart?.honkbox?.llmBackend,).toBe("llama-server",);
       expect(config.generation.autoStart?.honkbox?.extraArgs,).toEqual(["--verbose",],);
     } finally {
       cleanup();

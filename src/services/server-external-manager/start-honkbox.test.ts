@@ -16,6 +16,7 @@ import type { HonkboxOptions, ServerExternalHost, } from "./types";
 let noBinary = "";
 let portFree = true;
 let healthOk = true;
+let stubOverride: string | null = null;
 const findBinaryCalls: Array<{ type: string; options?: { binaryPath?: string } }> = [];
 
 // Value-snapshot BEFORE mock.module: bun rewrites the namespace's live bindings
@@ -33,7 +34,7 @@ mock.module("../external-server-utils", () => ({
   binaryResolutionHint: (type: string,) => `hint:${type}`,
   findBinary: mock((type: string, options?: { binaryPath?: string },) => {
     findBinaryCalls.push({ type, options, },);
-    return type === noBinary ? null : stubPath;
+    return type === noBinary ? null : (stubOverride ?? stubPath);
   },),
   isPortFree: mock(async (_port: number,) => portFree),
   waitForHealth: mock(async (_url: string, _opts: unknown,) => healthOk),
@@ -68,10 +69,29 @@ const stubSrc = `#!${process.execPath}\n` +
 
 writeFileSync(stubPath, stubSrc, { encoding: "utf8", mode: 0o755, },);
 
+// Phase stub: /ready advertises a phase; /health stays down (the mocked
+// waitForHealth is forced false) so only the phase path can succeed.
+const phaseStubPath = join(stubDir, "honkbox-phase-stub.mjs",);
+const phaseStubSrc = `#!${process.execPath}\n` +
+  `const a=process.argv.slice(2);const g=(f)=>{const i=a.indexOf(f);return i<0?null:a[i+1]};\n` +
+  `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:(req)=>{const u=new URL(req.url,);return u.pathname==="/ready"?Response.json({phase:"serving"},):new Response("down",{status:503,},);},},);\n` +
+  `await new Promise(()=>{});\n`;
+writeFileSync(phaseStubPath, phaseStubSrc, { encoding: "utf8", mode: 0o755, },);
+
+// Exit stub: /ready stuck at scanning, then the process exits code 3.
+const exitStubPath = join(stubDir, "honkbox-exit-stub.mjs",);
+const exitStubSrc = `#!${process.execPath}\n` +
+  `const a=process.argv.slice(2);const g=(f)=>{const i=a.indexOf(f);return i<0?null:a[i+1]};\n` +
+  `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:()=>Response.json({phase:"scanning"},),},);\n` +
+  `setTimeout(()=>process.exit(3,),300,);\n` +
+  `await new Promise(()=>{});\n`;
+writeFileSync(exitStubPath, exitStubSrc, { encoding: "utf8", mode: 0o755, },);
+
 beforeEach(() => {
   noBinary = "";
   portFree = true;
   healthOk = true;
+  stubOverride = null;
 },);
 
 function makeHost(): ServerExternalHost {
@@ -140,6 +160,9 @@ test("startHonkbox pushes the instance and spawns serve --port --host on success
     port,
     host: "127.0.0.1",
     configPath: "~/honkbox/config.toml",
+    dataDir: "~/honkbox-data",
+    envFile: "~/honkbox.env",
+    llmBackend: "llama-server",
     extraArgs: ["--log-level", "debug",],
   };
 
@@ -163,6 +186,16 @@ test("startHonkbox pushes the instance and spawns serve --port --host on success
   const cfgIdx = argv.indexOf("--config",);
   expect(cfgIdx,).toBeGreaterThan(-1,);
   expect(argv[cfgIdx + 1],).not.toContain("~",);
+  // Typed knobs reach argv: --data-dir / --env-file (expanded) and --llm-backend.
+  const dataIdx = argv.indexOf("--data-dir",);
+  expect(dataIdx,).toBeGreaterThan(-1,);
+  expect(argv[dataIdx + 1],).not.toContain("~",);
+  const envIdx = argv.indexOf("--env-file",);
+  expect(envIdx,).toBeGreaterThan(-1,);
+  expect(argv[envIdx + 1],).not.toContain("~",);
+  const llmIdx = argv.indexOf("--llm-backend",);
+  expect(llmIdx,).toBeGreaterThan(-1,);
+  expect(argv[llmIdx + 1],).toBe("llama-server",);
 
   inst?.process.kill();
 });
@@ -175,4 +208,39 @@ test("startHonkbox passes the configured apiKey to the child env", async () => {
   const env = JSON.parse(readFileSync(envOut, "utf8",),) as { honkboxApiKey: string | null };
   expect(env.honkboxApiKey,).toBe("test-bearer-key",);
   inst?.process.kill();
+});
+
+test("startHonkbox warns by name when no apiKey is configured", async () => {
+  const inst = await startHonkbox(makeHost(), { enabled: true, port: freshPort(), },);
+  expect(inst,).not.toBeNull();
+  expect(
+    warn.mock.calls.some((c,) =>
+      String(c[0],).includes("no apiKey",) && String(c[0],).includes("env file is not used for API auth",)
+    ),
+  ).toBe(true,);
+  inst?.process.kill();
+});
+
+test("startHonkbox becomes ready via the /ready serving phase without /health", async () => {
+  healthOk = false;
+  stubOverride = phaseStubPath;
+  const host = makeHost();
+  const inst = await startHonkbox(host, { enabled: true, port: freshPort(), },);
+  expect(inst,).not.toBeNull();
+  expect(host.instances,).toHaveLength(1,);
+  inst?.process.kill();
+});
+
+test("startHonkbox logs exit code and last phase when the child exits before ready", async () => {
+  healthOk = false;
+  stubOverride = exitStubPath;
+  const host = makeHost();
+  await expect(startHonkbox(host, { enabled: true, port: freshPort(), },),).resolves.toBeNull();
+  expect(host.instances,).toHaveLength(0,);
+  expect(
+    warn.mock.calls.some((c,) =>
+      String(c[0],).includes("exited before ready",) &&
+      (c[1] as { exitCode?: number; lastPhase?: string } | undefined)?.lastPhase === "scanning"
+    ),
+  ).toBe(true,);
 });

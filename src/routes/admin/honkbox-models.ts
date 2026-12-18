@@ -34,7 +34,10 @@ import {
   type HonkboxProbeResult,
 } from "../../integrations/honkbox/capabilities";
 import { createHonkboxCatalogSearchBridge, } from "../../integrations/honkbox/catalog-search";
-import { createHonkboxDownloadClient, } from "../../integrations/honkbox/downloads";
+import {
+  createHonkboxDownloadClient,
+  HONKBOX_DOWNLOAD_KINDS,
+} from "../../integrations/honkbox/downloads";
 import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import {
   createHonkboxModelLifecycleBridge,
@@ -72,13 +75,23 @@ type HonkboxDownloadCreateBody = Static<typeof AdminHonkboxDownloadCreateBody>;
 /** Body-carrying context for the download-create proxy. */
 type CreateCtx = Ctx & { readonly body?: HonkboxDownloadCreateBody };
 
+/** Verify body: confined repo-relative path under one managed kind. */
+const AdminHonkboxDownloadVerifyBody = t.Object({
+  kind: t.Union(HONKBOX_DOWNLOAD_KINDS.map((kind,) => t.Literal(kind,)),),
+  path: t.String({ minLength: 1, maxLength: 1024, },),
+},);
+
+/** Body-carrying context for the download-verify proxy. */
+type VerifyCtx = Ctx & { readonly body?: Static<typeof AdminHonkboxDownloadVerifyBody> };
+
 /** Operations this route file serves: bridge reads plus route-local proxies. */
 type HonkboxRouteOperation =
   | HonkboxModelReadOperation
   | "catalogSearch"
   | "catalogDetail"
   | "downloadCreate"
-  | "downloadCancel";
+  | "downloadCancel"
+  | "downloadVerify";
 
 /** Test seams; production uses the provider config, cached probe and bridge. */
 export interface HonkboxModelsRouteOpts extends AdminRouteOpts {
@@ -131,6 +144,7 @@ const HonkboxModelReadResponse = t.Object({
     t.Literal("catalogDetail",),
     t.Literal("downloadCreate",),
     t.Literal("downloadCancel",),
+    t.Literal("downloadVerify",),
   ],),
   ok: t.Boolean(),
   state: t.Union([
@@ -451,6 +465,23 @@ async function handleDownloadCreate(ctx: CreateCtx, opts: HonkboxModelsRouteOpts
   },);
 }
 
+/** POST proxy: verify one managed download file (re-hash); result path is scrubbed. */
+async function handleDownloadVerify(ctx: VerifyCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
+  return handleProxy(ctx, async () => {
+    const body = ctx.body;
+    if (!body) {
+      return failedRead("downloadVerify", "unavailable", null, "invalid-body",);
+    }
+
+    const loaded = await loadTarget(opts,);
+    if (!loaded.ok) { return failedRead("downloadVerify", "unavailable", null, loaded.probeReason,); }
+    const client = downloadClientFor(opts, loaded.target,);
+    const outcome = await client.verifyDownload({ kind: body.kind, path: body.path, },);
+
+    return outcomeView("downloadVerify", loaded.target.probeReason, outcome,);
+  },);
+}
+
 /** DELETE proxy: cancel one managed download; upstream status passes through. */
 async function handleDownloadCancel(ctx: ParamCtx, opts: HonkboxModelsRouteOpts,): Promise<Response> {
   const id = ctx.params?.id ?? "";
@@ -595,6 +626,20 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
           tags: ["Admin", "Integrations",],
         },
         body: AdminHonkboxDownloadCreateBody,
+        response: READ_RESPONSE,
+      },
+    )
+    .post(
+      `${prefix}/admin/honkbox/downloads/verify`,
+      (ctx,) => handleDownloadVerify(ctx as unknown as VerifyCtx, opts,),
+      {
+        detail: {
+          summary: "Verify one honkbox managed download file",
+          description:
+            "Cycle 3 proxy read; re-hashes one confined managed path upstream. The verdict path is scrubbed from the response.",
+          tags: ["Admin", "Integrations",],
+        },
+        body: AdminHonkboxDownloadVerifyBody,
         response: READ_RESPONSE,
       },
     )

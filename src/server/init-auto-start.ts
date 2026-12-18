@@ -17,6 +17,7 @@ import {
   HONKBOX_FEATURE_KEYS,
   isHonkboxFeatureEnabled,
 } from "../integrations/honkbox/capabilities";
+import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { discoverHonkboxModels, honkboxModelLimits, } from "../integrations/honkbox/models";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import type { Logger, } from "../logger/types";
@@ -26,6 +27,47 @@ import type { ServerExternalManager, } from "../services/server-external-manager
 export interface InitJob {
   name: string;
   promise: Promise<void>;
+}
+
+/** Discovered model rows eligible for the boot capability seed. */
+type DiscoveredHonkboxModels = Extract<Awaited<ReturnType<typeof discoverHonkboxModels>>, { ok: true }>;
+
+/**
+ * Seed DB `model_capabilities` from one discovery read (boot-time snapshot
+ * only, no refresh; later provider-health scans refresh it).
+ * @param database - app database
+ * @param logger - boot logger
+ * @param models - discovered honkbox models
+ */
+async function seedHonkboxCapabilities(
+  database: Db,
+  logger: Logger,
+  models: DiscoveredHonkboxModels["models"],
+): Promise<void> {
+  try {
+    await upsertModelCapabilities(
+      database,
+      "honkbox",
+      models.map((model,): ModelInfo => {
+        const modalities = [
+          ...(model.modality?.input ?? []),
+          ...(model.modality?.output ?? []),
+        ];
+
+        return {
+          id: model.id,
+          ...(model.contextLength !== undefined ? { contextWindow: model.contextLength, } : {}),
+          ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput, } : {}),
+          ...(modalities.length > 0 ? { modalities, } : {}),
+        };
+      },),
+    );
+  } catch (error) {
+    logger.warn("honkbox model capabilities seed failed", {
+      module: "server",
+      detail: error instanceof Error ? error.message : String(error,),
+    },);
+  }
 }
 
 /**
@@ -153,6 +195,28 @@ export async function initAutoStartServers(
   const honkboxCfg = autoStart?.honkbox;
   if (honkboxCfg?.enabled) {
     const port = honkboxCfg.port ?? 9010;
+    // Discovery seeds from the auto-started instance; warn by name when the
+    // configured provider endpoint points at a different port.
+    const providerBaseUrl = config.generation.providers?.openaiCompatible?.find(
+      (provider,) => provider.name === "honkbox",
+    )?.baseUrl;
+
+    if (providerBaseUrl) {
+      try {
+        const url = new URL(providerBaseUrl,);
+        const providerPort = url.port ? Number(url.port,) : (url.protocol === "https:" ? 443 : 80);
+        if (providerPort !== port) {
+          logger.warn("honkbox autoStart port disagrees with provider baseUrl port", {
+            module: "server",
+            autoStartPort: port,
+            providerPort,
+          },);
+        }
+      } catch {
+        // Unparsable baseUrl: endpoint resolution reports it elsewhere.
+      }
+    }
+
     logger.info("auto-starting honkbox", { module: "server", port, },);
     initJobs.push({
       name: "honkbox",
@@ -173,33 +237,7 @@ export async function initAutoStartServers(
 
         if (discovery.ok) {
           logger.info("honkbox models discovered", { module: "server", count: discovery.models.length, },);
-          // The startup health scan ran before this provider was registered;
-          // seed the existing capability cache with the catalog just read.
-          // ponytail: boot-time snapshot only, no refresh; later scans refresh it.
-          try {
-            await upsertModelCapabilities(
-              database,
-              "honkbox",
-              discovery.models.map((model,): ModelInfo => {
-                const modalities = [
-                  ...(model.modality?.input ?? []),
-                  ...(model.modality?.output ?? []),
-                ];
-
-                return {
-                  id: model.id,
-                  ...(model.contextLength !== undefined ? { contextWindow: model.contextLength, } : {}),
-                  ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput, } : {}),
-                  ...(modalities.length > 0 ? { modalities, } : {}),
-                };
-              },),
-            );
-          } catch (error) {
-            logger.warn("honkbox model capabilities seed failed", {
-              module: "server",
-              detail: error instanceof Error ? error.message : String(error,),
-            },);
-          }
+          await seedHonkboxCapabilities(database, logger, discovery.models,);
         } else {
           logger.warn("honkbox model discovery failed — using configured model", {
             module: "server",
@@ -218,7 +256,7 @@ export async function initAutoStartServers(
             name: "honkbox",
             label: "Auto-started honkbox",
             baseUrl,
-            model: honkboxCfg.model ?? "local-chat",
+            model: "local-chat",
             timeout: 60_000,
             retries: 2,
             allowUserApiKey: false,
@@ -248,6 +286,33 @@ export async function initAutoStartServers(
             module: "server",
             reason: probe.reason,
             detail: probe.detail,
+          },);
+        }
+      })(),
+    },);
+  }
+
+  if (honkboxCfg && !honkboxCfg.enabled) {
+    // Configured non-auto-start honkbox: same one-shot DB capability seed at
+    // boot (no provider registration here — the configured provider owns it).
+    initJobs.push({
+      name: "honkbox-seed",
+      promise: (async () => {
+        const endpoint = await resolveHonkboxEndpoint({ config, database, },).catch(() => undefined);
+        if (!endpoint?.baseUrl) { return; }
+        const discovery = await discoverHonkboxModels(endpoint.baseUrl, endpoint.apiKey,);
+        if (discovery.ok) {
+          logger.info("honkbox models discovered (configured endpoint)", {
+            module: "server",
+            count: discovery.models.length,
+          },);
+
+          await seedHonkboxCapabilities(database, logger, discovery.models,);
+        } else {
+          logger.warn("honkbox model discovery failed for configured endpoint", {
+            module: "server",
+            reason: discovery.reason,
+            detail: discovery.detail,
           },);
         }
       })(),

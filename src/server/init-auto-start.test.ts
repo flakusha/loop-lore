@@ -90,10 +90,10 @@ async function runHonkbox(server: Bun.Server<never>, database: Db,): Promise<voi
   const config = {
     generation: {
       autoStart: {
-        honkbox: { enabled: true, port: server.port, model: "configured-chat", },
+        honkbox: { enabled: true, port: server.port, },
       },
     },
-  } as Config;
+  } as unknown as Config;
 
   const logger = {
     debug: () => {},
@@ -147,7 +147,7 @@ describe("initAutoStartServers", () => {
       await runHonkbox(server, fixture.db,);
 
       expect(captured.name,).toBe("honkbox",);
-      expect(captured.config?.model,).toBe("configured-chat",);
+      expect(captured.config?.model,).toBe("local-chat",);
       expect(Object.keys(captured.config?.models ?? {},),).toEqual(["local-chat", "sd-xl",],);
       expect(captured.config?.models["local-chat"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
 
@@ -158,7 +158,7 @@ describe("initAutoStartServers", () => {
     }
   });
 
-  test("keeps the configured model and empty map when discovery fails", async () => {
+  test("keeps the default alias and empty map when discovery fails", async () => {
     const fixture = await createTestDb();
     try {
       const server = serveHonkbox(503,);
@@ -166,7 +166,7 @@ describe("initAutoStartServers", () => {
       await runHonkbox(server, fixture.db,);
 
       expect(captured.name,).toBe("honkbox",);
-      expect(captured.config?.model,).toBe("configured-chat",);
+      expect(captured.config?.model,).toBe("local-chat",);
       expect(captured.config?.models,).toEqual({},);
       expect(warnings.some((message,) => message.includes("model discovery failed",)),).toBe(true,);
       expect(await listModelCapabilities(fixture.db, "honkbox",),).toEqual([],);

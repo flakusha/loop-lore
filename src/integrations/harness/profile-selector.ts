@@ -40,6 +40,7 @@ import { compareCandidateQuality, qualityScoreFor, } from "../../generation/rout
 import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { asError, safeJsonStringify, } from "../../utils";
+import type { HonkboxEndpoint, } from "../honkbox/endpoint";
 import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
 import {
   adapterFactoryOptions,
@@ -207,6 +208,11 @@ export interface ProfileSelectorOptions {
   clock?: () => number;
   /** Honkbox catalog provider; tests inject one instead of a live GET. */
   honkboxModels?: () => Promise<HonkboxModelsResult>;
+  /**
+   * Honkbox endpoint resolver (config-file first, env fallback inside the
+   * production wiring); omitted keeps the env-only read.
+   */
+  honkboxEndpoint?: () => Promise<HonkboxEndpoint | undefined>;
   /** Injected shadow-grading catalog; the selector never loads it. */
   characteristics?: readonly GradingCharacteristicRow[];
   /** Explicit opt-in for the advisory tie-break; off by default. */
@@ -575,15 +581,21 @@ export class ProfileSelector {
    */
   private async filterNonTextHonkbox(candidates: TurnCandidate[],): Promise<void> {
     if (candidates.length === 0) { return; }
-    const baseUrl = process.env.HONKBOX_BASE_URL;
-    if (!baseUrl && !this.options.honkboxModels) { return; }
+    const injectedEndpoint = this.options.honkboxEndpoint;
+    const endpoint = injectedEndpoint
+      ? await injectedEndpoint().catch(() => undefined)
+      : (process.env.HONKBOX_BASE_URL
+        ? { baseUrl: process.env.HONKBOX_BASE_URL, apiKey: process.env.HONKBOX_API_KEY, }
+        : undefined);
+
+    if (!endpoint && !this.options.honkboxModels) { return; }
 
     const now = this.clock();
     if (!this.honkboxCatalog || now - this.honkboxCatalog.at >= 60_000) {
       const injected = this.options.honkboxModels;
       const result = injected
         ? await injected()
-        : await (await import("../honkbox/models")).discoverHonkboxModels(baseUrl!, process.env.HONKBOX_API_KEY,);
+        : await (await import("../honkbox/models")).discoverHonkboxModels(endpoint!.baseUrl, endpoint!.apiKey,);
 
       this.honkboxCatalog = { at: now, result, };
     }

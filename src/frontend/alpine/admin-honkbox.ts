@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 270
-// Measured 266 code lines (2026-12-13): the read-only admin projection owns
-// the status models, normalizers and four L1 bridge callers in one module.
+// size-allow: 520
+// Measured 514 code lines (2026-12-19): the admin projection owns the status
+// models, normalizers and bridge callers (status, models/fit/downloads,
+// catalog search/detail, dry-run plan, verify) in one module.
 
 /**
  * Read-only admin caller for the honkbox capability/queue status panel.
@@ -15,7 +16,7 @@
  * the section's own channel so the rest of the Local Models tab remains usable.
  */
 import { safeResponseJson, } from "../../utils";
-import { jsonParseOr, } from "./json";
+import { jsonParseOr, safeJsonStringify, } from "./json";
 
 /** `GET /api/v1/admin/honkbox/status`. */
 export const HONKBOX_STATUS_URL = "/api/v1/admin/honkbox/status";
@@ -28,6 +29,15 @@ export const HONKBOX_FIT_URL = "/api/v1/admin/honkbox/fit";
 
 /** `GET /api/v1/admin/honkbox/downloads` (L1 bridge read). */
 export const HONKBOX_DOWNLOADS_URL = "/api/v1/admin/honkbox/downloads";
+
+/** `GET /api/v1/admin/honkbox/model-catalog/search` (remote catalog proxy). */
+export const HONKBOX_CATALOG_SEARCH_URL = "/api/v1/admin/honkbox/model-catalog/search";
+
+/** `GET /api/v1/admin/honkbox/model-catalog/<source>/<modelId>` (catalog detail proxy). */
+export const HONKBOX_CATALOG_DETAIL_URL = "/api/v1/admin/honkbox/model-catalog";
+
+/** `POST /api/v1/admin/honkbox/downloads/verify` (verify proxy). */
+export const HONKBOX_DOWNLOAD_VERIFY_URL = "/api/v1/admin/honkbox/downloads/verify";
 
 /** One writable output container the server advertises. */
 export interface HonkboxWriteFormat {
@@ -82,6 +92,51 @@ export interface HonkboxStatus {
   externalTools: { id: string; available: boolean }[];
   cached: boolean;
   capabilities: HonkboxCapabilities;
+  live: HonkboxLiveView;
+}
+
+/** One live-queue job row (ids/models are registry slugs, never paths). */
+export interface HonkboxLiveJob {
+  id: string | null;
+  kind: string;
+  model: string | null;
+  state: string;
+  position: number;
+  ttlSecs: number;
+}
+
+/** Live `/v1/queue` section as served by the admin route. */
+export interface HonkboxLiveQueue {
+  live: boolean;
+  reason: string | null;
+  gpuSlots: number | null;
+  queued: number | null;
+  queueWaitSecs: number | null;
+  jobs: HonkboxLiveJob[];
+  perKind: { kind: string; queueDepth: number; running: number }[];
+}
+
+/** Live `/v1/status/warnings` section. */
+export interface HonkboxLiveWarnings {
+  live: boolean;
+  reason: string | null;
+  warnings: { code: string; source: string; message: string }[];
+}
+
+/** Live `/v1/memory` section (resident slugs and budget flags only). */
+export interface HonkboxLiveMemory {
+  live: boolean;
+  reason: string | null;
+  residentSlugs: string[];
+  gpuSlotBusy: boolean | null;
+  prefixCount: number;
+}
+
+/** Live reads bridged into the status view. */
+export interface HonkboxLiveView {
+  queue: HonkboxLiveQueue;
+  warnings: HonkboxLiveWarnings;
+  memory: HonkboxLiveMemory;
 }
 
 /** Alpine component state for the honkbox panel. */
@@ -94,14 +149,82 @@ export interface AdminHonkboxState {
   modelsLoading: boolean;
   modelsError: string;
   models: HonkboxModelSummary[];
-  fitSummary: string;
-  downloadsSummary: string;
+  fitRows: HonkboxFitRow[];
+  downloads: HonkboxDownloadRow[];
+  catalogQuery: string;
+  catalogSource: string;
+  catalogLoading: boolean;
+  catalogError: string;
+  catalogResults: HonkboxCatalogResult[];
+  catalogDetail: HonkboxCatalogDetail | null;
+  planKind: string;
+  planRepo: string;
+  planFile: string;
+  planLoading: boolean;
+  planError: string;
+  plan: HonkboxDownloadPlan | null;
+  verifyKind: string;
+  verifyPath: string;
+  verifyLoading: boolean;
+  verifyError: string;
+  verifyResult: HonkboxVerifyResult | null;
   /** Alpine lifecycle hook — loads the current status. */
   init(): Promise<void>;
   /** Reload the status from the server. */
   loadStatus(): Promise<void>;
   /** Load the read-only model-lifecycle reads (models/fit/downloads). */
   loadModels(): Promise<void>;
+  /** Search the remote honkbox catalog. */
+  searchCatalog(): Promise<void>;
+  /** Load one remote catalog model detail. */
+  loadCatalogDetail(source: string, modelId: string,): Promise<void>;
+  /** Request a dry-run plan for one managed download. */
+  submitPlan(): Promise<void>;
+  /** Verify one managed download file (re-hash). */
+  verifyDownload(): Promise<void>;
+}
+
+/** One per-model fit row; byte budgets are null when honkbox asserted none. */
+export interface HonkboxFitRow {
+  slug: string;
+  fitLevel: string | null;
+  runMode: string | null;
+  requiredBytes: number | null;
+  availableBytes: number | null;
+}
+
+/** One managed-download row. */
+export interface HonkboxDownloadRow {
+  id: string;
+  state: string;
+  kind: string;
+}
+
+/** One remote catalog search hit. */
+export interface HonkboxCatalogResult {
+  source: string;
+  modelId: string;
+  fileCount: number;
+}
+
+/** One remote catalog model detail. */
+export interface HonkboxCatalogDetail {
+  modelId: string;
+  files: { path: string; sha256: string | null }[];
+}
+
+/** Dry-run plan for one managed download. */
+export interface HonkboxDownloadPlan {
+  provider: string;
+  files: { path: string; bytes: number | null }[];
+  notes: string[];
+}
+
+/** Verify verdict for one managed file. */
+export interface HonkboxVerifyResult {
+  state: string;
+  sha256: string | null;
+  bytes: number | null;
 }
 
 /** @param value - unknown JSON value
@@ -171,6 +294,80 @@ function normalizeCapabilities(value: unknown,): HonkboxCapabilities {
   };
 }
 
+/** @param value - unknown JSON value
+ * @returns the finite number, or null (unknown is never coerced to 0) */
+function asNullableNumber(value: unknown,): number | null {
+  return typeof value === "number" && Number.isFinite(value,) ? value : null;
+}
+
+/** @param value - unknown JSON value
+ * @returns the string, or null when absent/blank */
+function asNullableString(value: unknown,): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/**
+ * Project the live queue/warnings/memory sections; malformed reads as absent.
+ * @param value - the raw `live` member of the response body
+ * @returns the projected live view
+ */
+function normalizeLive(value: unknown,): HonkboxLiveView {
+  const source = asRecord(value,);
+  const queue = asRecord(source.queue,);
+  const warnings = asRecord(source.warnings,);
+  const memory = asRecord(source.memory,);
+  const jobs = Array.isArray(queue.jobs,) ? queue.jobs : [];
+  const perKind = Array.isArray(queue.perKind,) ? queue.perKind : [];
+  const warningRows = Array.isArray(warnings.warnings,) ? warnings.warnings : [];
+  return {
+    queue: {
+      live: queue.live === true,
+      reason: asNullableString(queue.reason,),
+      gpuSlots: asNullableNumber(queue.gpuSlots,),
+      queued: asNullableNumber(queue.queued,),
+      queueWaitSecs: asNullableNumber(queue.queueWaitSecs,),
+      jobs: jobs.map((row,) => asRecord(row,)).filter((row,) => typeof row.kind === "string").map((row,) => ({
+        id: asNullableString(row.id,),
+        kind: row.kind as string,
+        model: asNullableString(row.model,),
+        state: asNullableString(row.state,) ?? "",
+        position: asNumber(row.position,),
+        ttlSecs: asNumber(row.ttlSecs,),
+      })),
+      perKind: perKind.map((row,) => asRecord(row,)).filter((row,) => typeof row.kind === "string").map((row,) => ({
+        kind: row.kind as string,
+        queueDepth: asNumber(row.queueDepth,),
+        running: asNumber(row.running,),
+      })),
+    },
+    warnings: {
+      live: warnings.live === true,
+      reason: asNullableString(warnings.reason,),
+      warnings: warningRows.map((row,) => asRecord(row,)).filter((row,) => typeof row.message === "string").map((
+        row,
+      ) => ({
+        code: asNullableString(row.code,) ?? "config",
+        source: asNullableString(row.source,) ?? "config",
+        message: row.message as string,
+      })),
+    },
+    memory: {
+      live: memory.live === true,
+      reason: asNullableString(memory.reason,),
+      residentSlugs: Array.isArray(memory.residentSlugs,)
+        ? memory.residentSlugs.filter((slug,): slug is string => typeof slug === "string")
+        : [],
+      gpuSlotBusy: typeof memory.gpuSlotBusy === "boolean" ? memory.gpuSlotBusy : null,
+      prefixCount: asNumber(memory.prefixCount,),
+    },
+  };
+}
+
+/** Fail-closed empty live view. */
+function emptyLive(): HonkboxLiveView {
+  return normalizeLive(undefined,);
+}
+
 /** Fail-closed default: an unprobed honkbox is unavailable, not healthy. */
 function unavailableStatus(): HonkboxStatus {
   return {
@@ -196,6 +393,7 @@ function unavailableStatus(): HonkboxStatus {
       queueKinds: [],
       recognition: null,
     },
+    live: emptyLive(),
   };
 }
 
@@ -230,6 +428,7 @@ function normalizeStatus(body: Partial<HonkboxStatus>,): HonkboxStatus {
     })),
     cached: body.cached === true,
     capabilities: normalizeCapabilities(body.capabilities,),
+    live: normalizeLive(body.live,),
   };
 }
 
@@ -240,22 +439,131 @@ export interface HonkboxModelSummary {
   kind: string;
 }
 
-/** Rows of a bridge payload: a bare array or its `data` member. */
+/** Rows of a bridge payload: a bare array or a known list member. */
 function rowsFrom(data: unknown,): Record<string, unknown>[] {
-  const list = Array.isArray(data,) ? data : asRecord(data,).data;
+  const record = asRecord(data,);
+  const list = Array.isArray(data,)
+    ? data
+    : [record.data, record.downloads, record.models, record.items,].find((entry,) => Array.isArray(entry,));
+
   return Array.isArray(list,) ? list.map((row,) => asRecord(row,)) : [];
 }
 
 /**
- * One-line summary of a fit/downloads payload. The wire shape is honkbox-owned
- * and unknown here, so this reports only entry counts or top-level keys.
+ * Project per-model fit rows keyed by slug; byte budgets stay null when
+ * honkbox asserted none (never coerced to 0). A model missing here reads
+ * as unknown fit in the panel, not as a zero score.
+ * @param data - the fit bridge payload (`{models: [...]}` upstream)
+ * @returns the projected fit rows
  */
-function summarize(data: unknown,): string {
-  if (Array.isArray(data,)) { return `${String(data.length,)} entries`; }
+function normalizeFitRows(data: unknown,): HonkboxFitRow[] {
+  return rowsFrom(data,)
+    .filter((row,) => typeof row.slug === "string")
+    .map((row,) => ({
+      slug: row.slug as string,
+      fitLevel: asNullableString(row.fit_level,) ?? asNullableString(row.fitLevel,),
+      runMode: asNullableString(row.run_mode,) ?? asNullableString(row.runMode,),
+      requiredBytes: asNullableNumber(row.required_bytes,) ?? asNullableNumber(row.requiredBytes,),
+      availableBytes: asNullableNumber(row.available_bytes,) ?? asNullableNumber(row.availableBytes,),
+    }));
+}
+
+/** @param data - the downloads bridge payload
+ * @returns one row per download job */
+function normalizeDownloadRows(data: unknown,): HonkboxDownloadRow[] {
+  return rowsFrom(data,).map((row,) => ({
+    id: asNullableString(row.id,) ?? asNullableString(row.file,) ?? "",
+    state: asNullableString(row.state,) ?? "unknown",
+    kind: asNullableString(row.kind,) ?? "unknown",
+  }));
+}
+
+/** @param data - the catalog search bridge payload
+ * @returns one row per search hit */
+function normalizeCatalogResults(data: unknown,): HonkboxCatalogResult[] {
   const record = asRecord(data,);
-  if (Array.isArray(record.data,)) { return `${String(record.data.length,)} entries`; }
-  const keys = Object.keys(record,);
-  return keys.length > 0 ? keys.join(", ",) : "";
+  const rows = Array.isArray(record.results,) ? record.results : rowsFrom(data,);
+  return rows.map((row,) => asRecord(row,))
+    .filter((row,) => typeof row.model_id === "string" || typeof row.modelId === "string")
+    .map((row,) => ({
+      source: asNullableString(row.source,) ?? "",
+      modelId: (asNullableString(row.model_id,) ?? asNullableString(row.modelId,)) as string,
+      fileCount: Array.isArray(row.files,) ? row.files.length : 0,
+    }));
+}
+
+/** @param data - the catalog detail bridge payload
+ * @returns the projected detail, or null when the shape is unrecognizable */
+function normalizeCatalogDetail(data: unknown,): HonkboxCatalogDetail | null {
+  const record = asRecord(data,);
+  const modelId = asNullableString(record.model_id,) ?? asNullableString(record.modelId,) ??
+    asNullableString(record.id,);
+
+  if (!modelId) { return null; }
+  const files = Array.isArray(record.files,) ? record.files : [];
+  return {
+    modelId,
+    files: files.map((row,) => asRecord(row,))
+      .filter((row,) => typeof row.path === "string" || typeof row.name === "string")
+      .map((row,) => ({
+        path: (asNullableString(row.path,) ?? asNullableString(row.name,)) as string,
+        sha256: asNullableString(row.sha256,),
+      })),
+  };
+}
+
+/** @param data - the dry-run plan bridge payload
+ * @returns the projected plan, or null when unrecognizable */
+function normalizePlan(data: unknown,): HonkboxDownloadPlan | null {
+  const record = asRecord(data,);
+  const provider = asNullableString(record.provider,);
+  if (!provider || !Array.isArray(record.files,)) { return null; }
+  return {
+    provider,
+    files: record.files.map((row,) => asRecord(row,))
+      .filter((row,) => typeof row.path === "string")
+      .map((row,) => ({
+        path: row.path as string,
+        bytes: asNullableNumber(row.bytes,) ?? asNullableNumber(row.size_bytes,),
+      })),
+    notes: Array.isArray(record.notes,)
+      ? record.notes.filter((note,): note is string => typeof note === "string")
+      : [],
+  };
+}
+
+/** @param data - the verify bridge payload
+ * @returns the projected verdict, or null when unrecognizable */
+function normalizeVerify(data: unknown,): HonkboxVerifyResult | null {
+  const record = asRecord(data,);
+  const state = asNullableString(record.state,);
+  return state
+    ? {
+      state,
+      sha256: asNullableString(record.sha256,),
+      bytes: asNullableNumber(record.bytes,) ?? asNullableNumber(record.size_bytes,),
+    }
+    : null;
+}
+
+/**
+ * One bridge read: HTTP errors throw with the server message; in-band
+ * bridge states ride along for the caller to project.
+ * @param url - admin bridge URL
+ * @param init - optional fetch init (POST proxies)
+ * @returns the bridge state plus payload
+ * @throws {Error} on HTTP failure or malformed JSON
+ */
+async function bridgeRead(url: string, init?: RequestInit,): Promise<{ state: string; data: unknown }> {
+  const res = await apiFetch(url, { headers: { Accept: "application/json", }, ...init, },);
+  if (!res.ok) {
+    const body = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
+    throw new Error(body.message ?? body.error ?? "Could not load honkbox data",);
+  }
+
+  const parsed = (await safeResponseJson(res,)) as { state?: unknown; data?: unknown } | null;
+  if (parsed === null) { throw new Error("Malformed JSON response",); }
+  return { state: typeof parsed.state === "string" ? parsed.state : "unavailable", data: parsed.data, };
 }
 
 /**
@@ -271,8 +579,25 @@ export function createAdminHonkbox(): AdminHonkboxState {
     modelsLoading: false,
     modelsError: "",
     models: [],
-    fitSummary: "",
-    downloadsSummary: "",
+    fitRows: [],
+    downloads: [],
+    catalogQuery: "",
+    catalogSource: "",
+    catalogLoading: false,
+    catalogError: "",
+    catalogResults: [],
+    catalogDetail: null,
+    planKind: "llm",
+    planRepo: "",
+    planFile: "",
+    planLoading: false,
+    planError: "",
+    plan: null,
+    verifyKind: "llm",
+    verifyPath: "",
+    verifyLoading: false,
+    verifyError: "",
+    verifyResult: null,
 
     async init() {
       await this.loadStatus();
@@ -306,24 +631,9 @@ export function createAdminHonkbox(): AdminHonkboxState {
       this.modelsError = "";
       this.modelState = "loading";
       try {
-        const read = async (url: string,): Promise<{ state: string; data: unknown }> => {
-          const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
-          if (!res.ok) {
-            const body = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
-            throw new Error(body.message ?? body.error ?? "Could not load honkbox models",);
-          }
-
-          const parsed = (await safeResponseJson(res,)) as { state?: unknown; data?: unknown } | null;
-          if (parsed === null) { throw new Error("Malformed JSON response",); }
-          return {
-            state: typeof parsed.state === "string" ? parsed.state : "unavailable",
-            data: parsed.data,
-          };
-        };
-
-        const modelsRead = await read(HONKBOX_MODELS_URL,);
-        const fitRead = await read(HONKBOX_FIT_URL,);
-        const downloadsRead = await read(HONKBOX_DOWNLOADS_URL,);
+        const modelsRead = await bridgeRead(HONKBOX_MODELS_URL,);
+        const fitRead = await bridgeRead(HONKBOX_FIT_URL,);
+        const downloadsRead = await bridgeRead(HONKBOX_DOWNLOADS_URL,);
 
         if (modelsRead.state === "ok") {
           this.modelState = "ok";
@@ -335,19 +645,104 @@ export function createAdminHonkbox(): AdminHonkboxState {
               kind: typeof row.kind === "string" ? row.kind : "unknown",
             }));
 
-          this.fitSummary = fitRead.state === "ok" ? summarize(fitRead.data,) : "";
-          this.downloadsSummary = downloadsRead.state === "ok" ? summarize(downloadsRead.data,) : "";
+          this.fitRows = fitRead.state === "ok" ? normalizeFitRows(fitRead.data,) : [];
+          this.downloads = downloadsRead.state === "ok" ? normalizeDownloadRows(downloadsRead.data,) : [];
         } else {
           this.modelState = "unavailable";
           this.models = [];
-          this.fitSummary = "";
-          this.downloadsSummary = "";
+          this.fitRows = [];
+          this.downloads = [];
         }
       } catch (error) {
         this.modelState = "error";
         this.modelsError = error instanceof Error ? error.message : "Could not load honkbox models";
       } finally {
         this.modelsLoading = false;
+      }
+    },
+
+    async searchCatalog() {
+      if (this.catalogLoading) { return; }
+      this.catalogLoading = true;
+      this.catalogError = "";
+      try {
+        const params = new URLSearchParams();
+        if (this.catalogQuery.trim()) { params.set("q", this.catalogQuery.trim(),); }
+        if (this.catalogSource.trim()) { params.set("source", this.catalogSource.trim(),); }
+        const query = params.toString();
+        const read = await bridgeRead(query ? `${HONKBOX_CATALOG_SEARCH_URL}?${query}` : HONKBOX_CATALOG_SEARCH_URL,);
+        if (read.state === "ok") {
+          this.catalogResults = normalizeCatalogResults(read.data,);
+        } else {
+          this.catalogResults = [];
+          this.catalogError = `Catalog search ${read.state}`;
+        }
+      } catch (error) {
+        this.catalogError = error instanceof Error ? error.message : "Could not search the honkbox catalog";
+      } finally {
+        this.catalogLoading = false;
+      }
+    },
+
+    async loadCatalogDetail(source: string, modelId: string,) {
+      this.catalogError = "";
+      try {
+        const read = await bridgeRead(`${HONKBOX_CATALOG_DETAIL_URL}/${encodeURIComponent(source,)}/${modelId}`,);
+        this.catalogDetail = read.state === "ok" ? normalizeCatalogDetail(read.data,) : null;
+        if (read.state !== "ok") { this.catalogError = `Catalog detail ${read.state}`; }
+      } catch (error) {
+        this.catalogDetail = null;
+        this.catalogError = error instanceof Error ? error.message : "Could not load catalog detail";
+      }
+    },
+
+    async submitPlan() {
+      if (this.planLoading) { return; }
+      this.planLoading = true;
+      this.planError = "";
+      try {
+        const payload = safeJsonStringify({
+          kind: this.planKind,
+          ...(this.planRepo.trim() ? { repo: this.planRepo.trim(), } : {}),
+          ...(this.planFile.trim() ? { file: this.planFile.trim(), } : {}),
+          dryRun: true,
+        },);
+
+        const read = await bridgeRead(HONKBOX_DOWNLOADS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: payload.ok ? payload.value : undefined,
+        },);
+
+        this.plan = read.state === "ok" ? normalizePlan(read.data,) : null;
+        if (read.state !== "ok") { this.planError = `Download plan ${read.state}`; }
+      } catch (error) {
+        this.plan = null;
+        this.planError = error instanceof Error ? error.message : "Could not plan the honkbox download";
+      } finally {
+        this.planLoading = false;
+      }
+    },
+
+    async verifyDownload() {
+      if (this.verifyLoading) { return; }
+      this.verifyLoading = true;
+      this.verifyError = "";
+      try {
+        const payload = safeJsonStringify({ kind: this.verifyKind, path: this.verifyPath.trim(), },);
+        const read = await bridgeRead(HONKBOX_DOWNLOAD_VERIFY_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: payload.ok ? payload.value : undefined,
+        },);
+
+        this.verifyResult = read.state === "ok" ? normalizeVerify(read.data,) : null;
+        if (read.state !== "ok") { this.verifyError = `Download verify ${read.state}`; }
+      } catch (error) {
+        this.verifyResult = null;
+        this.verifyError = error instanceof Error ? error.message : "Could not verify the honkbox download";
+      } finally {
+        this.verifyLoading = false;
       }
     },
   };

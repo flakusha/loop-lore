@@ -204,12 +204,18 @@ export interface HonkboxAutoStartConfig {
   host?: string;
   /** Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none) */
   apiKey?: string;
-  /** Path to an optional honkbox config file, passed as `--config` */
+  /** Path to an optional honkbox config file, passed as `--config` (default: `<data-dir>/honkbox.toml`) */
   configPath?: string;
   /** Explicit path to honkbox; wins over PATH discovery. Must exist. */
   binaryPath?: string;
-  /** Model alias exposed through the OpenAI-compatible API (default: "local-chat") */
-  model?: string;
+  /** Data dir root, passed as `--data-dir`; config/env/log/jobs/models derive from it */
+  dataDir?: string;
+  /** Env file (dotenv KEY=VALUE), passed as `--env-file`. Note: values feed
+   * download-token lookups inside honkbox, NOT API auth — set `apiKey` here
+   * (passed to the child env) for the bearer credential. */
+  envFile?: string;
+  /** LLM backend, passed as `--llm-backend` (e.g. `stub`, `llama-server`, `llama-cpp`) */
+  llmBackend?: string;
   /** Extra CLI args passed to `honkbox serve` */
   extraArgs?: string[];
 }

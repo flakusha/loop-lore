@@ -6,6 +6,9 @@ import type { ApiFetchMock, } from "../tests/test-types";
 import {
   type AdminHonkboxState,
   createAdminHonkbox,
+  HONKBOX_CATALOG_DETAIL_URL,
+  HONKBOX_CATALOG_SEARCH_URL,
+  HONKBOX_DOWNLOAD_VERIFY_URL,
   HONKBOX_DOWNLOADS_URL,
   HONKBOX_FIT_URL,
   HONKBOX_MODELS_URL,
@@ -38,6 +41,11 @@ const AVAILABLE: HonkboxStatus & { meta?: unknown } = {
     outputCompression: { min: 0, max: 0, appliesTo: "", bodyBytes: 0, },
     queueKinds: [],
     recognition: null,
+  },
+  live: {
+    queue: { live: true, reason: null, gpuSlots: 2, queued: 3, queueWaitSecs: 45, jobs: [], perKind: [], },
+    warnings: { live: true, reason: null, warnings: [], },
+    memory: { live: true, reason: null, residentSlugs: ["qwen",], gpuSlotBusy: false, prefixCount: 1, },
   },
   meta: { version: 1, },
 };
@@ -81,6 +89,9 @@ test("loadStatus projects the contracted status fields", async () => {
     { id: "blender", available: true, },
     { id: "ffmpeg", available: false, },
   ],);
+  expect(state.status.live.queue.live,).toBe(true,);
+  expect(state.status.live.queue.queued,).toBe(3,);
+  expect(state.status.live.memory.residentSlugs,).toEqual(["qwen",],);
 
   expect(state.loading,).toBe(false,);
 });
@@ -200,7 +211,7 @@ test("loadStatus reads a missing or malformed capability surface as empty", asyn
   expect(state.status.capabilities.recognition,).toBeNull();
 });
 
-test("loadModels projects inventory rows and fit/download summaries", async () => {
+test("loadModels projects inventory, fit and download rows", async () => {
   handler = async (url,) =>
     url === HONKBOX_MODELS_URL
       ? Response.json({
@@ -209,8 +220,14 @@ test("loadModels projects inventory rows and fit/download summaries", async () =
         data: { data: [{ id: "qwen", slug: "qwen", kind: "llm", }, { slug: "no-id", },], },
       },)
       : url === HONKBOX_FIT_URL
-      ? Response.json({ ok: true, state: "ok", data: { score: 9, verdict: "fits", }, },)
-      : Response.json({ ok: true, state: "ok", data: [{}, {}, {},], },);
+      ? Response.json({
+        ok: true,
+        state: "ok",
+        data: {
+          models: [{ slug: "qwen", fit_level: "good", run_mode: "gpu", required_bytes: 100, available_bytes: null, },],
+        },
+      },)
+      : Response.json({ ok: true, state: "ok", data: [{ id: "dl1", state: "done", kind: "llm", },], },);
 
   await state.loadModels();
 
@@ -218,8 +235,15 @@ test("loadModels projects inventory rows and fit/download summaries", async () =
   expect(state.modelState,).toBe("ok",);
   expect(state.modelsError,).toBe("",);
   expect(state.models,).toEqual([{ id: "qwen", slug: "qwen", kind: "llm", },],);
-  expect(state.fitSummary,).toBe("score, verdict",);
-  expect(state.downloadsSummary,).toBe("3 entries",);
+  // available_bytes null stays null (unknown), never coerced to 0.
+  expect(state.fitRows,).toEqual([{
+    slug: "qwen",
+    fitLevel: "good",
+    runMode: "gpu",
+    requiredBytes: 100,
+    availableBytes: null,
+  },],);
+  expect(state.downloads,).toEqual([{ id: "dl1", state: "done", kind: "llm", },],);
   expect(state.modelsLoading,).toBe(false,);
 });
 
@@ -230,8 +254,8 @@ test("loadModels keeps the explicit unavailable state distinct from error", asyn
 
   expect(state.modelState,).toBe("unavailable",);
   expect(state.models,).toEqual([],);
-  expect(state.fitSummary,).toBe("",);
-  expect(state.downloadsSummary,).toBe("",);
+  expect(state.fitRows,).toEqual([],);
+  expect(state.downloads,).toEqual([],);
   expect(state.modelsError,).toBe("",);
 });
 
@@ -243,4 +267,68 @@ test("loadModels surfaces an HTTP error in its own channel", async () => {
   expect(state.modelState,).toBe("error",);
   expect(state.modelsError,).toBe("admin required",);
   expect(state.modelsLoading,).toBe(false,);
+});
+
+test("searchCatalog and loadCatalogDetail project hits and files", async () => {
+  handler = async (url,) =>
+    url.startsWith(HONKBOX_CATALOG_SEARCH_URL,)
+      ? Response.json({
+        ok: true,
+        state: "ok",
+        data: { results: [{ source: "hf", model_id: "owner/model", files: [{ path: "m.gguf", },], },], },
+      },)
+      : Response.json({
+        ok: true,
+        state: "ok",
+        data: { model_id: "owner/model", files: [{ path: "m.gguf", sha256: "abc", },], },
+      },);
+
+  state.catalogQuery = "model";
+  state.catalogSource = "hf";
+  await state.searchCatalog();
+  expect(urls[0],).toBe(`${HONKBOX_CATALOG_SEARCH_URL}?q=model&source=hf`,);
+  expect(state.catalogResults,).toEqual([{ source: "hf", modelId: "owner/model", fileCount: 1, },],);
+
+  await state.loadCatalogDetail("hf", "owner/model",);
+  expect(urls[1],).toBe(`${HONKBOX_CATALOG_DETAIL_URL}/hf/owner/model`,);
+  expect(state.catalogDetail,).toEqual({
+    modelId: "owner/model",
+    files: [{ path: "m.gguf", sha256: "abc", },],
+  },);
+});
+
+test("submitPlan posts a dry run and projects the plan; verify posts kind/path", async () => {
+  const bodies: string[] = [];
+  handler = async (url, opts,) => {
+    bodies.push(String(opts?.body ?? "",),);
+    return url === HONKBOX_DOWNLOAD_VERIFY_URL
+      ? Response.json({ ok: true, state: "ok", data: { state: "ok", sha256: "def", bytes: 42, }, },)
+      : Response.json({
+        ok: true,
+        state: "ok",
+        data: { provider: "hf", files: [{ path: "m.gguf", bytes: 42, },], notes: ["note",], },
+      },);
+  };
+
+  state.planKind = "llm";
+  state.planRepo = "owner/model";
+  state.planFile = "m.gguf";
+  await state.submitPlan();
+  expect(JSON.parse(bodies[0] ?? "{}",),).toEqual({
+    kind: "llm",
+    repo: "owner/model",
+    file: "m.gguf",
+    dryRun: true,
+  },);
+  expect(state.plan,).toEqual({
+    provider: "hf",
+    files: [{ path: "m.gguf", bytes: 42, },],
+    notes: ["note",],
+  },);
+
+  state.verifyKind = "llm";
+  state.verifyPath = "m.gguf";
+  await state.verifyDownload();
+  expect(JSON.parse(bodies[1] ?? "{}",),).toEqual({ kind: "llm", path: "m.gguf", },);
+  expect(state.verifyResult,).toEqual({ state: "ok", sha256: "def", bytes: 42, },);
 });

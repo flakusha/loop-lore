@@ -125,11 +125,162 @@
         <span x-text="model.id"></span> (<span x-text="model.kind"></span>)
       </div>
     </template>
-    <div x-show="fitSummary !== ''" data-testid="honkbox-fit">
-      Fit on honkbox host: <span x-text="fitSummary"></span>
+    <div x-show="fitRows.length > 0" data-testid="honkbox-fit" style="margin-top: var(--space-2)">
+      <strong>Fit by model (honkbox host)</strong>
+      <template x-for="fit in fitRows" :key="fit.slug">
+        <div>
+          <span x-text="fit.slug"></span>: <span x-text="fit.fitLevel ?? 'unknown'"></span>
+          (<span x-text="fit.runMode ?? 'unknown'"></span>)
+          <span x-text="fit.requiredBytes === null ? 'size unknown' : ('needs ' + fit.requiredBytes + ' B')"></span>
+          <span x-show="fit.availableBytes !== null" x-text="' / ' + fit.availableBytes + ' B avail'"></span>
+        </div>
+      </template>
     </div>
-    <div x-show="downloadsSummary !== ''" data-testid="honkbox-downloads">
-      Downloads: <span x-text="downloadsSummary"></span>
+    <div x-show="downloads.length > 0" data-testid="honkbox-downloads" style="margin-top: var(--space-2)">
+      <strong>Downloads</strong>
+      <template x-for="dl in downloads" :key="dl.id + ':' + dl.state">
+        <div><span x-text="dl.id"></span> (<span x-text="dl.kind"></span>) — <span x-text="dl.state"></span></div>
+      </template>
+    </div>
+  </div>
+  <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-live">
+    <strong>Live queue</strong>
+    <div x-show="!status.live.queue.live" x-text="status.live.queue.reason ?? 'unavailable'"></div>
+    <div x-show="status.live.queue.live">
+      Queued: <span x-text="status.live.queue.queued ?? 'unknown'"></span> · GPU slots:
+      <span x-text="status.live.queue.gpuSlots ?? 'unknown'"></span> · Wait:
+      <span x-text="status.live.queue.queueWaitSecs ?? 'unknown'"></span>s
+    </div>
+    <template x-for="row in status.live.queue.perKind" :key="row.kind">
+      <div>
+        <span x-text="row.kind"></span>: <span x-text="row.running"></span> running, <span
+          x-text="row.queueDepth"
+        ></span> queued
+      </div>
+    </template>
+    <template x-for="job in status.live.queue.jobs" :key="job.position">
+      <div>
+        #<span x-text="job.position"></span> <span x-text="job.kind"></span> <span x-text="job.model ?? ''"></span>
+        <span x-text="job.state"></span>
+      </div>
+    </template>
+    <div style="margin-top: var(--space-2)"><strong>Startup warnings</strong></div>
+    <div x-show="status.live.warnings.warnings.length === 0">None</div>
+    <template x-for="(warning, i) in status.live.warnings.warnings" :key="i">
+      <div><span x-text="warning.code"></span>: <span x-text="warning.message"></span></div>
+    </template>
+    <div style="margin-top: var(--space-2)"><strong>Memory</strong></div>
+    <div x-show="!status.live.memory.live" x-text="status.live.memory.reason ?? 'unavailable'"></div>
+    <div x-show="status.live.memory.live">
+      Resident: <span x-text="status.live.memory.residentSlugs.join(', ') || 'none'"></span> · GPU busy:
+      <span
+        x-text="status.live.memory.gpuSlotBusy === null ? 'unknown' : (status.live.memory.gpuSlotBusy ? 'yes' : 'no')"
+      ></span> · Prefixes:
+      <span x-text="status.live.memory.prefixCount"></span>
+    </div>
+  </div>
+  <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-catalog">
+    <strong>Remote catalog</strong>
+    <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
+      <input type="text" x-model="catalogQuery" placeholder="Search models" data-testid="honkbox-catalog-query" />
+      <input type="text" x-model="catalogSource" placeholder="Source (e.g. hf)" data-testid="honkbox-catalog-source" />
+      <button
+        class="btn btn-secondary btn-xs"
+        @click="searchCatalog()"
+        :disabled="catalogLoading"
+        data-testid="honkbox-catalog-search"
+      >
+        Search
+      </button>
+    </div>
+    <div
+      x-show="catalogError !== ''"
+      style="color: var(--color-danger, #dc3545)"
+      x-text="catalogError"
+      data-testid="honkbox-catalog-error"
+    >
+    </div>
+    <template x-for="hit in catalogResults" :key="hit.source + ':' + hit.modelId">
+      <div>
+        <span x-text="hit.modelId"></span> (<span x-text="hit.source"></span>, <span x-text="hit.fileCount"></span>
+        files)
+        <button
+          class="btn btn-secondary btn-xs"
+          @click="loadCatalogDetail(hit.source, hit.modelId)"
+          data-testid="honkbox-catalog-detail-btn"
+        >
+          Detail
+        </button>
+      </div>
+    </template>
+    <div x-show="catalogDetail !== null" data-testid="honkbox-catalog-detail">
+      <strong x-text="catalogDetail?.modelId"></strong>
+      <template x-for="file in catalogDetail?.files ?? []" :key="file.path">
+        <div><span x-text="file.path"></span> <span x-text="file.sha256 ?? 'sha unknown'"></span></div>
+      </template>
+    </div>
+  </div>
+  <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-plan">
+    <strong>Dry-run download plan</strong>
+    <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
+      <input type="text" x-model="planKind" data-testid="honkbox-plan-kind" aria-label="Kind" />
+      <input type="text" x-model="planRepo" placeholder="owner/model" data-testid="honkbox-plan-repo" />
+      <input type="text" x-model="planFile" placeholder="file" data-testid="honkbox-plan-file" />
+      <button
+        class="btn btn-secondary btn-xs"
+        @click="submitPlan()"
+        :disabled="planLoading"
+        data-testid="honkbox-plan-submit"
+      >
+        Plan
+      </button>
+    </div>
+    <div
+      x-show="planError !== ''"
+      style="color: var(--color-danger, #dc3545)"
+      x-text="planError"
+      data-testid="honkbox-plan-error"
+    >
+    </div>
+    <div x-show="plan !== null" data-testid="honkbox-plan-result">
+      Provider: <span x-text="plan?.provider"></span>
+      <template x-for="file in plan?.files ?? []" :key="file.path">
+        <div>
+          <span x-text="file.path"></span> — <span
+            x-text="file.bytes === null ? 'size unknown' : file.bytes + ' B'"
+          ></span>
+        </div>
+      </template>
+      <template x-for="(note, i) in plan?.notes ?? []" :key="i">
+        <div x-text="note" style="color: var(--text-secondary)"></div>
+      </template>
+    </div>
+  </div>
+  <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-verify">
+    <strong>Verify download</strong>
+    <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
+      <input type="text" x-model="verifyKind" data-testid="honkbox-verify-kind" aria-label="Kind" />
+      <input type="text" x-model="verifyPath" placeholder="managed/path.gguf" data-testid="honkbox-verify-path" />
+      <button
+        class="btn btn-secondary btn-xs"
+        @click="verifyDownload()"
+        :disabled="verifyLoading"
+        data-testid="honkbox-verify-submit"
+      >
+        Verify
+      </button>
+    </div>
+    <div
+      x-show="verifyError !== ''"
+      style="color: var(--color-danger, #dc3545)"
+      x-text="verifyError"
+      data-testid="honkbox-verify-error"
+    >
+    </div>
+    <div x-show="verifyResult !== null" data-testid="honkbox-verify-result">
+      State: <span x-text="verifyResult?.state"></span> · sha256: <span
+        x-text="verifyResult?.sha256 ?? 'unknown'"
+      ></span> · bytes: <span x-text="verifyResult?.bytes ?? 'unknown'"></span>
     </div>
   </div>
 </section>

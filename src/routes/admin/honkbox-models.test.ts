@@ -449,6 +449,34 @@ test("download create maps the body to the honkbox wire shape with token_env nam
   },);
 });
 
+test("download verify proxies kind/path and scrubs the verdict path", async () => {
+  const calls: StubCall[] = [];
+  const sha256 = "c".repeat(64,);
+  const app = makeProxyApp(
+    "admin",
+    calls,
+    () => Response.json({ kind: "llm", path: "models/flux.gguf", state: "ok", sha256, bytes: 42, },),
+  );
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ kind: "llm", path: "flux.gguf", },),
+    },),
+  );
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.operation,).toBe("downloadVerify",);
+  expect(body.ok,).toBe(true,);
+  expect((body.data as Record<string, unknown>).sha256,).toBe(sha256,);
+  expect((body.data as Record<string, unknown>).path,).toBeUndefined();
+  expect(calls[0]?.method,).toBe("POST",);
+  expect(calls[0]?.url,).toBe(`${BASE}/downloads/verify`,);
+  expect(calls[0]?.body,).toEqual({ kind: "llm", path: "flux.gguf", },);
+});
+
 test("download create refuses a reserved provider locally without transport", async () => {
   const calls: StubCall[] = [];
   const app = makeProxyApp("admin", calls, () => Response.json({},),);

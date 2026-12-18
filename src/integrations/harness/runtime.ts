@@ -51,6 +51,7 @@ import { createRequestContext, } from "../../middleware/types";
 import { loadGradingBoardScores, } from "../../models/grading-routing";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { jsonStringifyOr, } from "../../utils";
+import { resolveHonkboxEndpoint, } from "../honkbox/endpoint";
 import { facadeContextFromRequestContext, } from "../loop-lore-facade/types";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
@@ -550,6 +551,19 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   const selector = new ProfileSelector({ registry: composed, ledger, breaker, }, {
     characteristics: options.characteristics,
     characteristicTieBreak: options.characteristicTieBreak,
+    // Config-file honkbox first (stored provider second), env fallback —
+    // a config-only honkbox is probed by the selector without env vars.
+    honkboxEndpoint: async () => {
+      try {
+        const resolved = await resolveHonkboxEndpoint({ config: loadConfig(), database: getDatabase(), },);
+        if (resolved) { return resolved; }
+      } catch {
+        // fall through to the env read below
+      }
+
+      const baseUrl = process.env.HONKBOX_BASE_URL;
+      return baseUrl ? { baseUrl, apiKey: process.env.HONKBOX_API_KEY, } : undefined;
+    },
   },);
 
   return { acp: options.acp, registry: composed, selector, ledger, breaker, permissions, factory: queueFactory, };

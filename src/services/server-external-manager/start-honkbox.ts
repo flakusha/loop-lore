@@ -3,6 +3,7 @@
 
 import { homedir, } from "node:os";
 import { resolve, } from "node:path";
+import { safeFetch, } from "../../utils/safe-fetch";
 import {
   BINARY_CANDIDATES,
   binaryResolutionHint,
@@ -78,7 +79,24 @@ export async function startHonkbox(
     args.push("--config", resolve(expandPath(opts.configPath,),),);
   }
 
+  if (opts.dataDir) {
+    args.push("--data-dir", resolve(expandPath(opts.dataDir,),),);
+  }
+
+  if (opts.envFile) {
+    args.push("--env-file", resolve(expandPath(opts.envFile,),),);
+  }
+
+  if (opts.llmBackend) { args.push("--llm-backend", opts.llmBackend,); }
+
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
+
+  if (!opts.apiKey) {
+    host.log.warn(
+      "honkbox auto-start has no apiKey — a bearer-configured honkbox will 401 every call; a HONKBOX_API_KEY in the env file is not used for API auth, set generation.autoStart.honkbox.apiKey instead",
+      { port: opts.port, },
+    );
+  }
 
   host.log.info("Starting honkbox", { binary, port: opts.port, host: bindHost, },);
   // Honkbox reads its bearer key from its own process env per request
@@ -91,11 +109,22 @@ export async function startHonkbox(
     ...(opts.apiKey ? { env: { HONKBOX_API_KEY: opts.apiKey, }, } : {}),
   },);
 
-  // GET /health is honkbox's readiness endpoint (exempt from auth).
-  const ready = await waitForHealth(`http://127.0.0.1:${opts.port}/health`, { timeoutMs: 60_000, },);
-  if (!ready) {
+  const ready = await waitForHonkboxReady(proc, opts.port,);
+  if (!ready.ok) {
     proc.kill();
-    host.log.warn("honkbox did not become ready within timeout", { port: opts.port, },);
+    if (ready.exitCode !== undefined) {
+      host.log.warn("honkbox exited before ready", {
+        port: opts.port,
+        exitCode: ready.exitCode,
+        lastPhase: ready.lastPhase ?? "unknown",
+      },);
+    } else {
+      host.log.warn("honkbox did not become ready within timeout", {
+        port: opts.port,
+        ...(ready.lastPhase ? { lastPhase: ready.lastPhase, } : {}),
+      },);
+    }
+
     return null;
   }
 
@@ -111,4 +140,78 @@ export async function startHonkbox(
   host.instances.push(instance,);
   host.log.info("honkbox ready", { port: opts.port, pid: proc.pid, },);
   return instance;
+}
+
+/** Outcome of the readiness wait: ready, timed out, or the child exited first. */
+type HonkboxReadyWait =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly exitCode?: number; readonly lastPhase?: string };
+
+/** One `/ready` probe: the advertised phase, or undefined when the server
+ * has no phase endpoint yet (pre-H1 builds) or answers non-JSON. */
+async function fetchReadyPhase(port: number,): Promise<string | undefined> {
+  const result = await safeFetch<unknown>(`http://127.0.0.1:${port}/ready`, {
+    timeout: 2_000,
+    handle401: false,
+  },);
+
+  if (!result.ok) { return undefined; }
+
+  const phase = (result.data as { phase?: unknown } | undefined)?.phase;
+  return typeof phase === "string" && phase.length > 0 ? phase : undefined;
+}
+
+/**
+ * Wait for honkbox readiness. When `/ready` advertises a phase, poll it:
+ * a phase change resets the 60s budget, so a slow-but-progressing start
+ * (catalog scan) survives past 60s, and an exit-before-ready names the
+ * exit code and last phase. Without a phase endpoint (older honkbox),
+ * fall back to the `/health` probe exactly as before.
+ * @param proc - the spawned honkbox process
+ * @param port - port the child was asked to bind
+ * @returns the readiness outcome
+ */
+async function waitForHonkboxReady(
+  proc: { readonly exited: Promise<number> },
+  port: number,
+): Promise<HonkboxReadyWait> {
+  // Brief retry: the child may not be listening on the first probe yet.
+  let phase: string | undefined;
+  for (let attempt = 0; attempt < 4 && phase === undefined; attempt++) {
+    phase = await fetchReadyPhase(port,);
+    if (phase === undefined) { await Bun.sleep(250,); }
+  }
+
+  if (phase === undefined) {
+    const raced = await Promise.race([
+      waitForHealth(`http://127.0.0.1:${port}/health`, { timeoutMs: 60_000, },).then((ok,) => ({
+        exited: false as const,
+        ok,
+      })),
+      proc.exited.then((code,) => ({ exited: true as const, code, })),
+    ],);
+
+    if (raced.exited) { return { ok: false, exitCode: raced.code, lastPhase: "health", }; }
+    return raced.ok ? { ok: true, } : { ok: false, };
+  }
+
+  let lastPhase = phase;
+  let deadline = Date.now() + 60_000;
+  while (phase !== "serving") {
+    if (Date.now() >= deadline) { return { ok: false, lastPhase, }; }
+    const raced = await Promise.race([
+      Bun.sleep(500,).then(() => undefined),
+      proc.exited.then((code,) => code),
+    ],);
+
+    if (typeof raced === "number") { return { ok: false, exitCode: raced, lastPhase, }; }
+    const next = await fetchReadyPhase(port,);
+    if (next !== undefined && next !== phase) {
+      phase = next;
+      lastPhase = next;
+      deadline = Date.now() + 60_000;
+    }
+  }
+
+  return { ok: true, };
 }

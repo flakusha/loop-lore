@@ -263,32 +263,16 @@ openaiCompatible = []
 #
 # [generation.autoStart.honkbox]
 # enabled = true
-# port = 9010                          # GET /health readiness probe (60s timeout)
+# port = 9010                          # GET /health readiness probe (60s timeout; /ready phase when advertised)
 # # host = "127.0.0.1"                 # loopback only — honkbox refuses unauthenticated non-loopback binds
 # # apiKey = "..."                     # bearer credential honkbox requires ([server] auth = "bearer");
-# #                                    # also accepted via HONKBOX_API_KEY in the instance env file
-# # configPath = "~/git-ai/honkbox/config.toml"  # ~ expands to $HOME
-# # model = "local-chat"               # model alias exposed via the OpenAI-compatible API
+# #                                    # passed to the honkbox child env. A key in the instance env file
+# #                                    # is NOT used for API auth (env-file values feed download-token lookups)
+# # configPath = "<data_dir>/honkbox.toml"  # honkbox default when omitted (~ expands to $HOME)
+# # dataDir = "~/.local/state/honkbox" # --data-dir: config/env/log/jobs/models roots derive from it
+# # envFile = "~/honkbox.env"         # --env-file (dotenv; real process env wins)
+# # llmBackend = "llama-server"       # --llm-backend (stub | llama-server | llama-cpp)
 # # extraArgs = ["--log-level", "debug"]
-# # photoMakerPath = "/path/to/photomaker.safetensors"
-# # upscaleModelPath = "/path/to/esrgan.safetensors"
-# # ── Performance ──
-# # fa = true
-# # diffusionFA = true
-# # vaeTiling = true
-# # eagerLoad = true
-# # offloadToCPU = true
-# # streamLayers = true
-# # autoFit = true
-# # maxVram = "6"
-# # backend = "clip=cpu,vae=cpu"
-# # rng = "cpu"
-# # samplerRng = "cpu"
-# # type = "q8_0"
-# # prediction = "eps"
-# # cacheMode = "spectrum"
-# # cacheOption = "threshold=0.25"
-# # extraArgs = ["--color"]
 
 [byoKey]
 enabled = true

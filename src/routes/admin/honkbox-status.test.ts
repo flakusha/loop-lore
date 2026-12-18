@@ -385,3 +385,43 @@ test("capability projection exports fail closed and validate against the respons
   expect(projected.features.signedUrls,).toBe(false,);
   expect(projected.recognition,).toEqual({ barcode: true, ocr: false, },);
 });
+
+test("live queue/warnings/memory reads surface in the status view", async () => {
+  const app = makeApp("admin", {
+    fetchLive: async () => ({
+      queue: {
+        live: true,
+        reason: null,
+        gpuSlots: 1,
+        queued: 2,
+        queueWaitSecs: 45,
+        jobs: [],
+        capacities: null,
+        committed: null,
+        perKind: [],
+      },
+      warnings: { live: true, reason: null, warnings: [{ code: "config", source: "config", message: "careful", },], },
+      memory: {
+        live: false,
+        reason: "unreachable",
+        residentSlugs: [],
+        llmMaxLoaded: null,
+        llmTtlSecs: null,
+        gpuSlotBusy: null,
+        vramBudgetBytes: null,
+        vramCommittedBytes: null,
+        vramHeadroomBytes: null,
+        oomNearMisses: null,
+        prefixCount: 0,
+      },
+    }),
+  },);
+  const res = await app.handle(new Request(URL_PATH,),);
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as Record<string, any>;
+  expect(body.live.queue.live,).toBe(true,);
+  expect(body.live.queue.queued,).toBe(2,);
+  expect(body.live.warnings.warnings[0].message,).toBe("careful",);
+  expect(body.live.memory.live,).toBe(false,);
+  expect(body.live.memory.reason,).toBe("unreachable",);
+});

@@ -119,6 +119,7 @@ function makeSelector(
     quality?: Map<string, number>;
     quotaPollTtlMs?: number;
     honkboxModels?: () => Promise<HonkboxModelsResult>;
+    honkboxEndpoint?: () => Promise<{ baseUrl: string; apiKey?: string } | undefined>;
     characteristics?: readonly GradingCharacteristicRow[];
     characteristicTieBreak?: boolean;
     characteristicNow?: number;
@@ -143,6 +144,7 @@ function makeSelector(
       quotaPollTtlMs: opts.quotaPollTtlMs,
       clock: opts.clock,
       honkboxModels: opts.honkboxModels,
+      honkboxEndpoint: opts.honkboxEndpoint,
       characteristics: opts.characteristics,
       characteristicTieBreak: opts.characteristicTieBreak,
       characteristicNow: opts.characteristicNow,
@@ -489,6 +491,43 @@ describe("ProfileSelector honkbox modality", () => {
 
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
     expect(picks.map((candidate,) => candidate.profile),).toEqual(["b", "c",],);
+  });
+
+  it("consults the injected honkboxEndpoint even with no env vars set", async () => {
+    const catalog: HonkboxModelsResult = {
+      ok: true,
+      models: [{
+        id: "image-only",
+        slug: "image-only",
+        kind: "sd",
+        modality: { input: ["image",], output: ["image",], },
+      },],
+    };
+    let consulted = false;
+    const { selector, } = makeSelector(
+      [cfg("a", "a/good", "image-only",), cfg("c", "c/good", "unlisted",),],
+      {
+        a: { models: ["image-only",], },
+        c: { models: ["unlisted",], },
+      },
+      {
+        honkboxModels: async () => catalog,
+        honkboxEndpoint: async () => {
+          consulted = true;
+          return { baseUrl: "http://127.0.0.1:19090", };
+        },
+      },
+    );
+
+    const savedBase = process.env.HONKBOX_BASE_URL;
+    delete process.env.HONKBOX_BASE_URL;
+    try {
+      const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
+      expect(consulted,).toBe(true,);
+      expect(picks.map((candidate,) => candidate.profile),).toEqual(["c",],);
+    } finally {
+      if (savedBase !== undefined) { process.env.HONKBOX_BASE_URL = savedBase; }
+    }
   });
 });
 
