@@ -120,7 +120,6 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             log().info("Admin requested database backup", { userId: ctx.userId, name: backup.name, },);
             return jsonResponse({ backup: { name: backup.name, sizeBytes: backup.sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
             log().error("Database backup failed", asError(error,),);
             return jsonError({
               message: `Backup failed: ${asError(error,).message}`,

@@ -32,6 +32,7 @@ const STATUS_WARNING = "Message status is not in the export; messages are stored
 const OPENWEBUI_UNSUPPORTED_BLOCK_WARNING = "OpenWebUI reasoning/function_call blocks were ignored.";
 const OPENWEBUI_MODEL_PROVENANCE_WARNING =
   "OpenWebUI model ids are preserved as message provenance, not as loop-lore model config.";
+
 /**
  * Read `raw` as a member of a string-valued enum object.
  * @param values - the enum object (e.g. `ChatType`)
@@ -904,6 +905,7 @@ function characterAiMessages(value: unknown,): unknown[] | null {
 
   return null;
 }
+
 /** Parse a Character.AI chat export (JSON object or top-level array). */
 function parseCharacterAi(value: unknown, filename?: string,): ImportedChat | null {
   const raw = characterAiMessages(value,);
@@ -1178,6 +1180,7 @@ function parseGenericRoleJsonl(lines: string[], filename?: string,): ImportedCha
 function parseTopLevelArray(doc: unknown[], filename?: string,): ImportedChat | null {
   return parseCharacterAi(doc, filename,);
 }
+
 /**
  * Detect the format of a chat file and normalize it.
  * @param text - raw file contents
