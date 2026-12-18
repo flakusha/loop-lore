@@ -138,16 +138,24 @@
                 type="button"
                 class="asset-card"
                 style="border: 0; background: none; padding: 0"
+                x-data="{ thumbBroken: false }"
                 x-on:click="window.openAssetPreviewById(match.id)"
                 x-bind:title="t('gallery.findSimilarDistance', { distance: match.distance })"
                 data-testid="asset-preview-similar-item"
               >
                 <img
+                  x-show="!thumbBroken"
                   :src="'/api/v1/assets/' + match.id + '/thumb'"
                   alt=""
                   loading="lazy"
                   style="width: 72px; height: 72px; object-fit: cover"
+                  x-on:error="thumbBroken = true"
                 />
+                <span
+                  x-show="thumbBroken"
+                  x-text="t('gallery.assetFallback')"
+                  style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center"
+                ></span>
                 <span class="type" x-text="match.distance"></span>
               </button>
             </template>
