@@ -33,7 +33,7 @@ let assembleResult: Assembled = {
   sections: [],
 };
 
-const compactCalls: { messages: GenerationMessage[]; budget: number }[] = [];
+const compactCalls: { messages: GenerationMessage[]; budget: number; branchId?: string }[] = [];
 let compactResult: {
   messages: GenerationMessage[];
   compacted: boolean;
@@ -64,14 +64,20 @@ if (STRICTLY_ISOLATED) {
 }
 
 if (STRICTLY_ISOLATED) {
-  mock.module("../context-compactor", () => ({
-    ContextCompactor: class {
-      async compact(messages: GenerationMessage[], tokenBudget: number,): Promise<typeof compactResult> {
-        compactCalls.push({ messages, budget: tokenBudget, },);
-        if (compactThrows) { throw new Error("compactor down",); }
-        return compactResult;
-      }
+  mock.module("../summary-checkpoint", () => ({
+    compactWithCheckpoint: async (
+      opts: { messages: GenerationMessage[]; tokenBudget: number; branchId?: string },
+    ): Promise<typeof compactResult> => {
+      compactCalls.push({ messages: opts.messages, budget: opts.tokenBudget, branchId: opts.branchId, },);
+      if (compactThrows) { throw new Error("compactor down",); }
+      return compactResult;
     },
+  }),);
+}
+
+if (STRICTLY_ISOLATED) {
+  mock.module("../../chat/service/branch-helpers", () => ({
+    activeBranchId: async () => "branch-test",
   }),);
 }
 
@@ -81,7 +87,7 @@ if (STRICTLY_ISOLATED) {
 const { buildPrompt, } = await import("./build-prompt");
 const { resolveSystemPrompt: resolveFn, } = await import("../../prompts");
 const { PromptAssembler: AssemblerFn, } = await import("../../assistant/prompt-assembler");
-const { ContextCompactor: CompactorFn, } = await import("../context-compactor");
+const { compactWithCheckpoint: compactFn, } = await import("../summary-checkpoint");
 
 // Bun's mock.module is process-global: without --isolate, an earlier file
 // may have replaced these modules first (first-wins), so the factories
@@ -112,8 +118,8 @@ const assemblerSelfOk = await probe(async () => {
 },);
 
 const compactorSelfOk = await probe(async () => {
-  const inst = new CompactorFn({},);
-  return (await inst.compact([], 1,)) === compactResult;
+  const res = await compactFn({ database: {} as Kysely<DB>, messages: [], tokenBudget: 1, },);
+  return res === compactResult;
 },);
 
 const buildPromptSelfOk = promptsSelfOk && assemblerSelfOk && compactorSelfOk;
@@ -187,6 +193,7 @@ describeSelf("buildPrompt — explicit prompt passthrough", () => {
     assembleCalls.length = 0;
     const sections = [{ name: "system", chars: 3, tokens: 1, dropped: false, },];
     assembleResult = { ...assembleResult, sections, };
+    compactResult = { messages: assembleResult.messages, compacted: false, droppedTokens: 0, };
     const { messages, sections: got, } = await run({ prompt: [], },);
     expect(assembleCalls.length,).toBe(1,);
     expect(messages,).toBe(assembleResult.messages,);
@@ -215,40 +222,42 @@ describeSelf("buildPrompt — includeExamples precedence", () => {
   });
 },);
 
-describeSelf("buildPrompt — 85% compaction threshold", () => {
-  test("compacts when tokenCount exceeds 85% of the budget", async () => {
+describeSelf("buildPrompt — checkpoint compaction wiring", () => {
+  test("passes the assembled budget and active branch to compaction", async () => {
     compactCalls.length = 0;
-    assembleResult = { ...assembleResult, tokenCount: 851, tokenBudget: 1000, };
-    const { messages, compression, } = await run({}, {},);
+    assembleResult = { ...assembleResult, tokenCount: 900, tokenBudget: 1000, };
+    await run({}, {},);
     expect(compactCalls.length,).toBe(1,);
     expect(compactCalls[0]!.budget,).toBe(1000,);
+    expect(compactCalls[0]!.branchId,).toBe("branch-test",);
+  });
+
+  test("applies the compacted list and compression metadata", async () => {
+    compactCalls.length = 0;
+    compactResult = {
+      messages: [{ role: "system", content: "[Conversation Summary]\\nsum", },],
+      compacted: true,
+      droppedTokens: 100,
+    };
+
+    const { messages, compression, } = await run({}, {},);
     expect(messages,).toBe(compactResult.messages,);
     // TASK-ctx-metrics: compaction outcome lands in the compression metadata.
     expect(compression.compacted,).toBe(true,);
     expect(compression.compactedTokens,).toBe(compactResult.droppedTokens,);
   });
 
-  test("skips compaction at exactly 85% of the budget (strict >)", async () => {
+  test("keeps assembled messages when compaction reports no change", async () => {
     compactCalls.length = 0;
-    assembleResult = { ...assembleResult, tokenCount: 850, tokenBudget: 1000, };
-    const { messages, } = await run({}, {},);
-    expect(compactCalls.length,).toBe(0,);
-    expect(messages,).toBe(assembleResult.messages,);
-  });
-
-  test("keeps assembled messages when the compactor reports no compaction", async () => {
-    compactCalls.length = 0;
-    compactResult = { ...compactResult, compacted: false, };
-    assembleResult = { ...assembleResult, tokenCount: 900, tokenBudget: 1000, };
+    compactResult = { messages: assembleResult.messages, compacted: false, droppedTokens: 0, };
     const { messages, } = await run({}, {},);
     expect(compactCalls.length,).toBe(1,);
     expect(messages,).toBe(assembleResult.messages,);
   });
 
-  test("proceeds with full context when the compactor throws", async () => {
+  test("proceeds with full context when compaction throws", async () => {
     compactCalls.length = 0;
     compactThrows = true;
-    assembleResult = { ...assembleResult, tokenCount: 900, tokenBudget: 1000, };
     const { messages, } = await run({}, {},);
     expect(compactCalls.length,).toBe(1,);
     expect(messages,).toBe(assembleResult.messages,);

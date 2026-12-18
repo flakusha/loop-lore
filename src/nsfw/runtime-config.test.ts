@@ -33,27 +33,21 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: false,
       nsfwMinAge: 21,
-      defaultNsfwScope: "user",
       consentRequired: false,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
     const cfg = getRuntimeNsfwConfig();
     expect(cfg.allowNsfw,).toBe(false,);
     expect(cfg.nsfwMinAge,).toBe(21,);
-    expect(cfg.defaultNsfwScope,).toBe("user",);
     expect(cfg.consentRequired,).toBe(false,);
-    expect(cfg.auditLogging,).toBe(true,);
   });
 
   test("update applies partial changes to the live store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -62,7 +56,6 @@ describe("nsfw runtime config store", () => {
     expect(cfg.allowNsfw,).toBe(false,);
     expect(cfg.nsfwMinAge,).toBe(21,);
     // Untouched fields keep their values.
-    expect(cfg.defaultNsfwScope,).toBe("chat",);
     expect(cfg.consentRequired,).toBe(true,);
   });
 
@@ -70,9 +63,7 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -85,9 +76,7 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -104,9 +93,7 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: false,
       nsfwMinAge: 21,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -115,9 +102,7 @@ describe("nsfw runtime config store", () => {
     const effective = effectiveNsfwConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -130,9 +115,7 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 
@@ -152,9 +135,7 @@ describe("nsfw runtime config store", () => {
     initNsfwRuntimeConfig({
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: true,
       useLlmClassifier: false,
     },);
 

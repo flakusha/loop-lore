@@ -18,8 +18,9 @@
  */
 import type { Kysely, } from "kysely";
 import { resolveModelRole, } from "../../admin/model-roles";
-import { compactPromptHistory, reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
+import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
 import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
+import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
@@ -27,6 +28,7 @@ import { getLogger, } from "../../logger";
 import { asError, uid, } from "../../utils";
 import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
+import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenDeps, } from "./deps";
 
@@ -138,8 +140,16 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   // default: a model with a smaller context window would otherwise pass a
   // prompt the provider rejects straight through.
   const beforeCompaction = [...prompt.messages,];
-  const compaction = await compactPromptHistory(prompt.messages, prompt.tokenBudget,);
+  const compaction = await compactWithCheckpoint({
+    database,
+    messages: prompt.messages,
+    tokenBudget: prompt.tokenBudget,
+    branchId: (await activeBranchId(database, chatId,)) ?? undefined,
+    requireShrink: true,
+  },);
+
   if (compaction.compacted) {
+    prompt.messages = compaction.messages;
     let compactedTokenCount = 0;
     for (const message of prompt.messages) { compactedTokenCount += defaultTokenCount(message.content,); }
     prompt.tokenCount = compactedTokenCount;
@@ -147,7 +157,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
       droppedTokens: prompt.compression?.droppedTokens ?? 0,
       droppedSections: prompt.compression?.droppedSections ?? [],
       compacted: true,
-      compactedTokens: compaction.compactedTokens,
+      compactedTokens: compaction.droppedTokens,
       summary: compaction.summary,
     };
 

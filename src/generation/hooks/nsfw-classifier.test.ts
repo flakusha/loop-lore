@@ -41,9 +41,7 @@ function makeCtx(overrides?: Partial<HookContext>,): HookContext {
     nsfwConfig: {
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: false,
       useLlmClassifier: true,
     },
     db: {} as Kysely<DB>,

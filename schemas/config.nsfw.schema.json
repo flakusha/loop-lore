@@ -19,25 +19,10 @@
           "default": 18,
           "description": "Minimum age for NSFW content"
         },
-        "defaultNsfwScope": {
-          "type": "string",
-          "enum": [
-            "chat",
-            "user",
-            "world"
-          ],
-          "default": "chat",
-          "description": "Default NSFW scope for new chats"
-        },
         "consentRequired": {
           "type": "boolean",
           "default": true,
           "description": "Require consent before NSFW encounters"
-        },
-        "auditLogging": {
-          "type": "boolean",
-          "default": true,
-          "description": "Log NSFW gate decisions to audit trail"
         },
         "piiSecret": {
           "type": "string",

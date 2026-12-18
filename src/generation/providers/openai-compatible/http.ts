@@ -70,15 +70,16 @@ function applyLlamaParams(body: Record<string, unknown>, params: GenerateRequest
  * is not part of the wire format. Text-only messages pass through untouched.
  * @param msg
  */
-function withoutCacheBand(msg: GenerationMessage,): GenerationMessage {
-  if (msg.cacheBand === undefined) { return msg; }
+function withoutInternalFields(msg: GenerationMessage,): GenerationMessage {
+  if (msg.cacheBand === undefined && msg.id === undefined) { return msg; }
   const clean = { ...msg, };
   delete clean.cacheBand;
+  delete clean.id;
   return clean;
 }
 
 function toOpenAiMessage(msg: GenerationMessage,): GenerationMessage | Record<string, unknown> {
-  const clean = withoutCacheBand(msg,);
+  const clean = withoutInternalFields(msg,);
   if (!clean.images || clean.images.length === 0) { return clean; }
 
   const { images, ...rest } = clean;

@@ -77,6 +77,12 @@ export interface GenerationMessage {
   tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
   /** Internal cache-ordering metadata; stripped by providers that do not consume it. */
   cacheBand?: "stable" | "conversation" | "volatile";
+  /**
+   * Internal DB row id, set only by DB-backed prompt sections (chat history).
+   * Used by summary checkpoints to key a persisted summary to its span; it is
+   * not part of any provider wire format and is stripped before serialization.
+   */
+  id?: string;
 }
 
 // ── Detection configuration interfaces ─────────────────────

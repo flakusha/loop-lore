@@ -62,6 +62,7 @@ export const chatHistorySection: SectionBuilder = {
       // thinking wastes context budget (2-5x answer length) with no proven
       // benefit. Opt-in via params.includeThinking selects it conditionally.
       .select([
+        "id",
         "role",
         "content",
         "content_encoding",
@@ -128,8 +129,8 @@ export const chatHistorySection: SectionBuilder = {
 
       out.push(
         row.role === MessageRole.System
-          ? { role: MessageRole.User, content: wrapSection("system_event", content,), }
-          : { role: row.role, content: shownContent, },
+          ? { id: row.id, role: MessageRole.User, content: wrapSection("system_event", content,), }
+          : { id: row.id, role: row.role, content: shownContent, },
       );
     }
 

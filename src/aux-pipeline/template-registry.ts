@@ -193,4 +193,12 @@ export const AUX_CLASSIFICATION_TASKS: Readonly<Record<AuxTaskName, Classificati
     // Long structured rewrite (multi-heading, multi-shot), deterministic.
     call: { timeoutMs: 15_000, maxTokens: 2000, temperature: 0, },
   },),
+  "image-prompt": defineClassificationTask({
+    task: "image-prompt",
+    purpose: null, // caller-built messages come from the image prompt templates
+    labels: [],
+    preferClassifier: false,
+    // One short SD prompt rewrite; caller passes the profile token hint.
+    call: { timeoutMs: 15_000, maxTokens: 400, temperature: 0.7, },
+  },),
 };

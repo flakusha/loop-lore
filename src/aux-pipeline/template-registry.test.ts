@@ -37,6 +37,7 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
         "carriage",
         "chat-title",
         "gm-tool",
+        "image-prompt",
         "immersion-audit",
         "injection-check",
         "intent",
@@ -91,7 +92,14 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
       .map(([task,],) => task)
       .sort();
 
-    expect(nullPurpose,).toEqual(["adapt", "immersion-audit", "message-action", "minimax-prompt", "prompt-improve",],);
+    expect(nullPurpose,).toEqual([
+      "adapt",
+      "image-prompt",
+      "immersion-audit",
+      "message-action",
+      "minimax-prompt",
+      "prompt-improve",
+    ],);
   });
 });
 

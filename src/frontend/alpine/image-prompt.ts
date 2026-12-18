@@ -119,13 +119,9 @@ export const imagePrompt:
 
     async submitImagePrompt() {
       const msgId = this._imagePromptMessageId;
-      const prompt = this._imagePromptText.trim();
       if (!msgId) { return; }
-      if (!prompt) {
-        this.$dispatch?.("show-toast", { type: "warning", message: t("toasts.enterImagePrompt",), },);
-        return;
-      }
-
-      await this.generateImageFromMessage(msgId, capImagePrompt(prompt,),);
+      // A blank prompt asks the assistant to draft one from chat state; the
+      // draft path confirms admission before anything is sent.
+      await this.generateImageFromMessage(msgId, capImagePrompt(this._imagePromptText.trim(),),);
     },
   };

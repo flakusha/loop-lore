@@ -21,9 +21,7 @@ export type NsfwRuntimeConfig = NsfwConfig;
 const DEFAULTS: NsfwRuntimeConfig = {
   allowNsfw: true,
   nsfwMinAge: 18,
-  defaultNsfwScope: "chat",
   consentRequired: true,
-  auditLogging: true,
   // Mirrors the canonical file default (packages/core/src/config/sections/
   // nsfw.ts NSFW_DEFAULTS); the store must not invent a different default.
   useLlmClassifier: true,

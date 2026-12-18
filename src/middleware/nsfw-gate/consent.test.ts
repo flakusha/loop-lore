@@ -23,7 +23,6 @@ import {
   insertNsfwUserPreferences,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { checkChatNsfwAccess, } from "./access";
 import { checkNsfwWithConsent, } from "./consent";
 import { getLatestConsent, hasActiveConsent, recordNsfwConsent, } from "./consent-ledger";
 
@@ -364,35 +363,6 @@ describe("checkNsfwWithConsent (DB-backed)", () => {
     // Participant B's NSFW_MILD ceiling wins over A's EXTREME preference.
     expect(result.enforcement.user_preference,).toBe(NSFWContentRating.NSFW_MILD,);
     expect(result.enforcement.effective_limit,).toBe(NSFWContentRating.NSFW_MILD,);
-  });
-
-  test("weakest link: participant without age gate blocks chat access", async () => {
-    const userC = "u-gate-ok";
-    const userD = "u-gate-no";
-    await insertUsers(db, userC, "Gate OK", {
-      id: userC as never,
-      birth_date: "1990-01-01",
-      age_gate_accepted_at: "2026-01-01T00:00:00Z",
-    },);
-
-    await insertUsers(db, userD, "Gate No", {
-      id: userD as never,
-      birth_date: "1990-01-01",
-      age_gate_accepted_at: null,
-    },);
-
-    await insertChats(db, "gate-link", userC, { id: "chat-gate-link" as never, },);
-    const actorC = "actor-gate-ok";
-    const actorD = "actor-gate-no";
-    await insertActors(db, actorC, { id: actorC as never, user_id: userC, },);
-    await insertActors(db, actorD, { id: actorD as never, user_id: userD, },);
-    await insertChatParticipants(db, "chat-gate-link", actorC,);
-    await insertChatParticipants(db, "chat-gate-link", actorD,);
-
-    const config = makeConfig();
-    const result = await checkChatNsfwAccess(db, config, userC, "chat-gate-link",);
-    expect(result.allowed,).toBe(false,);
-    expect(result.reason,).toBe("participant_blocked:age_gate_not_accepted",);
   });
 
   test("participant without age gate is denied by the consent gate (weakest-link deny)", async () => {

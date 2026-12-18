@@ -55,9 +55,7 @@ describe("ConfigSchema", () => {
     const map = envMap();
     expect(map.ALLOW_NSFW,).toBe("nsfw.allowNsfw",);
     expect(map.NSFW_MIN_AGE,).toBe("nsfw.nsfwMinAge",);
-    expect(map.NSFW_DEFAULT_SCOPE,).toBe("nsfw.defaultNsfwScope",);
     expect(map.NSFW_CONSENT_REQUIRED,).toBe("nsfw.consentRequired",);
-    expect(map.NSFW_AUDIT_LOGGING,).toBe("nsfw.auditLogging",);
   });
 
   test("envMap includes testing config", () => {

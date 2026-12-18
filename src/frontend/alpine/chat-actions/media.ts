@@ -106,6 +106,46 @@ async function refreshGalleryQuietly(ctx: Pick<ChatState, "loadGalleryAssets">,)
   }
 }
 
+/** Minimal chat state the draft request and admission need. */
+interface ImageDraftDeps {
+  activeChat: string | null;
+  _imagePromptText: string;
+  $dispatch?: (event: string, detail?: unknown,) => void;
+}
+
+/**
+ * Request an assistant image prompt from chat state, then gate it on user
+ * admission. The native confirm dialog is this codebase's confirmation
+ * convention (Enter / OK accepts, Escape / Cancel declines) - the same gate
+ * /modify and every entity action use. Nothing is generated here.
+ * @param deps - chat state fields the request and admission need
+ * @param msgId - message the image is generated for
+ * @returns the admitted prompt, or null when declined or unavailable
+ */
+async function requestImageDraft(deps: ImageDraftDeps, msgId: string,): Promise<string | null> {
+  try {
+    const res = await apiFetch("/api/v1/generation/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", },
+      body: jsonBody({ chatId: deps.activeChat, messageId: msgId, },),
+    },);
+
+    const body = await safeResponseJson(res,) as { draft?: { prompt?: string } } | null;
+    const draft = capImagePrompt(body?.draft?.prompt?.trim() ?? "",);
+    if (!res.ok || !draft) {
+      deps.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedGenerateImage",), },);
+      return null;
+    }
+
+    // Keep the draft visible/editable behind the modal: declining leaves it.
+    deps._imagePromptText = draft;
+    return confirm(`Generate with this drafted prompt?\n\n${draft}`,) ? draft : null;
+  } catch {
+    deps.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorGeneratingImage",), },);
+    return null;
+  }
+}
+
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
   ...imagePrompt,
   ...imageGenOptions,
@@ -168,24 +208,22 @@ export const media: Partial<ChatState> & MediaState & ThisType<ChatState & Media
     // Busy guard: a second click while the request is in flight must not
     // queue another paid render (the button toggles to cancel instead).
     if (this._imageGenerating[msgId]) { return; }
-    const prompt = capImagePrompt(promptOverride.trim(),);
-    if (!prompt) {
-      this.$dispatch?.("show-toast", {
-        type: "warning",
-        message: t("toasts.messageNoContentForImage",),
-      },);
-
-      return;
-    }
-
-    // Remember the prompt so regenerate can re-run it without the editor.
-    this.rememberImagePrompt(msgId, prompt,);
-
-    // Close only once the send is accepted: a refusal keeps the edited prompt.
-    if (this._imagePromptOpen && this._imagePromptMessageId === msgId) { this.closeImagePrompt(); }
 
     this._imageGenerating[msgId] = true;
     try {
+      // A blank prompt asks the assistant to draft one from chat state; the
+      // draft is admitted by the user before anything is sent.
+      let prompt = capImagePrompt(promptOverride.trim(),);
+      if (!prompt) {
+        prompt = (await requestImageDraft(this, msgId,)) ?? "";
+        if (!prompt) { return; }
+      }
+
+      // Remember the prompt so regenerate can re-run it without the editor.
+      this.rememberImagePrompt(msgId, prompt,);
+
+      // Close only once the send is accepted: a refusal keeps the edited prompt.
+      if (this._imagePromptOpen && this._imagePromptMessageId === msgId) { this.closeImagePrompt(); }
       const res = await apiFetch("/api/v1/generation/image", {
         method: "POST",
         headers: { "Content-Type": "application/json", },

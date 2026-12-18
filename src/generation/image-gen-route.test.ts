@@ -32,13 +32,28 @@ import {
 } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertAssets, insertChats, insertMessages, } from "../test-utils/insert-helpers";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
 import * as realHonkboxDispatch from "./honkbox-image-dispatch";
 import * as realImageEngine from "./image-engine";
 import type * as imageGenRoute from "./image-gen-route";
+
+import * as realAuxRunner from "../aux-pipeline/runner";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Tests for image-gen-route.ts — LoRA opt-in / unsupported-backend behavior.
+ *
+ * Scope: input validation, LoRA passthrough, unsupported-backend guard.
+ * generateImages is mocked so no real image generation occurs.
+ */
+// Capture real modules before mocking so each mock re-exposes the module's
+// other exports and overrides only the specific function under test. Bun's
+// mock.module leaks across files without --isolate; mocking a whole module
+// breaking unrelated tests that import the same barrel/module.
+// (no realDb import: ../db/index is intentionally unstubbed; see NOTE above)
 
 /** Selection the mocked resolver returns; undefined = no stored selection. */
 let resolvedWorkflowForTests: string | undefined;
@@ -51,8 +66,31 @@ const honkboxCalls: Array<Record<string, unknown>> = [];
 /** Target returned by the mocked honkbox capability gate. */
 let honkboxTargetForTests: Awaited<ReturnType<typeof realHonkboxDispatch.honkboxImageTarget>> | undefined;
 
-// ── Mutable call-history containers (mutated in beforeEach, read in tests) ──────
+/** AUX call history for the drafting path (messages per call). */
+const auxCalls: { role: string; content: string }[][] = [];
 
+/** Result the mocked AUX caller returns; null = model unavailable. */
+let auxResultForTests: { content: string } | null = { content: "drafted prompt", };
+
+async function mockCallAux(
+  _task: unknown,
+  _config: unknown,
+  _db: unknown,
+  messages: { role: string; content: string }[],
+  _opts: unknown,
+) {
+  auxCalls.push(messages,);
+  return auxResultForTests
+    ? {
+      ...auxResultForTests,
+      model: "test-model",
+      provider: "test",
+      latencyMs: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+    }
+    : null;
+}
 const generateImagesCalls: Array<[unknown, Record<string, unknown>,]> = [];
 const persistGeneratedCalls: Array<{ links: Array<{ entityType: string; entityId: string; label: string }> }> = [];
 /** bindGeneratedActorAvatar call history (Avatar Dogfood slice 1). */
@@ -1430,6 +1468,62 @@ describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
       expect(honkboxCalls,).toHaveLength(0,);
       expect(generateImagesCalls,).toHaveLength(0,);
       expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  beforeEach(() => {
+    auxCalls.length = 0;
+    auxResultForTests = { content: "drafted prompt", };
+    generateImagesCalls.length = 0;
+  },);
+
+  it("returns a drafted prompt for admission instead of generating", async () => {
+    const db = await migratedDb();
+    try {
+      const userId = await insertUsers(db, "draft-user", "Draft User",);
+      const charId = await insertActors(db, "Iria", { description: "an elf ranger", },);
+      const chatId = await insertChats(db, "Tavern", userId,);
+      const messageId = await insertMessages(db, chatId, charId, MessageRole.Assistant, "The door creaks open.", {
+        created_at: "2026-01-01T00:00:01Z",
+      },);
+
+      const res = await handleImageGeneration({ chatId, messageId, }, db, userId,);
+
+      expect(res.status,).toBe(200,);
+      const json = (await res.json()) as {
+        requiresConfirmation?: boolean;
+        draft?: { prompt?: string; mode?: string; detail?: string; profileId?: string };
+      };
+
+      expect(json.requiresConfirmation,).toBe(true,);
+      expect(json.draft?.prompt,).toBe("drafted prompt",);
+      expect(json.draft?.mode,).toBe("last",);
+      expect(json.draft?.detail,).toBe("balanced",);
+      expect(json.draft?.profileId,).toBeTruthy();
+      expect(generateImagesCalls,).toHaveLength(0,);
+      expect(auxCalls,).toHaveLength(1,);
+      expect(auxCalls[0]![0]!.role,).toBe("system",);
+      expect(auxCalls[0]![1]!.content,).toContain("The door creaks open.",);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("returns 422 without generating when the drafting model is unavailable", async () => {
+    auxResultForTests = null;
+    const db = await migratedDb();
+    try {
+      const userId = await insertUsers(db, "draft-user", "Draft User",);
+      const chatId = await insertChats(db, "Quiet room", userId,);
+
+      const res = await handleImageGeneration({ chatId, }, db, userId,);
+
+      expect(res.status,).toBe(422,);
+      const json = (await res.json()) as { error?: string };
+      expect(json.error,).toBe("image_prompt_draft_unavailable",);
+      expect(generateImagesCalls,).toHaveLength(0,);
     } finally {
       await db.destroy();
     }

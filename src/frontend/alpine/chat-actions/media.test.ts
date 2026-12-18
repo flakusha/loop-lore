@@ -146,11 +146,46 @@ describeOrSkip("media.generateImageFromMessage", () => {
     expect(calls.length,).toBe(1,);
   });
 
-  test("warns when the edited prompt is blank", async () => {
+  test("drafts a blank prompt, asks admission, then generates with the draft", async () => {
+    const bodies: { prompt?: string; chatId?: string; messageId?: string }[] = [];
+    handler = async (_url, opts,) => {
+      const body = JSON.parse(String(opts?.body ?? "{}",),) as { prompt?: string };
+      bodies.push(body,);
+      return bodies.length === 1
+        ? Response.json({ requiresConfirmation: true, draft: { prompt: "drafted scene", }, },)
+        : Response.json({ data: [], },);
+    };
+
     const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
-    await media.generateImageFromMessage!.call(ctx as never, "m1", "   ",);
-    expect(ctx.toasts[0]!.type,).toBe("warning",);
-    expect(calls,).toEqual([],);
+    const originalConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    try {
+      await media.generateImageFromMessage!.call(ctx as never, "m1", "   ",);
+    } finally {
+      globalThis.confirm = originalConfirm;
+    }
+
+    expect(bodies[0]!.prompt,).toBeUndefined();
+    expect(bodies[0]!.chatId,).toBe("chat-1",);
+    expect(bodies[0]!.messageId,).toBe("m1",);
+    expect(bodies[1]!.prompt,).toBe("drafted scene",);
+    expect(ctx._imagePromptText,).toBe("drafted scene",);
+  });
+
+  test("keeps the drafted prompt editable when admission is declined", async () => {
+    handler = async () => Response.json({ requiresConfirmation: true, draft: { prompt: "drafted scene", }, },);
+    const ctx = buildCtx({ messages: [{ id: "m1", content: "", },], },);
+    const originalConfirm = globalThis.confirm;
+    globalThis.confirm = () => false;
+    try {
+      await media.generateImageFromMessage!.call(ctx as never, "m1", "",);
+    } finally {
+      globalThis.confirm = originalConfirm;
+    }
+
+    expect(calls.length,).toBe(1,);
+    expect(ctx._imagePromptText,).toBe("drafted scene",);
+    expect(ctx._imageGenerating.m1,).toBe(false,);
   });
 
   test("POSTs the edited prompt, appends the returned asset, and toasts on success", async () => {

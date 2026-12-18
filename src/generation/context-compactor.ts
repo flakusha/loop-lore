@@ -38,6 +38,16 @@ export interface ContextCompactorOptions {
   summarizer?: Summarizer;
 }
 
+/** What a compaction would fold, before any summary is produced. */
+export interface CompactionPlan {
+  /** System instruction messages, preserved verbatim. */
+  system: GenerationMessage[];
+  /** Conversation messages folded into the summary. */
+  older: GenerationMessage[];
+  /** Most-recent messages kept untouched. */
+  keep: GenerationMessage[];
+}
+
 const SUMMARY_ROLE = "system" as const;
 const SUMMARY_PREFIX = "[Conversation Summary]";
 
@@ -70,18 +80,15 @@ export class ContextCompactor {
   }
 
   /**
-   * Returns a compacted message list. If under threshold, input is
-   * returned unchanged (compacted: false).
+   * Decide what a compaction would fold, without summarizing. Returns null
+   * when the prompt is under threshold or there is nothing to fold.
    * @param messages
    * @param tokenBudget
-   * @returns The original list untouched when under threshold, otherwise the
-   *   trimmed list with older turns replaced by one summary message.
+   * @returns the fold plan, or null when no compaction applies
    */
-  async compact(messages: GenerationMessage[], tokenBudget: number,): Promise<CompactResult> {
+  plan(messages: GenerationMessage[], tokenBudget: number,): CompactionPlan | null {
     const total = this.totalTokens(messages,);
-    if (total <= tokenBudget * this.threshold || messages.length <= this.keepLast) {
-      return { messages, compacted: false, droppedTokens: 0, };
-    }
+    if (total <= tokenBudget * this.threshold || messages.length <= this.keepLast) { return null; }
 
     // System messages carry character / lore / policy instructions: never
     // fold them into an extractive digest. Preserve them verbatim and compact
@@ -90,26 +97,53 @@ export class ContextCompactor {
     const rest = messages.filter((m,) => m.role !== "system");
     const keep = rest.slice(-this.keepLast,);
     const older = rest.slice(0, rest.length - this.keepLast,);
-    if (older.length === 0) {
-      return { messages, compacted: false, droppedTokens: 0, };
-    }
+    if (older.length === 0) { return null; }
+    return { system, older, keep, };
+  }
 
-    const segments = Array.from(older, (m,) => `${m.role}: ${m.content ?? ""}`,);
-    const summary = await this.summarizer(segments,);
+  /**
+   * Summarize the folded window through the configured summarizer.
+   * @param messages - messages to fold (the plan older window)
+   * @returns summary text
+   */
+  async summarize(messages: GenerationMessage[],): Promise<string> {
+    const segments = Array.from(messages, (m,) => `${m.role}: ${m.content ?? ""}`,);
+    return this.summarizer(segments,);
+  }
 
+  /**
+   * Assemble the compacted list for an already-computed summary.
+   * @param plan - fold plan from {@link plan}
+   * @param summary - summary text, reused or freshly computed
+   * @returns the compacted result
+   */
+  applyPlan(plan: CompactionPlan, summary: string,): CompactResult {
     const summaryMessage: GenerationMessage = {
       role: SUMMARY_ROLE,
       content: `${SUMMARY_PREFIX}\n${summary}`,
       cacheBand: "conversation",
     };
 
-    const droppedTokens = this.totalTokens(older,);
     return {
-      messages: [...system, summaryMessage, ...keep,],
+      messages: [...plan.system, summaryMessage, ...plan.keep,],
       compacted: true,
       summary,
-      droppedTokens,
+      droppedTokens: this.totalTokens(plan.older,),
     };
+  }
+
+  /**
+   * Returns a compacted message list. If under threshold, input is
+   * returned unchanged (compacted: false).
+   * @param messages
+   * @param tokenBudget
+   * @returns The original list untouched when under threshold, otherwise the
+   *   trimmed list with older turns replaced by one summary message.
+   */
+  async compact(messages: GenerationMessage[], tokenBudget: number,): Promise<CompactResult> {
+    const plan = this.plan(messages, tokenBudget,);
+    if (!plan) { return { messages, compacted: false, droppedTokens: 0, }; }
+    return this.applyPlan(plan, await this.summarize(plan.older,),);
   }
 }
 

@@ -209,7 +209,7 @@ export async function runContentHooks(opts: RunContentHooksOpts,): Promise<Conte
       eventTypes: enabledEventTypes,
       config,
       nsfwConfig: config.nsfw ??
-        { allowNsfw: false, nsfwMinAge: 0, defaultNsfwScope: "chat", consentRequired: true, auditLogging: true, },
+        { allowNsfw: false, nsfwMinAge: 0, consentRequired: true, },
       db: database,
     },
   },);

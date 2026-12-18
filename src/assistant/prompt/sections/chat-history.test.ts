@@ -109,7 +109,7 @@ describe("chatHistorySection — content_encoding pass-through vs gzip decode", 
       const visible = MessageVisibility.Visible;
       // Explicit, monotonically increasing created_at so the section's
       // "most-recent-first then reverse" ordering is deterministic.
-      await insertMessages(db, chat.id, actor.id, MessageRole.User, identityBody, {
+      const identityId = await insertMessages(db, chat.id, actor.id, MessageRole.User, identityBody, {
         content_encoding: identityEnc,
         status: confirmed,
         visibility: visible,
@@ -126,7 +126,7 @@ describe("chatHistorySection — content_encoding pass-through vs gzip decode", 
       const out = await chatHistorySection.build(ctx,);
 
       expect(out,).toHaveLength(2,);
-      expect(out[0],).toEqual({ role: MessageRole.User, content: identityBody, },);
+      expect(out[0],).toEqual({ id: identityId, role: MessageRole.User, content: identityBody, },);
       // The gzip row MUST arrive as the decoded plaintext — never as the
       // raw base64 string the encoder stored.
       expect(out[1]?.content,).toBe(longBody,);

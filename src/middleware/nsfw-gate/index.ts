@@ -9,7 +9,6 @@
  */
 export {
   canAccessNsfw,
-  checkChatNsfwAccess,
   checkIntimacyForNsfw,
   getActorContentRating,
 } from "./access";

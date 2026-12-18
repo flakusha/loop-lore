@@ -289,9 +289,7 @@ function makeConfig(): Config {
     nsfw: {
       allowNsfw: true,
       nsfwMinAge: 18,
-      defaultNsfwScope: "chat",
       consentRequired: true,
-      auditLogging: false,
       useLlmClassifier: false,
     },
     templates: { llm: { systemPrompts: {}, }, },

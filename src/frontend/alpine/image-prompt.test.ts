@@ -104,13 +104,12 @@ describe("imagePrompt", () => {
     expect(ctx._imagePromptOpen,).toBe(true,);
   });
 
-  test("submit warns and sends nothing for a blank prompt", async () => {
+  test("submit forwards a blank prompt so the assistant can draft one", async () => {
     const ctx = buildCtx({ messages: [{ id: "m1", role: "user", content: "", },], },);
     ctx.openImagePrompt("m1",);
     ctx._imagePromptText = "   ";
     await ctx.submitImagePrompt();
-    expect(ctx.sent,).toEqual([],);
-    expect(ctx.toasts[0]!.type,).toBe("warning",);
+    expect(ctx.sent,).toEqual([{ msgId: "m1", prompt: "", },],);
     expect(ctx._imagePromptOpen,).toBe(true,);
   });
 

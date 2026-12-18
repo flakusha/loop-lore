@@ -26,6 +26,7 @@ export type AuxTaskName =
   | "carriage"
   | "adapt"
   | "immersion-audit"
+  | "image-prompt"
   | "minimax-prompt";
 
 /** Per-call options for `callAux`. All optional — runner defaults apply. */

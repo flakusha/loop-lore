@@ -14,10 +14,11 @@ import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
 import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
 import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
+import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
-import { ContextCompactor, } from "../context-compactor";
+import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
 
@@ -112,11 +113,12 @@ export async function buildPrompt({
     { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, };
 
   try {
-    const compactor = new ContextCompactor();
-    const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactor.compact(
+    const { messages: compacted, compacted: didCompact, droppedTokens, summary, } = await compactWithCheckpoint({
+      database,
       messages,
-      assembled.tokenBudget,
-    );
+      tokenBudget: assembled.tokenBudget,
+      branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
+    },);
 
     if (didCompact) {
       sections = reconcileSectionsAfterCompaction(messages, sections, compacted,);

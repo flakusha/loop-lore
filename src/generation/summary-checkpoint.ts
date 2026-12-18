@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Branch-pinned summary checkpoints (pyre #3, read-only first slice).
+ * Branch-pinned summary checkpoints (pyre #3).
  *
  * A checkpoint persists one compactor summary keyed by its anchor message
  * and the content hash of the branch prefix ending at that anchor. It
@@ -20,18 +20,23 @@
  * and keeps second-granularity, so an edit within the same second could
  * pass undetected. Content bytes are the ground truth edits change.
  *
- * Persistence route (prepared, not yet wired): the checkpoint rides in
- * `messages.metadata` under `summary_checkpoint`, the same JSON-blob
- * pattern as the quality layerTrace stamp, merged without disturbing
- * sibling keys. Live stamping is blocked today because the compaction
- * call sites only see `GenerationMessage[]` — no message ids or
- * metadata survive prompt assembly (chatHistorySection selects neither
- * `id` nor `metadata`), and `compactPromptHistory` has no DB handle.
- * Consumption (injecting a valid checkpoint) is likewise a follow-up:
- * this module computes validity only and changes no prompt behaviour.
+ * Persistence: the checkpoint rides in `messages.metadata` under
+ * `summary_checkpoint`, the same JSON-blob pattern as the quality
+ * layerTrace stamp, merged without disturbing sibling keys. The chat
+ * history section carries each row id on its GenerationMessage, so a
+ * compaction can name the span it folded; {@link compactWithCheckpoint}
+ * reads a valid checkpoint before summarizing and stamps a fresh one
+ * after. Key = anchor row (hence chat) + span id range + branch id +
+ * content hash: reuse needs all four unchanged, so an append, edit,
+ * swipe or branch switch recomputes rather than leaking another
+ * branch summary.
  */
+import type { Kysely, } from "kysely";
 import { createHash, type Hash, } from "node:crypto";
+import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
+import { type CompactResult, ContextCompactor, } from "./context-compactor";
+import type { GenerationMessage, } from "./gen-types-options";
 
 // ponytail: hard cap matching the extractive summarizer's own MAX, so a
 // stored checkpoint never exceeds what the ephemeral summary would have
@@ -248,4 +253,157 @@ function capSummary(summary: string,): string {
   return summary.length > MAX_CHECKPOINT_SUMMARY_CHARS
     ? summary.slice(0, MAX_CHECKPOINT_SUMMARY_CHARS,)
     : summary;
+}
+
+/** A persisted checkpoint span derived from the messages a compaction folds. */
+export interface CheckpointSpan {
+  anchorId: string;
+  spanStartId: string;
+  /** Span messages in prompt order, with their content for hashing. */
+  messages: CheckpointMessageInput[];
+}
+
+/**
+ * Derive the checkpoint span for a folded window. Returns null unless every
+ * folded message carries a DB id: a partial span would let the summary cover
+ * messages the hash cannot see.
+ * @param messages - folded window from a compaction plan
+ * @returns the span, or null when it cannot be keyed safely
+ */
+export function checkpointSpan(messages: readonly GenerationMessage[],): CheckpointSpan | null {
+  if (messages.length === 0) { return null; }
+  const inputs: CheckpointMessageInput[] = [];
+  for (const m of messages) {
+    if (!m.id) { return null; }
+    inputs.push({ id: m.id, content: m.content ?? "", },);
+  }
+
+  const first = inputs[0]!;
+  const last = inputs[inputs.length - 1]!;
+  return { anchorId: last.id, spanStartId: first.id, messages: inputs, };
+}
+
+/**
+ * Read the checkpoint stamped on a message row, if any.
+ * @param db
+ * @param anchorMessageId
+ * @returns the parsed checkpoint, or null
+ */
+export async function loadCheckpoint(
+  db: Kysely<DB>,
+  anchorMessageId: string,
+): Promise<SummaryCheckpoint | null> {
+  const row = await db
+    .selectFrom("messages",)
+    .select(["metadata",],)
+    .where("id", "=", anchorMessageId,)
+    .executeTakeFirst();
+
+  return row ? checkpointFromMetadata(row.metadata,) : null;
+}
+
+/**
+ * Stamp a checkpoint onto its anchor row, preserving sibling metadata keys.
+ * @param db
+ * @param checkpoint
+ * @returns true when the anchor row was updated
+ */
+export async function saveCheckpoint(
+  db: Kysely<DB>,
+  checkpoint: SummaryCheckpoint,
+): Promise<boolean> {
+  return db.transaction().execute(async (tx,) => {
+    const row = await tx
+      .selectFrom("messages",)
+      .select(["metadata",],)
+      .where("id", "=", checkpoint.anchorMessageId,)
+      .executeTakeFirst();
+
+    if (!row) { return false; }
+    await tx
+      .updateTable("messages",)
+      .set({ metadata: withCheckpointMetadata(row.metadata, checkpoint,), },)
+      .where("id", "=", checkpoint.anchorMessageId,)
+      .execute();
+
+    return true;
+  },);
+}
+
+/**
+ * Find a checkpoint reusable for `span` on `branchId`. Every axis must match:
+ * anchor, span start, branch, and the span content hash. A checkpoint from a
+ * different branch is never returned.
+ * @param db
+ * @param span
+ * @param branchId - active branch, when known
+ * @returns the reusable checkpoint, or null
+ */
+export async function findReusableCheckpoint(
+  db: Kysely<DB>,
+  span: CheckpointSpan,
+  branchId?: string,
+): Promise<SummaryCheckpoint | null> {
+  const checkpoint = await loadCheckpoint(db, span.anchorId,);
+  if (!checkpoint) { return null; }
+  if (checkpoint.anchorMessageId !== span.anchorId) { return null; }
+  if (checkpoint.spanStartId !== span.spanStartId) { return null; }
+  if ((checkpoint.branchId ?? null) !== (branchId ?? null)) { return null; }
+  return isCheckpointValid(checkpoint, branchPrefixHash(span.messages,),) ? checkpoint : null;
+}
+
+/** Options for {@link compactWithCheckpoint}. */
+export interface CheckpointCompactionOptions {
+  database: Kysely<DB>;
+  messages: GenerationMessage[];
+  tokenBudget: number;
+  /** Active branch; summaries from another branch are never reused. */
+  branchId?: string;
+  compactor?: ContextCompactor;
+  /** Reject a compaction that does not shrink the prompt (default false). */
+  requireShrink?: boolean;
+}
+
+/**
+ * Compact with a persisted-summary fast path.
+ *
+ * The folded window is summarized once and stamped on its anchor message as
+ * `summary_checkpoint` (branch id + span ids + content hash). A later request
+ * whose folded span, branch and content hash are unchanged reuses that text
+ * instead of paying the summarizer again. Any append, edit, swipe or branch
+ * switch changes one of the keys and falls back to recomputation; the
+ * extractive fallback stays the default summarizer.
+ * @param opts
+ * @returns the compaction result (compacted: false when nothing applies)
+ */
+export async function compactWithCheckpoint(opts: CheckpointCompactionOptions,): Promise<CompactResult> {
+  const compactor = opts.compactor ?? new ContextCompactor();
+  const plan = compactor.plan(opts.messages, opts.tokenBudget,);
+  if (!plan) { return { messages: opts.messages, compacted: false, droppedTokens: 0, }; }
+
+  const span = checkpointSpan(plan.older,);
+  let summary: string | undefined;
+  if (span) {
+    summary = (await findReusableCheckpoint(opts.database, span, opts.branchId,))?.summary;
+  }
+
+  if (summary === undefined) {
+    summary = await compactor.summarize(plan.older,);
+    if (span) {
+      await saveCheckpoint(
+        opts.database,
+        buildCheckpoint(span.messages, span.anchorId, span.spanStartId, summary, opts.branchId,),
+      );
+    }
+  }
+
+  const result = compactor.applyPlan(plan, summary,);
+  if (
+    opts.requireShrink &&
+    compactor.totalTokens(result.messages,) >= compactor.totalTokens(opts.messages,)
+  ) {
+    return { messages: opts.messages, compacted: false, droppedTokens: 0, };
+  }
+
+  return result;
 }

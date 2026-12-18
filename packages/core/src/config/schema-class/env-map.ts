@@ -163,9 +163,7 @@ export const envMap = (): EnvMap => {
   map.MESSAGE_IDEMPOTENCY_EXPIRY_HOURS = "messages.idempotencyExpiryHours";
   map.ALLOW_NSFW = "nsfw.allowNsfw";
   map.NSFW_MIN_AGE = "nsfw.nsfwMinAge";
-  map.NSFW_DEFAULT_SCOPE = "nsfw.defaultNsfwScope";
   map.NSFW_CONSENT_REQUIRED = "nsfw.consentRequired";
-  map.NSFW_AUDIT_LOGGING = "nsfw.auditLogging";
   map.NSFW_USE_LLM_CLASSIFIER = "nsfw.useLlmClassifier";
   map.ENABLE_MOOD_HOOKS = "hooks.enableMoodHooks";
   map.ENABLE_EMOTION_HOOKS = "hooks.enableEmotionHooks";

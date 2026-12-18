@@ -9,8 +9,8 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db";
 import type { ContentRating, } from "../../db/enums";
 import { effectiveNsfwConfig, } from "../../nsfw/runtime-config";
-import { evaluateNsfwBase, findBlockedParticipant, loadGateInputs, } from "./base-eval";
-import { isNsfwRating, NSFW_INTIMACY_THRESHOLD, } from "./constants";
+import { evaluateNsfwBase, loadGateInputs, } from "./base-eval";
+import { NSFW_INTIMACY_THRESHOLD, } from "./constants";
 
 /**
  * Check if a user is allowed to access NSFW content.
@@ -114,67 +114,4 @@ export async function getChatParticipantUserIds(
   }
 
   return [...seen,];
-}
-
-/**
- * Check if a chat allows NSFW content based on participants.
- *
- * Weakest-link semantics: the requesting user AND every user-backed
- * participant must individually pass the NSFW access check (config toggle,
- * age gate, minimum age). AI-only actors contribute only their content
- * rating to `nsfwParticipants`.
- * @param database
- * @param config
- * @param userId
- * @param chatId
- * @returns {Promise<{ allowed: boolean; reason?: string | undefined; nsfwParticipants: string[]; }>}
- */
-export async function checkChatNsfwAccess(
-  database: Kysely<DB>,
-  config: Config,
-  userId: string | null,
-  chatId: string,
-): Promise<{ allowed: boolean; reason?: string; nsfwParticipants: string[] }> {
-  // First check user-level access
-  const userAccess = await canAccessNsfw(database, config, userId,);
-  if (!userAccess.allowed) {
-    return { allowed: false, reason: userAccess.reason, nsfwParticipants: [], };
-  }
-
-  // Check all participants' content ratings
-  const participants = await database
-    .selectFrom("chat_participants",)
-    .select("actor_id",)
-    .where("chat_id", "=", chatId,)
-    .execute();
-
-  const nsfwParticipants: string[] = [];
-
-  for (const participant of participants) {
-    const rating = await getActorContentRating(database, participant.actor_id,);
-    if (isNsfwRating(rating,)) {
-      nsfwParticipants.push(participant.actor_id,);
-    }
-  }
-
-  // Weakest link: every human participant must individually clear the
-  // age/config gate — the initiator's clearance alone is not sufficient.
-  // Batched (two queries total) instead of one canAccessNsfw per participant.
-  const participantUserIds = await getChatParticipantUserIds(database, chatId,);
-  const blocked = await findBlockedParticipant(
-    database,
-    effectiveNsfwConfig(config.nsfw,),
-    participantUserIds,
-    userId ?? undefined,
-  );
-
-  if (blocked) {
-    return {
-      allowed: false,
-      reason: `participant_blocked:${blocked.reason}`,
-      nsfwParticipants,
-    };
-  }
-
-  return { allowed: true, nsfwParticipants, };
 }

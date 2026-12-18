@@ -46,7 +46,6 @@ export const NSFW_GATE_REASONS = [
   "blocked_by_user_pref",
   "explicit_content_detected",
   "user_override_disabled",
-  "admin_emergency_block",
   // Send/participant verdict reasons (normalised from `reason:underage:17`,
   // `participant_blocked:<r>` etc. before the audit write).
   "consent_required",

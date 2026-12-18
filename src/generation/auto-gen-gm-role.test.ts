@@ -38,7 +38,7 @@ function makeConfig(): Record<string, unknown> {
     },
     templates: { llm: { systemPrompts: {}, }, avatar: { merge: "extend", emotions: {}, }, },
     hooks: { enableMoodHooks: false, enableEmotionHooks: false, enableNsfwHooks: false, enableModerationHooks: false, },
-    nsfw: { allowNsfw: false, nsfwMinAge: 0, defaultNsfwScope: "chat", consentRequired: true, auditLogging: true, },
+    nsfw: { allowNsfw: false, nsfwMinAge: 0, consentRequired: true, },
   };
 }
 

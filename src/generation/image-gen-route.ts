@@ -52,6 +52,18 @@ import { asError, } from "../utils";
 // One linear request pipeline; phase extraction would scatter the flow.
 // size-allow: 600
 
+import { draftImagePrompt, } from "./image-prompt-draft";
+import type { DetailLevel, SdGenMode, } from "./prompt-templates/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// One linear request pipeline; phase extraction would scatter the flow.
+// size-allow: 600
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// One linear request pipeline; phase extraction would scatter the flow.
+// size-allow: 600
+
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
  * the output size is known. One 1024x1024 PNG is roughly this big; refusing
@@ -98,6 +110,10 @@ interface ImageGenBody {
   templateId?: string;
   /** {{variable}} values substituted into the template body. */
   context?: Record<string, string>;
+  /** Gen mode for an assistant-drafted prompt (default: last). */
+  mode?: SdGenMode;
+  /** Detail level for an assistant-drafted prompt (default: balanced). */
+  detail?: DetailLevel;
   /**
    * Avatar Dogfood (slice 1): bind every generated image as a `generated`
    * avatar variant on this actor. Caller must own the actor; checked before
@@ -348,6 +364,33 @@ export async function handleImageGeneration(
     const rendered = applyImageTemplate(payload as ImageTemplatePayload, req.context ?? {},);
     prompt = rendered.prompt;
     negativePrompt = negativePrompt ?? rendered.negativePrompt;
+  }
+
+  // Assistant prompt drafting: a chat-scoped request with no explicit prompt
+  // or template gets a drafted prompt RETURNED for admission instead of raw
+  // text. Nothing reaches a provider here: the caller confirms the draft and
+  // re-submits it explicitly, so the raw-prompt path below stays unchanged.
+  if (!prompt && resolvedChatId) {
+    const draft = await draftImagePrompt({
+      database: db,
+      config: loadConfig(),
+      chatId: resolvedChatId,
+      userId,
+      mode: req.mode,
+      detail: req.detail,
+    },);
+
+    if (!draft) {
+      return Response.json(
+        { error: "image_prompt_draft_unavailable", status: 422, },
+        { status: 422, },
+      );
+    }
+
+    return Response.json({
+      requiresConfirmation: true,
+      draft: { ...draft, prompt: draft.prompt.slice(0, MAX_PROMPT,), },
+    },);
   }
 
   // Concatenation (not a template literal): the size gate scans with

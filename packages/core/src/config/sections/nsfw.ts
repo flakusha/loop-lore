@@ -6,9 +6,7 @@
 export const NSFW_DEFAULTS = {
   allowNsfw: true,
   nsfwMinAge: 18,
-  defaultNsfwScope: "chat",
   consentRequired: true,
-  auditLogging: true,
   piiSecret: "",
   reporterHashSecret: "",
   useLlmClassifier: true,
@@ -18,9 +16,7 @@ export const NSFW_DEFAULTS = {
 export class NsfwSection {
   allowNsfw = NSFW_DEFAULTS.allowNsfw;
   nsfwMinAge = NSFW_DEFAULTS.nsfwMinAge;
-  defaultNsfwScope = NSFW_DEFAULTS.defaultNsfwScope;
   consentRequired = NSFW_DEFAULTS.consentRequired;
-  auditLogging = NSFW_DEFAULTS.auditLogging;
   piiSecret? = NSFW_DEFAULTS.piiSecret;
   reporterHashSecret? = NSFW_DEFAULTS.reporterHashSecret;
   useLlmClassifier = NSFW_DEFAULTS.useLlmClassifier;
@@ -45,21 +41,10 @@ export const nsfwMeta = {
       default: NSFW_DEFAULTS.nsfwMinAge,
       description: "Minimum age for NSFW content",
     },
-    defaultNsfwScope: {
-      type: "string",
-      enum: ["chat", "user", "world",],
-      default: NSFW_DEFAULTS.defaultNsfwScope,
-      description: "Default NSFW scope for new chats",
-    },
     consentRequired: {
       type: "boolean",
       default: NSFW_DEFAULTS.consentRequired,
       description: "Require consent before NSFW encounters",
-    },
-    auditLogging: {
-      type: "boolean",
-      default: NSFW_DEFAULTS.auditLogging,
-      description: "Log NSFW gate decisions to audit trail",
     },
     piiSecret: {
       type: "string",
