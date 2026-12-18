@@ -17,6 +17,7 @@ import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limi
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
 import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
+import { prepareCommit, } from "./commit-credentials";
 import { agentApiRoutes, } from "./router";
 import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
 
@@ -355,5 +356,51 @@ describe("POST /agent/commit preflight refusals", () => {
     expect(res.status,).toBe(503,);
     expect(await res.text(),).toContain("refusing to commit unscanned",);
     expect(seen.length,).toBe(0,);
+  });
+});
+
+describe("prepareCommit identity", () => {
+  const creds = {
+    authorName: "A",
+    authorEmail: "a@example.com",
+    coAuthors: [{ name: "B", email: "b@example.com", },],
+    gpgKeyId: "KEY123",
+  };
+
+  test("unlock failure refuses with 503 and never builds an invocation", async () => {
+    const r = await prepareCommit({
+      tokenId: "tok",
+      root: "/repo",
+      branch: "wt-branch",
+      message: "fix: lane",
+      file: "",
+      opts: {
+        resolveWorkCredentials: async () => creds,
+        unlockGpg: async () => ({ ok: false, error: "pinentry blocked", }),
+      },
+    },);
+
+    expect(r.ok,).toBe(false,);
+    if (r.ok) { throw new Error("expected refusal",); }
+    expect(r.response.status,).toBe(503,);
+  });
+
+  test("credentials become author env and co-author trailers", async () => {
+    const r = await prepareCommit({
+      tokenId: "tok",
+      root: "/repo",
+      branch: "wt-branch",
+      message: "fix: lane",
+      file: "",
+      opts: {
+        resolveWorkCredentials: async () => creds,
+        unlockGpg: async () => ({ ok: true, }),
+      },
+    },);
+
+    expect(r.ok,).toBe(true,);
+    if (!r.ok) { throw new Error("expected invocation",); }
+    expect(r.invocation.args,).toEqual(["wt-branch", "-m", "fix: lane\n\nCo-authored-by: B <b@example.com>",],);
+    expect(r.invocation.env,).toEqual({ GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", },);
   });
 });

@@ -20,19 +20,9 @@ import {
   notFoundResponse,
 } from "../../routes/http-utils";
 import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
+import { prepareCommit, } from "./commit-credentials";
 import { scanPatchForSecrets, } from "./secret-scan";
 import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * `POST /api/v1/agent/commit` — GPG-signed commit through the pinned giwt CLI.
- *
- * No direct git commit/merge, no `commit.gpgsign=false` / `-S none`, and no
- * stored passphrase: unlocking stays agent-side. A failed or unsigned run is
- * a 503 refusal, never a silent success.
- */
-
 /** Worktree branches come from our own DB but stay plain ref names. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
 
@@ -242,55 +232,19 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         },);
       }
 
-      const principal = { userId: actor.id, kind: "external-agent", isAdmin: false, };
-      const resolveFn = opts.resolveWorkCredentials ?? (async (p, o,) => {
-        const { resolveWorkCredentials, } = await import("../../harness/work-credentials");
-        return resolveWorkCredentials(p, o ?? {},);
-      });
+      const prepared = await prepareCommit({
+        tokenId: actor.id,
+        root,
+        branch: row.branch,
+        message,
+        file,
+        opts,
+      },);
 
-      const unlockFn = opts.unlockGpg ?? (async (p, c, o,) => {
-        const { unlockGpg, } = await import("../../harness/gpg-unlock");
-        return unlockGpg(p, c, o ?? {},);
-      });
-
-      const creds = await resolveFn(principal, { cwd: root, },);
-
-      if (creds !== null) {
-        const unlock = await unlockFn(principal, creds, { cwd: root, },);
-        if (!unlock.ok) {
-          return jsonError({
-            message: unlock.error ?? "GPG unlock failed",
-            status: HttpStatus.ServiceUnavailable,
-          },);
-        }
-      }
-
-      let finalMessage = message;
-      if (creds !== null && creds.coAuthors.length > 0 && finalMessage !== "") {
-        const trailers = creds.coAuthors
-          .map((c,) => `Co-authored-by: ${c.name} <${c.email}>`)
-          .join("\n",);
-
-        finalMessage = `${finalMessage}\n\n${trailers}`;
-      }
-
-      const env: Record<string, string> = {};
-      if (creds !== null) {
-        env.GIT_AUTHOR_NAME = creds.authorName;
-        env.GIT_AUTHOR_EMAIL = creds.authorEmail;
-      }
-
-      const args = finalMessage !== ""
-        ? [row.branch, "-m", finalMessage,]
-        : [row.branch, "-F", file,];
-
-      const runInvocation = Object.keys(env,).length > 0
-        ? { cwd: root, command: "commit-wt" as const, args, env, }
-        : { cwd: root, command: "commit-wt" as const, args, };
-
+      if (!prepared.ok) { return prepared.response; }
       let result: GiwtResult;
       try {
-        result = await run(runInvocation,);
+        result = await run(prepared.invocation,);
       } catch (error) {
         return jsonError({
           message: error instanceof Error ? error.message : "giwt commit-wt failed to start",
