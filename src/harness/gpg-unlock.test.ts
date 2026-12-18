@@ -76,6 +76,26 @@ describe("unlockGpg", () => {
   });
 });
 
+describe("gpg unlock cache helpers", () => {
+  test("default TTL is eight hours", () => {
+    expect(DEFAULT_GPG_UNLOCK_TTL_MS,).toBe(8 * 60 * 60 * 1000,);
+  });
+
+  test("cache key namespaces by user, kind and key id", () => {
+    expect(gpgUnlockCacheKey({ userId: "u1", kind: "user", }, "KEY123",),).toBe("u1\u0000user\u0000KEY123",);
+    expect(gpgUnlockCacheKey({ userId: undefined, kind: "agent", }, undefined,),).toBe("\u0000agent\u0000",);
+  });
+
+  test("cache size counts live entries and drops on clear", async () => {
+    expect(gpgUnlockCacheSize(),).toBe(0,);
+    const runner = async (): Promise<GiwtResult> => ({ code: 0, stdout: "ok", stderr: "", });
+    await unlockGpg(principal, creds, { runner, now: () => 1000, },);
+    expect(gpgUnlockCacheSize(),).toBe(1,);
+    clearGpgUnlockCache();
+    expect(gpgUnlockCacheSize(),).toBe(0,);
+  });
+});
+
 describe("cache primitives", () => {
   test("default TTL keeps an unlock for the full default window", async () => {
     const runner = async (): Promise<GiwtResult> => ({ code: 0, stdout: "ok", stderr: "", });
