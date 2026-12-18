@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, } from "node:url";
 import { isProtectedSystemPath, } from "./protected-paths";
+const CORE_CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url,),);
 
 /** Full-tree override for the state root (tests, packaging). Wins over XDG. */
 export const STATE_DIR_ENV_VAR = "LOOP_LORE_STATE_DIR";
@@ -124,13 +125,13 @@ export function resolveStateRoot(
   env: StateEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  const override = pick(env, STATE_DIR_ENV_VAR,);
-  if (override) {
-    return override;
+  const home = os.homedir();
   const override = pick(env, STATE_DIR_ENV_VAR,);
   if (override) {
     if (isProtectedSystemPath(override, platform,)) {
-      console.warn(`LOOP_LORE_STATE_DIR points to a protected system directory (${override}); falling back to default`,);
+      console.warn(
+        `LOOP_LORE_STATE_DIR points to a protected system directory (${override}); falling back to default`,
+      );
     } else {
       return override;
     }
@@ -138,7 +139,6 @@ export function resolveStateRoot(
   const xdg = pick(env, XDG_STATE_HOME_ENV_VAR,);
   if (xdg) {
     return path.join(xdg, APP_STATE_DIR_NAME,);
-  }
   }
   if (platform === "win32") {
     const local = pick(env, "LOCALAPPDATA",) ?? pick(env, "APPDATA",);
@@ -275,6 +275,7 @@ export function resolveInstanceDir(
  * @param env - environment to read (defaults to process.env)
  * @param server - resolved server bind; defaults to the stored effective bind
  * @returns LOOP_LORE_DB_PATH, else the XDG per-instance default
+ */
 export function resolveDbPath(
   env: StateEnv = process.env,
   server: ServerBind | undefined = effectiveServerBind,
