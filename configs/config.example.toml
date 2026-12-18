@@ -39,6 +39,7 @@ enabled = true
 # uploadDir = "${DATA_DIR}/uploads" # resolves inside THIS instance's state dir
 maxFileSize = 10485760
 compression = true
+perceptualHash = false # opt-in dHash similarity signal on image assets (never a dedup key)
 
 [assistant]
 enabled = true

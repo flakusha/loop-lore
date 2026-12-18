@@ -12,6 +12,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **Opt-in perceptual hash for image assets:** `assets.perceptualHash` (`ASSETS_PERCEPTUALHASH`, default off) stores a versioned 8x8 dHash (`dhash8x8:v1:<hex>`) on uploaded image assets as a similarity signal only - never part of the SHA-256 dedup key - skipping encrypted assets and backfilling a NULL hash on a dedupe hit, while a decode failure or the bounded timeout leaves the upload intact with a NULL value.
+
 - **Message provenance and persisted prompt trace** — generated messages now stamp `presetName` (when supplied), an explicit generation `insertKind`, and a bounded per-assembly layer trace (kept/dropped sections plus compaction note, names and counts only) into the message quality metadata; non-generation inserts leave these absent.
 - **Refusal counters, reasoning-return knob and plugin degrade contract** — the generation failover path surfaces refusal classifications as counters, prompt assembly gains a default-off `includeThinking` seam for returning truncated reasoning (no caller enables it yet), and plugin UI mounts degrade to a stock notice without touching chat data when mounting fails.
 - **Structured provider diagnostics and hardware-fit presentation** — the admin provider health scan classifies local failures (missing binary, wrong architecture/AVX class, load timeout, unreachable) into a structured verdict with an optional configured-fallback name, and the Local Models panel shows cached llmfit fit level and best quant beside sd.cpp and llama-swap models.
