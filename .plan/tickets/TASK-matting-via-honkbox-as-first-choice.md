@@ -23,7 +23,7 @@ Scope: resolveMattingProvider first choice, current factory order as fallback; P
 - [x] An explicit backend always wins
 - [x] PNG in and out: non-PNG input is converted with sharp, non-PNG output is rejected
 - [x] Unconfigured matting answers 400 (`badRequestResponse("Matting is not configured (generation.matting)")`)
-- [ ] An unprobed honkbox is probed at selection time (today it stays the last resort in `auto`)
+- [x] An unprobed honkbox is probed at selection time (today it stays the last resort in `auto`)
 
 ## 2026-11-25 reconciliation
 
@@ -59,6 +59,17 @@ is still open.
   `getHonkboxCapabilities` (shared TTL) before ordering. Value partly gated
   by M01 (endpoint must resolve a config-file honkbox —
   `TASK-honkbox-endpoint-and-autostart-config-honesty.md`).
-- [ ] Unprobed honkbox with a configured endpoint is probed at selection
+- [x] Unprobed honkbox with a configured endpoint is probed at selection
       time and ordered first when capable (AC above, M19).
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M19.
+
+## 2026-12-19 implementation (M19 last AC)
+
+- `resolveMattingProvider` (auto mode) probes an unprobed honkbox at
+  selection time via the shared cached `getHonkboxCapabilities` when an
+  endpoint is configured, then orders honkbox first when capable
+  (`src/generation/matting/factory.ts`); threaded through
+  `resolveHonkboxEndpoint` so config-file-only honkbox counts.
+- Both probe-at-selection ACs ticked (ticket AC + M19 audit AC).
+- Verification: `factory.test.ts` (unprobed+configured → probed once,
+  shared TTL) in the combined targeted sweep; `typecheck:backend` exit 0.

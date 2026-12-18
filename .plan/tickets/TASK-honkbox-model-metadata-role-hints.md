@@ -71,6 +71,17 @@ Filed from the 2026-12-05 honkbox integration gap handoff (`.tmp/research/honkbo
   nested `capabilities.{chat,embeddings,vision}`) into the record, add a
   `tools` hint to `honkboxModelRoleHints`, then display-only picker hints.
   Never auto-switch roles. Verify scanned entries emit the field.
-- [ ] `tool_calling:true` yields a tools hint; `false`/absent yields none.
+- [x] `tool_calling:true` yields a tools hint; `false`/absent yields none.
 - [ ] Picker renders the hint; role resolution output is byte-identical.
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M06.
+
+## 2026-12-19 implementation (M06 parse half)
+
+- `src/integrations/honkbox/models.ts` parses per-model `tool_calling`
+  plus nested `capabilities.{chat,embeddings,vision}` into the record and
+  emits a display-only `tools` role hint; stale comment at `:214-215`
+  fixed. Role resolution output unchanged (hint only, never auto-switch).
+- Unticked: picker rendering of the hint (no picker consumer wired; the
+  hint is available on the parsed record for a future display-only UI).
+- Verification: `models.test.ts` (`tool_calling` true/false/absent) in the
+  607-pass combined sweep; `typecheck:backend` exit 0.

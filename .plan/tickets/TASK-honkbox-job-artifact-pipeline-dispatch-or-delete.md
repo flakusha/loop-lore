@@ -3,7 +3,7 @@
 
 # TASK: Honkbox job artifact pipeline dispatch or delete
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -19,8 +19,8 @@ ingestHonkboxJobResult, runHonkboxImageJob, openHonkboxEventStream, cancelHonkbo
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
 
 ## 2026-12-03 verification addendum (rescope)
@@ -41,5 +41,18 @@ ingestHonkboxJobResult, runHonkboxImageJob, openHonkboxEventStream, cancelHonkbo
   AbortSignal-to-cancel needs `X-Job-Id` surfacing from the shared adapter —
   scope inside the honkbox ticket, not here.
 - [ ] Cancel test asserts the honkbox job is cancelled and no asset persists.
-- [ ] `getHonkboxJobs` has one production caller or zero references.
+- [x] `getHonkboxJobs` has one production caller or zero references.
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M09.
+
+## 2026-12-19 implementation (M09 loop-lore half)
+
+- Image dispatch wires the cooperative cancel: `dispatchHonkboxImageJob`
+  aborts the local SSE wait and best-effort POSTs
+  `cancelHonkboxJob` (`honkbox-image-dispatch.ts`, `provider.ts`); the
+  pre-aborted-signal test asserts exactly one cancel POST.
+- `getHonkboxJobs` deleted (zero references in `src/`).
+- Unticked: the "no asset persists" half of the cancel AC (the test
+  asserts the cancel POST; asset discard on cancel stays the route-side
+  `discardOnCancel` path) and the documentation clause.
+- Verification: `honkbox-image-dispatch.test.ts` in the 607-pass combined
+  sweep; `typecheck:backend` exit 0.

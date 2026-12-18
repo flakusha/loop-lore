@@ -3,7 +3,7 @@
 
 # BUG: Honkbox TTS sends engine family as voice
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-tts-foundation
@@ -25,9 +25,21 @@ Parity-matrix voices row refreshes under M08
 
 **Acceptance Criteria:**
 
-- [ ] No family string is ever sent on the wire as `voice` (fallback deleted;
+- [x] No family string is ever sent on the wire as `voice` (fallback deleted;
       omitting the field selects the server default).
 - [ ] Bounded cached voices read runs in audio registration; picker hidden
       when the voices list is empty.
 - [ ] Stale-voice errors surface verbatim; tests passing; documentation
       updated.
+
+## 2026-12-19 implementation (M16 wire half)
+
+- `honkbox-tts.ts` no longer sends the engine-family label as `voice`
+  (omitted by default; server default applies); cached bounded
+  `GET /v1/audio/voices` discovery runs at audio registration
+  (`engine.ts` `discoverHonkboxVoices`), failure degrades to no voices.
+- Unticked: picker-hidden-when-empty (no picker UI consumer) and the
+  documentation clause. Stale-voice server errors still surface verbatim
+  via the existing error detail path.
+- Verification: `honkbox-tts.test.ts` (no family string on the wire) in
+  the 607-pass combined sweep; `typecheck:backend` exit 0.

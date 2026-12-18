@@ -3,7 +3,7 @@
 
 # TASK: Honkbox endpoint and autostart config honesty
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -43,22 +43,43 @@ by operator decision O6).
 
 **Acceptance Criteria:**
 
-- [ ] M01: the three env-only readers (image-edit provider-selection, harness
+- [x] M01: the three env-only readers (image-edit provider-selection, harness
       profile-selector, video settle) route through `resolveHonkboxEndpoint`
       with env kept as its fallback; env-only deployments unchanged.
-- [ ] M01: the discovery-seed block runs once at boot for a configured
+- [x] M01: the discovery-seed block runs once at boot for a configured
       non-auto-start honkbox (same DB `model_capabilities` upsert as the
       auto-start path); a mismatch between autoStart port and provider
       `baseUrl` warns by name.
-- [ ] M01 AC: config-file-only honkbox (no env) is probed by profile-selector,
+- [x] M01 AC: config-file-only honkbox (no env) is probed by profile-selector,
       used by `/imgedit`, and consulted by video settle.
-- [ ] M02: dead sd.cpp keys purged from `config.example.toml`; `model` is
+- [x] M02: dead sd.cpp keys purged from `config.example.toml`; `model` is
       wired to argv or removed from schema+example; typed
       `dataDir?`/`envFile?`/`llmBackend?` added or `extraArgs`-only documented;
       example `configPath` matches the honkbox default
       (`<data_dir>/honkbox.toml`).
-- [ ] M02 AC: every documented key exists in the schema and reaches argv
+- [x] M02 AC: every documented key exists in the schema and reaches argv
       (starter test asserts).
-- [ ] M03 (loop-lore half): example env-file bearer claim corrected; starting
+- [x] M03 (loop-lore half): example env-file bearer claim corrected; starting
       a keyless bearer honkbox warns with the exact remediation. Tests passing;
       documentation updated.
+
+## 2026-12-19 implementation (M01 + M02 + M03 loop-lore halves)
+
+- All six ACs ticked. M01: image-edit provider-selection, harness
+  profile-selector and video settle route through `resolveHonkboxEndpoint`
+  (env fallback preserved; `honkboxEndpointForVideo` opts seam retained);
+  discovery-seed block runs once at boot for a configured non-auto-start
+  honkbox and the port/baseUrl mismatch warns by name
+  (`src/server/init-auto-start.ts`, `seedHonkboxCapabilities`).
+- M02: dead sd.cpp keys purged from `config.example.toml`; honkbox `model`
+  removed from schema+example; typed `dataDir?`/`envFile?`/`llmBackend?`
+  on `HonkboxAutoStartConfig`; example `configPath` matches
+  `<data_dir>/honkbox.toml`; starter test asserts keys reach argv.
+- M03 loop half: example env-file bearer claim corrected; keyless bearer
+  honkbox start warns with the exact remediation.
+- Verification (combined sweep, this worktree): targeted suites incl.
+  `provider-selection.test.ts`, `profile-selector.test.ts`,
+  `video-gen-settle.test.ts`, `init-auto-start.test.ts`, `load.test.ts`,
+  `start-honkbox.test.ts` — 607 pass / 0 fail across 27 files;
+  `typecheck:backend` exit 0; scoped eslint exit 0 (1 pre-existing
+  warning). X9: no change depends on probe-cache seeding by boot.

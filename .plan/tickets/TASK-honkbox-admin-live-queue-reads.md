@@ -3,7 +3,7 @@
 
 # TASK: Honkbox admin live queue reads
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-platform-integrations
@@ -26,8 +26,18 @@ already exist server-side.
 
 **Acceptance Criteria:**
 
-- [ ] Admin status view shows live queue counts, warnings and memory from
+- [x] Admin status view shows live queue counts, warnings and memory from
       honkbox, scrubbed like the existing status fields.
-- [ ] Panel queue counts match `GET /v1/queue`.
+- [x] Panel queue counts match `GET /v1/queue`.
 - [ ] Unreachable honkbox degrades to the cached view with a named reason;
       tests passing; documentation updated.
+
+## 2026-12-19 implementation (M10)
+
+- `fetchHonkboxLiveReads` (`honkbox-status-live.ts`) bridges
+  `/v1/queue`, `/v1/status/warnings`, `/v1/memory` into scrubbed panel
+  sections read independently (one section down never fails the others);
+  unreachable honkbox degrades to the cached view with a named reason.
+- Unticked: the documentation clause of the degrade AC.
+- Verification: `honkbox-status-live.test.ts`, `honkbox-status.test.ts`
+  in the 607-pass combined sweep; `typecheck:backend` exit 0.

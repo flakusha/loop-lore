@@ -3,7 +3,7 @@
 
 # TASK: Honkbox video via comfyui workflow jobs
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-image-video-scenario-studio
@@ -34,9 +34,22 @@ refusals must map to named errors, never a bare 404.
 
 **Acceptance Criteria:**
 
-- [ ] Video-gen client submits/polls `/v1/jobs/comfyui` and ingests the MP4
+- [x] Video-gen client submits/polls `/v1/jobs/comfyui` and ingests the MP4
       artifact; the `/videos/jobs*` shape is deleted.
 - [ ] Pinned template + ComfyUI up → submit/poll/ingest MP4 end to end.
-- [ ] No loadable video template → named fail-closed reason, never 404.
+- [x] No loadable video template → named fail-closed reason, never 404.
 - [ ] IVSS fragment offload unchanged (still fail-closed); tests passing;
       documentation updated.
+
+## 2026-12-19 implementation (M05 loop-lore half)
+
+- Client submits/polls `/v1/jobs/comfyui` and ingests the MP4 artifact;
+  the `/videos/jobs*` shape is deleted (`src/integrations/honkbox/video.ts`,
+  `video-gen-settle.ts` endpoint via `resolveHonkboxEndpoint`).
+  Template-unavailable refusals map to named fail-closed errors, never a
+  bare 404 (501 unknown-template / 409 digest / 502 unavailable).
+- Unticked: the live pinned-template + ComfyUI end-to-end AC (stubbed
+  tests only; no live honkbox run) and the documentation clause.
+- Verification: `video.test.ts`, `video-gen-settle.test.ts`,
+  `video-gen-route.test.ts` in the 607-pass combined sweep;
+  `typecheck:backend` exit 0.

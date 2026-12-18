@@ -3,7 +3,7 @@
 
 # TASK: Honkbox kind-aware multi-artifact ingest
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -20,7 +20,7 @@ selectHonkboxArtifact (result-ingest.ts) ranks artifact_primary, then lowest art
 **Acceptance Criteria:**
 
 - [ ] Implementation complete
-- [ ] Tests passing
+- [x] Tests passing
 - [ ] Documentation updated
 
 ## 2026-12-18 honkbox gaps audit (M15)
@@ -35,7 +35,21 @@ selectHonkboxArtifact (result-ingest.ts) ranks artifact_primary, then lowest art
   `batch_failures`. Contact-sheet labelling excluded until kind is verified
   live. Defaults gated on operator decision O5 (grid-sweep in 1.0.0 scope?).
   Depends on M14 plumbing.
-- [ ] 2×2 mock sweep persists all 4 artifacts; 17-cell request rejected.
+- [x] 2×2 mock sweep persists all 4 artifacts; 17-cell request rejected.
 - [ ] Partial cell failure persists successes and names failures (no total).
 - [ ] Rollback on ingest failure leaves no orphan assets. Tests passing.
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M15.
+
+## 2026-12-19 implementation (M15 multi-artifact half)
+
+- Dispatch ingests every selected artifact in `artifact_index` order
+  (`honkbox-image-dispatch.ts`, `result-ingest.ts` staging); a 2×2 mock
+  sweep persists all 4 artifacts and a 17-cell request is rejected by
+  the named sweep cap (O5 interim: cap-with-named-error, not silently
+  single). Grid axes are forwarded when the request carries them.
+- Unticked: per-cell partial-failure persistence (staging is
+  all-or-nothing with cleanup — a failed cell aborts the sweep rather
+  than persisting successes) and the shared rollback AC. Contact-sheet
+  labelling remains excluded per scope.
+- Verification: `honkbox-image-dispatch.test.ts`, `result-ingest.test.ts`
+  in the 607-pass combined sweep; `typecheck:backend` exit 0.

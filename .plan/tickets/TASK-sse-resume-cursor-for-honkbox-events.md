@@ -3,7 +3,7 @@
 
 # TASK: SSE resume cursor for honkbox events
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-realtime-transports
@@ -19,8 +19,8 @@ Scope: readHonkboxFrames sends Last-Event-ID or since; snapshot fallback stays f
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
 
 ## Engine research addendum (2026-11-25)
@@ -39,6 +39,16 @@ Scope: readHonkboxFrames sends Last-Event-ID or since; snapshot fallback stays f
   (`honkbox-image-dispatch.ts:120`); server bounded replay is shipped.
 - Scope: surface the envelope `id:`, pass it as `since` on the one reconnect;
   snapshot reconcile stays the fallback.
-- [ ] Replay fixture shows missed-events-only after reconnect.
-- [ ] Cursor-less server still completes via snapshot reconcile.
+- [x] Replay fixture shows missed-events-only after reconnect.
+- [x] Cursor-less server still completes via snapshot reconcile.
 - Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M21.
+
+## 2026-12-19 implementation (M21 loop-lore half)
+
+- `readHonkboxFramesResuming` (provider.ts) captures the last frame id
+  and reconnects once with `?since=`/`Last-Event-ID`; image dispatch
+  consumes it at the ingest call site (`honkbox-image-dispatch.ts:206`),
+  snapshot reconcile remains the fallback for cursor-less servers.
+- Verification: `provider.test.ts` replay fixture (reopens with
+  `?since=evt-1`) + dispatch/resuming suites in the combined targeted
+  sweep; `typecheck:backend` exit 0.
