@@ -146,3 +146,8 @@ docs/plan-gen/
 !.github/**
 
 /vendor/
+# Work credentials (secrets — never commit; see docs/meta/work-credentials.md)
+*.creds.json
+.loop-lore/creds/
+configs/*credentials*.json
+!configs/*credentials*.example.json

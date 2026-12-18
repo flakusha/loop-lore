@@ -68,9 +68,38 @@ export function finalizeRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         return badRequestResponse("stored worktree branch is not a plain ref",);
       }
 
+      const principal = { userId: actor.id, kind: "external-agent", isAdmin: false, };
+      const resolveFn = opts.resolveWorkCredentials ?? (async (p, o,) => {
+        const { resolveWorkCredentials, } = await import("../../harness/work-credentials");
+        return resolveWorkCredentials(p, o ?? {},);
+      });
+      const unlockFn = opts.unlockGpg ?? (async (p, c, o,) => {
+        const { unlockGpg, } = await import("../../harness/gpg-unlock");
+        return unlockGpg(p, c, o ?? {},);
+      });
+
+      const creds = await resolveFn(principal, { cwd: root, },);
+
+      const env: Record<string, string> = {};
+      if (creds !== null) {
+        const unlock = await unlockFn(principal, creds, { cwd: root, },);
+        if (!unlock.ok) {
+          return jsonError({
+            message: unlock.error ?? "GPG unlock failed",
+            status: HttpStatus.ServiceUnavailable,
+          },);
+        }
+        env.GIT_AUTHOR_NAME = creds.authorName;
+        env.GIT_AUTHOR_EMAIL = creds.authorEmail;
+      }
+
       let result: GiwtResult;
       try {
-        result = await run({ cwd: root, command: "finalize", args: [row.branch,], },);
+        result = await run(
+          Object.keys(env,).length > 0
+            ? { cwd: root, command: "finalize", args: [row.branch,], env, }
+            : { cwd: root, command: "finalize", args: [row.branch,], },
+        );
       } catch (error) {
         return jsonError({
           message: error instanceof Error ? error.message : "giwt finalize failed to start",

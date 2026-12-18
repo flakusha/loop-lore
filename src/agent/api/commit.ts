@@ -103,7 +103,7 @@ interface CommitBody {
  * @returns captured exit code and output
  * @throws {Error} when the pinned CLI cannot be started */
 export async function runPinnedGiwt(
-  { cwd, command, args, }: GiwtInvocation,
+  { cwd, command, args, env, }: GiwtInvocation,
 ): Promise<GiwtResult> {
   const cli = resolve(cwd, "node_modules", "giwt", "src", "cli.ts",);
   const child = Bun.spawn(["bun", cli, command, ...args,], {
@@ -111,6 +111,7 @@ export async function runPinnedGiwt(
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
+    ...(env ? { env: { ...process.env, ...env, }, } : {}),
   },);
 
   const [codeResult, stdoutResult, stderrResult,] = await Promise.allSettled([
@@ -241,13 +242,53 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         },);
       }
 
-      const args = message !== ""
-        ? [row.branch, "-m", message,]
+      const principal = { userId: actor.id, kind: "external-agent", isAdmin: false, };
+      const resolveFn = opts.resolveWorkCredentials ?? (async (p, o,) => {
+        const { resolveWorkCredentials, } = await import("../../harness/work-credentials");
+        return resolveWorkCredentials(p, o ?? {},);
+      });
+      const unlockFn = opts.unlockGpg ?? (async (p, c, o,) => {
+        const { unlockGpg, } = await import("../../harness/gpg-unlock");
+        return unlockGpg(p, c, o ?? {},);
+      });
+
+      const creds = await resolveFn(principal, { cwd: root, },);
+
+      if (creds !== null) {
+        const unlock = await unlockFn(principal, creds, { cwd: root, },);
+        if (!unlock.ok) {
+          return jsonError({
+            message: unlock.error ?? "GPG unlock failed",
+            status: HttpStatus.ServiceUnavailable,
+          },);
+        }
+      }
+
+      let finalMessage = message;
+      if (creds !== null && creds.coAuthors.length > 0 && finalMessage !== "") {
+        const trailers = creds.coAuthors
+          .map((c,) => `Co-authored-by: ${c.name} <${c.email}>`)
+          .join("\n",);
+        finalMessage = `${finalMessage}\n\n${trailers}`;
+      }
+
+      const env: Record<string, string> = {};
+      if (creds !== null) {
+        env.GIT_AUTHOR_NAME = creds.authorName;
+        env.GIT_AUTHOR_EMAIL = creds.authorEmail;
+      }
+
+      const args = finalMessage !== ""
+        ? [row.branch, "-m", finalMessage,]
         : [row.branch, "-F", file,];
+
+      const runInvocation = Object.keys(env,).length > 0
+        ? { cwd: root, command: "commit-wt" as const, args, env, }
+        : { cwd: root, command: "commit-wt" as const, args, };
 
       let result: GiwtResult;
       try {
-        result = await run({ cwd: root, command: "commit-wt", args, },);
+        result = await run(runInvocation,);
       } catch (error) {
         return jsonError({
           message: error instanceof Error ? error.message : "giwt commit-wt failed to start",

@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Injectable seams shared by the agent worktree + check route plugins. */
+import type { GpgUnlockOptions, } from "../../harness/gpg-unlock";
+import type { ResolveWorkCredentialsOptions, WorkCredentials, WorkPrincipal, } from "../../harness/work-credentials";
 import type { AnnexAdvisory, } from "./annex-advisory";
 import type { AgentAuthDeps, } from "./auth";
 import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
@@ -10,9 +12,11 @@ import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
 export interface GiwtInvocation {
   /** Repo toplevel — also the directory holding the pinned giwt CLI. */
   cwd: string;
-  command: "commit-wt" | "finalize";
+  command: "commit-wt" | "finalize" | "gpg-unlock";
   /** Validated argv tail (branch, message flags); never a shell string. */
   args: string[];
+  /** Optional environment overrides merged over process.env when spawning. */
+  env?: Record<string, string>;
 }
 
 /** Captured outcome of a giwt invocation; a non-zero code is never a success. */
@@ -103,4 +107,15 @@ export interface AgentRouteOpts extends AgentAuthDeps {
   /** Directory holding `.plan/tickets/*.md` (ticket routes only). */
   ticketsDir?: string;
   now?: () => number;
+  /** Work-credential resolver (tests inject a fake; default reads creds files). */
+  resolveWorkCredentials?: (
+    principal: WorkPrincipal,
+    options?: ResolveWorkCredentialsOptions,
+  ) => Promise<WorkCredentials | null>;
+  /** GPG unlock seam (tests inject a fake; default invokes giwt gpg-unlock). */
+  unlockGpg?: (
+    principal: WorkPrincipal,
+    creds: WorkCredentials,
+    options?: GpgUnlockOptions,
+  ) => Promise<{ ok: boolean; error?: string }>;
 }

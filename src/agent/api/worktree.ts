@@ -14,6 +14,7 @@
 import { Elysia, t, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import { resolve, } from "node:path";
+import { AgentTokenScope, } from "../../db/enums";
 import { scrubEnv, } from "../../integrations/harness/env-scrub";
 import {
   badRequestResponse,
@@ -294,7 +295,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
             },),),
           },),
         },),
-        beforeHandle: [requireAgentScope("agent:worktree", opts,),] as any,
+        beforeHandle: [requireAgentScope(AgentTokenScope.Worktree, opts,),] as any,
         detail: {
           summary: "Spawn a TTY-free agent worktree",
           description:

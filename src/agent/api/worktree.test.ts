@@ -108,6 +108,30 @@ async function registerWorktree(tokenId: string,): Promise<string> {
 }
 
 describe("POST /agent/worktrees", () => {
+  test("missing or off-scope token is refused", async () => {
+    const app = makeApp();
+    const missing = await app.handle(
+      new Request(`http://localhost${PREFIX}/agent/worktrees`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ branch: "agent/task", },),
+      },),
+    );
+    expect(missing.status,).toBe(401,);
+
+    const id = crypto.randomUUID();
+    const { raw, hash, expiresAt, } = mintAgentToken();
+    await db.insertInto("agent_tokens",).values({
+      id,
+      token_hash: hash,
+      scope: AgentTokenScope.Commit,
+      expires_at: expiresAt,
+    },).execute();
+
+    const offScope = await post(raw, app,);
+    expect(offScope.status,).toBe(403,);
+  });
+
   test("returns worktreeId/path/branch and registers the row", async () => {
     const token = await tokenWithWorktreeScope();
     const res = await post(token.raw,);
