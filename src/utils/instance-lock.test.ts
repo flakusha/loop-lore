@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, test, } from "bun:test";
+import { describe, expect, test, vi, } from "bun:test";
 import { createInstanceLock, } from "./instance-lock";
 
 describe("createInstanceLock", () => {
@@ -58,24 +58,94 @@ describe("createInstanceLock", () => {
   });
 });
 
-describe("createInstanceLock timeout", () => {
-  test("rejects on timeout and releases the lock for subsequent tasks", async () => {
-    const lock = createInstanceLock();
-    await expect(lock.withLock("a", async () => {
-      await Bun.sleep(10_000,);
-      return "never";
-    }, 20,),).rejects.toThrow(/timed out/,);
+describe("createInstanceLock timeout and abort", () => {
+  test("rejects the caller on timeout but keeps the lock until the task settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = createInstanceLock();
+      const gate = Promise.withResolvers<void>();
+      const events: string[] = [];
+      const slow = lock.withLock("a", async () => {
+        await gate.promise;
+        events.push("slow-settled",);
+        return "slow";
+      }, 10,);
 
-    expect(await lock.withLock("a", async () => "ok",),).toBe("ok",);
+      // Let the task start so its timeout is registered before advancing.
+      await Promise.resolve();
+      await Promise.resolve();
+      vi.advanceTimersByTime(10,);
+      await expect(slow,).rejects.toThrow(/timed out/,);
+
+      const second = lock.withLock("a", () => {
+        events.push("second-start",);
+        return Promise.resolve("ok",);
+      },);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events,).toEqual([],);
+
+      gate.resolve();
+      expect(await second,).toBe("ok",);
+      expect(events,).toEqual(["slow-settled", "second-start",],);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  test("aborts on signal", async () => {
+  test("keeps the lock after an abort until the task settles", async () => {
     const lock = createInstanceLock();
     const controller = new AbortController();
-    setTimeout(() => controller.abort(), 10,);
-    await expect(lock.withLock("a", async () => {
-      await Bun.sleep(10_000,);
-      return "never";
-    }, controller.signal,),).rejects.toThrow(/aborted/,);
+    const gate = Promise.withResolvers<void>();
+    const events: string[] = [];
+    const slow = lock.withLock("a", async () => {
+      await gate.promise;
+      events.push("slow-settled",);
+      return "slow";
+    }, controller.signal,);
+
+    // Let the task start so the abort listener is registered.
+    await Promise.resolve();
+    await Promise.resolve();
+    controller.abort();
+    await expect(slow,).rejects.toThrow(/aborted/,);
+
+    const second = lock.withLock("a", () => {
+      events.push("second-start",);
+      return Promise.resolve("ok",);
+    },);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events,).toEqual([],);
+
+    gate.resolve();
+    expect(await second,).toBe("ok",);
+    expect(events,).toEqual(["slow-settled", "second-start",],);
+  });
+
+  test("waits indefinitely by default", async () => {
+    vi.useFakeTimers();
+    try {
+      const lock = createInstanceLock();
+      const gate = Promise.withResolvers<void>();
+      let settled = false;
+      const task = lock.withLock("a", async () => {
+        await gate.promise;
+        return "ok";
+      },).finally(() => {
+        settled = true;
+      },);
+
+      await Promise.resolve();
+      await Promise.resolve();
+      vi.advanceTimersByTime(60_000,);
+      await Promise.resolve();
+      expect(settled,).toBe(false,);
+
+      gate.resolve();
+      expect(await task,).toBe("ok",);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

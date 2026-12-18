@@ -11,9 +11,13 @@
 
 /** Options for {@link InstanceLock.withLock}. */
 export interface InstanceLockOptions {
-  /** Milliseconds before the task is rejected. Defaults to 30000. Use 0 or Infinity to disable. */
+  /**
+   * Milliseconds before the caller is rejected. Disabled by default: each
+   * bridge already bounds its own job, so a lock-level timer only races that
+   * timeout. A timed-out task keeps the lock until it settles.
+   */
   timeout?: number;
-  /** Abort signal; aborting rejects the task and releases the lock. */
+  /** Abort signal; aborting rejects the caller. The lock is kept until the task settles. */
   signal?: AbortSignal;
 }
 
@@ -29,15 +33,13 @@ export interface InstanceLock {
   reset: () => void;
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000;
-
 function normalizeOpts(
   opts: number | AbortSignal | InstanceLockOptions | undefined,
-): { timeout: number; signal: AbortSignal | undefined } {
+): { timeout: number | undefined; signal: AbortSignal | undefined } {
   if (typeof opts === "number") { return { timeout: opts, signal: undefined, }; }
-  if (opts instanceof AbortSignal) { return { timeout: DEFAULT_TIMEOUT_MS, signal: opts, }; }
+  if (opts instanceof AbortSignal) { return { timeout: undefined, signal: opts, }; }
   return {
-    timeout: opts?.timeout ?? DEFAULT_TIMEOUT_MS,
+    timeout: opts?.timeout,
     signal: opts?.signal,
   };
 }
@@ -58,34 +60,55 @@ export function createInstanceLock(): InstanceLock {
     tails.set(key, mine,);
     await previous;
 
-    if (signal?.aborted) {
+    const releaseTail = () => {
       if (tails.get(key,) === mine) { tails.delete(key,); }
       release();
+    };
+
+    if (signal?.aborted) {
+      releaseTail();
       throw new Error("instance lock aborted",);
     }
 
-    let timer: NodeJS.Timeout | undefined;
-    let abortHandler: (() => void) | undefined;
-    const abortPromise = signal
-      ? new Promise<never>((_, reject,) => {
-        abortHandler = () => reject(new Error("instance lock aborted",),);
-        signal.addEventListener("abort", abortHandler, { once: true, },);
-      },)
-      : new Promise<never>(() => {/* never settles */},);
+    let run: Promise<T>;
+    try {
+      run = fn();
+    } catch (error) {
+      releaseTail();
+      throw error;
+    }
 
-    const timeoutPromise = (timeout > 0 && Number.isFinite(timeout,))
-      ? new Promise<never>((_, reject,) => {
-        timer = setTimeout(() => reject(new Error(`instance lock timed out after ${timeout}ms`,),), timeout,);
-      },)
-      : new Promise<never>(() => {/* never settles */},);
+    // The tail stays occupied until the task settles, even after the caller
+    // was rejected: fn cannot be cancelled, so mutual exclusion must hold.
+    void run.then(releaseTail, releaseTail,);
+
+    const neverSettles = Promise.withResolvers<never>().promise;
+
+    let abortHandler: (() => void) | undefined;
+    let abortPromise: Promise<never> = neverSettles;
+    if (signal) {
+      const abortGate = Promise.withResolvers<never>();
+      abortHandler = () => abortGate.reject(new Error("instance lock aborted",),);
+      signal.addEventListener("abort", abortHandler, { once: true, },);
+      abortPromise = abortGate.promise;
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    let timeoutPromise: Promise<never> = neverSettles;
+    if (timeout !== undefined && timeout > 0 && Number.isFinite(timeout,)) {
+      const timeoutGate = Promise.withResolvers<never>();
+      timer = setTimeout(
+        () => timeoutGate.reject(new Error(`instance lock timed out after ${timeout}ms`,),),
+        timeout,
+      );
+      timeoutPromise = timeoutGate.promise;
+    }
 
     try {
-      return await Promise.race([fn(), timeoutPromise, abortPromise,],);
+      return await Promise.race([run, timeoutPromise, abortPromise,],);
     } finally {
       clearTimeout(timer,);
       if (signal && abortHandler) { signal.removeEventListener("abort", abortHandler,); }
-      if (tails.get(key,) === mine) { tails.delete(key,); }
-      release();
     }
   };
 
