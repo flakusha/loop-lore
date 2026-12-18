@@ -58,6 +58,7 @@ export function aggregateModules(records,) {
  * though the union of all processes clears it. Union the DA hits per line
  * (max across records) and keep the widest LF seen.
  * @param records
+ * @returns {Record<string, { lf: number; lh: number }>}
  */
 export function perFileStats(records,) {
   const merged = new Map();
