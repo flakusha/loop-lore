@@ -204,6 +204,7 @@ export async function purgeAuditLog(
 
   return Number(result?.numDeletedRows ?? 0,);
 }
+
 /**
  * List audit rows for an actor, newest-first, cursor-paginated.
  *

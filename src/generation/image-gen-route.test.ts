@@ -32,6 +32,7 @@ import {
 } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { insertActors, insertAssets, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
@@ -40,20 +41,6 @@ import * as realImageEngine from "./image-engine";
 import type * as imageGenRoute from "./image-gen-route";
 
 import * as realAuxRunner from "../aux-pipeline/runner";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Tests for image-gen-route.ts — LoRA opt-in / unsupported-backend behavior.
- *
- * Scope: input validation, LoRA passthrough, unsupported-backend guard.
- * generateImages is mocked so no real image generation occurs.
- */
-// Capture real modules before mocking so each mock re-exposes the module's
-// other exports and overrides only the specific function under test. Bun's
-// mock.module leaks across files without --isolate; mocking a whole module
-// breaking unrelated tests that import the same barrel/module.
-// (no realDb import: ../db/index is intentionally unstubbed; see NOTE above)
 
 /** Selection the mocked resolver returns; undefined = no stored selection. */
 let resolvedWorkflowForTests: string | undefined;
@@ -91,6 +78,7 @@ async function mockCallAux(
     }
     : null;
 }
+
 const generateImagesCalls: Array<[unknown, Record<string, unknown>,]> = [];
 const persistGeneratedCalls: Array<{ links: Array<{ entityType: string; entityId: string; label: string }> }> = [];
 /** bindGeneratedActorAvatar call history (Avatar Dogfood slice 1). */
@@ -254,6 +242,11 @@ if (ISOLATED) {
       honkboxCancel?.();
       return { ok: true, asset: mockAsset, artifactId: "art-1", sha256: "", sizeBytes: 1, annotations: [], };
     },
+  }),);
+
+  mock.module("../aux-pipeline/runner", () => ({
+    ...realAuxRunner,
+    callAux: mockCallAux,
   }),);
 
   ({ handleImageGeneration, } = await import("./image-gen-route"));
