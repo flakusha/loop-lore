@@ -19,7 +19,7 @@ export interface ExportUserDataArgs {
   exportedBy: string;
   /** Optional client IP; recorded in log_entries meta for forensics. */
   clientIp?: string | null;
-  /** Max content_flags rows to include (default 100, capped). */
+  /** Max content_flags rows to include when paging (omit for all rows; explicit values are capped at EXPORT_FLAGS_MAX). */
   limit?: number;
   /** Offset into content_flags (newest first). */
   offset?: number;
@@ -111,13 +111,23 @@ export async function exportUserData(
     },);
   }
 
-  const flagLimit = Math.min(Math.max(argsLimit ?? 100, 1,), EXPORT_FLAGS_MAX,);
-  const flagOffset = Math.max(argsOffset ?? 0, 0,);
+  // Non-finite values would bind as NaN/Infinity in SQL; treat them as unset.
+  // Omitting `limit` exports every flag (GDPR completeness); an explicit
+  // limit is clamped to [1, EXPORT_FLAGS_MAX] for paging.
+  const flagLimit = typeof argsLimit === "number" && Number.isFinite(argsLimit,)
+    ? Math.min(Math.max(Math.trunc(argsLimit,), 1,), EXPORT_FLAGS_MAX,)
+    : null;
+  const flagOffset = typeof argsOffset === "number" && Number.isFinite(argsOffset,)
+    ? Math.max(Math.trunc(argsOffset,), 0,)
+    : 0;
 
-  const flagRows = await thisL.db.selectFrom("content_flags",).where("reporter_id", "=", userId,).orderBy(
+  let flagQuery = thisL.db.selectFrom("content_flags",).where("reporter_id", "=", userId,).orderBy(
     "created_at",
     "desc",
-  ).limit(flagLimit,).offset(flagOffset,).selectAll().execute();
+  );
+  if (flagLimit !== null) { flagQuery = flagQuery.limit(flagLimit,); }
+  if (flagOffset > 0) { flagQuery = flagQuery.offset(flagOffset,); }
+  const flagRows = await flagQuery.selectAll().execute();
 
   const flags = Array.from(flagRows, (r,) => mapFlag(r,),).map((f,) => ({
     ...f,

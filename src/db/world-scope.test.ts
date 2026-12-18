@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { createTestDb, } from "../test-utils/create-test-db";
 import type { DB, } from "./schema";
-import { DEFAULT_WORLD_SCOPE_LIMIT, validateWorldAccess, worldScoped, } from "./world-scope";
+import { validateWorldAccess, worldScoped, } from "./world-scope";
 
 /**
  * `worlds.owner_id` FKs to `users.id`, so seed a minimal users row
@@ -146,7 +146,7 @@ describe("worldScoped", () => {
     expect(rows,).toEqual([],);
   });
 
-  test("caps rows at DEFAULT_WORLD_SCOPE_LIMIT and clamps non-finite limits", async () => {
+  test("applies an explicit limit and stays unbounded otherwise", async () => {
     const owner = "owner-" + crypto.randomUUID();
     await seedUser(db, owner,);
     const worldId = "world-cap-" + crypto.randomUUID();
@@ -166,7 +166,7 @@ describe("worldScoped", () => {
       },)
       .execute();
 
-    const instances = Array.from({ length: DEFAULT_WORLD_SCOPE_LIMIT + 1, }, (_v, i,) => ({
+    const instances = Array.from({ length: 5, }, (_v, i,) => ({
       id: `inst-cap-${i}-` + crypto.randomUUID(),
       station_def_id: defId,
       world_id: worldId,
@@ -175,22 +175,27 @@ describe("worldScoped", () => {
       updated_at: now,
     }),);
     // Chunked so the insert stays under SQLite's bound-parameter limit.
-    for (let i = 0; i < instances.length; i += 250) {
+    for (let i = 0; i < instances.length; i += 50) {
       await db
         .insertInto("crafting_station_instances",)
-        .values(instances.slice(i, i + 250,),)
+        .values(instances.slice(i, i + 50,),)
         .execute();
     }
 
     const capped = await worldScoped(db, "crafting_station_instances", worldId,)
       .selectAll()
       .execute();
-    expect(capped.length,).toBe(DEFAULT_WORLD_SCOPE_LIMIT,);
+    expect(capped.length,).toBe(5,);
+
+    const limited = await worldScoped(db, "crafting_station_instances", worldId, 2,)
+      .selectAll()
+      .execute();
+    expect(limited.length,).toBe(2,);
 
     const nonFinite = await worldScoped(db, "crafting_station_instances", worldId, Number.POSITIVE_INFINITY,)
       .selectAll()
       .execute();
-    expect(nonFinite.length,).toBe(DEFAULT_WORLD_SCOPE_LIMIT,);
+    expect(nonFinite.length,).toBe(5,);
   });
 });
 

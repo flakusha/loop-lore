@@ -44,11 +44,10 @@ export type WorldScopedTable = {
  *     const q = worldScoped(db, "crafting_station_instances", worldId);
  *     const rows = await q.selectAll().execute();
  *
- * The returned builder is already world-scoped but UNBOUNDED by default;
- * callers MUST chain `.limit(n)` (or pass `limit`) before `.execute()`
- * when the result set can be large. A default cap (`DEFAULT_WORLD_SCOPE_LIMIT`)
- * is applied when no explicit limit is given so a missing `.limit()` cannot
- * silently materialise an entire world table.
+ * The returned builder is world-scoped and UNBOUNDED by default; callers
+ * should chain `.limit(n)` (or pass `limit`) when the result set can be
+ * large. Omitting a limit is deliberate so list reads are never silently
+ * truncated.
  *
  * Accepts any Kysely-compatible `DB` handle, including the test-only
  * `Kysely<DB>` and the production handle exposed by `getDatabase()`.
@@ -56,12 +55,9 @@ export type WorldScopedTable = {
  * @param db      Kysely database handle.
  * @param table   Table name (must be in `WorldScopedTable`).
  * @param worldId World id to scope the query to.
- * @param limit   Optional row cap (defaults to `DEFAULT_WORLD_SCOPE_LIMIT`).
+ * @param limit   Optional row cap; non-finite values are ignored.
  * @returns A query builder ready for the caller to chain against.
  */
-/** Default row cap applied by `worldScoped` when the caller omits `.limit()`. */
-export const DEFAULT_WORLD_SCOPE_LIMIT = 1000;
-
 export function worldScoped<T extends WorldScopedTable,>(
   db: Kysely<DB>,
   table: T,
@@ -74,13 +70,12 @@ export function worldScoped<T extends WorldScopedTable,>(
   // The structural invariant is guaranteed by `WorldScopedTable` (every
   // table in the union has `world_id`), so we narrow with a cast.
   const base = db.selectFrom(table,) as SelectQueryBuilder<DB, T, {}>;
-  // A non-finite limit (NaN, ±Infinity) binds as-is and some drivers treat
-  // it as no cap at all; fall back to the default cap instead.
-  const requestedLimit = limit ?? DEFAULT_WORLD_SCOPE_LIMIT;
-  const rowLimit = Number.isFinite(requestedLimit,) ? requestedLimit : DEFAULT_WORLD_SCOPE_LIMIT;
-  return base.where("world_id" as never, "=", worldId as never,).limit(
-    rowLimit,
-  ) as SelectQueryBuilder<DB, T, {}>;
+  const scoped = base.where("world_id" as never, "=", worldId as never,);
+  // Omitting a limit leaves the query unbounded; a non-finite limit
+  // (NaN, ±Infinity) is ignored rather than bound into SQL.
+  return (typeof limit === "number" && Number.isFinite(limit,)
+    ? scoped.limit(Math.max(Math.trunc(limit,), 1,),)
+    : scoped) as SelectQueryBuilder<DB, T, {}>;
 }
 
 /**

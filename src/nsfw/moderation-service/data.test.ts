@@ -374,4 +374,42 @@ describe("exportUserData", () => {
     const page2 = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, limit: 2, offset: 2, },);
     expect(page2.flags.length,).toBe(1,);
   });
+
+  test("exports every flag when no limit is given (no silent GDPR truncation)", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < 101; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-all-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-all-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
+    }
+
+    const exported = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, },);
+    expect(exported.flags.length,).toBe(101,);
+  });
+
+  test("non-finite limit/offset fall back safely instead of binding NaN/Infinity", async () => {
+    const ctx = makeCtx();
+    await insertFlag(TARGET, "m-non-finite",);
+
+    const exported = await exportUserData({
+      thisL: ctx,
+      userId: TARGET,
+      exportedBy: ADMIN,
+      limit: Number.NaN,
+      offset: Number.POSITIVE_INFINITY,
+    },);
+    expect(exported.flags.length,).toBe(1,);
+  });
 });
