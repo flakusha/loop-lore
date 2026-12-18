@@ -466,6 +466,7 @@ describe("createHonkboxDownloadClient gating", () => {
     expect(transport.calls,).toEqual([
       { url: `${BASE}${HONKBOX_DOWNLOADS_PATH}/dl%201%2Fx`, method: "DELETE", body: undefined, },
     ],);
+
     expect(HONKBOX_DOWNLOAD_KINDS,).toContain("llm",);
     expect(DEFAULT_HONKBOX_DOWNLOAD_TIMEOUT_MS,).toBeGreaterThan(0,);
 
