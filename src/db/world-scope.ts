@@ -44,18 +44,29 @@ export type WorldScopedTable = {
  *     const q = worldScoped(db, "crafting_station_instances", worldId);
  *     const rows = await q.selectAll().execute();
  *
+ * The returned builder is already world-scoped but UNBOUNDED by default;
+ * callers MUST chain `.limit(n)` (or pass `limit`) before `.execute()`
+ * when the result set can be large. A default cap (`DEFAULT_WORLD_SCOPE_LIMIT`)
+ * is applied when no explicit limit is given so a missing `.limit()` cannot
+ * silently materialise an entire world table.
+ *
  * Accepts any Kysely-compatible `DB` handle, including the test-only
  * `Kysely<DB>` and the production handle exposed by `getDatabase()`.
  *
  * @param db      Kysely database handle.
  * @param table   Table name (must be in `WorldScopedTable`).
  * @param worldId World id to scope the query to.
+ * @param limit   Optional row cap (defaults to `DEFAULT_WORLD_SCOPE_LIMIT`).
  * @returns A query builder ready for the caller to chain against.
  */
+/** Default row cap applied by `worldScoped` when the caller omits `.limit()`. */
+export const DEFAULT_WORLD_SCOPE_LIMIT = 1000;
+
 export function worldScoped<T extends WorldScopedTable,>(
   db: Kysely<DB>,
   table: T,
   worldId: string,
+  limit?: number,
 ): SelectQueryBuilder<DB, T, {}> {
   // Kysely's `selectFrom` over a union of `WorldScopedTable` types
   // produces a builder whose `.where()` signature is incompatible across
@@ -63,7 +74,9 @@ export function worldScoped<T extends WorldScopedTable,>(
   // The structural invariant is guaranteed by `WorldScopedTable` (every
   // table in the union has `world_id`), so we narrow with a cast.
   const base = db.selectFrom(table,) as SelectQueryBuilder<DB, T, {}>;
-  return base.where("world_id" as never, "=", worldId as never,) as SelectQueryBuilder<DB, T, {}>;
+  return base.where("world_id" as never, "=", worldId as never,).limit(
+    limit ?? DEFAULT_WORLD_SCOPE_LIMIT,
+  ) as SelectQueryBuilder<DB, T, {}>;
 }
 
 /**

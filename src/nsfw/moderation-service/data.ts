@@ -19,7 +19,14 @@ export interface ExportUserDataArgs {
   exportedBy: string;
   /** Optional client IP; recorded in log_entries meta for forensics. */
   clientIp?: string | null;
+  /** Max content_flags rows to include (default 100, capped). */
+  limit?: number;
+  /** Offset into content_flags (newest first). */
+  offset?: number;
 }
+
+/** Hard cap for a single export bundle's flag rows. */
+export const EXPORT_FLAGS_MAX = 500;
 
 /**
  * Maximum preview length for free-text fields (`description`,
@@ -57,7 +64,7 @@ export function previewText(value: string | null | undefined,): string {
  * @returns {Promise<{ preferences: NsfwUserPrefs | null; actions: ModAction[]; flags: ContentFlag[]; }>}
  */
 export async function exportUserData(
-  { thisL, userId, exportedBy, clientIp, }: ExportUserDataArgs,
+  { thisL, userId, exportedBy, clientIp, limit: argsLimit, offset: argsOffset, }: ExportUserDataArgs,
 ): Promise<{ preferences: NsfwUserPrefs | null; actions: ModAction[]; flags: ContentFlag[] }> {
   const now = new Date().toISOString();
   // Emit the access-log row FIRST so even a downstream failure is
@@ -104,10 +111,13 @@ export async function exportUserData(
     },);
   }
 
+  const flagLimit = Math.min(Math.max(argsLimit ?? 100, 1,), EXPORT_FLAGS_MAX,);
+  const flagOffset = Math.max(argsOffset ?? 0, 0,);
+
   const flagRows = await thisL.db.selectFrom("content_flags",).where("reporter_id", "=", userId,).orderBy(
     "created_at",
     "desc",
-  ).selectAll().execute();
+  ).limit(flagLimit,).offset(flagOffset,).selectAll().execute();
 
   const flags = Array.from(flagRows, (r,) => mapFlag(r,),).map((f,) => ({
     ...f,

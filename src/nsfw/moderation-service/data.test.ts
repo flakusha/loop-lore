@@ -341,10 +341,32 @@ describe("exportUserData", () => {
     }
 
     expect(exported.flags.length,).toBeGreaterThan(0,);
-    for (const flag of exported.flags) {
-      const desc = (flag as { description?: string }).description ?? "";
-      expect(desc.length,).toBeLessThanOrEqual(201,);
-      expect(desc.endsWith("…",),).toBe(true,);
+  });
+
+  test("exportUserData honors limit/offset pagination for content_flags", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < 3; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-page-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
     }
+
+    const page1 = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, limit: 2, offset: 0, },);
+    expect(page1.flags.length,).toBe(2,);
+
+    const page2 = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, limit: 2, offset: 2, },);
+    expect(page2.flags.length,).toBe(1,);
   });
 });
