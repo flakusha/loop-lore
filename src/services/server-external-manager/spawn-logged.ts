@@ -54,6 +54,7 @@ export function spawnLogged(options: SpawnLoggedOptions,): Subprocess {
     stderr: "pipe",
     ...(options.env ? { env: { ...process.env, ...options.env, }, } : {}),
   },);
+
   const child = options.host.log.child({ module: "server-external", child: options.name, },);
   drainInto(proc.stdout, `${options.name} stdout`, child,);
   drainInto(proc.stderr, `${options.name} stderr`, child,);
