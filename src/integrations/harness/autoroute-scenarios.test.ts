@@ -18,6 +18,7 @@ import type { AcpProfileConfig, } from "../../config/schema/harness";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { LLMProvider, } from "../../generation/providers/types";
 import { routingReorders, } from "../../generation/routing/router";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { resetHarnessAdminSettings, } from "./admin-settings";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import { ProfileBreaker, } from "./profile-breaker";
@@ -52,7 +53,7 @@ function makeSelector(
     clock?: () => number;
     costs?: Map<string, number>;
     quality?: Map<string, number>;
-    characteristics?: readonly { profile: string; model: string; tier: string; taskType: string; score: number }[];
+    characteristics?: readonly GradingCharacteristicRow[];
     characteristicTieBreak?: boolean;
     characteristicNow?: number;
     ledger?: UsageLedger;
@@ -72,7 +73,7 @@ function makeSelector(
       qualityByModel: opts.quality,
       quotaPollTtlMs: opts.quotaPollTtlMs,
       clock: opts.clock,
-      characteristics: opts.characteristics as never,
+      characteristics: opts.characteristics,
       characteristicTieBreak: opts.characteristicTieBreak,
       characteristicNow: opts.characteristicNow,
     },
@@ -82,6 +83,7 @@ function makeSelector(
 beforeEach(() => {
   resetHarnessAdminSettings();
 },);
+
 afterEach(() => {
   resetHarnessAdminSettings();
 },);
@@ -103,6 +105,7 @@ describe("scenario A: direct model request pin", () => {
       needsCapabilities: ["tools",],
       model: `${P("a",)}/good`,
     },);
+
     expect(picks.map((c,) => c.profile),).toEqual(["a",],);
     expect(picks[0]?.model,).toBe(`${P("a",)}/good`,);
   });
@@ -115,6 +118,7 @@ describe("scenario A: direct model request pin", () => {
       needsCapabilities: ["tools",],
       model: `${P("a",)}/good`,
     },);
+
     expect(picks,).toEqual([],);
   });
 });
@@ -167,8 +171,10 @@ describe("scenario D: capability admission", () => {
 
   it("admits nothing when no tier covers", async () => {
     const a = cfg("a", `${P("a",)}/good`, `${P("a",)}/fast`,);
-    a.tiers.good.capabilities = [];
-    a.tiers.fast.capabilities = [];
+    const { fast, good, } = a.tiers;
+    if (fast === undefined || good === undefined) { throw new Error("cfg() must provide both tiers",); }
+    fast.capabilities = [];
+    good.capabilities = [];
     const selector = makeSelector([a,], { a: { models: [`${P("a",)}/good`, `${P("a",)}/fast`,], }, },);
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
     expect(picks,).toEqual([],);
@@ -292,7 +298,7 @@ describe("scenario I: urgency / priority bias", () => {
     const picks = await selector.select({
       taskType: "mechanical",
       needsCapabilities: [],
-      prognosis: { estimatedTokens: 10, complexity: "low", urgency: "low", },
+      prognosis: { estimatedTokens: 10, complexity: "mechanical", urgency: "normal", },
     },);
 
     expect(picks.length,).toBeGreaterThan(0,);
