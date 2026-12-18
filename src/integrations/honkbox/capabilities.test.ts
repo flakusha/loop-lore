@@ -35,6 +35,7 @@ import {
 import {
   HONKBOX_QUEUE_WAIT_CAP_MS,
   type HonkboxCapabilities,
+  honkboxPathSegment,
   honkboxQueueDecision,
 } from "./capabilities";
 
@@ -875,6 +876,13 @@ describe("registry constants and URL helpers", () => {
     expect(normalizeHonkboxBaseUrl("http://127.0.0.1:9010/v1/",),).toBe("http://127.0.0.1:9010/v1",);
     expect(normalizeHonkboxBaseUrl("  http://127.0.0.1:9010/v1  ",),).toBe("http://127.0.0.1:9010/v1",);
     expect(normalizeHonkboxBaseUrl("",),).toBe("",);
+  });
+
+  test("honkboxPathSegment encodes and rejects dot segments", () => {
+    expect(honkboxPathSegment("dl 1/x",),).toBe("dl%201%2Fx",);
+    expect(honkboxPathSegment("..",),).toBeUndefined();
+    expect(honkboxPathSegment(".",),).toBeUndefined();
+    expect(honkboxPathSegment("  ",),).toBeUndefined();
   });
 
   test("peekHonkboxCapabilities sees probed entries and misses unknown hosts", async () => {

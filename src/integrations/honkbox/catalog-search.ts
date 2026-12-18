@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 400
+// Cohesive single-endpoint client (/v1 catalog search+detail): wire DTOs, path
+// builders, defensive parsers and the bridge share one upstream contract.
 
 /**
  * Honkbox remote catalog search (cycle slice 2b, read-only).
@@ -14,6 +17,7 @@
 
 import {
   type HonkboxCapabilities,
+  honkboxPathSegment,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
 
@@ -139,12 +143,21 @@ export function honkboxCatalogSearchPath(
 }
 
 /** Build the detail path. The route is a wildcard (`{source}/{**id}`), so the
- * provider-native id keeps its `/` separators; each segment is encoded. */
-export function honkboxCatalogDetailPath(source: string, id: string,): string {
-  const segments = id.trim().split("/",).filter((part,) => part.length > 0)
-    .map((part,) => encodeURIComponent(part,));
+ * provider-native id keeps its `/` separators; each segment is encoded.
+ * @returns the path, or undefined when source/id is blank or a dot segment */
+export function honkboxCatalogDetailPath(source: string, id: string,): string | undefined {
+  const sourceSegment = honkboxPathSegment(source,);
+  const segments: string[] = [];
+  for (const part of id.split("/",)) {
+    if (!part) { continue; }
+    const segment = honkboxPathSegment(part,);
+    if (!segment) { return undefined; }
+    segments.push(segment,);
+  }
 
-  return `${HONKBOX_CATALOG_DETAIL_PATH}/${encodeURIComponent(source.trim(),)}/${segments.join("/",)}`;
+  if (!sourceSegment || segments.length === 0) { return undefined; }
+
+  return `${HONKBOX_CATALOG_DETAIL_PATH}/${sourceSegment}/${segments.join("/",)}`;
 }
 
 /** Parse a search response body. Non-object bodies fail; entries/files
@@ -363,29 +376,20 @@ export function createHonkboxCatalogSearchBridge(
         : { ...result, operation: "catalogSearch", };
     },
     getCatalogModel: async (source, id,) => {
-      const trimmedSource = source.trim();
-      if (!trimmedSource) {
+      const detailPath = honkboxCatalogDetailPath(source, id,);
+      if (!detailPath) {
         return {
           ok: false,
           operation: "catalogDetail",
           reason: "unavailable",
-          detail: "catalog source must not be blank",
-        };
-      }
-
-      if (!id.trim()) {
-        return {
-          ok: false,
-          operation: "catalogDetail",
-          reason: "unavailable",
-          detail: "catalog model id must not be blank",
+          detail: "catalog source and id must be non-blank, non-dot path segments",
         };
       }
 
       const result = await read(
         "catalogDetail",
-        honkboxCatalogDetailPath(trimmedSource, id,),
-        gateDetail(trimmedSource,),
+        detailPath,
+        gateDetail(source.trim(),),
         parseHonkboxCatalogDetail,
       );
 

@@ -270,6 +270,18 @@ describe("createHonkboxCatalogSearchBridge gating", () => {
     expect(transport.calls,).toEqual([
       { url: `${BASE}/model-catalog/hf/org/example-llama`, method: "GET", },
     ],);
+
+    expect(await bridge.getCatalogModel("hf", "../etc",),).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    },);
+
+    expect(await bridge.getCatalogModel("..", "org/x",),).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    },);
+
+    expect(transport.calls,).toHaveLength(1,);
   });
 
   test("blank query/id answer locally with zero calls", async () => {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 545
+// Cohesive single-endpoint client (/v1 downloads): wire DTOs, request builders,
+// defensive parsers and create/cancel/verify share one upstream contract.
 
 /**
  * Honkbox managed-download client (cycle slice 3).
@@ -25,6 +28,7 @@ import {
   type HonkboxCapabilities,
   type HonkboxDownloadsCapability,
   type HonkboxModelLifecycle,
+  honkboxPathSegment,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
 import type { HonkboxRemoteCatalogDownloadRef, } from "./catalog-search";
@@ -218,8 +222,8 @@ export function buildHonkboxDownloadRequest(
     return { ok: false, error: "file and path are ambiguous; supply exactly one", };
   }
 
-  if (url && (repo || file)) {
-    return { ok: false, error: "exactly one source form: repo+file or url", };
+  if (url && (repo || file || path)) {
+    return { ok: false, error: "exactly one source form: repo+file/path or url", };
   }
 
   if (!url && !repo) {
@@ -567,13 +571,17 @@ export function createHonkboxDownloadClient(
     },
     cancelDownload: async (id,) => {
       const trimmed = id.trim();
-      if (!trimmed) { return unavailable("cancelDownload", "download id must not be blank",); }
+      const segment = honkboxPathSegment(trimmed,);
+      if (!segment) {
+        return unavailable("cancelDownload", "download id must be one non-dot path segment",);
+      }
+
       const gate = surfaceGate("cancelDownload",);
       if (gate) { return unavailable("cancelDownload", gate,); }
       const result = await call(
         "cancelDownload",
         { method: "DELETE", },
-        `${HONKBOX_DOWNLOADS_PATH}/${encodeURIComponent(trimmed,)}`,
+        `${HONKBOX_DOWNLOADS_PATH}/${segment}`,
       );
 
       if (!result.ok) { return result; }

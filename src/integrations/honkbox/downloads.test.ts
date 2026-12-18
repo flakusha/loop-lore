@@ -74,6 +74,12 @@ describe("buildHonkboxDownloadRequest", () => {
     },),).toMatchObject({ ok: false, },);
 
     expect(buildHonkboxDownloadRequest({
+      url: "https://example.test/a.gguf",
+      path: "a.gguf",
+      kind: "llm",
+    },),).toMatchObject({ ok: false, },);
+
+    expect(buildHonkboxDownloadRequest({
       file: "a.gguf",
       kind: "llm",
     },),).toMatchObject({ ok: false, },);
@@ -458,6 +464,20 @@ describe("createHonkboxDownloadClient gating", () => {
     expect(transport.calls,).toEqual([
       { url: `${BASE}${HONKBOX_DOWNLOADS_PATH}/dl%201%2Fx`, method: "DELETE", body: undefined, },
     ],);
+
+    const dotTransport = stubTransport(() => new Response(null, { status: 204, },));
+    const dotClient = createHonkboxDownloadClient({
+      baseUrl: BASE,
+      capabilities: lifecycleCaps(),
+      fetchFn: dotTransport.fetchFn,
+    },);
+
+    expect(await dotClient.cancelDownload("..",),).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    },);
+
+    expect(dotTransport.calls,).toEqual([],);
 
     const noCancel = stubTransport(() => new Response(null, { status: 204, },));
     const noCancelClient = createHonkboxDownloadClient({

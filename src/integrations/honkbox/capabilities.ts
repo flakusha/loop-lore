@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 845
-// Measured 820 code lines (2026-12-13): one cohesive module carrying the /v1
-// wire types, admission decisions, probe cache and defensive parser — splitting
-// it would scatter a single contract across files. Budget raised to 825.
+// size-allow: 880
+// Measured 872 code lines (2026-12-18): one cohesive module carrying the /v1
+// wire types, admission decisions, probe cache, defensive parser and the path
+// segment guard; splitting it scatters a single contract across files.
 
 /**
  * Honkbox capability registry.
@@ -496,6 +496,18 @@ export function honkboxQueueDecision(
  */
 export function normalizeHonkboxBaseUrl(baseUrl: string,): string {
   return baseUrl.trim().replace(/\/+$/, "",);
+}
+
+/** Encode one URL path segment for an upstream honkbox request. Dot segments
+ * are rejected: `encodeURIComponent("..")` stays `..`, which a server or proxy
+ * can normalize into a different endpoint.
+ * @param value - raw segment text
+ * @returns the encoded segment, or undefined when blank or a dot segment */
+export function honkboxPathSegment(value: string,): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "." || trimmed === "..") { return undefined; }
+
+  return encodeURIComponent(trimmed,);
 }
 
 /** Cache key: base URL plus a credential fingerprint (never the raw key).
