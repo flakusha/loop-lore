@@ -277,7 +277,7 @@ function looksLikeOpenWebUiChat(doc: Record<string, unknown>,): boolean {
   let sawOpenWebUiKey = false;
   for (const entry of doc.messages) {
     if (
-      isRecord(entry,) && ("parentId" in entry || "modelId" in entry || "childrenIds" in entry || "modelName" in entry)
+      isRecord(entry,) && ("parentId" in entry || "childrenIds" in entry || "modelName" in entry)
     ) {
       sawOpenWebUiKey = true;
       break;
@@ -288,7 +288,7 @@ function looksLikeOpenWebUiChat(doc: Record<string, unknown>,): boolean {
   // Loop-lore exports use snake_case message keys; camelCase OpenWebUI keys win.
   if (isMessageMap(doc.chat,) && Array.isArray(doc.messages,)) {
     return doc.messages.some((entry,) =>
-      isRecord(entry,) && ("parentId" in entry || "modelId" in entry || "childrenIds" in entry || "modelName" in entry)
+      isRecord(entry,) && ("parentId" in entry || "childrenIds" in entry || "modelName" in entry)
     );
   }
 
@@ -601,6 +601,585 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
     warnings,
   };
 }
+
+/** @returns trimmed non-empty string, else null. */
+function trimmed(value: unknown,): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/** @returns a normalized role from common role labels. */
+function commonRole(raw: unknown,): { role: MessageRole; isUser: boolean } | null {
+  if (typeof raw !== "string") { return null; }
+  const role = raw.trim().toLowerCase();
+  if (role === "user" || role === "human") { return { role: MessageRole.User, isUser: true, }; }
+  if (
+    role === "assistant" || role === "bot" || role === "char" || role === "character" || role === "model"
+  ) { return { role: MessageRole.Character, isUser: false, }; }
+
+  if (role === "system") { return { role: MessageRole.System, isUser: false, }; }
+  return null;
+}
+
+/** @returns text content from a string, OpenAI-like blocks, or {text/value/msg} object. */
+function readGenericContent(value: unknown,): { content: string | null; lossy: boolean } {
+  if (typeof value === "string") { return { content: value, lossy: false, }; }
+  if (Array.isArray(value,)) {
+    let lossy = false;
+    const parts: string[] = [];
+    for (const block of value) {
+      if (typeof block === "string") {
+        parts.push(block,);
+        continue;
+      }
+
+      if (!isRecord(block,)) {
+        lossy = true;
+        continue;
+      }
+
+      const type = stringField(block.type,);
+      if (type === "tool_calls" || type === "tool_call" || type === "function_call" || type === "thought") {
+        lossy = true;
+        continue;
+      }
+
+      const text = stringField(block.text,) ?? (isRecord(block.text,) ? stringField(block.text.value,) : null) ??
+        stringField(block.content,) ?? stringField(block.value,);
+
+      if (text !== null) {
+        parts.push(text,);
+        continue;
+      }
+
+      lossy = true;
+    }
+
+    if (parts.length > 0) { return { content: parts.join("",), lossy, }; }
+    return { content: null, lossy, };
+  }
+
+  if (isRecord(value,)) {
+    const text = stringField(value.text,) ?? (isRecord(value.text,) ? stringField(value.text.value,) : null) ??
+      stringField(value.value,) ?? stringField(value.content,);
+
+    if (text !== null) { return { content: text, lossy: false, }; }
+  }
+
+  return { content: null, lossy: false, };
+}
+
+/** @returns true when value looks like an OpenAI/Jan thread content block. */
+function hasThreadContentBlocks(value: unknown,): boolean {
+  return Array.isArray(value,) &&
+    value.some((b,) =>
+      isRecord(b,) && (stringField(b.type,) === "text" || stringField(b.type,) === "input_text") &&
+      (isRecord(b.text,) || typeof b.text === "string")
+    );
+}
+
+/** @returns true when doc looks like a KoboldAI Lite / KoboldCPP save. */
+function looksLikeKobold(doc: Record<string, unknown>,): boolean {
+  if (!Array.isArray(doc.actions,) || doc.actions.length === 0) { return false; }
+  if (!doc.actions.every((a,) => typeof a === "string")) { return false; }
+  return "memory" in doc || "authorsnote" in doc || "authornote" in doc || "worldinfo" in doc ||
+    "savedsettings" in doc || "actions_metadata" in doc || "wifolders_d" in doc || "saved_story" in doc ||
+    "anotes" in doc || "anotetemplate" in doc || "prompt_wi_highlighted_text" in doc;
+}
+
+/** Parse a KoboldAI Lite / KoboldCPP saved chat/story. */
+function parseKobold(doc: Record<string, unknown>, filename?: string,): ImportedChat | null {
+  if (!looksLikeKobold(doc,)) { return null; }
+  const actions = doc.actions as string[];
+  const metadata = isRecord(doc.actions_metadata,) ? doc.actions_metadata : null;
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let guessedRoles = false;
+
+  for (let i = 0; i < actions.length; i += 1) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    const content = actions[i] ?? "";
+    if (content.trim() === "") {
+      skipped += 1;
+      continue;
+    }
+
+    const meta = metadata && isRecord(metadata[String(i,)],) ? (metadata[String(i,)] as Record<string, unknown>) : null;
+    const metaRole = meta ? commonRole(meta.role,) : null;
+    const metaIsUser = meta && typeof meta.is_user === "boolean" ? meta.is_user : null;
+    const isUser = metaIsUser ?? metaRole?.isUser ?? false;
+    const role = metaRole?.role ?? (isUser ? MessageRole.User : MessageRole.Character);
+    if (metaRole === null && metaIsUser === null) { guessedRoles = true; }
+    pending.push({
+      role,
+      speaker: trimmed(meta?.name,) ?? (isUser ? "User" : "Character"),
+      isUser,
+      content,
+      timestamp: meta?.time ?? meta?.timestamp ?? null,
+      visibility: MessageVisibility.Visible,
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING,];
+  if (guessedRoles) {
+    warnings.push(
+      "Kobold action roles were not fully specified; turns were imported as assistant/narrative by default.",
+    );
+  }
+
+  if ("memory" in doc || "authorsnote" in doc || "worldinfo" in doc || "saved_story" in doc) {
+    warnings.push("Kobold memory/authorsnote/worldinfo/story settings were not imported as messages.",);
+  }
+
+  return {
+    format: "kobold",
+    name: firstString(doc.chat_name, doc.story_name, filename?.replace(/\\.[^.]*$/, "",),) ?? "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: firstString(doc.authorsnote, doc.authornote,) ?? null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** @returns true when doc looks like a Jan conversation export. */
+function looksLikeJan(doc: Record<string, unknown>,): boolean {
+  if (!Array.isArray(doc.messages,) || doc.messages.length === 0) { return false; }
+  if (looksLikeOpenWebUiChat(doc,)) { return false; }
+  if (isRecord(doc.chat,) && doc.messages.some((m,) => isRecord(m,) && "author" in m && "visibility" in m)) {
+    return false;
+  }
+
+  if (doc.object === "thread" || doc.object === "assistant") { return true; }
+  return doc.messages.some((m,) => {
+    if (!isRecord(m,)) { return false; }
+    if (typeof m.thread_id === "string" || typeof m.threadId === "string") { return true; }
+    const obj = stringField(m.object,);
+    if (obj !== null && obj.startsWith("thread.",)) { return true; }
+    return hasThreadContentBlocks(m.content,);
+  },);
+}
+
+/** Parse a Jan conversation export. */
+function parseJan(doc: Record<string, unknown>, filename?: string,): ImportedChat | null {
+  if (!looksLikeJan(doc,)) { return null; }
+  const raw = doc.messages as unknown[];
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let lossy = false;
+
+  for (const entry of raw) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (!isRecord(entry,)) {
+      skipped += 1;
+      continue;
+    }
+
+    const roleInfo = commonRole(entry.role,);
+    if (roleInfo === null) {
+      skipped += 1;
+      continue;
+    }
+
+    const contentResult = readGenericContent(entry.content,);
+    if (contentResult.lossy) { lossy = true; }
+    if (contentResult.content === null) {
+      skipped += 1;
+      continue;
+    }
+
+    pending.push({
+      role: roleInfo.role,
+      speaker: trimmed(entry.name,) ?? (roleInfo.isUser ? "User" : "Assistant"),
+      isUser: roleInfo.isUser,
+      content: contentResult.content,
+      timestamp: entry.created_at ?? entry.createdAt ?? entry.completed_at ?? entry.timestamp,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? undefined,
+      modelId: firstString(entry.model_id, entry.model, isRecord(entry.model,) ? entry.model.id : null,),
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING, STATUS_WARNING,];
+  if (lossy) { warnings.push("Some Jan message blocks (tool calls/attachments/metadata) were not imported.",); }
+
+  return {
+    format: "jan",
+    name: firstString(doc.name, doc.title, filename?.replace(/\\.[^.]*$/, "",),) ?? "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** @returns true when doc looks like a RisuAI chat export. */
+function looksLikeRisuAi(doc: Record<string, unknown>,): boolean {
+  const type = stringField(doc.type,);
+  if (type !== null && type.toLowerCase().includes("risu",)) { return true; }
+  if (!Array.isArray(doc.message,)) { return false; }
+  return doc.message.some((m,) =>
+    isRecord(m,) && "data" in m && typeof m.role === "string" &&
+    ["char", "user", "bot", "assistant", "system",].includes(
+      m.role.toLowerCase(),
+    )
+  );
+}
+
+/** Parse a RisuAI chat export. */
+function parseRisuAi(doc: Record<string, unknown>, filename?: string,): ImportedChat | null {
+  if (!looksLikeRisuAi(doc,)) { return null; }
+  const raw = Array.isArray(doc.message,) ? doc.message : (Array.isArray(doc.messages,) ? doc.messages : []);
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let lossy = false;
+
+  for (const entry of raw) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (!isRecord(entry,)) {
+      skipped += 1;
+      continue;
+    }
+
+    const roleInfo = commonRole(entry.role,);
+    if (roleInfo === null) {
+      skipped += 1;
+      continue;
+    }
+
+    const content = stringField(entry.data,) ?? stringField(entry.content,) ?? stringField(entry.text,);
+    if (content === null) {
+      skipped += 1;
+      continue;
+    }
+
+    if (entry.generationInfo || entry.promptInfo || entry.loreCache) { lossy = true; }
+    pending.push({
+      role: roleInfo.role,
+      speaker: trimmed(entry.name,) ?? (roleInfo.isUser ? "User" : "Character"),
+      isUser: roleInfo.isUser,
+      content,
+      timestamp: entry.time ?? entry.timestamp ?? entry.created_at,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.chatId,) ?? stringField(entry.id,) ?? undefined,
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING,];
+  if (lossy) { warnings.push("RisuAI generation/lore/prompt metadata was not imported.",); }
+  if ("localLore" in doc || "supaMemory" in doc || "supaMemoryData" in doc) {
+    warnings.push("RisuAI lore/memory settings were not imported as messages.",);
+  }
+
+  return {
+    format: "risuai",
+    name: firstString(doc.name, filename?.replace(/\\.[^.]*$/, "",),) ?? "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: firstString(doc.note,) ?? null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** @returns messages array from a CAI-like doc. */
+function characterAiMessages(value: unknown,): unknown[] | null {
+  if (Array.isArray(value,)) {
+    return value.some((m,) => isRecord(m,) && typeof m.is_human === "boolean") ? value : null;
+  }
+
+  if (!isRecord(value,)) { return null; }
+  for (const key of ["messages", "history", "chat_messages",]) {
+    const raw = value[key];
+    if (Array.isArray(raw,) && raw.some((m,) => isRecord(m,) && typeof m.is_human === "boolean")) { return raw; }
+  }
+
+  if (isRecord(value.chat,) && Array.isArray(value.chat.messages,)) {
+    const raw = value.chat.messages;
+    if (raw.some((m,) => isRecord(m,) && typeof m.is_human === "boolean")) { return raw; }
+  }
+
+  return null;
+}
+
+/** @returns true when the value looks like a Character.AI chat export. */
+function looksLikeCharacterAi(value: unknown,): boolean {
+  return characterAiMessages(value,) !== null;
+}
+
+/** Parse a Character.AI chat export (JSON object or top-level array). */
+function parseCharacterAi(value: unknown, filename?: string,): ImportedChat | null {
+  const raw = characterAiMessages(value,);
+  if (raw === null) { return null; }
+  const doc = isRecord(value,) ? value : {};
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let lossy = false;
+
+  for (const entry of raw) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (!isRecord(entry,)) {
+      skipped += 1;
+      continue;
+    }
+
+    if (typeof entry.is_human !== "boolean") {
+      skipped += 1;
+      continue;
+    }
+
+    const content = stringField(entry.text,) ?? stringField(entry.mes,) ?? stringField(entry.content,) ??
+      (isRecord(entry.src,) ? stringField(entry.src.text,) : null);
+
+    if (content === null) {
+      skipped += 1;
+      continue;
+    }
+
+    if (entry.src || entry.image_rel_path || entry.attachments) { lossy = true; }
+    const src = isRecord(entry.src,) ? entry.src : null;
+    const srcChar = src && isRecord(src.character,) ? src.character : null;
+    const isUser = entry.is_human;
+    pending.push({
+      role: isUser ? MessageRole.User : MessageRole.Character,
+      speaker: firstString(entry.name, entry.sender_name, src?.name, src?.user?.name,) ??
+        (isUser ? "User" : "Character"),
+      isUser,
+      content,
+      timestamp: entry.send_date ?? entry.created_at ?? entry.create_time ?? entry.timestamp ?? entry.createdAt,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? stringField(entry.uuid,) ?? undefined,
+      modelId: firstString(srcChar?.name, src?.character?.participant?.name,),
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING,];
+  if (lossy) { warnings.push("Character.AI source/attachment metadata was not fully imported.",); }
+
+  const charObj = isRecord(doc.character,) ? doc.character : (isRecord(doc.info,) ? doc.info : null);
+  return {
+    format: "characterai",
+    name:
+      firstString(doc.name, doc.title, charObj?.name, charObj?.character_name, filename?.replace(/\\.[^.]*$/, "",),) ??
+        "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** @returns true when doc looks like a Chub chat export. */
+function looksLikeChub(doc: Record<string, unknown>,): boolean {
+  if (!Array.isArray(doc.messages,) || doc.messages.length === 0) { return false; }
+  if (looksLikeOpenWebUiChat(doc,) || looksLikeJan(doc,)) { return false; }
+  const hasChubMarker = "characterId" in doc || "chatBranchId" in doc || "anonymizedId" in doc ||
+    "projectId" in doc || "fullPath" in doc;
+
+  if (!hasChubMarker) { return false; }
+  return doc.messages.some((m,) => isRecord(m,) && typeof m.role === "string" && ("content" in m || "text" in m));
+}
+
+/** Parse a Chub chat export. */
+function parseChub(doc: Record<string, unknown>, filename?: string,): ImportedChat | null {
+  if (!looksLikeChub(doc,)) { return null; }
+  const raw = doc.messages as unknown[];
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let lossy = false;
+
+  for (const entry of raw) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (!isRecord(entry,)) {
+      skipped += 1;
+      continue;
+    }
+
+    const roleInfo = commonRole(entry.role,);
+    if (roleInfo === null) {
+      skipped += 1;
+      continue;
+    }
+
+    const contentResult = readGenericContent(entry.content ?? entry.text,);
+    if (contentResult.lossy) { lossy = true; }
+    if (contentResult.content === null) {
+      skipped += 1;
+      continue;
+    }
+
+    pending.push({
+      role: roleInfo.role,
+      speaker: trimmed(entry.name,) ?? (roleInfo.isUser ? "User" : "Character"),
+      isUser: roleInfo.isUser,
+      content: contentResult.content,
+      timestamp: entry.createdAt ?? entry.created_at ?? entry.timestamp ?? entry.updatedAt,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? undefined,
+      modelId: firstString(entry.modelId, entry.model,),
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING, STATUS_WARNING,];
+  if (lossy) { warnings.push("Some Chub message blocks (tool calls/metadata) were not imported.",); }
+
+  return {
+    format: "chub",
+    name: firstString(doc.name, doc.title, filename?.replace(/\\.[^.]*$/, "",),) ?? "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** @returns true when doc looks like a generic role+content chat export (Agnaistic/common). */
+function looksLikeGenericRoleChat(doc: Record<string, unknown>,): boolean {
+  if (!Array.isArray(doc.messages,) || doc.messages.length === 0) { return false; }
+  if (looksLikeOpenWebUiChat(doc,)) { return false; }
+  if (isRecord(doc.chat,) && Array.isArray(doc.messages,)) { return false; } // loop-lore
+  const agnai = typeof doc.kind === "string" && doc.kind.toLowerCase().includes("agnai",);
+  const hasRoleMessages = doc.messages.some((m,) => {
+    if (!isRecord(m,)) { return false; }
+    const role = commonRole(m.role,);
+    const hasContent = typeof m.content === "string" || typeof m.msg === "string" || typeof m.text === "string" ||
+      Array.isArray(m.content,);
+
+    return role !== null && hasContent;
+  },);
+
+  if (agnai && hasRoleMessages) { return true; }
+  const hasAgnaisticMsg = doc.messages.some((m,) =>
+    isRecord(m,) && typeof m.msg === "string" && ("userId" in m || "characterId" in m)
+  );
+  if (hasAgnaisticMsg) { return true; }
+  return hasRoleMessages;
+}
+
+/** Parse a generic/Agnaistic role+content chat export. */
+function parseGenericRoleChat(doc: Record<string, unknown>, filename?: string,): ImportedChat | null {
+  if (!looksLikeGenericRoleChat(doc,)) { return null; }
+  const raw = doc.messages as unknown[];
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let lossy = false;
+
+  for (const entry of raw) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (!isRecord(entry,)) {
+      skipped += 1;
+      continue;
+    }
+
+    const roleInfo = commonRole(entry.role,);
+    if (roleInfo === null) {
+      skipped += 1;
+      continue;
+    }
+
+    const contentResult = readGenericContent(entry.msg ?? entry.content ?? entry.text,);
+    if (contentResult.lossy) { lossy = true; }
+    if (contentResult.content === null) {
+      skipped += 1;
+      continue;
+    }
+
+    const isUser = roleInfo.isUser ||
+      (entry.userId !== undefined && entry.characterId === undefined && entry.role === undefined);
+    pending.push({
+      role: isUser ? MessageRole.User : roleInfo.role,
+      speaker: trimmed(entry.name,) ?? (isUser ? "User" : "Character"),
+      isUser,
+      content: contentResult.content,
+      timestamp: entry.createdAt ?? entry.created_at ?? entry.timestamp ?? entry.send_date ?? entry.time,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? stringField(entry._id,) ?? undefined,
+      modelId: firstString(entry.modelId, entry.model,),
+    },);
+  }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING,];
+  if (lossy) { warnings.push("Some message blocks (tool calls/attachments/metadata) were not imported.",); }
+
+  return {
+    format: "agnaistic",
+    name: firstString(doc.name, doc.title, doc.chatTitle, filename?.replace(/\\.[^.]*$/, "",),) ?? "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** Parse JSONL where each line is a role+content message (generic/common). */
+function parseGenericRoleJsonl(lines: string[], filename?: string,): ImportedChat | null {
+  const pending: PendingMessage[] = [];
+  let skipped = 0;
+  let sawMessage = false;
+  let lossy = false;
+
+  for (const line of lines) {
+    if (pending.length > MAX_IMPORT_MESSAGES) { break; }
+    if (line.trim() === "") { continue; }
+    const parsed = safeJsonParse<unknown>(line,);
+    if (!parsed.ok || !isRecord(parsed.value,)) {
+      skipped += 1;
+      continue;
+    }
+
+    const entry = parsed.value;
+    const roleInfo = commonRole(entry.role,);
+    const contentResult = readGenericContent(entry.msg ?? entry.content ?? entry.text ?? entry.mes,);
+    if (roleInfo === null || contentResult.content === null) {
+      // Metadata/header line or unknown shape.
+      if ("role" in entry || "content" in entry || "msg" in entry) { skipped += 1; }
+      continue;
+    }
+
+    sawMessage = true;
+    if (contentResult.lossy) { lossy = true; }
+    pending.push({
+      role: roleInfo.role,
+      speaker: trimmed(entry.name,) ?? (roleInfo.isUser ? "User" : "Character"),
+      isUser: roleInfo.isUser,
+      content: contentResult.content,
+      timestamp: entry.createdAt ?? entry.created_at ?? entry.timestamp ?? entry.send_date ?? entry.time,
+      visibility: MessageVisibility.Visible,
+      sourceId: stringField(entry.id,) ?? undefined,
+      modelId: firstString(entry.modelId, entry.model,),
+    },);
+  }
+
+  if (!sawMessage || pending.length === 0) { return null; }
+
+  const warnings: string[] = [ATTACHMENTS_WARNING,];
+  if (lossy) { warnings.push("Some message blocks (tool calls/attachments/metadata) were not imported.",); }
+
+  return {
+    format: "agnaistic",
+    name: filename ? filename.replace(/\\.[^.]*$/, "",) : "Imported chat",
+    type: ChatType.Direct,
+    mode: ChatMode.Direct,
+    authorNote: null,
+    messages: finalizeMessages(pending,),
+    skipped,
+    warnings,
+  };
+}
+
+/** Parse a top-level JSON array chat export (Character.AI/simple formats). */
+function parseTopLevelArray(doc: unknown[], filename?: string,): ImportedChat | null {
+  return parseCharacterAi(doc, filename,);
+}
 /**
  * Detect the format of a chat file and normalize it.
  * @param text - raw file contents
@@ -617,13 +1196,22 @@ export function normalizeChatImport(text: string, filename?: string,): ImportPar
 
   const whole = safeJsonParse<unknown>(text,);
   const doc = whole.ok && isRecord(whole.value,) ? whole.value : null;
-  const imported = (doc ? (parseOpenWebUIChat(doc, filename,) ?? parseLoopLoreExport(doc,)) : null) ??
-    parseSillyTavernJsonl(text.split(/\r?\n/,), filename,);
+  const topArray = whole.ok && Array.isArray(whole.value,) ? (whole.value as unknown[]) : null;
+
+  const imported = (doc
+    ? (parseOpenWebUIChat(doc, filename,) ?? parseLoopLoreExport(doc,) ?? parseKobold(doc, filename,) ??
+      parseRisuAi(doc, filename,) ?? parseCharacterAi(doc, filename,) ?? parseJan(doc, filename,) ??
+      parseChub(doc, filename,) ?? parseGenericRoleChat(doc, filename,))
+    : null) ??
+    (topArray ? parseTopLevelArray(topArray, filename,) : null) ??
+    parseSillyTavernJsonl(text.split(/\r?\n/,), filename,) ??
+    parseGenericRoleJsonl(text.split(/\r?\n/,), filename,);
 
   if (!imported) {
     return {
       ok: false,
-      error: "Unrecognized chat file. Expected a loop-lore JSON export or SillyTavern JSONL.",
+      error:
+        "Unrecognized chat file. Expected a loop-lore JSON export, SillyTavern JSONL, or a supported chat app export (Kobold/Jan/RisuAI/Character.AI/Chub/Agnaistic JSON).",
     };
   }
 
