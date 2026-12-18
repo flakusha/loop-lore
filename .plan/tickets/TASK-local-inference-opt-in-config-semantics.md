@@ -28,6 +28,9 @@
 - [ ] The settings UI either gains a working toggle that persists through the chosen mechanism, or the flag is documented as diagnostic-only with no control; no dead control is left behind.
 - [ ] Documentation states what happens across browsers/devices and on logout for the chosen mechanism.
 
+
+git issue: 135fcf3
+
 ## Evidence
 
 - `.tmp/research/web-frontend-configurability-parity-2026-12-05.md:61` (local-only flag in settings state), `:70` (implied setting, no persistence), `:110` (local-prefs separation rule).

@@ -28,6 +28,9 @@ Sources: .tmp/intercom/FOLLOWUPS-hier-1216.md §3 (FE-09 row),
 - [ ] No runtime-cache rule remains for the unmatched `/components/` prefix
   (rule removed, or prefix corrected to a route the app actually serves)
 - [ ] Service-worker behavior otherwise unchanged (precache + remaining
+
+git issue: ef337b3
+
   runtime rules still apply; covered by existing SW tests)
 - [ ] Implementation complete
 - [ ] Tests passing

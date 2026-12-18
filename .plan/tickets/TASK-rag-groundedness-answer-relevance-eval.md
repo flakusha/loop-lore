@@ -29,5 +29,8 @@ Under epic-rag-evaluation-observability (git issue 9ef32dd). No answer-groundedn
 
 ## Open Questions
 
+git issue: cf8ec7c
+
+
 **Caveats:** none — no decision gate recorded (XG-02 gate = none). Hazards: pure functions, no authorization boundary, no lock lifecycle, no partial-failure/rollback state, no data races; AUX scoring is idempotent and observable via test output.
 

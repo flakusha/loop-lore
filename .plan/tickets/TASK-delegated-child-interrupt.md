@@ -24,3 +24,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (delegated-child interrupt leg
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: a0cbf27

@@ -28,6 +28,9 @@
 - [ ] The overlay keeps its current role/source display and F6 binding; no destructive provider operation is added.
 - [ ] No new admin route and no new TUI widget framework.
 
+
+git issue: 365ad52
+
 ## Evidence
 
 - `.tmp/research/tui-harness-frontend-configurability-parity-2026-12-05.md:22` (overlay capabilities and explicit omissions), `:43` (partial parity table), `:94` (non-exposed fields).

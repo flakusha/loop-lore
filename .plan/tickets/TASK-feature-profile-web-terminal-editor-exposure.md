@@ -28,6 +28,9 @@
 - [ ] The config menu or settings page does not claim live application for keys that are read only at boot; the UI wording is pinned by a targeted assertion (or its absence is documented).
 - [ ] Existing browser terminal/editor behavior is unchanged when the config values are untouched.
 
+
+git issue: 3f88684
+
 ## Evidence
 
 - `.tmp/research/web-frontend-configurability-parity-2026-12-05.md:41` (feature profile read-only, no UI), `:47` (web section read-only while behavior exists), `:73-75` (implied-configurability gaps), `:81-87` (restart/redaction drift risks).

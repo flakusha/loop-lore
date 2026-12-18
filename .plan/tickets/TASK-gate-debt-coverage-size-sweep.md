@@ -28,6 +28,9 @@ size gate configuration; splitting a file retires its allowance.
 
 **Acceptance Criteria:**
 
+
+git issue: c652a26
+
 - [ ] Coverage leg: current gap count re-measured and recorded against the
   1381→1387 sanctioned-raise history; every raise since is accounted for
   (new export, sanctioned reason) with no unexplained baseline growth

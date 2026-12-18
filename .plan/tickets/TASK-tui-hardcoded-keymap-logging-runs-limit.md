@@ -28,6 +28,9 @@
 - [ ] Any new keybinding scheme preserves the current default bindings and keeps F4 reserved for `TASK-harness-topic-tui-surface` until that ticket lands.
 - [ ] Any log-path change keeps logs inside the instance directory and never accepts a caller-supplied path from a network surface.
 - [ ] `RUN_LIMIT` is either a documented fixed ceiling or a validated config key with a bounded positive default.
+
+git issue: 52ef483
+
 - [ ] No secret value is written into the log or manifest.
 
 ## Evidence

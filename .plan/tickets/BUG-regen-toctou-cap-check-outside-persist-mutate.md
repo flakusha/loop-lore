@@ -23,3 +23,6 @@ Evidence: CONFIRMED-LIVE in .tmp/research/gap-reconcile-r1-1210.md B3 (bughunt #
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: cec2812

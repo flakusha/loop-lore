@@ -28,6 +28,9 @@
 - [ ] A check script fails when a canonical key has no disposition, when the manifest references an unknown key/path, or when a declared source path no longer exists.
 - [ ] The check passes on the current baseline after the initial reconciliation, emits an actionable diff, and is wired to a named script; inclusion in the blocking aggregate is a separate explicit decision after the baseline is green.
 - [ ] The manifest stores key names, paths and classifications only — never values, tokens or secrets.
+
+git issue: 5faec98
+
 - [ ] One short doc note states the difference between file-config/restart-required, admin live override, and client-local state; no new config namespace is introduced.
 
 ## Evidence

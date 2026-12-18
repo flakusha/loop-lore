@@ -23,3 +23,6 @@ Evidence: src/server/terminal-ws.ts lexical containment (cited 2026-12-13). Sour
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: de9ca3d

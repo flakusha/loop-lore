@@ -29,6 +29,9 @@ residual defects.
 
 **Acceptance Criteria:**
 
+git issue: a050f8c
+
+
 - [ ] Picker leg: the grants picker is no longer silently limited to the
   first 100 users (server-side search and/or cursor pagination reaches
   users beyond the first page)

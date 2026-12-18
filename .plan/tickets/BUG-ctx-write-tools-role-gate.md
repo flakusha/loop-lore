@@ -24,3 +24,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (write-capable ctx tools role 
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 1bb9567

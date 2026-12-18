@@ -23,3 +23,6 @@ Evidence: engine shipped (src/rpg/dice/trait-roll.ts) under Done TASK-character-
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 0e4e0c8

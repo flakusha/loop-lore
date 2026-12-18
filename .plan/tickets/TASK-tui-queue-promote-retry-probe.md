@@ -26,3 +26,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (TUI queue promote/retry API +
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: ae8f13e

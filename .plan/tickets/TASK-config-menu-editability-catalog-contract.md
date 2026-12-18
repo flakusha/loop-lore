@@ -29,6 +29,9 @@
 - [ ] The user catalog round-trips with `SettingsUpdateAllowedKeys`: a user-catalog field without an allowlist key fails, and an allowlist key without a catalog entry must be explicitly classified (API-only or UI-elsewhere) rather than silently passing.
 - [ ] The test runs in the ordinary bun test path with stable output and no network.
 
+git issue: c120fdb
+
+
 ## Evidence
 
 - `.tmp/research/web-frontend-configurability-parity-2026-12-05.md:68-69` (read-only catalog vs narrow editability), `:83-85` (mapping drift and the four pinned keys), `:93-105` (minimal contract-test proposal).

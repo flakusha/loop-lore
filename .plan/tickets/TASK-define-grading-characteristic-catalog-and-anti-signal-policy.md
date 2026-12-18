@@ -29,6 +29,9 @@ Evidence:
 - Define anti-signals/exclusions: `role_denied`/policy blocks, weak/unknown joins, missing metrics, cancellations classified as non-model faults, and small-sample buckets.
 - Lock rules with tests (floor/cancel exclusions/weak-join-no-promote).
 
+git issue: 32711cf
+
+
 ## Files likely touched
 
 - `src/models/characteristics-catalog.ts` (new, pure constants/types)

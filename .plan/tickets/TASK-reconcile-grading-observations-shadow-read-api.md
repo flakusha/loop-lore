@@ -29,6 +29,9 @@ Gap 1 needs one normalized, privacy-shaped evidence bundle before any new gradin
 
 **Proposed change (minimal):**
 
+git issue: cb07445
+
+
 - After P2 worktree lands, reconcile/keep `src/models/grading-observations.ts` as a pure read function (no writes, no cron, no router import).
 - Make contract explicit: versioned `GradingObservation` shape, `join_confidence` enum, `evidence_refs` ids-only, allowlisted metrics only; keep `DB_SCAN_CAP`/`LOG_SCAN_CAP` bounded.
 - Resolve exec-log path via existing exec-log path helper (`src/harness/exec-log.ts:148-176`) rather than ad-hoc pathing; tolerate missing file/DB rows.

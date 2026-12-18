@@ -28,6 +28,9 @@ assumed either way.
 
 - [ ] Cap located in code (file:line recorded) with its current failure mode
   named: what a caller gets when traversal exceeds 2000 nodes
+
+git issue: 69e7044
+
 - [ ] Real graph sizes measured (largest branch-merge graphs in practice);
   headroom against the cap recorded, not guessed
 - [ ] Decision recorded: raise the cap (to what, why), paginate/stream, or

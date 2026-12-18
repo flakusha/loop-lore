@@ -24,3 +24,6 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S1, G-04): TUI chat-picker/us
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: cc3f8a6

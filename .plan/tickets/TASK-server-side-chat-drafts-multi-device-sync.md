@@ -23,3 +23,6 @@ Evidence: src/frontend/alpine/chat-drafts.ts is local-only (localStorage snapsho
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: be91308

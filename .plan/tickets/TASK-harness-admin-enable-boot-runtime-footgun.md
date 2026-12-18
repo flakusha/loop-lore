@@ -29,6 +29,9 @@
 - [ ] The restart requirement is documented in the manifest alongside `harness.acp.enabled` and profile fields.
 - [ ] No secret value is logged in the diagnostic.
 
+git issue: 73efaa9
+
+
 ## Evidence
 
 - `.tmp/research/tui-harness-frontend-configurability-parity-2026-12-05.md:67` (admin toggle + boot override), `:80-84` (composition gated by file config; practical consequence), `:101` (footgun), `:159` (restart semantics).

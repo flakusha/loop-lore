@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 tool-disp
 - [ ] Results without the field render byte-identical to today.
 - [ ] `bun run check` green on touched suites.
 
+
+git issue: f0d7dbb
+
 ## Related Files
 
 - `src/harness/tool-registry.ts`, `src/integrations/harness/dispatch.ts` (`<prior-harness-runs>` seam)

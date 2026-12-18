@@ -29,6 +29,9 @@
 - [ ] No secret-bearing `command` argument or `mcpServers[].env` value is echoed by any read surface (see `TASK-config-parity-secret-non-exposure.md`).
 - [ ] Existing enable/ToS/repoAccess flows remain unchanged.
 
+git issue: 826f81c
+
+
 ## Evidence
 
 - `.tmp/research/tui-harness-frontend-configurability-parity-2026-12-05.md:56-61` (schema fields and validation), `:65-76` (API/UI/TUI matrix), `:78-84` (restart-required vs live-applied), `:97` (no admin write surface), `:100` (mixed view semantics).

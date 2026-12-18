@@ -29,6 +29,9 @@ Gap 1 needs a durable, auditable place to store post-hoc grading outcomes and mo
 
 **Proposed change (minimal):**
 
+git issue: 177a454
+
+
 - Add migration (next slot after T2/join-key migration; allocate at claim time) creating two small tables:
   - `grading_runs`: `id, kind, status, rubric_version, filter_json, cursor_from, cursor_to, idempotency_key UNIQUE, source, stats_json, started_at, finished_at, created_at`.
   - `model_characteristics`: identity (`provider, model, profile, tier, surface, task_type, context_band`), `verdict, confidence, sample_count, quality_score, error_rate, latency_p50_ms, latency_p95_ms, cost_per_1k_observed, pitfall_tags_json, use_scenario_tags_json, evidence_refs_json (bounded ids only), window_start, window_end, last_graded_at, rubric_version, source, idempotency_key/unique key`.

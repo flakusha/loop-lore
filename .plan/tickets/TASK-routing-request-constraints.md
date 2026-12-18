@@ -29,6 +29,9 @@ Evidence:
 
 ## Files likely touched
 
+git issue: 00bbc17
+
+
 - `src/generation/routing/router.ts`
 - `src/generation/routing/task-signal.ts` or routing types (if signal-carried)
 - `src/generation/providers/registry.ts` (if constraint propagation needed)

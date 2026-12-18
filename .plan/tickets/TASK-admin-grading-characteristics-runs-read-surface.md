@@ -29,6 +29,9 @@ Shadow grading (T3/T4) is not operable or reviewable without an admin read surfa
 
 **Proposed change (minimal):**
 
+git issue: ff3b995
+
+
 - Add backend read endpoints (names TBD, e.g. `/api/telemetry/analytics/grading-characteristics` and `/api/telemetry/analytics/grading-runs`) that return aggregate rows only: model/provider/profile/tier/surface/task/context band, verdict/confidence/sample_count/error_rate/latency/cost/quality, rubric_version/window, join_confidence mix/counts.
 - Enforce `admin.system` (or existing admin analytics permission used by equivalent routes), bounded window/limit, and explicit "unknown/missing" fields.
 - No raw prompt/content, no commands/errors/paths, no user/chat/message ids, no raw telemetry event_data. Evidence refs omitted or replaced by counts/hashes only if ever shown.

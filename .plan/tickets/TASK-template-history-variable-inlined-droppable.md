@@ -28,6 +28,9 @@ Sources: .tmp/intercom/FOLLOWUPS-hier-1216.md §5 (template-history row),
 **Acceptance Criteria:**
 
 - [ ] Limitation reproduced and characterized (which variables/inlining
+
+git issue: d8db5bf
+
   paths make the history section non-droppable)
 - [ ] Accepted-limitation disposition recorded in user-facing/template
   docs: inlined-variable history is not whole-section droppable

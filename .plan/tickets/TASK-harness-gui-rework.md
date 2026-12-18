@@ -27,3 +27,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (H1 harness GUI rework slices 
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 290d37b

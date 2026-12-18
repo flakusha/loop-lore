@@ -28,6 +28,9 @@ Evidence:
 
 ## Files likely touched
 
+
+git issue: c214eb5
+
 - `src/integrations/harness/profile-selector.ts`
 - admin harness diagnostics route (`src/routes/harness/*` or existing admin route)
 - tests

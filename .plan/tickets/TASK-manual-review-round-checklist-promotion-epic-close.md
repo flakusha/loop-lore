@@ -28,6 +28,9 @@ Finalize/closeout evidence is scattered across FIXED notes, git containment, tic
 
 **Proposed change (minimal):**
 
+
+git issue: 6888a4b
+
 - Add `.plan/release/review-round-checklist.md` with a manual checklist for promotion/epic-close: identity; implementation refs; `git branch --contains`/containment; finalize run id; push/tag; ticket Status/Resolution parity; issue state; post-ship defect scan; grading/autoroute promotion gate; ship-ledger append/update.
 - Include copy-pastable commands (git contains, log, rg for fix commits) and "stop conditions" (no promote when not shipped; no promote when join confidence unknown; no zero-fill missing metrics).
 - Optionally add a tiny `scripts/` helper later only if manual flow proves noisy; v1 is checklist-only.

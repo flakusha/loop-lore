@@ -28,6 +28,9 @@ as applicable), never edited by hand.
 **Acceptance Criteria:**
 
 - [ ] Staleness re-confirmed first (which artifacts, which gates complain);
+
+git issue: 6a45819
+
   counts/commands recorded in this ticket before regenerating
 - [ ] Epics-index and interconnect artifacts regenerated with the repo's
   plan commands; no hand-edited generated content

@@ -28,6 +28,9 @@ BUG-sectionbuilder-interface-missing-included-memory-ids-field.md.
 
 **Acceptance Criteria:**
 
+
+git issue: 494a598
+
 - [ ] Prerequisite BUG-sectionbuilder ticket landed or its contract
   explicitly consumed (record which in this ticket)
 - [ ] Memory counters are keyed per branch (branch-scoped reads/writes;

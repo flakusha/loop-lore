@@ -28,6 +28,9 @@ behavior change.
 
 **Acceptance Criteria:**
 
+
+git issue: e8594e8
+
 - [ ] AC1 (verify-first): the epic's boot-readiness line is verified against
   code — does the ready=true readiness summary line exist and fire as the
   epic claims? Evidence (file:line) recorded in this ticket either way

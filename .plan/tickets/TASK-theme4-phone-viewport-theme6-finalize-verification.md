@@ -28,6 +28,9 @@ phone-viewport leg specifically is the owed re-run.
 
 - [ ] Theme-4 leg: phone-viewport e2e re-run; pass/fail, runtime, and any
   flake observed are recorded with the exact command used
+
+git issue: 4e5bf62
+
 - [ ] Theme-6 leg: timed scoped-finalize measurement taken and recorded
   (wall time, scope, command); compared against any prior baseline if one
   exists, otherwise recorded as the new baseline

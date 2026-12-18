@@ -29,6 +29,9 @@ A crash, kill or power loss between `:319` and `:321` leaves the live database w
 
 ### 2. Backup triggers are unserialized
 
+git issue: 87edc2d
+
+
 - `src/resource/backup-scheduler.ts:55-61` — `persistDbSnapshotHook` runs `createDbBackup` and then `pruneDbSnapshots(dir, config.keepSnapshots)` with nothing serializing the pair.
 - `src/resource/backup-scheduler.ts:64-78` wires that hook into every seam (chat end, asset upload, world save, DB snapshot) and `:332-341` (`scheduleDbSnapshotBackup`) goes through the same scheduler, so two triggers can overlap inside one process.
 - `src/db/backup-restore.ts:158-181` — `createDbBackup` picks a file name with an `existsSync` loop (`:167-170`) before `VACUUM INTO` (`:173`); two concurrent runs can pick the same name, so one snapshot overwrites or fails against the other's in-flight file.

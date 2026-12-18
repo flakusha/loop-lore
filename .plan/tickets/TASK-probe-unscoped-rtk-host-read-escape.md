@@ -28,6 +28,9 @@ Whether `rtk read <absolute path outside cwd>` (or an equivalent read-class subc
 
 ## Acceptance Criteria
 
+
+git issue: 33cf028
+
 - [x] Spawn the vendored `rtk` through the same argv path `rtk_run` uses, under an unscoped tool context (no `--worktree`), with `rtk read` on an absolute path outside the server cwd, and record verbatim whether file content is returned.
 - [x] Repeat with a relative `../` escape path and with the other read-class subcommands (`rtk grep`, `rtk ls`) so the surface is covered, recording each result.
 - [x] Record the binary path, version and exact argv used, so the result is reproducible.

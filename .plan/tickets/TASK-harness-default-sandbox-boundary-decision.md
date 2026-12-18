@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 sandbox r
 - [ ] Follow-up implementation tickets filed against the decisions (not in this ticket).
 - [ ] Decision note linked from `epic-security-sandboxing`.
 
+
+git issue: f052525
+
 ## Related Files
 
 - `src/integrations/harness/bwrap.ts:30,50`, `src/integrations/harness/runtime.ts:226-251`

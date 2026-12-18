@@ -28,6 +28,9 @@ Gap 1 analysis requires exactness where safe, but current records do not share o
 - Missing DB writer: no `insertInto("harness_runs"/"harness_calls")` under `src/` (verified 2026-12-05).
 - P2 marks weak/unknown because of these gaps: `tree/model-dispatch-overrides-1205/src/models/grading-observations.ts:266-377,385-439`.
 
+
+git issue: 6e039ea
+
 **Proposed change (minimal):**
 
 - Add one small DB writer for harness run/call rows mirroring the exec-log record (same fields + `profile`/`tier`/`acp_session_id`/`chat_id`/`actor_id` only if already available at dispatch boundary) OR, smaller, add only missing columns needed for joins to existing append paths. Prefer append-only writer called from the same point as `appendExecLog` (`src/integrations/harness/dispatch.ts:240-244`) with best-effort/no-throw behavior.

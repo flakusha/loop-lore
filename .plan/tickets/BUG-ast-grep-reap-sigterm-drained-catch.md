@@ -24,3 +24,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (ast-grep reap SIGTERM-only + 
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 21f69c6

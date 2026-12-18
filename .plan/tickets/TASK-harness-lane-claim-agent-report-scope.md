@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 intercom 
 - [ ] Reuses the claim-manifest event shape; no second claim store.
 - [ ] `bun run check` green incl. negative scope tests.
 
+
+git issue: 383aaa2
+
 ## Related Files
 
 - `src/harness/reports.ts`, `src/harness/reports-spool.ts`, `src/agent/api/router.ts:11-15`

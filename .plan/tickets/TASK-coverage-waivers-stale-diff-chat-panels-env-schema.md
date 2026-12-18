@@ -21,3 +21,6 @@ Precedent: per-file waivers for pre-existing debt surfaced by the diff-scoped ga
 - [ ] chat-panels.ts at or above its waived floor via FakeEl/playwright tests; waiver deleted
 - [ ] env-schema.ts exercised by a covering test (schema shape assertions); waiver deleted
 - [ ] Waivers re-checked after any rebase onto dev (files may leave the diff)
+
+
+git issue: 90678fb

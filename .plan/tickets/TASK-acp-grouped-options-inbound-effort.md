@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 ACP row, 
 - [ ] `acp_sessions.effort` migration (if needed) registered in the shared migration batch; roundtrip green.
 - [ ] Tests against a grouped-options fixture provider. `bun run check` green.
 
+
+git issue: 6b0634e
+
 ## Related Files
 
 - `src/integrations/harness/generic-acp.ts:244-266`, `src/integrations/acp/agent-server.ts`

@@ -28,6 +28,9 @@
 - [ ] Harness profile `command` and `mcpServers[].env` are marked secret-bearing; the effective settings view shows metadata/availability but never argument or env values, and a targeted test pins that.
 - [ ] Any new queue/enqueue or profile-edit form rejects user-supplied token fields rather than forwarding them.
 - [ ] No secret value appears in logs produced by the new checks or tests (use synthetic placeholders).
+
+git issue: 29e1c35
+
 - [ ] Existing redaction helpers (`isSecretConfigKeyName`, admin config redaction) are reused; no second redaction implementation.
 
 ## Evidence

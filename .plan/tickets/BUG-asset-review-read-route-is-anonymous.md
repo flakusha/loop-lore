@@ -28,6 +28,9 @@ Anonymous disclosure of reviewer identity and free-text moderation reasons for a
 
 ## Acceptance Criteria
 
+
+git issue: 23a5195
+
 - [x] `GET /api/v1/assets/:id/review` requires an authenticated caller **and** `admin.character`; anonymous answers 401, a non-admin answers 403, and neither body contains the record.
 - [x] The permission check reads the caller's role (`requirePermissionUserId`), not the user id, on every gated handler in the file.
 - [x] `limit` / `offset` are sanitized to integers (non-integer, `NaN` and negative fall back to the default; `limit` is capped) so no non-integer reaches `.limit()` / `.offset()`.

@@ -28,6 +28,9 @@
 - [ ] A targeted test asserts a selected model is reflected in the effective settings view and that an invalid/alias model ID is rejected.
 - [ ] The read-only table's existing cost/availability display is unchanged.
 
+
+git issue: 0851a27
+
 ## Evidence
 
 - `.tmp/research/tui-harness-frontend-configurability-parity-2026-12-05.md:72` (discovered models endpoint and UI table), `:99` (no selection action).

@@ -23,3 +23,6 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S3, AB-5): HEAD unconditional
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: a5f11ff

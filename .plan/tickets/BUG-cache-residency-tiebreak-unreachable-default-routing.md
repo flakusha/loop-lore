@@ -29,6 +29,9 @@ The worktree-finalization review marked "improves autoroute" as NOT proven becau
 - Router tie-break is correct but only runs when consulted: worktree `router.ts:200-206` sorts by score then `bCache-aCache` then index; default capability-match score is 0.
 - Review finding: `.tmp/research/model-grading-worktree-finalization-review-2026-12-05.md` risks/next actions.
 
+git issue: 15d81d3
+
+
 **Proposed change (minimal):**
 
 - In `buildFailoverList`, when a signal is present, compute candidate cache hints (positive only) and consult the router when `routingReorders(routing)` OR at least one candidate has a positive cached hint. Keep the existing "routing owns whole order" behavior and the existing null-primary fallback.

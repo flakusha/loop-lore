@@ -29,6 +29,9 @@
 - [ ] Frontend settings defaults are either sourced from an existing schema/allowlist or pinned by a contract test that fails when backend defaults or constraints diverge; no second default table is added without an explicit owner.
 - [ ] Doc text names all four affected routes: `config-menu`, `admin/system-config`, `admin/effective-config`, `settings`.
 
+git issue: 911223c
+
+
 ## Evidence
 
 - `.tmp/research/web-frontend-configurability-parity-2026-12-05.md:8-12` (routes and sources), `:69` (two write surfaces with different contracts), `:77` (export semantics), `:81-85` (defaults and merge drift).

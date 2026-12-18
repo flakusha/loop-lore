@@ -29,6 +29,9 @@ Operator note: W07 per-plugin config-editor secret safety (PUT-replace +
 `[REDACTED]` sealing) is a separate [OPERATOR] decision in hier §3 and is
 NOT in scope for this ticket.
 
+git issue: 4a5ba7b
+
+
 **Acceptance Criteria:**
 
 - [ ] W07 leg: manifest GET exposes the default field values (or defaults

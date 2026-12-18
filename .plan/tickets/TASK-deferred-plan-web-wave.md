@@ -28,6 +28,9 @@ Sources: .tmp/intercom/FOLLOWUPS-hier-1216.md §3 (deferred PLAN-web row),
 
 - [ ] Gallery bulk tags (EX-W03)
 - [ ] Failed-avatar regen (W04)
+
+git issue: 979fb86
+
 - [ ] Char duplicate prefill (W05)
 - [ ] World-import review (W06)
 - [ ] Variant badge (EX-W07)

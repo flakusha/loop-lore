@@ -28,6 +28,9 @@ if the FEAT-message-swipe-replay-branch amend does not absorb it.
 Sources: .tmp/intercom/FOLLOWUPS-hier-1216.md §5 (branch-id row),
 .tmp/intercom/FOLLOWUPS-research-1216.md §9. Cross-references:
 FEAT-message-swipe-replay-branch.md (swipe/replay branch scope),
+
+git issue: 030c123
+
 TASK-memory-snapshot-restore-with-world-state-version.md (already cites
 `branch_id` on `game_states` scoped in the FEAT ticket).
 

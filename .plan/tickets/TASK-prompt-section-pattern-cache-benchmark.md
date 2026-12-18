@@ -28,6 +28,9 @@ verify-first shapes for benchmark-gated work.
 - [ ] AC1 (benchmark): prompt-section pattern matching/assembly benchmarked
   on representative real workloads (named corpus, named command); numbers
   recorded in this ticket — wall time, call counts, cache-hit potential
+
+git issue: 52bdc7b
+
 - [ ] Decision recorded from the numbers: cache justified (expected hit rate
   and saving worth the invalidation cost) or not justified (close with the
   benchmark as the evidence)

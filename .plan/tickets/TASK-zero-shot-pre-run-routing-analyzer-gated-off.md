@@ -29,6 +29,9 @@ Operators need a safe way to inspect "which candidate would be picked and why" b
 
 **Proposed change (minimal):**
 
+git issue: a2edad8
+
+
 - Add a pure function/module (e.g. `src/generation/routing/pre-run-analyzer.ts` or `src/models/pre-run-analyzer.ts`) that accepts a normalized request (surface, task type/signal, required capabilities, context estimate, explicit pin, scenario) and returns ranked admissible candidates with reason codes: hard-gate excluded reasons, tier/score, characteristic advisory (if present), and "unknown => no-op" markers.
 - No provider calls, no queue dispatch, no adapter prompt, no network. Reads only in-memory config / provided catalog snapshots / DB read helpers passed in.
 - Expose as admin-only debug endpoint or CLI/dev command behind a default-off flag; not on chat hot path.

@@ -29,6 +29,9 @@
 - [ ] If a control is added, it uses the existing settings PATCH path and validation (`src/validation/schemas/settings.ts`), and a targeted test covers save/read-back without touching unrelated settings.
 - [ ] No secret value is rendered or logged by the new surface.
 
+git issue: 85832df
+
+
 ## Evidence
 
 - `.tmp/research/web-frontend-configurability-parity-2026-12-05.md:57` (`customInstructions` allowlisted, no field evidenced), `:59` (`comfyUiModels` accepted, no control), `:71-72` (implied-configurability gaps), `:101-102` (allowlist/catalog classification rule).

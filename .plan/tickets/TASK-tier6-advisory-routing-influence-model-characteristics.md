@@ -28,6 +28,9 @@ After P2 observations and P4 characteristics exist, autoroute still cannot use t
 - Hard gates that must remain above: ToS/probe/capability/ledger/breaker, explicit model pin `model_not_allowed` (`profile-selector.ts:253-297`), injection/role checks in harness dispatch (see `.tmp/research/dispatch-autorouting-model-provider-surface-2026-12-04.md` §1).
 - Grading confidence/labeling rules: missing != zero; unknown stays unknown (`src/models/reaction-score.ts`, `src/models/rankings.ts:55-90`).
 
+
+git issue: a358bf5
+
 **Proposed change (minimal):**
 
 - Add a pure "characteristic advisor" input (read-only) that returns a bounded score/penalty/reason for a candidate given scenario/task/context band. No provider calls.

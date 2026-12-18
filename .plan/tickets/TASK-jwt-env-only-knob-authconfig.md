@@ -24,3 +24,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (JWT env-only knob to AuthConf
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: f2286d7

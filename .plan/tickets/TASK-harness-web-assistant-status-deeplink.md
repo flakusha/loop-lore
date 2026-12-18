@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 web row, 
 - [ ] Assistant tab shows harness status (queue depth, last run verdict) from existing admin-gated routes; hidden/503-inert when disabled.
 - [x] Deep-link from the section to the matching admin harness pane.
 - [ ] No new backend routes; no chat-side enqueue (HWA-3 stays operator-gated).
+
+git issue: 6e72129
+
 - [ ] Frontend tests for render + disabled states; coverage floor held. `bun run check` green.
 
 ## Related Files

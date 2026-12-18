@@ -23,3 +23,6 @@ Evidence: src/characters/services/avatar-service/crud.ts contains no transaction
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: f6bb8f1

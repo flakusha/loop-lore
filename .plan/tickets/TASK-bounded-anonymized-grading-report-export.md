@@ -29,6 +29,9 @@ Gap 1 includes "publicly available or private anonymized analysis" as an input t
 
 **Proposed change (minimal):**
 
+git issue: e2daf3d
+
+
 - Define a versioned local JSON report schema (e.g. `grading-report/v1`) generated from T3/T4 aggregates only.
 - Export path local-first (e.g. `.tmp/grading/` or operator-selected path); no network upload, no auto-publish.
 - Enforce allowlist fields: rubric_version, window, generated_at, model/provider/profile/tier/surface/task/context_band, sample_count, verdict/confidence, rates/latency/cost aggregates, join_confidence_mix, missing/unknown counts.

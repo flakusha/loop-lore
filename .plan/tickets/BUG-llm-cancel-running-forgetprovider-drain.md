@@ -28,6 +28,9 @@ different subsystem; this ticket is the LLM provider leg only.
 
 - [ ] FU-4 leg: cancelling a running request stops `req.run()` (abort signal
   honored by the run, terminal state recorded); regression test proves no
+
+git issue: dea4dcb
+
   further provider work lands after cancel resolves
 - [ ] FU-4 leg: cancel is idempotent — double-cancel and cancel-after-complete
   behave sanely (no throw, no state corruption), covered by test

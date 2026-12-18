@@ -24,3 +24,6 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (API-level embedding for MCP a
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 7fdc8e8

@@ -28,6 +28,9 @@ from code at start.
   ticket); scout count confirmed or corrected with the delta explained
 - [ ] Each site's comment removed or corrected to match the code it
   annotates; no code lines changed
+
+git issue: 9f2b941
+
 - [ ] Diff is comment-only (verifiable from the landing diff stat)
 - [ ] No site silently skipped: any site kept carries a one-line reason
 - [ ] Implementation complete

@@ -28,6 +28,9 @@ filed here; the config-fallback and dist-prune siblings stay out of scope.
 
 - [ ] AC1 (verify): loader quarantine presence on dev confirmed or refuted
   with code evidence (grep/file:line for the quarantine mechanism, or the
+
+git issue: 3ef9c00
+
   searches that came up empty), recorded in this ticket
 - [ ] Scope gated on AC1: if quarantine exists, this ticket closes as
   verified-present (or amends the specific missing leg, named); if absent,

@@ -28,6 +28,9 @@ Evidence:
 - Store/emit behind a bounded sink (log/telemetry table/read model) with allowlisted fields only.
 - No prompt/content/secret/tool args/command/error text.
 
+
+git issue: b9c9415
+
 ## Files likely touched
 
 - `src/generation/providers/registry.ts`

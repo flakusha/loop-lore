@@ -28,6 +28,9 @@ Evidence: I frontend residuals, grouped per interview default Q4a
 - [ ] W09 live eyeball in a real browser (visual/behavioral pass)
 - [ ] System-tab smoke pass
 - [ ] TXT persona-host check
+
+git issue: 3ccf217
+
 - [ ] Textfield focus-to-Accept flow check
 - [ ] Char-create partials includes render check
 - [ ] Markuplint nit dispositioned (fixed or waived with reason)

@@ -29,6 +29,9 @@ Evidence:
 
 ## Files likely touched
 
+git issue: 2ae10a4
+
+
 - `src/generation/providers/registry.ts` or routing wrapper
 - `src/generation/routing/router.ts` (hint/affinity helper)
 - harness selector equivalent (optional, scoped)

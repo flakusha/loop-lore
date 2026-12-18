@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§1 skills/me
 - [ ] No new scope enum; reuse `MemoryScope` and existing provisioning guards.
 - [ ] Unit tests incl. wrapper-bypass case; `bun run check` green.
 
+
+git issue: 206892f
+
 ## Related Files
 
 - `src/agents/skills/loader.ts`, `src/agents/skills/tool.ts:64`

@@ -29,6 +29,9 @@ Promotions/gap reviews can prove "implemented in worktree" but there is no durab
 
 **Proposed change (minimal):**
 
+git issue: c47b51f
+
+
 - Add `.plan/release/ship-ledger.jsonl` (tracked, append-only, one JSON object per claim event/transition) with `ship-ledger/v1` schema from the gap doc: `v, ts, claim, claim_kind, tickets[], issues[], implemented{worktree,branch,commit,note,status}, shipped{dev_commit,finalize_run,pushed,tag,status}, post_ship_defects[], review{reviewed_at,reviewer,outcome,evidence[]}`.
 - Add a short schema/readme note (same dir, markdown or JSON schema comment file) defining allowed status values and "latest line per claim wins / append superseding line" rule. No DB, no service, no UI.
 - Update the first two real rows as examples: the two 1205 worktrees as `implemented-not-landed` (real SHAs/FIXED paths), and one landed historical example (promotion-1204 bundle + follow-up fixes) to prove the format.

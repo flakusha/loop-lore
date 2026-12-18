@@ -29,6 +29,9 @@ After T1/T3, the system still has no periodic/idempotent producer of characteris
 
 **Proposed change (minimal):**
 
+git issue: 07d183e
+
+
 - Add a cron job `models.characteristics-grade` (name exact at implementation time) registered with `enabled: false` and guarded by P1 grading master switch once P1 lands.
 - Job reads observations over a bounded window/cursor, computes aggregate characteristics (success/error/latency/cost/quality/pitfall tags) by safe identity keys, and upserts `grading_runs` + `model_characteristics`; optionally writes compatible `model_rankings` rows only for clearly defined metrics.
 - No provider calls, no LLM judge, no transcript reads. Cursor/idempotency key = hash(kind, cursor_from, cursor_to, filter, rubric_version).

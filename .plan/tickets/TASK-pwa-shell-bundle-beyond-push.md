@@ -25,3 +25,6 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S6): PWA shell bundle (instal
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: df7e461

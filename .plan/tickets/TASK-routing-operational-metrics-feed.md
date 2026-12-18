@@ -28,6 +28,9 @@ Evidence:
 - Unknown-safe: missing metric remains unknown/null and does not change ordering.
 - No content stored.
 
+
+git issue: 9e5b731
+
 ## Files likely touched
 
 - `src/generation/routing/router.ts` (optional metadata use)

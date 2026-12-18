@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` §1/§3.4: exe
 - [x] Job mutation is agent-facing only through the scoped tool/registry path, never another principal's rows (negative test). Mutation rides the registry `job_update` tool (`src/integrations/harness/job-tools.ts`): identity from the execution ctx only (no actor/chat params), SQL WHERE `id`+`actor_id`+`chat_id` in `updateHarnessRunJobState`; foreign actor/chat attempts answer `job_not_found` and leave rows untouched (job-ledger.test.ts).
 - [x] Unit tests for scope filter, caps, and fail-open omission; `bun run check` branch-green (finalization-prep 2026-12-13: two full runs, second 52 pass / 9 fail / 1 advisory after patch 69589fdac named the new exports for the coverage-gaps gate; all 9 remaining fails are the dev-identical `src/elysia-app.ts` missing-`startAppScheduler`/`getScheduler`-import cascade already on dev HEAD — branch-caused fails = 0).
 
+
+git issue: 52506ca
+
 ## Related Files
 
 - `src/integrations/harness/dispatch.ts` (`<prior-harness-runs>` recall seam)

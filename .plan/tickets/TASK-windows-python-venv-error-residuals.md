@@ -28,6 +28,9 @@ in section 2 and are not this ticket.
 - [ ] AC1 (verify): gap-fix-wave tree landing status confirmed from code
   evidence on dev (the venv error handling present/absent, file:line
   recorded); residual still present or not, stated explicitly either way
+
+git issue: f40f950
+
 - [ ] Scope gated on AC1: if landed and clean, close as verified with the
   evidence recorded; if residual remains, the remaining error sites are
   enumerated from code before any fix is written

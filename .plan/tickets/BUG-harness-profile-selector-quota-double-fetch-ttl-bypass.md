@@ -29,6 +29,9 @@ The worktree that makes quota exhaustion live also introduces redundant quota-re
 
 **Proposed change (minimal):**
 
+git issue: 2fda602
+
+
 - Remove the unconditional pre-loop `applyUsageReports()` call and use one TTL-governed poll path. Minimal shape: call `await this.pollQuota(name,)` once before the tier loop (so quota is live before admission checks) and remove the in-loop `pollQuota()` call; or equivalently keep one call site only.
 - Delete or inline the redundant private `applyUsageReports()` if unused after dedupe; keep a single warning path.
 - Preserve behavior: quota reports still applied before `ledger.check()`; breaker-trip invalidation still works; missing adapter / fetch failure remains non-fatal (warn, leave ledger as authority).

@@ -28,6 +28,9 @@ Post-finalization planning ticket filed from 2026-12-05 research drafts. No impl
 
 **Proposed change (minimal):**
 
+
+git issue: ec37dd3
+
 - Define a defect-link rule in `.plan/release/ship-ledger.md` (or the ticket-1 schema note): when a `fix`/`BUG`/follow-up commit or ticket touches files/symbols from a shipped claim, append a `post_ship_defects[]` entry referencing `claim`, `defect_ticket/issue/commit`, `severity`, `found_after` (`dev|finalize|push|tag|release`), and one-line summary.
 - Require new BUG/fix tickets created for a shipped claim to include "Affects shipped claim:" with the ship-ledger claim id / landing SHA in the ticket body/Resolution.
 - Add the rule to the review-round checklist (ticket 2) so review rounds consume it.

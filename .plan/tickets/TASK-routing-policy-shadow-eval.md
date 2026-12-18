@@ -29,6 +29,9 @@ Evidence:
 
 ## Files likely touched
 
+git issue: e879d71
+
+
 - `src/generation/providers/registry.ts`
 - `src/integrations/harness/profile-selector.ts`
 - routing decision record module (from TASK-routing-decision-observability)

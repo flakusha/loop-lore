@@ -29,6 +29,9 @@
 - [ ] A targeted test pins the request body for both the minimal and the full form, including rejection of an invalid optional field.
 - [ ] Queue list/cancel behavior is unchanged.
 
+git issue: cfec885
+
+
 ## Evidence
 
 - `.tmp/research/tui-harness-frontend-configurability-parity-2026-12-05.md:74` (accepted fields vs UI fields), `:98` (under-specified UI).

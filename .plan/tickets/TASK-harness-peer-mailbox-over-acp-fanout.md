@@ -28,6 +28,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` §1/§2.1/§3.
 - [ ] Design note first: roster/presence source, inbox persistence, delivery verdicts, expiry — reuses thread-principal binding, no second identity model.
 - [ ] Send path reuses `createAcpFanout`; durable inbox per recipient thread when no live session exists.
 - [ ] Peek/read of mailbox contents goes through the `TASK-harness-read-scope-for-agent-history` scope, not a parallel read surface.
+
+git issue: bef0a6f
+
 - [ ] Negative tests: cross-principal send/peek refused; oversized payload refused. `bun run check` green.
 
 ## Related Files

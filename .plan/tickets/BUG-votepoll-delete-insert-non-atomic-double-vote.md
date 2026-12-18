@@ -23,3 +23,6 @@ Evidence: src/chat/service/polls.ts votePoll delete+insert without transaction (
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: 6d01724

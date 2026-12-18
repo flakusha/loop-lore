@@ -28,6 +28,9 @@ file chores as tickets. Counts are scout snapshots and must be re-measured at
 start. Evidence in .tmp/intercom/FOLLOWUPS-intercom-1216.md and
 .tmp/intercom/FOLLOWUPS-research-1216.md (section 4.25 bulk cleanup).
 
+
+git issue: 2d333d2
+
 **Acceptance Criteria:**
 
 - [ ] Counts re-measured and recorded first (epic-unbound, format warnings,

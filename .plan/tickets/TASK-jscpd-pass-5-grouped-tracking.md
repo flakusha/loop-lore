@@ -28,6 +28,9 @@ Evidence (.tmp/intercom/FOLLOWUPS-hier-1216.md S6): pass-5 candidates (all NEEDS
 - [ ] vn-choices/questions cluster deduplicated (8 clones)
 - [ ] tui/harness escalations/pending cluster deduplicated (5 clones)
 - [ ] assets controller cluster deduplicated (11 clones)
+
+git issue: 7ee517c
+
 - [ ] ollama/openai cores cluster deduplicated (11 clones)
 - [ ] ACP/MCP stdio residue cluster deduplicated (4 clones)
 - [ ] ivss/authoring residue cluster deduplicated (10 clones)

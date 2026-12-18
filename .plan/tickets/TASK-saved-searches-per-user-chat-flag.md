@@ -23,3 +23,6 @@ Evidence: no savedSearch/saved_search anywhere in src (grep 2026-12-14). Sources
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+git issue: d51a651
