@@ -5,6 +5,7 @@
 
 import { sql, } from "kysely";
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 
 /**
  * @param db
@@ -12,7 +13,7 @@ import type { Kysely, } from "kysely";
  * @returns {Promise<void>}
  */
 export async function incrementViewCount(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
 ): Promise<void> {
   await db

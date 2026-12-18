@@ -19,7 +19,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { type AliasEntry, approveAlias, identityKey, } from "../../models/free-to-paid-alias";
-import { jsonParseOr, } from "../../utils";
+import { asError, jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { toNumberOr, } from "../../utils/parse-number";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
@@ -427,7 +427,7 @@ export function gradingRoutes(
       try {
         await approveAlias(opts.database, { entry: ctx.body, approvedBy: userId, },);
       } catch (error) {
-        if ((error as Error).message !== "Invalid alias approval") { throw error; }
+        if (asError(error,).message !== "Invalid alias approval") { throw error; }
         return jsonError({
           message: "Invalid alias approval",
           status: HttpStatus.BadRequest,

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { uid, } from "../../../utils.js";
 
 // ── Tags (internal) ──────────────────────────────────────
@@ -12,7 +13,7 @@ import { uid, } from "../../../utils.js";
  * @returns {Promise<void>}
  */
 export async function addTags(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   postId: string,
   tags: string[],
 ): Promise<void> {
@@ -30,7 +31,7 @@ export async function addTags(
  * @param postId
  * @returns {Promise<void>}
  */
-export async function clearTags(db: Kysely<any>, postId: string,): Promise<void> {
+export async function clearTags(db: Kysely<DB>, postId: string,): Promise<void> {
   await db
     .deleteFrom("blog_tags",)
     .where("post_id", "=", postId,)
@@ -42,7 +43,7 @@ export async function clearTags(db: Kysely<any>, postId: string,): Promise<void>
  * @param postId
  * @returns {Promise<string[]>}
  */
-export async function getTags(db: Kysely<any>, postId: string,): Promise<string[]> {
+export async function getTags(db: Kysely<DB>, postId: string,): Promise<string[]> {
   const rows = await db
     .selectFrom("blog_tags",)
     .select("tag",)

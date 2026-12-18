@@ -6,7 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Threaded with an
 // Explicit `state` handle (the class's private fields).
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import { modelInfoFromOpenAi, } from "./metadata";
@@ -60,7 +60,7 @@ export async function healthCheckDispatch(state: OpenAiCompatibleState,): Promis
   } catch (error) {
     return {
       status: "down",
-      error: (error as Error).message,
+      error: asError(error,).message,
       latencyMs: Date.now() - start,
     };
   }

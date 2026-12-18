@@ -45,6 +45,13 @@ import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 import { validateImageGenNumericBody, } from "./image-gen-body";
 
+import { asError, } from "../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// One linear request pipeline; phase extraction would scatter the flow.
+// size-allow: 600
+
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
  * the output size is known. One 1024x1024 PNG is roughly this big; refusing
@@ -173,7 +180,7 @@ function invalidModelPick(req: ImageGenBody,): string | null {
     try {
       assertComfyUIModelName(role, name,);
     } catch (error) {
-      return (error as Error).message;
+      return asError(error,).message;
     }
   }
 

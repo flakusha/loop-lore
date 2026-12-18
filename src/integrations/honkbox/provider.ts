@@ -41,7 +41,7 @@ import type {
   GenerateResponse,
 } from "../../generation/providers/types";
 import { getChildLogger, } from "../../logger";
-import { jsonStringifyOr, safeFetch, } from "../../utils";
+import { asError, jsonStringifyOr, safeFetch, } from "../../utils";
 import { HonkboxArtifactDeliveryUnavailableError, } from "./artifacts";
 import {
   assertNoDoubleGpuAdmission,
@@ -361,7 +361,7 @@ async function runHonkboxArtifactDelivery(
   },);
 
   if (!result.ok) {
-    throwHonkboxFetchError(result, `honkbox artifact-delivery request failed: ${(result.error as Error).message}`,);
+    throwHonkboxFetchError(result, `honkbox artifact-delivery request failed: ${asError(result.error,).message}`,);
   }
 
   const doc = typeof result.data === "object" && result.data !== null && !Array.isArray(result.data,)
@@ -473,7 +473,7 @@ export async function getHonkboxJobs(
   );
 
   if (!result.ok) {
-    throwHonkboxFetchError(result, `honkbox jobs request failed: ${(result.error as Error).message}`,);
+    throwHonkboxFetchError(result, `honkbox jobs request failed: ${asError(result.error,).message}`,);
   }
 
   return result.data;
@@ -503,7 +503,7 @@ export async function cancelHonkboxJob(
   );
 
   if (!result.ok) {
-    throwHonkboxFetchError(result, `honkbox job cancel failed: ${(result.error as Error).message}`,);
+    throwHonkboxFetchError(result, `honkbox job cancel failed: ${asError(result.error,).message}`,);
   }
 
   return true;
@@ -542,7 +542,7 @@ export async function openHonkboxEventStream(
   );
 
   if (!result.ok) {
-    throwHonkboxFetchError(result, `honkbox events request failed: ${(result.error as Error).message}`,);
+    throwHonkboxFetchError(result, `honkbox events request failed: ${asError(result.error,).message}`,);
   }
 
   return result.data;

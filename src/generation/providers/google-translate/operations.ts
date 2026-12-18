@@ -8,7 +8,7 @@
 // catalog (`GET /language/translate/v2/languages`, anchored to English
 // names).
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { GoogleLanguage, GoogleTranslateState, } from "./types";
@@ -60,7 +60,7 @@ export async function healthCheckDispatch(state: GoogleTranslateState,): Promise
   } catch (error) {
     return {
       status: "down",
-      error: (error as Error).message,
+      error: asError(error,).message,
       latencyMs: Date.now() - start,
     };
   }

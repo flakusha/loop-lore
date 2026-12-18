@@ -25,7 +25,7 @@
  */
 
 import { getChildLogger, } from "../../logger";
-import { jsonStringifyOr, } from "../../utils";
+import { asError, jsonStringifyOr, } from "../../utils";
 import {
   type PendingPermission,
   PermissionAskGoneError,
@@ -211,12 +211,12 @@ export class PermissionQueue {
             // The harness no longer holds the ask — the turn was cancelled or
             // the ask was withdrawn — so there is nothing left to decide and
             // nothing to park.
-            log()?.info(`harness permission ask no longer awaits the decision: ${(error as Error).message}`, {
+            log()?.info(`harness permission ask no longer awaits the decision: ${asError(error,).message}`, {
               profile: input.profile,
               kind: input.pending.kind,
             },);
 
-            return { decision: "withdrawn", reason: (error as Error).message, };
+            return { decision: "withdrawn", reason: asError(error,).message, };
           }
 
           // A transient delivery failure: the ask may still be there, so it is
@@ -225,10 +225,10 @@ export class PermissionQueue {
             profile: input.profile,
             kind: input.pending.kind,
             reason: verdict.reason,
-            error: (error as Error).message,
+            error: asError(error,).message,
           },);
 
-          const reason = `the decision could not be delivered: ${(error as Error).message} — a retry may deliver it`;
+          const reason = `the decision could not be delivered: ${asError(error,).message} — a retry may deliver it`;
           return this.park({
             input,
             reason: verdict.reason,
@@ -376,12 +376,12 @@ export class PermissionQueue {
 
       log()?.warn("harness permission decision rejected by the connection", {
         ...fields,
-        error: (error as Error).message,
+        error: asError(error,).message,
       },);
 
       const parked = this.entries.get(input.id,);
       if (parked) {
-        const reason = `the decision could not be delivered: ${(error as Error).message} — a retry may deliver it`;
+        const reason = `the decision could not be delivered: ${asError(error,).message} — a retry may deliver it`;
         this.entries.set(input.id, { ...parked, undeliverableReason: reason, },);
       }
 

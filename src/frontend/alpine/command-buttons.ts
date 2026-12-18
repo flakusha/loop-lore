@@ -12,6 +12,7 @@
  * create, review, quest) vs. general-use buttons (all others).
  */
 
+import { $, } from "../dom";
 import { readLocal, writeLocal, } from "../storage";
 
 interface CommandButton {
@@ -105,7 +106,7 @@ const COMMAND_BUTTONS: CommandButton[] = [
         return;
       }
 
-      const input = document.querySelector("#message-input",) as HTMLTextAreaElement | null;
+      const input = $<HTMLTextAreaElement>("#message-input",);
       if (input) {
         input.value = `/${cmd} `;
         input.focus();

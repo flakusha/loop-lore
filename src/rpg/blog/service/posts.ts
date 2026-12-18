@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import { registerContentVersion, } from "../../../db/content-version";
+import type { DB, } from "../../../db/schema";
 import { notifyBlogPost, } from "../../../notifications/service";
 import { jsonStringifyOr, uid, } from "../../../utils.js";
 import { addTags, clearTags, getTags, } from "./tags";
@@ -38,7 +39,7 @@ registerContentVersion("blog_posts", 0, [
  * @returns {Promise<BlogPostRow>}
  */
 export async function createPost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   input: CreateBlogPostInput,
 ): Promise<BlogPostRow> {
   const id = uid();
@@ -96,7 +97,7 @@ export async function createPost(
  * @returns {Promise<BlogPostWithTags | undefined>}
  */
 export async function getPost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
 ): Promise<BlogPostWithTags | undefined> {
   const row = (await db
@@ -137,7 +138,7 @@ function sanitizeOffset(raw: number | undefined,): number {
 }
 
 export async function listPosts(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   filters: {
     author_id?: string;
     visibility?: BlogPostVisibility;
@@ -220,7 +221,7 @@ export async function listPosts(
  * @returns {Promise<BlogPostWithTags | undefined>}
  */
 export async function updatePost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   input: UpdateBlogPostInput,
   callerUserId: string,

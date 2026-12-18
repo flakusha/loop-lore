@@ -18,7 +18,7 @@ import { wrapSection, } from "../assistant/xml-utils";
 import type { DB, } from "../db/schema";
 import type { HarnessRunRecord, } from "../harness/types";
 import { getLogger, } from "../logger";
-import { jsonStringifyOr, safeJsonParse, } from "../utils";
+import { asError, jsonStringifyOr, safeJsonParse, } from "../utils";
 import { provisionMemories, } from "./provision";
 import type { MemoryEntry, } from "./types";
 
@@ -116,7 +116,7 @@ export async function storeHarnessMemory(
     getLogger().child({ module: "harness-recall", },).warn("harness summary store skipped", {
       actorId,
       chatId,
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
 
     return null;

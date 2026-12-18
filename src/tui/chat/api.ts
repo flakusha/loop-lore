@@ -5,7 +5,7 @@
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
-import { safeFetch as _realFetch, } from "../../utils";
+import { asError, safeFetch as _realFetch, } from "../../utils";
 import { getApiBase, resolveApiBase, } from "../../utils/api-base";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import type { ChatHost, ChatMessage, } from "./types";
@@ -181,7 +181,7 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
     // `safeFetch` reports network failures as result objects, not throws, so a
     // stale fetch is already dropped by the checks above; this arm only guards
     // an unexpected throw from a host callback.
-    host.showError(`Network error loading messages: ${(error as Error).message}`,);
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
   }
 }
 
@@ -214,7 +214,7 @@ export async function loadEarlierMessages(host: ChatHost,): Promise<void> {
     host.prependMessages?.(fetched.page.data ?? [],);
   } catch (error) {
     paging.page = page + 1;
-    host.showError(`Network error loading messages: ${(error as Error).message}`,);
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
   }
 }
 
@@ -312,7 +312,7 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
 
     return { ok: true, assets: result.data.data ?? [], };
   } catch (error) {
-    return { ok: false, error: `Network error generating image: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error generating image: ${asError(error,).message}`, };
   }
 }
 
@@ -326,7 +326,7 @@ async function readUploadFile(filePath: string,): Promise<{ ok: true; file: File
       file: new File([buf,], slash >= 0 ? filePath.slice(slash + 1,) : filePath,),
     };
   } catch (error) {
-    return { ok: false, error: `Cannot read ${filePath}: ${(error as Error).message}`, };
+    return { ok: false, error: `Cannot read ${filePath}: ${asError(error,).message}`, };
   }
 }
 
@@ -377,6 +377,6 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
 
     return { ok: true, assetId: result.data.id, };
   } catch (error) {
-    return { ok: false, error: `Network error uploading: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
   }
 }

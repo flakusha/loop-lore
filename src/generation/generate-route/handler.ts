@@ -19,7 +19,7 @@ import { resolveEffortOverride, } from "../../aux-pipeline/effort-classifier";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
+import { errorMessage, HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
 import {
   completeGeneration,
   failGeneration,
@@ -175,7 +175,7 @@ export async function handleGenerate({
       }
 
       return jsonError({
-        message: `Provider resolution failed: ${(error as Error).message}`,
+        message: `Provider resolution failed: ${errorMessage(error,)}`,
         status: 422,
       },);
     }
@@ -197,7 +197,7 @@ export async function handleGenerate({
       db: database,
     },);
   } catch (error) {
-    return jsonError({ message: `Provider resolution failed: ${(error as Error).message}`, status: 422, },);
+    return jsonError({ message: `Provider resolution failed: ${errorMessage(error,)}`, status: 422, },);
   }
 
   // ── Resolve group participants (manual route) ─────────────────
@@ -242,7 +242,7 @@ export async function handleGenerate({
       ? layerTraceFromAssembly(built.sections, compression,)
       : undefined;
   } catch (error) {
-    return jsonError({ message: `Prompt assembly failed: ${(error as Error).message}`, status: 422, },);
+    return jsonError({ message: `Prompt assembly failed: ${errorMessage(error,)}`, status: 422, },);
   }
 
   // Smart-regen style steering (BUG-smart-regen-style-not-threaded-through):

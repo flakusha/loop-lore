@@ -19,6 +19,7 @@
 import { CancelReason, CancelSource, } from "../../db/enums";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import {
   activeGenerations,
@@ -348,7 +349,7 @@ export function streamToClient({
 
         controller.close();
       } catch (error) {
-        const err = error as Error;
+        const err = asError(error,);
         // BUG-stream-cancel: classify cancel first so the persisted
         // cancel_reason_detail carries the real reason, not the generic
         // wire message (BUG-sse-streams-leak kept the wire generic).
@@ -376,7 +377,7 @@ export function streamToClient({
         streamError = "Generation failed";
 
         try {
-          await failGeneration({ attemptId, error: error as Error, db: database, },);
+          await failGeneration({ attemptId, error: asError(error,), db: database, },);
         } catch {
           /* empty */
         }

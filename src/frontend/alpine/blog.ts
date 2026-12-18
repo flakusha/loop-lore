@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../utils";
+import { asError, safeResponseJson, } from "../../utils";
 import { type BlogComment, type BlogPost, type BlogSource, type BlogState, } from "./blog-types";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -45,7 +45,7 @@ export const blogStore: BlogState = {
       this._blogPosts = Array.isArray(data,) ? (data as BlogPost[]) : ((data as { posts?: BlogPost[] }).posts ?? []);
       this.$dispatch("blog-posts-loaded", { posts: this._blogPosts, },);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
       log.error("loadPosts failed: " + this._blogError,);
     } finally {
       this._blogLoading = false;
@@ -92,7 +92,7 @@ export const blogStore: BlogState = {
       if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogPost = Array.isArray(data,) ? null : ((data as { post?: BlogPost }).post ?? (data as BlogPost));
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     } finally {
       this._blogLoading = false;
     }
@@ -122,7 +122,7 @@ export const blogStore: BlogState = {
       if (post) { this._blogPosts.unshift(post,); }
       this.$dispatch("blog-post-created", { post, },);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     } finally {
       this._blogLoading = false;
     }
@@ -150,7 +150,7 @@ export const blogStore: BlogState = {
       await this.listComments(postId,);
       this.$dispatch("blog-comment-created", { comment, },);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     }
   },
 
@@ -169,7 +169,7 @@ export const blogStore: BlogState = {
         ? (data as BlogComment[])
         : ((data as { comments?: BlogComment[] }).comments ?? []);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     }
   },
 
@@ -186,7 +186,7 @@ export const blogStore: BlogState = {
       this._blogFollowStatus[authorId] = true;
       this.$dispatch("blog-follow-changed", { authorId, following: true, },);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     }
   },
 
@@ -203,7 +203,7 @@ export const blogStore: BlogState = {
       this._blogFollowStatus[authorId] = false;
       this.$dispatch("blog-follow-changed", { authorId, following: false, },);
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     }
   },
 
@@ -238,7 +238,7 @@ export const blogStore: BlogState = {
       if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogSources = data.sources ?? [];
     } catch (e) {
-      this._blogError = (e as Error).message;
+      this._blogError = asError(e,).message;
     }
   },
 };

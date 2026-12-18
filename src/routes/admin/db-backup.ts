@@ -20,6 +20,7 @@ import {
 } from "../../db/backup-restore";
 import { getSqliteDatabase, resetDatabaseSingleton, } from "../../db/index";
 import { getLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import {
   ADMIN_NAME_PATTERN,
   AdminDbBackupRestoreBody,
@@ -119,9 +120,9 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             log().info("Admin requested database backup", { userId: ctx.userId, name: backup.name, },);
             return jsonResponse({ backup: { name: backup.name, sizeBytes: backup.sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
-            log().error("Database backup failed", error as Error,);
+            log().error("Database backup failed", asError(error,),);
             return jsonError({
-              message: `Backup failed: ${(error as Error).message}`,
+              message: `Backup failed: ${asError(error,).message}`,
               status: HttpStatus.InternalServerError,
               code: ErrorCode.ServerError,
             },);
@@ -167,10 +168,10 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               preRestoreBackup: result.preRestoreBackup,
             },);
           } catch (error) {
-            log().error("Database restore failed", error as Error,);
+            log().error("Database restore failed", asError(error,),);
             const message = error instanceof InvalidSnapshotError
               ? "Restore failed: snapshot is not a valid SQLite database"
-              : `Restore failed: ${(error as Error).message}`;
+              : `Restore failed: ${asError(error,).message}`;
 
             return jsonError({
               message,
@@ -219,7 +220,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           try {
             before = fs.lstatSync(resolved,);
           } catch (error) {
-            log().error("Database backup download stat failed", error as Error,);
+            log().error("Database backup download stat failed", asError(error,),);
 
             return downloadUnavailable();
           }
@@ -256,7 +257,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               } catch { /* best-effort fd cleanup */ }
             }
 
-            log().error("Database backup download failed", error as Error,);
+            log().error("Database backup download failed", asError(error,),);
 
             return downloadUnavailable();
           }
@@ -349,7 +350,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            log().error("Database snapshot upload failed", error as Error,);
+            log().error("Database snapshot upload failed", asError(error,),);
             return jsonError({
               message: "Upload failed",
               status: HttpStatus.InternalServerError,

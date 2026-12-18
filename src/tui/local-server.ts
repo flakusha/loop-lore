@@ -6,6 +6,7 @@
  * this cached promise; no card blocks on a server that never comes up.
  */
 import { getLogger, } from "../logger";
+import { asError, } from "../utils";
 
 /** Structural shape of the shared handle (no static CLI import). */
 export interface LocalServerHandle {
@@ -72,7 +73,7 @@ async function boot(options: StartLocalServerOptions,): Promise<LocalServerStart
 
     return result ? { state: "ready", handle: result, } : { state: "skipped", };
   } catch (error) {
-    getLogger().warn(`tui: local server autostart failed: ${(error as Error).message}`,);
+    getLogger().warn(`tui: local server autostart failed: ${asError(error,).message}`,);
     return { state: "unavailable", };
   } finally {
     clearTimeout(timer,);

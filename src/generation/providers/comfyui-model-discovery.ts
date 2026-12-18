@@ -11,6 +11,7 @@
  */
 import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "@loop-lore/core/config/schema/providers";
 import { getLogger, } from "../../logger/index";
+import { asError, } from "../../utils";
 
 /** Model slots shared by ComfyUI video and image workflows. */
 export type ComfyUIModelRole = keyof typeof COMFYUI_MODEL_EXTENSIONS;
@@ -190,7 +191,7 @@ async function listRoleFolders(
     } catch (error) {
       getLogger().child({ module: "comfyui-model-discovery", },).warn(
         "ComfyUI model folder unavailable",
-        { folder, error: (error as Error).message, },
+        { folder, error: asError(error,).message, },
       );
     }
   }
@@ -221,7 +222,7 @@ export async function discoverComfyUIModels(client: ComfyUIModelClient,): Promis
     } catch (error) {
       getLogger().child({ module: "comfyui-model-discovery", },).warn(
         "ComfyUI object_info unavailable — using folder listing",
-        { error: (error as Error).message, },
+        { error: asError(error,).message, },
       );
     }
   }

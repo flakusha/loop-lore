@@ -11,6 +11,7 @@
  * `{{> text-toolbar.html}}` include. A missing target disables the toolbar
  * silently so hosts can render it unconditionally.
  */
+import { $, } from "../dom";
 import { autoResize, } from "./auto-resize";
 import { requestPrompt, } from "./chat-actions/prompt-request";
 import type { PromptAnalysisProfile, } from "./chat-types/prompt-analyze-state";
@@ -159,8 +160,8 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
         this.enhancing = false;
         // Refocus Accept once it is actually rendered & visible (not while enhancing).
         setTimeout(() => {
-          (target.ownerDocument?.querySelector?.("[data-testid='text-toolbar-confirm-accept']",) as HTMLElement | null)
-            ?.focus?.();
+          const doc = target.ownerDocument;
+          if (doc) { $<HTMLElement>("[data-testid='text-toolbar-confirm-accept']", doc,)?.focus(); }
         }, 0,);
       }
     },
@@ -205,8 +206,8 @@ export function textToolbar(opts: TextToolbarOptions,): TextToolbarComponent {
       } finally {
         this.enhancing = false;
         setTimeout(() => {
-          (target.ownerDocument?.querySelector?.("[data-testid='text-toolbar-confirm-close']",) as HTMLElement | null)
-            ?.focus?.();
+          const doc = target.ownerDocument;
+          if (doc) { $<HTMLElement>("[data-testid='text-toolbar-confirm-close']", doc,)?.focus(); }
         }, 0,);
       }
     },

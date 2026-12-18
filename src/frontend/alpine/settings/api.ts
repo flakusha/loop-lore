@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { $, } from "../../dom";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
@@ -16,7 +17,7 @@ export function applyThemePreference(theme: string,): void {
   const themes = __THEMES ?? [];
   if (themes.every((t,) => t.id !== theme)) { return; }
   for (const t of themes) {
-    const link = document.querySelector(`#theme-${t.id}`,) as HTMLLinkElement | null;
+    const link = $<HTMLLinkElement>(`#theme-${t.id}`,);
     if (link) { link.disabled = t.id !== theme; }
   }
 
@@ -101,7 +102,7 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
           },);
 
           // Reload translations in the app
-          const appEl = document.querySelector("[x-data]",) as HTMLElement | null;
+          const appEl = $<HTMLElement>("[x-data]",);
           if (appEl) {
             const appData: unknown = Alpine.$data(appEl,);
             if (hasSetLocale(appData,)) { appData.setLocale(locale,); }
@@ -139,7 +140,7 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {void}
      */
     onProviderChange() {
-      const endpointGroup = document.querySelector("#api-endpoint-group",) as HTMLElement | null;
+      const endpointGroup = $<HTMLElement>("#api-endpoint-group",);
       if (endpointGroup) {
         endpointGroup.style.display = this.provider === "Custom" ? "" : "none";
       }

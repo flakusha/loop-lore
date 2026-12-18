@@ -16,6 +16,7 @@
  * shell's global key router.
  */
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
+import { asError, } from "../../utils";
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
 import { escapeMarkup, } from "../markup";
@@ -553,7 +554,7 @@ export class ChatWidget implements Component, ChatHost {
       },);
     } catch (error) {
       this.hideTyping();
-      this.showError(`Network error: ${(error as Error).message}`,);
+      this.showError(`Network error: ${asError(error,).message}`,);
     }
   }
 
@@ -586,7 +587,7 @@ export class ChatWidget implements Component, ChatHost {
       },);
     } catch (error) {
       this.hideTyping();
-      this.showError(`Network error: ${(error as Error).message}`,);
+      this.showError(`Network error: ${asError(error,).message}`,);
     }
   }
 

@@ -7,7 +7,7 @@
 // provider's dispatcher structure. The "model catalog" is the instance's
 // language catalog (`GET /languages`).
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { LibreTranslateLanguage, LibreTranslateState, } from "./types";
@@ -54,7 +54,7 @@ export async function healthCheckDispatch(state: LibreTranslateState,): Promise<
   } catch (error) {
     return {
       status: "down",
-      error: (error as Error).message,
+      error: asError(error,).message,
       latencyMs: Date.now() - start,
     };
   }

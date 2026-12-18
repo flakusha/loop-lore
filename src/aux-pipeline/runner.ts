@@ -28,6 +28,7 @@ import { getSchedulerManager, } from "../generation/scheduler";
 import { PriorityLevel, } from "../llm";
 import { getLogger, } from "../logger";
 import { isTelemetryEnabled, record, } from "../telemetry/service";
+import { asError, } from "../utils";
 import { tryDecisionTransport, } from "./decision-registry";
 import { AUX_CLASSIFICATION_TASKS, } from "./template-registry";
 import type { AuxCallOptions, AuxCallResult, AuxTaskName, } from "./types";
@@ -238,8 +239,8 @@ export async function callAux(
 
     return result;
   } catch (error) {
-    recordCall(false, { error: (error as Error).message, },);
-    getLog().debug("AUX call failed", { task, error: (error as Error).message, },);
+    recordCall(false, { error: asError(error,).message, },);
+    getLog().debug("AUX call failed", { task, error: asError(error,).message, },);
     return null;
   }
 }

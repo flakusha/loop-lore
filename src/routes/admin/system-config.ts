@@ -20,7 +20,7 @@ import {
 } from "../../aux-pipeline/class-tag-vocab";
 import { HOT_APPLY_PATHS, } from "../../config/hot-apply";
 import { jsonSchema, } from "../../config/schema-class";
-import { safeJsonParse, } from "../../utils";
+import { asError, safeJsonParse, } from "../../utils";
 import {
   AdminSystemConfigBody,
   AdminSystemConfigImportBody,
@@ -201,7 +201,7 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             } catch (error) {
               return jsonError({
-                message: `Failed to parse ${format} payload: ${(error as Error).message}`,
+                message: `Failed to parse ${format} payload: ${asError(error,).message}`,
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);

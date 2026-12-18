@@ -39,7 +39,7 @@ import { emitLimitHit, limitHitReasonFromLedger, } from "../../generation/routin
 import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
 import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
-import { safeJsonStringify, } from "../../utils";
+import { asError, safeJsonStringify, } from "../../utils";
 import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
 import {
   adapterFactoryOptions,
@@ -749,7 +749,7 @@ export class ProfileSelector {
 
         lastError = error instanceof HarnessAcpError
           ? error
-          : new HarnessAcpError("prompt", (error as Error).message, { cause: error, },);
+          : new HarnessAcpError("prompt", asError(error,).message, { cause: error, },);
 
         // Proven tool effects cannot be replayed by another candidate: stop
         // the rotation before the breaker or any successor adapter sees it.

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import type { LocationTraitRow, WorldTraitRow, } from "./types";
 
 /**
@@ -11,7 +12,7 @@ import type { LocationTraitRow, WorldTraitRow, } from "./types";
  * @returns {Promise<{ worldTraits: WorldTraitRow[]; locationTraits: LocationTraitRow[]; }>}
  */
 export async function getAllTraitsForActor(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   actorId: string,
 ): Promise<{
   worldTraits: WorldTraitRow[];

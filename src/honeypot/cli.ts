@@ -5,6 +5,7 @@
 import { loadConfig, } from "../config/load";
 import { getDatabase, resetDatabaseSingleton, } from "../db";
 import { createLogger, getLogger, } from "../logger";
+import { asError, } from "../utils";
 import { loadHoneypotConfig, } from "./config";
 import { assertPublicDecoyAllowed, startDecoyListener, } from "./decoy-listener";
 import { createDecoyHitSink, } from "./ingest";
@@ -32,7 +33,7 @@ if (!Number.isFinite(tarpitMs,) || tarpitMs < 0) {
 try {
   assertPublicDecoyAllowed(host, loadConfig().auth.required,);
 } catch (error) {
-  process.stderr.write(`${(error as Error).message}\n`,);
+  process.stderr.write(`${asError(error,).message}\n`,);
   process.exit(2,);
 }
 

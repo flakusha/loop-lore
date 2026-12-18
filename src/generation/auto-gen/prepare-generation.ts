@@ -24,7 +24,7 @@ import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
-import { uid, } from "../../utils";
+import { asError, uid, } from "../../utils";
 import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
 import type { GenerationMessage, } from "../types";
@@ -92,7 +92,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
     roleModel = role.model || undefined;
   } catch (error) {
     log.warn("model role resolution failed; using provider defaults", {
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
   }
 

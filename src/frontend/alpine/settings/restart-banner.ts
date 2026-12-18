@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
 
@@ -32,7 +32,7 @@ export function restartBanner(): Partial<SettingsState> & ThisType<SettingsState
           .filter((r,) => r.requires_restart === true)
           .map((r,) => r.key);
       } catch (error) {
-        log.warn("loadPendingRestart failed", { err: (error as Error).message, },);
+        log.warn("loadPendingRestart failed", { err: asError(error,).message, },);
       }
     },
 

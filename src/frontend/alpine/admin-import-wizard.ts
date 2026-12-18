@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../utils";
+import { asError, safeResponseJson, } from "../../utils";
 import { jsonBody, jsonParseOr, safeJsonStringify, } from "./json";
 
 /** One row of the import preview table. */
@@ -98,7 +98,7 @@ export function adminImportWizard(this: ImportWizardHost,) {
         this.importWizard.error = "";
         this.importWizard.step = 2;
       } catch (error) {
-        this.importWizard.error = (error as Error).message;
+        this.importWizard.error = asError(error,).message;
       }
     },
     /**
@@ -239,7 +239,7 @@ export function adminImportWizard(this: ImportWizardHost,) {
           this.importWizard.error = err.message || "Import failed";
         }
       } catch (error) {
-        this.importWizard.error = (error as Error).message;
+        this.importWizard.error = asError(error,).message;
       }
     },
     /**

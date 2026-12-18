@@ -12,6 +12,7 @@
  */
 
 import { getLogger, } from "../logger";
+import { asError, } from "../utils";
 import type { PolicyAnalysis, PolicyDetectionConfig, } from "./types";
 
 // ── Detector interface ────────────────────────────────────
@@ -146,7 +147,7 @@ export async function detectPolicyMismatch(
     } catch (error) {
       getLogger()
         .child({ module: "policy-detector", },)
-        .warn(`${detector.name} failed: ${(error as Error).message}`,);
+        .warn(`${detector.name} failed: ${asError(error,).message}`,);
       // Detector failure is non-fatal — continue to next detector
     }
   }

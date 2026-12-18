@@ -8,8 +8,8 @@
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import type { PrincipalKind, } from "../middleware/types";
 import { createRequestContext, } from "../middleware/types";
+import { requestAuth, } from "../routes/http-utils/handler-context";
 import {
   handleConvertToCharacter,
   handleCreatePersona,
@@ -30,76 +30,34 @@ import {
 export function personaRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "personas", },)
     .get(`${prefix}/personas`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       return handleListPersonas({ database, context, },);
     },)
     .post(`${prefix}/personas`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       const body = ctx.body as Record<string, unknown>;
       return handleCreatePersona({ database, body, context, },);
     },)
     .get(`${prefix}/personas/:id`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       return handleGetPersona({ database, personaId: ctx.params.id, context, },);
     },)
     .patch(`${prefix}/personas/:id`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       const body = ctx.body as Record<string, unknown>;
       return handleUpdatePersona({ database, personaId: ctx.params.id, body, context, },);
     },)
     .delete(`${prefix}/personas/:id`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       return handleDeletePersona({ database, personaId: ctx.params.id, context, },);
     },)
     .post(`${prefix}/personas/:id/convert-to-character`, async (ctx,) => {
-      const context = createRequestContext({
-        userId: (ctx as any).userId as string | null,
-        userRole: (ctx as any).userRole as string | null,
-        sessionId: (ctx as any).sessionId as string | null,
-        // Pass-through of the derive's resolved kind (required on every
-        // context — no default-principal fallback).
-        principalKind: (ctx as any).principalKind as PrincipalKind,
-      },);
+      const context = createRequestContext(requestAuth(ctx,),);
 
       return handleConvertToCharacter({ database, personaId: ctx.params.id, context, },);
     },);

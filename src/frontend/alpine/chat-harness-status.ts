@@ -112,10 +112,10 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
       const escJson = await escRes.json().catch(() => null);
       const runsJson = await runsRes.json().catch(() => null);
 
-      const queue = parseOr(HarnessQueueResponse, queueJson, EMPTY_QUEUE as never,);
-      const perms = parseOr(HarnessPermissionsResponse, permsJson, EMPTY_ITEMS as never,);
-      const esc = parseOr(HarnessEscalationsResponse, escJson, EMPTY_ITEMS as never,);
-      const runs = parseOr(HarnessRunsResponse, runsJson, EMPTY_ITEMS as never,);
+      const queue = parseOr(HarnessQueueResponse, queueJson, undefined,) ?? EMPTY_QUEUE;
+      const perms = parseOr(HarnessPermissionsResponse, permsJson, undefined,) ?? EMPTY_ITEMS;
+      const esc = parseOr(HarnessEscalationsResponse, escJson, undefined,) ?? EMPTY_ITEMS;
+      const runs = parseOr(HarnessRunsResponse, runsJson, undefined,) ?? EMPTY_ITEMS;
 
       const byProfile = queue.occupancy?.byProfile ?? [];
       const queueActive = byProfile.reduce((n, p,) => n + (p.queued ?? 0) + (p.running ?? 0), 0,);
@@ -166,7 +166,7 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
         return;
       }
 
-      const perms = parseOr(HarnessPermissionsResponse, await res.json().catch(() => null), EMPTY_ITEMS as never,);
+      const perms = parseOr(HarnessPermissionsResponse, await res.json().catch(() => null), undefined,) ?? EMPTY_ITEMS;
       this._harnessMemberAskCount = perms.items?.length ?? 0;
       this._harnessAdmin = null;
       this._harnessStatus = "member";

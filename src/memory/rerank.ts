@@ -27,6 +27,7 @@ import { ModelRole, } from "../db/enums-core";
 import type { GenerationRoutingConfig, } from "../generation/routing/routing-config";
 import { RERANKING, toHarnessTaskType, } from "../generation/routing/task-signal";
 import { recordExecRun, } from "../harness/exec-recorder";
+import { asError, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
 import {
   OPENROUTER_BASE_URL,
@@ -197,7 +198,7 @@ export async function rerankViaLlamaCpp(
     // hit order, so sort defensively (both servers already sort).
     return hits.sort((a, b,) => b.score - a.score);
   } catch (error) {
-    recordExec("error", (error as Error).message,);
+    recordExec("error", asError(error,).message,);
     throw error;
   }
 }

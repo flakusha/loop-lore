@@ -6,6 +6,7 @@
  * engine. Every slice extends this base so one connection's state lives once.
  */
 
+import { asError, } from "../../utils";
 import { ACP_AUTH_REQUIRED_REASON, isAcpAuthRequired, } from "./acp-auth-required";
 import { type HarnessAvailableCommand, } from "./acp-session-update";
 import {
@@ -95,7 +96,7 @@ export function toAcpError(kind: HarnessAcpError["kind"], error: unknown,): Harn
     return new HarnessAcpError(kind, error.message, { cause: error, },);
   }
 
-  return new HarnessAcpError(kind, (error as Error).message ?? "unknown", { cause: error, },);
+  return new HarnessAcpError(kind, asError(error,).message ?? "unknown", { cause: error, },);
 }
 
 /** State shared by every slice of one live ACP connection. */

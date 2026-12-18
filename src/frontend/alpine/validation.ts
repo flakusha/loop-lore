@@ -55,7 +55,19 @@ export function parseOr<T extends TSchema,>(
   value: unknown,
   fallback: import("@sinclair/typebox").Static<T>,
   onError?: (errors: ValueError[],) => void,
-): import("@sinclair/typebox").Static<T> {
+): import("@sinclair/typebox").Static<T>;
+export function parseOr<T extends TSchema,>(
+  schema: T,
+  value: unknown,
+  fallback: import("@sinclair/typebox").Static<T> | undefined,
+  onError?: (errors: ValueError[],) => void,
+): import("@sinclair/typebox").Static<T> | undefined;
+export function parseOr<T extends TSchema,>(
+  schema: T,
+  value: unknown,
+  fallback: import("@sinclair/typebox").Static<T> | undefined,
+  onError?: (errors: ValueError[],) => void,
+): import("@sinclair/typebox").Static<T> | undefined {
   const checker = getChecker(schema,);
   if (checker.Check(value,)) { return value as import("@sinclair/typebox").Static<T>; }
   const errors = [...checker.Errors(value,),];

@@ -39,6 +39,25 @@ import { evaluateCapabilities, } from "./matrix";
 import { runInSandbox, } from "./sandbox";
 import type { SandboxContext, } from "./sandbox";
 
+import { asError, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * The assistant tool guard — Layer 1 → Layer 2 → Layer 3 → handler → audit.
+ *
+ * Every assistant tool call goes through {@link runGuardedToolCall}: the
+ * capability matrix decides, the judge reviews what the matrix flagged, the
+ * sandbox constrains what the handler may touch, and the audit trail records
+ * the outcome.
+ *
+ * The judge guards the natural-language path. A slash command is the user's
+ * own explicit invocation — there is no wrapper to judge there, and the
+ * role gate plus the capability matrix already apply. Requiring an auxiliary
+ * model for every review-tier slash command would deny ordinary commands on
+ * any instance without an auxiliary model configured.
+ */
+
 /** The Layer 2 judge, replaceable in tests. */
 export type GuardJudge = (request: JudgeRequest,) => Promise<JudgeVerdict>;
 
@@ -348,7 +367,7 @@ export async function runGuardedToolCall(req: ToolCallRequest, db: Kysely<DB>,):
 
     return outcome;
   } catch (error) {
-    rationale = `${rationale} (tool failed: ${(error as Error).message})`;
+    rationale = `${rationale} (tool failed: ${asError(error,).message})`;
     throw error;
   } finally {
     await recordToolCallAudit(db, {

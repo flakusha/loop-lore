@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 400
+// size-allow: 401
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
@@ -53,6 +53,7 @@ import {
 } from "../seeding";
 import { createJobJournal, setJobJournal, } from "../services/job-journal";
 import { ServerExternalManager, } from "../services/server-external-manager";
+import { asError, } from "../utils";
 import { resolveBindHost, } from "./bind-host";
 import { seedDynamicContent, } from "./boot-seed";
 import { createRequestHandler, handleApiRequest, } from "./handler";
@@ -520,7 +521,7 @@ export async function start() {
         );
     }
   } catch (error) {
-    logger.warn(`failed to start domain config watcher: ${(error as Error).message}`, { module: "hot-reload", },);
+    logger.warn(`failed to start domain config watcher: ${asError(error,).message}`, { module: "hot-reload", },);
   }
 
   // ── Telemetry retention cleanup ──────────────────────────

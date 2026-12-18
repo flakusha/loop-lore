@@ -13,6 +13,7 @@
  */
 
 import { Elysia, } from "elysia";
+import { asError } from "../../utils";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
@@ -117,7 +118,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
           // override, so an omitted but stored secret still satisfies it.
           mergePluginConfig(plugin.manifest.config ?? {}, stored, schema,);
         } catch (error) {
-          return jsonError({ message: (error as Error).message, status: HttpStatus.BadRequest, },);
+          return jsonError({ message: asError(error).message, status: HttpStatus.BadRequest, },);
         }
 
         try {

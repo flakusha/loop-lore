@@ -85,6 +85,46 @@ import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
 import { type AdmissionLease, type SharedAdmissionBudget, sharedAdmissionBudget, } from "./shared-admission-budget";
 
+import { asError, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 660
+// Raised from 534: slice-1 interrupt seam + slice-4 run/call recording landed
+// in this same cohesive queue lifecycle file (finalize gate fix 2026-12-13).
+// Cohesive turn queue: enqueue, claim, dispatch, recover, cancel, interrupt.
+// The live-turn interrupt seam (abort + child fan-out + session signal) shares the
+// queue's in-flight bookkeeping, so it stays with the lifecycle it interrupts.
+/**
+ * queue.ts — the harness multi-agent turn queue
+ * (TASK-harness-multi-agent-turn-queue).
+ *
+ * Enqueue a BATCH of per-profile harness turns; a bounded worker pool runs
+ * them with at most ONE turn in flight per profile (per-profile
+ * serialization — an ACP session is never pipelined) and at most
+ * `maxConcurrent` turns in flight overall. Each turn is a full
+ * `dispatchHarnessTurn` run: the isolation gate, ToS guard, permission queue
+ * and exec-log sit inside the dispatch — the queue never reaches around
+ * and the gate re-resolves the caller's live role immediately before
+ * admission, so a demotion between enqueue and run fails the turn instead
+ * of executing the stale role.
+ *
+ * State is DB rows (`harness_queue_turns`, migrations 100/105), not memory:
+ * a crash loses at most this instance's in-flight turn (boot recovery fails
+ * only rows tagged with this instance's slug `interrupted`; another instance's
+ * running work is left alone) and rows left `queued` are claimed by the next
+ * pump. Claims check the profile's in-flight state in the DB, so the map below
+ * is only this instance's local concurrency count, not the exclusion itself.
+ *
+ * Failure semantics: a failed dispatch is TERMINAL. `error_code` records
+ * the dispatch refusal (the `HarnessDispatchCode` vocabulary plus
+ * `interrupted` and `deadline_expired`); there is no automatic retry — re-enqueue is the operator's
+ * explicit retry, and `attempts` counts claims for observability only.
+ * Cancellation: a queued turn is dropped; a running turn on this instance is
+ * cancelled via the queue store (and its live harness session is signalled
+ * when one exists). A late dispatch completion never overwrites a cancelled row.
+ */
+
 /** Logger; null-safe — the queue composes beside boot. */
 const log = (): Logger | null => getChildLogger("harness-queue",);
 
@@ -278,7 +318,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     if (entry && entry.children.size > 0) {
       const failures: string[] = [];
       await interruptEntry(entry, reason, (child, error,) => {
-        failures.push(`${child.id}: ${(error as Error).message}`,);
+        failures.push(`${child.id}: ${asError(error,).message}`,);
       },);
 
       return failures.length === 0
@@ -295,7 +335,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       await adapter.cancel();
       return { ok: true, };
     } catch (error) {
-      return { ok: false, code: "not_cancellable", reason: `the harness refused cancel: ${(error as Error).message}`, };
+      return { ok: false, code: "not_cancellable", reason: `the harness refused cancel: ${asError(error,).message}`, };
     }
   }
 
@@ -481,7 +521,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       if (!cancelled.has(row.id,)) {
         const failed = await failQueuedTurn(options.database, row.id, {
           errorCode: code,
-          errorMessage: (error as Error).message,
+          errorMessage: asError(error,).message,
           finishedAt: new Date().toISOString(),
         },);
 
@@ -499,7 +539,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
           batchId: row.batch_id,
           profile: row.profile,
           code,
-          error: (error as Error).message,
+          error: asError(error,).message,
         },);
       }
     } finally {

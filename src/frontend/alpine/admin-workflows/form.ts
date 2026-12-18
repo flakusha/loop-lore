@@ -10,7 +10,7 @@
  * operator left blank so an edit that never touched them keeps what is stored
  * rather than clearing it.
  */
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import { jsonBody, safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowDetailResponseSchema, } from "./schema";
@@ -237,7 +237,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       this.workflowForm.graph = pretty(graph,);
       this.workflowFormErrors = [];
     } catch (error) {
-      this.workflowFormErrors = [`Workflow file: ${(error as Error).message}`,];
+      this.workflowFormErrors = [`Workflow file: ${asError(error,).message}`,];
     }
   },
 

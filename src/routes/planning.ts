@@ -22,6 +22,7 @@ import { checkChatAccess, } from "../chat/service";
 import { PlanItemKind, PlanItemState, PlanLinkRelation, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
+import { asError, } from "../utils";
 import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
 const PlanItemResponseSchema = t.Object({
@@ -187,7 +188,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           if (!item) { return jsonError("Not found", 404,); }
           return jsonResponse(item,);
         } catch (err) {
-          return jsonError((err as Error).message, 409,);
+          return jsonError(asError(err,).message, 409,);
         }
       },
       { body: t.Object({ state: t.String(), },), },

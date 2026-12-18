@@ -6,7 +6,7 @@
 // Threaded with an explicit `state` handle, mirroring the openai-compatible
 // provider's dispatcher structure.
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { AnthropicModelsResponse, AnthropicState, } from "./types";
@@ -55,7 +55,7 @@ export async function healthCheckDispatch(state: AnthropicState,): Promise<{
   } catch (error) {
     return {
       status: "down",
-      error: (error as Error).message,
+      error: asError(error,).message,
       latencyMs: Date.now() - start,
     };
   }

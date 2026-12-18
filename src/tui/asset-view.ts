@@ -12,7 +12,7 @@
  * Fetches from GET /api/assets?entity_type=chat&entity_id=...
  */
 
-import { safeFetch, } from "../utils";
+import { asError, safeFetch, } from "../utils";
 import { formatSize, } from "../utils/format-size";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
@@ -298,7 +298,7 @@ export class AssetView implements Component, Focusable {
       return true;
     } catch (error) {
       if (this.scopeChanged(chatId, sessionToken,)) { return false; }
-      this.renderInfo(`Error: ${(error as Error).message}`,);
+      this.renderInfo(`Error: ${asError(error,).message}`,);
       return false;
     }
   }
@@ -348,7 +348,7 @@ export class AssetView implements Component, Focusable {
     } catch (error) {
       if (seq !== this.loadSeq || this.scopeChanged(chatId, sessionToken,)) { return; }
       this.assets = [];
-      this.renderInfo(`Error: ${(error as Error).message}`,);
+      this.renderInfo(`Error: ${asError(error,).message}`,);
     }
   }
 }

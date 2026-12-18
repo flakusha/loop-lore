@@ -26,6 +26,7 @@ import { OwnershipError, requireChatParticipant, } from "../../chat/ownership";
 import { resolveInstanceDir, } from "../../config/state-dir";
 import type { DB, } from "../../db/schema";
 import { HARNESS_DIR, } from "../../harness/exec-log";
+import { asError, } from "../../utils";
 import type { Brand, } from "../../utils/brands";
 
 /** The branded thread id — the subject a thread's work is attributed to. */
@@ -156,7 +157,7 @@ export async function resolveThreadPrincipal(input: {
     return {
       ok: false,
       code: "root_unresolved",
-      message: `the thread dir could not be created: ${(error as Error).message}`,
+      message: `the thread dir could not be created: ${asError(error,).message}`,
     };
   }
 

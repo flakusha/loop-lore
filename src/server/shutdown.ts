@@ -12,6 +12,7 @@ import { clearBootSentinel, } from "../integrity/boot";
 import { getLogger, } from "../logger";
 import { unloadAllPlugins, } from "../plugins";
 import { getJobJournal, } from "../services/job-journal";
+import { asError, } from "../utils";
 
 /** Exit code for a clean, signal-triggered shutdown. */
 const CLEAN_EXIT_CODE = 0;
@@ -77,7 +78,7 @@ export function registerShutdownHandlers(
     try {
       await getJobJournal()?.flush();
     } catch (err) {
-      logger.error("[shutdown] job journal flush failed; continuing teardown", err as Error,);
+      logger.error("[shutdown] job journal flush failed; continuing teardown", asError(err,),);
     }
 
     await serverManager.stopAll();

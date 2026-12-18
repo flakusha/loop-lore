@@ -29,6 +29,7 @@ import { CancelReason, } from "../../db/enums";
 import { getLogger, } from "../../logger";
 import { jsonError, jsonResponse, } from "../../routes/http-utils";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import { activeGenerations, failGeneration, } from "../cancellation-manager";
 import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
@@ -184,7 +185,7 @@ export async function runNonStreaming({
       compression,
     },);
   } catch (error) {
-    const errMsg = (error as Error).message;
+    const errMsg = asError(error,).message;
     // Stop-and-respond: cancelled non-stream responses mark the attempt
     // as not-delivered so any in-flight billing view excludes the token
     // usage. The persisted row goes through failGeneration which already
@@ -192,7 +193,7 @@ export async function runNonStreaming({
     const active = activeGenerations.get(attemptId,);
     if (active) { active.deliveryConfirmed = false; }
     try {
-      await failGeneration({ attemptId, error: error as Error, db: database, },);
+      await failGeneration({ attemptId, error: asError(error,), db: database, },);
     } catch (failErr) {
       log.warn("failGeneration threw", { attemptId, err: failErr, },);
     }

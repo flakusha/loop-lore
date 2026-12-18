@@ -3,6 +3,7 @@
 
 import type { Config, } from "../../config/schema";
 import { jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import { asError, } from "../../utils";
 import { getProvider, } from "../providers/registry";
 
 // ── Route: Test connection (validator) ────────────────────
@@ -60,7 +61,7 @@ export async function handleTestConnection(body: unknown, _config?: Config, user
     return jsonResponse({
       ok: false,
       status: "error",
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
   }
 }

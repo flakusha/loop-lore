@@ -15,7 +15,7 @@
  *   - The registry is consumed by `runBatchRefresh` which talks to the
  *     database. It is an orchestration concern, not a pure-hash concern.
  *   - src/hash/record-hash.ts is pure (no I/O); src/db/content-version.ts
- *     performs SQL I/O via `Kysely<any>`. Separation lets the pure
+ *     performs SQL I/O via `Kysely<DB>`. Separation lets the pure
  *     helper stay side-effect-free and testable without a DB.
  * @see TASK-middleware-migration-compaction-data-version-hash.md
  * @see epic-content-hashing-distributed-integrity.md
@@ -23,6 +23,13 @@
 
 import type { Kysely, } from "kysely";
 import { asTableName, computeRecordHash, type TableName, } from "../hash/record-hash";
+import type { DB, } from "./schema";
+
+/**
+ * Runtime-registry view of the DB: table and column names come from
+ * `REGISTRY`, so they are plain strings rather than `keyof DB`.
+ */
+type DynamicSchema = Record<string, Record<string, unknown>>;
 
 /** A registered content version. */
 interface ContentVersion {
@@ -144,8 +151,9 @@ export function computeRowHash(
  * The `WHERE content_version = ?` predicate lets a future migration increment
  * `content_version` and re-run the refresh — rows at the previous version are
  * re-hashed with the new projection on the next call.
- * @param database - Kysely handle (typed `any` because the column set is
- *   driven by the runtime registry, not the static DB type).
+ * @param database - Kysely handle over the generated `DB`; the table and
+ *   column set come from the runtime registry, so the query body uses a
+ *   dynamic view of the same handle.
  * @param table - Canonical table name.
  * @param opts - `contentVersion` filter + batch size (default 500).
  * @param opts.contentVersion
@@ -154,11 +162,12 @@ export function computeRowHash(
  *   whose projection is unknown (caller MUST investigate).
  */
 export async function runBatchRefresh(
-  database: Kysely<any>,
+  database: Kysely<DB>,
   table: string,
   opts: { contentVersion?: number; batchSize?: number } = {},
 ): Promise<{ scanned: number; updated: number; skipped: number }> {
   const tableName = asTableName(table,);
+  const dynamic = database as unknown as Kysely<DynamicSchema>;
   const batchSize = opts.batchSize ?? 500;
   const contentVersion = opts.contentVersion;
   const projection = REGISTRY.get(tableName,);
@@ -176,7 +185,7 @@ export async function runBatchRefresh(
   let cursor: string | undefined;
   for (;;) {
     const after = cursor;
-    const rows = (await database
+    const rows = (await dynamic
       .selectFrom(tableName,)
       // record_hash must be selected: the per-row skip below compares the
       // stored hash against the freshly computed one. Omitting it made the
@@ -201,7 +210,7 @@ export async function runBatchRefresh(
       }
 
       if (row.record_hash === hash) { continue; }
-      const result = await database
+      const result = await dynamic
         .updateTable(tableName,)
         .set({ record_hash: hash, },)
         .where("id", "=", row.id,)

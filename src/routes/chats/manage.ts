@@ -69,7 +69,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : (result.code === "forbidden" ? HttpStatus.Forbidden : HttpStatus.BadRequest);
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonCreated({ newChatId: result.newChatId, sourceChatId: result.sourceChatId, },);
@@ -157,7 +157,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError({
                 message: result.message,
                 status,
-                code: result.code as never,
+                code: result.code,
                 data: {
                   fields: result.details.fields,
                   migrateEndpoint: `/api/v1/chats/${id}/migrate`,
@@ -165,7 +165,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               },);
             }
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonResponse({ ok: true, },);
@@ -186,7 +186,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           // Validate name length (1-60 characters)
           if (!body.name || body.name.length === 0 || body.name.length > 60) {
-            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error" as never,);
+            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error",);
           }
 
           // Check for duplicate name among user's chats
@@ -202,7 +202,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError(
               "A chat with this name is already in use",
               HttpStatus.BadRequest,
-              "duplicate_name" as never,
+              "duplicate_name",
             );
           }
 
@@ -236,7 +236,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               forbidden: HttpStatus.Forbidden,
             };
 
-            return jsonError(result.message, statusMap[result.code] ?? HttpStatus.Forbidden, result.code as never,);
+            return jsonError(result.message, statusMap[result.code] ?? HttpStatus.Forbidden, result.code,);
           }
 
           return jsonResponse({ ok: true, chatId: result.chatId, addedParticipantIds: result.addedParticipantIds, },);
@@ -261,7 +261,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : HttpStatus.Forbidden;
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonNoContent();

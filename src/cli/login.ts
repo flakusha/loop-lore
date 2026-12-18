@@ -13,7 +13,7 @@ import { createInterface, } from "node:readline";
 import { clearSessionToken, readSessionToken, writeSessionToken, } from "../auth/session-token";
 
 import { findConfigFile, } from "../config/load/fs";
-import { safeJsonParse, } from "../utils";
+import { asError, safeJsonParse, } from "../utils";
 import { resolveApiBase, } from "../utils/api-base";
 import { type HeadlessResult, transportError, } from "./headless";
 
@@ -162,7 +162,7 @@ export async function login(options: {
   try {
     writeSessionToken(token,);
   } catch (error: unknown) {
-    return { ok: false, error: `Could not store session token: ${(error as Error).message}`, };
+    return { ok: false, error: `Could not store session token: ${asError(error,).message}`, };
   }
 
   return { ok: true, data: me.data, };
@@ -202,7 +202,7 @@ export async function logout(options: AuthOptions = {},): Promise<HeadlessResult
   try {
     clearSessionToken();
   } catch (error: unknown) {
-    return { ok: false, error: `Could not clear session token: ${(error as Error).message}`, };
+    return { ok: false, error: `Could not clear session token: ${asError(error,).message}`, };
   }
 
   if (readSessionToken() !== undefined) {

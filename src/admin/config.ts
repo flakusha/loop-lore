@@ -15,6 +15,7 @@ import { applyConfigWrite, classifyConfigPath, } from "../config/hot-apply";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
+import { asError, } from "../utils";
 import { isSecretConfigKeyName, validateEditableConfigValue, } from "./config-keys";
 import { openConfigValue, sealConfigValue, } from "./config-secrets";
 /** Child logger scoped to "system-config". */
@@ -217,7 +218,7 @@ export async function seedDefaults(db: Kysely<DB>, config: Config,): Promise<voi
       try {
         await setConfig(db, d.key, d.value, d.description,);
       } catch (error) {
-        log().warn("Failed to seed config default", { key: d.key, error: (error as Error).message, },);
+        log().warn("Failed to seed config default", { key: d.key, error: asError(error,).message, },);
       }
     }
   }
@@ -288,7 +289,7 @@ export async function importConfigFromText(
       await setConfig(db, key, raw, existing?.description ?? undefined,);
       results.push({ key, action: existing ? "changed" : "added", },);
     } catch (error) {
-      results.push({ key, action: "conflict", error: (error as Error).message, },);
+      results.push({ key, action: "conflict", error: asError(error,).message, },);
     }
   }
 

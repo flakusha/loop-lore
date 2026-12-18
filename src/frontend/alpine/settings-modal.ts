@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../utils";
+import { $, } from "../dom";
 import { readLocal, writeLocal, } from "../storage";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, } from "./json";
@@ -146,7 +147,7 @@ settingsModal = function() {
       const themes = globalThis.__THEMES ?? [];
       if (themes.every((t: any,) => t.id !== this.theme)) { return; }
       for (const t of themes) {
-        const link = document.querySelector("#theme-" + t.id,) as HTMLLinkElement | null;
+        const link = $<HTMLLinkElement>("#theme-" + t.id,);
         if (link) { link.disabled = t.id !== this.theme; }
       }
 

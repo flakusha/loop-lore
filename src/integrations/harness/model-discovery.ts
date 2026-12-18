@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 279
+// size-allow: 280
 // Cohesive model-discovery module: live/static union and capability enrichment are one surface.
 
 /**
@@ -35,6 +35,7 @@ import { listProviders, } from "../../generation/providers/registry";
 import type { RoutableModel, } from "../../generation/routing/router";
 import type { TaskCapability, } from "../../generation/routing/task-signal";
 import { getChildLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import type { HarnessAcpAdapter, } from "./adapter-types";
 import { type FreeTierObservation, resolveFreeTier, } from "./free-tier";
@@ -169,7 +170,7 @@ async function enrichModel(
   } catch (error) {
     log()?.warn("harness model enrichment failed — capabilities omitted", {
       model: options.model,
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
 
     return null;
@@ -391,7 +392,7 @@ async function listedOrStaticEntries(options: {
   try {
     ids = await options.adapter.enumerateModels();
   } catch (error) {
-    const message = (error as Error).message;
+    const message = asError(error,).message;
     log()?.warn("harness model listing failed — profile degrades to static", {
       profile: options.profile.name,
       error: message,

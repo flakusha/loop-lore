@@ -17,6 +17,7 @@ import { embedDispatch, } from "../generation/providers/ollama-native/operations
 import type { OllamaNativeState, } from "../generation/providers/ollama-native/types";
 import { BACKGROUND, toHarnessTaskType, } from "../generation/routing/task-signal";
 import { recordExecRun, } from "../harness/exec-recorder";
+import { asError, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
 
 // ── Env configuration ───────────────────────────────────────────────────────
@@ -236,7 +237,7 @@ export async function embedText(text: string, opts: EmbedTextOptions = {},): Pro
       model,
       runMs: Date.now() - startedAt,
       result: "error",
-      error: (error as Error).message,
+      error: asError(error,).message,
       task: "memory:embeddings",
     },);
 

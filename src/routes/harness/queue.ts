@@ -24,6 +24,7 @@ import { getHarnessTurnQueue, HarnessQueueError, } from "../../integrations/harn
 import { MAX_QUEUE_LIMIT, } from "../../integrations/harness/queue-store";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
+import { asError, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
@@ -133,7 +134,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
                 },);
             }
 
-            getChildLogger("routes.harness",)?.error("Harness queue enqueue failed", error as Error,);
+            getChildLogger("routes.harness",)?.error("Harness queue enqueue failed", asError(error,),);
             return jsonError({
               message: "Harness queue enqueue failed",
               status: HttpStatus.InternalServerError,

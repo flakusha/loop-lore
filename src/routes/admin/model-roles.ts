@@ -10,6 +10,7 @@ import {
   setModelRoleOverride,
   VALID_ROLES,
 } from "../../admin/model-roles";
+import { asError, } from "../../utils";
 import {
   AdminModelRoleOverrideBody,
   ErrorResponse,
@@ -123,7 +124,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               return jsonResponse({ ok: true, },);
             } catch (error) {
               return jsonError({
-                message: (error as Error).message,
+                message: asError(error,).message,
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { uid, } from "../../../utils.js";
 import type { BlogRAGSourceRow, } from "./types";
 
@@ -13,7 +14,7 @@ import type { BlogRAGSourceRow, } from "./types";
  * @returns {Promise<BlogRAGSourceRow>}
  */
 export async function addRAGSource(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   postId: string,
   source: Omit<BlogRAGSourceRow, "id" | "created_at" | "post_id">,
 ): Promise<BlogRAGSourceRow> {
@@ -38,7 +39,7 @@ export async function addRAGSource(
  * @returns {Promise<BlogRAGSourceRow[]>}
  */
 export async function getRAGSources(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   postId: string,
 ): Promise<BlogRAGSourceRow[]> {
   return db

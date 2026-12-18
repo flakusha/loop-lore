@@ -10,6 +10,7 @@
  */
 
 import { safeResponseJson, } from "../../utils";
+import { $, eventTarget, } from "../dom";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
@@ -24,7 +25,7 @@ const wiredContainers = new WeakSet<HTMLElement>();
 export async function unlinkCharacterAsset(btn: HTMLElement,): Promise<void> {
   const actorId = btn.dataset.actorId;
   const assetId = btn.dataset.assetId;
-  const modal = btn.closest("#character-detail-modal",) as HTMLElement | null;
+  const modal = btn.closest<HTMLElement>("#character-detail-modal",);
   if (!actorId || !assetId || !modal) { return; }
   try {
     const res = await feFetch(
@@ -49,7 +50,7 @@ export async function unlinkCharacterAsset(btn: HTMLElement,): Promise<void> {
  * @param id
  */
 export async function loadCharacterGallery(modal: HTMLElement, id: string,): Promise<void> {
-  const container = modal.querySelector<HTMLElement>("[data-field='gallery']",);
+  const container = $<HTMLElement>("[data-field='gallery']", modal,);
 
   if (!container) { return; }
   // The gallery markup is injected as a string, so the unlink control is
@@ -58,8 +59,9 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
   if (!wiredContainers.has(container,)) {
     wiredContainers.add(container,);
     container.addEventListener("click", (event: Event,) => {
-      const target = event.target as HTMLElement | null;
-      const button = target?.closest("[data-action='unlink-asset']",) as HTMLElement | null;
+      const target = eventTarget(event,);
+      if (!target) { return; }
+      const button = target.closest<HTMLElement>("[data-action='unlink-asset']",);
       if (button) {
         void unlinkCharacterAsset(button,);
       }

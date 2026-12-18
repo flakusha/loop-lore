@@ -13,7 +13,7 @@
  * global Esc chain through `dismiss()`.
  */
 
-import { safeFetch, } from "../utils";
+import { asError, safeFetch, } from "../utils";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { createChat, } from "./chat-create-api";
@@ -127,7 +127,7 @@ export async function loadChats(sessionToken: string | undefined,): Promise<Chat
 
     return { ok: true, data: result.data.data ?? [], };
   } catch (error) {
-    return { ok: false, error: (error as Error).message, };
+    return { ok: false, error: asError(error,).message, };
   }
 }
 

@@ -19,7 +19,7 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
 import { getLogger, } from "../logger";
-import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
+import { asError, jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
 import { mustFromString, safeFromBase64Url, } from "../utils/safe-buffer";
 
 /**
@@ -162,7 +162,7 @@ export async function recordAuditLog(
     await db.insertInto("memory_audit_log",).values(rows,).execute();
   } catch (error) {
     getLog().warn("recordAuditLog failed", {
-      error: (error as Error).message,
+      error: asError(error,).message,
       count: entries.length,
     },);
   }

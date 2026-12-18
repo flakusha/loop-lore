@@ -7,7 +7,7 @@ import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { log as rootLog, } from "../alpine/logger";
 import { fetchMood, happinessColor, moodToEmoji, moodToLabel, } from "../alpine/mood-panel";
-import { refreshHtmx, } from "../dom";
+import { $, refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
@@ -216,9 +216,7 @@ export function exportCharacter(btn: HTMLElement,) {
     return;
   }
 
-  const format = (
-    modal.querySelector('input[name="export-format"]:checked',) as HTMLInputElement | null
-  )?.value;
+  const format = $<HTMLInputElement>('input[name="export-format"]:checked', modal,)?.value;
 
   const characterId = btn.closest("[data-character-id]",)?.getAttribute("data-character-id",) ??
     (modal as HTMLElement).dataset.characterId;

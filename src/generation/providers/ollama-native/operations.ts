@@ -6,7 +6,7 @@
 // Threaded with an explicit `state` handle, mirroring the openai-compatible
 // Provider's dispatcher structure.
 
-import { safeResponseJson, } from "../../../utils";
+import { asError, safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { OllamaEmbedResponse, OllamaNativeState, OllamaTagsResponse, OllamaVersionResponse, } from "./types";
@@ -73,7 +73,7 @@ export async function healthCheckDispatch(state: OllamaNativeState,): Promise<{
   } catch (error) {
     return {
       status: "down",
-      error: (error as Error).message,
+      error: asError(error,).message,
       latencyMs: Date.now() - start,
     };
   }

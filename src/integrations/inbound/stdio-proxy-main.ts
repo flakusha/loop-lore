@@ -13,6 +13,7 @@ import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import { setEffectiveServerBind, type StateEnv, } from "../../config/state-dir";
 import { createLogger, getLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import { resolveProxyClient, type StdioProxyProtocol, } from "./stdio-proxy";
 import { runStdioProxyRelay, } from "./stdio-proxy-relay";
 
@@ -47,7 +48,7 @@ export async function runStdioProxyMain(
     client = resolveProxyClient(addrArg, opts.env,);
   } catch (error) {
     logger.warn(
-      `inbound ${opts.label} stdio proxy refused to start: ${(error as Error).message}`,
+      `inbound ${opts.label} stdio proxy refused to start: ${asError(error,).message}`,
       { module: opts.module, },
     );
 

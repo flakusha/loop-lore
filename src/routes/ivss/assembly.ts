@@ -5,7 +5,7 @@
  * IVSS scenario assembly routes — read the latest assembly row/history and
  * start a workflow-driven stitch of a scenario's completed fragments.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, VideoProviderConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -13,9 +13,6 @@ import { assembleScenario, getAssembly, listAssemblies, } from "../../generation
 import type { IvssComfyClient, IvssWorkflowLoader, } from "../../generation/ivss/run-pipeline";
 import { ComfyUIClient, } from "../../generation/providers/comfyui";
 import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
-
-type Ctx = Context & AuthContext;
 
 /**
  * Resolve a scenario and reject callers that do not own it.
@@ -53,8 +50,7 @@ export function ivssAssemblyRoutes(opts: {
 
   return new Elysia({ name: "ivss-assembly", },)
     .get(`${prefix}/ivss/scenarios/:id/assembly`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const userId = requireUserId(c,);
+      const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const scenario = await ownedScenario({ database: opts.database, scenarioId: ctx.params.id, userId, },);
@@ -66,8 +62,7 @@ export function ivssAssemblyRoutes(opts: {
       return jsonResponse(assembly,);
     },)
     .get(`${prefix}/ivss/scenarios/:id/assemblies`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const userId = requireUserId(c,);
+      const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const scenario = await ownedScenario({ database: opts.database, scenarioId: ctx.params.id, userId, },);
@@ -76,8 +71,7 @@ export function ivssAssemblyRoutes(opts: {
       return jsonResponse(await listAssemblies(opts.database, scenario.id,),);
     },)
     .post(`${prefix}/ivss/scenarios/:id/assembly`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const userId = requireUserId(c,);
+      const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const scenario = await ownedScenario({ database: opts.database, scenarioId: ctx.params.id, userId, },);

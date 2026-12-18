@@ -8,6 +8,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import type { GenDeps, } from "./deps";
 
 /**
@@ -51,7 +52,7 @@ export async function handleGenerationError(
 ) {
   if (attemptId) {
     try {
-      await d.failGeneration({ attemptId, error: error as Error, db: database, },);
+      await d.failGeneration({ attemptId, error: asError(error,), db: database, },);
     } catch (err) {
       getLogger().child({ module: "auto-gen", },).warn("failGeneration failed", { err, },);
     }
@@ -74,7 +75,7 @@ export async function handleGenerationError(
 
   try {
     const buf = d.getOrCreateBuffer(chatId,);
-    buf.signalError((error as Error).message,);
+    buf.signalError(asError(error,).message,);
     d.scheduleBufferCleanup(chatId,);
   } catch (err) {
     getLogger().child({ module: "auto-gen", },).warn("signalError failed", { err, },);

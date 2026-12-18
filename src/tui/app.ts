@@ -20,6 +20,7 @@ import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
 import { setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { asError, } from "../utils";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
@@ -142,7 +143,7 @@ export class TUIApp {
       sendTimeoutMs = config.tui.sendTimeoutMs;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
-      configError = (error as Error).message;
+      configError = asError(error,).message;
       getLogger().warn(`tui: failed to load config; using defaults: ${configError}`,);
     }
 

@@ -13,6 +13,7 @@
  * methods stay on the prototype.
  */
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { getAllTraitsForActor as getAllTraitsForActorDispatch, } from "./aggregate";
 import {
   createLocationTrait as createLocationTraitDispatch,
@@ -54,7 +55,7 @@ export class WorldLocationTraitsService {
   /**
    * @param db
    */
-  constructor(private readonly db: Kysely<any>,) {}
+  constructor(private readonly db: Kysely<DB>,) {}
 
   // ── World Traits (Layer 2) ───────────────────────────
   /**

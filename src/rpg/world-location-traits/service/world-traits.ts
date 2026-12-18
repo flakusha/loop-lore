@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Kysely, } from "kysely";
+import type { Insertable, Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 import { uid, } from "../../../utils.js";
 import type {
   CreateWorldTraitInput,
@@ -16,7 +17,7 @@ import type {
  * @returns {Promise<WorldTraitRow>}
  */
 export async function createWorldTrait(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   input: CreateWorldTraitInput,
 ): Promise<WorldTraitRow> {
   const id = uid();
@@ -34,7 +35,9 @@ export async function createWorldTrait(
 
   await db
     .insertInto("character_world_traits",)
-    .values(trait,)
+    // ponytail: the service enum is wider than the generated DB enum; the
+    // column is plain text, so the insert is sound. Unify the enums to drop the cast.
+    .values(trait as Insertable<DB["character_world_traits"]>,)
     .execute();
 
   return trait;
@@ -48,7 +51,7 @@ export async function createWorldTrait(
  * @returns {Promise<WorldTraitRow[]>}
  */
 export async function getWorldTraits(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   actorId: string,
   worldId: string,
 ): Promise<WorldTraitRow[]> {
@@ -69,7 +72,7 @@ export async function getWorldTraits(
  * @returns {Promise<WorldTraitRow | undefined>}
  */
 export async function updateWorldTrait(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   input: UpdateWorldTraitInput,
 ): Promise<WorldTraitRow | undefined> {
@@ -105,7 +108,7 @@ export async function updateWorldTrait(
  * @param id
  * @returns {Promise<boolean>}
  */
-export async function deleteWorldTrait(db: Kysely<any>, id: string,): Promise<boolean> {
+export async function deleteWorldTrait(db: Kysely<DB>, id: string,): Promise<boolean> {
   const result = await db
     .deleteFrom("character_world_traits",)
     .where("id", "=", id,)

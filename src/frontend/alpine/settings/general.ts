@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { isRecord, safeJsonStringify, safeResponseJson, } from "../../../utils";
+import { $, } from "../../dom";
 import { storageGet, } from "../../storage";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
@@ -255,7 +256,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {void}
      */
     onConfirmDeleteInput() {
-      const btn = document.querySelector("#delete-all-btn",) as HTMLButtonElement | null;
+      const btn = $<HTMLButtonElement>("#delete-all-btn",);
       if (btn) { btn.disabled = this.confirmDeleteText !== "DELETE"; }
     },
 

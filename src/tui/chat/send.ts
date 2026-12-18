@@ -6,7 +6,7 @@
  * settle the transcript. Split from api.ts (the generic client surface) so
  * each file keeps one concern.
  */
-import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
 import type { MessageAttachment, } from "./api";
@@ -138,7 +138,7 @@ export async function handleSend(
     host.hideTyping();
     if (cancelled) { return; }
     if (host.chatId === chatId) {
-      host.showError(`Network error: ${(error as Error).message}`,);
+      host.showError(`Network error: ${asError(error,).message}`,);
     }
   } finally {
     host.setActiveSend?.(null,);

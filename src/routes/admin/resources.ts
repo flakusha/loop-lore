@@ -17,6 +17,7 @@ import {
   verifyBackupIntegrity,
   writeBackup,
 } from "../../resource/external-storage";
+import { asError, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   AdminBackupVerifyResponse,
@@ -119,7 +120,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           return jsonResponse({ resource, }, HttpStatus.Created,);
         } catch (error) {
           return jsonError({
-            message: (error as Error).message,
+            message: asError(error,).message,
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -198,7 +199,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           return jsonResponse({ resource, }, HttpStatus.Created,);
         } catch (error) {
           return jsonError({
-            message: (error as Error).message,
+            message: asError(error,).message,
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -269,7 +270,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           }
 
           return jsonError({
-            message: (error as Error).message,
+            message: asError(error,).message,
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -288,7 +289,7 @@ export function resourcesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         } catch (error) {
           if ((error as { name?: string }).name === "HashMismatchError") {
             return jsonError({
-              message: (error as Error).message,
+              message: asError(error,).message,
               status: HttpStatus.Conflict,
               code: ErrorCode.Conflict,
             },);

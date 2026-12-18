@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../db/schema";
 
 /**
  * @param db
@@ -11,7 +12,7 @@ import type { Kysely, } from "kysely";
  * @returns {Promise<boolean>}
  */
 export async function deletePost(
-  db: Kysely<any>,
+  db: Kysely<DB>,
   id: string,
   callerUserId: string,
   isAdmin = false,

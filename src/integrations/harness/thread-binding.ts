@@ -19,6 +19,7 @@ import type { Kysely, } from "kysely";
 import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import { resolveThreadPrincipal, type ThreadPrincipal, } from "./thread-principal";
 import { type ThreadByokConfig, threadUserScope, } from "./thread-user-scope";
 
@@ -89,7 +90,7 @@ export async function resolveThreadBinding(input: {
     return {
       ok: false,
       code: "keys_unreadable",
-      message: `the thread's own provider keys are not readable: ${(error as Error).message}`,
+      message: `the thread's own provider keys are not readable: ${asError(error,).message}`,
     };
   }
 

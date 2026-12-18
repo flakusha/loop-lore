@@ -3,6 +3,7 @@
 
 // size-allow: 260
 
+import { asError, } from "../../../utils";
 import { showToast, } from "../../ui";
 import { t, } from "../i18n";
 import {
@@ -222,7 +223,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadProviders();
       } catch (err) {
         const status = (err as { status?: number }).status;
-        this.wizard.error = (err as Error).message || t("toasts.failed",);
+        this.wizard.error = asError(err,).message || t("toasts.failed",);
         if (status !== 400) { showToast("error", t("toasts.networkError",),); }
       } finally {
         this.wizard.saving = false;
@@ -243,7 +244,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         showToast("success", t("toasts.providerDeleted",),);
         await this.loadProviders();
       } catch (err) {
-        this.wizard.error = (err as Error).message || t("toasts.failed",);
+        this.wizard.error = asError(err,).message || t("toasts.failed",);
         showToast("error", this.wizard.error,);
       }
     },
@@ -252,7 +253,7 @@ export function createProviderWizard(): ProviderWizardSlice {
       try {
         this.wizard.providers = await listSetupProviders();
       } catch (err) {
-        this.wizard.error = (err as Error).message || t("toasts.networkError",);
+        this.wizard.error = asError(err,).message || t("toasts.networkError",);
       }
     },
 
@@ -261,7 +262,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         const checks = await fetchSetupChecks();
         this.wizard.setupHints = checks.filter((c,) => !c.ok).map((c,) => c.hint ?? c.id);
       } catch (err) {
-        this.wizard.error = (err as Error).message || t("toasts.networkError",);
+        this.wizard.error = asError(err,).message || t("toasts.networkError",);
       }
     },
 
@@ -285,7 +286,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadSetupState();
       } catch (err) {
         this.wizard.testStatus = "error";
-        this.wizard.testError = (err as Error).message || t("toasts.networkError",);
+        this.wizard.testError = asError(err,).message || t("toasts.networkError",);
       } finally {
         this.wizard.testing = false;
       }
@@ -301,7 +302,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadSetupState();
         showToast("success", t("toasts.roleUpdatedFor", { role: this.wizard.role, },),);
       } catch (err) {
-        showToast("error", (err as Error).message || t("toasts.networkError",),);
+        showToast("error", asError(err,).message || t("toasts.networkError",),);
       } finally {
         this.wizard.roleSaving = false;
       }

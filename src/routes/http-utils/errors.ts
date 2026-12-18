@@ -3,7 +3,8 @@
 
 import type { TranslatorFn, } from "../../i18n/types";
 import type { Logger, } from "../../logger";
-import { ErrorCode, HttpStatus, type HttpStatusCode, } from "./status";
+import { requestAuth, } from "./handler-context";
+import { ErrorCode, type ErrorCodeLike, HttpStatus, type HttpStatusCode, } from "./status";
 import type { ApiResponseMeta, JsonErrorOptions, } from "./types";
 
 /**
@@ -40,7 +41,7 @@ const STATUS_TO_CODE: Record<number, ErrorCode> = {
   [HttpStatus.InsufficientStorage]: ErrorCode.InsufficientStorage,
 };
 
-export function jsonError(message: string, status?: HttpStatusCode, code?: ErrorCode,): Response;
+export function jsonError(message: string, status?: HttpStatusCode, code?: ErrorCodeLike,): Response;
 export function jsonError(options: JsonErrorOptions,): Response;
 /**
  * Positional form is legacy; when `t` is set the message is an i18n key.
@@ -52,7 +53,7 @@ export function jsonError(options: JsonErrorOptions,): Response;
 export function jsonError(
   messageOrOptions: string | JsonErrorOptions,
   status: HttpStatusCode = HttpStatus.BadRequest,
-  code?: ErrorCode,
+  code?: ErrorCodeLike,
 ): Response {
   const opts = typeof messageOrOptions === "string"
     ? { message: messageOrOptions, status, code, }
@@ -186,9 +187,9 @@ export function internalError(logger: Logger, operation: string, error: unknown,
  * @returns the caller's userId, or a 401 Response when the context carries none
  */
 export function requireUserId(ctx: unknown,): string | Response {
-  const userId = (ctx as any).userId as string | null;
+  const { userId, t, } = requestAuth(ctx,);
   if (!userId) {
-    return unauthorizedResponse((ctx as any).t?.("errors.unauthorized",) ?? "Unauthorized",);
+    return unauthorizedResponse(t?.("errors.unauthorized",) ?? "Unauthorized",);
   }
 
   return userId;

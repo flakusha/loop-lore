@@ -17,6 +17,7 @@ import {
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
 } from "../../config/sections/harness";
 import { getChildLogger, } from "../../logger";
+import { asError, } from "../../utils";
 import {
   type HarnessAcpAdapter,
   type HarnessAdapterFactory,
@@ -161,7 +162,7 @@ export class ProfileRegistry {
       } catch (error) {
         log()?.warn("harness profile close failed during shutdown", {
           profile: this.keyProfiles.get(key,) ?? key,
-          error: (error as Error).message,
+          error: asError(error,).message,
         },);
       }
     }
@@ -213,7 +214,7 @@ export class ProfileRegistry {
     } catch (error) {
       log()?.warn("harness profile probe failed — marked unhealthy", {
         profile: name,
-        error: (error as Error).message,
+        error: asError(error,).message,
       },);
 
       return this.memoize({
@@ -221,7 +222,7 @@ export class ProfileRegistry {
         state: "unhealthy",
         tiers: [],
         models: [],
-        error: (error as Error).message,
+        error: asError(error,).message,
       }, key,);
     }
   }

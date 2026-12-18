@@ -63,6 +63,14 @@ export const AGENT_RATE_LIMITS: Readonly<{
   global: { windowMs: 60_000, maxRequests: 600, },
 };
 
+/** The slice of Elysia's handler context an agent guard reads and annotates. */
+interface AgentGuardCtx {
+  request: Request;
+  /** Written by the guard for downstream routes; never read here. */
+  agentToken?: unknown;
+  __agentAudit?: AgentActionMarker;
+}
+
 /** The columns a resolved agent token carries into the request context. */
 export interface ResolvedAgentToken {
   readonly id: string;
@@ -217,18 +225,18 @@ function rateLimitedResponse(result: RateLimitResult,): Response {
 function agentTokenGuard(
   requiredScope: AgentTokenScope | null,
   deps: AgentAuthDeps,
-): (ctx: any,) => Promise<Response | undefined> {
+): (ctx: AgentGuardCtx,) => Promise<Response | undefined> {
   const log = getChildLogger("agent.auth",);
   // Per-mount instances (same default-overridable-seam shape as the
   // telemetry surface), so tests get independent budgets.
   const perToken = deps.perTokenLimiter ?? createRateLimiter(AGENT_RATE_LIMITS.perToken,);
   const global = deps.globalLimiter ?? createRateLimiter(AGENT_RATE_LIMITS.global,);
 
-  // `(ctx: any)` mirrors the route-level hook seam in routes/v1/governance.ts
-  // — Elysia's handler context is only structurally known inside the
-  // framework; the guard narrows to request + token carrier itself.
-  return async (ctx: any,) => {
-    const request = ctx.request as Request;
+  // Elysia's handler context is only structurally known inside the
+  // framework; the guard narrows to request + token carrier itself
+  // (routes/v1/governance.ts keeps the same seam).
+  return async (ctx: AgentGuardCtx,) => {
+    const request = ctx.request;
     const startedAt = Date.now();
     const action = agentActionName(request,);
     const raw = extractBearerToken(request,);
@@ -312,7 +320,7 @@ function agentTokenGuard(
 
     ctx.agentToken = token;
     if (auditId !== null) {
-      (ctx as { __agentAudit?: AgentActionMarker }).__agentAudit = { auditId, startedAt, };
+      ctx.__agentAudit = { auditId, startedAt, };
     }
 
     return undefined;
@@ -329,7 +337,7 @@ function agentTokenGuard(
 export function requireAgentScope(
   requiredScope: AgentTokenScope,
   deps: AgentAuthDeps,
-): (ctx: any,) => Promise<Response | undefined> {
+): (ctx: AgentGuardCtx,) => Promise<Response | undefined> {
   return agentTokenGuard(requiredScope, deps,);
 }
 
@@ -341,6 +349,6 @@ export function requireAgentScope(
  */
 export function requireAgentToken(
   deps: AgentAuthDeps,
-): (ctx: any,) => Promise<Response | undefined> {
+): (ctx: AgentGuardCtx,) => Promise<Response | undefined> {
   return agentTokenGuard(null, deps,);
 }

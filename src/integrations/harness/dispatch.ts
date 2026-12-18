@@ -53,6 +53,7 @@ import {
 } from "../../models/free-to-paid-alias";
 import { hashId, record, } from "../../telemetry/service";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
+import { asError, } from "../../utils";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, type HarnessEffortLevel, } from "./adapter-types";
 import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-settings";
@@ -194,7 +195,7 @@ export function toHarnessDispatchError(error: unknown,): HarnessDispatchError {
   if (error instanceof HarnessDispatchError) { return error; }
   return error instanceof HarnessAuthRequiredError
     ? new HarnessDispatchError("auth_required", error.message,)
-    : new HarnessDispatchError("turn_failed", (error as Error).message,);
+    : new HarnessDispatchError("turn_failed", asError(error,).message,);
 }
 
 /** Options for one dispatch. */
@@ -533,7 +534,7 @@ export async function dispatchHarnessTurn(
     } catch (error) {
       throw new HarnessDispatchError(
         "turn_failed",
-        `the thread's secret mount could not be created: ${(error as Error).message}`,
+        `the thread's secret mount could not be created: ${asError(error,).message}`,
       );
     }
 
@@ -542,7 +543,7 @@ export async function dispatchHarnessTurn(
     } catch (error) {
       throw new HarnessDispatchError(
         "turn_failed",
-        `the thread's auth dir could not be created: ${(error as Error).message}`,
+        `the thread's auth dir could not be created: ${asError(error,).message}`,
       );
     }
 

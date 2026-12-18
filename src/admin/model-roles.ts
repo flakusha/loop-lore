@@ -20,7 +20,7 @@ import type { DB, } from "../db/schema";
 import { getProvider, } from "../generation/providers/registry";
 import { getChildLogger, } from "../logger";
 import { recommendScenarioModel, } from "../models/scenario-ranking";
-import { jsonParseOr, } from "../utils";
+import { asError, jsonParseOr, } from "../utils";
 import { getConfigValue, } from "./config";
 
 import { ModelRole, } from "../db/enums-core";
@@ -115,7 +115,7 @@ async function scenarioDefault(
   } catch (error) {
     getChildLogger("model-roles",)?.warn("Failed to read scenario ranking", {
       role,
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
 
     return null;
@@ -183,7 +183,7 @@ export async function resolveModelRole(
     storedScenario = await getConfigValue(db, EDITABLE_SYSTEM_CONFIG_KEYS.autorouteScenario,);
     storedRoles = await getConfigValue(db, EDITABLE_SYSTEM_CONFIG_KEYS.modelRoles,);
   } catch (error) {
-    warn("Failed to read stored model-role config keys", { error: (error as Error).message, },);
+    warn("Failed to read stored model-role config keys", { error: asError(error,).message, },);
   }
 
   const storedValidScenario = storedScenario !== undefined &&
@@ -208,7 +208,7 @@ export async function resolveModelRole(
       return resolved(role, { provider: dbOverride.provider, model: dbOverride.model, source: "db", },);
     }
   } catch (error) {
-    warn("Failed to read DB override", { role, error: (error as Error).message, },);
+    warn("Failed to read DB override", { role, error: asError(error,).message, },);
   }
 
   // 2. Config defaults
