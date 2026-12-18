@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T06:31:33.942Z",
-  "count": 1387,
+  "generatedAt": "2026-12-18T06:12:37.553Z",
+  "count": 1386,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -515,7 +515,6 @@
     "src/frontend/alpine/chat-guards.ts#requireActiveChat",
     "src/frontend/alpine/chat-keys.ts#chatKeys",
     "src/frontend/alpine/chat-music-links.ts#chatMusicLinks",
-    "src/frontend/alpine/chat-prompt-template.ts#chatPromptTemplate",
     "src/frontend/alpine/chat-settings/actor-models.ts#actorModelActions",
     "src/frontend/alpine/chat-state-global.ts#CHAT_STATE_SELECTOR",
     "src/frontend/alpine/chat-state-global.ts#awaitChatStateAction",

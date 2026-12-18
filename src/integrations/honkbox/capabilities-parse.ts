@@ -3,6 +3,7 @@
 
 import { asRecord, asString, } from "../../utils";
 import type { HonkboxCapabilities, } from "./capabilities";
+import { asBool, asNumber, asRecordArray, asStringArray, parseLicenseRows, } from "./capabilities-parse-fields";
 
 export function parseHonkboxCapabilities(
   data: unknown,
@@ -177,23 +178,7 @@ export function parseHonkboxCapabilities(
       ...(licenses
         ? {
           licenses: {
-            rows: asRecordArray(licenses.rows,).map((row,) => {
-              const licenseUrl = asString(row.license_url,);
-              const territory = asString(row.territory,);
-              const sourceUrl = asString(row.source_url,);
-              const sha256 = asString(row.sha256,);
-              const attributionText = asString(row.attribution_text,);
-              return {
-                license: asString(row.license,) ?? "",
-                ...(licenseUrl ? { licenseUrl, } : {}),
-                ...(territory ? { territory, } : {}),
-                commercialTerms: asString(row.commercial_terms,) ?? "",
-                gated: asBool(row.gated,),
-                ...(sourceUrl ? { sourceUrl, } : {}),
-                ...(sha256 ? { sha256, } : {}),
-                ...(attributionText ? { attributionText, } : {}),
-              };
-            },),
+            rows: parseLicenseRows(licenses.rows,),
           },
         }
         : {}),
@@ -265,46 +250,4 @@ export function parseHonkboxCapabilities(
       models: asString(doc.models,) ?? "",
     },
   };
-}
-
-/** @param value - unknown JSON value
- * @returns a boolean (absent/non-boolean is false)
- */
-function asBool(value: unknown,): boolean {
-  return value === true;
-}
-
-/** @param value - unknown JSON value
- * @returns a finite number (absent/non-number is 0)
- */
-function asNumber(value: unknown,): number {
-  return typeof value === "number" && Number.isFinite(value,) ? value : 0;
-}
-
-/** @param value - unknown JSON value
- * @returns an array of non-empty strings
- */
-function asStringArray(value: unknown,): string[] {
-  if (!Array.isArray(value,)) { return []; }
-  const out: string[] = [];
-  for (const entry of value) {
-    const text = asString(entry,);
-    if (text) { out.push(text,); }
-  }
-
-  return out;
-}
-
-/** @param value - unknown JSON value
- * @returns an array of object views
- */
-function asRecordArray(value: unknown,): Record<string, unknown>[] {
-  if (!Array.isArray(value,)) { return []; }
-  const out: Record<string, unknown>[] = [];
-  for (const entry of value) {
-    const obj = asRecord(entry,);
-    if (obj) { out.push(obj,); }
-  }
-
-  return out;
 }

@@ -63,10 +63,12 @@ export function spillRootDir(): string {
   if (spillRootOverride) { return spillRootOverride; }
   const spillEnv = process.env.LOOP_LORE_SPILL_DIR;
   if (spillEnv && isProtectedSystemPath(spillEnv,)) {
+    // eslint-disable-next-line no-console
     console.warn(`LOOP_LORE_SPILL_DIR points to a protected system directory (${spillEnv}); falling back to default`,);
   } else if (spillEnv) {
     return spillEnv;
   }
+
   return defaultSpillRoot();
 }
 

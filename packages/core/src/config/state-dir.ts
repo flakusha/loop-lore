@@ -106,14 +106,15 @@ function pick(env: StateEnv, key: string,): string | undefined {
 
 /**
  * Make a user-supplied slug safe as a single path segment: anything outside
- * `[A-Za-z0-9._-]` becomes `-`, and `.` / `..` (directory escape) collapse to
- * the default slug.
+ * `[A-Za-z0-9._-]` becomes `-`, leading and trailing dots are dropped (so `.`
+ * and `..` cannot escape), and an empty result collapses to the default slug.
  * @param raw - untrusted slug (env var or port)
  * @returns a safe single-segment slug
  */
 export function sanitizeInstanceSlug(raw: string,): string {
   const slug = raw.trim().replace(/[^A-Za-z0-9._-]/g, "-",);
-  return slug === "" || slug === "." || slug === ".." ? DEFAULT_INSTANCE_SLUG : slug;
+  const trimmed = slug.replace(/^\.+|\.+$/g, "",);
+  return trimmed === "" ? DEFAULT_INSTANCE_SLUG : trimmed;
 }
 
 /**
@@ -146,6 +147,9 @@ export function resolveStateRoot(
       return path.join(local, APP_STATE_DIR_NAME,);
     }
     return path.join(home, "AppData", "Local", APP_STATE_DIR_NAME,);
+  }
+  if (platform === "darwin") {
+    return path.join(home, "Library", "Application Support", APP_STATE_DIR_NAME,);
   }
   return path.join(home, ".local", "state", APP_STATE_DIR_NAME,);
 }

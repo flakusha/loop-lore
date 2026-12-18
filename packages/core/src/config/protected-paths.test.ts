@@ -1,5 +1,5 @@
 import { describe, expect, test, } from "bun:test";
-import { isProtectedSystemPath, } from "./protected-paths";
+import { isProtectedSystemPath, PROTECTED_PATHS, } from "./protected-paths";
 
 describe("isProtectedSystemPath", () => {
   test("detects /etc", () => {
@@ -16,5 +16,15 @@ describe("isProtectedSystemPath", () => {
   test("win32 protected", () => {
     expect(isProtectedSystemPath("C:\\Windows\\System32", "win32",),).toBe(true,);
     expect(isProtectedSystemPath("C:/windows/foo", "win32",),).toBe(true,);
+  });
+});
+
+describe("PROTECTED_PATHS", () => {
+  test("every listed root is detected as protected on its platform", () => {
+    for (const [platform, roots,] of Object.entries(PROTECTED_PATHS,)) {
+      for (const root of roots) {
+        expect(isProtectedSystemPath(root, platform,),).toBe(true,);
+      }
+    }
   });
 });
