@@ -24,6 +24,7 @@ import fc from "fast-check";
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 
 import * as routes_admin_honkboxStatusCapabilities from "@/routes/admin/honkbox-status-capabilities";
+import * as routes_admin_honkboxStatusLive from "@/routes/admin/honkbox-status-live";
 import * as routes_assetTags_helpers from "@/routes/asset-tags/helpers";
 import * as routes_blog_comments from "@/routes/blog/comments";
 import * as routes_blog_follows from "@/routes/blog/follows";
@@ -1722,6 +1723,27 @@ describe("HonkboxCapabilitiesResponse", () => {
     checkJsonRoundTrip(routes_admin_honkboxStatusCapabilities.HonkboxCapabilitiesResponse,));
 });
 
+describe("HonkboxLiveMemoryResponse", () => {
+  test("accepts generated values", () => checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveMemoryResponse,));
+
+  test("survives a JSON round-trip", () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveMemoryResponse,));
+});
+
+describe("HonkboxLiveQueueResponse", () => {
+  test("accepts generated values", () => checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveQueueResponse,));
+
+  test("survives a JSON round-trip", () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveQueueResponse,));
+});
+
+describe("HonkboxLiveWarningsResponse", () => {
+  test("accepts generated values", () => checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveWarningsResponse,));
+
+  test("survives a JSON round-trip", () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveWarningsResponse,));
+});
+
 describe("Id", () => {
   test("accepts generated values", () => checkAllValid(validation_primitives.Id,));
 
@@ -3280,4 +3302,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 522 schemas discovered across 646 module(s).
+// 525 schemas discovered across 648 module(s).

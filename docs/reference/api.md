@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-432 of 1148 operations have no `summary`/`description` in the spec; those rows render as `—`.
+433 of 1154 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -231,6 +231,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/admin/honkbox/downloads | Create a honkbox managed download |
 | DELETE | /api/v1/admin/honkbox/downloads/{id} | Cancel a honkbox managed download |
 | GET | /api/v1/admin/honkbox/downloads/{id} | Read one honkbox download job |
+| POST | /api/v1/admin/honkbox/downloads/verify | Verify one honkbox managed download file |
 | GET | /api/v1/admin/honkbox/fit | Read honkbox host fit advice |
 | GET | /api/v1/admin/honkbox/model-catalog/{source}/* | Read one honkbox remote catalog model |
 | GET | /api/v1/admin/honkbox/model-catalog/search | Search the honkbox remote model catalog |
