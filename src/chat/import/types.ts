@@ -10,7 +10,7 @@ import type {
 } from "../../db/enums";
 
 /** Formats the importer understands. */
-export type ImportFormat = "loop-lore" | "sillytavern";
+export type ImportFormat = "loop-lore" | "sillytavern" | "openwebui";
 
 /** Attachment metadata carried by an imported message (asset ids are not trusted). */
 export interface ImportedAttachment {
