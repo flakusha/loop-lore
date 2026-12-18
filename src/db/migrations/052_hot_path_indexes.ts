@@ -13,12 +13,16 @@ import { type Kysely, sql, } from "kysely";
 export async function up(database: Kysely<unknown>,): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_messages_chat_actor ON messages (chat_id, actor_id)`
     .execute(database,);
+
   await sql`CREATE INDEX IF NOT EXISTS idx_messages_chat_content_type ON messages (chat_id, content_type)`
     .execute(database,);
+
   await sql`CREATE INDEX IF NOT EXISTS idx_actor_memories_actor_importance ON actor_memories (actor_id, importance DESC)`
     .execute(database,);
+
   await sql`CREATE INDEX IF NOT EXISTS idx_actor_memories_actor_source_chat_created
     ON actor_memories (actor_id, source_chat_id, created_at DESC)`.execute(database,);
+
   await sql`CREATE INDEX IF NOT EXISTS idx_memory_audit_log_inject_chat
     ON memory_audit_log (json_extract(details, '$.chatId'), created_at DESC)
     WHERE action = 'inject'`.execute(database,);

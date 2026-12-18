@@ -55,6 +55,7 @@ describe("052 hot-path indexes (final schema)", () => {
       "chat_id",
       "actor_id",
     ],);
+
     expect(indexColumns("idx_messages_chat_content_type",).map((c,) => c.name),).toEqual([
       "chat_id",
       "content_type",
@@ -80,6 +81,7 @@ describe("052 hot-path indexes (final schema)", () => {
     const list = raw
       .query(`SELECT partial FROM pragma_index_list('memory_audit_log') WHERE name = ?`,)
       .get("idx_memory_audit_log_inject_chat",) as { partial: number };
+
     expect(list.partial,).toBe(1,);
     // The leading key is an expression (no column name), not a plain column.
     expect(indexColumns("idx_memory_audit_log_inject_chat",)[0]?.name,).toBeNull();
@@ -96,6 +98,7 @@ describe("052 hot-path indexes (final schema)", () => {
          ORDER BY created_at DESC LIMIT 200`,
       )
       .all() as { detail: string }[];
+
     const details = plan.map((row,) => row.detail).join("\n",);
     expect(details,).toContain("idx_memory_audit_log_inject_chat",);
     expect(details,).not.toContain("TEMP B-TREE",);
