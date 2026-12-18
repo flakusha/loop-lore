@@ -11,7 +11,11 @@
 import { SKILLS, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, } from "../integrations/harness/job-tools";
-import { HARNESS_RUN_READ, } from "../integrations/harness/run-history-tools";
+import {
+  HARNESS_RUN_LOG_TAIL,
+  HARNESS_RUN_READ,
+  HARNESS_RUN_TRANSCRIPT,
+} from "../integrations/harness/run-history-tools";
 import { ASK_USER, } from "./ask-user-tool";
 import { AST_GREP_BINARY, } from "./ast-grep-executor";
 import { AST_GREP_REWRITE, AST_GREP_SEARCH, } from "./ast-grep-tools";
@@ -128,6 +132,26 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   },
   {
     name: HARNESS_RUN_READ,
+    domain: "jobs",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: HARNESS_RUN_TRANSCRIPT,
+    domain: "jobs",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: HARNESS_RUN_LOG_TAIL,
     domain: "jobs",
     cost: "free",
     sideEffects: "none",

@@ -9,7 +9,16 @@
  */
 // TODO(env): bun-only test seam (bun:test, Bun.env) — add a node shim when a node test target lands.
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { resolveDbPath, resolveInstanceDir, } from "../config/state-dir";
@@ -150,6 +159,28 @@ describe("archiveFile", () => {
     } finally {
       delete Bun.env.LOOP_LORE_BACKUP_DIR;
       rmSync(sourceDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("keeps the source DB when archiving fails", () => {
+    const sourceDir = path.join(tmpDir!, "src-fail",);
+    mkdirSync(sourceDir, { recursive: true, },);
+    const sourcePath = path.join(sourceDir, MOCK_FILE,);
+    writeFileSync(sourcePath, "precious-db",);
+
+    Bun.env.LOOP_LORE_BACKUP_DIR = path.join(tmpDir!, "backup-fail",);
+    // A read-only archive root fails both the rename and the copy fallback;
+    // the source must survive (the old unlink-on-failure path deleted it).
+    mkdirSync(archiveDir(), { recursive: true, },);
+    chmodSync(archiveDir(), 0o500,);
+    try {
+      archiveFile(sourcePath, noopLog,);
+
+      expect(readdirSync(sourceDir,),).toEqual([MOCK_FILE,],);
+      expect(readFileSync(sourcePath, "utf8",),).toBe("precious-db",);
+    } finally {
+      chmodSync(archiveDir(), 0o700,);
+      delete Bun.env.LOOP_LORE_BACKUP_DIR;
     }
   });
 

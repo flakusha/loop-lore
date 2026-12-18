@@ -6,7 +6,7 @@
  *
  * The service config is a singleton frozen at first import of ./service, so
  * cases needing a different config pin ./service via mock.module under
- * `--isolate`. The telemetry-disabled early return lives in
+ * `--isolate`. The telemetry-disabled pruning case lives in
  * `cleanup-disabled.test.ts` (same isolate-only guard).
  */
 import { describe, expect, it, mock, } from "bun:test";

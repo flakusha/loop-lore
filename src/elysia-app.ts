@@ -50,7 +50,6 @@ import { versionResolver, } from "./routes/middleware/version-resolver";
 import { v1Routes, } from "./routes/v1";
 import { governanceAfterHook, governanceBeforeHook, } from "./routes/v1/governance";
 
-// scheduleWorktreeGc removed: duplicate hourly timer routed through the existing scheduler.
 import { gitWorktreeRemove, } from "./agent/api/worktree";
 import { startWorktreeCleanup, } from "./agent/cleanup";
 import { onValidationError, } from "./validation";
@@ -2276,12 +2275,13 @@ export function createApp(deps: AppDeps,) {
   setStore(asyncStore,);
 
   const scheduler = deps.startScheduler === false ? null : startAppScheduler({ database, config, features, },);
+  // Single hourly owner for `rsi_agent_worktrees` (idle and oversize rows).
+  // The gc sweep stays a unit for finalize-driven/dry-run collection; running
+  // it on its own timer duplicated this sweep over the same domain.
   const stopWorktreeCleanup = startWorktreeCleanup({
     database,
     removeWorktree: gitWorktreeRemove,
   },);
-
-  // Worktree GC now runs only via startWorktreeCleanup above (single hourly timer).
 
   // ── Idempotency guard (after request-id derive so ctx.requestId is populated)
   // Single shared instance so beforeHandle (markInFlight), recordResponse

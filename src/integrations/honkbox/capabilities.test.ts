@@ -885,6 +885,19 @@ describe("registry constants and URL helpers", () => {
     expect(honkboxPathSegment("  ",),).toBeUndefined();
   });
 
+  test("peekHonkboxCapabilities expires stale entries and evicts them", async () => {
+    const baseUrl = "http://127.0.0.1:9011/v1";
+    await withMockFetch(() => capsResponse(), async () => {
+      await getHonkboxCapabilities({ baseUrl, apiKey: "k", },);
+      expect(peekHonkboxCapabilities(baseUrl, "k",),).toBeDefined();
+
+      // Past the freshness bound the peek reports a miss and drops the entry,
+      // so a later default peek cannot resurrect the stale success.
+      expect(peekHonkboxCapabilities(baseUrl, "k", -1,),).toBeUndefined();
+      expect(peekHonkboxCapabilities(baseUrl, "k",),).toBeUndefined();
+    },);
+  });
+
   test("peekHonkboxCapabilities sees probed entries and misses unknown hosts", async () => {
     expect(peekHonkboxCapabilities("http://127.0.0.1:9010/v1", "k",),).toBeUndefined();
     await withMockFetch(() => capsResponse(), async () => {

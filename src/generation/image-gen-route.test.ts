@@ -14,6 +14,7 @@ import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 // mock.module leaks across files without --isolate; mocking a whole module
 // clobbers every other export it provides (e.g. safeJsonParse in ../utils),
 // breaking unrelated tests that import the same barrel/module.
+import * as realDelete from "../assets/service/delete";
 import * as realPersistGenerated from "../assets/service/persist-generated";
 import * as realAvatarService from "../characters/services/avatar-service";
 import * as realConfigLoad from "../config/load";
@@ -73,6 +74,12 @@ async function mockBindGeneratedAvatar(_db: unknown, opts: { actorId: string; as
 let generateError: { ok: false; error: string; status: number } | null = null;
 /** Invoked inside the engine stub to cancel the chat mid-generation. */
 let generateCancel: (() => void) | null = null;
+/** Invoked inside the persist stub to cancel after the asset row exists. */
+let persistCancel: (() => void) | null = null;
+/** Invoked inside the honkbox dispatch stub to cancel after ingest. */
+let honkboxCancel: (() => void) | null = null;
+/** Asset ids the delete stub removed (post-persist discard cleanup). */
+const deletedAssetIds: string[] = [];
 
 // ── Mock implementations ───────────────────────────────────────────────────────
 
@@ -107,6 +114,7 @@ async function mockPersistGeneratedImages(
   opts: { links: Array<{ entityType: string; entityId: string; label: string }> },
 ) {
   persistGeneratedCalls.push({ links: opts.links, },);
+  persistCancel?.();
   return [{ asset: mockAsset, duplicate: false, },];
 }
 
@@ -180,6 +188,14 @@ if (ISOLATED) {
     persistGeneratedImages: mockPersistGeneratedImages,
   }),);
 
+  mock.module("../assets/service/delete", () => ({
+    ...realDelete,
+    deleteAsset: async (opts: { assetId: string },) => {
+      deletedAssetIds.push(opts.assetId,);
+      return true;
+    },
+  }),);
+
   mock.module("../characters/services/avatar-service", () => ({
     ...realAvatarService,
     bindGeneratedActorAvatar: mockBindGeneratedAvatar,
@@ -197,6 +213,7 @@ if (ISOLATED) {
     honkboxImageTarget: async () => honkboxTargetForTests,
     dispatchHonkboxImageJob: async (opts: Record<string, unknown>,) => {
       honkboxCalls.push(opts,);
+      honkboxCancel?.();
       return { ok: true, asset: mockAsset, artifactId: "art-1", sha256: "", sizeBytes: 1, annotations: [], };
     },
   }),);
@@ -1176,49 +1193,73 @@ describeOrSkip("handleImageGeneration — prompt length bound", () => {
   });
 },);
 
+/**
+ * Seed the user + chat rows and register a cancellable active generation.
+ * @param db - test database
+ * @param ids - owning user and the chat the generation is bound to
+ * @returns cancel (fires the route's discard flag) and restore (test cleanup)
+ */
+async function beginCancelableGeneration(
+  db: Kysely<DB>,
+  { chatId, userId, }: { chatId: string; userId: string },
+) {
+  const attemptId = randomUUID();
+  const previousGen = activeGenerations.get(attemptId,);
+  const previousChat = chatToAttempt.get(chatId,);
+  // Only the fields cancelGeneration touches are needed; the cast keeps this
+  // route test independent of the full ActiveGeneration fixture.
+  const active = {
+    attemptId,
+    chatId,
+    status: GenerationStatus.Streaming,
+    abortController: new AbortController(),
+    repetitionDetector: { getBufferText: () => "", },
+    sideEffectJobs: undefined,
+    events: undefined,
+  } as unknown as ActiveGeneration;
+
+  await db.insertInto("users",).values({
+    id: userId,
+    username: userId,
+    display_name: "Discard User",
+    role: "solo",
+    status: "active",
+    settings: "{}",
+  },).execute();
+
+  await insertChats(db, "Discard Chat", userId, { id: chatId, },);
+  activeGenerations.set(attemptId, active,);
+  chatToAttempt.set(chatId, attemptId,);
+
+  return {
+    cancel: () =>
+      cancelGeneration({
+        attemptId,
+        reason: CancelReason.UserCancel,
+        source: CancelSource.User,
+        detail: "stop",
+      },),
+    restore: () => {
+      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
+      else { activeGenerations.set(attemptId, previousGen,); }
+
+      if (previousChat === undefined) { chatToAttempt.delete(chatId,); }
+      else { chatToAttempt.set(chatId, previousChat,); }
+    },
+  };
+}
+
 describeOrSkip("handleImageGeneration — discard on cancel", () => {
   it("409s without persisting when the chat is cancelled mid-generation", async () => {
     persistGeneratedCalls.length = 0;
     stubDiscoveryProbesHealthy();
-    const attemptId = randomUUID();
     const chatId = randomUUID();
     const userId = "discard-image-user";
     const { db, } = await createTestDb();
-    const previousGen = activeGenerations.get(attemptId,);
-    const previousChat = chatToAttempt.get(chatId,);
-    // Only the fields cancelGeneration touches are needed; the cast keeps this
-    // route test independent of the full ActiveGeneration fixture.
-    const active = {
-      attemptId,
-      chatId,
-      status: GenerationStatus.Streaming,
-      abortController: new AbortController(),
-      repetitionDetector: { getBufferText: () => "", },
-      sideEffectJobs: undefined,
-      events: undefined,
-    } as unknown as ActiveGeneration;
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
 
     try {
-      await db.insertInto("users",).values({
-        id: userId,
-        username: userId,
-        display_name: "Discard User",
-        role: "solo",
-        status: "active",
-        settings: "{}",
-      },).execute();
-
-      await insertChats(db, "Discard Chat", userId, { id: chatId, },);
-      activeGenerations.set(attemptId, active,);
-      chatToAttempt.set(chatId, attemptId,);
-      generateCancel = () => {
-        cancelGeneration({
-          attemptId,
-          reason: CancelReason.UserCancel,
-          source: CancelSource.User,
-          detail: "stop",
-        },);
-      };
+      generateCancel = generation.cancel;
 
       const res = await handleImageGeneration(makeBody({ chatId, },), db, userId,);
       expect(res.status,).toBe(409,);
@@ -1226,12 +1267,30 @@ describeOrSkip("handleImageGeneration — discard on cancel", () => {
       expect(persistGeneratedCalls,).toHaveLength(0,);
     } finally {
       generateCancel = null;
-      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
-      else { activeGenerations.set(attemptId, previousGen,); }
+      generation.restore();
+      globalThis.fetch = originalFetch;
+      await db.destroy();
+    }
+  });
 
-      if (previousChat === undefined) { chatToAttempt.delete(chatId,); }
-      else { chatToAttempt.set(chatId, previousChat,); }
+  it("deletes the persisted asset when the chat is cancelled after persistence", async () => {
+    persistGeneratedCalls.length = 0;
+    deletedAssetIds.length = 0;
+    stubDiscoveryProbesHealthy();
+    const chatId = randomUUID();
+    const userId = "discard-persist-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+    persistCancel = generation.cancel;
 
+    try {
+      const res = await handleImageGeneration(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(persistGeneratedCalls,).toHaveLength(1,);
+      expect(deletedAssetIds,).toEqual(["asset-1",],);
+    } finally {
+      persistCancel = null;
+      generation.restore();
       globalThis.fetch = originalFetch;
       await db.destroy();
     }
@@ -1372,6 +1431,37 @@ describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
       expect(generateImagesCalls,).toHaveLength(0,);
       expect(persistGeneratedCalls,).toHaveLength(0,);
     } finally {
+      await db.destroy();
+    }
+  });
+
+  it("deletes the ingested asset when the job is cancelled after ingest", async () => {
+    deletedAssetIds.length = 0;
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        ...defaultConfig,
+        generation: { providers: { sd: [], }, },
+      }),
+    }),);
+
+    const { handleImageGeneration: handleHonkbox, } = await import("./image-gen-route");
+    const chatId = randomUUID();
+    const userId = "discard-honkbox-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+    honkboxCancel = generation.cancel;
+
+    try {
+      const res = await handleHonkbox(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(honkboxCalls,).toHaveLength(1,);
+      expect(deletedAssetIds,).toEqual(["asset-1",],);
+    } finally {
+      honkboxCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
       await db.destroy();
     }
   });

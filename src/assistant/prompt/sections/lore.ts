@@ -61,7 +61,7 @@ import { recentConversation, } from "../keywords";
 import type { LoreScanReason, LoreScanTraceEntry, SectionBuilder, } from "../types";
 import {
   admitExclusiveGroups,
-  clampScanDepth,
+  effectiveScanDepth,
   isCooldownExpired,
   matchSelectiveKeys,
   MAX_SCAN_DEPTH,
@@ -103,7 +103,7 @@ export const loreSection: SectionBuilder = {
     if (needsScan) {
       let deepest = 1;
       for (const entry of allEntries) {
-        deepest = Math.max(deepest, clampScanDepth(entry.scan_depth,),);
+        deepest = Math.max(deepest, effectiveScanDepth(entry.scan_depth, loaded.scanDepth,),);
       }
 
       maxDepth = Math.min(deepest, MAX_SCAN_DEPTH,);
@@ -158,7 +158,7 @@ export const loreSection: SectionBuilder = {
       // fail closed — the entry is never revealed by accident.
       if (hasRevealCondition(entry.reveal_condition,)) {
         const revealWindow = recentMessages
-          .slice(0, clampScanDepth(entry.scan_depth,),)
+          .slice(0, effectiveScanDepth(entry.scan_depth, loaded.scanDepth,),)
           .join("\n",);
 
         const condition = parseRevealCondition(entry.reveal_condition,);
@@ -178,7 +178,7 @@ export const loreSection: SectionBuilder = {
       }
 
       // Selective: build the per-entry scan window (first `scanDepth` messages).
-      const depth = clampScanDepth(entry.scan_depth,);
+      const depth = effectiveScanDepth(entry.scan_depth, loaded.scanDepth,);
       const window = recentMessages.slice(0, depth,).join("\n",);
       const words = windowWords(window,);
 
@@ -244,6 +244,11 @@ export const loreSection: SectionBuilder = {
     // theme-4 AC5; scale-then-clamp keeps the global ceiling) — via the
     // shared budget selector: constant entries are pinned (never dropped),
     // the rest compete by priority in the section's existing order.
+    // The imported lorebook envelope (worlds.token_budget) caps the configured
+    // section budget; it never raises it, so global defaults stay the ceiling.
+    const sectionBudget = await resolveSectionBudget(ctx, "lore",);
+    const envelopeBudget = loaded.tokenBudget;
+    const maxTokens = envelopeBudget && envelopeBudget > 0 ? Math.min(sectionBudget, envelopeBudget,) : sectionBudget;
     const budgeted = selectWithinBudget(
       Array.from(relevantEntries, (entry,) => ({
         entry,
@@ -252,7 +257,7 @@ export const loreSection: SectionBuilder = {
         importance: entry.priority,
         pinned: Boolean(entry.constant,),
       }),),
-      { maxTokens: await resolveSectionBudget(ctx, "lore",), },
+      { maxTokens, },
     ).map((m,) => m.entry);
 
     // Final-outcome reclassification + surfacing: budget losers, then hand

@@ -180,6 +180,26 @@ function invalidModelPick(req: ImageGenBody,): string | null {
   return null;
 }
 
+/** Delete assets persisted just before a cancellation. The response is
+ * already a cancellation, so a cleanup failure is only logged (mirrors the
+ * video settle path).
+ * @param database - handle owning the asset rows
+ * @param uploadDir - root holding the stored files
+ * @param assetIds - rows to remove
+ */
+async function discardPersistedAssets(
+  database: Kysely<DB>,
+  uploadDir: string,
+  assetIds: readonly string[],
+): Promise<void> {
+  for (const assetId of assetIds) {
+    try {
+      await deleteAsset({ database, assetId, uploadDir, },);
+    } catch (error) {
+      getLogger().warn("cancelled image asset cleanup failed", { assetId, error: String(error,), },);
+    }
+  }
+}
 /** Run the honkbox-only image path and return the same response shape. */
 async function honkboxImageResponse(opts: {
   readonly honkbox: NonNullable<Awaited<ReturnType<typeof honkboxImageTarget>>>;
@@ -219,12 +239,7 @@ async function honkboxImageResponse(opts: {
   }
 
   if (discard.isDiscarded()) {
-    if (ingested?.ok && ingested.asset?.id) {
-      try {
-        await deleteAsset({ database, assetId: ingested.asset.id, uploadDir, },);
-      } catch { /* ignore */ }
-    }
-
+    if (ingested.ok) { await discardPersistedAssets(database, uploadDir, [ingested.asset.id,],); }
     return cancelledGenerationResponse();
   }
 
@@ -556,12 +571,7 @@ export async function handleImageGeneration(
   },);
 
   if (discard.isDiscarded()) {
-    for (const { asset, } of persisted) {
-      try {
-        await deleteAsset({ database: db, assetId: asset.id, uploadDir: config.assets.uploadDir, },);
-      } catch { /* ignore */ }
-    }
-
+    await discardPersistedAssets(db, config.assets.uploadDir, persisted.map(({ asset, },) => asset.id),);
     return cancelledGenerationResponse();
   }
 

@@ -48,6 +48,23 @@ export function clampScanDepth(scanDepth: number | null,): number {
 }
 
 /**
+ * Effective scan depth for one entry: the entry's own depth, capped by the
+ * lorebook envelope's `scan_depth` (`worlds.scan_depth`). The envelope is a
+ * cap, not a floor, so an unset entry keeps its historical depth of 1 and a
+ * default envelope (100 -> clamped to {@link MAX_SCAN_DEPTH}) changes nothing.
+ * @param entryScanDepth - per-entry depth (null = unset)
+ * @param bookScanDepth - lorebook envelope depth (null/undefined = uncapped)
+ * @returns depth in 1..MAX_SCAN_DEPTH
+ */
+export function effectiveScanDepth(
+  entryScanDepth: number | null,
+  bookScanDepth: number | null | undefined,
+): number {
+  if (bookScanDepth == null || bookScanDepth <= 0) { return clampScanDepth(entryScanDepth,); }
+  return Math.min(clampScanDepth(entryScanDepth,), clampScanDepth(bookScanDepth,),);
+}
+
+/**
  * Compile a lore key into a RegExp, or return null when it is invalid or
  * unsafe. Keys are author/imported-card controlled — safe compile rejects
  * catastrophic-backtracking shapes so a malicious card cannot freeze every

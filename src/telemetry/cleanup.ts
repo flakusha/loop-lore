@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import type { Kysely, } from "kysely";
 import { getLogger, } from "../logger";
 import { getRetentionDays, } from "./service";
 
 const CHUNK_SIZE = 5_000;
 
+/**
+ * Run one retention cleanup pass. Runs even when event collection is
+ * disabled: rows recorded before the sink was turned off still age out.
+ * @param db
+ * @returns {Promise<void>}
+ */
 export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
   const log = getLogger().child({ module: "telemetry", },);
   const days = getRetentionDays();
 
+  // Defense in depth: a non-positive window builds a future cutoff and
+  // deletes every row. Never reach the delete query with an invalid value.
   if (!Number.isFinite(days,) || days <= 0) {
     log.warn("Retention cleanup skipped: invalid retention days", { retentionDays: days, },);
     return;

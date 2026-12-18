@@ -240,14 +240,39 @@ export interface ToolResult {
 }
 
 /**
- *
+ * Voice of an agent role: how it sounds, as opposed to the expertise carried
+ * by `description`/`scenario`. Mirrors the SillyTavern V2 character-card split
+ * (`personality`/`mes_example`/`post_history_instructions`), reimplemented for
+ * plugin roles.
+ */
+export interface AgentRoleVoice {
+  /** Manner and disposition (the card's `personality`). */
+  personality?: string;
+  /** Few-shot dialogue demonstrating the voice (the card's `mes_example`). */
+  mesExample?: string;
+  /** Instructions appended after the conversation (the card's `post_history_instructions`). */
+  postHistoryInstructions?: string;
+}
+
+/**
+ * A plugin-declared agent role. Expertise and voice are separate fields so a
+ * role can be reused with a different voice without rewriting what it knows.
  */
 export interface AgentRoleDefinition {
   id: string;
   name: string;
+  /** Expertise: what the role knows and can do. */
   description: string;
+  /** Expertise: the situation the role is deployed in. */
+  scenario?: string;
   systemPrompt: string;
   tools: string[];
+  /** Voice: how the role sounds. Kept separate from expertise. */
+  voice?: AgentRoleVoice;
+  /** Few-shot examples and alternate greetings, injected as scoped messages. */
+  examples?: string[];
+  /** Lorebook entry ids the role draws on (scoped injection, never whole-doc dumps). */
+  lorebook?: string[];
   modelConfig?: Record<string, unknown>;
   memoryConfig?: Record<string, unknown>;
 }

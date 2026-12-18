@@ -8,7 +8,7 @@
  * production reinits accumulate full plaintext PII snapshots forever.
  * Both limits are env-overridable for operations tuning.
  */
-import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync, } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, } from "node:fs";
 import path from "node:path";
 import { isProtectedSystemPath, } from "../config/protected-paths";
 import { resolveInstanceDir, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
@@ -78,9 +78,11 @@ export function archiveDir(options: ArchiveDirOptions = {},): string {
   return path.join(resolveInstanceDir(process.env, server,), "backups",);
 }
 
-/** Move `p` into the timestamped backup dir; fall back to unlink on
- * cross-device rename. After the move, retention is enforced via
- * {@link pruneArchives}.  * @param {string} p
+/** Move `p` into the timestamped backup dir. A cross-device rename falls back
+ * to copy-then-unlink: the source is removed only after the archive copy
+ * exists, so a failed archive never destroys the only good copy of the DB.
+ * After the move, retention is enforced via {@link pruneArchives}.
+ * @param {string} p
  * @param p
  * @param log
  * @param options - the loaded server bind, when the caller has one
@@ -90,11 +92,21 @@ export function archiveFile(p: string, log: Logger, options: ArchiveDirOptions =
   const dir = archiveDir(options,);
   mkdirSync(dir, { recursive: true, },);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-",);
+  const target = path.join(dir, `${stamp}-${path.basename(p,)}`,);
   try {
-    renameSync(p, path.join(dir, `${stamp}-${path.basename(p,)}`,),);
-  } catch (err) {
-    log.warn(`Could not archive ${p} (${String(err,)}); removing instead`,);
-    unlinkSync(p,);
+    renameSync(p, target,);
+  } catch (renameErr) {
+    // Copy first, unlink only once the archive copy exists: unlinking on any
+    // rename failure destroyed the source DB (EXDEV across mounts, a
+    // permission error, a full backup volume).
+    try {
+      copyFileSync(p, target,);
+      unlinkSync(p,);
+    } catch (copyErr) {
+      log.warn(
+        `Could not archive ${p} (${String(renameErr,)}; copy failed: ${String(copyErr,)}); leaving source in place`,
+      );
+    }
   }
 
   pruneArchives(dir, log,);

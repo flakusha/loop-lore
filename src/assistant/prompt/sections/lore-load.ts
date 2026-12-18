@@ -35,6 +35,10 @@ export interface LoadedLore {
   actorIdentity: Awaited<ReturnType<typeof resolveActorIdentity>>;
   /** Timeline events for reveal evaluation; empty when nothing needs them. */
   timelineEvents: TimelineEventScan;
+  /** Lorebook envelope scan-depth cap (`worlds.scan_depth`); null = uncapped. */
+  scanDepth: number | null;
+  /** Lorebook envelope token budget (`worlds.token_budget`); null = unset. */
+  tokenBudget: number | null;
 }
 
 /**
@@ -165,10 +169,14 @@ export async function loadLore(
     chat.world_id
       ? ctx.db
         .selectFrom("worlds",)
-        .select("rules",)
+        // rules: lifecycle config; scan_depth/token_budget: the imported
+        // lorebook envelope, honoured by the lore section as a cap/budget.
+        .select(["rules", "scan_depth", "token_budget",],)
         .where("id", "=", chat.world_id,)
         .executeTakeFirst()
-      : Promise.resolve(undefined as { rules: string | null } | undefined,),
+      : Promise.resolve(
+        undefined as { rules: string | null; scan_depth: number | null; token_budget: number | null } | undefined,
+      ),
   ],);
 
   const [actorR, worldR, identityR, worldRowR,] = results;
@@ -188,6 +196,8 @@ export async function loadLore(
   return {
     entries,
     lifecycleConfig: resolveLifecycleConfig(parsedRules,),
+    scanDepth: worldRowR.value?.scan_depth ?? null,
+    tokenBudget: worldRowR.value?.token_budget ?? null,
     actorIdentity: identityR.value,
     timelineEvents: await loadRevealTimelineEvents(
       ctx.db,

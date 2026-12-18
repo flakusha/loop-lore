@@ -21,7 +21,14 @@
 import { SKILLS, skillsTool, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
-import { HARNESS_RUN_READ, harnessRunReadTool, } from "../integrations/harness/run-history-tools";
+import {
+  HARNESS_RUN_LOG_TAIL,
+  HARNESS_RUN_READ,
+  HARNESS_RUN_TRANSCRIPT,
+  harnessRunLogTailTool,
+  harnessRunReadTool,
+  harnessRunTranscriptTool,
+} from "../integrations/harness/run-history-tools";
 import type { ToolDefinition, } from "../plugins/types";
 import { ASK_USER, askUserTool, } from "./ask-user-tool";
 import {
@@ -171,6 +178,8 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [MEMORY_REMEMBER]: memoryRememberTool,
   [HARNESS_JOB_UPDATE]: harnessJobUpdateTool,
   [HARNESS_RUN_READ]: harnessRunReadTool,
+  [HARNESS_RUN_TRANSCRIPT]: harnessRunTranscriptTool,
+  [HARNESS_RUN_LOG_TAIL]: harnessRunLogTailTool,
   [ASK_USER]: askUserTool,
 };
 
