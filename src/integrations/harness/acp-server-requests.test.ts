@@ -13,18 +13,36 @@
 import { describe, expect, it, } from "bun:test";
 import { AcpServerRequests, } from "./acp-server-requests";
 import { type HarnessUsageReport, } from "./adapter-types";
+import { JsonRpcRequestError, } from "./jsonrpc-process";
+
+/** Knobs for the fs bridge probe; every unset bridge stays inert. */
+interface FsSliceProbeOptions {
+  read: (path: string,) => Promise<string>;
+  write?: (path: string, content: string,) => Promise<void>;
+  countRequest?: (tool: string,) => string | null;
+}
 
 /** The fs bridge alone: every other slice of the connection stays inert. */
 class FsSliceProbe extends AcpServerRequests {
   protected readonly modelConfigId = "probe";
 
-  constructor(read: (path: string,) => Promise<string>,) {
-    super({ command: [], readTextFile: read, },);
+  constructor(options: FsSliceProbeOptions,) {
+    super({
+      command: [],
+      readTextFile: options.read,
+      ...(options.write === undefined ? {} : { writeTextFile: options.write, }),
+      ...(options.countRequest === undefined ? {} : { countRequest: options.countRequest, }),
+    },);
   }
 
   /** Serve one `fs/read_text_file` ask through the real request path. */
   read(params: unknown,): Promise<unknown> {
     return this.handleServerRequest("fs/read_text_file", params,);
+  }
+
+  /** Serve one `fs/write_text_file` ask through the real request path. */
+  write(params: unknown,): Promise<unknown> {
+    return this.handleServerRequest("fs/write_text_file", params,);
   }
 
   protected toCoreModelId(wireModelId: string,): string {
@@ -52,7 +70,7 @@ class FsSliceProbe extends AcpServerRequests {
 
 /** The slice the bridge returns for a 1-based `line` / `limit` request. */
 async function slice(text: string, line: number, limit: number,): Promise<string> {
-  const probe = new FsSliceProbe(() => Promise.resolve(text,));
+  const probe = new FsSliceProbe({ read: () => Promise.resolve(text,), },);
   const result = await probe.read({ path: "note.txt", line, limit, },) as { content: string };
   return result.content;
 }
@@ -94,5 +112,51 @@ describe("fs/read_text_file line slice terminator", () => {
     expect(await slice("", 2, 2,),).toBe("",);
     expect(await slice("only", 1, 1,),).toBe("only",);
     expect(await slice("only", 2, 1,),).toBe("",);
+  });
+});
+
+describe("fs bridge request budget", () => {
+  it("refuses a read the budget stops and never calls the reader", async () => {
+    const reads: string[] = [];
+    const tools: string[] = [];
+    const probe = new FsSliceProbe({
+      read: (path,) => {
+        reads.push(path,);
+        return Promise.resolve("body",);
+      },
+      countRequest: (tool,) => {
+        tools.push(tool,);
+        return "toolCalls: 1 tool calls used (ceiling 1)";
+      },
+    },);
+
+    const refusal = await probe.read({ path: "note.txt", },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(JsonRpcRequestError,);
+    expect((refusal as JsonRpcRequestError).code,).toBe(-32000,);
+    expect((refusal as JsonRpcRequestError).message,).toContain("budget_exceeded (fs_read)",);
+    expect(tools,).toEqual(["fs_read",],);
+    expect(reads,).toEqual([],);
+  });
+
+  it("counts an allowed write as one unit and still writes", async () => {
+    const writes: string[] = [];
+    const tools: string[] = [];
+    const probe = new FsSliceProbe({
+      read: () => Promise.resolve("",),
+      write: (path, content,) => {
+        writes.push(`${path}:${content}`,);
+        return Promise.resolve();
+      },
+      countRequest: (tool,) => {
+        tools.push(tool,);
+        return null;
+      },
+    },);
+
+    await probe.write({ path: "note.txt", content: "hi", },);
+
+    expect(tools,).toEqual(["fs_write",],);
+    expect(writes,).toEqual(["note.txt:hi",],);
   });
 });

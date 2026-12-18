@@ -523,6 +523,9 @@ export async function dispatchHarnessTurn(
     },
   },);
 
+  // Set for the chosen candidate: counts one ACP child request against the
+  // same session budget the turn itself was admitted under.
+  let countAcpRequest: ((tool: string,) => string | null) | undefined;
   let attributed: AttributedTurn;
   try {
     attributed = await options.runtime.selector.runTurn(
@@ -531,6 +534,8 @@ export async function dispatchHarnessTurn(
       options.runtime.factory,
       {
         ...(scope ? { connection: "thread", scope, } as const : { connection: "shared", } as const),
+        // One budget unit per client-side request the ACP child makes.
+        countRequest: (tool,) => countAcpRequest?.(tool,) ?? null,
         // Called for the candidate actually chosen, before any adapter runs.
         authorizeCandidate: async (candidate,) => {
           // Per-session budget for the turn's tool work: the in-memory
@@ -540,7 +545,8 @@ export async function dispatchHarnessTurn(
           // candidate, so a stop becomes a structured terminal code.
           const limits = options.runtime.registry.config(candidate.profile,)?.limits;
           const budget = options.budget ?? turnBudgetFor(options.runtime.ledger,);
-          const budgetVerdict = budget.check(`${options.userId ?? "anonymous"}:${options.chatId}`, {
+          const sessionKey = `${options.userId ?? "anonymous"}:${options.chatId}`;
+          const budgetVerdict = budget.check(sessionKey, {
             tool: "harness_turn",
             args: [turnKey,],
             countRepeats: false,
@@ -553,6 +559,23 @@ export async function dispatchHarnessTurn(
               `budget exceeded (${budgetVerdict.limit}): ${budgetVerdict.detail}`,
             );
           }
+
+          // The ACP child's fs/terminal asks are budget units too: one per
+          // request, in the same session bucket and against the same profile
+          // limits. A hard stop returns a detail the handlers turn into a
+          // structured `budget_exceeded` JSON-RPC refusal.
+          countAcpRequest = (tool,) => {
+            const verdict = budget.check(sessionKey, {
+              tool,
+              args: [turnKey,],
+              countRepeats: false,
+              provider: { profile: candidate.profile, limits, },
+            },);
+
+            return verdict.status === "budget_exceeded" && verdict.hard
+              ? `${verdict.limit}: ${verdict.detail}`
+              : null;
+          };
 
           const candidateId = modelIdentity(candidate.model, candidate.profile, options.runtime.registry,);
           const verdict = admitAliasDispatch(aliases, {

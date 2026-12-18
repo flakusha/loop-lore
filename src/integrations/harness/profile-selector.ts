@@ -42,6 +42,7 @@ import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { safeJsonStringify, } from "../../utils";
 import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
 import {
+  adapterFactoryOptions,
   type HarnessAcpAdapter,
   HarnessAcpError,
   type HarnessAdapterFactory,
@@ -119,13 +120,18 @@ export type RunTurnOptions =
     connection: "shared";
     /** Pre-execution candidate admission; a denial propagates unchanged. */
     authorizeCandidate?: (candidate: TurnCandidate,) => Promise<void> | void;
+    /** Counts one client-side ACP request against the caller's budget; null allows it. */
+    countRequest?: (tool: string,) => string | null;
   }
   | {
     connection: "thread";
     scope: ThreadSpawnScope;
     /** Pre-execution candidate admission; a denial propagates unchanged. */
     authorizeCandidate?: (candidate: TurnCandidate,) => Promise<void> | void;
+    /** Counts one client-side ACP request against the caller's budget. */
+    countRequest?: (tool: string,) => string | null;
   };
+
 /** What the caller asks for. */
 export interface TurnRequirement {
   /** Task type; defaults the tier when no explicit tier is given. */
@@ -689,16 +695,19 @@ export class ProfileSelector {
       const scope = options.connection === "thread" ? options.scope : null;
       let adapter: HarnessAcpAdapter | undefined;
       try {
+        const factoryOptions = adapterFactoryOptions({
+          scope,
+          worktreeRoot: requirement.worktreeRoot,
+          countRequest: options.countRequest,
+        },);
+
         adapter = scope
-          ? await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [], {
-            cwd: scope.root,
-            thread: scope,
-          },)
+          ? await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [], factoryOptions,)
           : this.registry.connection(candidate.profile, requirement.worktreeRoot,) ??
             await factory(
               candidate.profile,
               this.registry.config(candidate.profile,)?.command ?? [],
-              requirement.worktreeRoot ? { cwd: requirement.worktreeRoot, } : undefined,
+              factoryOptions,
             );
 
         await adapter.setModel(candidate.model,);

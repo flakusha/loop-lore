@@ -17,6 +17,9 @@ import { isMcpAcpMethod, } from "./mcp-over-acp";
 import { advertisedPermissionOptions, answerCarriesDecision, wirePermissionOutcome, } from "./permission-outcome";
 import { isTerminalMethod, } from "./terminal-bridge";
 
+/** JSON-RPC error code for a policy refusal (server error range). */
+const REFUSED = -32000;
+
 /**
  * Apply the ACP `fs/read_text_file` range to the text the reader returned.
  * The request shape (vendored v1 schema, `ReadTextFileRequest`): `line` is the
@@ -226,6 +229,9 @@ export abstract class AcpServerRequests extends AcpAuth {
         return Promise.reject(new JsonRpcRequestError("fs/read_text_file missing path", -32602,),);
       }
 
+      const refusal = this.budgetRefusal("fs_read",);
+      if (refusal !== null) { return Promise.reject(refusal,); }
+
       return reader(path,).then((content,) => ({
         content: sliceRequestedLines(content, request?.line, request?.limit,),
       }));
@@ -247,8 +253,22 @@ export abstract class AcpServerRequests extends AcpAuth {
       return Promise.reject(new JsonRpcRequestError("fs/write_text_file missing content", -32602,),);
     }
 
+    const refusal = this.budgetRefusal("fs_write",);
+    if (refusal !== null) { return Promise.reject(refusal,); }
+
     // The spec's WriteTextFileResponse carries only `_meta`: success is `{}`.
     return writer(path, content,).then(() => ({}));
+  }
+
+  /**
+   * Count one child-originated request against the turn's session budget.
+   * The counter is injected per connection; absent, nothing is counted.
+   * @param tool - stable tool name for the budget's repeat key and limits
+   * @returns the refusal to reject with, or null to proceed
+   */
+  private budgetRefusal(tool: string,): JsonRpcRequestError | null {
+    const detail = this.opts.countRequest?.(tool,) ?? null;
+    return detail === null ? null : new JsonRpcRequestError(`budget_exceeded (${tool}): ${detail}`, REFUSED,);
   }
 
   /**

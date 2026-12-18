@@ -92,6 +92,8 @@ export abstract class AcpSessionTransport extends AcpServerRequests {
         // T-01: refuse PTY spawn in plan mode (no tool execution).
         allowCreate: () => this.modeId !== "plan" && this.opts.mode !== "plan",
         ...this.opts.terminal,
+        // The turn budget, never a terminal-ceiling override.
+        countRequest: this.opts.countRequest,
       },);
 
     this.mcp = this.opts.mcp === undefined ? null : new McpOverAcpBridge(this.opts.mcp,);

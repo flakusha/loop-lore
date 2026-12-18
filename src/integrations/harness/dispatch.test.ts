@@ -26,7 +26,12 @@ import { isTelemetryEnabled, } from "../../telemetry/service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
-import { type HarnessAdapterFactory, type HarnessPromptInput, type ThreadSpawnScope, } from "./adapter-types";
+import {
+  type HarnessAdapterCommandOptions,
+  type HarnessAdapterFactory,
+  type HarnessPromptInput,
+  type ThreadSpawnScope,
+} from "./adapter-types";
 import {
   FILE_COMMAND_REFUSAL_CODE,
   initHarnessAdminSettings,
@@ -440,6 +445,40 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
 
       expect(outcome.turn.profile,).toBe("omp",);
       expect(existsSync(mountDirFor(),),).toBe(true,);
+    },);
+  });
+
+  it("counts ACP child requests against the turn's session budget", async () => {
+    await withStateDir(async () => {
+      await nonAdminParticipant();
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+      const optionsSeen: Array<HarnessAdapterCommandOptions | undefined> = [];
+      const tracking: HarnessAdapterFactory = (profile, command, opts,) => {
+        optionsSeen.push(opts,);
+        return factory(profile, command, opts,);
+      };
+
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory: tracking, },);
+      const budget = new SessionBudget({ ceilings: { maxToolCalls: 2, }, },);
+
+      await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId,
+        profile: "omp",
+        prompt: "count requests",
+        database: fixture.db,
+        chatId,
+        actorId,
+        budget,
+      },);
+
+      const count = optionsSeen.at(-1,)?.countRequest;
+      expect(count,).toBeDefined();
+      // The turn itself took the first unit; this request takes the second.
+      expect(count?.("fs_read",),).toBeNull();
+      // The third unit is over the ceiling and reports the hard stop.
+      expect(count?.("fs_read",),).toContain("toolCalls",);
     },);
   });
 

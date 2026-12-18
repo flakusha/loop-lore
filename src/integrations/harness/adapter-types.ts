@@ -396,6 +396,13 @@ export interface HarnessAdapterCommandOptions {
    */
   writeTextFile?: (path: string, content: string,) => Promise<void>;
   /**
+   * Counts one client-side request the ACP child makes (fs bridge, terminal
+   * methods) against the turn's session budget. Returns null to allow it, or
+   * a refusal detail when the budget is exhausted; the request is then
+   * refused with a `budget_exceeded` JSON-RPC error and never executed.
+   */
+  countRequest?: (tool: string,) => string | null;
+  /**
    * Opt in to the terminal-auth capability: advertises
    * `clientCapabilities.auth.terminal`. Off by default; normal auth stays
    * out-of-band (vendor CLI login), so the handshake stays byte-identical
@@ -422,6 +429,31 @@ export interface HarnessAdapterCommandOptions {
   onPermissionRequest?: (pending: PendingPermission,) => void;
   /** Called when the connection dies or closes with an ask still parked, so hosts drop the queue entry. */
   onPermissionWithdrawn?: () => void;
+}
+
+/**
+ * Adapter factory options for one turn: the connection's root plus the
+ * per-request budget counter, when one was injected.
+ * @param input - thread scope (null for shared), worktree root, counter
+ * @returns the options to pass to the factory, or undefined when empty
+ */
+export function adapterFactoryOptions(input: {
+  scope: ThreadSpawnScope | null;
+  worktreeRoot: string | undefined;
+  countRequest: ((tool: string,) => string | null) | undefined;
+},): HarnessAdapterCommandOptions | undefined {
+  const { scope, worktreeRoot, countRequest, } = input;
+  const base = scope !== null
+    ? { cwd: scope.root, thread: scope, }
+    : worktreeRoot === undefined
+    ? {}
+    : { cwd: worktreeRoot, };
+
+  const empty = scope === null && worktreeRoot === undefined;
+
+  if (countRequest !== undefined) { return { ...base, countRequest, }; }
+
+  return empty ? undefined : base;
 }
 
 /**

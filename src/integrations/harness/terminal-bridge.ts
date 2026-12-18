@@ -56,6 +56,11 @@ export interface TerminalBridgeOptions {
   maxOutputBytes?: number;
   /** When false, terminal/create is refused (e.g. plan mode). */
   allowCreate?: () => boolean;
+  /**
+   * Counts one terminal request against the turn's session budget. Returns
+   * null to allow it, or a refusal detail; the request is then refused.
+   */
+  countRequest?: (tool: string,) => string | null;
 }
 
 /** Exit status reported by ACP `terminal/output` and `terminal/wait_for_exit`. */
@@ -144,6 +149,10 @@ export class TerminalBridge {
     if (!isTerminalMethod(method,)) {
       return refuse("unsupported terminal method", -32601,);
     }
+
+    const tool = method.replace("/", "_",);
+    const detail = this.opts.countRequest?.(tool,) ?? null;
+    if (detail !== null) { return refuse(`budget_exceeded (${tool}): ${detail}`, REFUSED,); }
 
     if (method === "terminal/create") { return this.create(params,); }
 

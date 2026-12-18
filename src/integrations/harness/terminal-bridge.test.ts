@@ -205,3 +205,36 @@ test("generic ACP advertises terminal only when a sandbox root exists", async ()
 
   expect(bareCaps.clientCapabilities?.terminal,).toBeUndefined();
 });
+
+test("terminal/create is refused without spawning when the budget stops it", async () => {
+  const counted: string[] = [];
+  const bridge = make({
+    countRequest: (tool,) => {
+      counted.push(tool,);
+      return "toolCalls: 1 tool calls used (ceiling 1)";
+    },
+  },);
+
+  const refusal = await bridge.handle("terminal/create", { command: argv("process.exit(0)",), },)
+    .catch((error: unknown,) => error);
+
+  expect(refusal,).toBeInstanceOf(JsonRpcRequestError,);
+  expect((refusal as JsonRpcRequestError).code,).toBe(-32000,);
+  expect((refusal as JsonRpcRequestError).message,).toContain("budget_exceeded (terminal_create)",);
+  expect(counted,).toEqual(["terminal_create",],);
+});
+
+test("every terminal method is a budget unit, not only create", async () => {
+  const counted: string[] = [];
+  const bridge = make({
+    countRequest: (tool,) => {
+      counted.push(tool,);
+      return "toolCalls: 1 tool calls used (ceiling 1)";
+    },
+  },);
+
+  await expect(bridge.handle("terminal/output", { terminalId: "missing", },),).rejects
+    .toBeInstanceOf(JsonRpcRequestError,);
+
+  expect(counted,).toEqual(["terminal_output",],);
+});

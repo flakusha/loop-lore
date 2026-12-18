@@ -30,20 +30,29 @@ const MAX_VISIBLE = 5;
 const MAX_PROMPT_PREVIEW = 40;
 
 /**
+ * Collapse whitespace and cap one queue-row field.
+ * @param text - raw field text from the wire body
+ * @returns a single-line preview of at most `MAX_PROMPT_PREVIEW` characters
+ */
+function previewField(text: string,): string {
+  const flat = text.replace(/\s+/g, " ",).trim();
+  return flat.length > MAX_PROMPT_PREVIEW ? `${flat.slice(0, MAX_PROMPT_PREVIEW - 1,)}…` : flat;
+}
+
+/**
  * Format one queue row: status, profile and a single-line prompt preview.
+ * A failed turn appends its readable error code and the stored message
+ * (the provider limit detail lives there).
  * @param turn - the canonical queue row
  * @returns blessed markup for the queue block
  */
 export function formatQueuedTurn(turn: QueuedTurn,): string {
-  const prompt = turn.prompt.replace(/\s+/g, " ",).trim();
-  const preview = prompt.length > MAX_PROMPT_PREVIEW
-    ? `${prompt.slice(0, MAX_PROMPT_PREVIEW - 1,)}…`
-    : prompt;
-
-  const detail = turn.status === "failed" ? `  ${turn.errorCode}` : "";
+  const detail = turn.status === "failed"
+    ? `  ${turn.errorCode.replace(/_/g, " ",)}  ${previewField(turn.errorMessage,)}`
+    : "";
 
   return `{cyan-fg}${turn.status}{/cyan-fg}  ${escapeMarkup(turn.profile,)}  prio ${turn.priority}  ${
-    escapeMarkup(preview,)
+    escapeMarkup(previewField(turn.prompt,),)
   }${escapeMarkup(detail,)}`;
 }
 

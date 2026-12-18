@@ -407,8 +407,22 @@ describe("TurnQueue render", () => {
   it("formats a prompt preview and escapes braces from the wire body", () => {
     const line = formatQueuedTurn({ ...FAILED, prompt: "{evil}  gate", },);
 
-    expect(line,).toContain("harness_disabled",);
+    expect(line,).toContain("harness disabled",);
+    expect(line,).toContain("off",);
+    expect(line,).not.toContain("harness_disabled",);
     expect(line,).toContain("{open}evil{close}",);
     expect(line,).not.toContain("{evil}",);
+  });
+
+  it("surfaces a budget stop with its provider detail", () => {
+    const line = formatQueuedTurn({
+      ...FAILED,
+      errorCode: "budget_exceeded",
+      errorMessage: "budget exceeded (provider): rpm 60/60",
+    },);
+
+    expect(line,).toContain("budget exceeded",);
+    expect(line,).toContain("rpm 60/60",);
+    expect(line,).not.toContain("budget_exceeded",);
   });
 });

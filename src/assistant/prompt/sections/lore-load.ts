@@ -46,19 +46,22 @@ export interface LoadedLore {
  * restricting rows to a world scope and the chat's timeline. The eb callback
  * uses `ExpressionBuilder<DB, "actor_lore_entries">` so the where-clause
  * expressions are checked against the table's column set.
- * @param db
- * @param actorId
- * @param worldId
- * @param timelineId Chat's timeline slug; non-NULL `timeline_id` rows outside
- *   it are excluded (NULL rows are timeline-universal).
+ * @param options
+ * @param options.db
+ * @param options.actorId
+ * @param options.worldId
+ * @param options.timelineId Chat's timeline slug; non-NULL `timeline_id` rows
+ *   outside it are excluded (NULL rows are timeline-universal).
  * @returns All enabled lore rows for the actor, world-scoped when given.
  */
-function actorLoreQuery(
-  db: Kysely<DB>,
-  actorId: string,
-  worldId: string | null,
-  timelineId: string,
-) {
+interface ActorLoreQueryOptions {
+  db: Kysely<DB>;
+  actorId: string;
+  worldId: string | null;
+  timelineId: string;
+}
+
+function actorLoreQuery({ db, actorId, worldId, timelineId, }: ActorLoreQueryOptions,) {
   return db
     .selectFrom("actor_lore_entries",)
     .select([
@@ -124,7 +127,7 @@ export async function loadLore(
   const chat = ctx.chat;
   const timelineId = chat.timeline_id ?? DEFAULT_TIMELINE;
   const results = await Promise.allSettled([
-    actorLoreQuery(ctx.db, ctx.actor.id, chat.world_id ?? null, timelineId,),
+    actorLoreQuery({ db: ctx.db, actorId: ctx.actor.id, worldId: chat.world_id ?? null, timelineId, },),
     chat.world_id
       ? ctx.db
         .selectFrom("world_lore_entries",)
