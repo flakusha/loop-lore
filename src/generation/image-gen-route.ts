@@ -200,6 +200,7 @@ async function discardPersistedAssets(
     }
   }
 }
+
 /** Run the honkbox-only image path and return the same response shape. */
 async function honkboxImageResponse(opts: {
   readonly honkbox: NonNullable<Awaited<ReturnType<typeof honkboxImageTarget>>>;

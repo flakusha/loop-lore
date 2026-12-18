@@ -38,23 +38,23 @@ describeOrSkip("runRetentionCleanup — telemetry disabled", () => {
   });
 },);
 
-  it("still prunes rows past the retention window when telemetry is off", async () => {
-    const { db, sqlite, } = await createTestDb();
-    await db.insertInto("telemetry_events",).values({
-      id: "cleanup-disabled-old",
-      event_type: "old-event",
-      created_at: "0001-01-01T00:00:00.000Z",
-    },).execute();
+it("still prunes rows past the retention window when telemetry is off", async () => {
+  const { db, sqlite, } = await createTestDb();
+  await db.insertInto("telemetry_events",).values({
+    id: "cleanup-disabled-old",
+    event_type: "old-event",
+    created_at: "0001-01-01T00:00:00.000Z",
+  },).execute();
 
-    await db.insertInto("telemetry_events",).values({
-      id: "cleanup-disabled-fresh",
-      event_type: "fresh-event",
-      created_at: new Date().toISOString(),
-    },).execute();
+  await db.insertInto("telemetry_events",).values({
+    id: "cleanup-disabled-fresh",
+    event_type: "fresh-event",
+    created_at: new Date().toISOString(),
+  },).execute();
 
-    await runRetentionCleanup(db,);
+  await runRetentionCleanup(db,);
 
-    const rows = await db.selectFrom("telemetry_events",).select("id",).execute();
-    expect(rows.map((r,) => r.id),).toEqual(["cleanup-disabled-fresh",],);
-    sqlite.close();
-  });
+  const rows = await db.selectFrom("telemetry_events",).select("id",).execute();
+  expect(rows.map((r,) => r.id),).toEqual(["cleanup-disabled-fresh",],);
+  sqlite.close();
+});

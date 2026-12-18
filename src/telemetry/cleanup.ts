@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { DB, } from "../db/schema";
 import type { Kysely, } from "kysely";
+import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { getRetentionDays, } from "./service";
 
@@ -14,7 +14,6 @@ const CHUNK_SIZE = 5_000;
  * @returns {Promise<void>}
  */
 export async function runRetentionCleanup(db: Kysely<DB>,): Promise<void> {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const log = getLogger().child({ module: "telemetry", },);
   const days = getRetentionDays();
 
