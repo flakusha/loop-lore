@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { createTestDb, } from "../test-utils/create-test-db";
 import type { DB, } from "./schema";
-import { validateWorldAccess, worldScoped, } from "./world-scope";
+import { DEFAULT_WORLD_SCOPE_LIMIT, validateWorldAccess, worldScoped, } from "./world-scope";
 
 /**
  * `worlds.owner_id` FKs to `users.id`, so seed a minimal users row
@@ -144,6 +144,53 @@ describe("worldScoped", () => {
       .execute();
 
     expect(rows,).toEqual([],);
+  });
+
+  test("caps rows at DEFAULT_WORLD_SCOPE_LIMIT and clamps non-finite limits", async () => {
+    const owner = "owner-" + crypto.randomUUID();
+    await seedUser(db, owner,);
+    const worldId = "world-cap-" + crypto.randomUUID();
+    await seedWorld(db, worldId, owner,);
+
+    const defId = "def-cap-" + crypto.randomUUID();
+    const now = new Date().toISOString();
+    await db
+      .insertInto("crafting_station_defs",)
+      .values({
+        id: defId,
+        world_id: worldId,
+        name: "Anvil",
+        station_type: "anvil",
+        created_at: now,
+        updated_at: now,
+      },)
+      .execute();
+
+    const instances = Array.from({ length: DEFAULT_WORLD_SCOPE_LIMIT + 1, }, (_v, i,) => ({
+      id: `inst-cap-${i}-` + crypto.randomUUID(),
+      station_def_id: defId,
+      world_id: worldId,
+      current_durability: 1,
+      created_at: now,
+      updated_at: now,
+    }),);
+    // Chunked so the insert stays under SQLite's bound-parameter limit.
+    for (let i = 0; i < instances.length; i += 250) {
+      await db
+        .insertInto("crafting_station_instances",)
+        .values(instances.slice(i, i + 250,),)
+        .execute();
+    }
+
+    const capped = await worldScoped(db, "crafting_station_instances", worldId,)
+      .selectAll()
+      .execute();
+    expect(capped.length,).toBe(DEFAULT_WORLD_SCOPE_LIMIT,);
+
+    const nonFinite = await worldScoped(db, "crafting_station_instances", worldId, Number.POSITIVE_INFINITY,)
+      .selectAll()
+      .execute();
+    expect(nonFinite.length,).toBe(DEFAULT_WORLD_SCOPE_LIMIT,);
   });
 });
 

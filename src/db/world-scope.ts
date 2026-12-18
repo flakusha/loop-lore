@@ -74,8 +74,12 @@ export function worldScoped<T extends WorldScopedTable,>(
   // The structural invariant is guaranteed by `WorldScopedTable` (every
   // table in the union has `world_id`), so we narrow with a cast.
   const base = db.selectFrom(table,) as SelectQueryBuilder<DB, T, {}>;
+  // A non-finite limit (NaN, ±Infinity) binds as-is and some drivers treat
+  // it as no cap at all; fall back to the default cap instead.
+  const requestedLimit = limit ?? DEFAULT_WORLD_SCOPE_LIMIT;
+  const rowLimit = Number.isFinite(requestedLimit,) ? requestedLimit : DEFAULT_WORLD_SCOPE_LIMIT;
   return base.where("world_id" as never, "=", worldId as never,).limit(
-    limit ?? DEFAULT_WORLD_SCOPE_LIMIT,
+    rowLimit,
   ) as SelectQueryBuilder<DB, T, {}>;
 }
 

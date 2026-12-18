@@ -341,6 +341,11 @@ describe("exportUserData", () => {
     }
 
     expect(exported.flags.length,).toBeGreaterThan(0,);
+    for (const flag of exported.flags) {
+      const desc = flag.description ?? "";
+      expect(desc.length,).toBeLessThanOrEqual(201,);
+      expect(desc.endsWith("…",),).toBe(true,);
+    }
   });
 
   test("exportUserData honors limit/offset pagination for content_flags", async () => {
