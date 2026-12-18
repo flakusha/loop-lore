@@ -12,7 +12,7 @@
 
 Provider rate limiter for remote character sources (research: `.tmp/research/character-hosting-platforms-download-integration-plan-2026-12-17.md` §6). Token bucket + jittered min interval + TTL search cache + Retry-After/backoff + circuit-breaker, per provider. Blocks all character-source adapters.
 
-## Acceptance Criteria
+**Acceptance Criteria:**
 
 - [ ] `src/characters/sources/rate-limiter.ts`: ≤6 search req/min sustained (burst 2), 1 in-flight per provider, ≥1.5s jittered interval, queue-not-drop semantics
 - [ ] 429/503 → honour `Retry-After` (cap 300s) else exp. backoff 2/4/8/16s, max 3 retries, then circuit-break 5 min; 403/challenge → blocked 15 min, no retry loop

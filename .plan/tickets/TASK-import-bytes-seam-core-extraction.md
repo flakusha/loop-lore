@@ -12,7 +12,7 @@
 
 Extract a bytes→actor import core from `src/routes/import/handle.ts` (research §1/§8 P0) so remote downloads feed `Buffer`s into the same CHARX/standard split, `parseCharacterCard`, `validateCharacter`, `importActor` (`src/routes/import/actor.ts`) as file uploads. Upload behaviour unchanged.
 
-## Acceptance Criteria
+**Acceptance Criteria:**
 
 - [ ] New core entry (e.g. `importFromBytes(bytes, filename, database, userId, uploadDir, opts?)`) used by `handleImport`; multipart parsing stays in the handler
 - [ ] Optional provenance opts (`source` host/path/url/fetchedAt) stored via existing `cardSettings()` extensions blob, mirroring `src/routes/characters/card.ts:70`

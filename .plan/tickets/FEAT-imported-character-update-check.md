@@ -12,7 +12,7 @@
 
 Update-check for imported remote characters (research §8 P2): promote provenance from `settings` extensions to columns (`source_host`, `source_path`, `source_url`) via new migration 047 (+ backfill from `settings.source`); NO `source_version` column — `actors.character_version` already exists, compare it against the remote card `character_version` (both empty = unknown); field-level diff (SillyTavern-CharacterLibrary pattern) with manual apply that preserves local edits. Needs its own schema decision before implementation.
 
-## Acceptance Criteria
+**Acceptance Criteria:**
 
 - [ ] Migration + generated schema artifacts regenerated via package scripts
 - [ ] "Update available" badge; apply merges, never blind-overwrites local edits

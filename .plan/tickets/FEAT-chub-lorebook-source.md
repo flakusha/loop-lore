@@ -12,7 +12,7 @@
 
 Chub lorebooks (research §7 phase 2): search with `namespace=lorebooks`, download via `/api/lorebooks/<creator>/<slug>?full=true` (strip `lorebooks/` prefix; two-segment path validation), import through existing `importLorebook` (`src/routes/import/lorebook.ts`) — no actor row.
 
-## Acceptance Criteria
+**Acceptance Criteria:**
 
 - [ ] Lorebook browse in search page or dedicated tab; import creates lore entries only
 - [ ] Path traversal segments (`.`, `..`, extra slashes) rejected 400
