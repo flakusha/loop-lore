@@ -550,6 +550,7 @@ function pruneHonkboxCapabilitiesCache(now: number = Date.now(),): void {
     cache.delete(oldestKey,);
   }
 }
+
 /** Clear the process-wide capability cache (tests and provider rebuilds).
  * @returns {void}
  */
@@ -807,4 +808,5 @@ export function isHonkboxExternalToolAvailable(
     return false;
   }
 }
+
 export { parseHonkboxCapabilities, } from "./capabilities-parse";
