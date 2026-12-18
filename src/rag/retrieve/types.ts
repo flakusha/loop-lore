@@ -3,7 +3,7 @@
 
 import { type RawBuilder, sql, } from "kysely";
 import type { RerankHit, } from "../../memory/rerank";
-import type { RagEmbedFn, RagScope, } from "../ingest/types";
+import type { EmbedFn, RagScope, } from "../ingest/types";
 
 /** Default result cap for a retrieval call. */
 export const DEFAULT_RAG_TOP_K = 8;
@@ -52,7 +52,7 @@ export interface RetrieveOpts {
   fusion?: RagFusionMode;
   lexicalWeight?: number;
   vectorWeight?: number;
-  embed?: RagEmbedFn;
+  embed?: EmbedFn;
   rerankFn?: RagRerankFn;
 }
 

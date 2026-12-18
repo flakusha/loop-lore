@@ -5,9 +5,10 @@ import type { Kysely, } from "kysely";
 import fs from "node:fs";
 import path from "node:path";
 import type { DB, } from "../db/schema";
-import { sha256Hex, } from "./ingest/hash";
+import { embedText, } from "../memory/embed-provider";
+import { hashText, } from "./ingest/hash";
 import { ingestRagDocument, } from "./ingest/ingest";
-import type { IngestOptions, RagDocumentInput, RagEmbedFn, } from "./ingest/types";
+import type { EmbedFn, IngestOptions, RagDocumentInput, } from "./ingest/types";
 
 /**
  * Structural mirror of S7's `OpenWebUiKnowledgeSourceRecord`
@@ -55,7 +56,7 @@ export type OpenWebUiKnowledgeIngestFn = (
 export interface CreateOpenWebUiKnowledgeIngestOptions {
   db: Kysely<DB>;
   sourceRoot: string;
-  embed?: RagEmbedFn;
+  embed?: EmbedFn;
   /** Maximum source file size in bytes. Defaults to 1 MiB. */
   maxBytes?: number;
   model?: string;
@@ -144,7 +145,6 @@ export function createOpenWebUiKnowledgeIngestFn(
   }
 
   const ingestOptions: IngestOptions = {};
-  if (options.embed !== undefined) { ingestOptions.embed = options.embed; }
   if (options.model !== undefined) { ingestOptions.model = options.model; }
   if (options.maxChunkChars !== undefined) { ingestOptions.maxChunkChars = options.maxChunkChars; }
   if (options.overlapChars !== undefined) { ingestOptions.overlapChars = options.overlapChars; }
@@ -227,7 +227,7 @@ export function createOpenWebUiKnowledgeIngestFn(
         knowledgeId: primaryKnowledgeId,
         knowledgeIds,
         sourceTable: textValue(record.sourceTable,) ?? textValue(record.kind,) ?? "knowledge_file",
-        contentHash: sha256Hex(text,),
+        contentHash: hashText(text,),
         sourceHash: textValue(record.sha256,) ?? textValue(record.hash,),
         relativePath,
         sourceFileId: textValue(record.sourceFileId,),
@@ -240,7 +240,7 @@ export function createOpenWebUiKnowledgeIngestFn(
       input.mimeType = record.mimeType.trim();
     }
 
-    const result = await ingestRagDocument(options.db, input, ingestOptions,);
+    const result = await ingestRagDocument(options.db, options.embed ?? embedText, input, ingestOptions,);
     if (result.status === "failed") {
       return { status: "failed", reason: result.reason ?? "ingest_failed", };
     }

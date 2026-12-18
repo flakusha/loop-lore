@@ -111,7 +111,8 @@ describe("createOpenWebUiKnowledgeIngestFn", () => {
     const second = await ingest(makeRecord("docs/guide.md",),);
     expect(second.status,).toBe("ingested",);
     expect(second.chunks,).toBe(first.chunks,);
-    expect(second.embeddingIds,).toEqual(first.embeddingIds,);
+    // Dev ingest contract: an unchanged re-ingest writes nothing and returns no embedding ids.
+    expect(second.embeddingIds,).toEqual([],);
     expect(fake.texts,).toHaveLength(embedCalls,);
 
     const docsAfter = await fixture.db.selectFrom("rag_documents",).selectAll().execute();

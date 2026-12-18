@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { ingestRagDocument, } from "../ingest/ingest";
-import type { RagEmbedFn, RagScope, } from "../ingest/types";
+import type { EmbedFn, RagScope, } from "../ingest/types";
 import { createRagService, } from "../service";
 import { retrieveRagContext, } from "./retrieve";
 
@@ -21,7 +21,7 @@ afterEach(async () => {
   await destroyTestDb(fixture,);
 },);
 
-const embedQuery: RagEmbedFn = async () => new Float32Array([1, 0,],);
+const embedQuery: EmbedFn = async () => new Float32Array([1, 0,],);
 
 interface DocSpec {
   sourceId: string;
@@ -33,7 +33,7 @@ interface DocSpec {
 }
 
 async function ingestDoc(spec: DocSpec,): Promise<{ documentId: string; chunkId: string }> {
-  const result = await ingestRagDocument(fixture.db, {
+  const result = await ingestRagDocument(fixture.db, async () => new Float32Array(spec.vector,), {
     sourceKind: "manual",
     sourceId: spec.sourceId,
     title: spec.title ?? spec.sourceId,
@@ -41,7 +41,6 @@ async function ingestDoc(spec: DocSpec,): Promise<{ documentId: string; chunkId:
     scope: spec.scope ?? SCOPE,
   }, {
     model: spec.model ?? MODEL,
-    embed: async () => new Float32Array(spec.vector,),
     maxChunkChars: 10_000,
     overlapChars: 0,
   },);

@@ -8,23 +8,24 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db";
-import { ingestRagDocument, } from "./ingest";
+import { embedText, } from "../memory/embed-provider";
+import { ingestRagDocument, } from "./ingest/ingest";
 import type {
+  EmbedFn,
   IngestOptions,
   IngestResult,
   RagDocumentInput,
-  RagEmbedFn,
 } from "./ingest/types";
 import { retrieveRagContext, } from "./retrieve/retrieve";
 import type { RagRerankFn, RetrievedChunk, RetrieveOpts, } from "./retrieve/types";
 
-export * from "./ingest";
+export * from "./ingest/ingest";
 
 /** Construction options for {@link createRagService}. */
 export interface RagServiceOptions {
   db: Kysely<DB>;
   /** Default query/chunk embedder (falls back to the shared provider). */
-  embed?: RagEmbedFn;
+  embed?: EmbedFn;
   /** Default rerank hook (used only when a retrieve call sets `rerank`). */
   rerank?: RagRerankFn;
   /** Default embedding model recorded on ingest and filtered on retrieval. */
@@ -53,9 +54,8 @@ export function createRagService(options: RagServiceOptions,): RagService {
 
   const ingest = (input: RagDocumentInput, ingestOptions: IngestOptions = {},): Promise<IngestResult> => {
     const merged: IngestOptions = { ...ingestOptions, };
-    if (merged.embed === undefined && options.embed !== undefined) { merged.embed = options.embed; }
     if (merged.model === undefined && options.model !== undefined) { merged.model = options.model; }
-    return ingestRagDocument(options.db, input, merged,);
+    return ingestRagDocument(options.db, options.embed ?? embedText, input, merged,);
   };
 
   return { retrieve, ingest, };
