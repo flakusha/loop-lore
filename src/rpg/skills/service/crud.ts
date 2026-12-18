@@ -5,7 +5,7 @@ import type { Kysely, Updateable, } from "kysely";
 import type { DB, } from "../../../db";
 import type { SkillLockState, } from "../../../db/enums";
 import { jsonStringifyOr, } from "../../../utils";
-import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { getLog, rowToSkill, } from "./helpers";
 import type {
   CreateSkillInput,
@@ -100,8 +100,7 @@ export async function getActorSkills(
     query = query.where("world_id", "=", worldId,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row,) => rowToSkill(row,),);
 }
 
@@ -132,8 +131,7 @@ export async function getSkillsByCategory(
     query = query.where("world_id", "=", worldId,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row,) => rowToSkill(row,),);
 }
 

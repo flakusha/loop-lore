@@ -4,7 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
 import { jsonStringifyOr, } from "../../../utils";
-import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { getLog, rowToAchievement, } from "./helpers";
 import type {
   Achievement,
@@ -90,8 +90,7 @@ export async function listAchievements(
     query = query.where("is_secret", "=", false,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row: any,) => rowToAchievement(row,),);
 }
 

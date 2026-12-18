@@ -6,7 +6,7 @@ import { registerContentVersion, } from "../../../db/content-version";
 import type { CraftingDiscipline, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { jsonStringifyOr, uid, } from "../../../utils";
-import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { recipeMaterialInsertRows, rowToRecipeWithMaterials, } from "./helpers";
 import type {
   CreateRecipeOpts,
@@ -135,8 +135,7 @@ export async function listRecipes(
     query = query.where("tier", "=", opts.tier,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const recipes = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const recipes = await applyListWindow(query, opts,).selectAll().execute();
 
   const result: RecipeWithMaterials[] = [];
   for (const recipe of recipes) {

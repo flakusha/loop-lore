@@ -6,7 +6,7 @@ import type { NsfwEncounterType, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
 import { jsonStringifyOr, } from "../../../utils";
-import { type ListWindowOpts, nowAndId, resolveListWindow, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, nowAndId, } from "../../shared/rpg-service-utils";
 import { buildDefaultOutcomes, buildDefaultPhases, } from "./defaults";
 import { rowToEncounter, } from "./row";
 import type { CreateEncounterOpts, NsfwEncounter, } from "./types";
@@ -148,8 +148,7 @@ export async function listEncounters(
     query = query.where("encounter_type", "=", opts.type,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (r,) => rowToEncounter(r,),);
 }
 

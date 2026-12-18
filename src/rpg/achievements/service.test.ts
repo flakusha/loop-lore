@@ -4,6 +4,7 @@
 import { describe, expect, it, } from "bun:test";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
+  insertAchievements,
   insertPlayerAchievements,
   insertUsers,
 } from "../../test-utils/insert-helpers";
@@ -143,6 +144,21 @@ describe("AchievementsService", () => {
       expect(all,).toHaveLength(3,);
       const page = await service.listAchievements(undefined, false, { limit: 2, offset: 1, },);
       expect(page.map((a,) => a.id),).toEqual(all.slice(1, 3,).map((a,) => a.id),);
+    });
+
+    it("listAchievements stays unbounded when no limit is passed", async () => {
+      const { db, } = await createTestDb();
+      for (let i = 0; i < 105; i++) {
+        await insertAchievements(
+          db,
+          `Bulk ${i}`,
+          "",
+          AchievementCategory.Combat,
+          AchievementTier.Bronze,
+        );
+      }
+      const service = new AchievementsService(db,);
+      expect(await service.listAchievements(),).toHaveLength(105,);
     });
 
     it("updateAchievement applies partial updates only", async () => {

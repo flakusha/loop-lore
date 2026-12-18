@@ -16,7 +16,7 @@ import type { CraftingStationType, } from "../../db/enums-crafting.js";
 import type { DB, } from "../../db/schema.js";
 import { worldScoped, } from "../../db/world-scope.js";
 import { uid, } from "../../utils.js";
-import { type ListWindowOpts, resolveListWindow, } from "../shared/rpg-service-utils.js";
+import { applyListWindow, type ListWindowOpts, } from "../shared/rpg-service-utils.js";
 import {
   mapDef,
   mapInstance,
@@ -108,8 +108,7 @@ export class StationsService {
       .orderBy("id", "asc",);
 
     if (type) { q = q.where("station_type", "=", type,); }
-    const { limit, offset, } = resolveListWindow(opts,);
-    const rows = (await q.limit(limit,).offset(offset,).selectAll().execute()) as unknown as Parameters<
+    const rows = (await applyListWindow(q, opts,).selectAll().execute()) as unknown as Parameters<
       typeof mapDef
     >[0][];
     return Array.from(rows, mapDef,);
@@ -230,8 +229,7 @@ export class StationsService {
       .orderBy("id", "asc",);
 
     if (locationId) { q = q.where("location_id", "=", locationId,); }
-    const { limit, offset, } = resolveListWindow(opts,);
-    const rows = (await q.limit(limit,).offset(offset,).selectAll().execute()) as unknown as Parameters<
+    const rows = (await applyListWindow(q, opts,).selectAll().execute()) as unknown as Parameters<
       typeof mapInstance
     >[0][];
     return Array.from(rows, mapInstance,);

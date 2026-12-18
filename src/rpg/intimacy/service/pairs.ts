@@ -4,7 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { jsonParseOr, uid, } from "../../../utils";
-import { type ListWindowOpts, resolveListWindow, } from "../../shared/rpg-service-utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import type { IntimacyPair, } from "./types";
 
 /**
@@ -148,7 +148,6 @@ export async function getActorPairs(
     query = query.where("world_id", "is", null,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (r,) => rowToPair(r,),);
 }

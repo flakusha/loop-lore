@@ -5,10 +5,10 @@ import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../../db";
 import { jsonStringifyOr, } from "../../../utils";
 import {
+  applyListWindow,
   getRpgLog,
   type ListWindowOpts,
   parseJsonField,
-  resolveListWindow,
 } from "../../shared/rpg-service-utils";
 import type { CreatePlaythroughInput, Playthrough, } from "./types";
 import { PlusDifficulty, } from "./types";
@@ -157,8 +157,7 @@ export async function getPlayerPlaythroughs(
     query = query.where("world_id", "=", worldId,);
   }
 
-  const { limit, offset, } = resolveListWindow(opts,);
-  const rows = await query.limit(limit,).offset(offset,).selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row: any,) => rowToPlaythrough(row,),);
 }
 

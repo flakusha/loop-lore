@@ -16,9 +16,9 @@ import type { Logger, LoggerBindings, } from "../../logger/index.js";
 import { createTestDb, } from "../../test-utils/create-test-db.js";
 import { uid, } from "../../utils.js";
 import {
+  applyListWindow,
   assertRowDeleted,
   assertRowUpdated,
-  DEFAULT_LIST_LIMIT,
   getOrCreateRow,
   getRpgLog,
   MAX_LIST_LIMIT,
@@ -38,14 +38,38 @@ afterAll(async () => {
 },);
 
 describe("resolveListWindow", () => {
-  test("defaults, clamps, and floors limit/offset", () => {
-    expect(resolveListWindow(),).toEqual({ limit: DEFAULT_LIST_LIMIT, offset: 0, },);
+  test("leaves omitted limit unbounded and clamps explicit windows", () => {
+    expect(resolveListWindow(),).toEqual({ limit: undefined, offset: 0, },);
+    expect(resolveListWindow({ offset: 5, },),).toEqual({ limit: MAX_LIST_LIMIT, offset: 5, },);
     expect(resolveListWindow({ limit: 25, offset: 10, },),).toEqual({ limit: 25, offset: 10, },);
     expect(resolveListWindow({ limit: 0, offset: -5, },),).toEqual({ limit: 1, offset: 0, },);
     expect(resolveListWindow({ limit: MAX_LIST_LIMIT + 1, offset: Number.NaN, },),).toEqual({
       limit: MAX_LIST_LIMIT,
       offset: 0,
     },);
+    expect(resolveListWindow({ limit: Number.POSITIVE_INFINITY, },),).toEqual({
+      limit: MAX_LIST_LIMIT,
+      offset: 0,
+    },);
+  });
+
+  test("applyListWindow leaves unbounded queries untouched", () => {
+    class FakeQuery {
+      calls: string[] = [];
+      limit(n: number,): this {
+        this.calls.push(`limit:${n}`,);
+        return this;
+      }
+      offset(n: number,): this {
+        this.calls.push(`offset:${n}`,);
+        return this;
+      }
+    }
+    const query = new FakeQuery();
+    expect(applyListWindow(query,),).toBe(query,);
+    expect(query.calls,).toEqual([],);
+    applyListWindow(query, { limit: 10, offset: 2, },);
+    expect(query.calls,).toEqual(["limit:10", "offset:2",],);
   });
 });
 
