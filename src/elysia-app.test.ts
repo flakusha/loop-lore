@@ -13,6 +13,8 @@ import { loadConfig, } from "./config/load";
 import { getScheduler, setScheduler, } from "./cron";
 import type { Db, } from "./db";
 import { createApp, } from "./elysia-app";
+import { resolveFeatures, } from "./features/resolve";
+import type { FeatureSurface, } from "./features/surface";
 import { createTestDb, destroyTestDb, type TestDb, } from "./test-utils/create-test-db";
 
 let fixture: TestDb | null = null;
@@ -35,19 +37,34 @@ async function testDb(): Promise<Db> {
 }
 
 /**
+ * Knobs for the app under test: capability surface, asset subsystem and the
+ * API dispatcher stub.
+ */
+interface BuildOverrides {
+  features?: FeatureSurface;
+  /** Boot with the asset subsystem disabled (config.assets.enabled = false). */
+  assetsEnabled?: boolean;
+  /** Replace the stubbed API dispatcher, e.g. to throw from a handler. */
+  handleApiRequest?: () => Promise<Response>;
+}
+
+/**
  * @param startScheduler AppDeps scheduler switch under test
+ * @param overrides Optional surface/config/dispatcher overrides
  * @returns The built app
  */
-async function buildApp(startScheduler?: boolean,) {
+async function buildApp(startScheduler?: boolean, overrides: BuildOverrides = {},) {
   const database = await testDb();
   const config = loadConfig();
   config.auth.required = false;
+  if (overrides.assetsEnabled === false) { config.assets.enabled = false; }
   return createApp({
     database,
     config,
+    ...(overrides.features === undefined ? {} : { features: overrides.features, }),
     ...(startScheduler === undefined ? {} : { startScheduler, }),
     handleNonApiRequest: async () => new Response("nf", { status: 404, },),
-    handleApiRequest: async () => new Response("nf", { status: 404, },),
+    handleApiRequest: overrides.handleApiRequest ?? (async () => new Response("nf", { status: 404, },)),
   },);
 }
 
@@ -76,5 +93,55 @@ describe("createApp scheduler boot order", () => {
     app.listen(0,);
     await app.stop();
     expect(stopped,).toBe(true,);
+  });
+});
+
+describe("createApp error boundary", () => {
+  test("thrown handler error answers 500 and releases the tracked request", async () => {
+    const app = await buildApp(undefined, {
+      handleApiRequest: async () => {
+        throw new Error("boom",);
+      },
+    },);
+
+    const res = await app.handle(new Request("http://localhost/api/v1/explode",),);
+    expect(res.status,).toBe(500,);
+    const body = await res.json();
+    expect(body.code,).toBe("SERVER_ERROR",);
+  });
+});
+
+describe("createApp multipart upload route", () => {
+  test("answers 404 when the generation feature is off", async () => {
+    const app = await buildApp(undefined, {
+      features: { ...resolveFeatures("full",), generation: false, },
+    },);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
+    );
+    expect(res.status,).toBe(404,);
+  });
+
+  test("answers 404 with the disabled reason when the asset system is off", async () => {
+    const app = await buildApp(undefined, { assetsEnabled: false, },);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
+    );
+    expect(res.status,).toBe(404,);
+    const text = await res.text();
+    expect(text,).toContain("Asset system is disabled",);
+  });
+});
+
+describe("createApp unversioned api redirect", () => {
+  test("308-redirects /api/{resource} to /api/v1/{resource}", async () => {
+    const app = await buildApp();
+
+    const res = await app.handle(new Request("http://localhost/api/legacy-thing?x=1",),);
+    expect(res.status,).toBe(308,);
+    expect(res.headers.get("location",),).toBe("/api/v1/legacy-thing?x=1",);
+    expect(res.headers.get("x-api-version",),).toBe("v1",);
   });
 });
