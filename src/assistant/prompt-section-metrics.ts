@@ -236,6 +236,11 @@ export async function loadPromptSectionMetrics(
     ? gmConfig?.llmConfig?.systemPrompt ?? resolveSystemPrompt(config.templates?.llm, "gm",)
     : resolveGmRoleSystemPrompt({ config, gmConfig: chat?.gm_config, },);
 
+  // Mirror the interactive send path (build-prompt.ts): the registry default is
+  // passed as a last resort, so the preview resolves to the same system section
+  // the next send would assemble. Story previews always have an override.
+  const systemPromptFallback = isStory ? undefined : resolveSystemPrompt(config.templates?.llm, "assistant",);
+
   const groupParticipantIds = !isStory && chat?.type === "group"
     ? await loadGroupParticipantIds(database, chatId, actorId,)
     : undefined;
@@ -254,6 +259,7 @@ export async function loadPromptSectionMetrics(
     groupParticipantIds,
     config,
     systemPromptOverride,
+    systemPromptFallback,
     includeExamples: false,
     includeStoryContext: isStory ? true : undefined,
     task: isStory ? "gm-decision" : "auto-reply",

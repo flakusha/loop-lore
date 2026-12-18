@@ -204,6 +204,42 @@ describe("resolveRequestContext", () => {
     expect(provisioned.base.allowed,).toBe(true,);
   });
 
+  test("group chat: a co-participant without consent blocks the request", async () => {
+    await seedAdult(db, "u-ctx-grp-req",);
+    await seedAdult(db, "u-ctx-grp-peer",);
+    await insertChats(db, "grp chat", "u-ctx-grp-req", { id: "chat-ctx-grp" as never, },);
+    await insertActors(db, "actor-grp-req", { id: "actor-grp-req" as never, user_id: "u-ctx-grp-req", },);
+    await insertActors(db, "actor-grp-peer", { id: "actor-grp-peer" as never, user_id: "u-ctx-grp-peer", },);
+    await insertChatParticipants(db, "chat-ctx-grp", "actor-grp-req",);
+    await insertChatParticipants(db, "chat-ctx-grp", "actor-grp-peer",);
+    await recordNsfwConsent({ database: db, chatId: "chat-ctx-grp", userId: "u-ctx-grp-req", action: "given", },);
+
+    const args = {
+      database: db,
+      config: makeConfig({ consentRequired: true, },),
+      userId: "u-ctx-grp-req",
+      chatId: "chat-ctx-grp",
+      actorId: "actor-grp-req",
+    };
+
+    const blocked = await resolveRequestContext(args,);
+    expect(blocked.allowed,).toBe(false,);
+    expect(blocked.reason,).toBe("consent_required",);
+    expect(blocked.consent,).toBe("required",);
+    expect(blocked.consentGranted,).toBe(false,);
+
+    await recordNsfwConsent({ database: db, chatId: "chat-ctx-grp", userId: "u-ctx-grp-peer", action: "given", },);
+    const allowed = await resolveRequestContext(args,);
+    expect(allowed.allowed,).toBe(true,);
+    expect(allowed.consent,).toBe("granted",);
+
+    await recordNsfwConsent({ database: db, chatId: "chat-ctx-grp", userId: "u-ctx-grp-peer", action: "revoked", },);
+    const revoked = await resolveRequestContext(args,);
+    expect(revoked.allowed,).toBe(false,);
+    expect(revoked.reason,).toBe("consent_revoked",);
+    expect(revoked.consent,).toBe("revoked",);
+  });
+
   test("skip.enforcement omits the ceiling object", async () => {
     await seedAdult(db, "u-ctx-noenf",);
     const result = await resolveRequestContext({

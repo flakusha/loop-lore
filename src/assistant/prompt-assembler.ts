@@ -22,7 +22,7 @@ import {
 import type { GmConfig, } from "../chat/types/config";
 import { ChatMode, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { defaultTokenCount, } from "../generation/context-window-config";
+import { defaultTokenCount, isUsableContextBudget, resolveContextBudget, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { getLogger, } from "../logger";
 import { applyBudgetDrops, reorderPromptMessages, trimHistoryToBudget, } from "./prompt-budget";
@@ -191,6 +191,7 @@ export class PromptAssembler {
           "custom_instructions",
           "prompt_template_id",
           "purpose",
+          "context_max_tokens",
         ],)
         .where("id", "=", params.chatId,)
         .executeTakeFirstOrThrow(),
@@ -284,14 +285,23 @@ export class PromptAssembler {
 
     const isStory = params.includeStoryContext ?? chat.mode === ChatMode.Story;
 
-    // Resolve token budget: explicit param > model capability registry > default 32K
-    let tokenBudget = params.tokenBudget;
-    if (tokenBudget === undefined && params.providerId) {
-      const registryBudget = await getContextWindowForModel(this.db, params.providerId, params.modelId,);
-      if (registryBudget !== null) { tokenBudget = registryBudget; }
+    // Resolve token budget: explicit param > chat setting > model capability
+    // registry > default 32K. The registry is only queried when neither the
+    // explicit override nor a usable chat setting already decides it.
+    const chatMaxTokens = chat.context_max_tokens;
+    let registryBudget: number | null = null;
+    if (
+      !isUsableContextBudget(params.tokenBudget,) && !isUsableContextBudget(chatMaxTokens,) &&
+      params.providerId
+    ) {
+      registryBudget = await getContextWindowForModel(this.db, params.providerId, params.modelId,);
     }
 
-    tokenBudget ??= 32_000;
+    const tokenBudget = resolveContextBudget({
+      explicit: params.tokenBudget,
+      chatMaxTokens,
+      registryMaxTokens: registryBudget,
+    },);
 
     // Wire the emotion prompt-injection loop: the emotionAvatar section fires
     // only when params.emotion (or emotionAvatar) is set. Every generation

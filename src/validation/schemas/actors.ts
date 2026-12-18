@@ -16,13 +16,21 @@ import {
 
 // ── Actor routes ───────────────────────────────────────────
 
+/**
+ * Cap for actor system prompts. Mirrors the per-chat prompt override cap
+ * (`chats.prompt_override`, chat.ts) and the GM system prompt cap
+ * (primitives.ts): an owner must not be able to store an unbounded prompt
+ * that is injected into every generation.
+ */
+const MAX_SYSTEM_PROMPT_LENGTH = 20_000;
+
 export const ActorCreateBody = t.Object({
   displayName: DisplayName,
   actorType: t.Optional(ActorTypeSchema,),
   agentType: t.Optional(AgentTypeSchema,),
   contentRating: t.Optional(ContentRatingSchema,),
   description: t.Optional(t.String(),),
-  systemPrompt: t.Optional(t.String(),),
+  systemPrompt: t.Optional(t.String({ maxLength: MAX_SYSTEM_PROMPT_LENGTH, },),),
   assetId: OptionalId,
   tags: t.Optional(t.String(),),
   personality: t.Optional(t.String(),),
@@ -38,7 +46,7 @@ export const ActorUpdateBody = t.Object({
   displayName: t.Optional(DisplayName,),
   contentRating: t.Optional(ContentRatingSchema,),
   description: t.Optional(t.String(),),
-  systemPrompt: t.Optional(t.String(),),
+  systemPrompt: t.Optional(t.String({ maxLength: MAX_SYSTEM_PROMPT_LENGTH, },),),
   avatarAssetId: OptionalId,
   personality: t.Optional(t.String(),),
   appearance: t.Optional(t.String(),),

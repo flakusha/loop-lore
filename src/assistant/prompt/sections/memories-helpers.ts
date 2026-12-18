@@ -203,6 +203,21 @@ export async function fetchActorMemories(
           eb("branch_id", "=", branchId as string,),
         ],)
       ),)
+    // Deterministic candidate ordering. `limit` is a WINDOW over the actor's
+    // rows, not the final ranking, so it must not silently prefer the oldest
+    // rows (SQLite's default rowid order). Pinned rows come first because the
+    // downstream budget/injection stages treat pins as always-keep; then
+    // newest-first by creation, with id as a stable tie-break.
+    //
+    // Importance is deliberately NOT the primary key: callers re-rank after
+    // provision (semantic similarity, then emotion-weighted importance in
+    // `selectWithinBudget`), so sorting by importance here would only narrow
+    // the candidate pool to old high-importance rows and keep dropping new
+    // ones. `created_at` (not `updated_at`) is the stable recency proxy -
+    // access touches `last_accessed_at` only.
+    .orderBy(sql`case when pinned = 'pinned' then 0 else 1 end`, "asc",)
+    .orderBy("created_at", "desc",)
+    .orderBy("id", "asc",)
     .limit(limit,)
     .execute();
 

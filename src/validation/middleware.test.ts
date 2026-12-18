@@ -6,6 +6,7 @@ import { BadRequestError, ErrorCode, ForbiddenError, NotFoundError, StaleChatKey
 import { forbidden, notFound, onValidationError, unauthorized, } from "./middleware";
 import {
   ActorCreateBody,
+  ActorUpdateBody,
   AdminRoleUpdateBody,
   BatchIdsBody,
   ChatCreateBody,
@@ -147,6 +148,26 @@ describe("ActorCreateBody", () => {
 
   test("rejects invalid actorType", () => {
     expect(C.Check({ displayName: "Alice", actorType: "invalid", },),).toBe(false,);
+  });
+
+  test("accepts a systemPrompt at the 20 000-char cap", () => {
+    expect(C.Check({ displayName: "Alice", systemPrompt: "x".repeat(20_000,), },),).toBe(true,);
+  });
+
+  test("rejects a systemPrompt over the 20 000-char cap", () => {
+    expect(C.Check({ displayName: "Alice", systemPrompt: "x".repeat(20_001,), },),).toBe(false,);
+  });
+});
+
+describe("ActorUpdateBody", () => {
+  const C = compile(ActorUpdateBody,);
+
+  test("rejects a systemPrompt over the 20 000-char cap", () => {
+    expect(C.Check({ systemPrompt: "x".repeat(20_001,), },),).toBe(false,);
+  });
+
+  test("accepts a systemPrompt at the 20 000-char cap", () => {
+    expect(C.Check({ systemPrompt: "x".repeat(20_000,), },),).toBe(true,);
   });
 });
 

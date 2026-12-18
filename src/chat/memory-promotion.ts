@@ -10,6 +10,7 @@
  */
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import type { ExtractionKind, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { assertAssistantScopeMarking, } from "../memory/provision";
 import type { ExtractedMemory, } from "../memory/types";
@@ -40,6 +41,16 @@ export function detectScope(
   return "character";
 }
 
+/** Optional provenance bound alongside promoted rows (mirrors `MemoryProvenance`). */
+export interface PromotionProvenance {
+  /** Full chain of source message IDs (defaults to none). */
+  sourceMessageIds?: string[];
+  /** Chat IDs the source chain spans (defaults to the promotion chat). */
+  sourceChatIds?: string[];
+  /** How the memory was formed; omitted = NULL (unknown). */
+  extractionKind?: ExtractionKind;
+}
+
 /**
  * Store extracted memories with explicit scope.
  * Extends storeMemories by setting scope on inserted memories.
@@ -48,7 +59,8 @@ export function detectScope(
  * @param chatId
  * @param memories
  * @param scope
- * @returns void
+ * @param provenance - optional source-chain/kind binding for the stored rows
+ * @returns ids of the inserted memories
  */
 export async function storeMemoriesWithScope(
   db: Kysely<DB>,
@@ -56,8 +68,22 @@ export async function storeMemoriesWithScope(
   chatId: string,
   memories: ExtractedMemory[],
   scope: "character" | "world" | "assistant",
+  provenance: PromotionProvenance = {},
 ): Promise<string[]> {
   const stored: string[] = [];
+
+  // Timeline binding (epic-memory-propagation): a promoted row belongs to the
+  // source chat timeline, exactly like `storeMemories`. An unresolvable chat
+  // stores NULL - timeline-agnostic (visible everywhere) - rather than
+  // guessing (docs/spec/memory-system.md).
+  const sourceTimeline = await db
+    .selectFrom("chats",)
+    .select("timeline_id",)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  const sourceMessageIds = provenance.sourceMessageIds ?? [];
+  const sourceChatIds = provenance.sourceChatIds ?? [chatId,];
 
   // Chunked IN lookup (SQLite host-parameter limit) replaces one SELECT per
   // memory. Only the actor's own rows are read, and insert order is untouched.
@@ -91,6 +117,13 @@ export async function storeMemoriesWithScope(
         keywords: jsonStringifyOr(memory.keywords,),
         emotion_impact: memory.emotionImpact ? jsonStringifyOr(memory.emotionImpact,) : null,
         source_chat_id: chatId,
+        source_message_id: sourceMessageIds[0] ?? null,
+        source_message_ids: jsonStringifyOr(sourceMessageIds,),
+        source_chat_ids: jsonStringifyOr(sourceChatIds,),
+        extraction_kind: provenance.extractionKind ?? null,
+        timeline_id: sourceTimeline?.timeline_id ?? null,
+        // Promotion is automatic, so it never enters the review workflow.
+        review_status: "committed",
         scope,
         privacy: "shared",
         created_at: new Date().toISOString(),

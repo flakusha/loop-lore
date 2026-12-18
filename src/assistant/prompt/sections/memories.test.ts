@@ -130,8 +130,9 @@ describe("memorySection — per-viewer cross-actor isolation", () => {
 /**
  * memorySection token budget (1.0.0 THEME 4 AC5 slice): the historical
  * hardcoded 1024 cap is now `prompt.memoryTokenBudget` (clamped). The
- * budget runs BEFORE the probabilistic injection filter, so trimming is
- * deterministic — an over-budget memory never reaches injection at all.
+ * probabilistic injection filter runs first, so a rejected candidate no
+ * longer holds budget, and the budget then trims the survivors
+ * deterministically.
  */
 describe("memorySection — token budget cap", () => {
   const scopeCharacter = "character";
@@ -142,8 +143,12 @@ describe("memorySection — token budget cap", () => {
 
   /**
    * @param configBudget - configured memoryTokenBudget, or undefined for the default
+   * @param randomFn - injection roll source (default: always pass)
    */
-  async function setupAndBuild(configBudget?: number,): Promise<string> {
+  async function setupAndBuild(
+    configBudget?: number,
+    randomFn: () => number = () => 0,
+  ): Promise<string> {
     try {
       createLogger({ level: "error", },);
     } catch {
@@ -193,8 +198,8 @@ describe("memorySection — token budget cap", () => {
         params: { actorId, chatId: chat.id, modelId: "test-model", },
         isStory: false,
         tokenBudget: 8000,
-        // Deterministic injection: roll 0 always passes the probability gate.
-        randomFn: () => 0,
+        // Deterministic injection: the default roll 0 always passes the probability gate.
+        randomFn,
         ...(configBudget === undefined
           ? {}
           : {
@@ -221,6 +226,16 @@ describe("memorySection — token budget cap", () => {
     const output = await setupAndBuild(256,);
     expect(output,).toContain("MEMA-",);
     expect(output,).not.toContain("MEMB-",);
+  });
+
+  test("a rejected top memory is backfilled by the next ranked memory", async () => {
+    // MEMA alone fills a 256-token budget, so before the filter-first
+    // restructure MEMB was never even considered. The roll sequence rejects
+    // MEMA and admits MEMB, proving the rejection frees its budget slot.
+    const rolls = [0.9, 0.9, 0, 0,];
+    const output = await setupAndBuild(256, () => rolls.shift() ?? 0,);
+    expect(output,).not.toContain("MEMA-",);
+    expect(output,).toContain("MEMB-",);
   });
 });
 
@@ -341,6 +356,49 @@ describe("memorySection helpers — carry scoping", () => {
 
       const unscoped = await fetchActorMemories(db, { actorId, },);
       expect(unscoped,).toHaveLength(2,);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
+describe("memorySection helpers - fetch window ordering", () => {
+  test("fetchActorMemories windows pinned first then newest, deterministically", async () => {
+    try {
+      createLogger({ level: "error", },);
+    } catch {
+      // Already initialized - ignore.
+    }
+
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Human",);
+      const actors = await db.selectFrom("actors",).select(["id", "display_name",],).execute();
+      const actorId = actors.find((a,) => a.display_name === "Human")!.id;
+
+      // More rows than the window: the OLDEST unpinned ones must drop first.
+      for (let i = 0; i < 8; i++) {
+        await insertActorMemories(db, actorId, `memory-${i}`, {
+          created_at: `2026-01-0${i + 1}T00:00:00.000Z`,
+        },);
+      }
+
+      // Pinned rows survive the window even when they are the oldest.
+      await insertActorMemories(db, actorId, "pinned-oldest", {
+        pinned: "pinned",
+        created_at: "2025-01-01T00:00:00.000Z",
+      },);
+
+      // Stable tie-break: same timestamp, id ascending (insert b before a).
+      await insertActorMemories(db, actorId, "tie-b", { id: "mem-tie-b", created_at: "2026-02-01T00:00:00.000Z", },);
+      await insertActorMemories(db, actorId, "tie-a", { id: "mem-tie-a", created_at: "2026-02-01T00:00:00.000Z", },);
+
+      const window = await fetchActorMemories(db, { actorId, limit: 4, },);
+      expect(window.map((m,) => m.content),).toEqual(["pinned-oldest", "tie-a", "tie-b", "memory-7",],);
+
+      const again = await fetchActorMemories(db, { actorId, limit: 4, },);
+      expect(again.map((m,) => m.content),).toEqual(window.map((m,) => m.content),);
     } finally {
       sqlite.close();
     }

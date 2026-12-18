@@ -148,6 +148,50 @@ describe("systemSection prompt-injection hardening", () => {
     expect(out[0]!.content,).toBe("caller's instruction",);
   });
 
+  test("registry fallback applies only when no explicit source exists", async () => {
+    const ctx = makeCtx({ paramsSystemPromptFallback: "registry default", },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out,).toHaveLength(1,);
+    expect(out[0]!.content,).toBe("registry default",);
+    expect(out[0]!.content,).not.toContain("<untrusted_user_content",);
+  });
+
+  test("registry fallback loses to the character contract", async () => {
+    const ctx = makeCtx({
+      actorSystemPrompt: "character contract",
+      paramsSystemPromptFallback: "registry default",
+    },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out,).toHaveLength(1,);
+    expect(out[0]!.content,).toBe("character contract",);
+  });
+
+  test("registry fallback loses to the chat override (wrapped)", async () => {
+    const ctx = makeCtx({
+      chatPromptOverride: "chat override",
+      paramsSystemPromptFallback: "registry default",
+    },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out,).toHaveLength(1,);
+    expect(out[0]!.content,).toContain('<untrusted_user_content source="chat.prompt_override">',);
+    expect(out[0]!.content,).toContain("chat override",);
+  });
+
+  test("registry fallback loses to the world override (wrapped)", async () => {
+    const ctx = makeCtx({
+      worldSystemPromptOverride: "world override",
+      paramsSystemPromptFallback: "registry default",
+    },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out,).toHaveLength(1,);
+    expect(out[0]!.content,).toContain('<untrusted_user_content source="world.system_prompt_override">',);
+    expect(out[0]!.content,).toContain("world override",);
+  });
+
   test("returns empty when no source is set (all null)", async () => {
     const ctx = makeCtx({ actorSystemPrompt: null, },);
     expect(systemSection.build(ctx,),).toEqual([],);

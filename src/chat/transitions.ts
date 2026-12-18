@@ -215,8 +215,14 @@ export async function promoteMessagesToMemories(
       keywords: [],
     },];
 
-    // Store with scope metadata
-    const stored = await storeMemoriesWithScope(db, actorId, chatId, extracted, scope,);
+    // Store with scope metadata. The promoted row keeps its source message
+    // and is marked as a compaction-like origin (context pruning / scene
+    // transition cut), not a live extraction.
+    const stored = await storeMemoriesWithScope(db, actorId, chatId, extracted, scope, {
+      sourceMessageIds: [msgId,],
+      extractionKind: "compaction",
+    },);
+
     promotedIds.push(...stored,);
   }
 

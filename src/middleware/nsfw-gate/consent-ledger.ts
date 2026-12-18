@@ -33,6 +33,29 @@ export interface ConsentStateRow {
   revokedAt: string | null;
 }
 
+/** Map a storage row to the camel-cased ledger shape. */
+function toConsentRow(row: {
+  id: string;
+  user_id: string;
+  chat_id: string;
+  action: string;
+  scope: string;
+  reason: string | null;
+  created_at: string;
+  revoked_at: string | null;
+},): ConsentStateRow {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    chatId: row.chat_id,
+    action: row.action as ConsentAction,
+    scope: row.scope,
+    reason: row.reason ?? null,
+    createdAt: row.created_at,
+    revokedAt: row.revoked_at ?? null,
+  };
+}
+
 /**
  * Read the latest persisted consent row for (userId, chatId). Returns
  * `null` if the user has never explicitly consented nor revoked.
@@ -55,17 +78,39 @@ export async function getLatestConsent(
     .limit(1,)
     .executeTakeFirst();
 
-  if (!row) { return null; }
-  return {
-    id: row.id,
-    userId: row.user_id,
-    chatId: row.chat_id,
-    action: row.action as ConsentAction,
-    scope: row.scope,
-    reason: row.reason ?? null,
-    createdAt: row.created_at,
-    revokedAt: row.revoked_at ?? null,
-  };
+  return row ? toConsentRow(row,) : null;
+}
+
+/**
+ * Latest consent row per user for one chat, in a single query. Users with no
+ * ledger row are absent from the map (absence reads as "no consent yet").
+ * Backed by idx_nsfw_consent_state_user_chat_created.
+ * @param database
+ * @param chatId
+ * @param userIds
+ * @returns {Promise<Map<string, ConsentStateRow>>}
+ */
+export async function getLatestConsents(
+  database: Kysely<DB>,
+  chatId: string,
+  userIds: string[],
+): Promise<Map<string, ConsentStateRow>> {
+  const latest = new Map<string, ConsentStateRow>();
+  if (userIds.length === 0) { return latest; }
+
+  const rows = await database
+    .selectFrom("nsfw_consent_state",)
+    .selectAll()
+    .where("chat_id", "=", chatId,)
+    .where("user_id", "in", userIds,)
+    .orderBy("created_at", "desc",)
+    .execute();
+
+  for (const row of rows) {
+    if (!latest.has(row.user_id,)) { latest.set(row.user_id, toConsentRow(row,),); }
+  }
+
+  return latest;
 }
 
 /**

@@ -276,6 +276,11 @@ export interface AssembleChat {
   prompt_template_id?: string | null;
   /** Chat purpose (chats.purpose) — a "coordination" chat never feeds the LLM. */
   purpose?: string | null;
+  /**
+   * Per-chat context budget override (chats.context_max_tokens). Sits between
+   * an explicit per-request budget and the model registry window.
+   */
+  context_max_tokens?: number | null;
 }
 
 /** Shared inputs handed to every section builder. */

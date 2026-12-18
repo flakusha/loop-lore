@@ -173,22 +173,7 @@ export const memorySection: SectionBuilder = {
 
     const ranked = [...pinned, ...mutable,];
 
-    // ── Phase 2: Token budget ──────────────────────────────────────────────
-    // `prompt.memoryTokenBudget` (clamped; default 1024) scaled by the
-    // world's context-share ratio (`worlds.prompt_budget_ratio`, theme-4
-    // AC5; scale-then-clamp keeps the global ceiling) replaces the
-    // historical hardcoded cap. Pinned memories are never dropped here.
-    // Forced entries lead the budget selection (pinned-like) but were capped
-    // above; the rest are admitted by importance under the same ceiling.
-    const budgetCandidates = ranked.map((m,) => forcedIds.has(m.id,) ? { ...m, pinned: true, } : m);
-    const budgeted = selectWithinBudget(
-      budgetCandidates,
-      { maxTokens: memoryBudget, respectPins: true, },
-    );
-
-    if (budgeted.length === 0) { return []; }
-
-    // ── Phase 3: Injection filter ──────────────────────────────────────────
+    // ── Phase 2: Injection filter ──────────────────────────────────────────
     let currentKeywords: string[] = [];
     try {
       const latestUserMessage = await ctx.db
@@ -234,13 +219,36 @@ export const memorySection: SectionBuilder = {
       semanticScores: cosineScoreMap,
     };
 
+    // Rejected candidates must not hold budget hostage: the probabilistic
+    // filter runs over the full ranked list first, so a rejection frees its
+    // slot for the next ranked memory instead of leaving the prompt
+    // half-empty (the prior order budgeted first and never backfilled).
     const injectionResult = selectMemoriesForInjection(
-      budgeted.filter((m,) => !forcedIds.has(m.id,)),
+      ranked.filter((m,) => !forcedIds.has(m.id,)),
       DEFAULT_INJECTION_CONFIG,
       injectionCtx,
       DEFAULT_COMFORT,
       injectionHistory,
     );
+
+    // ── Phase 3: Token budget ──────────────────────────────────────────────
+    // `prompt.memoryTokenBudget` (clamped; default 1024) scaled by the
+    // world's context-share ratio (`worlds.prompt_budget_ratio`, theme-4
+    // AC5; scale-then-clamp keeps the global ceiling) replaces the
+    // historical hardcoded cap. Pinned memories are never dropped here.
+    // Forced entries lead the budget selection (pinned-like) but were capped
+    // above; the rest are admitted by importance under the same ceiling.
+    const budgetCandidates = [
+      ...fittedForced.map((m,) => ({ ...m, pinned: true, })),
+      ...injectionResult.selected,
+    ];
+
+    const budgeted = selectWithinBudget(
+      budgetCandidates,
+      { maxTokens: memoryBudget, respectPins: true, },
+    );
+
+    if (budgeted.length === 0) { return []; }
 
     const keyphraseCtx = { ...ctx, turnNumber, };
     // Submit selected + forced hits through the assembly gate first: a
@@ -248,7 +256,7 @@ export const memorySection: SectionBuilder = {
     // cooldown or write a keyphrase audit row.
     const finalInjected = await submitKeyphraseRecalls(
       keyphraseCtx,
-      injectionResult.selected,
+      budgeted.filter((m,) => !forcedIds.has(m.id,)),
       budgeted.filter((m,) => forcedIds.has(m.id,)),
     );
 

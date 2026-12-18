@@ -13,6 +13,7 @@ import {
   insertChatParticipants,
   insertChats,
   insertUsers,
+  insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { promptTemplateRoutes, } from "./prompt-template";
@@ -28,7 +29,7 @@ function makeApp(db: Kysely<DB>, userId: string | null, userRole: string | null 
 interface PromptBody {
   purpose: string;
   prompt: string;
-  source: "character" | "registry";
+  source: "override" | "chat" | "world" | "character" | "registry";
   characterName: string | null;
   registryDefault: string;
   override: string | null;
@@ -332,9 +333,94 @@ describe("promptTemplateRoutes — GET /api/chats/:id/prompt-template", () => {
 
     expect(res.status,).toBe(200,);
     const body = (await res.json()) as PromptBody;
-    // Handler exposes override and usingOverride but doesn't substitute it into prompt
     expect(body.override,).toBe("OVERRIDE_TEXT",);
     expect(body.usingOverride,).toBe(true,);
+    // Production precedence: the chat override is the effective prompt.
+    expect(body.prompt,).toBe("OVERRIDE_TEXT",);
+    expect(body.source,).toBe("chat",);
+
+    await db.destroy();
+  });
+
+  test("character system prompt is the effective prompt when no override", async () => {
+    createLogger({ level: "error", },);
+    const { db, } = await createTestDb();
+    const userId = await seedUserWithActor(db,);
+    const characterId = await insertActors(db, "Hero", {
+      actor_type: "character",
+      owner_id: userId,
+      system_prompt: "CHARACTER_PROMPT",
+    } as never,);
+
+    const chatId = uid();
+    await insertChats(db, "Chat", userId, {
+      id: chatId,
+      mode: "story",
+    } as never,);
+
+    await insertChatParticipants(db, chatId, userId, {
+      role_in_chat: "owner" as never,
+    },);
+
+    await insertChatParticipants(db, chatId, characterId, {
+      role_in_chat: "character" as never,
+    },);
+
+    const app = makeApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/prompt-template`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as PromptBody;
+    expect(body.prompt,).toBe("CHARACTER_PROMPT",);
+    expect(body.source,).toBe("character",);
+
+    await db.destroy();
+  });
+
+  test("world system prompt override beats the character prompt", async () => {
+    createLogger({ level: "error", },);
+    const { db, } = await createTestDb();
+    const userId = await seedUserWithActor(db,);
+    const worldId = await insertWorlds(db, userId, "World",);
+    const characterId = await insertActors(db, "Hero", {
+      actor_type: "character",
+      owner_id: userId,
+      system_prompt: "CHARACTER_PROMPT",
+    } as never,);
+
+    const chatId = uid();
+    await insertChats(db, "Chat", userId, {
+      id: chatId,
+      mode: "story",
+      world_id: worldId,
+    } as never,);
+
+    await insertChatParticipants(db, chatId, userId, {
+      role_in_chat: "owner" as never,
+    },);
+
+    await insertChatParticipants(db, chatId, characterId, {
+      role_in_chat: "character" as never,
+    },);
+
+    await db.insertInto("character_world_setup",).values({
+      id: uid(),
+      actor_id: characterId,
+      world_id: worldId,
+      system_prompt_override: "WORLD_PROMPT",
+    } as never,).execute();
+
+    const app = makeApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/prompt-template`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as PromptBody;
+    expect(body.prompt,).toBe("WORLD_PROMPT",);
+    expect(body.source,).toBe("world",);
 
     await db.destroy();
   });

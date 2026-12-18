@@ -14,6 +14,7 @@ import { ModelRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { DEFAULT_CONTEXT_WINDOW, } from "../../generation/context-window-config";
 import { createLogger, } from "../../logger";
+import { resolveSystemPrompt, } from "../../prompts";
 import { buildTaskClarification, } from "../../prompts/task-clarification";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -264,6 +265,35 @@ describe("promptSectionsRoutes — GET /api/chats/:id/prompt-sections", () => {
     expect(body.sections,).toEqual([],);
     expect(body.total,).toBe(0,);
     expect(body.budget,).toBe(DEFAULT_CONTEXT_WINDOW.maxContextTokens,);
+
+    await db.destroy();
+  });
+
+  test("system section uses the interactive registry fallback when no explicit prompt exists", async () => {
+    createLogger({ level: "error", },);
+    const { db, } = await createTestDb();
+    const ownerId = await seedUserWithActor(db, "Owner",);
+    const characterId = await insertActors(db, "Blank Hero", {
+      actor_type: "character",
+      owner_id: ownerId,
+    } as never,);
+
+    const chatId = uid();
+    await insertChats(db, "Fallback Chat", ownerId, {
+      id: chatId,
+      type: "direct",
+      mode: "direct",
+    } as never,);
+
+    await insertChatParticipants(db, chatId, ownerId, { role_in_chat: "owner" as never, },);
+    await insertChatParticipants(db, chatId, characterId, { role_in_chat: "character" as never, },);
+
+    const config = loadConfig();
+    const body = await loadPromptSectionMetrics(db, config, chatId, ownerId,);
+
+    expect(requireSection(body, "system",).chars,).toBe(
+      resolveSystemPrompt(config.templates?.llm, "assistant",).length,
+    );
 
     await db.destroy();
   });

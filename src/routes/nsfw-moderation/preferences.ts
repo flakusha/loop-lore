@@ -53,6 +53,14 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-preferences", },)
+      // Registered before the routes: Elysia 1.4 scopes onError to routes
+      // registered after it. Validation failures (e.g. an unknown maxRating)
+      // are client errors and answer 400 instead of the app-global 422.
+      .onError(({ code, set, },) => {
+        if (code !== "VALIDATION") { return; }
+        set.status = 400;
+        return jsonError("Invalid NSFW preferences", 400,);
+      },)
       .get(`${prefix}/nsfw/moderation/preferences/:userId`, async (ctx: any,) => {
         const auth = requireOwnOrAdmin(ctx, ctx.params.userId,);
         if (typeof auth !== "string") { return auth; }

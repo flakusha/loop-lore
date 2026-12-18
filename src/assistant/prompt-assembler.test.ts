@@ -201,6 +201,41 @@ describe("PromptAssembler per-chat prompt override", () => {
     // Alice has no explicit system_prompt; a default system section still exists.
     expect(systemMsg,).toBeDefined();
   });
+
+  test("registry fallback never pre-empts the chat override", async () => {
+    await db.updateTable("chats",).set({ prompt_override: "You are the Keeper of the Crimson Gate.", },).where(
+      "id",
+      "=",
+      chatId,
+    ).execute();
+
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId,
+      modelId: "mock",
+      systemPromptFallback: "registry assistant default",
+    },);
+
+    const systemMsg = assembled.messages.find((m,) => m.role === "system");
+    expect(systemMsg?.content,).toContain("Keeper of the Crimson Gate",);
+    expect(systemMsg?.content,).not.toContain("registry assistant default",);
+
+    await db.updateTable("chats",).set({ prompt_override: null, },).where("id", "=", chatId,).execute();
+  });
+
+  test("registry fallback applies when no explicit prompt source exists", async () => {
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId,
+      modelId: "mock",
+      systemPromptFallback: "registry assistant default",
+    },);
+
+    const systemMsg = assembled.messages.find((m,) => m.role === "system");
+    expect(systemMsg?.content,).toBe("registry assistant default",);
+  });
 });
 
 describe("PromptAssembler outfit wiring", () => {

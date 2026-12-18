@@ -7,6 +7,7 @@
  */
 import { t, } from "elysia";
 import { getLogger, type Logger, } from "../../logger";
+import { NSFWContentRating, } from "../../schemas";
 import { can, } from "../../users/permissions";
 import { forbiddenResponse, requireUserId, } from "../http-utils";
 
@@ -118,7 +119,10 @@ const CLOSED = { additionalProperties: false, };
 export const userIdParam = t.Object({ userId: t.String(), },);
 export const updatePrefsBody = t.Object({
   nsfwEnabled: t.Optional(t.Boolean(),),
-  maxRating: t.Optional(t.String(),),
+  // Trust boundary for the rating vocabulary: only the core enum is accepted.
+  // The DB column stays free text (legacy rows); enforcement maps unknown
+  // persisted values to NSFW_MILD in middleware/nsfw-gate/consent.ts.
+  maxRating: t.Optional(t.Enum(NSFWContentRating,),),
   nsfwBlurMedia: t.Optional(t.Boolean(),),
 },);
 export const blockBody = t.Object({

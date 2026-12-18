@@ -20,11 +20,12 @@ import { detectScope, storeMemoriesWithScope, } from "./memory-promotion";
 let db: Kysely<DB>;
 let actorId = "";
 let chatId = "";
+let ownerId = "";
 
 beforeAll(async () => {
   const fixture = await createTestDb();
   db = fixture.db;
-  const ownerId = `user-promo-${crypto.randomUUID()}`;
+  ownerId = `user-promo-${crypto.randomUUID()}`;
   await insertUsers(db, `promo-${ownerId}`, "Promoter", { id: ownerId, } as never,);
   actorId = `actor-promo-${crypto.randomUUID()}`;
   chatId = `chat-promo-${crypto.randomUUID()}`;
@@ -63,6 +64,52 @@ describe("assistant-scope promotion marking", () => {
 
     expect(row,).toBeDefined();
     assertAssistantScopeMarking({ scope: row!.scope, privacy: row!.privacy, },);
+  });
+
+  test("promoted rows inherit the source chat timeline and provenance", async () => {
+    const altChatId = `chat-promo-${crypto.randomUUID()}`;
+    await insertChats(db, "Alt timeline chat", ownerId, { id: altChatId, timeline_id: "alt", } as never,);
+
+    const ids = await storeMemoriesWithScope(
+      db,
+      actorId,
+      altChatId,
+      [
+        {
+          content: `timeline fact ${crypto.randomUUID()}`,
+          memoryType: "episodic",
+          confidence: 0.9,
+          importance: 0.5,
+          keywords: [],
+        },
+      ],
+      "character",
+      {
+        sourceMessageIds: ["msg-source-1",],
+        extractionKind: "compaction",
+      },
+    );
+
+    expect(ids,).toHaveLength(1,);
+    const row = await db
+      .selectFrom("actor_memories",)
+      .select([
+        "timeline_id",
+        "source_message_id",
+        "source_message_ids",
+        "source_chat_ids",
+        "extraction_kind",
+        "review_status",
+      ],)
+      .where("id", "=", ids[0]!,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.timeline_id,).toBe("alt",);
+    expect(row.source_message_id,).toBe("msg-source-1",);
+    expect(JSON.parse(row.source_message_ids ?? "[]",),).toEqual(["msg-source-1",],);
+    expect(JSON.parse(row.source_chat_ids ?? "[]",),).toEqual([altChatId,],);
+    expect(row.extraction_kind,).toBe("compaction",);
+    expect(row.review_status,).toBe("committed",);
   });
 
   test("assertion rejects a drifted marking (the leak guard)", () => {
