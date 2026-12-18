@@ -23,6 +23,7 @@ describe("unlockGpg", () => {
       calls += 1;
       return { code: 0, stdout: "ok", stderr: "", };
     };
+
     const now = 1000;
     const r1 = await unlockGpg(principal, creds, { runner, now: () => now, },);
     expect(r1.ok,).toBe(true,);
@@ -54,6 +55,7 @@ describe("unlockGpg", () => {
       if (calls === 1) { return { code: 1, stdout: "", stderr: "pinentry failed", }; }
       return { code: 0, stdout: "ok", stderr: "", };
     };
+
     const r = await unlockGpg(principal, creds, { runner, now: () => 1000, },);
     expect(r.ok,).toBe(true,);
     expect(calls,).toBe(2,);

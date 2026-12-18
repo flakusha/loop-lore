@@ -117,6 +117,7 @@ describe("POST /agent/worktrees", () => {
         body: JSON.stringify({ branch: "agent/task", },),
       },),
     );
+
     expect(missing.status,).toBe(401,);
 
     const id = crypto.randomUUID();

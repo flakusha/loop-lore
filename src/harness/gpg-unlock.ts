@@ -45,6 +45,7 @@ export function isGpgUnlockCached(
     cache.delete(key,);
     return false;
   }
+
   return true;
 }
 
@@ -77,6 +78,7 @@ export async function unlockGpg(
   if (existing && existing.expiresAt > now()) {
     return { ok: true, };
   }
+
   if (existing) { cache.delete(key,); }
 
   const cwd = options.cwd ?? detectRoot();
@@ -104,6 +106,7 @@ export async function unlockGpg(
       } catch {
         // swallow; retry once
       }
+
       if (attempts >= 2) { break; }
     }
   } finally {
@@ -119,9 +122,11 @@ export async function unlockGpg(
   const detail = last
     ? `${last.stdout}\n${last.stderr}`.trim()
     : "giwt gpg-unlock could not be started";
+
   const blocked = last ? giwtBlockedBySigning(last,) : false;
   const hint = blocked
     ? "GPG unlock blocked (pinentry/cold agent) — unlock the key manually; the server never stores a passphrase."
     : detail;
+
   return { ok: false, error: hint.slice(0, 2_000,), };
 }

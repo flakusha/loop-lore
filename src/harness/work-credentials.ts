@@ -5,7 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { assertNoCredentialMaterial, } from "../integrations/harness/admin-settings-validation";
+import { getLogger, } from "../logger";
 import { toPrincipalKind, } from "../middleware/principal-kind";
+import { jsonParseOr, safeJsonParse, } from "../utils";
 
 export interface WorkPrincipal {
   userId: string | null;
@@ -34,6 +36,7 @@ export interface ResolveWorkCredentialsOptions {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CREDENTIAL_VALUE =
   /(?:^|\s)(?:Bearer\s+\S|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i;
+
 const ALLOWED_KEYS: Record<string, true> = {
   gpgKeyId: true,
   passphraseRef: true,
@@ -43,7 +46,11 @@ const ALLOWED_KEYS: Record<string, true> = {
 };
 
 function warnDefault(message: string,): void {
-  console.warn(message,);
+  try {
+    getLogger().child({ module: "harness/work-credentials", },).warn(message,);
+  } catch {
+    // No logger (early boot, tests) - the warning is best-effort.
+  }
 }
 
 function declaredString(config: unknown, ...keys: string[]): string | null {
@@ -52,6 +59,7 @@ function declaredString(config: unknown, ...keys: string[]): string | null {
     if (typeof cur !== "object" || cur === null) { return null; }
     cur = (cur as Record<string, unknown>)[key];
   }
+
   return typeof cur === "string" && cur.trim() !== "" ? cur.trim() : null;
 }
 
@@ -67,10 +75,12 @@ function declaredCredsPath(config: unknown,): string | null {
     ["harness", "workCredentials", "path",],
     ["harness", "workCredentials", "credentialsFile",],
   ];
+
   for (const keys of candidates) {
     const v = declaredString(config, ...keys,);
     if (v !== null) { return v; }
   }
+
   return null;
 }
 
@@ -84,10 +94,12 @@ function declaredCredsDir(config: unknown,): string | null {
     ["harness", "workCredentials", "credsDir",],
     ["harness", "workCredentials", "credentialsDir",],
   ];
+
   for (const keys of candidates) {
     const v = declaredString(config, ...keys,);
     if (v !== null) { return v; }
   }
+
   return null;
 }
 
@@ -95,12 +107,11 @@ function loadConfigObject(options: ResolveWorkCredentialsOptions,): unknown {
   if (options.config !== undefined) { return options.config; }
   if (!options.configPath) { return null; }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { loadConfig, } = require("../config/load",);
     return loadConfig(path.dirname(options.configPath,),);
   } catch {
     try {
-      return JSON.parse(require("node:fs",).readFileSync(options.configPath, "utf8",),);
+      return jsonParseOr<unknown>(require("node:fs",).readFileSync(options.configPath, "utf8",), null,);
     } catch {
       return null;
     }
@@ -111,6 +122,7 @@ function validateCreds(raw: unknown, source: string,): WorkCredentials {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw,)) {
     throw new Error(`work credentials: ${source} must contain a JSON object`,);
   }
+
   const obj = raw as Record<string, unknown>;
 
   for (const key of Object.keys(obj,)) {
@@ -125,6 +137,7 @@ function validateCreds(raw: unknown, source: string,): WorkCredentials {
   if (typeof authorName !== "string" || authorName.trim() === "") {
     throw new Error("work credentials: authorName is required",);
   }
+
   const authorEmail = obj.authorEmail;
   if (typeof authorEmail !== "string" || !EMAIL_RE.test(authorEmail,)) {
     throw new Error("work credentials: authorEmail is required and must be a valid email",);
@@ -134,6 +147,7 @@ function validateCreds(raw: unknown, source: string,): WorkCredentials {
   if (gpgKeyId !== undefined && typeof gpgKeyId !== "string") {
     throw new Error("work credentials: gpgKeyId must be a string",);
   }
+
   const passphraseRef = obj.passphraseRef;
   if (passphraseRef !== undefined && typeof passphraseRef !== "string") {
     throw new Error("work credentials: passphraseRef must be a string",);
@@ -151,17 +165,21 @@ function validateCreds(raw: unknown, source: string,): WorkCredentials {
     if (!Array.isArray(coAuthorsRaw,)) {
       throw new Error("work credentials: coAuthors must be an array",);
     }
+
     for (const entry of coAuthorsRaw) {
       if (typeof entry !== "object" || entry === null || Array.isArray(entry,)) {
         throw new Error("work credentials: coAuthor entry must be an object",);
       }
+
       const e = entry as Record<string, unknown>;
       if (typeof e.name !== "string" || e.name.trim() === "") {
         throw new Error("work credentials: coAuthor name is required",);
       }
+
       if (typeof e.email !== "string" || !EMAIL_RE.test(e.email,)) {
         throw new Error("work credentials: coAuthor email is required and must be valid",);
       }
+
       coAuthors.push({ name: e.name, email: e.email, },);
     }
   }
@@ -190,17 +208,18 @@ function readCredsFile(filePath: string, warn: (m: string,) => void,): WorkCrede
   } catch {
     return null;
   }
+
   const mode = stat.mode & 0o777;
   if (mode !== 0o600) {
     warn(`work credentials: ${filePath} has mode ${mode.toString(8,)}; expected 0600`,);
   }
-  let raw: unknown;
-  try {
-    raw = JSON.parse(fsMod.readFileSync(filePath, "utf8",),);
-  } catch {
+
+  const parsed = safeJsonParse<unknown>(fsMod.readFileSync(filePath, "utf8",),);
+  if (!parsed.ok) {
     throw new Error(`work credentials: ${filePath} is not valid JSON`,);
   }
-  return validateCreds(raw, filePath,);
+
+  return validateCreds(parsed.value, filePath,);
 }
 
 export async function resolveWorkCredentials(
@@ -210,6 +229,7 @@ export async function resolveWorkCredentials(
   if (toPrincipalKind(principal.kind,) === null) {
     return null;
   }
+
   const warn = options.warn ?? warnDefault;
   const cwd = options.cwd ?? process.cwd();
   const config = loadConfigObject(options,);
@@ -238,6 +258,7 @@ export async function resolveWorkCredentials(
     const resolved = path.isAbsolute(declared,)
       ? declared
       : path.join(cwd, declared,);
+
     const found = readCredsFile(resolved, warn,);
     if (found !== null) { return found; }
   }

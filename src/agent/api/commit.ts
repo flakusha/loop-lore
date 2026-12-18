@@ -247,6 +247,7 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         const { resolveWorkCredentials, } = await import("../../harness/work-credentials");
         return resolveWorkCredentials(p, o ?? {},);
       });
+
       const unlockFn = opts.unlockGpg ?? (async (p, c, o,) => {
         const { unlockGpg, } = await import("../../harness/gpg-unlock");
         return unlockGpg(p, c, o ?? {},);
@@ -269,6 +270,7 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         const trailers = creds.coAuthors
           .map((c,) => `Co-authored-by: ${c.name} <${c.email}>`)
           .join("\n",);
+
         finalMessage = `${finalMessage}\n\n${trailers}`;
       }
 

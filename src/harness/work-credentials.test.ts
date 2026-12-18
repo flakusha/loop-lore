@@ -56,6 +56,7 @@ describe("resolveWorkCredentials", () => {
       cwd: dir,
       credsDir,
     },);
+
     expect(res,).toBeNull();
   });
 
@@ -65,6 +66,7 @@ describe("resolveWorkCredentials", () => {
       cwd: dir,
       credsDir,
     },);
+
     expect(res!.authorName,).toBe("Alice",);
   });
 
@@ -77,6 +79,7 @@ describe("resolveWorkCredentials", () => {
       credsDir,
       config: { workCredentials: { path: cfgFile, }, },
     },);
+
     expect(res!.authorName,).toBe("Alice",);
   });
 
@@ -90,6 +93,7 @@ describe("resolveWorkCredentials", () => {
       credsDir,
       config: { workCredentials: { path: cfgFile, }, },
     },);
+
     expect(res!.authorName,).toBe("PerUser",);
   });
 
@@ -101,6 +105,7 @@ describe("resolveWorkCredentials", () => {
     } catch {
       threw = true;
     }
+
     expect(threw,).toBe(true,);
   });
 
@@ -112,6 +117,7 @@ describe("resolveWorkCredentials", () => {
     } catch {
       threw = true;
     }
+
     expect(threw,).toBe(true,);
   });
 
@@ -122,12 +128,14 @@ describe("resolveWorkCredentials", () => {
       passphraseRef: "sk-abcdefghijklmnopqrstuvwxyz",
       coAuthors: [],
     },);
+
     let threw = false;
     try {
       await resolveWorkCredentials({ userId: "u1", kind: "user", }, { cwd: dir, credsDir, },);
     } catch {
       threw = true;
     }
+
     expect(threw,).toBe(true,);
   });
 
@@ -139,6 +147,7 @@ describe("resolveWorkCredentials", () => {
       credsDir,
       warn: (m,) => warnings.push(m,),
     },);
+
     expect(warnings.length,).toBe(1,);
   });
 
