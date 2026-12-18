@@ -141,18 +141,18 @@ export async function requireAssetOwner(
   return asset;
 }
 
-/**
- * @param {{ database: Kysely<DB>; config: Config }} { database, config, }
- * @param {unknown} prefix
- * @throws {Error}
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { assets: { get: { body: unknown; params: {}; query: unknown; headers: unknown; response: { ...; }; }; }; }; } & ... ...}
- */
 /** Query bounds for the asset similarity endpoint. */
 const SimilarAssetsQuery = t.Object({
   maxDistance: t.Optional(t.Integer({ minimum: 0, maximum: 64, },),),
   limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, },),),
 },);
 
+/**
+ * @param {{ database: Kysely<DB>; config: Config }} { database, config, }
+ * @param {unknown} prefix
+ * @throws {Error}
+ * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { assets: { get: { body: unknown; params: {}; query: unknown; headers: unknown; response: { ...; }; }; }; }; } & ... ...}
+ */
 export function assetRoutes({ database, config, }: { database: Kysely<DB>; config: Config }, prefix = "/api",) {
   return (
     new Elysia({ name: "assets", },)
