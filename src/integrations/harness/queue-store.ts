@@ -26,7 +26,7 @@ import { type HarnessEffortLevel, } from "./adapter-types";
 import { listInterruptedTurns, } from "./queue-store-reads";
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
-export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key" | "persona_unknown";
+export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key";
 
 /** A refused queue operation. */
 export class HarnessQueueError extends Error {
@@ -79,6 +79,8 @@ export interface InsertQueuedTurn {
   requestedModel?: string | null;
   /** Reasoning-effort level, persisted for the dispatch; null = the harness default. */
   effort?: HarnessEffortLevel | null;
+  /** Requested persona, persisted for the dispatch; its voice resolves live there. */
+  personaId?: string | null;
   /** Higher values claim first; 0 keeps plain FIFO. */
   priority?: number;
   /** Absolute admission deadline (ISO 8601); null never expires. */
@@ -112,6 +114,7 @@ export async function insertQueuedTurns(
         turn_key: turn.turnKey ?? null,
         requested_model: turn.requestedModel ?? null,
         effort: turn.effort ?? null,
+        persona_id: turn.personaId ?? null,
         priority: turn.priority ?? 0,
         deadline_at: turn.deadlineAt ?? null,
         worktree_ref: turn.worktreeRef ?? null,

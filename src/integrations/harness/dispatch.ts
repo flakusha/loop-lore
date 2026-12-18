@@ -33,7 +33,7 @@
 import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
-import { type ProviderLimitLedger, SessionBudget, } from "../../assistant/session-budget";
+import { providerLimitFailure, type ProviderLimitLedger, SessionBudget, } from "../../assistant/session-budget";
 import type { DB, } from "../../db/schema";
 import { type TaskType, toHarnessTaskType, } from "../../generation/routing/task-signal";
 import { appendExecLog, } from "../../harness/exec-log";
@@ -360,35 +360,61 @@ export async function dispatchHarnessTurn(
   // transaction; the turn below runs only on an allowed gate.
   const { gate, thread, } = await admitHarnessTurn(options,);
 
-  // The prompt is user text about to drive an external process: the
-  // deterministic injection scan refuses hard at the block score (no aux-LLM
-  // confirm is available at this seam — fail closed).
+  // Identity of the turn is fixed before any resolution so an early refusal
+  // is still recorded as a run outcome (event, exec log, harness_runs mirror).
+  const turnKey = options.turnKey ?? randomUUID();
+  const run = {
+    taskType: toHarnessTaskType(HARNESS_TASK_TYPE,),
+    task: options.prompt.replace(/\s+/g, " ",).trim().slice(0, 200,),
+    turnId: turnKey,
+    worktreeRef: options.worktreeRef,
+  };
+
+  const startedAt = Date.now();
+
+  // Record a refused turn through the same failure path as a selector error,
+  // then hand back the typed refusal to throw.
+  const failTurn = async (error: unknown,): Promise<HarnessDispatchError> => {
+    const failure = toHarnessDispatchError(error,);
+    const durationMs = Date.now() - startedAt;
+    void record(options.database, {
+      eventType: "harness.turn.failed",
+      sessionId: turnKey,
+      userId: options.userId,
+      chatId: options.chatId,
+      data: { code: failure.code, durationMs, profile: options.profile ?? null, },
+    },);
+
+    const failRecord = buildRunRecord({
+      ...run,
+      // No selector resolution on failure: never stamp the caller's alias.
+      profile: "unresolved",
+      model: "",
+      runMs: durationMs,
+      result: "error",
+      error: failure.message,
+    },);
+
+    appendExecLog(failRecord,);
+    await recordHarnessRunAndCall(options.database, failRecord, {
+      chatId: options.chatId,
+      actorId: options.actorId ?? null,
+    },);
+
+    return failure;
+  };
+
   // A persona reference renders its voice into the prompt the model sees, so
-  // it is resolved BEFORE the scan and scanned together with the caller text.
+  // it is resolved BEFORE the injection scan and scanned together with the
+  // caller text (the scan runs once on the fully assembled prompt below).
   let personaVoice = "";
   if (options.personaId !== undefined) {
     const persona = await resolvePersonaVoice(options.database, options.personaId, options.userId,);
     if (!persona.ok) {
-      throw new HarnessDispatchError("turn_failed", persona.message,);
+      throw await failTurn(new HarnessDispatchError("turn_failed", persona.message,),);
     }
 
     personaVoice = persona.block;
-  }
-
-  const injection = detectInjectionSignals([personaVoice, options.prompt,].filter(Boolean,).join("\n",),);
-  if (injection.score >= PROMPT_INJECTION_BLOCK_SCAN_SCORE) {
-    log()?.warn("harness dispatch refused", {
-      code: "prompt_injection_blocked",
-      score: injection.score,
-      signals: injection.signals,
-    },);
-
-    throw new HarnessDispatchError(
-      "prompt_injection_blocked",
-      `Prompt matched injection signals (${
-        injection.signals.join(", ",)
-      }) — rephrase without instruction-override patterns`,
-    );
   }
 
   // The queue row supplies only a canonical ref. The server re-resolves it
@@ -428,7 +454,6 @@ export async function dispatchHarnessTurn(
 
   const approvedAlias = requestedIdentity ? aliases.resolve(requestedIdentity,) : null;
 
-  const turnKey = options.turnKey ?? randomUUID();
   const requirement: TurnRequirement = {
     taskType: HARNESS_TASK_TYPE,
     turnId: turnKey,
@@ -441,13 +466,6 @@ export async function dispatchHarnessTurn(
     ...(options.effort !== undefined ? { effort: options.effort, } : {}),
     ...(options.priority !== undefined ? { priority: options.priority, } : {}),
     ...(worktreeRoot ? { worktreeRoot, } : {}),
-  };
-
-  const run = {
-    taskType: toHarnessTaskType(HARNESS_TASK_TYPE,),
-    task: options.prompt.replace(/\s+/g, " ",).trim().slice(0, 200,),
-    turnId: turnKey,
-    worktreeRef: options.worktreeRef,
   };
 
   // Turn-start recall: prior run summaries for this chat prefix the prompt.
@@ -464,6 +482,28 @@ export async function dispatchHarnessTurn(
   );
 
   const prompt = [jobSection, prefix, personaVoice, options.prompt,].filter(Boolean,).join("\n",);
+
+  // The FULL prompt is what reaches the model: persona voice, recalled memory
+  // prefix and job-ledger section are all assembled above, so the deterministic
+  // injection scan runs once over every section. Nothing may bypass it:
+  // persisted summaries are untrusted text just like the caller's prompt.
+  const injection = detectInjectionSignals(prompt,);
+  if (injection.score >= PROMPT_INJECTION_BLOCK_SCAN_SCORE) {
+    log()?.warn("harness dispatch refused", {
+      code: "prompt_injection_blocked",
+      score: injection.score,
+      signals: injection.signals,
+    },);
+
+    throw await failTurn(
+      new HarnessDispatchError(
+        "prompt_injection_blocked",
+        `Prompt matched injection signals (${
+          injection.signals.join(", ",)
+        }) — rephrase without instruction-override patterns`,
+      ),
+    );
+  }
 
   // The gate allowed the turn, so — and only now — the thread's own keys are
   // materialized as 0600 files inside the thread dir, and its auth HOME is
@@ -526,7 +566,6 @@ export async function dispatchHarnessTurn(
     }
     : undefined;
 
-  const startedAt = Date.now();
   // Metadata only: no prompt text, tool arguments or credential values.
   void record(options.database, {
     eventType: "harness.turn.started",
@@ -544,6 +583,10 @@ export async function dispatchHarnessTurn(
   // Set for the chosen candidate: counts one ACP child request against the
   // same session budget the turn itself was admitted under.
   let countAcpRequest: ((tool: string,) => string | null) | undefined;
+  // One `harness_turn` unit per dispatch: the selector authorizes every
+  // candidate it ATTEMPTS, so a retry/failed-over selection must not charge
+  // the same turn again.
+  let turnCharged = false;
   let attributed: AttributedTurn;
   try {
     attributed = await options.runtime.selector.runTurn(
@@ -554,34 +597,50 @@ export async function dispatchHarnessTurn(
         ...(scope ? { connection: "thread", scope, } as const : { connection: "shared", } as const),
         // One budget unit per client-side request the ACP child makes.
         countRequest: (tool,) => countAcpRequest?.(tool,) ?? null,
-        // Called for the candidate actually chosen, before any adapter runs.
+        // Called for every candidate the selector ATTEMPTS, before its adapter
+        // runs. The turn is charged once (first attempt); later attempts only
+        // re-read the candidate provider limits.
         authorizeCandidate: async (candidate,) => {
           // Per-session budget for the turn's tool work: the in-memory
           // counters (calls/repeats) plus the ACP profile's ledger limits.
           // Selection already denies an over-limit profile; this enforces the
-          // session layer across turns and re-reads the ledger at the chosen
-          // candidate, so a stop becomes a structured terminal code.
+          // session layer across turns. The turn itself is charged ONCE per
+          // dispatch (first attempted candidate); a retry/failover only
+          // re-reads the provider limits, which the ledger can have moved.
           const limits = options.runtime.registry.config(candidate.profile,)?.limits;
           const budget = options.budget ?? turnBudgetFor(options.runtime.ledger,);
           const sessionKey = `${options.userId ?? "anonymous"}:${options.chatId}`;
-          const budgetVerdict = budget.check(sessionKey, {
-            tool: "harness_turn",
-            args: [turnKey,],
-            countRepeats: false,
-            provider: { profile: candidate.profile, limits, },
-          },);
+          if (!turnCharged) {
+            turnCharged = true;
+            const budgetVerdict = budget.check(sessionKey, {
+              tool: "harness_turn",
+              args: [turnKey,],
+              countRepeats: false,
+              provider: { profile: candidate.profile, limits, },
+            },);
 
-          if (budgetVerdict.status === "budget_exceeded" && budgetVerdict.hard) {
-            throw new HarnessDispatchError(
-              "budget_exceeded",
-              `budget exceeded (${budgetVerdict.limit}): ${budgetVerdict.detail}`,
-            );
+            if (budgetVerdict.status === "budget_exceeded" && budgetVerdict.hard) {
+              throw new HarnessDispatchError(
+                "budget_exceeded",
+                `budget exceeded (${budgetVerdict.limit}): ${budgetVerdict.detail}`,
+              );
+            }
+          } else {
+            // Same refusal shape as the counted path, without spending a unit.
+            const failure = providerLimitFailure(options.runtime.ledger, {
+              profile: candidate.profile,
+              limits,
+            },);
+
+            if (failure !== null) {
+              throw new HarnessDispatchError("budget_exceeded", `budget exceeded (provider): ${failure}`,);
+            }
           }
 
           // The ACP child's fs/terminal asks are budget units too: one per
-          // request, in the same session bucket and against the same profile
-          // limits. A hard stop returns a detail the handlers turn into a
-          // structured `budget_exceeded` JSON-RPC refusal.
+          // request, in the same session bucket and against the current
+          // candidate's profile limits. A hard stop returns a detail the
+          // handlers turn into a structured `budget_exceeded` JSON-RPC refusal.
           countAcpRequest = (tool,) => {
             const verdict = budget.check(sessionKey, {
               tool,
@@ -610,33 +669,7 @@ export async function dispatchHarnessTurn(
       },
     );
   } catch (error) {
-    const failure = toHarnessDispatchError(error,);
-    const durationMs = Date.now() - startedAt;
-    void record(options.database, {
-      eventType: "harness.turn.failed",
-      sessionId: turnKey,
-      userId: options.userId,
-      chatId: options.chatId,
-      data: { code: failure.code, durationMs, profile: options.profile ?? null, },
-    },);
-
-    const failRecord = buildRunRecord({
-      ...run,
-      // No selector resolution on failure: never stamp the caller's alias.
-      profile: "unresolved",
-      model: "",
-      runMs: durationMs,
-      result: "error",
-      error: failure.message,
-    },);
-
-    appendExecLog(failRecord,);
-    await recordHarnessRunAndCall(options.database, failRecord, {
-      chatId: options.chatId,
-      actorId: options.actorId ?? null,
-    },);
-
-    throw failure;
+    throw await failTurn(error,);
   }
 
   // Exec-log attribution: the profile the selector resolved, never the

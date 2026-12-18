@@ -324,7 +324,7 @@ describe("enqueue", () => {
     await queue.idle();
   });
 
-  it("folds a persona voice into the persisted prompt", async () => {
+  it("persists persona_id and forwards it to dispatch", async () => {
     const personaId = `persona-${tag}`;
     await fixture.db.insertInto("personas",).values({
       id: personaId,
@@ -341,44 +341,36 @@ describe("enqueue", () => {
 
     await flush();
 
-    const expected = "[persona voice: Ada]\nSpeaks in short sentences.\n[/persona voice]\nurgent";
-    expect(stub.calls[0]?.prompt,).toBe(expected,);
-    expect((await rowsByPrompt()).has(expected,),).toBe(true,);
+    // The operator prompt is persisted verbatim; rendering the voice is
+    // dispatch's job, so the stub sees the reference, not a folded prompt.
+    expect(stub.calls[0],).toMatchObject({ prompt: "urgent", personaId, },);
+    const row = await fixture.db
+      .selectFrom("harness_queue_turns",)
+      .select(["prompt", "persona_id",],)
+      .where("persona_id", "=", personaId,)
+      .executeTakeFirst();
 
-    stub.settle(expected, "msg-persona",);
+    expect(row,).toEqual({ prompt: "urgent", persona_id: personaId, },);
+
+    stub.settle("urgent", "msg-persona",);
     await queue.idle();
   });
 
-  it("refuses a persona the requester does not own", async () => {
-    const personaId = `persona-foreign-${tag}`;
-    const otherUserId = `user-other-${tag}`;
-    await fixture.db.insertInto("users",).values({
-      id: otherUserId,
-      username: `other-${tag}`,
-      display_name: "Other",
-      role: "solo",
-      status: "active",
-      settings: "{}",
-    },).execute();
+  it("dispatches the operator prompt unchanged when no persona is set", async () => {
+    await queue.enqueue({ requestedBy: userId, requestedRole: "admin", turns: [spec("omp", "plain",),], },);
+    await flush();
 
-    await fixture.db.insertInto("personas",).values({ id: personaId, user_id: otherUserId, name: "Mallory", },)
-      .execute();
+    expect(stub.calls[0],).toMatchObject({ prompt: "plain", personaId: undefined, },);
+    const row = await fixture.db
+      .selectFrom("harness_queue_turns",)
+      .select(["prompt", "persona_id",],)
+      .where("prompt", "=", "plain",)
+      .executeTakeFirst();
 
-    let refusal: unknown;
-    try {
-      await queue.enqueue({
-        requestedBy: userId,
-        requestedRole: "admin",
-        turns: [{ ...spec("omp", "never",), personaId, },],
-      },);
-    } catch (error) {
-      refusal = error;
-    }
+    expect(row,).toEqual({ prompt: "plain", persona_id: null, },);
 
-    expect(refusal,).toBeInstanceOf(HarnessQueueError,);
-    expect((refusal as HarnessQueueError).code,).toBe("persona_unknown",);
-    expect(stub.calls,).toHaveLength(0,);
-    expect((await rowsByPrompt()).size,).toBe(0,);
+    stub.settle("plain", "msg-plain",);
+    await queue.idle();
   });
 
   it("refuses to enqueue while the integration is disabled", async () => {
@@ -916,6 +908,100 @@ describe("end to end through the real dispatch", () => {
     expect(queued?.result_message_id,).toBe(rows[0]?.id,);
     expect(existsSync(execLog,),).toBe(true,);
     expect(dirname(dirname(execLog,),),).toBe(appTmpRoot("harness",),);
+  });
+});
+
+describe("persona at dispatch", () => {
+  /** Compose the real dispatch runtime; returns the fake adapters' logs. */
+  function setupRuntime(): ReturnType<typeof fakeFactory>["logs"] {
+    execLog = join(mkdtempSync(join(appTmpRoot("harness",), "harness-queue-persona-",),), "executions.jsonl",);
+    setExecLogPath(execLog,);
+    initHarnessAdminSettings(acpConfig(),);
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "queued answer", }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+    return logs;
+  }
+
+  /** Insert one persona owned by `ownerId`. */
+  async function insertPersona(id: string, ownerId: string, description: string,): Promise<void> {
+    await fixture.db.insertInto("personas",).values({ id, user_id: ownerId, name: "Ada", description, },).execute();
+  }
+
+  it("renders the live persona: an edit between enqueue and run is reflected", async () => {
+    const logs = setupRuntime();
+    const personaId = `persona-live-${tag}`;
+    await insertPersona(personaId, userId, "First voice.",);
+
+    // Zero cap parks the turn: the persona edit lands before any claim.
+    const parked = createHarnessTurnQueue({ database: fixture.db, runtime: getHarnessRuntime, maxConcurrent: 0, },);
+    await parked.enqueue({
+      requestedBy: userId,
+      requestedRole: "solo",
+      turns: [{ ...spec("omp", "do the thing",), personaId, },],
+    },);
+
+    await fixture.db.updateTable("personas",).set({ description: "Edited voice.", },).where("id", "=", personaId,)
+      .execute();
+
+    const active = createHarnessTurnQueue({ database: fixture.db, runtime: getHarnessRuntime, },);
+    await active.recoverAndPump();
+    await active.idle();
+
+    const prompts = logs.get("omp",)?.prompts ?? [];
+    expect(prompts,).toHaveLength(1,);
+    expect(prompts[0],).toContain("[persona voice: Ada]",);
+    expect(prompts[0],).toContain("Edited voice.",);
+    expect(prompts[0],).not.toContain("First voice.",);
+    expect(prompts[0]?.endsWith("do the thing",),).toBe(true,);
+  });
+
+  it("fails the turn with turn_failed when the persona is unknown", async () => {
+    setupRuntime();
+    const active = createHarnessTurnQueue({ database: fixture.db, runtime: getHarnessRuntime, },);
+    await active.enqueue({
+      requestedBy: userId,
+      requestedRole: "solo",
+      turns: [{ ...spec("omp", "missing persona",), personaId: "missing-persona", },],
+    },);
+
+    await active.idle();
+
+    expect((await rowsByPrompt()).get("missing persona",),).toMatchObject({
+      status: "failed",
+      error_code: "turn_failed",
+      result_message_id: null,
+    },);
+  });
+
+  it("fails the turn with turn_failed when the persona belongs to another user", async () => {
+    setupRuntime();
+    const otherUserId = `user-other-persona-${tag}`;
+    await fixture.db.insertInto("users",).values({
+      id: otherUserId,
+      username: `other-persona-${tag}`,
+      display_name: "Other",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    const personaId = `persona-foreign-${tag}`;
+    await insertPersona(personaId, otherUserId, "Not yours.",);
+
+    const active = createHarnessTurnQueue({ database: fixture.db, runtime: getHarnessRuntime, },);
+    await active.enqueue({
+      requestedBy: userId,
+      requestedRole: "solo",
+      turns: [{ ...spec("omp", "foreign persona",), personaId, },],
+    },);
+
+    await active.idle();
+
+    expect((await rowsByPrompt()).get("foreign persona",),).toMatchObject({
+      status: "failed",
+      error_code: "turn_failed",
+      result_message_id: null,
+    },);
   });
 });
 

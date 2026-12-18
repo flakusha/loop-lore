@@ -820,6 +820,7 @@ export const SCHEMA = new SchemaManifest()
     deadline_at: col("text",),
     worktree_ref: col("text",),
     effort: col("text",),
+    persona_id: col("text",),
   },)
   .table("harness_runs", {
     id: col("text", { primaryKey: true, },),

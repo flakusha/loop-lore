@@ -132,6 +132,7 @@ function queuedRow(id: string, createdAt = T0,): QueuedTurnRow {
     deadline_at: null,
     worktree_ref: null,
     effort: null,
+    persona_id: null,
     owner_slug: null,
     attempts: 0,
     result_message_id: null,

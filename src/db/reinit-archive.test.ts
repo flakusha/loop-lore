@@ -162,27 +162,33 @@ describe("archiveFile", () => {
     }
   });
 
-  test("keeps the source DB when archiving fails", () => {
-    const sourceDir = path.join(tmpDir!, "src-fail",);
-    mkdirSync(sourceDir, { recursive: true, },);
-    const sourcePath = path.join(sourceDir, MOCK_FILE,);
-    writeFileSync(sourcePath, "precious-db",);
+  // Root ignores directory permissions, so a read-only archive root does not
+  // fail the archive: skip explicitly rather than pass without exercising the
+  // failure branch.
+  test.skipIf(process.getuid?.() === 0,)(
+    "keeps the source DB when archiving fails (skipped as root: read-only dir is not enforced)",
+    () => {
+      const sourceDir = path.join(tmpDir!, "src-fail",);
+      mkdirSync(sourceDir, { recursive: true, },);
+      const sourcePath = path.join(sourceDir, MOCK_FILE,);
+      writeFileSync(sourcePath, "precious-db",);
 
-    Bun.env.LOOP_LORE_BACKUP_DIR = path.join(tmpDir!, "backup-fail",);
-    // A read-only archive root fails both the rename and the copy fallback;
-    // the source must survive (the old unlink-on-failure path deleted it).
-    mkdirSync(archiveDir(), { recursive: true, },);
-    chmodSync(archiveDir(), 0o500,);
-    try {
-      archiveFile(sourcePath, noopLog,);
+      Bun.env.LOOP_LORE_BACKUP_DIR = path.join(tmpDir!, "backup-fail",);
+      // A read-only archive root fails both the rename and the copy fallback;
+      // the source must survive (the old unlink-on-failure path deleted it).
+      mkdirSync(archiveDir(), { recursive: true, },);
+      chmodSync(archiveDir(), 0o500,);
+      try {
+        archiveFile(sourcePath, noopLog,);
 
-      expect(readdirSync(sourceDir,),).toEqual([MOCK_FILE,],);
-      expect(readFileSync(sourcePath, "utf8",),).toBe("precious-db",);
-    } finally {
-      chmodSync(archiveDir(), 0o700,);
-      delete Bun.env.LOOP_LORE_BACKUP_DIR;
-    }
-  });
+        expect(readdirSync(sourceDir,),).toEqual([MOCK_FILE,],);
+        expect(readFileSync(sourcePath, "utf8",),).toBe("precious-db",);
+      } finally {
+        chmodSync(archiveDir(), 0o700,);
+        delete Bun.env.LOOP_LORE_BACKUP_DIR;
+      }
+    },
+  );
 
   test("archiveDir falls back to this instance's dir when env is unset", () => {
     delete Bun.env.LOOP_LORE_BACKUP_DIR;

@@ -281,6 +281,21 @@ describe("harnessQueueRoutes", () => {
       },);
     });
 
+    it("forwards the personaId to dispatch", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch,);
+
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [{ profile: "omp", prompt: "voiced", chatId: CHAT_ID, actorId: ACTOR_ID, personaId: "persona-1", },],
+      },);
+
+      expect(res.status,).toBe(200,);
+
+      await flush();
+      expect(stub.calls[0]?.personaId,).toBe("persona-1",);
+      stub.settle("voiced", "msg-voiced",);
+    });
+
     it("rejects an empty batch with 400", async () => {
       composeQueue(stubDispatch().dispatch,);
       const res = await hit("admin", "POST", "/api/v1/harness/queue", { turns: [], },);

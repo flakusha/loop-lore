@@ -788,6 +788,7 @@ export async function insertHarnessQueueTurns(
     deadline_at?: string | null;
     worktree_ref?: string | null;
     effort?: string | null;
+    persona_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

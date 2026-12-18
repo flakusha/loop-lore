@@ -64,7 +64,6 @@ import {
   type DispatchHarnessTurnOutcome,
   HarnessDispatchError,
 } from "./dispatch";
-import { resolvePersonaVoice, } from "./persona-voice";
 import {
   cancelQueuedTurn,
   cancelRunningTurn,
@@ -99,8 +98,9 @@ export interface HarnessQueueTurnSpec {
   /** The prompt the harness works on. */
   prompt: string;
   /**
-   * Optional persona whose voice is folded into the persisted prompt. Its
-   * owner is the enqueueing principal; an unknown id refuses the batch.
+   * Optional persona persisted with the turn. Its voice is resolved at
+   * dispatch time for the enqueueing principal; an unknown or foreign id
+   * fails the turn there, never the enqueue.
    */
   personaId?: string;
   /** The chat the turn's rows land in. */
@@ -172,9 +172,8 @@ export interface HarnessTurnQueue {
    * Insert a batch of turns and start pumping. Returns immediately — the
    * turns run in the background.
    * @throws {HarnessQueueError} `harness_disabled` when no runtime is
-   * composed, `empty_batch` when `turns` is empty, `duplicate_turn_key` when
-   * a live turn already carries the same profile and turn key, and
-   * `persona_unknown` when a turn names a persona the requester does not own.
+   * composed, `empty_batch` when `turns` is empty, and `duplicate_turn_key`
+   * when a live turn already carries the same profile and turn key.
    */
   enqueue(options: EnqueueHarnessTurnBatchOptions,): Promise<{ batchId: string; turnIds: string[] }>;
   /**
@@ -218,29 +217,6 @@ export interface HarnessTurnQueue {
    * work never satisfies it.
    */
   idle(): Promise<void>;
-}
-
-/**
- * Resolve a spec persona and prefix its prompt with the rendered voice.
- * @param database - the queue database
- * @param personaId - the persona reference from the enqueue spec
- * @param userId - the enqueueing principal (the persona owner)
- * @param prompt - the turn prompt to prefix
- * @returns the prompt carrying the delimited voice block
- * @throws {HarnessQueueError} `persona_unknown` when the id is missing or not the requester own.
- */
-async function personaPrompt(
-  database: Kysely<DB>,
-  personaId: string,
-  userId: string,
-  prompt: string,
-): Promise<string> {
-  const persona = await resolvePersonaVoice(database, personaId, userId,);
-  if (!persona.ok) {
-    throw new HarnessQueueError("persona_unknown", persona.message,);
-  }
-
-  return [persona.block, prompt,].filter(Boolean,).join("\n",);
 }
 
 /**
@@ -463,6 +439,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         turnKey: row.turn_key ?? undefined,
         requestedModel: row.requested_model ?? undefined,
         effort: (row.effort ?? undefined) as HarnessEffortLevel | undefined,
+        personaId: row.persona_id ?? undefined,
         priority: row.priority,
       },);
 
@@ -553,18 +530,11 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       const baseMs = Date.now();
       const turns: InsertQueuedTurn[] = [];
       for (const [index, spec,] of enqueueOptions.turns.entries()) {
-        // The queue row has no persona column (a nullable column would need a
-        // migration), so the voice is folded into the persisted prompt: the
-        // claimed turn carries it across processes and restarts.
-        const prompt = spec.personaId === undefined
-          ? spec.prompt
-          : await personaPrompt(options.database, spec.personaId, enqueueOptions.requestedBy, spec.prompt,);
-
         turns.push({
           id: randomUUID(),
           batchId,
           profile: spec.profile,
-          prompt,
+          prompt: spec.prompt,
           chatId: spec.chatId,
           actorId: spec.actorId,
           requestedBy: enqueueOptions.requestedBy,
@@ -575,6 +545,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
           effort: spec.effort ?? null,
           priority: spec.priority ?? 0,
           deadlineAt: spec.deadline ?? null,
+          personaId: spec.personaId ?? null,
           createdAt: toDate(baseMs + index,).toISOString(),
         },);
       }
