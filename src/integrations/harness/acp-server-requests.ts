@@ -6,6 +6,7 @@
 import { AcpAuth, } from "./acp-auth";
 import { type ElicitationAnswer, isElicitationParams, } from "./acp-base";
 import {
+  mcpBudgetTool,
   type PendingPermission,
   PermissionAskGoneError,
   PermissionDecisionRefusedError,
@@ -167,6 +168,10 @@ export abstract class AcpServerRequests extends AcpAuth {
     }
 
     if (this.mcp !== null && isMcpAcpMethod(method,)) {
+      // MCP requests are budget units too: they can drive facade ops and tool
+      // work, so they count through the same seam as fs/terminal requests.
+      const refusal = this.budgetRefusal(mcpBudgetTool(method,),);
+      if (refusal !== null) { return Promise.reject(refusal,); }
       return this.mcp.handle(method, params,);
     }
 

@@ -581,7 +581,11 @@ export async function dispatchHarnessTurn(
   },);
 
   // Set for the chosen candidate: counts one ACP child request against the
-  // same session budget the turn itself was admitted under.
+  // same session budget the turn itself was admitted under. Shared probed
+  // connections stay uncounted: their child spawns during the probe, so
+  // server-request handlers run in the probe's async context, not this
+  // turn's (jsonrpc-process.ts:326,401) - a late-bound counter cannot
+  // attribute them to a turn.
   let countAcpRequest: ((tool: string,) => string | null) | undefined;
   // One `harness_turn` unit per dispatch: the selector authorizes every
   // candidate it ATTEMPTS, so a retry/failed-over selection must not charge

@@ -397,9 +397,11 @@ export interface HarnessAdapterCommandOptions {
   writeTextFile?: (path: string, content: string,) => Promise<void>;
   /**
    * Counts one client-side request the ACP child makes (fs bridge, terminal
-   * methods) against the turn's session budget. Returns null to allow it, or
-   * a refusal detail when the budget is exhausted; the request is then
-   * refused with a `budget_exceeded` JSON-RPC error and never executed.
+   * methods, MCP facade) against the turn's session budget, under a stable
+   * unit name per method (fs_read/fs_write, the terminal method name, and
+   * mcp_list/mcp_call/mcp_ping). Returns null to allow it, or a refusal detail
+   * when the budget is exhausted; the request is then refused with a
+   * `budget_exceeded` JSON-RPC error and never executed.
    */
   countRequest?: (tool: string,) => string | null;
   /**
@@ -454,6 +456,28 @@ export function adapterFactoryOptions(input: {
   if (countRequest !== undefined) { return { ...base, countRequest, }; }
 
   return empty ? undefined : base;
+}
+
+/**
+ * Stable budget unit name for one `mcp/*` request the ACP child makes, as the
+ * `countRequest` contract names it. Known methods get a short stable name so
+ * the session budget's per-tool limits and repeat keys never depend on wire
+ * spelling; an unknown `mcp/*` method keeps its wire name (still counted,
+ * never silently free).
+ * @param method - the `mcp/*` wire method
+ * @returns the budget unit name
+ */
+export function mcpBudgetTool(method: string,): string {
+  switch (method) {
+    case "mcp/list_tools":
+      return "mcp_list";
+    case "mcp/call_tool":
+      return "mcp_call";
+    case "mcp/ping":
+      return "mcp_ping";
+    default:
+      return method;
+  }
 }
 
 /**

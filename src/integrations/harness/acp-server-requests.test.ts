@@ -14,12 +14,14 @@ import { describe, expect, it, } from "bun:test";
 import { AcpServerRequests, } from "./acp-server-requests";
 import { type HarnessUsageReport, } from "./adapter-types";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
+import { McpOverAcpBridge, type McpOverAcpOptions, } from "./mcp-over-acp";
 
 /** Knobs for the fs bridge probe; every unset bridge stays inert. */
 interface FsSliceProbeOptions {
   read: (path: string,) => Promise<string>;
   write?: (path: string, content: string,) => Promise<void>;
   countRequest?: (tool: string,) => string | null;
+  mcp?: McpOverAcpOptions;
 }
 
 /** The fs bridge alone: every other slice of the connection stays inert. */
@@ -33,6 +35,8 @@ class FsSliceProbe extends AcpServerRequests {
       ...(options.write === undefined ? {} : { writeTextFile: options.write, }),
       ...(options.countRequest === undefined ? {} : { countRequest: options.countRequest, }),
     },);
+
+    this.mcp = options.mcp === undefined ? null : new McpOverAcpBridge(options.mcp,);
   }
 
   /** Serve one `fs/read_text_file` ask through the real request path. */
@@ -43,6 +47,11 @@ class FsSliceProbe extends AcpServerRequests {
   /** Serve one `fs/write_text_file` ask through the real request path. */
   write(params: unknown,): Promise<unknown> {
     return this.handleServerRequest("fs/write_text_file", params,);
+  }
+
+  /** Serve one `mcp/*` ask through the real request path. */
+  mcpRequest(method: string, params: unknown,): Promise<unknown> {
+    return this.handleServerRequest(method, params,);
   }
 
   protected toCoreModelId(wireModelId: string,): string {
@@ -158,5 +167,51 @@ describe("fs bridge request budget", () => {
 
     expect(tools,).toEqual(["fs_write",],);
     expect(writes,).toEqual(["note.txt:hi",],);
+  });
+});
+
+describe("MCP bridge request budget", () => {
+  it("counts an allowed MCP request as one unit and serves it", async () => {
+    const tools: string[] = [];
+    const probe = new FsSliceProbe({
+      read: () => Promise.resolve("",),
+      mcp: { context: () => null, },
+      countRequest: (tool,) => {
+        tools.push(tool,);
+        return null;
+      },
+    },);
+
+    const result = await probe.mcpRequest("mcp/ping", {},);
+
+    expect(result,).toEqual({},);
+    expect(tools,).toEqual(["mcp_ping",],);
+  });
+
+  it("refuses an MCP request the budget stops and never reaches the bridge", async () => {
+    let reached = false;
+    const tools: string[] = [];
+    const probe = new FsSliceProbe({
+      read: () => Promise.resolve("",),
+      mcp: {
+        context: () => {
+          reached = true;
+          return null;
+        },
+      },
+      countRequest: (tool,) => {
+        tools.push(tool,);
+        return "toolCalls: 1 tool calls used (ceiling 1)";
+      },
+    },);
+
+    const refusal = await probe.mcpRequest("mcp/call_tool", { name: "anything", },)
+      .catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(JsonRpcRequestError,);
+    expect((refusal as JsonRpcRequestError).code,).toBe(-32000,);
+    expect((refusal as JsonRpcRequestError).message,).toContain("budget_exceeded (mcp_call)",);
+    expect(tools,).toEqual(["mcp_call",],);
+    expect(reached,).toBe(false,);
   });
 });
