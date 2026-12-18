@@ -26,8 +26,11 @@ import type {
 /**
  * @param path
  */
-function expandPath(path: string,): string {
-  if (path.startsWith("~",)) {
+export function expandPath(path: string,): string {
+  if (path === "~") {
+    return homedir();
+  }
+  if (path.startsWith("~/",)) {
     return `${homedir()}${path.slice(1,)}`;
   }
 

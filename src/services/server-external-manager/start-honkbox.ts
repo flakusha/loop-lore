@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { homedir, } from "node:os";
 import { resolve, } from "node:path";
 import {
   BINARY_CANDIDATES,
@@ -16,14 +17,16 @@ import type { HonkboxOptions, ServerExternalHost, ServerInstance, } from "./type
 /**
  * @param path
  */
-function expandPath(path: string,): string {
+export function expandPath(path: string,): string {
+  if (path === "~") {
+    return homedir();
+  }
   if (path.startsWith("~/",)) {
-    return `${process.env.HOME ?? ""}${path.slice(1,)}`;
+    return `${homedir()}${path.slice(1,)}`;
   }
 
   return path;
 }
-
 /**
  * Start honkbox server (`honkbox serve`) on the given port.
  *
