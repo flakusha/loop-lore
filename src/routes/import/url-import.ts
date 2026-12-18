@@ -12,12 +12,12 @@ import type { Kysely, } from "kysely";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
-import { authenticate, } from "../../middleware/auth";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import { ErrorResponse, ImportUrlBody, } from "../../validation/schemas";
 import { HttpStatus, type HttpStatusCode, jsonError, } from "../http-utils";
 import { importFromBytes, } from "./handle";
+import { requireUser, } from "./shared";
 import type { ImportBytesProvenance, } from "./types";
 import { fetchCardByUrl, validateImportUrl, } from "./url-fetch";
 
@@ -26,28 +26,6 @@ interface AuthContext {
   t?: TranslatorFn;
 }
 type Ctx = Context & AuthContext;
-
-/**
- * Authenticate like `POST /actors/import`: direct `authenticate()` call,
- * session user id required.
- * @returns the auth context, or a ready-to-return 401 Response
- */
-async function requireUser(
-  ctx: { request: Request },
-  database: Kysely<DB>,
-  authConfig: AuthConfig,
-): Promise<{ userId: string; userRole: string | null } | Response> {
-  const authResult = await authenticate({ request: ctx.request, database, authConfig, },);
-  if (authResult instanceof Response) { return authResult; }
-  if (!authResult.context.userId) {
-    return jsonError({
-      message: "Missing or invalid Authorization header",
-      status: HttpStatus.Unauthorized,
-    },);
-  }
-
-  return { userId: authResult.context.userId, userRole: authResult.context.userRole, };
-}
 
 /** Map a url-fetch failure onto the public error surface. */
 function fetchErrorResponse(error: unknown,): Response {

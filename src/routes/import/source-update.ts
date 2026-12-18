@@ -13,13 +13,11 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { parseCharacterCard, } from "../../characters/parser";
 import { ChubSource, } from "../../characters/sources/chub";
-import { SourceBlockedError, SourceRateLimitedError, } from "../../characters/sources/rate-limiter";
 import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, } from "../../characters/sources/types";
 import type { CanonicalCharacter, } from "../../characters/spec";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { authenticate, } from "../../middleware/auth";
 
 import { ActorIdParams, ErrorResponse, } from "../../validation/schemas";
 import {
@@ -28,6 +26,7 @@ import {
   SourceUpdateResponse,
 } from "../../validation/schemas/character-updates";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requireUser, sourceErrorResponse, } from "./shared";
 import {
   buildApplyUpdate,
   computeTextDiff,
@@ -54,52 +53,6 @@ type ActorRow = {
   source_url: string | null;
   [column: string]: unknown;
 };
-
-/**
- * Authenticate like `POST /actors/import`: direct `authenticate()` call,
- * session user id required.
- * @returns the auth context, or a ready-to-return 401 Response
- */
-async function requireUser(
-  ctx: { request: Request },
-  database: Kysely<DB>,
-  authConfig: AuthConfig,
-): Promise<{ userId: string; userRole: string | null } | Response> {
-  const authResult = await authenticate({ request: ctx.request, database, authConfig, },);
-  if (authResult instanceof Response) { return authResult; }
-  if (!authResult.context.userId) {
-    return jsonError({
-      message: "Missing or invalid Authorization header",
-      status: HttpStatus.Unauthorized,
-    },);
-  }
-
-  return { userId: authResult.context.userId, userRole: authResult.context.userRole, };
-}
-
-/** Map provider failures onto the public error surface (mirrors remote.ts). */
-function sourceErrorResponse(error: unknown,): Response {
-  if (error instanceof SourceBlockedError) {
-    return jsonError({
-      message: error.message,
-      status: HttpStatus.ServiceUnavailable,
-      data: { code: "source_blocked", retryAfterMs: error.retryAfterMs, },
-    },);
-  }
-
-  if (error instanceof SourceRateLimitedError) {
-    return jsonError({
-      message: error.message,
-      status: HttpStatus.TooManyRequests,
-      data: { code: "rate_limited", retryAfterMs: error.retryAfterMs, },
-    },);
-  }
-
-  return jsonError({
-    message: error instanceof Error ? error.message : "source request failed",
-    status: HttpStatus.BadGateway,
-  },);
-}
 
 /**
  * Download + parse the remote card (same parse entry as the import path).

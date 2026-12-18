@@ -47,6 +47,37 @@ function seedStrategyOf(value: string | undefined,): "reuse" | undefined {
   return value === "reuse" ? "reuse" : undefined;
 }
 
+type OwnedJob = {
+  actorId: string;
+  jobId: string;
+  job: NonNullable<ReturnType<EmotionAvatarService["getJobStatus"]>>;
+};
+
+/**
+ * Resolve the caller-owned actor and one of its jobs from the path params.
+ * requireOwnedActor only proves ownership of the actor in the PATH; the job
+ * carries its own actor, so a mismatch is an IDOR attempt and maps to 404
+ * before any destructive call runs.
+ * @returns the owned job, or a ready-to-return error Response
+ */
+async function ownedJob(
+  ctx: any,
+  database: HandlerOpts["database"],
+  service: EmotionAvatarService,
+): Promise<OwnedJob | Response> {
+  const access = await requireOwnedActor(ctx, database,);
+  if (access instanceof Response) { return access; }
+  const { actorId, } = access;
+
+  const { jobId, } = ctx.params as { jobId: string };
+  const job = service.getJobStatus(jobId as any,);
+  if (!job || job.actorId !== actorId) {
+    return emotionJobNotFoundResponse(ctx.t,);
+  }
+
+  return { actorId, jobId, job, };
+}
+
 /**
  * @param opts
  * @param prefix
@@ -69,51 +100,25 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
     },)
     // ── Get specific job status ───────────────────────────────────
     .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId`, async (ctx: any,) => {
-      const access = await requireOwnedActor(ctx, database,);
-      if (access instanceof Response) { return access; }
-      const { actorId, } = access;
+      const owned = await ownedJob(ctx, database, emotionAvatarService,);
+      if (owned instanceof Response) { return owned; }
 
-      const { jobId, } = ctx.params as { jobId: string };
-      const job = emotionAvatarService.getJobStatus(jobId as any,);
-      // requireOwnedActor only proves the caller owns the actor in the PATH.
-      // The job carries its own actor, so owning any single actor would let a
-      // caller read another tenant's job (IDOR).
-      if (!job || job.actorId !== actorId) {
-        return emotionJobNotFoundResponse(ctx.t,);
-      }
-
-      return jsonResponse(job,);
+      return jsonResponse(owned.job,);
     },)
     // ── Stream job progress over SSE ────────────────────────────
     .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/stream`, async (ctx: any,) => {
-      const access = await requireOwnedActor(ctx, database,);
-      if (access instanceof Response) { return access; }
-      const { actorId, } = access;
+      const owned = await ownedJob(ctx, database, emotionAvatarService,);
+      if (owned instanceof Response) { return owned; }
 
-      const { jobId, } = ctx.params as { jobId: string };
-      const job = emotionAvatarService.getJobStatus(jobId as any,);
-      if (!job || job.actorId !== actorId) {
-        return jsonError({ message: "Job not found", status: HttpStatus.NotFound, },);
-      }
-
-      return handleJobStream(job,);
+      return handleJobStream(owned.job,);
     },)
     // ── Cancel a running job ──────────────────────────────────────
     .post(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/cancel`, async (ctx: any,) => {
-      const access = await requireOwnedActor(ctx, database,);
-      if (access instanceof Response) { return access; }
-      const { actorId, } = access;
+      // ownedJob rejects a foreign job before the destructive cancelJob runs.
+      const owned = await ownedJob(ctx, database, emotionAvatarService,);
+      if (owned instanceof Response) { return owned; }
 
-      const { jobId, } = ctx.params as { jobId: string };
-      // ORDER IS LOAD-BEARING: cancelJob returns only a boolean and
-      // irreversibly destroys the job, so a foreign caller must be rejected
-      // before it is invoked.
-      const job = emotionAvatarService.getJobStatus(jobId as any,);
-      if (!job || job.actorId !== actorId) {
-        return emotionJobNotFoundResponse(ctx.t,);
-      }
-
-      const cancelled = emotionAvatarService.cancelJob(jobId as any,);
+      const cancelled = emotionAvatarService.cancelJob(owned.jobId as any,);
       if (!cancelled) {
         return jsonError({
           message: ctx.t?.("characters.emotionJobAlreadyCompleted",) ?? "Job not found or already completed",

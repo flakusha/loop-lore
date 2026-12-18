@@ -15,10 +15,10 @@ import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, } from "../../characters/sources/types";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { authenticate, } from "../../middleware/auth";
 import { safeFetch, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import { HttpStatus, type HttpStatusCode, jsonError, } from "../http-utils";
+import { requireUser, } from "./shared";
 
 /** Plugin options. `sources` defaults to the built-in Chub source. */
 export interface ThumbnailRoutesOpts {
@@ -33,28 +33,6 @@ const TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308,],);
 const UNSUPPORTED_MEDIA_TYPE = 415 as HttpStatusCode;
-
-/**
- * Authenticate like `POST /actors/import`: direct `authenticate()` call,
- * session user id required.
- * @returns the auth context, or a ready-to-return 401 Response
- */
-async function requireUser(
-  ctx: { request: Request },
-  database: Kysely<DB>,
-  authConfig: AuthConfig,
-): Promise<{ userId: string; userRole: string | null } | Response> {
-  const authResult = await authenticate({ request: ctx.request, database, authConfig, },);
-  if (authResult instanceof Response) { return authResult; }
-  if (!authResult.context.userId) {
-    return jsonError({
-      message: "Missing or invalid Authorization header",
-      status: HttpStatus.Unauthorized,
-    },);
-  }
-
-  return { userId: authResult.context.userId, userRole: authResult.context.userRole, };
-}
 
 /** Read a streamed response body under a hard byte cap; null past the cap. */
 async function readCapped(response: Response,): Promise<Buffer | null> {

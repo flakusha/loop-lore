@@ -24,20 +24,29 @@ import {
  * @param database
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { character: { ":slug": { get: { ...; }; }; }; } & ... 8 more ... & { ...; }, { ...; }, { ...; }>}
  */
+/** HX-Request header decides fragment vs full layout. */
+function isHtmxRequest(ctx: { request: Request },): boolean {
+  return ctx.request.headers.get("HX-Request",) === "true";
+}
+
+/** Render the served view, or the router's plain 404 when it is missing. */
+function served(result: Response | null,): Response {
+  return result ?? new Response("Not found", { status: 404, },);
+}
+
 export function pagesRoutes(database: Kysely<DB>,) {
   const nsfwGuard = requirePermission("admin.system",);
   return new Elysia({ name: "views-pages", },)
     // ── Character routes ───────────────────────────────────────
     .get("/character/:slug", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = serveCharacterChatList(ctx.params.slug, isHtmx, ctx.userId, ctx.sessionId, ctx.request,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     .get("/character/:slug/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = await serveCharacterEdit(
         ctx.params.slug,
         database,
@@ -48,13 +57,12 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     .get("/character/:slug/:chatId", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = serveCharacterChat(
         ctx.params.slug,
         ctx.params.chatId,
@@ -64,13 +72,12 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.request,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     .get("/characters/:id/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = await serveCharacterEdit(
         ctx.params.id,
         database,
@@ -81,22 +88,20 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     // ── World routes ───────────────────────────────────────────
     .get("/worlds", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = serveWorldsList(isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     .get("/worlds/:id", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = await serveWorldDetail(
         ctx.params.id,
         database,
@@ -108,13 +113,12 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.userRole,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     .get("/worlds/:id/edit", async (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const result = await serveWorldEdit(
         ctx.params.id,
         database,
@@ -125,25 +129,23 @@ export function pagesRoutes(database: Kysely<DB>,) {
         ctx.t,
       );
 
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
     // ── Admin view (302 redirect for unauthenticated UX) ─────────
     .guard({ beforeHandle: adminViewGuard, }, (app,) =>
       app.get("/views/admin", (ctx: any,) => {
-        const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+        const isHtmx = isHtmxRequest(ctx,);
         const result = serveView("admin", isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-        if (result) { return result; }
-        return new Response("Not found", { status: 404, },);
+        return served(result,);
       }, {
         response: { 200: SuccessResponse, },
       },),)
     // ── NSFW moderation (defense-in-depth: admin.system) ─────
     .guard({ beforeHandle: nsfwGuard, }, (app,) =>
       app.get("/views/nsfw-moderation", async (ctx: any,) => {
-        const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+        const isHtmx = isHtmxRequest(ctx,);
         const targetUserId = (ctx.query?.userId as string | undefined) || (ctx.userId as string);
         const result = await serveNsfwModerationAudit(
           database,
@@ -155,14 +157,13 @@ export function pagesRoutes(database: Kysely<DB>,) {
           ctx.t,
         );
 
-        if (result) { return result; }
-        return new Response("Not found", { status: 404, },);
+        return served(result,);
       }, {
         response: { 200: SuccessResponse, },
       },),)
     // ── View templates (non-admin) ──────────────────────────────
     .get("/views/:name", (ctx: any,) => {
-      const isHtmx = ctx.request.headers.get("HX-Request",) === "true";
+      const isHtmx = isHtmxRequest(ctx,);
       const name = ctx.params.name as string;
 
       // Redirect .html extensions to clean path; non-allowed views to /views/
@@ -181,8 +182,7 @@ export function pagesRoutes(database: Kysely<DB>,) {
       }
 
       const result = serveView(name, isHtmx, ctx.userId, ctx.sessionId, ctx.request, ctx.t,);
-      if (result) { return result; }
-      return new Response("Not found", { status: 404, },);
+      return served(result,);
     }, {
       response: { 200: SuccessResponse, },
     },)
