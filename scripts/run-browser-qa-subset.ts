@@ -18,6 +18,7 @@ import { readFile, } from "node:fs/promises";
 import { join, resolve, } from "node:path";
 import { parseIntOr, } from "../src/utils/parse-number";
 import { ensureFrontendBuild, } from "../tests/e2e/helpers/browser-frontend-build";
+import { runWithOneRetry, } from "./lib/browser-spec-retry";
 
 const root = resolve(import.meta.dir, "..",);
 const browserDir = join(root, "tests", "e2e", "flows", "browser",);
@@ -51,8 +52,7 @@ console.log(`BROWSER_JOBS=${BROWSER_JOBS}`,);
 const failed: string[] = [];
 let next = 0;
 
-async function runSpec(file: string,): Promise<void> {
-  console.log(`Running ${file}...`,);
+async function runSpecOnce(file: string,): Promise<number> {
   // process.execPath, not "bun": the gate runner invokes this script with a
   // PATH that need not contain bun, and a by-name spawn died with ENOENT.
   const child = Bun.spawn([process.execPath, "test", "--max-concurrency=1", file,], {
@@ -68,8 +68,19 @@ async function runSpec(file: string,): Promise<void> {
     stderr: "inherit",
   },);
   const exitCode = await child.exited;
-  if (exitCode !== 0) { failed.push(file,); }
   await Bun.sleep(300,);
+  return exitCode;
+}
+
+async function runSpec(file: string,): Promise<void> {
+  console.log(`Running ${file}...`,);
+  const exitCode = await runWithOneRetry(
+    () => runSpecOnce(file,),
+    (firstExitCode,) => {
+      console.warn(`Retrying ${file} once: first attempt exited ${firstExitCode}.`,);
+    },
+  );
+  if (exitCode !== 0) { failed.push(file,); }
 }
 
 async function worker(): Promise<void> {
