@@ -23,6 +23,18 @@ import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
 import { prepareCommit, } from "./commit-credentials";
 import { scanPatchForSecrets, } from "./secret-scan";
 import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+// Cohesive agent commit route: guard, patch scan, giwt runner, handler.
+/**
+ * `POST /api/v1/agent/commit` — GPG-signed commit through the pinned giwt CLI.
+ *
+ * No direct git commit/merge, no `commit.gpgsign=false` / `-S none`, and no
+ * stored passphrase: unlocking stays agent-side. A failed or unsigned run is
+ * a 503 refusal, never a silent success.
+ */
 /** Worktree branches come from our own DB but stay plain ref names. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
 
