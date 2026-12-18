@@ -2621,3 +2621,48 @@ export interface HarnessExternalTranscripts {
   imported_by: string | null;
   imported_at: string;
 }
+
+// ── rag_documents ────────────────────────────────────────────
+export interface RagDocuments {
+  id: string;
+  source_kind: string;
+  source_id: string;
+  source_uri: string | null;
+  title: string | null;
+  content_hash: string;
+  mime_type: string | null;
+  byte_size: number | null;
+  scope_user_id: string | null;
+  scope_world_id: string | null;
+  scope_chat_id: string | null;
+  visibility: Generated<string>;
+  status: string;
+  chunk_count: Generated<number>;
+  token_count: number | null;
+  meta_json: Generated<string>;
+  created_at: number;
+  updated_at: number;
+}
+
+// ── rag_chunks ────────────────────────────────────────────
+export interface RagChunks {
+  id: string;
+  document_id: string;
+  chunk_index: number;
+  content: string;
+  content_hash: string;
+  token_estimate: number;
+  start_offset: number | null;
+  end_offset: number | null;
+  meta_json: Generated<string>;
+  created_at: number;
+}
+
+// ── rag_chunk_embeddings ────────────────────────────────────────────
+export interface RagChunkEmbeddings {
+  chunk_id: string;
+  model: string;
+  dimensions: number;
+  vector_blob: Uint8Array;
+  created_at: number;
+}

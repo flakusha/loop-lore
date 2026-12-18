@@ -4493,3 +4493,46 @@ export const HarnessExternalTranscriptsSchema = t.Object({
   error: t.Optional(t.String(),),
   imported_by: t.Optional(t.String(),),
 },);
+
+// ── rag_documents ────────────────────────────────────────────
+export const RagDocumentsSchema = t.Object({
+  source_kind: t.String(),
+  source_id: t.String(),
+  content_hash: t.String(),
+  status: t.String(),
+  created_at: t.Number(),
+  updated_at: t.Number(),
+  source_uri: t.Optional(t.String(),),
+  title: t.Optional(t.String(),),
+  mime_type: t.Optional(t.String(),),
+  byte_size: t.Optional(t.Number(),),
+  scope_user_id: t.Optional(t.String(),),
+  scope_world_id: t.Optional(t.String(),),
+  scope_chat_id: t.Optional(t.String(),),
+  visibility: t.Optional(t.String(),),
+  chunk_count: t.Optional(t.Number(),),
+  token_count: t.Optional(t.Number(),),
+  meta_json: t.Optional(t.String(),),
+},);
+
+// ── rag_chunks ────────────────────────────────────────────
+export const RagChunksSchema = t.Object({
+  document_id: t.String(),
+  chunk_index: t.Number(),
+  content: t.String(),
+  content_hash: t.String(),
+  token_estimate: t.Number(),
+  created_at: t.Number(),
+  start_offset: t.Optional(t.Number(),),
+  end_offset: t.Optional(t.Number(),),
+  meta_json: t.Optional(t.String(),),
+},);
+
+// ── rag_chunk_embeddings ────────────────────────────────────────────
+export const RagChunkEmbeddingsSchema = t.Object({
+  model: t.String(),
+  dimensions: t.Number(),
+  vector_blob: t.String(),
+  created_at: t.Number(),
+  chunk_id: t.Optional(t.String(),),
+},);

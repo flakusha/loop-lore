@@ -286,4 +286,7 @@ export interface DB {
   migration_hashes: import("./schema-core").MigrationHashes;
   asset_reviews: import("./schema-core").AssetReviews;
   harness_external_transcripts: import("./schema-core").HarnessExternalTranscripts;
+  rag_documents: import("./schema-core").RagDocuments;
+  rag_chunks: import("./schema-core").RagChunks;
+  rag_chunk_embeddings: import("./schema-core").RagChunkEmbeddings;
 }

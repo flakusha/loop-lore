@@ -3848,6 +3848,24 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_rag_chunk_embeddings_1",
+      "tbl_name": "rag_chunk_embeddings",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_rag_chunks_1",
+      "tbl_name": "rag_chunks",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_rag_documents_1",
+      "tbl_name": "rag_documents",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_ranking_snapshots_1",
       "tbl_name": "ranking_snapshots",
       "sql": ""
@@ -4433,6 +4451,18 @@
       "name": "uq_prompt_templates_default_global",
       "tbl_name": "prompt_templates",
       "sql": "CREATE UNIQUE INDEX uq_prompt_templates_default_global ON prompt_templates (modality) WHERE is_default = 'default' AND model_family IS NULL"
+    },
+    {
+      "type": "index",
+      "name": "uq_rag_chunks_document_index",
+      "tbl_name": "rag_chunks",
+      "sql": "CREATE UNIQUE INDEX uq_rag_chunks_document_index on rag_chunks (document_id, chunk_index)"
+    },
+    {
+      "type": "index",
+      "name": "uq_rag_documents_source",
+      "tbl_name": "rag_documents",
+      "sql": "CREATE UNIQUE INDEX uq_rag_documents_source on rag_documents (source_kind, source_id)"
     },
     {
       "type": "index",
@@ -5816,6 +5846,60 @@
     },
     {
       "type": "table",
+      "name": "rag_chunk_embeddings",
+      "tbl_name": "rag_chunk_embeddings",
+      "sql": "CREATE TABLE rag_chunk_embeddings (chunk_id text primary key references rag_chunks (id) on delete cascade, model text not null, dimensions integer not null, vector_blob blob not null, created_at integer not null)"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks",
+      "tbl_name": "rag_chunks",
+      "sql": "CREATE TABLE rag_chunks (id text primary key, document_id text not null references rag_documents (id) on delete cascade, chunk_index integer not null, content text not null, content_hash text not null, token_estimate integer not null, start_offset integer, end_offset integer, meta_json text default ('{}') not null, created_at integer not null)"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts",
+      "tbl_name": "rag_chunks_fts",
+      "sql": "CREATE VIRTUAL TABLE rag_chunks_fts USING fts5( chunk_id UNINDEXED, document_id UNINDEXED, content, tokenize = 'porter unicode61' )"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts_config",
+      "tbl_name": "rag_chunks_fts_config",
+      "sql": "CREATE TABLE 'rag_chunks_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts_content",
+      "tbl_name": "rag_chunks_fts_content",
+      "sql": "CREATE TABLE 'rag_chunks_fts_content'(id INTEGER PRIMARY KEY, c0, c1, c2)"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts_data",
+      "tbl_name": "rag_chunks_fts_data",
+      "sql": "CREATE TABLE 'rag_chunks_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts_docsize",
+      "tbl_name": "rag_chunks_fts_docsize",
+      "sql": "CREATE TABLE 'rag_chunks_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+      "type": "table",
+      "name": "rag_chunks_fts_idx",
+      "tbl_name": "rag_chunks_fts_idx",
+      "sql": "CREATE TABLE 'rag_chunks_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
+      "name": "rag_documents",
+      "tbl_name": "rag_documents",
+      "sql": "CREATE TABLE rag_documents (id text primary key, source_kind text not null, source_id text not null, source_uri text, title text, content_hash text not null, mime_type text, byte_size integer, scope_user_id text, scope_world_id text, scope_chat_id text, visibility text default 'private' not null, status text not null, chunk_count integer default 0 not null, token_count integer, meta_json text default ('{}') not null, created_at integer not null, updated_at integer not null)"
+    },
+    {
+      "type": "table",
       "name": "ranking_snapshots",
       "tbl_name": "ranking_snapshots",
       "sql": "CREATE TABLE ranking_snapshots (id text default (lower(hex(randomblob(16)))) primary key, source text not null, source_key text default '' not null, version text not null, checksum text, fetched_at text default (datetime('now')) not null, next_refresh_after text not null, row_count integer, payload text default '[]' not null, status text default 'ok' not null, last_error text, meta text default '{}' not null)"
@@ -6275,6 +6359,24 @@
       "name": "messages_fts_au",
       "tbl_name": "messages",
       "sql": "CREATE TRIGGER messages_fts_au AFTER UPDATE OF content_plaintext ON messages BEGIN DELETE FROM messages_fts WHERE rowid = old.rowid; INSERT INTO messages_fts(rowid, message_id, chat_id, content) VALUES (new.rowid, new.id, new.chat_id, new.content_plaintext); END"
+    },
+    {
+      "type": "trigger",
+      "name": "rag_chunks_fts_ad",
+      "tbl_name": "rag_chunks",
+      "sql": "CREATE TRIGGER rag_chunks_fts_ad AFTER DELETE ON rag_chunks BEGIN DELETE FROM rag_chunks_fts WHERE chunk_id = old.id; END"
+    },
+    {
+      "type": "trigger",
+      "name": "rag_chunks_fts_ai",
+      "tbl_name": "rag_chunks",
+      "sql": "CREATE TRIGGER rag_chunks_fts_ai AFTER INSERT ON rag_chunks BEGIN INSERT INTO rag_chunks_fts(chunk_id, document_id, content) VALUES (new.id, new.document_id, new.content); END"
+    },
+    {
+      "type": "trigger",
+      "name": "rag_chunks_fts_au",
+      "tbl_name": "rag_chunks",
+      "sql": "CREATE TRIGGER rag_chunks_fts_au AFTER UPDATE OF content ON rag_chunks BEGIN DELETE FROM rag_chunks_fts WHERE chunk_id = old.id; INSERT INTO rag_chunks_fts(chunk_id, document_id, content) VALUES (new.id, new.document_id, new.content); END"
     },
     {
       "type": "trigger",
@@ -28659,6 +28761,465 @@
           "match": "NONE"
         }
       ]
+    },
+    "rag_chunk_embeddings": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "chunk_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "model",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "dimensions",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "vector_blob",
+          "type": "BLOB",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "rag_chunks",
+          "from": "chunk_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
+    "rag_chunks": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "document_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "chunk_index",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "content",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "content_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "token_estimate",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "start_offset",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "end_offset",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "meta_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "rag_documents",
+          "from": "document_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
+    "rag_chunks_fts": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "chunk_id",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 1,
+          "name": "document_id",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "content",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_chunks_fts_config": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "k",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "v",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_chunks_fts_content": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "c0",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "c1",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "c2",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_chunks_fts_data": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "block",
+          "type": "BLOB",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_chunks_fts_docsize": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "sz",
+          "type": "BLOB",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_chunks_fts_idx": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "segid",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "term",
+          "type": "",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "pgno",
+          "type": "",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "rag_documents": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "source_kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "source_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "source_uri",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "title",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "content_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "mime_type",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "byte_size",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "scope_user_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "scope_world_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "scope_chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "visibility",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'private'",
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "chunk_count",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "token_count",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "meta_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 17,
+          "name": "updated_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
     },
     "ranking_snapshots": {
       "info": [

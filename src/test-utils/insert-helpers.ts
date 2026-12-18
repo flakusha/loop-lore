@@ -7372,3 +7372,88 @@ export async function insertHarnessExternalTranscripts(
   },);
   return id;
 }
+
+/** Insert a rag_documents row. */
+export async function insertRagDocuments(
+  db: Db,
+  source_kind: string,
+  source_id: string,
+  content_hash: string,
+  status: string,
+  created_at: number,
+  updated_at: number,
+  opts?: {
+    id?: string;
+    source_uri?: string | null;
+    title?: string | null;
+    mime_type?: string | null;
+    byte_size?: number | null;
+    scope_user_id?: string | null;
+    scope_world_id?: string | null;
+    scope_chat_id?: string | null;
+    visibility?: string;
+    chunk_count?: number;
+    token_count?: number | null;
+    meta_json?: string;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("rag_documents",).values({
+    id,
+    source_kind,
+    source_id,
+    content_hash,
+    status,
+    created_at,
+    updated_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a rag_chunks row. */
+export async function insertRagChunks(
+  db: Db,
+  document_id: string,
+  chunk_index: number,
+  content: string,
+  content_hash: string,
+  token_estimate: number,
+  created_at: number,
+  opts?: { id?: string; start_offset?: number | null; end_offset?: number | null; meta_json?: string },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("rag_chunks",).values({
+    id,
+    document_id,
+    chunk_index,
+    content,
+    content_hash,
+    token_estimate,
+    created_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a rag_chunk_embeddings row. */
+export async function insertRagChunkEmbeddings(
+  db: Db,
+  model: string,
+  dimensions: number,
+  vector_blob: Uint8Array,
+  created_at: number,
+  opts: { chunk_id: string },
+): Promise<string> {
+  const { ...restOpts } = opts as Record<string, unknown>;
+  await db.insertInto("rag_chunk_embeddings",).values({
+    model,
+    dimensions,
+    vector_blob,
+    created_at,
+    ...restOpts,
+  } as any,).execute();
+  return (restOpts as Record<string, unknown>).chunk_id as string;
+}

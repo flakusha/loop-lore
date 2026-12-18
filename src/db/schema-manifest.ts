@@ -1400,6 +1400,45 @@ export const SCHEMA = new SchemaManifest()
     updated_at: col("text", { notNull: true, },),
     world_id: col("text",),
   },)
+  .table("rag_chunk_embeddings", {
+    chunk_id: col("text", { primaryKey: true, },),
+    model: col("text", { notNull: true, },),
+    dimensions: col("integer", { notNull: true, },),
+    vector_blob: col("blob", { notNull: true, },),
+    created_at: col("integer", { notNull: true, },),
+  },)
+  .table("rag_chunks", {
+    id: col("text", { primaryKey: true, },),
+    document_id: col("text", { notNull: true, },),
+    chunk_index: col("integer", { notNull: true, },),
+    content: col("text", { notNull: true, },),
+    content_hash: col("text", { notNull: true, },),
+    token_estimate: col("integer", { notNull: true, },),
+    start_offset: col("integer",),
+    end_offset: col("integer",),
+    meta_json: col("text", { notNull: true, hasDefault: true, },),
+    created_at: col("integer", { notNull: true, },),
+  },)
+  .table("rag_documents", {
+    id: col("text", { primaryKey: true, },),
+    source_kind: col("text", { notNull: true, },),
+    source_id: col("text", { notNull: true, },),
+    source_uri: col("text",),
+    title: col("text",),
+    content_hash: col("text", { notNull: true, },),
+    mime_type: col("text",),
+    byte_size: col("integer",),
+    scope_user_id: col("text",),
+    scope_world_id: col("text",),
+    scope_chat_id: col("text",),
+    visibility: col("text", { notNull: true, hasDefault: true, },),
+    status: col("text", { notNull: true, },),
+    chunk_count: col("integer", { notNull: true, hasDefault: true, },),
+    token_count: col("integer",),
+    meta_json: col("text", { notNull: true, hasDefault: true, },),
+    created_at: col("integer", { notNull: true, },),
+    updated_at: col("integer", { notNull: true, },),
+  },)
   .table("ranking_snapshots", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     source: col("text", { notNull: true, },),
