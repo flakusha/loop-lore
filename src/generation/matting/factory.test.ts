@@ -20,7 +20,7 @@ import {
   type HonkboxProbeSuccess,
   parseHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
-import { resolveMattingProvider, } from "./factory";
+import { resolveMattingProvider, resolveMattingProviderWithProbe, } from "./factory";
 import { createHonkboxMattingProvider, } from "./honkbox-provider";
 
 /** Provider instance name the factory looks for in the config file. */
@@ -229,6 +229,24 @@ describe("resolveMattingProvider", () => {
     // No probe yet: honkbox is not known capable, so it goes last — with no
     // local backend it is still the only candidate.
     expect(resolveMattingProvider(config, undefined,)?.name,).toBe("honkbox",);
+  });
+
+  test("the probed resolver fetches the honkbox capability on a cold cache", async () => {
+    // Unique port: no earlier test cached a probe for this endpoint.
+    const config = makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9022/v1",),);
+
+    await withStubbedFetch(
+      (url,) =>
+        url.includes("/capabilities",)
+          ? Response.json(capabilitiesBody(true,),)
+          : new Response("not found", { status: 404, },),
+      async (calls,) => {
+        const provider = await resolveMattingProviderWithProbe(config,);
+
+        expect(provider?.name,).toBe("honkbox",);
+        expect(calls.some((url,) => url.includes("/capabilities",)),).toBe(true,);
+      },
+    );
   });
 
   test("decision table: honkbox availability vs explicit backend", () => {

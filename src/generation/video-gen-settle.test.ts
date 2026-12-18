@@ -20,6 +20,7 @@ import {
 } from "./video-backend-instances";
 import { runVideoPreDispatchHook, } from "./video-dispatch-gate";
 import "./video-gen-settle";
+import { honkboxEndpointForVideo, } from "./video-gen-settle";
 
 createLogger({ level: "error", },);
 
@@ -68,6 +69,50 @@ afterEach(() => {
   restoreEnv("LOOP_LORE_SHARED_ADMISSION_CEILING", realCeiling,);
   resetSharedAdmissionBudget();
 },);
+
+describe("honkboxEndpointForVideo", () => {
+  test("prefers the config-file honkbox entry over env", async () => {
+    const saved = process.env.HONKBOX_BASE_URL;
+    process.env.HONKBOX_BASE_URL = "http://127.0.0.1:1111";
+    try {
+      const opts = {
+        config: {
+          generation: {
+            providers: {
+              openaiCompatible: [{
+                name: "honkbox",
+                baseUrl: "http://127.0.0.1:2222",
+                apiKey: "file-secret",
+              },],
+            },
+          },
+        },
+        database: {},
+      } as unknown as Parameters<typeof honkboxEndpointForVideo>[0];
+      await expect(honkboxEndpointForVideo(opts,),)
+        .resolves.toEqual({ baseUrl: "http://127.0.0.1:2222", apiKey: "file-secret", },);
+    } finally {
+      if (saved === undefined) { delete process.env.HONKBOX_BASE_URL; }
+      else { process.env.HONKBOX_BASE_URL = saved; }
+    }
+  });
+
+  test("falls back to env when no config entry resolves", async () => {
+    const saved = process.env.HONKBOX_BASE_URL;
+    process.env.HONKBOX_BASE_URL = "http://127.0.0.1:3333";
+    try {
+      const opts = {
+        config: { generation: { providers: { openaiCompatible: [], }, }, },
+        database: {},
+      } as unknown as Parameters<typeof honkboxEndpointForVideo>[0];
+      await expect(honkboxEndpointForVideo(opts,),)
+        .resolves.toEqual({ baseUrl: "http://127.0.0.1:3333", apiKey: undefined, },);
+    } finally {
+      if (saved === undefined) { delete process.env.HONKBOX_BASE_URL; }
+      else { process.env.HONKBOX_BASE_URL = saved; }
+    }
+  });
+});
 
 describe("video pre-dispatch release hook", () => {
   test("the honkbox residency path takes no shared admission lease", async () => {

@@ -103,6 +103,11 @@ if (ISOLATED) {
       return runOutcome;
     },
     openHonkboxEventStream: async () => events,
+    // The resuming reader delegates to the stubbed stream in tests; its
+    // reconnect mechanics are covered in provider.test.ts.
+    readHonkboxFramesResuming: async function*() {
+      yield* realIngest.readHonkboxFrames(events,);
+    },
   }),);
 
   mock.module("../integrations/honkbox/result-ingest", () => ({
@@ -207,6 +212,210 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
 
       expect(row?.mime_type,).toBe("image/png",);
     },);
+  });
+
+  test("forwards sampler/scheduler/cfg/steps/seed/n and hires fields to the job", async () => {
+    const ownerId = await owner("hb-dispatch-params",);
+    await withBytes(async () => {
+      await dispatch.dispatchHonkboxImageJob({
+        endpoint: { baseUrl: BASE, apiKey: "secret", },
+        probe: PROBE,
+        prompt: "a portrait",
+        outputFormat: "png",
+        n: 2,
+        samplerName: "euler_ancestral",
+        schedulerName: "karras",
+        scheduler: "karras",
+        cfgScale: 8.5,
+        steps: 28,
+        seed: 42,
+        enableHr: true,
+        hrScale: 1.5,
+        denoise: 0.6,
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+      },);
+
+      expect(runCalls.length,).toBe(1,);
+      const imageOpts = (runCalls[0] as unknown as [string, Record<string, unknown>,])[1];
+      expect(imageOpts,).toMatchObject({
+        n: 2,
+        samplerName: "euler_ancestral",
+        schedulerName: "karras",
+        cfgScale: 8.5,
+        steps: 28,
+        seed: 42,
+        enableHr: true,
+        hrScale: 1.5,
+        denoise: 0.6,
+      },);
+      // The submit path must not pin ingest to the first artifact.
+      const ingestOpts = ingestCalls[0] as Record<string, unknown>;
+      expect(ingestOpts.artifactId,).toBeUndefined();
+    },);
+  });
+
+  test("persists every artifact of a multi-artifact job", async () => {
+    const ownerId = await owner("hb-dispatch-multi",);
+    runOutcome = {
+      ok: true,
+      job_id: "job-1",
+      artifacts: [
+        { artifact_id: "art-1", content_type: "image/png", size_bytes: BYTES.byteLength, },
+        { artifact_id: "art-2", content_type: "image/png", size_bytes: BYTES.byteLength, },
+      ],
+    };
+    const frame = (artifactId: string, index: number,) =>
+      `event: job_result\ndata: ${
+        JSON.stringify({
+          id: "job-1",
+          artifact_id: artifactId,
+          artifact_kind: "image",
+          artifact_index: index,
+          artifact_primary: index === 0,
+          sha256: HASH,
+          size_bytes: BYTES.byteLength,
+        },)
+      }\n\n`;
+    events = new Response(frame("art-2", 1,) + frame("art-1", 0,),);
+
+    await withBytes(async () => {
+      const outcome = await dispatch.dispatchHonkboxImageJob({
+        endpoint: { baseUrl: BASE, },
+        probe: PROBE,
+        prompt: "a portrait",
+        outputFormat: "png",
+        n: 2,
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+      },);
+
+      expect(outcome.ok,).toBe(true,);
+      if (!outcome.ok) { return; }
+      expect(outcome.artifacts.length,).toBe(2,);
+      expect(outcome.artifacts.map((a,) => a.artifactId),).toEqual(["art-1", "art-2",],);
+      const rows = await fixture.db.selectFrom("assets",).select("id",).where("owner_id", "=", ownerId,)
+        .execute();
+      expect(rows.length,).toBe(2,);
+    },);
+  });
+
+  test("a 2x2 grid sweep forwards gridAxes and persists all cells", async () => {
+    const ownerId = await owner("hb-dispatch-grid",);
+    const gridAxes = [
+      { axis: "steps", values: [10, 20,] as const, },
+      { axis: "seed", values: [1, 2,] as const, },
+    ];
+    runOutcome = {
+      ok: true,
+      job_id: "job-1",
+      artifacts: [1, 2, 3, 4,].map((n,) => ({
+        artifact_id: `art-${n}`,
+        content_type: "image/png",
+        size_bytes: BYTES.byteLength,
+      })),
+    };
+    const frames = [1, 2, 3, 4,].map((n,) =>
+      `event: job_result\ndata: ${
+        JSON.stringify({
+          id: "job-1",
+          artifact_id: `art-${n}`,
+          artifact_kind: "image",
+          artifact_index: n - 1,
+          artifact_primary: n === 1,
+          sha256: HASH,
+          size_bytes: BYTES.byteLength,
+        },)
+      }\n\n`
+    ).join("",);
+    events = new Response(frames,);
+
+    await withBytes(async () => {
+      const outcome = await dispatch.dispatchHonkboxImageJob({
+        endpoint: { baseUrl: BASE, },
+        probe: PROBE,
+        prompt: "a portrait",
+        outputFormat: "png",
+        gridAxes,
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+      },);
+
+      expect(outcome.ok,).toBe(true,);
+      if (!outcome.ok) { return; }
+      expect(outcome.artifacts.length,).toBe(4,);
+      const imageOpts = (runCalls[0] as unknown as [string, Record<string, unknown>,])[1];
+      expect(imageOpts.gridAxes,).toEqual(gridAxes,);
+    },);
+  });
+
+  test("an oversized grid sweep is rejected by name before submission", async () => {
+    const ownerId = await owner("hb-dispatch-grid-cap",);
+    const run = dispatch.dispatchHonkboxImageJob({
+      endpoint: { baseUrl: BASE, },
+      probe: PROBE,
+      prompt: "a portrait",
+      outputFormat: "png",
+      gridAxes: [{ axis: "seed", values: Array.from({ length: 17, }, (_v, i,) => i,), },],
+      database: fixture.db,
+      uploadDir,
+      ownerId,
+      links: [],
+    },);
+
+    await expect(run,).rejects.toThrow("grid_axes",);
+    expect(runCalls.length,).toBe(0,);
+  });
+
+  test("an aborted signal posts exactly one honkbox cancel for the submitted job", async () => {
+    const ownerId = await owner("hb-dispatch-abort",);
+    const calls: { url: string; method: string }[] = [];
+    globalThis.fetch = (async (input: unknown, init?: { method?: string },) => {
+      const url = String(input,);
+      calls.push({ url, method: init?.method ?? "GET", },);
+      if (url.includes("/cancel",)) { return Response.json({ ok: true, },); }
+      return new Response(BYTES, {
+        headers: {
+          "content-type": "image/png",
+          "content-range": `bytes 0-${BYTES.byteLength - 1}/${BYTES.byteLength}`,
+        },
+      },);
+    }) as unknown as typeof fetch;
+
+    const controller = new AbortController();
+    controller.abort();
+    try {
+      const outcome = await dispatch.dispatchHonkboxImageJob({
+        endpoint: { baseUrl: BASE, apiKey: "secret", },
+        probe: PROBE,
+        prompt: "a portrait",
+        outputFormat: "png",
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+        signal: controller.signal,
+      },);
+
+      expect(outcome.ok,).toBe(true,);
+      // The cancel POST is fire-and-forget; let it land before asserting.
+      await new Promise((resolvePromise,) => setTimeout(resolvePromise, 25,));
+      const cancels = calls.filter((call,) => call.method === "POST" && call.url.includes("/jobs/job-1/cancel",));
+      expect(cancels.length,).toBe(1,);
+
+      // Disposed on completion: a later abort must not cancel again.
+      controller.abort();
+      await new Promise((resolvePromise,) => setTimeout(resolvePromise, 25,));
+      expect(calls.filter((call,) => call.url.includes("/cancel",)).length,).toBe(1,);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   test("a cancelled job creates no asset row", async () => {

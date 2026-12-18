@@ -26,7 +26,7 @@ import {
   listJobs,
   MATTING_SOURCE_LABEL,
   MattingService,
-  resolveMattingProvider,
+  resolveMattingProviderWithProbe,
 } from "../../../../src/generation/matting";
 import {
   badRequestResponse,
@@ -202,7 +202,7 @@ export function mattingRoutes(
       },)
       .post(`${prefix}/assets/:id/matte`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
-          const provider = resolveMattingProvider(config,);
+          const provider = await resolveMattingProviderWithProbe(config,);
           if (!provider) {
             return badRequestResponse(
               "Matting is not configured (generation.matting)",

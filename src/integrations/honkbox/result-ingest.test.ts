@@ -275,6 +275,60 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
     },);
   });
 
+  test("ingests from a frames source without an events response", async () => {
+    // Owns: the "hb-frames-src" user row, one upload sandbox and one mock artifact fetch.
+    await insertUsers(fixture.db, "hb-frames-src", "Honkbox Frames Source",);
+    const ownerId = await ownerIdFor(fixture.db, "hb-frames-src",);
+    const jobId = "job-frames-src";
+    const bytes = Buffer.from("frames-source-bytes",);
+    const hash = createHash("sha256",).update(bytes,).digest("hex",);
+    const seenIds: string[] = [];
+    async function* frames(): AsyncGenerator<{ event: string; data: string; id?: string }> {
+      yield {
+        event: "job_result",
+        id: "evt-1",
+        data: JSON.stringify({
+          id: jobId,
+          artifact_id: "art-frames",
+          artifact_kind: "image",
+          artifact_primary: true,
+          size_bytes: bytes.length,
+          sha256: hash,
+        },),
+      };
+      yield { event: "job_finished", id: "evt-2", data: JSON.stringify({ id: jobId, },), };
+    }
+
+    await withMockFetch(
+      () =>
+        new Response(bytes, {
+          headers: {
+            "content-type": "image/png",
+            "content-range": `bytes 0-${bytes.length - 1}/${bytes.length}`,
+          },
+        },),
+      async () => {
+        const outcome = await ingestHonkboxJobResult({
+          baseUrl: "http://127.0.0.1:9010/v1",
+          probe: deliveryProbe(),
+          frames: frames(),
+          jobId,
+          database: fixture.db,
+          uploadDir,
+          ownerId,
+          links: [],
+          listJobs: async () => [],
+          onEventId: (id,) => {
+            seenIds.push(id,);
+          },
+        },);
+
+        expect(outcome.ok,).toBe(true,);
+        expect(seenIds,).toEqual(["evt-1", "evt-2",],);
+      },
+    );
+  });
+
   test("a kind the store cannot consume is never written as an image", async () => {
     // Owns: the "hb-kind-map" user row, one upload sandbox and one mock artifact fetch.
     await insertUsers(fixture.db, "hb-kind-map", "Honkbox Kind Map",);

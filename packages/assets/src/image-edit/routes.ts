@@ -41,6 +41,7 @@ import {
   HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
   HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
   honkboxEditCapabilityGate,
+  honkboxEndpointForImgEdit,
   honkboxProbeForImgEdit,
 } from "./provider-selection";
 import { ComfyUIEditProvider, } from "./providers/comfyui-provider";
@@ -81,9 +82,16 @@ const sdServerProvider = new SDServerEditProvider();
  * health check resolves false, so the capabilities/health routes stay 200.
  * @returns a honkbox edit provider bound to the fresh setup probe
  */
-async function honkboxProvider(): Promise<ImageEditProvider> {
+async function honkboxProvider(
+  database?: Kysely<DB>,
+): Promise<ImageEditProvider> {
   try {
-    return createHonkboxEditProvider(await honkboxProbeForImgEdit(),);
+    const opts = database ? { config: loadConfig(), database, } : undefined;
+    const endpoint = await honkboxEndpointForImgEdit(opts,);
+    return createHonkboxEditProvider(
+      await honkboxProbeForImgEdit(opts,),
+      endpoint,
+    );
   } catch {
     return createHonkboxEditProvider(undefined,);
   }
@@ -94,7 +102,10 @@ async function honkboxProvider(): Promise<ImageEditProvider> {
  * @returns the shared provider instance for the backend
  * @throws {Error} when the backend is not a known {@link ImageEditBackend}
  */
-async function getProvider(backend: ImageEditBackend,): Promise<ImageEditProvider> {
+async function getProvider(
+  backend: ImageEditBackend,
+  database?: Kysely<DB>,
+): Promise<ImageEditProvider> {
   switch (backend) {
     case "comfyui": {
       return comfyuiProvider;
@@ -105,7 +116,7 @@ async function getProvider(backend: ImageEditBackend,): Promise<ImageEditProvide
     }
 
     case "honkbox": {
-      return honkboxProvider();
+      return honkboxProvider(database,);
     }
 
     default: {
@@ -200,7 +211,9 @@ export async function handleRun(
   // is built or executed. Template compatibility is not a factor: the caller
   // named the backend. Non-honkbox backends never probe and stay unchanged.
   if (body.backend === "honkbox") {
-    const gate = honkboxEditCapabilityGate(await honkboxProbeForImgEdit(),);
+    const gate = honkboxEditCapabilityGate(
+      await honkboxProbeForImgEdit({ config: loadConfig(), database: db, },),
+    );
     if (gate === "unavailable") {
       return jsonError({
         message: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
@@ -223,7 +236,7 @@ export async function handleRun(
     },);
   }
 
-  const provider = await getProvider(body.backend,);
+  const provider = await getProvider(body.backend, db,);
 
   // One request-time gate before any backend executes: a malformed graph or
   // LoRA config is rejected for every provider (no failover probe billed).
@@ -358,7 +371,7 @@ export async function handleNodes(): Promise<Response> {
  * GET /api/v1/image-edit/capabilities — List backend capabilities
  * @returns {Promise<Response>}
  */
-export async function handleCapabilities(): Promise<Response> {
+export async function handleCapabilities(database?: Kysely<DB>,): Promise<Response> {
   const capabilities: Record<string, { healthy: boolean; features: string[] }> = {};
 
   try {
@@ -380,7 +393,7 @@ export async function handleCapabilities(): Promise<Response> {
   }
 
   try {
-    const honkbox = await honkboxProvider();
+    const honkbox = await honkboxProvider(database,);
     capabilities.honkbox = {
       healthy: await honkbox.healthCheck(),
       features: await honkbox.listCapabilities(),
@@ -396,11 +409,11 @@ export async function handleCapabilities(): Promise<Response> {
  * GET /api/v1/image-edit/health — Quick health check for all backends
  * @returns {Promise<Response>}
  */
-export async function handleHealth(): Promise<Response> {
+export async function handleHealth(database?: Kysely<DB>,): Promise<Response> {
   const [comfyuiHealthy, sdServerHealthy, honkboxHealthy,] = await Promise.allSettled([
     comfyuiProvider.healthCheck(),
     sdServerProvider.healthCheck(),
-    honkboxProvider().then((provider,) => provider.healthCheck()),
+    honkboxProvider(database,).then((provider,) => provider.healthCheck()),
   ],);
 
   return jsonResponse({
@@ -453,8 +466,8 @@ export function imageEditRoutes(opts: { database: Kysely<DB> }, prefix = "/api",
       return handleTemplates(request,);
     },)
     .get(`${prefix}/image-edit/nodes`, () => handleNodes(),)
-    .get(`${prefix}/image-edit/capabilities`, () => handleCapabilities(),)
-    .get(`${prefix}/image-edit/health`, () => handleHealth(),)
+    .get(`${prefix}/image-edit/capabilities`, () => handleCapabilities(opts.database,),)
+    .get(`${prefix}/image-edit/health`, () => handleHealth(opts.database,),)
     .post(`${prefix}/image-edit/run`, async (ctx,) => {
       const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
       return handleRun(ctx.request, {

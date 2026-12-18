@@ -41,7 +41,7 @@ function simultaneousInstances(): ServerInstance[] {
   return [
     instance("honkbox", 9010, {
       kind: "honkbox",
-      opts: { enabled: true, port: 9010, model: "remote-a", apiKey: "sk-hb", },
+      opts: { enabled: true, port: 9010, apiKey: "sk-hb", },
     },),
     instance("llama-swap", 8080, { kind: "llama-swap", opts: { configPath: "/etc/llama-swap.yml", }, },),
     instance("llama-cpp", 9011, {
@@ -244,7 +244,7 @@ describe("buildMultiBackendCoordinator", () => {
     const seen: { url: string; method: string }[] = [];
     const unloaded = new Set<string>();
     const warmByPort: Record<string, string[]> = {
-      "9010": ["remote-a",],
+      "9010": [],
       "8080": ["llm-a",],
       "9011": ["cpp-a",],
       "9012": ["cpp-b",],

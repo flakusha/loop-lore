@@ -6,7 +6,6 @@
 import { describe, expect, test, } from "bun:test";
 import {
   cancelHonkboxJob,
-  getHonkboxJobs,
   HonkboxArtifactDeliveryUnavailableError,
   HonkboxAuthError,
   honkboxCustomProviderConfig,
@@ -157,7 +156,7 @@ describe("honkbox 401/403 mapping", () => {
     }
   });
 
-  test("jobs 401 surfaces HonkboxAuthError without the key", async () => {
+  test("cancel 401 surfaces HonkboxAuthError without the key", async () => {
     const prior = globalThis.fetch;
     globalThis.fetch = (async () =>
       new Response(
@@ -166,7 +165,7 @@ describe("honkbox 401/403 mapping", () => {
       )) as unknown as typeof fetch;
 
     try {
-      const failure = await getHonkboxJobs({ config: config(), probe: liveProbe(), },).then(
+      const failure = await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, "job 1",).then(
         () => {
           throw new Error("expected rejection",);
         },
@@ -180,14 +179,14 @@ describe("honkbox 401/403 mapping", () => {
     }
   });
 
-  test("jobs 500 stays a generic dispatch failure, not an auth error", async () => {
+  test("cancel 500 stays a generic dispatch failure, not an auth error", async () => {
     const prior = globalThis.fetch;
     globalThis.fetch =
       (async () =>
         new Response("boom", { status: 500, headers: { "Content-Type": "text/plain", }, },)) as unknown as typeof fetch;
 
     try {
-      const failure = await getHonkboxJobs({ config: config(), probe: liveProbe(), },).then(
+      const failure = await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, "job 1",).then(
         () => {
           throw new Error("expected rejection",);
         },
@@ -196,7 +195,7 @@ describe("honkbox 401/403 mapping", () => {
 
       expect(failure,).not.toBeInstanceOf(HonkboxAuthError,);
       expect(failure,).not.toBeInstanceOf(HonkboxScopeError,);
-      expect((failure as Error).message,).toContain("jobs request failed",);
+      expect((failure as Error).message,).toContain("job cancel failed",);
     } finally {
       globalThis.fetch = prior;
     }

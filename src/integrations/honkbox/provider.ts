@@ -59,6 +59,7 @@ import {
   type HonkboxCustomProviderOptions,
   honkboxImageBaseUrl,
 } from "./provider-config";
+import { readHonkboxFrames, type SseEnvelope, } from "./result-ingest";
 
 /** Lifecycle event stream, relative to the `/v1`-inclusive base URL. */
 const HONKBOX_EVENTS_PATH = "/events";
@@ -452,33 +453,6 @@ export async function runHonkboxImageJob(
   }
 }
 
-/** List honkbox jobs (`GET {baseUrl}/jobs`) for run observability.
- * @param opts - config, setup probe and admission state
- * @returns the job list as returned by the server
- * @throws {HonkboxAuthError|HonkboxScopeError} on 401/403 dispatch failures
- */
-export async function getHonkboxJobs(
-  opts: HonkboxDispatchOptions,
-): Promise<unknown> {
-  assertDispatchable(opts.probe, opts.localAdmission ?? false, ["jobs",],);
-  const result = await safeFetch<unknown>(
-    `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}/jobs`,
-    {
-      handle401: false,
-      includeErrorBody: true,
-      ...(opts.config.apiKey
-        ? { headers: { Authorization: `Bearer ${opts.config.apiKey}`, }, }
-        : {}),
-    },
-  );
-
-  if (!result.ok) {
-    throwHonkboxFetchError(result, `honkbox jobs request failed: ${asError(result.error,).message}`,);
-  }
-
-  return result.data;
-}
-
 /** Cancel one honkbox job mid-run (`POST {baseUrl}/jobs/{id}/cancel`).
  * @param opts - config, setup probe and admission state
  * @param jobId - the job id from `/v1/jobs`
@@ -507,6 +481,36 @@ export async function cancelHonkboxJob(
   }
 
   return true;
+}
+
+/**
+ * Cancel a honkbox job when an AbortSignal fires (image-dispatch abort path:
+ * the caller holds the job id and the request signal; wiring the call site
+ * is the dispatch owner's half). Sync chat/embeddings surfaces have no
+ * job id to cancel by and honkbox runs them to completion (proposed H5);
+ * this helper covers job-based surfaces only and never throws.
+ * @param opts - dispatch settings for the cancel call
+ * @param jobId - the job id to cancel on abort
+ * @param signal - caller cancellation signal, when one exists
+ * @returns a disposer that removes the abort listener
+ */
+export function cancelHonkboxJobOnAbort(
+  opts: HonkboxDispatchOptions,
+  jobId: string,
+  signal?: AbortSignal,
+): () => void {
+  if (!signal) { return () => undefined; }
+  const fire = (): void => {
+    void cancelHonkboxJob(opts, jobId,).catch(() => undefined);
+  };
+
+  if (signal.aborted) {
+    fire();
+    return () => undefined;
+  }
+
+  signal.addEventListener("abort", fire, { once: true, },);
+  return () => signal.removeEventListener("abort", fire,);
 }
 
 /** Open the honkbox SSE lifecycle feed (`GET {baseUrl}/events`).
@@ -546,4 +550,37 @@ export async function openHonkboxEventStream(
   }
 
   return result.data;
+}
+
+/**
+ * Read honkbox SSE frames, reconnecting once (configurable) with the last
+ * seen frame id as the `?since=`/`Last-Event-ID` resume cursor when the
+ * stream ends prematurely. A cursor-less server simply stops — the ingest
+ * snapshot reconcile remains the fallback there.
+ * @param opts - dispatch settings; `opts.since` seeds the first stream
+ * @param maxReconnects - reconnects allowed after a premature end (default 1)
+ * @yields one SSE envelope per frame
+ * @throws {HonkboxAuthError|HonkboxScopeError} on 401/403 stream failures
+ */
+export async function* readHonkboxFramesResuming(
+  opts: HonkboxDispatchOptions,
+  maxReconnects = 1,
+): AsyncGenerator<SseEnvelope> {
+  let since = opts.since;
+  let reconnects = 0;
+  for (;;) {
+    const response = await openHonkboxEventStream({
+      ...opts,
+      ...(since ? { since, } : {}),
+    },);
+
+    for await (const envelope of readHonkboxFrames(response,)) {
+      if (envelope.id) { since = envelope.id; }
+      yield envelope;
+    }
+
+    if (!since || reconnects >= maxReconnects) { return; }
+
+    reconnects += 1;
+  }
 }

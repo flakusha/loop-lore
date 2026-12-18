@@ -23,7 +23,7 @@ import type { EmotionEntry, } from "../../../config/sections/templates";
 import type { EmotionType, } from "../../../db/enums";
 import { getDatabase, } from "../../../db/index";
 import type { DB, } from "../../../db/schema";
-import { resolveMattingProvider, } from "../../../generation/matting";
+import { resolveMattingProviderWithProbe, } from "../../../generation/matting";
 import { getLogger, } from "../../../logger";
 import { AvatarService, } from "../avatar-service";
 import {
@@ -117,7 +117,7 @@ export class EmotionAvatarService {
         const matting = loadConfig().generation.matting;
         const mattingEnabled = matting ? matting.autoEnqueue !== false : false;
         const mattingProvider = opts.mattingProvider ??
-          (mattingEnabled ? resolveMattingProvider(loadConfig(),) : null) ??
+          (mattingEnabled ? await resolveMattingProviderWithProbe(loadConfig(),) : null) ??
           undefined;
 
         await runBatchGeneration(

@@ -93,11 +93,12 @@ export type {
 } from "./openscad-ingest";
 export {
   cancelHonkboxJob,
-  getHonkboxJobs,
+  cancelHonkboxJobOnAbort,
   HonkboxAuthError,
   HonkboxCapabilityUnavailableError,
   HonkboxScopeError,
   openHonkboxEventStream,
+  readHonkboxFramesResuming,
   runHonkboxChatTurn,
   runHonkboxImageJob,
   setupHonkboxCustomProvider,
@@ -225,4 +226,7 @@ export type {
   HonkboxModelReadResult,
 } from "./model-lifecycle";
 export { honkboxModelRoleHints, } from "./models";
-export type { HonkboxModelRoleHints, } from "./models";
+export type {
+  HonkboxModelCapabilities,
+  HonkboxModelRoleHints,
+} from "./models";

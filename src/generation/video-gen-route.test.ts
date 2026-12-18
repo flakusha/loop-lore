@@ -1082,7 +1082,7 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
       resolveApiKey: async () => undefined,
       database: seamHandle,
       uploadDir: "/tmp",
-      discard: { isDiscarded: () => false, },
+      discard: { isDiscarded: () => false, signal: new AbortController().signal, },
     };
   },);
 
@@ -1132,7 +1132,15 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     expect(engineCalls,).toBe(0,);
   });
 
-  test("registers a re-entry closure for deferred jobs without starting them", () => {
+  /** The continuation awaits the honkbox queue decision before dispatching,
+   * so the engine stub increments on a later tick, not synchronously. */
+  async function flushEngineDispatch(): Promise<void> {
+    for (let i = 0; i < 100 && engineCalls === 0; i++) {
+      await Bun.sleep(1,);
+    }
+  }
+
+  test("registers a re-entry closure for deferred jobs without starting them", async () => {
     const job = renderJob({ deferred: true, scheduledFor: Date.now() + 60_000, },);
     storeVideoJob(job,);
     startVideoRender(job, deps,);
@@ -1142,11 +1150,11 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     expect(engineCalls,).toBe(0,);
 
     job.resume?.();
-    // The engine stub increments synchronously when the continuation dispatches.
+    await flushEngineDispatch();
     expect(engineCalls,).toBe(1,);
   });
 
-  test("starts a pending job once and ignores a second start", () => {
+  test("starts a pending job once and ignores a second start", async () => {
     const job = renderJob();
     storeVideoJob(job,);
     startVideoRender(job, deps,);
@@ -1156,6 +1164,7 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     expect(typeof resume,).toBe("function",);
     expect(job.started,).toBe(true,);
     expect(job.resume,).toBe(resume,);
+    await flushEngineDispatch();
     expect(engineCalls,).toBe(1,);
   });
 

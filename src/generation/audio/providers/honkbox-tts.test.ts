@@ -8,7 +8,11 @@ import {
   parseHonkboxCapabilities,
 } from "../../../integrations/honkbox/capabilities";
 import type { AudioGenRequest, } from "../types";
-import { createHonkboxTtsProvider, } from "./honkbox-tts";
+import {
+  createHonkboxTtsProvider,
+  discoverHonkboxTtsVoices,
+  peekHonkboxTtsVoices,
+} from "./honkbox-tts";
 
 /** One request shape; only the prompt varies. */
 function request(prompt: string,): AudioGenRequest {
@@ -56,7 +60,7 @@ async function withStubbedFetch(
 }
 
 describe("createHonkboxTtsProvider", () => {
-  test("posts text to /v1/synthesize with the probed voice and returns WAV bytes", async () => {
+  test("posts text to /v1/synthesize without a voice by default and returns WAV bytes", async () => {
     const url = baseUrl(19101,);
     const provider = createHonkboxTtsProvider({ baseUrl: url, apiKey: "secret", probe: probe(true,), },);
     expect(provider.id,).toBe("tts:honkbox",);
@@ -75,7 +79,8 @@ describe("createHonkboxTtsProvider", () => {
         expect(headers.get("Content-Type",),).toBe("application/json",);
         const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
         expect(body.text,).toBe("hello",);
-        expect(body.voice,).toBe("kokoro",);
+        // The engine-family label is never sent as the voice wire field.
+        expect("voice" in body,).toBe(false,);
         expect(typeof body.model,).toBe("string",);
 
         expect(outcome.ok,).toBe(true,);
@@ -200,6 +205,56 @@ describe("createHonkboxTtsProvider", () => {
         expect(outcome.ok,).toBe(true,);
         if (!outcome.ok) { return; }
         expect(outcome.mimeType,).toBe("audio/wav",);
+      },
+    );
+  });
+});
+
+describe("discoverHonkboxTtsVoices", () => {
+  test("parses voice ids, caches the read, and peeks the cache", async () => {
+    const url = baseUrl(19108,);
+    let fetches = 0;
+    await withStubbedFetch(
+      () => {
+        fetches += 1;
+        return Response.json({
+          object: "list",
+          data: [{ id: "af-heart", object: "voice", }, { id: "am-adam", object: "voice", }, { bad: true, },],
+        },);
+      },
+      async () => {
+        expect(await discoverHonkboxTtsVoices({ baseUrl: url, apiKey: "secret", },),).toEqual([
+          "af-heart",
+          "am-adam",
+        ],);
+        expect(await discoverHonkboxTtsVoices({ baseUrl: url, },),).toEqual(["af-heart", "am-adam",],);
+        expect(fetches,).toBe(1,);
+        expect(peekHonkboxTtsVoices(url,),).toEqual(["af-heart", "am-adam",],);
+      },
+    );
+  });
+
+  test("empty data[] is empty voices (not an error), and failures are not cached", async () => {
+    const emptyUrl = baseUrl(19109,);
+    await withStubbedFetch(
+      () => Response.json({ object: "list", data: [], },),
+      async () => {
+        expect(await discoverHonkboxTtsVoices({ baseUrl: emptyUrl, },),).toEqual([],);
+      },
+    );
+
+    const downUrl = baseUrl(19110,);
+    let fetches = 0;
+    await withStubbedFetch(
+      () => {
+        fetches += 1;
+        return new Response("boom", { status: 500, },);
+      },
+      async () => {
+        expect(await discoverHonkboxTtsVoices({ baseUrl: downUrl, },),).toEqual([],);
+        expect(peekHonkboxTtsVoices(downUrl,),).toBeUndefined();
+        await discoverHonkboxTtsVoices({ baseUrl: downUrl, },);
+        expect(fetches,).toBe(2,);
       },
     );
   });

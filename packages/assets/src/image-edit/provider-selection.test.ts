@@ -3,8 +3,12 @@
 
 /** Provider selection: the shipped gate and template shape are the only inputs. */
 import { describe, expect, it, } from "bun:test";
+import type { Kysely, } from "kysely";
+import type { Config, } from "../../../../src/config/schema";
+import type { DB, } from "../../../../src/db/schema";
 import {
   createHonkboxEditProvider,
+  honkboxEndpointForImgEdit,
   honkboxProbeForImgEdit,
   isHonkboxEditCompatible,
   shouldUseHonkbox,
@@ -70,6 +74,35 @@ describe("image-edit provider selection", () => {
     expect(await provider.healthCheck(),).toBe(true,);
     expect(await createHonkboxEditProvider(undefined,).healthCheck(),).toBe(false,);
     expect(shouldUseHonkbox(withOps, template,),).toBe(true,);
+  });
+
+  it("resolves a config-file honkbox endpoint when env is unset", async () => {
+    const original = process.env.HONKBOX_BASE_URL;
+    const url = "http://127.0.0.1:19241";
+    const config = {
+      generation: {
+        providers: {
+          openaiCompatible: [{
+            name: "honkbox",
+            baseUrl: url,
+            apiKey: "file-secret",
+          },],
+        },
+      },
+    } as unknown as Config;
+    const database = {} as Kysely<DB>;
+    try {
+      delete process.env.HONKBOX_BASE_URL;
+      await expect(honkboxEndpointForImgEdit({ config, database, },),).resolves.toEqual({
+        baseUrl: url,
+        apiKey: "file-secret",
+      },);
+    } finally {
+      if (original === undefined) { delete process.env.HONKBOX_BASE_URL; }
+      else {
+        process.env.HONKBOX_BASE_URL = original;
+      }
+    }
   });
 
   it("does not probe when HONKBOX_BASE_URL is unset", async () => {

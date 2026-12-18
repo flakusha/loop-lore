@@ -23,6 +23,7 @@ import type { Config, MattingConfig, } from "../../config/schema";
 import { pickSdProvider, } from "../../config/schema";
 import { ImageApiFamily, } from "../../db/enums";
 import {
+  getHonkboxCapabilities,
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
   peekHonkboxCapabilities,
@@ -202,6 +203,40 @@ function pickBackend(
  * @returns {MattingProvider | null}
  */
 export function resolveMattingProvider(
+  config: Config,
+  honkboxProbe?: HonkboxProbeResult,
+): MattingProvider | null {
+  return resolveMattingProviderSync(config, honkboxProbe,);
+}
+
+/**
+ * Probe-aware variant of {@link resolveMattingProvider}: on a cold probe
+ * cache with a configured honkbox endpoint and `backend: "auto"`, one
+ * awaited shared-TTL probe runs at selection time, so an unprobed honkbox
+ * is ordered first when it proves it can serve matting instead of staying
+ * the last resort. Injected probes and explicit backends skip the probe.
+ * @param config - server config
+ * @param honkboxProbe - the honkbox probe, injectable so tests touch no globals
+ * @returns {Promise<MattingProvider | null>}
+ */
+export async function resolveMattingProviderWithProbe(
+  config: Config,
+  honkboxProbe?: HonkboxProbeResult,
+): Promise<MattingProvider | null> {
+  const matting = config.generation.matting;
+  if (honkboxProbe || !matting || matting.backend !== "auto") {
+    return resolveMattingProvider(config, honkboxProbe,);
+  }
+
+  const endpoint = resolveHonkboxEndpoint(config,);
+  const cached = endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined;
+  if (!endpoint || cached) { return resolveMattingProvider(config, honkboxProbe,); }
+
+  const probed = await getHonkboxCapabilities(endpoint,);
+  return resolveMattingProvider(config, probed,);
+}
+
+function resolveMattingProviderSync(
   config: Config,
   honkboxProbe?: HonkboxProbeResult,
 ): MattingProvider | null {

@@ -101,6 +101,8 @@ interface ImageGenBody {
   lora?: LoRAConfig | LoRAConfig[];
   /** Picked ComfyUI model roles; each substitutes one graph placeholder. */
   model?: string;
+  /** Honkbox grid-sweep axes (honkbox path only; validated in dispatch). */
+  grid_axes?: { axis: string; values: (string | number)[] }[];
   /** Diffusion/UNET pick (request-side role matching the persisted pin). */
   diffusion?: string;
   clip?: string;
@@ -236,6 +238,18 @@ async function honkboxImageResponse(opts: {
   readonly size?: string;
   readonly width?: number;
   readonly height?: number;
+  readonly n?: number;
+  readonly samplerName?: string;
+  readonly schedulerName?: string;
+  readonly scheduler?: string;
+  readonly cfgScale?: number;
+  readonly steps?: number;
+  readonly seed?: number;
+  readonly enableHr?: boolean;
+  readonly hrScale?: number;
+  readonly denoise?: number;
+  readonly model?: string;
+  readonly gridAxes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
   readonly links: readonly AssetLinkInput[];
   readonly discard: ReturnType<typeof registerDiscardOnCancel>;
 },): Promise<Response> {
@@ -252,10 +266,23 @@ async function honkboxImageResponse(opts: {
       size: opts.size,
       width: opts.width,
       height: opts.height,
+      ...(opts.n === undefined ? {} : { n: opts.n, }),
+      ...(opts.samplerName ? { samplerName: opts.samplerName, } : {}),
+      ...(opts.schedulerName ? { schedulerName: opts.schedulerName, } : {}),
+      ...(opts.scheduler ? { scheduler: opts.scheduler, } : {}),
+      ...(opts.cfgScale === undefined ? {} : { cfgScale: opts.cfgScale, }),
+      ...(opts.steps === undefined ? {} : { steps: opts.steps, }),
+      ...(opts.seed === undefined ? {} : { seed: opts.seed, }),
+      ...(opts.enableHr === undefined ? {} : { enableHr: opts.enableHr, }),
+      ...(opts.hrScale === undefined ? {} : { hrScale: opts.hrScale, }),
+      ...(opts.denoise === undefined ? {} : { denoise: opts.denoise, }),
+      ...(opts.model ? { model: opts.model, } : {}),
+      ...(opts.gridAxes?.length ? { gridAxes: opts.gridAxes, } : {}),
       database,
       uploadDir,
       ownerId: userId,
       links,
+      signal: discard.signal,
     },);
   } catch (error) {
     const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
@@ -263,7 +290,14 @@ async function honkboxImageResponse(opts: {
   }
 
   if (discard.isDiscarded()) {
-    if (ingested.ok) { await discardPersistedAssets(database, uploadDir, [ingested.asset.id,],); }
+    if (ingested.ok) {
+      await discardPersistedAssets(
+        database,
+        uploadDir,
+        ingested.artifacts.map((artifact,) => artifact.asset.id),
+      );
+    }
+
     return cancelledGenerationResponse();
   }
 
@@ -272,16 +306,16 @@ async function honkboxImageResponse(opts: {
     return Response.json({ error: ingested.detail, status, }, { status, },);
   }
 
-  // ponytail: the honkbox path owns only the asset row; avatar binding and
+  // ponytail: the honkbox path owns only the asset rows; avatar binding and
   // chat-background extras stay on the local inline path for now.
   return Response.json({
-    data: [{
-      id: ingested.asset.id,
-      url: `/api/v1/assets/${ingested.asset.id}/raw`,
-      filename: ingested.asset.filename,
-      mimeType: ingested.asset.mime_type,
+    data: ingested.artifacts.map((artifact,) => ({
+      id: artifact.asset.id,
+      url: `/api/v1/assets/${artifact.asset.id}/raw`,
+      filename: artifact.asset.filename,
+      mimeType: artifact.asset.mime_type,
       avatarId: null,
-    },],
+    })),
   },);
 }
 
@@ -549,6 +583,18 @@ export async function handleImageGeneration(
       size: req.size,
       width,
       height,
+      n,
+      samplerName: req.sampler_name,
+      schedulerName: req.scheduler,
+      scheduler: req.scheduler,
+      cfgScale: req.cfgScale,
+      steps: req.steps,
+      seed: req.seed,
+      enableHr: req.enable_hr,
+      hrScale: req.hr_scale,
+      denoise: req.denoising_strength,
+      model: req.model,
+      gridAxes: req.grid_axes,
       links,
       discard,
     },);

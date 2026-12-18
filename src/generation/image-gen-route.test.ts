@@ -240,7 +240,15 @@ if (ISOLATED) {
     dispatchHonkboxImageJob: async (opts: Record<string, unknown>,) => {
       honkboxCalls.push(opts,);
       honkboxCancel?.();
-      return { ok: true, asset: mockAsset, artifactId: "art-1", sha256: "", sizeBytes: 1, annotations: [], };
+      return {
+        ok: true,
+        asset: mockAsset,
+        artifactId: "art-1",
+        sha256: "",
+        sizeBytes: 1,
+        annotations: [],
+        artifacts: [{ artifactId: "art-1", asset: mockAsset, sha256: "", sizeBytes: 1, },],
+      };
     },
   }),);
 

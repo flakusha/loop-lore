@@ -44,8 +44,8 @@ export type { HonkboxHiresFixBody, } from "./image-request-values";
 export interface HonkboxImageRequestBody {
   /** Text prompt (required). */
   readonly prompt: string;
-  /** Number of images (1-4). */
-  readonly n: number;
+  /** Number of images (1-4); omitted in grid-sweep mode. */
+  readonly n?: number;
   /** Image size as `"WxH"`. */
   readonly size: string;
   /** Output container: `"png"`, `"jpeg"` or `"webp"`. */
@@ -64,6 +64,8 @@ export interface HonkboxImageRequestBody {
   readonly seed?: number;
   /** Optional hires-fix second pass. */
   readonly hires_fix?: HonkboxHiresFixBody;
+  /** Grid-sweep axes; cannot be combined with `n` (honkbox rejects both). */
+  readonly grid_axes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
 }
 
 /** The sampler name honkbox accepts: an sd.cpp spelling. A ComfyUI/loop-lore
@@ -186,9 +188,13 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
     },);
   }
 
+  const gridAxes = imageOpts.gridAxes?.length
+    ? imageOpts.gridAxes.map((axis,) => ({ axis: axis.axis, values: [...axis.values,] as number[], }))
+    : undefined;
+
   return {
     prompt: imageOpts.prompt,
-    n: honkboxImageCount(imageOpts.n,),
+    ...(gridAxes ? { grid_axes: gridAxes, } : { n: honkboxImageCount(imageOpts.n,), }),
     size: size.size,
     output_format: honkboxOutputFormat(imageOpts.outputFormat,),
     ...(imageOpts.negativePrompt ? { negative_prompt: imageOpts.negativePrompt, } : {}),

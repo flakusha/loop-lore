@@ -58,6 +58,16 @@ export interface ImageGenOptions {
    * the server-configured key on transports that send auth (openai, sdapi,
    * sd.cpp, comfyui Bearer seam). */
   apiKey?: string;
+  /** Honkbox grid-sweep axes; when set, `n` is not sent (one count mode). */
+  readonly gridAxes?: readonly GridSweepAxisInput[];
+}
+
+/** One honkbox grid-sweep axis: a closed parameter name plus its sweep values. */
+export interface GridSweepAxisInput {
+  /** Closed axis name (`sampler|steps|cfg|seed|model|preset|prompt`). */
+  readonly axis: string;
+  /** Ordered non-empty values to sweep along this axis. */
+  readonly values: readonly (string | number)[];
 }
 
 /** Success carries the generated images and their mime type. */

@@ -43,6 +43,18 @@ export interface HonkboxModelModality {
   readonly output?: readonly HonkboxModalityName[];
 }
 
+/** Nested per-model capability flags the server advertises on a catalog entry. */
+export interface HonkboxModelCapabilities {
+  /** Chat-template conversation turns. */
+  readonly chat?: boolean;
+  /** OpenAI-style tool/function calling. */
+  readonly toolCalling?: boolean;
+  /** Vision (`image` content parts). */
+  readonly vision?: boolean;
+  /** Embedding vectors. */
+  readonly embeddings?: boolean;
+}
+
 /** One honkbox catalog entry — the selector-relevant slice of the wire DTO. */
 export interface HonkboxModelRecord {
   /** Request id — operator alias when bound, else the registry slug. */
@@ -57,6 +69,10 @@ export interface HonkboxModelRecord {
   readonly maxOutput?: number;
   /** Nested I/O modality — absent unless the server names one. */
   readonly modality?: HonkboxModelModality;
+  /** Flat `tool_calling` mirror (or the nested flag when flat is absent). */
+  readonly toolCalling?: boolean;
+  /** Nested capability flags — absent unless the server names one. */
+  readonly capabilities?: HonkboxModelCapabilities;
 }
 
 /** Discovery outcome — transport, HTTP and parse failures are Results. */
@@ -97,6 +113,27 @@ function parseModelModality(raw: unknown,): HonkboxModelModality | undefined {
   };
 }
 
+/** Read the nested `capabilities` flags; only boolean fields are kept. */
+function parseModelCapabilities(raw: unknown,): HonkboxModelCapabilities | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw,)) { return undefined; }
+  const entry = raw as Record<string, unknown>;
+  const flag = (key: string,): boolean | undefined => (typeof entry[key] === "boolean" ? entry[key] : undefined);
+  const chat = flag("chat",);
+  const toolCalling = flag("tool_calling",);
+  const vision = flag("vision",);
+  const embeddings = flag("embeddings",);
+  if (chat === undefined && toolCalling === undefined && vision === undefined && embeddings === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(chat !== undefined ? { chat, } : {}),
+    ...(toolCalling !== undefined ? { toolCalling, } : {}),
+    ...(vision !== undefined ? { vision, } : {}),
+    ...(embeddings !== undefined ? { embeddings, } : {}),
+  };
+}
+
 /** Read one `data[]` element; entries without an id are not selectable. */
 function parseModelRecord(raw: unknown,): HonkboxModelRecord | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw,)) { return undefined; }
@@ -114,6 +151,9 @@ function parseModelRecord(raw: unknown,): HonkboxModelRecord | undefined {
     : undefined;
 
   const modality = parseModelModality(entry.modality,);
+  const capabilities = parseModelCapabilities(entry.capabilities,);
+  const flatToolCalling = typeof entry.tool_calling === "boolean" ? entry.tool_calling : undefined;
+  const toolCalling = flatToolCalling ?? capabilities?.toolCalling;
 
   return {
     id: entry.id,
@@ -122,6 +162,8 @@ function parseModelRecord(raw: unknown,): HonkboxModelRecord | undefined {
     ...(contextLength !== undefined ? { contextLength, } : {}),
     ...(maxOutput !== undefined ? { maxOutput, } : {}),
     ...(modality !== undefined ? { modality, } : {}),
+    ...(toolCalling !== undefined ? { toolCalling, } : {}),
+    ...(capabilities !== undefined ? { capabilities, } : {}),
   };
 }
 
@@ -211,10 +253,10 @@ export function honkboxModelLimits(models: HonkboxModelRecord[],): Record<string
  *
  * A field is present only when the record positively supports it:
  * unknown kinds/modalities and missing fields yield no hint for that
- * side, never a fabricated one. The record carries no tool-calling
- * metadata, so no tool-calling hint is derived. Input and output
- * modality stay separate: image *output* (e.g. an `sd` entry) does not
- * produce a vision hint.
+ * side, never a fabricated one. The `tools` hint comes from the parsed
+ * `toolCalling` flag (flat or nested) being exactly `true`. Input and
+ * output modality stay separate: image *output* (e.g. an `sd` entry)
+ * does not produce a vision hint.
  */
 export interface HonkboxModelRoleHints {
   /** `kind: "llm"` — candidate for chat roles. */
@@ -223,6 +265,8 @@ export interface HonkboxModelRoleHints {
   readonly vision?: true;
   /** `kind: "embedding"` — candidate for embedding roles. */
   readonly embeddings?: true;
+  /** Parsed `toolCalling === true` — candidate for tool-calling roles. */
+  readonly tools?: true;
   /** Probed context length, passed through unbucketed when present. */
   readonly contextLength?: number;
 }
@@ -243,6 +287,7 @@ export function honkboxModelRoleHints(model: HonkboxModelRecord,): HonkboxModelR
     ...(model.kind === "llm" ? { chat: true as const, } : {}),
     ...(Array.isArray(input,) && input.includes("image",) ? { vision: true as const, } : {}),
     ...(model.kind === "embedding" ? { embeddings: true as const, } : {}),
+    ...(model.toolCalling === true ? { tools: true as const, } : {}),
     ...(typeof contextLength === "number" && Number.isFinite(contextLength,) && contextLength > 0
       ? { contextLength, }
       : {}),

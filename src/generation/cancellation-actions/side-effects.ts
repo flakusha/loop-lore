@@ -79,10 +79,20 @@ export function listSideEffectJobs(attemptId: string,): readonly SideEffectJob[]
 /** Handle for a discard-on-cancel registration. */
 export interface DiscardOnCancelHandle {
   isDiscarded(): boolean;
+  /** Aborts when the registered cancel fires; never aborts for NEVER_DISCARDED. */
+  readonly signal: AbortSignal;
 }
 
-export const NEVER_DISCARDED: DiscardOnCancelHandle = { isDiscarded: () => false, };
-const ALWAYS_DISCARDED: DiscardOnCancelHandle = { isDiscarded: () => true, };
+const neverAbortSignal = (): AbortSignal => new AbortController().signal;
+
+export const NEVER_DISCARDED: DiscardOnCancelHandle = {
+  isDiscarded: () => false,
+  signal: neverAbortSignal(),
+};
+const ALWAYS_DISCARDED: DiscardOnCancelHandle = {
+  isDiscarded: () => true,
+  signal: AbortSignal.abort(),
+};
 
 /**
  * Flag a media output for discard when the chat's active generation is
@@ -107,15 +117,17 @@ export function registerDiscardOnCancel(
   if (!attemptId) { return NEVER_DISCARDED; }
 
   let discarded = false;
+  const controller = new AbortController();
   const registered = registerSideEffectJob(attemptId, {
     id: id ?? randomUUID(),
     kind,
     cancel: () => {
       discarded = true;
+      controller.abort();
     },
   },);
 
   if (!registered) { return ALWAYS_DISCARDED; }
 
-  return { isDiscarded: () => discarded, };
+  return { isDiscarded: () => discarded, signal: controller.signal, };
 }

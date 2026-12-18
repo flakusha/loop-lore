@@ -69,10 +69,8 @@ function specFor(instance: ServerInstance, kind: BackendKind,): BackendInstanceS
     const path = launch.opts.modelPath;
     modelIds = alias ? [alias,] : [path.split(/[\\/]/u,).pop() ?? path,];
   } else if (launch?.kind === "honkbox") {
-    if (launch.opts.model) {
-      modelIds = [launch.opts.model,];
-    }
-
+    // Honkbox has no single configured model alias; discovery seeding owns
+    // the model list, so the honkbox spec carries no model ids here.
     apiKey = launch.opts.apiKey;
   }
 

@@ -24,10 +24,17 @@
 import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
 import type { DB, } from "../db";
+import { peekHonkboxCapabilities, } from "../integrations/honkbox/capabilities";
+import { resolveHonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { getLogger, } from "../logger";
 import { safeFromUint8Array, } from "../utils/safe-buffer";
 import { dot, embedText, resolveEmbedModel, } from "./embed-provider";
-import { fetchMemoryTexts, rerankViaLlamaCpp, resolveRerankModel, } from "./rerank";
+import {
+  fetchMemoryTexts,
+  honkboxRerankTarget,
+  rerankViaLlamaCpp,
+  resolveRerankModel,
+} from "./rerank";
 
 export { embedText, } from "./embed-provider";
 
@@ -219,12 +226,23 @@ export async function semanticRecall(
   const shortlist = ranked.slice(0, Math.max(topK * 4, topK,),);
   try {
     const documents = await fetchMemoryTexts(db, shortlist.map((m,) => m.memoryId),);
+    // Honkbox swap: only when the cached probe proves `rerank`. Feature off
+    // or no endpoint keeps the local scorer byte-identical.
+    const endpoint = await resolveHonkboxEndpoint({ config, database: db, },).catch(() => undefined);
+    const honkbox = honkboxRerankTarget(
+      endpoint ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,) : undefined,
+      endpoint,
+    );
+
     // `routing` lets the router order the rerank endpoint candidates for the
     // `reranking` task signal; absent it, env precedence wins unchanged.
     const hits = await rerankViaLlamaCpp(queryText, documents, {
       model: rerankModel,
       topN: topK,
       routing: config.generation.routing,
+      ...(honkbox
+        ? { baseUrl: honkbox.baseUrl, timeoutMs: 30_000, ...(honkbox.apiKey ? { apiKey: honkbox.apiKey, } : {}), }
+        : {}),
     },);
 
     const reordered: SemanticMatch[] = [];

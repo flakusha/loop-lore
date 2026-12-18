@@ -15,7 +15,10 @@ import {
 } from "../../integrations/honkbox/capabilities";
 import { createComfyAudioProvider, } from "./providers/comfyui";
 import { createHonkboxSttProvider, } from "./providers/honkbox-stt";
-import { createHonkboxTtsProvider, } from "./providers/honkbox-tts";
+import {
+  createHonkboxTtsProvider,
+  discoverHonkboxTtsVoices,
+} from "./providers/honkbox-tts";
 import { createLocalAudioProvider, } from "./providers/local";
 import { createOpenRouterTtsProvider, } from "./providers/openrouter-tts";
 import { getAudioProvider, listAudioProviders, registerAudioProvider, } from "./types";
@@ -64,6 +67,9 @@ export function registerAudioProviders(
   // local/ComfyUI resolution order stays byte-identical.
   if (endpoint && probe?.ok && isHonkboxFeatureEnabled(probe, "audio_cpp",)) {
     registerAudioProvider(createHonkboxTtsProvider({ ...endpoint, probe, },),);
+    // Bounded cached voices read for the picker; registration stays sync, so
+    // discovery runs in the background and only successes enter the cache.
+    void discoverHonkboxTtsVoices({ baseUrl: endpoint.baseUrl, apiKey: endpoint.apiKey, },);
     registerAudioProvider(createHonkboxSttProvider({ ...endpoint, probe, },),);
   }
 

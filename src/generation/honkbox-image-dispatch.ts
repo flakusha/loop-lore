@@ -3,15 +3,18 @@
 
 /**
  * One honkbox image-job dispatch: submit with artifact delivery, consume the
- * live job feed, and let the landed ingest contract persist exactly one
- * verified asset. No new job, artifact, SSE or asset protocol lives here.
+ * live job feed, and let the landed ingest contract persist every verified
+ * artifact of the job. No new job, artifact, SSE or asset protocol lives here.
  */
 
 import type { Kysely, } from "kysely";
 import type { AssetLinkInput, } from "../assets/service/types";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
-import { HonkboxArtifactDeliveryUnavailableError, } from "../integrations/honkbox/artifacts";
+import {
+  HonkboxArtifactDeliveryUnavailableError,
+  HonkboxArtifactValidationError,
+} from "../integrations/honkbox/artifacts";
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
@@ -22,8 +25,9 @@ import {
   resolveHonkboxEndpoint,
 } from "../integrations/honkbox/endpoint";
 import {
+  cancelHonkboxJobOnAbort,
   HonkboxCapabilityUnavailableError,
-  openHonkboxEventStream,
+  readHonkboxFramesResuming,
   runHonkboxImageJob,
 } from "../integrations/honkbox/provider";
 import { honkboxCustomProviderConfig, } from "../integrations/honkbox/provider-config";
@@ -40,6 +44,52 @@ export interface HonkboxImageTarget {
   readonly probe: HonkboxProbeResult;
 }
 
+/** Closed honkbox grid-sweep axis names (honkbox `GridAxisKind`). */
+const HONKBOX_GRID_AXES = new Set(["sampler", "steps", "cfg", "seed", "model", "preset", "prompt",],);
+
+/** Honkbox grid-sweep caps: at most 4 axes and 16 cells per sweep. */
+export const HONKBOX_GRID_MAX_AXES = 4;
+export const HONKBOX_GRID_MAX_CELLS = 16;
+
+/** Validate grid axes before submission.
+ * @param axes - requested axes, when a sweep was asked for
+ * @throws {HonkboxArtifactValidationError} naming the violated cap
+ */
+function assertValidGridAxes(
+  axes: DispatchHonkboxImageOptions["gridAxes"],
+): void {
+  if (!axes || axes.length === 0) { return; }
+  if (axes.length > HONKBOX_GRID_MAX_AXES) {
+    throw new HonkboxArtifactValidationError(
+      `honkbox grid_axes declares ${axes.length} axes; at most ${HONKBOX_GRID_MAX_AXES} are supported`,
+    );
+  }
+
+  const seen = new Set<string>();
+  let cells = 1;
+  for (const axis of axes) {
+    if (!HONKBOX_GRID_AXES.has(axis.axis,)) {
+      throw new HonkboxArtifactValidationError(`honkbox grid_axes axis "${axis.axis}" is not a supported axis`,);
+    }
+
+    if (seen.has(axis.axis,)) {
+      throw new HonkboxArtifactValidationError(`honkbox grid_axes axis "${axis.axis}" is declared twice`,);
+    }
+
+    seen.add(axis.axis,);
+    if (!Array.isArray(axis.values,) || axis.values.length === 0) {
+      throw new HonkboxArtifactValidationError(`honkbox grid_axes axis "${axis.axis}" has no values`,);
+    }
+
+    cells *= axis.values.length;
+    if (cells > HONKBOX_GRID_MAX_CELLS) {
+      throw new HonkboxArtifactValidationError(
+        `honkbox grid_axes sweep has more than ${HONKBOX_GRID_MAX_CELLS} cells`,
+      );
+    }
+  }
+}
+
 /** Options for one honkbox image dispatch. */
 export interface DispatchHonkboxImageOptions extends HonkboxImageTarget {
   readonly prompt: string;
@@ -48,6 +98,21 @@ export interface DispatchHonkboxImageOptions extends HonkboxImageTarget {
   readonly size?: string;
   readonly width?: number;
   readonly height?: number;
+  /** Image count (1-4 after the wire clamp); honkbox derives seed+i per image. */
+  readonly n?: number;
+  readonly samplerName?: string;
+  readonly schedulerName?: string;
+  readonly scheduler?: string;
+  readonly cfgScale?: number;
+  readonly steps?: number;
+  readonly seed?: number;
+  readonly enableHr?: boolean;
+  readonly hrScale?: number;
+  readonly denoise?: number;
+  /** Forwarded to the wire mapper, which drops it with a warn (O1 gated). */
+  readonly model?: string;
+  /** Grid-sweep axes; when set, `n` is not sent. */
+  readonly gridAxes?: readonly { readonly axis: string; readonly values: readonly (string | number)[] }[];
   readonly database: Kysely<DB>;
   readonly uploadDir: string;
   readonly ownerId: string;
@@ -57,6 +122,8 @@ export interface DispatchHonkboxImageOptions extends HonkboxImageTarget {
   readonly localAdmission?: boolean;
   /** Snapshot override for dropped-frame reconciliation. */
   readonly listJobs?: () => Promise<unknown>;
+  /** Caller cancellation: aborting posts a honkbox job cancel and aborts downloads. */
+  readonly signal?: AbortSignal;
 }
 
 /** @param opts - server config and database
@@ -96,18 +163,29 @@ export async function dispatchHonkboxImageJob(
     }
   }
 
+  assertValidGridAxes(opts.gridAxes,);
+
   const config = honkboxCustomProviderConfig({ ...opts.endpoint, model: "default", },);
   const dispatchOpts = { config, probe: opts.probe, localAdmission: opts.localAdmission ?? false, };
-  // ponytail: one artifact per dispatch; add multi-artifact ingest when the
-  // route carries an explicit artifact-selection contract.
   const submitted = await runHonkboxImageJob(dispatchOpts, {
     prompt: opts.prompt,
-    n: 1,
+    n: opts.n ?? 1,
     ...(opts.size ? { size: opts.size, } : {}),
     ...(opts.width === undefined ? {} : { width: opts.width, }),
     ...(opts.height === undefined ? {} : { height: opts.height, }),
     outputFormat: opts.outputFormat,
     ...(opts.negativePrompt ? { negativePrompt: opts.negativePrompt, } : {}),
+    ...(opts.samplerName ? { samplerName: opts.samplerName, } : {}),
+    ...(opts.schedulerName ? { schedulerName: opts.schedulerName, } : {}),
+    ...(opts.scheduler ? { scheduler: opts.scheduler, } : {}),
+    ...(opts.cfgScale === undefined ? {} : { cfgScale: opts.cfgScale, }),
+    ...(opts.steps === undefined ? {} : { steps: opts.steps, }),
+    ...(opts.seed === undefined ? {} : { seed: opts.seed, }),
+    ...(opts.enableHr === undefined ? {} : { enableHr: opts.enableHr, }),
+    ...(opts.hrScale === undefined ? {} : { hrScale: opts.hrScale, }),
+    ...(opts.denoise === undefined ? {} : { denoise: opts.denoise, }),
+    ...(opts.model ? { model: opts.model, } : {}),
+    ...(opts.gridAxes?.length ? { gridAxes: opts.gridAxes, } : {}),
   }, { artifactDelivery: true, },);
 
   const jobId = submitted.job_id ?? submitted.artifacts[0]?.job_id;
@@ -117,18 +195,24 @@ export async function dispatchHonkboxImageJob(
     );
   }
 
-  const events = await openHonkboxEventStream(dispatchOpts,);
-  return await ingestHonkboxJobResult({
-    baseUrl: opts.endpoint.baseUrl,
-    ...(opts.endpoint.apiKey ? { apiKey: opts.endpoint.apiKey, } : {}),
-    probe: opts.probe,
-    events,
-    jobId,
-    ...(submitted.artifacts[0] ? { artifactId: submitted.artifacts[0].artifact_id, } : {}),
-    database: opts.database,
-    uploadDir: opts.uploadDir,
-    ownerId: opts.ownerId,
-    links: opts.links,
-    ...(opts.listJobs ? { listJobs: opts.listJobs, } : {}),
-  },);
+  // Abort → honkbox-side cancel for this job id; disposed on completion so
+  // a late abort after ingest cannot cancel an already-landed job.
+  const disposeCancel = cancelHonkboxJobOnAbort(dispatchOpts, jobId, opts.signal,);
+  try {
+    return await ingestHonkboxJobResult({
+      baseUrl: opts.endpoint.baseUrl,
+      ...(opts.endpoint.apiKey ? { apiKey: opts.endpoint.apiKey, } : {}),
+      probe: opts.probe,
+      frames: readHonkboxFramesResuming(dispatchOpts,),
+      jobId,
+      database: opts.database,
+      uploadDir: opts.uploadDir,
+      ownerId: opts.ownerId,
+      links: opts.links,
+      ...(opts.listJobs ? { listJobs: opts.listJobs, } : {}),
+      ...(opts.signal ? { signal: opts.signal, } : {}),
+    },);
+  } finally {
+    disposeCancel();
+  }
 }

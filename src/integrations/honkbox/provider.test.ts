@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, test, } from "bun:test";
 import type { ImageGenOptions, } from "../../generation/image-engine";
 import {
   cancelHonkboxJob,
-  getHonkboxJobs,
+  cancelHonkboxJobOnAbort,
   HonkboxAdmissionError,
   HonkboxCapabilityUnavailableError,
   honkboxChatBaseUrl,
@@ -16,6 +16,7 @@ import {
   type HonkboxProbeResult,
   openHonkboxEventStream,
   parseHonkboxCapabilities,
+  readHonkboxFramesResuming,
   runHonkboxChatTurn,
   runHonkboxImageJob,
 } from "./index";
@@ -182,20 +183,58 @@ describe("image job and observability", () => {
     );
   });
 
-  test("jobs listing, mid-run cancel and events stream hit the landed routes", async () => {
+  test("mid-run cancel and events stream hit the landed routes", async () => {
     await withMockFetch(
       () => new Response(JSON.stringify({ jobs: [], },), { status: 200, },),
       async (urls,) => {
         const opts = { config: config(), probe: liveProbe(), };
-        expect(await getHonkboxJobs(opts,),).toEqual({ jobs: [], },);
         expect(await cancelHonkboxJob(opts, "job 1",),).toBe(true,);
         const stream = await openHonkboxEventStream(opts,);
         expect(stream.status,).toBe(200,);
         expect(urls,).toEqual([
-          "http://127.0.0.1:9010/v1/jobs",
           "http://127.0.0.1:9010/v1/jobs/job%201/cancel",
           "http://127.0.0.1:9010/v1/events",
         ],);
+      },
+    );
+  });
+
+  test("cancelHonkboxJobOnAbort posts cancel when the signal aborts", async () => {
+    await withMockFetch(
+      () => new Response("{}", { status: 200, },),
+      async (urls,) => {
+        const controller = new AbortController();
+        const dispose = cancelHonkboxJobOnAbort({ config: config(), probe: liveProbe(), }, "job 9", controller.signal,);
+        controller.abort();
+        // The cancel fires synchronously into fetch; flush microtasks.
+        await Bun.sleep(10,);
+        dispose();
+        expect(urls,).toEqual(["http://127.0.0.1:9010/v1/jobs/job%209/cancel",],);
+      },
+    );
+  });
+
+  test("resuming reader reopens with ?since= after a premature stream end", async () => {
+    let calls = 0;
+    await withMockFetch(
+      () => {
+        calls += 1;
+        const body = calls === 1
+          ? "id: evt-1\nevent: job_progress\ndata: {}\n\n"
+          : "id: evt-2\nevent: job_progress\ndata: {}\n\n";
+        return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream", }, },);
+      },
+      async (urls,) => {
+        const ids: string[] = [];
+        for await (const envelope of readHonkboxFramesResuming({ config: config(), probe: liveProbe(), },)) {
+          if (envelope.id) { ids.push(envelope.id,); }
+        }
+        expect(ids,).toEqual(["evt-1", "evt-2",],);
+        expect(urls,).toEqual([
+          "http://127.0.0.1:9010/v1/events",
+          "http://127.0.0.1:9010/v1/events?since=evt-1",
+        ],);
+        expect(calls,).toBe(2,);
       },
     );
   });

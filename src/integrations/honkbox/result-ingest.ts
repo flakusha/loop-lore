@@ -270,8 +270,13 @@ export interface IngestHonkboxJobResultOptions {
   readonly apiKey?: string;
   /** Setup probe; artifact delivery and local storage must both be present. */
   readonly probe: HonkboxProbeResult | undefined;
-  /** Live response returned by `openHonkboxEventStream`. */
-  readonly events: Response;
+  /** Live response returned by `openHonkboxEventStream`; omit when `frames` is given. */
+  readonly events?: Response;
+  /**
+   * Frame source overriding `events` (e.g. the resuming reader, which opens
+   * its own streams). Exactly one of `events`/`frames` must be supplied.
+   */
+  readonly frames?: AsyncIterable<SseEnvelope>;
   /** Registry id of the job whose result is being ingested. */
   readonly jobId: string;
   /** Artifact id to select when a job emits several results. */
@@ -465,10 +470,15 @@ export async function ingestHonkboxJobResult(
 ): Promise<IngestHonkboxJobResultOutcome> {
   assertDeliveryEnabled(opts,);
 
+  const frameSource = opts.frames ?? (opts.events ? readHonkboxFrames(opts.events,) : undefined);
+  if (!frameSource) {
+    throw new HonkboxArtifactValidationError("ingest requires an events response or a frames source",);
+  }
+
   const frames: HonkboxJobEvent[] = [];
   const annotations: HonkboxNsfwAnnotation[] = [];
   let dropped = false;
-  for await (const envelope of readHonkboxFrames(opts.events,)) {
+  for await (const envelope of frameSource) {
     if (envelope.id) { opts.onEventId?.(envelope.id,); }
     if (envelope.event === "events_dropped") {
       dropped = true;

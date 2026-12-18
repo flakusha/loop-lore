@@ -15,13 +15,21 @@ import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
 import type { GenerationRoutingConfig, } from "../generation/routing/routing-config";
 import { RERANKING, } from "../generation/routing/task-signal";
+import {
+  type HonkboxProbeResult,
+  parseHonkboxCapabilities,
+} from "../integrations/honkbox/capabilities";
 import { setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import type { GradingCharacteristicRow, } from "../models/grading-shadow";
 import { recordRanking, } from "../models/rankings";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertModelRoleOverrides, } from "../test-utils/insert-helpers";
 import { OPENROUTER_BASE_URL, resolveBackgroundEndpoint, } from "./background-transport";
-import { rerankViaLlamaCpp, resolveRerankModel, } from "./rerank";
+import {
+  honkboxRerankTarget,
+  rerankViaLlamaCpp,
+  resolveRerankModel,
+} from "./rerank";
 
 /** One rerank result entry as either server dialect sends it. */
 interface FakeRerankEntry {
@@ -40,6 +48,9 @@ let nextRerank: { results: FakeRerankEntry[] } | { error: string } | null = null
 /** Raw 200-body override for malformed-response cases. */
 let rawBody: unknown;
 
+/** Authorization header of the last fake-server request. */
+let lastAuth: string | null | undefined;
+
 /** Last JSON body received by the fake /rerank endpoint. */
 let lastBody: {
   model?: string;
@@ -55,6 +66,7 @@ const server = Bun.serve({
       return new Response("not found", { status: 404, },);
     }
 
+    lastAuth = req.headers.get("authorization",);
     lastBody = await req.json() as typeof lastBody;
     if (rawBody !== undefined) { return Response.json(rawBody,); }
     if (nextRerank === null) {
@@ -74,6 +86,9 @@ const ORIGINAL_ENV: Record<string, string | undefined> = {
   EMBEDDINGS_BASE_URL: process.env.EMBEDDINGS_BASE_URL,
   RERANK_BASE_URL: process.env.RERANK_BASE_URL,
   RERANK_MODEL: process.env.RERANK_MODEL,
+  E2E_RERANK_KEY: process.env.E2E_RERANK_KEY,
+  BYOK_E2E_API_KEY: process.env.BYOK_E2E_API_KEY,
+  E2E_RERANK_PROVIDER: process.env.E2E_RERANK_PROVIDER,
 };
 
 beforeEach(() => {
@@ -85,6 +100,10 @@ beforeEach(() => {
   process.env.EMBEDDINGS_BASE_URL = `http://127.0.0.1:${server.port}`;
   process.env.RERANK_MODEL = "bge-reranker-under-test";
   delete process.env.RERANK_BASE_URL;
+  delete process.env.E2E_RERANK_KEY;
+  delete process.env.BYOK_E2E_API_KEY;
+  delete process.env.E2E_RERANK_PROVIDER;
+  lastAuth = undefined;
 },);
 
 afterAll(() => {
@@ -123,6 +142,52 @@ describe("rerankViaLlamaCpp", () => {
 
     expect(hits,).toEqual([{ index: 0, score: 1, },],);
     expect(lastBody?.model,).toBe("custom-reranker",);
+  });
+
+  test("honkboxRerankTarget swaps only when the rerank feature is enabled", () => {
+    const probeWith = (rerank: boolean,): HonkboxProbeResult => {
+      const parsed = parseHonkboxCapabilities({
+        api_version: "v1",
+        server: { name: "honkbox", version: "0.9.4", },
+        features: { rerank, },
+      },);
+      if (!parsed.ok) { throw new Error(parsed.error,); }
+      return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 0, };
+    };
+
+    const endpoint = { baseUrl: "http://127.0.0.1:19090/v1", apiKey: "hb-secret", };
+    expect(honkboxRerankTarget(probeWith(true,), endpoint,),).toEqual(endpoint,);
+    expect(honkboxRerankTarget(probeWith(false,), endpoint,),).toBeUndefined();
+    expect(honkboxRerankTarget(undefined, endpoint,),).toBeUndefined();
+    expect(honkboxRerankTarget(probeWith(true,), undefined,),).toBeUndefined();
+  });
+
+  test("sends exactly one bearer with an explicit key, regardless of provider label", async () => {
+    process.env.E2E_RERANK_KEY = "explicit-secret";
+    nextRerank = { results: [{ index: 0, relevance_score: 1, },], };
+
+    await rerankViaLlamaCpp("q", ["a",], { topN: 1, baseUrl: `http://127.0.0.1:${server.port}`, },);
+    expect(lastAuth,).toBe("Bearer explicit-secret",);
+  });
+
+  test("an explicit apiKey option wins over the env resolver", async () => {
+    process.env.E2E_RERANK_KEY = "env-secret";
+    nextRerank = { results: [{ index: 0, score: 1, },], };
+
+    await rerankViaLlamaCpp("q", ["a",], {
+      topN: 1,
+      baseUrl: `http://127.0.0.1:${server.port}`,
+      apiKey: "honkbox-secret",
+    },);
+    expect(lastAuth,).toBe("Bearer honkbox-secret",);
+  });
+
+  test("the shared BYOK key is never sent to a loopback endpoint", async () => {
+    process.env.BYOK_E2E_API_KEY = "shared-secret";
+    nextRerank = { results: [{ index: 0, relevance_score: 1, },], };
+
+    await rerankViaLlamaCpp("q", ["a",], { topN: 1, baseUrl: `http://127.0.0.1:${server.port}`, },);
+    expect(lastAuth,).toBeNull();
   });
 
   test("empty document list returns [] without a request", async () => {

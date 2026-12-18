@@ -20,6 +20,10 @@ import {
   honkboxQueueDecision,
   isHonkboxFeatureEnabled,
 } from "../integrations/honkbox/capabilities";
+import {
+  type HonkboxEndpoint,
+  resolveHonkboxEndpoint,
+} from "../integrations/honkbox/endpoint";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
@@ -46,19 +50,40 @@ import {
 } from "./video-jobs";
 
 /**
+ * Honkbox endpoint for video settle: config-file first (stored provider
+ * second) via the shared resolver, env as fallback. Resolver failures
+ * (e.g. no database in a test process) degrade to the env read.
+ * @param opts - injectable config + database; omitted reads the globals
+ * @returns the resolved endpoint, or undefined when none is configured
+ */
+export async function honkboxEndpointForVideo(
+  opts?: Parameters<typeof resolveHonkboxEndpoint>[0],
+): Promise<HonkboxEndpoint | undefined> {
+  try {
+    const resolved = await resolveHonkboxEndpoint(
+      opts ?? { config: loadConfig(), database: getDatabase(), },
+    );
+
+    if (resolved) { return resolved; }
+  } catch {
+    // fall through to the env read below
+  }
+
+  const baseUrl = process.env.HONKBOX_BASE_URL;
+  if (!baseUrl) { return undefined; }
+  return { baseUrl, apiKey: process.env.HONKBOX_API_KEY, };
+}
+
+/**
  * Read the probed honkbox queue verdict for a local render. The probe is the
  * shared cached capabilities read — no second transport, no per-render probe
  * storm. Unreachable or unconfigured honkbox leaves local admission unchanged.
  */
 async function honkboxVideoQueueDecision(): Promise<HonkboxQueueDecision | undefined> {
-  const baseUrl = process.env.HONKBOX_BASE_URL;
-  if (!baseUrl) { return undefined; }
+  const endpoint = await honkboxEndpointForVideo();
+  if (!endpoint) { return undefined; }
 
-  const apiKey = process.env.HONKBOX_API_KEY;
-  const probe = await getHonkboxCapabilities({
-    baseUrl,
-    ...(apiKey ? { apiKey, } : {}),
-  },);
+  const probe = await getHonkboxCapabilities(endpoint,);
 
   return probe.ok && probe.supported ? honkboxQueueDecision(probe.capabilities,) : undefined;
 }
@@ -142,8 +167,7 @@ async function runVideoRender(job: {
   try {
     await dispatchThroughVideoGate({
       providers: job.providers,
-      queueDecision: job.queueDecision ??
-        (process.env.HONKBOX_BASE_URL ? await honkboxVideoQueueDecision() : undefined),
+      queueDecision: job.queueDecision ?? await honkboxVideoQueueDecision(),
       queueWaitMs: VIDEO_QUEUE_WAIT_MS,
       // Per docs/spec/integrations/video-generation.md the render budget
       // starts at gate admission — queue-wait is NOT part of
@@ -273,14 +297,15 @@ setVideoPreDispatchHook(async () => {
   }
 
   const instances = composeVideoBackends();
-  const honkboxBaseUrl = process.env.HONKBOX_BASE_URL;
-  if (!honkboxBaseUrl) {
+  const endpoint = await honkboxEndpointForVideo();
+  if (!endpoint) {
     await releaseModelsForRender({ listenPort, ...(instances ? { instances, } : {}), },);
     return;
   }
 
-  const apiKey = process.env.HONKBOX_API_KEY;
-  const honkboxProbe = await getHonkboxCapabilities({ baseUrl: honkboxBaseUrl, apiKey, },);
+  const honkboxBaseUrl = endpoint.baseUrl;
+  const apiKey = endpoint.apiKey;
+  const honkboxProbe = await getHonkboxCapabilities(endpoint,);
   if (!isHonkboxFeatureEnabled(honkboxProbe, "residency_control",)) {
     await releaseModelsForRender({ listenPort, ...(instances ? { instances, } : {}), },);
     return;

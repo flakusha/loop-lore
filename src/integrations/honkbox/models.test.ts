@@ -259,6 +259,43 @@ describe("nested model modality", () => {
     }
   });
 
+  test("parses flat tool_calling and nested capabilities flags", async () => {
+    const model = await discoverOne({
+      id: "local-chat",
+      kind: "llm",
+      tool_calling: true,
+      capabilities: { chat: true, tool_calling: true, vision: false, embeddings: false, },
+    },);
+
+    expect(model,).toBeDefined();
+    expect(model?.["toolCalling"],).toBe(true,);
+    expect(model?.["capabilities"],).toEqual({
+      chat: true,
+      toolCalling: true,
+      vision: false,
+      embeddings: false,
+    },);
+  });
+
+  test("nested tool_calling fills the flat field when flat is absent", async () => {
+    const model = await discoverOne({
+      id: "local-chat",
+      kind: "llm",
+      capabilities: { tool_calling: true, },
+    },);
+
+    expect(model?.["toolCalling"],).toBe(true,);
+  });
+
+  test("false and absent tool_calling stay honest (no fabricated hint)", async () => {
+    const off = await discoverOne({ id: "local-chat", kind: "llm", tool_calling: false, },);
+    expect(off?.["toolCalling"],).toBe(false,);
+    expect(Object.hasOwn(off ?? {}, "capabilities",),).toBe(false,);
+
+    const absent = await discoverOne({ id: "local-chat", kind: "llm", },);
+    expect(Object.hasOwn(absent ?? {}, "toolCalling",),).toBe(false,);
+  });
+
   test("carries an unknown future modality kind through", async () => {
     const model = await discoverOne({
       id: "local-chat",
@@ -295,6 +332,12 @@ describe("honkboxModelRoleHints", () => {
     },),);
 
     expect(hints,).toEqual({},);
+  });
+
+  test("derives the tools hint only from toolCalling === true", () => {
+    expect(honkboxModelRoleHints(record({ toolCalling: true, },),),).toEqual({ chat: true, tools: true, },);
+    expect(honkboxModelRoleHints(record({ toolCalling: false, },),),).toEqual({ chat: true, },);
+    expect(honkboxModelRoleHints(record({ kind: "sd", toolCalling: true, },),),).toEqual({ tools: true, },);
   });
 
   test("derives embeddings from the embedding kind only", () => {

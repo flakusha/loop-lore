@@ -27,6 +27,11 @@ import { ModelRole, } from "../db/enums-core";
 import type { GenerationRoutingConfig, } from "../generation/routing/routing-config";
 import { RERANKING, toHarnessTaskType, } from "../generation/routing/task-signal";
 import { recordExecRun, } from "../harness/exec-recorder";
+import {
+  type HonkboxProbeResult,
+  isHonkboxFeatureEnabled,
+} from "../integrations/honkbox/capabilities";
+import type { HonkboxEndpoint, } from "../integrations/honkbox/endpoint";
 import { asError, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
 import {
@@ -55,6 +60,8 @@ export interface RerankOptions {
   model?: string;
   /** Routing policy used to order the endpoint candidates (default: env precedence). */
   routing?: GenerationRoutingConfig;
+  /** Explicit bearer for this call (the honkbox swap); wins over env keys. */
+  apiKey?: string;
 }
 
 /**
@@ -75,6 +82,22 @@ export async function resolveRerankModel(
   const role = await resolveModelRole(ModelRole.Rerank, config, db,);
   if (role.source !== "db" && role.source !== "config") { return undefined; }
   return role.model || undefined;
+}
+
+/**
+ * Honkbox rerank swap target: defined only when the probe proves the
+ * `rerank` feature. The caller passes it as `baseUrl`/`apiKey`; the local
+ * scorer stays byte-identical when this returns undefined.
+ * @param probe - cached honkbox probe, if any
+ * @param endpoint - resolved honkbox endpoint, if any
+ * @returns the swap target, or undefined to keep the local wire
+ */
+export function honkboxRerankTarget(
+  probe: HonkboxProbeResult | undefined,
+  endpoint: HonkboxEndpoint | undefined,
+): { baseUrl: string; apiKey?: string } | undefined {
+  if (!endpoint || !isHonkboxFeatureEnabled(probe, "rerank",)) { return undefined; }
+  return { baseUrl: endpoint.baseUrl, ...(endpoint.apiKey ? { apiKey: endpoint.apiKey, } : {}), };
 }
 
 /**
@@ -144,7 +167,9 @@ export async function rerankViaLlamaCpp(
     },);
   };
 
-  const apiKey = provider === "openrouter" ? resolveRerankApiKey(baseUrl,) : undefined;
+  // Explicit bearer wins regardless of provider label; otherwise the env
+  // resolver applies its loopback rule to the shared BYOK key only.
+  const apiKey = opts.apiKey ?? resolveRerankApiKey(baseUrl,);
 
   try {
     const result = await safeFetch<

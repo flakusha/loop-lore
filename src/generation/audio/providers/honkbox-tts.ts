@@ -28,7 +28,7 @@ export interface HonkboxTtsOptions {
   readonly probe: HonkboxProbeResult;
   /** Model slug; empty/omitted uses the server's configured default. */
   readonly model?: string;
-  /** Voice id; omitted uses the first probed TTS family, then the server default. */
+  /** Voice id from `GET /v1/audio/voices`; omitted uses the server default. */
   readonly voice?: string;
   /** Request timeout in ms (default 30000). */
   readonly timeoutMs?: number;
@@ -69,11 +69,9 @@ function errorDetail(error: Error & { body?: unknown }, fallback: string,): stri
  */
 export function createHonkboxTtsProvider(opts: HonkboxTtsOptions,): AudioProvider {
   const base = normalizeHonkboxBaseUrl(opts.baseUrl,);
-  const families = opts.probe.ok
-    ? opts.probe.capabilities.features.audioCpp?.ttsFamilies ?? []
-    : [];
-
-  const voice = opts.voice ?? families[0];
+  // Omit `voice` by default: honkbox expects exact voice ids, and an
+  // engine-family label is not one — the server default applies.
+  const voice = opts.voice?.trim() ? opts.voice : undefined;
 
   return {
     id: "tts:honkbox",
@@ -133,4 +131,68 @@ export function createHonkboxTtsProvider(opts: HonkboxTtsOptions,): AudioProvide
       };
     },
   };
+}
+
+/** Voices discovery deadline when the caller does not narrow it. */
+export const HONKBOX_TTS_VOICES_TIMEOUT_MS = 3_000;
+
+/** Voices cache TTL (ms); one entry per base URL. */
+const VOICES_CACHE_TTL_MS = 60_000;
+
+interface VoicesCacheEntry {
+  readonly at: number;
+  readonly voices: readonly string[];
+}
+
+const voicesCache = new Map<string, VoicesCacheEntry>();
+
+/**
+ * Bounded, cached `GET /v1/audio/voices` read. An empty `data[]` is a
+ * legitimate answer (no voices advertised), never an error; transport/HTTP
+ * failures also yield `[]` and are not cached, so the next call retries.
+ * @param opts - endpoint, optional bearer and deadline
+ * @returns the advertised voice ids (empty when none are advertised)
+ */
+export async function discoverHonkboxTtsVoices(opts: {
+  readonly baseUrl: string;
+  readonly apiKey?: string;
+  readonly timeoutMs?: number;
+},): Promise<readonly string[]> {
+  const base = normalizeHonkboxBaseUrl(opts.baseUrl,);
+  if (!base) { return []; }
+
+  const cached = peekHonkboxTtsVoices(base,);
+  if (cached !== undefined) { return cached; }
+
+  const result = await safeFetch<{ data?: { id?: unknown }[] }>(`${base}/v1/audio/voices`, {
+    timeout: opts.timeoutMs ?? HONKBOX_TTS_VOICES_TIMEOUT_MS,
+    handle401: false,
+    ...(opts.apiKey ? { headers: { Authorization: `Bearer ${opts.apiKey}`, }, } : {}),
+  },);
+
+  if (!result.ok || !Array.isArray(result.data.data,)) { return []; }
+
+  const voices = result.data.data.flatMap((entry,) =>
+    typeof entry?.id === "string" && entry.id.length > 0 ? [entry.id,] : []
+  );
+
+  voicesCache.set(base, { at: Date.now(), voices, },);
+  return voices;
+}
+
+/**
+ * The cached voices for one base URL, when discovery already ran.
+ * @param baseUrl - `/v1`-inclusive honkbox base URL
+ * @returns the cached ids, or undefined when nothing is cached (or stale)
+ */
+export function peekHonkboxTtsVoices(baseUrl: string,): readonly string[] | undefined {
+  const base = normalizeHonkboxBaseUrl(baseUrl,);
+  if (!base) { return undefined; }
+  const hit = voicesCache.get(base,);
+  if (!hit || Date.now() - hit.at >= VOICES_CACHE_TTL_MS) {
+    if (hit) { voicesCache.delete(base,); }
+    return undefined;
+  }
+
+  return hit.voices;
 }

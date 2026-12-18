@@ -31,11 +31,18 @@ export function honkboxEditCapabilityGate(
   return isHonkboxFeatureEnabled(probe, "imageOps",) ? "allowed" : "unsupported";
 }
 
+import type { Kysely, } from "kysely";
+import type { Config, } from "../../../../src/config/schema";
+import type { DB, } from "../../../../src/db/schema";
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
 } from "../../../../src/integrations/honkbox";
+import {
+  type HonkboxEndpoint,
+  resolveHonkboxEndpoint,
+} from "../../../../src/integrations/honkbox/endpoint";
 import {
   HonkboxEditProvider,
 } from "./providers/honkbox-provider";
@@ -61,26 +68,54 @@ export function shouldUseHonkbox(
   return isHonkboxFeatureEnabled(probe, "imageOps",) && isHonkboxEditCompatible(template,);
 }
 
-/** @returns the cached probe for the configured honkbox, or undefined when unconfigured
- */
-export async function honkboxProbeForImgEdit(): Promise<HonkboxProbeResult | undefined> {
+/** Env-only honkbox endpoint (the resolver fallback). */
+function envHonkboxEndpoint(): HonkboxEndpoint | undefined {
   const baseUrl = process.env.HONKBOX_BASE_URL;
   if (!baseUrl) { return undefined; }
-  return await getHonkboxCapabilities({
-    baseUrl,
-    apiKey: process.env.HONKBOX_API_KEY,
-  },);
+  return { baseUrl, apiKey: process.env.HONKBOX_API_KEY, };
+}
+
+/**
+ * Resolve the honkbox endpoint for image edits: file config first (then the
+ * stored provider) via `resolveHonkboxEndpoint` when config + database are
+ * supplied, env as fallback. Env-only deployments are unchanged.
+ * @param opts - optional config + database for the shared resolver
+ * @returns the resolved endpoint, or undefined when none is configured
+ */
+export async function honkboxEndpointForImgEdit(
+  opts?: { readonly config: Config; readonly database: Kysely<DB> },
+): Promise<HonkboxEndpoint | undefined> {
+  if (opts) {
+    const resolved = await resolveHonkboxEndpoint(opts,);
+    if (resolved) { return resolved; }
+  }
+
+  return envHonkboxEndpoint();
+}
+
+/** @param opts - optional config + database for the shared endpoint resolver
+ * @returns the cached probe for the configured honkbox, or undefined when unconfigured
+ */
+export async function honkboxProbeForImgEdit(
+  opts?: { readonly config: Config; readonly database: Kysely<DB> },
+): Promise<HonkboxProbeResult | undefined> {
+  const endpoint = await honkboxEndpointForImgEdit(opts,);
+  if (!endpoint) { return undefined; }
+  return await getHonkboxCapabilities(endpoint,);
 }
 
 /** @param probe - the probe used by {@link shouldUseHonkbox}
+ * @param endpoint - resolved endpoint; omitted keeps the env fallback
  * @returns a honkbox edit provider pointed at the configured endpoint
  */
 export function createHonkboxEditProvider(
   probe: HonkboxProbeResult | undefined,
+  endpoint?: HonkboxEndpoint,
 ): ImageEditProvider {
+  const resolved = endpoint ?? envHonkboxEndpoint();
   return new HonkboxEditProvider({
-    baseUrl: process.env.HONKBOX_BASE_URL ?? "",
-    apiKey: process.env.HONKBOX_API_KEY,
+    baseUrl: resolved?.baseUrl ?? "",
+    apiKey: resolved?.apiKey,
     probe,
   },);
 }

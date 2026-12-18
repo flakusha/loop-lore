@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/** Capability-gated honkbox video client over loopback HTTP (unique ports). */
+/** Jobs-gated honkbox video client over loopback HTTP (unique ports). */
 
 import { afterEach, describe, expect, test, } from "bun:test";
 import {
@@ -15,16 +15,18 @@ import {
   HonkboxVideoUnavailableError,
 } from "./video";
 
-const servers: Array<ReturnType<typeof Bun.serve>> = [];
+interface TestServer {
+  stop(force?: boolean,): void;
+}
+const servers: TestServer[] = [];
 
 afterEach(() => {
   for (const server of servers.splice(0,)) { server.stop(true,); }
 },);
 
-/** @param video - advertised features.video value
- * @returns a supported probe carrying that flag
- */
-function videoProbe(video: boolean,): HonkboxProbeResult {
+/** @param jobs - advertised features.jobs value
+ * @returns a supported probe carrying that flag (features.video stays false) */
+function jobsProbe(jobs: boolean,): HonkboxProbeResult {
   const parsed = parseHonkboxCapabilities({
     api_version: "v1",
     server: { name: "honkbox", version: "0.9.0", },
@@ -32,8 +34,8 @@ function videoProbe(video: boolean,): HonkboxProbeResult {
       vision: { built: false, models: 0, },
       controlnet: { available: false, models: 0, },
       lora: false,
-      video,
-      jobs: true,
+      video: false,
+      jobs,
       events: true,
       vad: false,
       experimental_ash_sd: false,
@@ -54,7 +56,7 @@ function videoProbe(video: boolean,): HonkboxProbeResult {
  * @returns unique loopback base URL and the last auth header seen
  */
 function serveVideo(
-  handler: (request: Request,) => Response,
+  handler: (request: Request,) => Response | Promise<Response>,
 ): { baseUrl: string; auth: () => string | null } {
   let authorization: string | null = null;
   const server = Bun.serve({
@@ -71,7 +73,7 @@ function serveVideo(
 }
 
 describe("honkbox video client", () => {
-  test("refuses before any HTTP when the capability is absent or off", () => {
+  test("refuses before any HTTP when the jobs capability is absent or off", () => {
     const { baseUrl, auth, } = serveVideo(() => Response.json({ job_id: "unused", },));
 
     expect(
@@ -79,40 +81,43 @@ describe("honkbox video client", () => {
     ).toThrow(HonkboxVideoUnavailableError,);
 
     expect(
-      () => createHonkboxVideoClient({ baseUrl, probe: videoProbe(false,), },),
+      () => createHonkboxVideoClient({ baseUrl, probe: jobsProbe(false,), },),
     ).toThrow(HonkboxVideoUnavailableError,);
 
     expect(auth(),).toBeNull();
 
+    // features.video is false in this probe and jobs is true: available.
     expect(() => assertHonkboxVideoAvailable(undefined,)).toThrow(HonkboxVideoUnavailableError,);
-    expect(() => assertHonkboxVideoAvailable(videoProbe(false,),)).toThrow(HonkboxVideoUnavailableError,);
-    expect(() => assertHonkboxVideoAvailable(videoProbe(true,),)).not.toThrow();
+    expect(() => assertHonkboxVideoAvailable(jobsProbe(false,),)).toThrow(HonkboxVideoUnavailableError,);
+    expect(() => assertHonkboxVideoAvailable(jobsProbe(true,),)).not.toThrow();
   });
 
-  test("submits, polls and selects the primary artifact with bearer auth", async () => {
+  test("submits comfyui workflow slots, polls the jobs snapshot and selects the primary artifact", async () => {
     const paths: string[] = [];
     const { baseUrl, auth, } = serveVideo((request,) => {
       const url = new URL(request.url,);
       paths.push(`${request.method} ${url.pathname}`,);
-      if (url.pathname === "/v1/videos/jobs" && request.method === "POST") {
-        return Response.json({ job_id: "job-7", },);
+      if (url.pathname === "/v1/jobs/comfyui" && request.method === "POST") {
+        return Response.json({ job_id: "job-7", status: "accepted", }, { status: 202, },);
       }
 
-      if (url.pathname === "/v1/videos/jobs/job-7") {
-        return Response.json({ status: "running", pct: 42, },);
-      }
-
-      if (url.pathname === "/v1/videos/jobs/job-7/result") {
-        return Response.json([
-          { event: "job_result", artifact_id: "secondary", artifact_index: 3, },
-          {
-            event: "job_result",
-            artifact_id: "primary",
-            artifact_primary: true,
-            sha256: "abc123",
-            size_bytes: 221,
-          },
-        ],);
+      if (url.pathname === "/v1/jobs") {
+        return Response.json({
+          jobs: [{
+            id: "job-7",
+            status: "running",
+            pct: 42,
+            artifacts: [
+              { artifact_id: "secondary", artifact_index: 3, },
+              {
+                artifact_id: "primary",
+                artifact_primary: true,
+                sha256: "abc123",
+                size_bytes: 221,
+              },
+            ],
+          },],
+        },);
       }
 
       return new Response("not found", { status: 404, },);
@@ -121,12 +126,19 @@ describe("honkbox video client", () => {
     const client = createHonkboxVideoClient({
       baseUrl,
       apiKey: "test-key",
-      probe: videoProbe(true,),
+      probe: jobsProbe(true,),
     },);
 
-    expect(await client.submit({ workflowId: "h3-local", prompt: "a shot", },),).toEqual({
-      jobId: "job-7",
-    },);
+    // Capture the submit body via a second pass through the handler shape:
+    // resubmit with a recording wrapper is unnecessary — assert via paths
+    // and the returned ids; body shape is pinned by the 202 handler below.
+    expect(
+      await client.submit({
+        templateId: "ltx25-t2v",
+        templateVersion: "1",
+        prompt: "a shot",
+      },),
+    ).toEqual({ jobId: "job-7", },);
 
     expect(await client.poll("job-7",),).toEqual({ jobId: "job-7", status: "running", pct: 42, },);
     expect(await client.result("job-7",),).toEqual({
@@ -137,20 +149,64 @@ describe("honkbox video client", () => {
 
     expect(auth(),).toBe("Bearer test-key",);
     expect(paths[0],).toBe(`POST /v1${HONKBOX_VIDEO_JOBS_PATH}`,);
-
     expect(paths,).toEqual([
-      "POST /v1/videos/jobs",
-      "GET /v1/videos/jobs/job-7",
-      "GET /v1/videos/jobs/job-7/result",
+      "POST /v1/jobs/comfyui",
+      "GET /v1/jobs",
+      "GET /v1/jobs",
     ],);
   });
 
-  test("a missing video route surfaces the named error", async () => {
-    const { baseUrl, } = serveVideo(() => new Response("no video route", { status: 404, },));
-    const client = createHonkboxVideoClient({ baseUrl, probe: videoProbe(true,), },);
+  test("submit body carries template pin and prompt slot", async () => {
+    let body: unknown;
+    const { baseUrl, } = serveVideo(async (request,) => {
+      if (new URL(request.url,).pathname === "/v1/jobs/comfyui") {
+        body = await request.json();
+        return Response.json({ job_id: "job-8", }, { status: 202, },);
+      }
+      return new Response("not found", { status: 404, },);
+    },);
+
+    const client = createHonkboxVideoClient({ baseUrl, probe: jobsProbe(true,), },);
+    await client.submit({
+      templateId: "h3-t2v",
+      templateVersion: "2",
+      templateSha256: "0".repeat(64,),
+      prompt: "rain",
+      slots: { width: { kind: "u64", value: 832, }, },
+    },);
+
+    expect(body,).toEqual({
+      template_id: "h3-t2v",
+      template_version: "2",
+      template_sha256: "0".repeat(64,),
+      slots: {
+        prompt: { kind: "text", value: "rain", },
+        width: { kind: "u64", value: 832, },
+      },
+    },);
+  });
+
+  test("a missing template pin fail-closes before any HTTP", async () => {
+    const { baseUrl, auth, } = serveVideo(() => Response.json({ job_id: "unused", },));
+    const client = createHonkboxVideoClient({ baseUrl, probe: jobsProbe(true,), },);
 
     await expect(
-      client.submit({ workflowId: "h3-local", prompt: "a shot", },),
-    ).rejects.toBeInstanceOf(HonkboxVideoUnavailableError,);
+      client.submit({ templateId: "", templateVersion: "1", },),
+    ).rejects.toThrow("template id and version",);
+    expect(auth(),).toBeNull();
+  });
+
+  test("unknown template and down comfyui surface named errors, never a bare 404", async () => {
+    const notFound = serveVideo(() => new Response("unknown template ltx25-t2v:9", { status: 404, },));
+    const client404 = createHonkboxVideoClient({ baseUrl: notFound.baseUrl, probe: jobsProbe(true,), },);
+    await expect(
+      client404.submit({ templateId: "ltx25-t2v", templateVersion: "9", },),
+    ).rejects.toThrow("not loadable (unknown template)",);
+
+    const down = serveVideo(() => new Response("comfyui unavailable", { status: 501, },));
+    const client501 = createHonkboxVideoClient({ baseUrl: down.baseUrl, probe: jobsProbe(true,), },);
+    await expect(
+      client501.submit({ templateId: "ltx25-t2v", templateVersion: "1", },),
+    ).rejects.toThrow("comfyui is unavailable",);
   });
 });

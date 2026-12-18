@@ -88,6 +88,23 @@ describe("honkboxImageRequestBody", () => {
     },);
   });
 
+  test("grid axes are forwarded and n is omitted (one count mode)", () => {
+    const body = honkboxImageRequestBody({
+      ...BASE,
+      n: 2,
+      gridAxes: [
+        { axis: "steps", values: [10, 20,], },
+        { axis: "seed", values: [1, 2,], },
+      ],
+    },);
+
+    expect(body.grid_axes,).toEqual([
+      { axis: "steps", values: [10, 20,], },
+      { axis: "seed", values: [1, 2,], },
+    ],);
+    expect("n" in body,).toBe(false,);
+  });
+
   test("a model is dropped - honkbox resolves it against its own catalog", () => {
     const body = honkboxImageRequestBody({ ...BASE, model: "sd-xl", },);
 
