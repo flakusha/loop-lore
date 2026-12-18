@@ -30,7 +30,8 @@ const MAX_ATTACHMENTS_PER_MESSAGE = 20;
 const VISIBILITY_WARNING = "Some messages have no visibility in the export; they are imported as visible.";
 const STATUS_WARNING = "Message status is not in the export; messages are stored as confirmed.";
 const OPENWEBUI_UNSUPPORTED_BLOCK_WARNING = "OpenWebUI reasoning/function_call blocks were ignored.";
-const OPENWEBUI_MODEL_PROVENANCE_WARNING = "OpenWebUI model ids are preserved as message provenance, not as loop-lore model config.";
+const OPENWEBUI_MODEL_PROVENANCE_WARNING =
+  "OpenWebUI model ids are preserved as message provenance, not as loop-lore model config.";
 /**
  * Read `raw` as a member of a string-valued enum object.
  * @param values - the enum object (e.g. `ChatType`)
@@ -265,6 +266,7 @@ function openWebUiHistory(doc: Record<string, unknown>,): Record<string, unknown
       return nested;
     }
   }
+
   return null;
 }
 
@@ -274,11 +276,14 @@ function looksLikeOpenWebUiChat(doc: Record<string, unknown>,): boolean {
   if (!Array.isArray(doc.messages,)) { return false; }
   let sawOpenWebUiKey = false;
   for (const entry of doc.messages) {
-    if (isRecord(entry,) && ("parentId" in entry || "modelId" in entry || "childrenIds" in entry || "modelName" in entry)) {
+    if (
+      isRecord(entry,) && ("parentId" in entry || "modelId" in entry || "childrenIds" in entry || "modelName" in entry)
+    ) {
       sawOpenWebUiKey = true;
       break;
     }
   }
+
   if (!sawOpenWebUiKey) { return false; }
   // Loop-lore exports use snake_case message keys; camelCase OpenWebUI keys win.
   if (isMessageMap(doc.chat,) && Array.isArray(doc.messages,)) {
@@ -286,6 +291,7 @@ function looksLikeOpenWebUiChat(doc: Record<string, unknown>,): boolean {
       isRecord(entry,) && ("parentId" in entry || "modelId" in entry || "childrenIds" in entry || "modelName" in entry)
     );
   }
+
   return true;
 }
 
@@ -300,15 +306,18 @@ function readOpenWebUiContent(value: unknown,): { content: string | null; sawUns
         parts.push(block,);
         continue;
       }
+
       if (!isRecord(block,)) {
         sawUnsupportedBlock = true;
         continue;
       }
+
       const type = stringField(block.type,);
       if (type === "reasoning" || type === "function_call" || type === "function_call_output") {
         sawUnsupportedBlock = true;
         continue;
       }
+
       if (type === "text" || type === "message" || type === null) {
         const text = stringField(block.text,) ?? stringField(block.content,);
         if (text !== null) {
@@ -316,15 +325,19 @@ function readOpenWebUiContent(value: unknown,): { content: string | null; sawUns
           continue;
         }
       }
+
       sawUnsupportedBlock = true;
     }
+
     if (parts.length > 0) { return { content: parts.join("",), sawUnsupportedBlock, }; }
     return { content: null, sawUnsupportedBlock, };
   }
+
   if (isRecord(value,)) {
     const text = stringField(value.text,) ?? stringField(value.content,);
     if (text !== null) { return { content: text, sawUnsupportedBlock: false, }; }
   }
+
   return { content: null, sawUnsupportedBlock: false, };
 }
 
@@ -343,6 +356,7 @@ function firstString(...values: unknown[]): string | null {
   for (const value of values) {
     if (typeof value === "string" && value.trim() !== "") { return value; }
   }
+
   return null;
 }
 
@@ -365,6 +379,7 @@ function openWebUiMessageRecords(
       if (id.trim() === "") { continue; }
       out.push({ id, entry: value, },);
     }
+
     return out;
   }
 
@@ -377,6 +392,7 @@ function openWebUiMessageRecords(
     const id = stringField(value.id,) ?? `__index_${i}`;
     out.push({ id, entry: value, },);
   }
+
   return out;
 }
 
@@ -400,6 +416,7 @@ function openWebUiActivePath(
       const parent = entry ? firstString(entry.parentId, entry.parent_id,) : null;
       cur = parent !== null && byId.has(parent,) ? parent : null;
     }
+
     path.reverse();
     return { ids: path, warning: null, };
   }
@@ -408,6 +425,7 @@ function openWebUiActivePath(
     const n = entry.timestamp ?? entry.created_at ?? entry.createdAt ?? entry.ts;
     return typeof n === "number" && Number.isFinite(n,) ? n : Number.POSITIVE_INFINITY;
   };
+
   const byCreatedThenId = (a: OpenWebUiMessageRecord, b: OpenWebUiMessageRecord,): number => {
     const d = ts(a.entry,) - ts(b.entry,);
     if (d !== 0) { return d; }
@@ -417,7 +435,8 @@ function openWebUiActivePath(
   const hasParentLinks = records.some((r,) => {
     const p = firstString(r.entry.parentId, r.entry.parent_id,);
     return p !== null && byId.has(p,) && p !== r.id;
-  });
+  },);
+
   if (!hasParentLinks) {
     const sorted = [...records,].sort(byCreatedThenId,);
     return {
@@ -478,8 +497,9 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
     // Detected as OpenWebUI but no importable message records.
     return {
       format: "openwebui",
-      name: firstString(doc.title, isMessageMap(doc.chat,) ? doc.chat.title : null, filename?.replace(/\.[^.]*$/, "",),) ??
-        "Imported chat",
+      name:
+        firstString(doc.title, isMessageMap(doc.chat,) ? doc.chat.title : null, filename?.replace(/\.[^.]*$/, "",),) ??
+          "Imported chat",
       type: ChatType.Direct,
       mode: ChatMode.Direct,
       authorNote: null,
@@ -521,7 +541,8 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
       if (!isRecord(b,)) { return false; }
       const t = stringField(b.type,);
       return t === "reasoning" || t === "function_call" || t === "function_call_output";
-    });
+    },);
+
     if (contentResult.sawUnsupportedBlock || outputHasUnsupported) { sawUnsupportedBlock = true; }
     if (contentResult.content === null) {
       skipped += 1;
@@ -530,14 +551,16 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
 
     const directModelId = firstString(entry.modelId, entry.model_id, entry.model,);
     const modelFromList = directModelId === null && Array.isArray(entry.models,)
-      ? entry.models.find((m,): m is string => typeof m === "string" && m.trim() !== "",) ?? null
+      ? entry.models.find((m,): m is string => typeof m === "string" && m.trim() !== "") ?? null
       : null;
+
     const resolvedModelId = directModelId ?? modelFromList;
     if (resolvedModelId !== null) { modelIds.add(resolvedModelId,); }
 
     pending.push({
       role: roleInfo.role,
-      speaker: stringField(entry.name,) ?? (roleInfo.isUser ? "User" : (firstString(entry.modelName, resolvedModelId,) ?? "Assistant")),
+      speaker: stringField(entry.name,) ??
+        (roleInfo.isUser ? "User" : (firstString(entry.modelName, resolvedModelId,) ?? "Assistant")),
       isUser: roleInfo.isUser,
       content: contentResult.content,
       timestamp: entry.timestamp ?? entry.created_at ?? entry.createdAt ?? entry.ts,
@@ -564,6 +587,7 @@ function parseOpenWebUIChat(doc: Record<string, unknown>, filename?: string,): I
     const suffix = modelIds.size > 5 ? ` (+${modelIds.size - 5} more)` : "";
     warnings.push(`${OPENWEBUI_MODEL_PROVENANCE_WARNING} (${sample}${suffix})`,);
   }
+
   warnings.push(STATUS_WARNING,);
 
   return {

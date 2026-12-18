@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { Database, } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-  OpenWebUiImportError,
   isDeniedConfigKey,
   isDeniedSecretColumn,
   isDeniedSecretTable,
   omitDeniedColumns,
+  OpenWebUiImportError,
   readOpenWebUiSource,
   redactHomePath,
   redactManifestPaths,
@@ -19,16 +19,16 @@ import {
   snapshotOpenWebUiDb,
 } from "./index";
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(30_000,);
 
 function makeTmpRoot(): string {
-  const base = path.join(process.cwd(), ".tmp", "openwebui-import-tests");
-  fs.mkdirSync(base, { recursive: true });
-  return fs.mkdtempSync(path.join(base, "case-"));
+  const base = path.join(process.cwd(), ".tmp", "openwebui-import-tests",);
+  fs.mkdirSync(base, { recursive: true, },);
+  return fs.mkdtempSync(path.join(base, "case-",),);
 }
 
-function makeOpenWebUiFixtureDb(dbPath: string): Database {
-  const db = new Database(dbPath);
+function makeOpenWebUiFixtureDb(dbPath: string,): Database {
+  const db = new Database(dbPath,);
   db.exec(`
     CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
     INSERT INTO alembic_version (version_num) VALUES ('3b7e1c9a5f20');
@@ -116,12 +116,13 @@ function makeOpenWebUiFixtureDb(dbPath: string): Database {
 
     CREATE TABLE config (id INTEGER PRIMARY KEY, data TEXT);
     INSERT INTO config (id, data) VALUES (1, '{"version":0}');
-  `);
+  `,);
+
   return db;
 }
 
-function makeLegacyChatBlobFixtureDb(dbPath: string): Database {
-  const db = new Database(dbPath);
+function makeLegacyChatBlobFixtureDb(dbPath: string,): Database {
+  const db = new Database(dbPath,);
   db.exec(`
     CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
     INSERT INTO alembic_version (version_num) VALUES ('old_version');
@@ -133,7 +134,8 @@ function makeLegacyChatBlobFixtureDb(dbPath: string): Database {
     );
     INSERT INTO chat (id, user_id, title, chat)
     VALUES ('chat-1', 'user-1', 'Legacy', '{"history":{"messages":{"m1":{"id":"m1","role":"user","content":"hi"}},"currentId":"m1"},"messages":[]}');
-  `);
+  `,);
+
   return db;
 }
 
@@ -143,24 +145,27 @@ describe("openwebui import source reader", () => {
 
   beforeEach(() => {
     dir = makeTmpRoot();
-  });
+  },);
 
   afterEach(() => {
-    for (const db of openDbs.splice(0)) {
-      try { db.close(); } catch { /* already closed */ }
+    for (const db of openDbs.splice(0,)) {
+      try {
+        db.close();
+      } catch { /* already closed */ }
     }
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
+
+    fs.rmSync(dir, { recursive: true, force: true, },);
+  },);
 
   test("snapshots WAL DB safely and does not mutate source files", () => {
-    const sourceRoot = path.join(dir, "source");
-    fs.mkdirSync(sourceRoot, { recursive: true });
-    const sourceDbPath = path.join(sourceRoot, "webui.db");
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const sourceDbPath = path.join(sourceRoot, "webui.db",);
 
     // Create a real WAL-mode DB and keep writer open so -wal exists.
-    const writer = new Database(sourceDbPath);
-    openDbs.push(writer);
-    writer.exec("PRAGMA journal_mode=WAL;");
+    const writer = new Database(sourceDbPath,);
+    openDbs.push(writer,);
+    writer.exec("PRAGMA journal_mode=WAL;",);
     writer.exec(`
       CREATE TABLE alembic_version (version_num TEXT NOT NULL);
       INSERT INTO alembic_version (version_num) VALUES ('3b7e1c9a5f20');
@@ -168,31 +173,31 @@ describe("openwebui import source reader", () => {
       INSERT INTO chat (id, chat) VALUES ('c1', '{\"id\":\"c1\",\"title\":\"t\"}');
       CREATE TABLE chat_message (id TEXT PRIMARY KEY, chat_id TEXT, content TEXT);
       INSERT INTO chat_message (id, chat_id, content) VALUES ('m1', 'c1', '"hi"');
-    `);
+    `,);
 
-    const walPath = path.join(sourceRoot, "webui.db-wal");
-    const shmPath = path.join(sourceRoot, "webui.db-shm");
-    expect(fs.existsSync(walPath)).toBe(true);
-    expect(fs.existsSync(shmPath)).toBe(true);
+    const walPath = path.join(sourceRoot, "webui.db-wal",);
+    const shmPath = path.join(sourceRoot, "webui.db-shm",);
+    expect(fs.existsSync(walPath,),).toBe(true,);
+    expect(fs.existsSync(shmPath,),).toBe(true,);
 
-    const beforeDb = fs.readFileSync(sourceDbPath);
-    const beforeWal = fs.readFileSync(walPath);
+    const beforeDb = fs.readFileSync(sourceDbPath,);
+    const beforeWal = fs.readFileSync(walPath,);
 
-    const snapshot = snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") });
+    const snapshot = snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },);
     try {
-      expect(fs.existsSync(snapshot.snapshotPath)).toBe(true);
-      expect(snapshot.snapshotPath).not.toBe(sourceDbPath);
-      expect(snapshot.warnings.join("\n")).toContain("WAL detected");
+      expect(fs.existsSync(snapshot.snapshotPath,),).toBe(true,);
+      expect(snapshot.snapshotPath,).not.toBe(sourceDbPath,);
+      expect(snapshot.warnings.join("\n",),).toContain("WAL detected",);
 
       // Source data files unchanged (SHM may be touched by SQLite WAL readers).
-      expect(fs.readFileSync(sourceDbPath).equals(beforeDb)).toBe(true);
-      expect(fs.readFileSync(walPath).equals(beforeWal)).toBe(true);
+      expect(fs.readFileSync(sourceDbPath,).equals(beforeDb,),).toBe(true,);
+      expect(fs.readFileSync(walPath,).equals(beforeWal,),).toBe(true,);
 
       // Snapshot is readable and has expected rows.
-      const snapDb = new Database(snapshot.snapshotPath, { readonly: true });
+      const snapDb = new Database(snapshot.snapshotPath, { readonly: true, },);
       try {
-        const rows = snapDb.query<{ count: number }, []>("SELECT COUNT(*) as count FROM chat_message").get();
-        expect(rows?.count).toBe(1);
+        const rows = snapDb.query<{ count: number }, []>("SELECT COUNT(*) as count FROM chat_message",).get();
+        expect(rows?.count,).toBe(1,);
       } finally {
         snapDb.close();
       }
@@ -200,130 +205,135 @@ describe("openwebui import source reader", () => {
       snapshot.cleanup();
     }
 
-    expect(fs.existsSync(snapshot.snapshotPath)).toBe(false);
+    expect(fs.existsSync(snapshot.snapshotPath,),).toBe(false,);
   });
 
   test("missing DB fails with actionable error", () => {
-    const sourceRoot = path.join(dir, "empty-source");
-    fs.mkdirSync(sourceRoot, { recursive: true });
+    const sourceRoot = path.join(dir, "empty-source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
 
-    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") })).toThrow(OpenWebUiImportError);
-    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") })).toThrow(/webui\.db/);
-    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") })).toThrow(/missing/);
+    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },)).toThrow(OpenWebUiImportError,);
+    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },)).toThrow(/webui\.db/,);
+    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },)).toThrow(/missing/,);
   });
 
   test("missing source root fails with actionable error", () => {
-    const missing = path.join(dir, "nope");
-    expect(() => snapshotOpenWebUiDb(missing)).toThrow(OpenWebUiImportError);
-    expect(() => snapshotOpenWebUiDb(missing)).toThrow(/does not exist/);
+    const missing = path.join(dir, "nope",);
+    expect(() => snapshotOpenWebUiDb(missing,)).toThrow(OpenWebUiImportError,);
+    expect(() => snapshotOpenWebUiDb(missing,)).toThrow(/does not exist/,);
   });
 
   test("partial WAL/SHM sidecar fails with actionable error", () => {
-    const sourceRoot = path.join(dir, "partial");
-    fs.mkdirSync(sourceRoot, { recursive: true });
-    const db = makeOpenWebUiFixtureDb(path.join(sourceRoot, "webui.db"));
+    const sourceRoot = path.join(dir, "partial",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const db = makeOpenWebUiFixtureDb(path.join(sourceRoot, "webui.db",),);
     db.close();
     // WAL present but SHM missing => partial/copy hazard.
-    fs.writeFileSync(path.join(sourceRoot, "webui.db-wal"), "fake-wal");
-    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") })).toThrow(
+    fs.writeFileSync(path.join(sourceRoot, "webui.db-wal",), "fake-wal",);
+    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },)).toThrow(
       OpenWebUiImportError,
     );
-    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp") })).toThrow(
+
+    expect(() => snapshotOpenWebUiDb(sourceRoot, { tmpDir: path.join(dir, "tmp",), },)).toThrow(
       /webui\.db-shm/,
     );
   });
 
   test("schema detection classifies normalized_chat_message and chat_blob_history", () => {
-    const sourceRoot = path.join(dir, "source");
-    fs.mkdirSync(sourceRoot, { recursive: true });
-    const sourceDbPath = path.join(sourceRoot, "webui.db");
-    const db = makeOpenWebUiFixtureDb(sourceDbPath);
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const sourceDbPath = path.join(sourceRoot, "webui.db",);
+    const db = makeOpenWebUiFixtureDb(sourceDbPath,);
     db.close();
 
     const result = readOpenWebUiSource(sourceRoot, {
-      tmpDir: path.join(dir, "tmp"),
+      tmpDir: path.join(dir, "tmp",),
       redactHomePath: null,
-    });
+    },);
+
     try {
-      expect(result.manifest.features.normalized_chat_message).toBe(true);
-      expect(result.manifest.features.chat_blob_history).toBe(false);
-      expect(result.manifest.alembicVersion).toBe("3b7e1c9a5f20");
+      expect(result.manifest.features.normalized_chat_message,).toBe(true,);
+      expect(result.manifest.features.chat_blob_history,).toBe(false,);
+      expect(result.manifest.alembicVersion,).toBe("3b7e1c9a5f20",);
     } finally {
       result.cleanup();
     }
   });
 
   test("legacy history/messages blob is detected as chat_blob_history", () => {
-    const sourceRoot = path.join(dir, "legacy");
-    fs.mkdirSync(sourceRoot, { recursive: true });
-    const sourceDbPath = path.join(sourceRoot, "webui.db");
-    const db = makeLegacyChatBlobFixtureDb(sourceDbPath);
+    const sourceRoot = path.join(dir, "legacy",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const sourceDbPath = path.join(sourceRoot, "webui.db",);
+    const db = makeLegacyChatBlobFixtureDb(sourceDbPath,);
     db.close();
 
     const result = readOpenWebUiSource(sourceRoot, {
-      tmpDir: path.join(dir, "tmp"),
+      tmpDir: path.join(dir, "tmp",),
       redactHomePath: null,
-    });
+    },);
+
     try {
-      expect(result.manifest.features.normalized_chat_message).toBe(false);
-      expect(result.manifest.features.chat_blob_history).toBe(true);
+      expect(result.manifest.features.normalized_chat_message,).toBe(false,);
+      expect(result.manifest.features.chat_blob_history,).toBe(true,);
     } finally {
       result.cleanup();
     }
   });
 
   test("manifest has expected keys/counts and no denied secrets/path leaks", () => {
-    const sourceRoot = path.join(dir, "source");
-    fs.mkdirSync(sourceRoot, { recursive: true });
-    const sourceDbPath = path.join(sourceRoot, "webui.db");
-    const db = makeOpenWebUiFixtureDb(sourceDbPath);
+    const sourceRoot = path.join(dir, "source",);
+    fs.mkdirSync(sourceRoot, { recursive: true, },);
+    const sourceDbPath = path.join(sourceRoot, "webui.db",);
+    const db = makeOpenWebUiFixtureDb(sourceDbPath,);
     db.close();
 
     // Use the case dir as the redaction root so redaction is always exercised.
     const redactRoot = dir;
     const result = readOpenWebUiSource(sourceRoot, {
-      tmpDir: path.join(dir, "tmp"),
+      tmpDir: path.join(dir, "tmp",),
       redactHomePath: redactRoot,
-    });
+    },);
+
     try {
       const m = result.manifest;
-      expect(Object.keys(m).sort()).toEqual(
-        ["alembicVersion", "counts", "dbSnapshotPath", "features", "sourceRoot", "tablesPresent", "warnings"].sort(),
+      expect(Object.keys(m,).sort(),).toEqual(
+        ["alembicVersion", "counts", "dbSnapshotPath", "features", "sourceRoot", "tablesPresent", "warnings",].sort(),
       );
-      expect(m.tablesPresent).toContain("chat");
-      expect(m.tablesPresent).toContain("chat_message");
-      expect(m.tablesPresent).toContain("file");
-      expect(m.tablesPresent).toContain("folder");
-      expect(m.tablesPresent).toContain("tag");
-      expect(m.tablesPresent).toContain("config");
-      expect(m.counts.chat).toBe(2);
-      expect(m.counts.chat_message).toBe(3);
-      expect(m.counts.file).toBe(1);
-      expect(m.counts.folder).toBe(1);
-      expect(m.counts.tag).toBe(1);
-      expect(m.counts.model).toBe(1);
-      expect(m.counts.memory).toBe(1);
-      expect(m.counts.note).toBe(1);
-      expect(m.counts.prompt).toBe(1);
-      expect(m.counts.tool).toBe(1);
-      expect(m.counts.function).toBe(1);
-      expect(m.counts.config).toBe(1);
 
-      const serialized = JSON.stringify(m);
+      expect(m.tablesPresent,).toContain("chat",);
+      expect(m.tablesPresent,).toContain("chat_message",);
+      expect(m.tablesPresent,).toContain("file",);
+      expect(m.tablesPresent,).toContain("folder",);
+      expect(m.tablesPresent,).toContain("tag",);
+      expect(m.tablesPresent,).toContain("config",);
+      expect(m.counts.chat,).toBe(2,);
+      expect(m.counts.chat_message,).toBe(3,);
+      expect(m.counts.file,).toBe(1,);
+      expect(m.counts.folder,).toBe(1,);
+      expect(m.counts.tag,).toBe(1,);
+      expect(m.counts.model,).toBe(1,);
+      expect(m.counts.memory,).toBe(1,);
+      expect(m.counts.note,).toBe(1,);
+      expect(m.counts.prompt,).toBe(1,);
+      expect(m.counts.tool,).toBe(1,);
+      expect(m.counts.function,).toBe(1,);
+      expect(m.counts.config,).toBe(1,);
+
+      const serialized = JSON.stringify(m,);
       // Must not leak denied secrets.
-      expect(serialized).not.toContain("password");
-      expect(serialized).not.toContain("api_key");
-      expect(serialized).not.toContain("oauth_session");
-      expect(serialized).not.toContain("auth_session");
-      expect(serialized).not.toContain("session_stamp");
-      expect(serialized).not.toContain("openai.api_keys");
+      expect(serialized,).not.toContain("password",);
+      expect(serialized,).not.toContain("api_key",);
+      expect(serialized,).not.toContain("oauth_session",);
+      expect(serialized,).not.toContain("auth_session",);
+      expect(serialized,).not.toContain("session_stamp",);
+      expect(serialized,).not.toContain("openai.api_keys",);
       // Path redaction must remove the configured home/root segment.
-      expect(serialized).not.toContain(redactRoot);
-      expect(m.sourceRoot.startsWith("~")).toBe(true);
-      expect(m.dbSnapshotPath.startsWith("~")).toBe(true);
+      expect(serialized,).not.toContain(redactRoot,);
+      expect(m.sourceRoot.startsWith("~",),).toBe(true,);
+      expect(m.dbSnapshotPath.startsWith("~",),).toBe(true,);
       // Real paths remain available for downstream use.
-      expect(result.sourceRoot).toContain(dir);
-      expect(result.snapshotPath).toContain(dir);
+      expect(result.sourceRoot,).toContain(dir,);
+      expect(result.snapshotPath,).toContain(dir,);
     } finally {
       result.cleanup();
     }
@@ -335,60 +345,61 @@ describe("openwebui import redaction/path safety", () => {
 
   beforeEach(() => {
     dir = makeTmpRoot();
-  });
+  },);
 
   afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
+    fs.rmSync(dir, { recursive: true, force: true, },);
+  },);
 
   test("redacts home path segments", () => {
-    expect(redactHomePath("/home/alice/data/webui.db", "/home/alice")).toBe("~/data/webui.db");
-    expect(redactHomePath("nope", "/home/alice")).toBe("nope");
-    expect(redactHomePath("/home/alice/data", null)).toBe("/home/alice/data");
+    expect(redactHomePath("/home/alice/data/webui.db", "/home/alice",),).toBe("~/data/webui.db",);
+    expect(redactHomePath("nope", "/home/alice",),).toBe("nope",);
+    expect(redactHomePath("/home/alice/data", null,),).toBe("/home/alice/data",);
   });
 
   test("denies secret tables/columns/config keys", () => {
-    expect(isDeniedSecretTable("auth")).toBe(true);
-    expect(isDeniedSecretTable("api_key")).toBe(true);
-    expect(isDeniedSecretTable("oauth_session")).toBe(true);
-    expect(isDeniedSecretTable("chat")).toBe(false);
+    expect(isDeniedSecretTable("auth",),).toBe(true,);
+    expect(isDeniedSecretTable("api_key",),).toBe(true,);
+    expect(isDeniedSecretTable("oauth_session",),).toBe(true,);
+    expect(isDeniedSecretTable("chat",),).toBe(false,);
 
-    expect(isDeniedSecretColumn("auth", "password")).toBe(true);
-    expect(isDeniedSecretColumn("user", "email")).toBe(true);
-    expect(isDeniedSecretColumn("chat", "title")).toBe(false);
+    expect(isDeniedSecretColumn("auth", "password",),).toBe(true,);
+    expect(isDeniedSecretColumn("user", "email",),).toBe(true,);
+    expect(isDeniedSecretColumn("chat", "title",),).toBe(false,);
 
-    expect(isDeniedConfigKey("openai.api_keys")).toBe(true);
-    expect(isDeniedConfigKey("web.search.password")).toBe(true);
-    expect(isDeniedConfigKey("web.search.token")).toBe(true);
-    expect(isDeniedConfigKey("ui.theme")).toBe(false);
+    expect(isDeniedConfigKey("openai.api_keys",),).toBe(true,);
+    expect(isDeniedConfigKey("web.search.password",),).toBe(true,);
+    expect(isDeniedConfigKey("web.search.token",),).toBe(true,);
+    expect(isDeniedConfigKey("ui.theme",),).toBe(false,);
   });
 
   test("omitDeniedColumns strips denied auth/user fields", () => {
-    expect(omitDeniedColumns("auth", { id: "1", email: "a@b.c", password: "hash" })).toEqual({});
+    expect(omitDeniedColumns("auth", { id: "1", email: "a@b.c", password: "hash", },),).toEqual({},);
     expect(
-      omitDeniedColumns("user", { id: "1", name: "Alice", email: "a@b.c", oauth: "x" }),
-    ).toEqual({ id: "1", name: "Alice" });
+      omitDeniedColumns("user", { id: "1", name: "Alice", email: "a@b.c", oauth: "x", },),
+    ).toEqual({ id: "1", name: "Alice", },);
   });
 
   test("resolvePathWithinRoot rejects traversal and symlink escape", () => {
-    const root = path.join(dir, "root");
-    fs.mkdirSync(root, { recursive: true });
-    fs.writeFileSync(path.join(root, "ok.txt"), "ok");
+    const root = path.join(dir, "root",);
+    fs.mkdirSync(root, { recursive: true, },);
+    fs.writeFileSync(path.join(root, "ok.txt",), "ok",);
 
-    const outside = path.join(dir, "outside.txt");
-    fs.writeFileSync(outside, "secret");
-    fs.symlinkSync(outside, path.join(root, "link.txt"));
+    const outside = path.join(dir, "outside.txt",);
+    fs.writeFileSync(outside, "secret",);
+    fs.symlinkSync(outside, path.join(root, "link.txt",),);
 
-    expect(resolvePathWithinRoot(root, "ok.txt")).toContain("ok.txt");
-    expect(() => resolvePathWithinRoot(root, "../outside.txt")).toThrow(OpenWebUiImportError);
-    expect(() => resolvePathWithinRoot(root, "link.txt")).toThrow(OpenWebUiImportError);
+    expect(resolvePathWithinRoot(root, "ok.txt",),).toContain("ok.txt",);
+    expect(() => resolvePathWithinRoot(root, "../outside.txt",)).toThrow(OpenWebUiImportError,);
+    expect(() => resolvePathWithinRoot(root, "link.txt",)).toThrow(OpenWebUiImportError,);
   });
 
   test("redactManifestPaths redacts nested path strings", () => {
     const redacted = redactManifestPaths(
-      { sourceRoot: "/home/alice/src", nested: ["/home/alice/x", { p: "/home/alice/y" }] },
+      { sourceRoot: "/home/alice/src", nested: ["/home/alice/x", { p: "/home/alice/y", },], },
       "/home/alice",
     );
-    expect(redacted).toEqual({ sourceRoot: "~/src", nested: ["~/x", { p: "~/y" }] });
+
+    expect(redacted,).toEqual({ sourceRoot: "~/src", nested: ["~/x", { p: "~/y", },], },);
   });
 });

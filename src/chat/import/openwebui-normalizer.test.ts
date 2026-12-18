@@ -56,6 +56,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
       ["user", true, "hi", "m-user", null,],
       ["assistant", false, "hello", "m-assistant", "m-user",],
     ],);
+
     expect(imported.messages[0]!.createdAt,).toBe("2023-11-14 22:13:20",);
     expect(imported.messages[1]!.modelId,).toBe("llama3",);
   });
@@ -66,8 +67,22 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
       currentId: "a2",
       messages: [
         { id: "a1", role: "user", content: "question", parentId: null, modelId: "gpt-test", timestamp: 1_700_000_000, },
-        { id: "a2", role: "assistant", content: "answer", parentId: "a1", modelId: "gpt-test", timestamp: 1_700_000_060, },
-        { id: "a3", role: "assistant", content: "wrong leaf", parentId: "a1", modelId: "gpt-test", timestamp: 1_700_000_090, },
+        {
+          id: "a2",
+          role: "assistant",
+          content: "answer",
+          parentId: "a1",
+          modelId: "gpt-test",
+          timestamp: 1_700_000_060,
+        },
+        {
+          id: "a3",
+          role: "assistant",
+          content: "wrong leaf",
+          parentId: "a1",
+          modelId: "gpt-test",
+          timestamp: 1_700_000_090,
+        },
       ],
     };
 
@@ -75,7 +90,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
 
     expect(imported.format,).toBe("openwebui",);
     expect(imported.name,).toBe("Array chat",);
-    expect(imported.messages.map((m,) => m.content,),).toEqual(["question", "answer",],);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["question", "answer",],);
   });
 
   test("missing currentId falls back deterministically with warning", () => {
@@ -92,7 +107,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
 
     const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
 
-    expect(imported.messages.map((m,) => m.sourceId,),).toEqual(["root", "child",],);
+    expect(imported.messages.map((m,) => m.sourceId),).toEqual(["root", "child",],);
     expect(imported.warnings.some((w,) => w.includes("deterministic root-to-latest leaf path",)),).toBe(true,);
   });
 
@@ -111,7 +126,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
 
     const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
 
-    expect(imported.messages.map((m,) => m.content,),).toEqual(["ok", "still ok",],);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["ok", "still ok",],);
     expect(imported.skipped,).toBe(1,);
     expect(imported.warnings.some((w,) => w.includes("empty role",)),).toBe(true,);
   });
@@ -138,7 +153,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
 
     const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
 
-    expect(imported.messages.map((m,) => m.content,),).toEqual(["hi", "visible",],);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["hi", "visible",],);
     expect(imported.warnings.some((w,) => w.includes("reasoning/function_call blocks were ignored",)),).toBe(true,);
   });
 
@@ -149,7 +164,14 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
         currentId: "m2",
         messages: {
           m1: { id: "m1", parentId: null, role: "user", content: "hi", timestamp: 1_700_000_000, },
-          m2: { id: "m2", parentId: "m1", role: "assistant", content: "yo", timestamp: 1_700_000_001, modelId: "local/custom:latest", },
+          m2: {
+            id: "m2",
+            parentId: "m1",
+            role: "assistant",
+            content: "yo",
+            timestamp: 1_700_000_001,
+            modelId: "local/custom:latest",
+          },
         },
       },
     };
@@ -157,8 +179,11 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
     const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
 
     expect(imported.messages[1]!.modelId,).toBe("local/custom:latest",);
-    expect(imported.warnings.some((w,) => w.includes("preserved as message provenance, not as loop-lore model config",)),)
+    expect(
+      imported.warnings.some((w,) => w.includes("preserved as message provenance, not as loop-lore model config",)),
+    )
       .toBe(true,);
+
     expect(imported.warnings.some((w,) => w.includes("local/custom:latest",)),).toBe(true,);
   });
 
@@ -174,6 +199,7 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
       messages[id] = { id, parentId, role: "user", content: "x", timestamp: 1_700_000_000 + i, };
       parentId = id;
     }
+
     const tooMany = {
       title: "Too many",
       history: { currentId: `m${MAX_IMPORT_MESSAGES}`, messages, },
@@ -189,12 +215,17 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
       chat: { name: "LL", type: "direct", mode: "direct", },
       messages: [{ role: "user", author: "A", content: "hi", created_at: "2024-01-02 03:04:05", },],
     },),),);
+
     expect(loopLore.format,).toBe("loop-lore",);
 
-    const st = expectOk(normalizeChatImport([
-      JSON.stringify({ user_name: "Ada", character_name: "Merlin", },),
-      JSON.stringify({ name: "Ada", is_user: true, mes: "Hello", send_date: "2024-01-02T03:04:05.000Z", },),
-    ].join("\n",), "Merlin.jsonl",),);
+    const st = expectOk(normalizeChatImport(
+      [
+        JSON.stringify({ user_name: "Ada", character_name: "Merlin", },),
+        JSON.stringify({ name: "Ada", is_user: true, mes: "Hello", send_date: "2024-01-02T03:04:05.000Z", },),
+      ].join("\n",),
+      "Merlin.jsonl",
+    ),);
+
     expect(st.format,).toBe("sillytavern",);
   });
 });
