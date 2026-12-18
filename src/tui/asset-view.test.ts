@@ -276,4 +276,42 @@ describe("AssetView", () => {
     expect(rows,).toContain("b.png",);
     expect(rows,).not.toContain("Failed to load",);
   });
+
+  it("keeps the values when the sidebar is too narrow for labels", async () => {
+    stubAssets([ONE_ASSET,],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+
+    const rows = stripRows(view.render(12,),).join("\n",);
+    expect(rows,).not.toContain("Name:",);
+    expect(rows,).toContain(".png",);
+    expect(rows,).toContain("image/png",);
+  });
+
+  it("middle-truncates a long file name so the extension survives", async () => {
+    stubAssets([{ ...ONE_ASSET, filename: "a-very-long-portrait-name.png", },],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+    view.show();
+
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("…",);
+    expect(rows,).toContain(".png",);
+    expect(rows,).not.toContain("a-very-long-portrait-name.png",);
+  });
+
+  it("summarizes the current asset in one line for narrow terminals", async () => {
+    stubAssets([ONE_ASSET,],);
+    const view = new AssetView({},);
+    view.setChatId("chat-1",);
+    await tick();
+
+    expect(view.renderCompact(40,),).toBe("",);
+    view.show();
+    expect(view.renderCompact(40,),).toContain("1/1",);
+    expect(view.renderCompact(40,),).toContain("portrait.png",);
+  });
 });

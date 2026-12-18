@@ -2,43 +2,26 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Harness admin settings pane: read-only view plus SAFE local toggles for
- * global `enabled` and per-profile `tosGrayzoneAcknowledged`. Save is wired by
- * the overlay; this pane never sends repoAccessEnabled or profile CRUD/BYOK.
+ * Harness admin settings pane: the effective view plus local drafts for the
+ * global `enabled`, per-profile `tosGrayzoneAcknowledged` and the DANGEROUS
+ * `repoAccessEnabled` switch (saved only through the overlay's confirmed PUT).
+ * It also exposes the profile CRUD the backend already serves (enable toggle,
+ * confirmed delete) and a read-only metrics scrape. No BYOK fields.
  */
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { loadSettings, type SettingsProfile, type SettingsView, } from "./api";
+import { formatSettingRow, } from "./display";
+import { HarnessSettingsActions, } from "./settings-actions";
 
 /** How many profiles the block shows at once. */
 const MAX_VISIBLE = 5;
 
-/** Safe settings patch shape (no repoAccessEnabled). */
+/** Settings patch draft; `repoAccessEnabled` is present only when changed. */
 export interface HarnessSettingsPatchDraft {
   enabled?: boolean;
   acknowledgements?: Record<string, boolean>;
-}
-
-/**
- * Format one configured profile row: name, flavor, acknowledgement and the
- * availability verdict the server probed.
- * @param profile - one profile from the settings view
- * @param acked - local draft acknowledgement state
- * @returns blessed markup for the settings block
- */
-export function formatSettingRow(profile: SettingsProfile, acked = profile.tosGrayzoneAcknowledged,): string {
-  const status = profile.availability;
-  const availability = status.available
-    ? status.version === null || status.version === undefined
-      ? "available"
-      : `available ${escapeMarkup(status.version,)}`
-    : `unavailable ${escapeMarkup(status.reason ?? "",)}`;
-
-  const acknowledgement = acked ? "[x] ack (acknowledged)" : "[ ] ack (unacknowledged)";
-
-  return `{cyan-fg}${escapeMarkup(profile.name,)}{/cyan-fg}  ${
-    escapeMarkup(profile.flavor,)
-  }  ${acknowledgement}  ${availability}`;
+  repoAccessEnabled?: boolean;
 }
 
 /** Safe local settings draft; index wires save key/action. */
@@ -46,14 +29,31 @@ export class HarnessSettings {
   private view: SettingsView | null = null;
   private draftEnabled = false;
   private draftAcks: Record<string, boolean> = {};
+  /** Repo-access draft, delete confirmation and metrics scrape. */
+  private readonly actions: HarnessSettingsActions;
   /** Last load failure, rendered as a message, never thrown. */
   private error: string | null = null;
   private saveError: string | null = null;
   private savingState = false;
   private saveConfirmPending = false;
   private readonly menu: MenuList;
+  private readonly requestRender: () => void;
 
-  constructor() {
+  /**
+   * @param requestRender - repaint hook for async CRUD/metrics reloads
+   */
+  constructor(requestRender: () => void = () => {
+    /* no host wired: tests read render() directly */
+  },) {
+    this.requestRender = requestRender;
+    this.actions = new HarnessSettingsActions({
+      requestRender: () => this.requestRender(),
+      onView: (view,) => this.markSaved(view,),
+      onError: (message,) => {
+        this.saveError = message;
+      },
+    },);
+
     this.menu = new MenuList({
       rows: () => this.rows(),
       onSelect: () => {
@@ -76,6 +76,7 @@ export class HarnessSettings {
    * @throws never — a failure lands on the rendered message
    */
   async load(sessionToken: string | undefined,): Promise<void> {
+    this.actions.setToken(sessionToken,);
     const result = await loadSettings(sessionToken,);
     if (!result.ok) {
       this.view = null;
@@ -95,12 +96,23 @@ export class HarnessSettings {
     this.menu.resetCursor();
   }
 
-  /** Route navigation keys to the profile cursor; no key mutates settings. */
+  /**
+   * Route pane keys: `r` drafts repo access, `d`/`t` act on the selected
+   * profile (delete needs a y-confirm), `m` scrapes metrics, the rest
+   * navigates the profile cursor.
+   */
   handleInput(data: string,): void {
+    if (this.actions.handleInput(data, this.selectedProfile(),)) { return; }
+
+    if (data === "r") {
+      this.actions.toggleRepoAccess(this.view,);
+      return;
+    }
+
     this.menu.handleInput(data,);
   }
 
-  /** Flip local draft enabled (safe; no repoAccessEnabled). */
+  /** Flip local draft enabled (saved through the overlay's confirmed PUT). */
   toggleEnabled(): void {
     if (this.view === null) { return; }
     this.draftEnabled = !this.draftEnabled;
@@ -115,13 +127,16 @@ export class HarnessSettings {
     this.draftAcks[profile.name] = !current;
   }
 
-  /** Build a safe patch containing only changed fields (never repoAccessEnabled). */
+  /** Build a patch containing only changed fields. */
   buildPatch(): HarnessSettingsPatchDraft {
     if (this.view === null) { return {}; }
     const patch: HarnessSettingsPatchDraft = {};
     if (this.draftEnabled !== this.view.enabled) {
       patch.enabled = this.draftEnabled;
     }
+
+    const repoAccess = this.actions.repoAccessPatch(this.view,);
+    if (repoAccess !== undefined) { patch.repoAccessEnabled = repoAccess; }
 
     const acknowledgements: Record<string, boolean> = {};
     for (const profile of this.view.profiles) {
@@ -141,12 +156,13 @@ export class HarnessSettings {
   /** @returns true when local draft differs from loaded view */
   hasPendingChanges(): boolean {
     const patch = this.buildPatch();
-    return patch.enabled !== undefined || patch.acknowledgements !== undefined;
+    return patch.enabled !== undefined || patch.acknowledgements !== undefined ||
+      patch.repoAccessEnabled !== undefined;
   }
 
   /** Arm the two-step save confirmation; true when a confirm is now pending. */
   beginSaveConfirm(): boolean {
-    if (this.savingState || !this.hasPendingChanges()) { return false; }
+    if (this.savingState || this.actions.isConfirming() || !this.hasPendingChanges()) { return false; }
 
     this.saveConfirmPending = true;
 
@@ -205,11 +221,17 @@ export class HarnessSettings {
 
   private resetDraft(): void {
     this.saveConfirmPending = false;
+    this.actions.reset();
     this.draftEnabled = this.view?.enabled ?? false;
     this.draftAcks = {};
     for (const profile of this.view?.profiles ?? []) {
       this.draftAcks[profile.name] = profile.tosGrayzoneAcknowledged;
     }
+  }
+
+  /** @returns the profile under the cursor, when there is one */
+  private selectedProfile(): SettingsProfile | undefined {
+    return this.view?.profiles[this.menu.getCursor()];
   }
 
   /**
@@ -231,18 +253,15 @@ export class HarnessSettings {
 
     const marker = focused ? " ←" : "";
     const dirty = this.hasPendingChanges() ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
-    const repoAccess = this.view.repoAccessEnabled === undefined
-      ? "unknown"
-      : this.view.repoAccessEnabled
-      ? "on"
-      : "off";
+    const repoDirty = this.actions.repoAccessDirty(this.view,) ? " {yellow-fg}[unsaved]{/yellow-fg}" : "";
 
     const enabled = this.draftEnabled ? "[x] enabled: on" : "[ ] enabled: off";
 
     const lines: string[] = [
       `{bold}Harness settings${marker}{/bold}${dirty}`,
-      `${enabled}  repo access: ${repoAccess} (read-only)`,
+      `${enabled}  repo access: ${this.actions.repoAccessLabel(this.view,)}${repoDirty}`,
       ...this.menu.render(width,),
+      ...this.actions.render(),
     ];
 
     if (this.savingState) {
@@ -254,12 +273,18 @@ export class HarnessSettings {
     }
 
     const ackNames = this.saveConfirmPending ? this.pendingSubscriptionAcks() : [];
+    const repoNote = this.saveConfirmPending && this.buildPatch().repoAccessEnabled !== undefined
+      ? " Repo access will change."
+      : "";
+
     const hint = this.saveConfirmPending
       ? ackNames.length > 0
-        ? `Acknowledge ToS for ${ackNames.map((name,) => escapeMarkup(name,)).join(", ",)}? y: confirm | n: cancel`
-        : "Save settings? y: confirm | n: cancel"
+        ? `Acknowledge ToS for ${
+          ackNames.map((name,) => escapeMarkup(name,)).join(", ",)
+        }? y: confirm | n: cancel${repoNote}`
+        : `Save settings? y: confirm | n: cancel${repoNote}`
       : focused
-      ? "[e] toggle enabled  [space] toggle ack  [s] save  [Tab] switch list"
+      ? "[e] enable [r] repo access [space] ack [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
       : "[Tab] switch list";
 
     lines.push(`{gray-fg}${hint}{/gray-fg}`,);

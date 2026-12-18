@@ -78,15 +78,17 @@ describe("headless HTTP layer", () => {
   });
 
   test("bare network failures point at doctor", async () => {
-    setHeadlessFetch(
-      (async () => {
-        throw new Error("fetch failed",);
-      }) as unknown as typeof fetch,
-    );
+    for (const message of ["fetch failed", "Unable to connect. Is the computer able to access the url?",]) {
+      setHeadlessFetch(
+        (async () => {
+          throw new Error(message,);
+        }) as unknown as typeof fetch,
+      );
 
-    const result = await headlessChatCreate("x", undefined,);
-    expect(result.ok,).toBe(false,);
-    if (!result.ok) { expect(result.error,).toContain("bun run doctor",); }
+      const result = await headlessChatCreate("x", undefined,);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) { expect(result.error,).toContain("bun run doctor",); }
+    }
   });
 
   test("chat send error surfaces message with status", async () => {
@@ -207,7 +209,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stdout,).toContain("bun run init / bun run doctor",);
   });
 
-  test("init and doctor reach the shipped entry modules without a server", async () => {
+  test("init and doctor reach the shipped entry modules without a server", { timeout: 30_000, }, async () => {
     const dir = scratchDir("lolo-local-",);
     const env: Record<string, string | undefined> = {
       ...process.env,
@@ -223,6 +225,15 @@ describe("bin/lolo.ts dispatch", () => {
         /Promoted config (?:written|adopted): |Dev environment: built-in fallback secrets are active|Nothing to promote: all PII secrets resolve from the environment/,
       );
 
+      const initJson = await runAsync(["init", "--force", "--json",], { cwd: dir, env, },);
+      expect(initJson.exitCode,).toBe(0,);
+      const initParsed = safeJsonParse<{ data?: { code?: number; message?: string } }>(initJson.stdout,);
+      expect(initParsed.ok,).toBe(true,);
+      if (initParsed.ok) {
+        expect(initParsed.value.data?.code,).toBe(0,);
+        expect(initParsed.value.data?.message,).toBeTruthy();
+      }
+
       const doctorResult = await runAsync(["doctor", "--json",], { cwd: dir, env, },);
       expect([0, 1,],).toContain(doctorResult.exitCode,);
       const parsed = safeJsonParse<{ data?: { allOk?: boolean; checks?: unknown[] } }>(doctorResult.stdout,);
@@ -234,7 +245,7 @@ describe("bin/lolo.ts dispatch", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
     }
-  });
+  },);
 
   test("chat send without message exits 2 with generated diagnostic", { timeout: 20_000, }, () => {
     const result = run("chat", "send", "chat-1",);
@@ -343,6 +354,66 @@ describe("bin/lolo.ts dispatch", () => {
     expect(one.exitCode,).toBe(0,);
     expect(one.stdout,).toContain("chat send <chatId>",);
   },);
+
+  test("help accepts multi-word targets and honors --json", () => {
+    const sub = run("help", "chat", "send",);
+    expect(sub.exitCode,).toBe(0,);
+    expect(sub.stdout,).toContain("chat send <chatId>",);
+    expect(sub.stdout,).not.toContain("chat create",);
+
+    const nested = run("help", "harness", "queue", "cancel",);
+    expect(nested.exitCode,).toBe(0,);
+    expect(nested.stdout,).toContain("harness queue cancel <id>",);
+
+    const asJson = run("help", "chat", "send", "--json",);
+    expect(asJson.exitCode,).toBe(0,);
+    const parsed = safeJsonParse<{ data?: string }>(asJson.stdout,);
+    expect(parsed.ok,).toBe(true,);
+    if (parsed.ok) { expect(parsed.value.data,).toContain("chat send <chatId>",); }
+  });
+
+  test("uninstall --json reports the unimplemented removal in one envelope", () => {
+    const result = run("uninstall", "--purge", "--json",);
+    expect(result.exitCode,).toBe(2,);
+    const parsed = safeJsonParse<{ data?: { implemented?: boolean; blockedBy?: string; plan?: string[] } }>(
+      result.stdout,
+    );
+
+    expect(parsed.ok,).toBe(true,);
+    if (parsed.ok) {
+      expect(parsed.value.data?.implemented,).toBe(false,);
+      expect(parsed.value.data?.blockedBy,).toBe("TASK-deinstallation-scenarios-clean-removal",);
+      expect(parsed.value.data?.plan,).toContain("PURGE: data root removed",);
+    }
+
+    expect(result.stderr,).toContain("not implemented",);
+  });
+
+  test("provider rejections carry a doctor hint", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return Response.json({ error: "Unknown provider", }, { status: 400, },);
+      },
+    },);
+
+    try {
+      const result = await runAsync(["byok", "add", "--provider", "ghost", "--key", "sk", "--json",], {
+        env: {
+          ...process.env,
+          LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
+          LOOP_LORE_NO_AUTOSTART: "1",
+        },
+      },);
+
+      expect(result.exitCode,).toBe(1,);
+      const parsed = safeJsonParse<{ error?: string }>(result.stdout,);
+      expect(parsed.ok && parsed.value.error,).toContain("lolo doctor",);
+    } finally {
+      server.stop(true,);
+    }
+  });
 
   test("--version and -v print the package version", () => {
     const pkgRaw = readFileSync(new URL("../package.json", import.meta.url,), "utf8",);

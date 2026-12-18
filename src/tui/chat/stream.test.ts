@@ -4,7 +4,14 @@
 import { describe, expect, it, } from "bun:test";
 
 import { until, } from "../test-support";
-import { dispatchFrame, openChatStream, openSendStream, type StreamCallbacks, streamText, } from "./stream";
+import {
+  dispatchFrame,
+  openChatStream,
+  openSendStream,
+  type StreamCallbacks,
+  streamText,
+  toolCallSummary,
+} from "./stream";
 import { applyStreamRow, } from "./stream-row";
 import type { ChatHost, } from "./types";
 
@@ -126,6 +133,69 @@ describe("openChatStream", () => {
     expect(await cb.settled,).toBe("done",);
     expect(cb.updates,).toEqual(["partial",],);
   });
+
+  // A dropped SSE body used to end the stream silently; the terminal events
+  // are the only completion signal, so a bare end must reconnect and replay
+  // from the last event id the server accepted.
+  it("reconnects on a dropped stream and resends the last event id", async () => {
+    const sent: (Record<string, string> | undefined)[] = [];
+    let call = 0;
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: cb,
+      reconnectDelayMs: 0,
+      fetchFn: async (_input, init,) => {
+        sent.push(init?.headers as Record<string, string> | undefined,);
+        call++;
+        return call === 1
+          ? sseResponse(["event: stream-update\ndata: <p>first</p>",],)
+          : sseResponse(["event: stream-done\ndata: {}",],);
+      },
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(sent[0]?.["Last-Event-ID"],).toBeUndefined();
+    expect(sent[1]?.["Last-Event-ID"],).toBe("1",);
+  });
+
+  it("reports one error after the reconnect budget is spent", async () => {
+    let calls = 0;
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: cb,
+      reconnectDelayMs: 0,
+      fetchFn: async () => {
+        calls++;
+        return sseResponse([],);
+      },
+    },);
+
+    expect(await cb.settled,).toBe("error: generation stream disconnected",);
+    // The first try plus three reconnects.
+    expect(calls,).toBe(4,);
+  });
+
+  it("summarises tool_call events as one line", async () => {
+    const tools: string[] = [];
+    const cb = collector();
+    openChatStream({
+      chatId: "chat-1",
+      callbacks: { ...cb, onToolCall: (summary,) => tools.push(summary,), },
+      fetchFn: async () =>
+        sseResponse([
+          `event: tool_call\ndata: <details><summary>Call <code>read_file</code></summary><pre>{"path": "src/a.ts"}</pre></details>`,
+          "event: stream-done\ndata: {}",
+        ],),
+    },);
+
+    expect(await cb.settled,).toBe("done",);
+    expect(tools,).toHaveLength(1,);
+    expect(tools[0],).toStartWith("Call read_file",);
+    expect(tools[0],).toContain("src/a.ts",);
+    expect(tools[0],).not.toContain("\n",);
+  });
 });
 
 describe("applyStreamRow", () => {
@@ -222,5 +292,15 @@ describe("openSendStream", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("toolCallSummary", () => {
+  it("flattens markup and whitespace to one short line", () => {
+    expect(toolCallSummary("<div>ls   -la</div>",),).toBe("ls -la",);
+  });
+
+  it("truncates a long summary to 99 chars plus an ellipsis", () => {
+    expect(toolCallSummary("x".repeat(200,),),).toBe(`${"x".repeat(99,)}…`,);
   });
 });

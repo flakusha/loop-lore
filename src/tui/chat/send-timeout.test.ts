@@ -18,7 +18,8 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { handleSend, setFetch, } from "./api";
+import { setFetch, } from "./api";
+import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
 /** One recorded client call. */

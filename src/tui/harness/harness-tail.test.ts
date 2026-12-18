@@ -67,6 +67,24 @@ describe("HarnessTail", () => {
     expect(rows,).toContain("[jobs] 1 pending",);
   });
 
+  it("marks a server-closed stream as disconnected instead of stopping silently", async () => {
+    setTailFetch(async () =>
+      streamResponse([
+        "event: run\n",
+        'data: {"profile":"omp-main","result":"ok","task":"ship it"}\n',
+        "\n",
+      ],)
+    );
+
+    const pane = new HarnessTail(() => undefined);
+    await pane.load("tok",);
+    await tick();
+
+    const rows = pane.render(80, false,).join("\n",);
+    expect(rows,).toContain("[run] omp-main ok ship it",);
+    expect(rows,).toContain("disconnected",);
+  });
+
   it("surfaces 403 as unavailable", async () => {
     setTailFetch(async () => new Response("forbidden", { status: 403, },));
     const pane = new HarnessTail(() => undefined);

@@ -370,11 +370,17 @@ describe("global key router", () => {
     expect(log.status,).toEqual([],);
   });
 
-  it("Ctrl+L clears the message display", () => {
+  it("Ctrl+L re-probes the appearance and clears the message display", () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
+    let probes = 0;
+    host.tui.terminal.refreshAppearance = () => {
+      probes++;
+    };
+
     host.chat.addMessage({ id: "1", role: "user", content: "x", },);
     host.tui.injectDebugInput("\x0c",);
+    expect(probes,).toBe(1,);
     expect(host.chat.itemCount,).toBe(0,);
     expect(log.status.at(-1,),).toBe("display cleared",);
   });
@@ -444,6 +450,19 @@ describe("AppShell layout", () => {
     const wide = shell.render(80,) as string[];
     expect(wide.every((row,) => visibleWidth(row,) <= 80),).toBe(true,);
     expect(wide[0],).toContain("│",);
+  });
+
+  it("keeps the asset sidebar reachable as a one-line strip below the split minimum", () => {
+    const chat = new ChatWidget({},);
+    const assets = new AssetView({},);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
+    shell.setStatus("ready",);
+    assets.show();
+
+    const rows = stripRows(shell.render(20,) as string[],);
+    expect(rows.every((row,) => visibleWidth(row,) <= 20),).toBe(true,);
+    expect(rows.at(-2,),).toContain("No assets",);
+    expect(rows.at(-1,),).toContain("ready",);
   });
 });
 

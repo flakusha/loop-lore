@@ -180,9 +180,9 @@ export class HarnessView implements Component, Focusable {
     this.queue = new TurnQueue();
     this.escalations = new PendingEscalations();
     this.models = new HarnessModels();
-    this.settings = new HarnessSettings();
+    this.settings = new HarnessSettings(() => this.requestRender());
     this.ledger = new HarnessLedger();
-    this.reports = new HarnessReports();
+    this.reports = new HarnessReports(() => this.requestRender());
     this.tail = new HarnessTail(() => this.requestRender());
     this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
@@ -253,7 +253,8 @@ export class HarnessView implements Component, Focusable {
       case "ledger":
         return this.ledger.hasItems() || (!this.failure && this.ledger.loadError() !== null);
       case "reports":
-        return this.reports.hasItems() || (!this.failure && this.reports.loadError() !== null);
+        return this.reports.hasItems() || this.reports.hasFilters() ||
+          (!this.failure && this.reports.loadError() !== null);
       case "tail":
         return this.tail.hasContent();
       case "files":
@@ -333,7 +334,9 @@ export class HarnessView implements Component, Focusable {
         }
 
         if (this.settings.getView() !== null) {
-          lines.push(`{gray-fg}[e] enable  [space] ack  [s] save{/gray-fg}`,);
+          lines.push(
+            `{gray-fg}[e] enable [r] repo access [space] ack [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
+          );
         }
 
         break;
@@ -512,7 +515,7 @@ export class HarnessView implements Component, Focusable {
         this.ledger.handleInput(data,);
       }
     } else if (this.focus === "reports") {
-      if (this.reports.hasItems()) {
+      if (this.reports.hasItems() || this.reports.hasFilters()) {
         this.reports.handleInput(data,);
       }
     } else if (this.focus === "tail") {
@@ -760,8 +763,9 @@ export class HarnessView implements Component, Focusable {
   }
 
   /**
-   * Save safe harness settings (enabled / profile acknowledgement) via the
-   * admin settings endpoint. Never sends `repoAccessEnabled`.
+   * Save the settings draft (enabled / profile acknowledgements / the
+   * DANGEROUS repo-access switch, which is only sent when the operator
+   * changed it) via the admin settings endpoint.
    * @throws never — failures land on the settings block's message
    */
   private async saveHarnessSettings(): Promise<void> {
@@ -771,12 +775,7 @@ export class HarnessView implements Component, Focusable {
     this.requestRender();
 
     try {
-      const built = this.settings.buildPatch();
-      // Defense: never send repoAccessEnabled even if a future patch builder leaks it.
-      const patch: { enabled?: boolean; acknowledgements?: Record<string, boolean> } = {};
-      if (built.enabled !== undefined) { patch.enabled = built.enabled; }
-      if (built.acknowledgements !== undefined) { patch.acknowledgements = built.acknowledgements; }
-      const result = await saveSettings(patch, this.sessionToken,);
+      const result = await saveSettings(this.settings.buildPatch(), this.sessionToken,);
       if (result.ok) {
         this.settings.markSaved(result.data,);
       } else {

@@ -26,6 +26,7 @@ import {
   headlessGenerateStream,
   resetHeadlessCsrf,
   setHeadlessFetch,
+  transportError,
 } from "./headless";
 
 interface Call {
@@ -197,7 +198,7 @@ describe("headless chat", () => {
     );
 
     const res = await headlessChatCreate("x", undefined,);
-    expect(res,).toEqual({ ok: false, error: "offline", },);
+    expect(res,).toEqual({ ok: false, error: "offline — run bun run doctor", },);
   });
 });
 
@@ -346,5 +347,12 @@ describe("API base resolution", () => {
       if (original === undefined) { delete process.env[key]; }
       else { process.env[key] = original; }
     }
+  });
+});
+
+describe("transportError", () => {
+  it("appends the doctor hint to transport failures", () => {
+    expect(transportError(new Error("fetch failed",),),).toBe("fetch failed — run bun run doctor",);
+    expect(transportError("boom",),).toBe("boom — run bun run doctor",);
   });
 });

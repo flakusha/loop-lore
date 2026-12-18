@@ -21,7 +21,6 @@ import { TUI_DEFAULTS, } from "../config/sections/tui";
 import { setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
-import { tagsToAnsi, } from "./ansi";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
 import { API_BASE, ChatWidget, } from "./chat";
@@ -39,14 +38,11 @@ import {
   onTerminalAppearanceChange,
   onThemeChange,
   type OverlayHandle,
-  padding,
   ProcessTerminal,
-  theme,
-  truncateToWidth,
   TUI,
-  visibleWidth,
 } from "./pi";
 import { SettingsOverlay, } from "./settings-overlay";
+import { AppShell, } from "./shell";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import "../config/feature-flag";
@@ -65,6 +61,7 @@ import {
 
 import { loadPublicProviders, setServerReadyGate, } from "./models-api";
 export { tuiLogPath, } from "./log-path";
+export { AppShell, };
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
 
@@ -90,87 +87,6 @@ export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): stri
   if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
   if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
   return READY_STATUS;
-}
-
-/** Share of the body width the chat column keeps while the sidebar is open. */
-const CHAT_WIDTH_SHARE = 0.7;
-
-/** Construction inputs for {@link AppShell}. */
-interface AppShellOptions {
-  chat: ChatWidget;
-  assets: AssetView;
-  terminalRows: () => number;
-}
-
-/** Exported for layout tests; the shell treats it as an internal detail. */
-export class AppShell implements Component {
-  readonly #chat: ChatWidget;
-  readonly #assets: AssetView;
-  readonly #terminalRows: () => number;
-  #statusRow = "";
-
-  /** @param options - chat widget, sidebar and terminal row source */
-  constructor({ chat, assets, terminalRows, }: AppShellOptions,) {
-    this.#chat = chat;
-    this.#assets = assets;
-    this.#terminalRows = terminalRows;
-  }
-
-  /**
-   * Remember the tagged status row so a repaint, resize or theme switch
-   * converts it with the current theme.
-   */
-  setStatus(row: string,): void {
-    this.#statusRow = row;
-  }
-
-  /** @param width */
-  render(width: number,): readonly string[] {
-    const total = Math.max(6, this.#terminalRows(),);
-    const bodyHeight = total - 1;
-
-    // Below 25 columns (chat min 20 + divider 1 + sidebar min 4) the split
-    // cannot fit; give the chat the full width for this frame and skip the
-    // sidebar entirely instead of letting the engine clip it at flush.
-    const sidebarVisible = this.#assets.isVisible() && width >= 25;
-    const chatWidth = sidebarVisible ? Math.max(20, Math.trunc(width * CHAT_WIDTH_SHARE,),) : width;
-    const sidebarWidth = sidebarVisible ? Math.max(4, width - chatWidth - 1,) : 0;
-
-    this.#chat.setBodyHeight(bodyHeight,);
-    const left = this.#chat.render(chatWidth,);
-    const right = sidebarVisible ? this.#assets.render(sidebarWidth,) : [];
-
-    const rows: string[] = [];
-    for (let i = 0; i < bodyHeight; i++) {
-      const leftRow = left[i] ?? "";
-      const leftPad = Math.max(0, chatWidth - visibleWidth(leftRow,),);
-      let row = `${leftRow}${padding(leftPad,)}`;
-      if (sidebarVisible) {
-        const rightRow = right[i] ?? "";
-        const rightPad = Math.max(0, sidebarWidth - visibleWidth(rightRow,),);
-        const divider = i === 0 && typeof theme !== "undefined"
-          ? `${theme.getFgAnsi("warning",)}│\x1b[39m`
-          : "│";
-
-        row += divider + `${rightRow}${padding(rightPad,)}`;
-      }
-
-      rows.push(row,);
-    }
-
-    // Status bar: full-width themed fill with contrast-safe text.
-    const statusRaw = tagsToAnsi(this.#statusRow,);
-    const statusText = truncateToWidth(statusRaw, Math.max(0, width,),);
-    const statusPad = Math.max(0, width - visibleWidth(statusText,),);
-    const statusContent = `${statusText}${padding(statusPad,)}`;
-    rows.push(
-      typeof theme === "undefined"
-        ? statusContent
-        : theme.bgFill("statusLineBg", theme.fgOnBg("text", "statusLineBg", statusContent,),),
-    );
-
-    return rows;
-  }
 }
 
 /** Construction inputs for {@link TUIApp}. */

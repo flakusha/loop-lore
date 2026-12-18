@@ -10,7 +10,8 @@ import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { generateImage, handleSend, uploadAsset, } from "./api";
+import { generateImage, uploadAsset, } from "./api";
+import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
 interface Captured {

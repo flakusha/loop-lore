@@ -61,18 +61,39 @@ export async function doFetch<T,>(
 }
 
 /**
- * Post/put JSON and keep the server's message.
+ * GET a plain-text body (the Prometheus metrics exposition is not JSON).
+ * @param url - the endpoint
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the raw text
+ */
+export async function doFetchText(
+  url: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<string>> {
+  const result = await _fetch<string>(url, {
+    method: "GET",
+    auth: sessionToken ? { sessionToken, } : undefined,
+    handle401: false,
+    parseJson: false,
+  },);
+
+  return buildResult(result,);
+}
+
+/**
+ * Post/put/delete JSON and keep the server's message.
  * @param url - the endpoint
  * @param sessionToken - admin session token
  * @param body - optional JSON body; decisions post none
- * @param method - POST for decisions/enqueue/cancel, PUT for settings
+ * @param method - POST for decisions/enqueue/cancel, PUT for settings edits,
+ *   DELETE for profile removal
  * @returns the raw fetch result: the body on success, the message on failure
  */
 export async function postAction<T,>(
   url: string,
   sessionToken: string | undefined,
   body?: unknown,
-  method: "POST" | "PUT" = "POST",
+  method: "POST" | "PUT" | "DELETE" = "POST",
 ): Promise<RawFetchResult<T>> {
   let response: Response;
   let text: string;

@@ -13,15 +13,19 @@ export {
   cancelQueueTurn,
   decideEscalation,
   decidePermission,
+  deleteSettingsProfile,
+  editSettingsProfile,
   enqueueQueueTurn,
   enqueueTurns,
   interruptQueueTurn,
   saveSettings,
   setQueueTurnPriority,
 } from "./api-actions";
+export type { HarnessProfileChanges, } from "./api-actions";
 export {
   loadEscalations,
   loadLedger,
+  loadMetricsText,
   loadModels,
   loadPendingPermissions,
   loadQueue,
@@ -35,8 +39,8 @@ export {
   loadStats,
   loadUsage,
 } from "./api-endpoints";
-export type { HarnessQueueFilters, HarnessRunFilters, } from "./api-endpoints";
-export { buildResult, doFetch, postAction, setFetch, } from "./api-fetch";
+export type { HarnessQueueFilters, HarnessReportFilters, HarnessRunFilters, } from "./api-endpoints";
+export { buildResult, doFetch, doFetchText, postAction, setFetch, } from "./api-fetch";
 export type { HarnessFetchResult, } from "./api-fetch";
 export type {
   DiscoveredModel,

@@ -57,12 +57,21 @@ const COLOR_TOKENS: Record<string, ThemeColor> = {
 const COLOR_CLOSE = "\x1b[39m";
 
 /**
+ * True when the `NO_COLOR` convention (set and non-empty) asks for plain
+ * output. Read per call so a wrapper or test can toggle it.
+ * @returns whether color output is opted out
+ */
+export function noColor(): boolean {
+  return Boolean(process.env.NO_COLOR,);
+}
+
+/**
  * Theme foreground SGR for `color`, or an empty string before theme init
  * (plain-text fallback).
  * @param color - semantic theme token
  */
 export function themeFgAnsi(color: ThemeColor,): string {
-  if (typeof theme === "undefined") { return ""; }
+  if (typeof theme === "undefined" || noColor()) { return ""; }
   return theme.getFgAnsi(color,);
 }
 
@@ -96,6 +105,9 @@ export function tagsToAnsi(text: string,): string {
   return text.replace(/\{(\/?)([a-z0-9-]+)\}/gi, (whole, slash: string, name: string,): string => {
     if (name === "open") { return slash ? whole : "{"; }
     if (name === "close") { return slash ? whole : "}"; }
+    // NO_COLOR strips every style tag too: keeping bold/italic while dropping
+    // color would leave half-converted markup and one stray reset per tag.
+    if (noColor()) { return ""; }
     return slash ? closeAnsi(name,) : openAnsi(name,);
   },);
 }

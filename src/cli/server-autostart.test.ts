@@ -37,12 +37,12 @@ function fakeChild(
   signals: (NodeJS.Signals | undefined)[],
   exitOnKill = true,
 ): ServerChild {
-  const exits: ((code: number | null,) => void)[] = [];
+  const exits: ((code: number | null, signal?: NodeJS.Signals | null,) => void)[] = [];
   const errors: ((error: Error,) => void)[] = [];
   return {
     pid: 4242,
     once(event, listener,) {
-      if (event === "exit") { exits.push(listener as (code: number | null,) => void,); }
+      if (event === "exit") { exits.push(listener as (code: number | null, signal?: NodeJS.Signals | null,) => void,); }
       else {
         errors.push(listener as (error: Error,) => void,);
         errorReady.resolve();
@@ -63,7 +63,14 @@ function fakeChild(
     emitError(error: Error,) {
       for (const listener of [...errors,]) { listener(error,); }
     },
-  } as ServerChild & { emitError(error: Error,): void };
+    emitExit(code: number | null, signal: NodeJS.Signals | null = null,) {
+      for (const listener of [...exits,]) { listener(code, signal,); }
+      exits.length = 0;
+    },
+  } as ServerChild & {
+    emitError(error: Error,): void;
+    emitExit(code: number | null, signal?: NodeJS.Signals | null,): void;
+  };
 }
 
 let fake: Fake;
@@ -214,6 +221,21 @@ describe("ensureLocalServer", () => {
     expect(process.listenerCount("exit",),).toBe(before + 1,);
     await handle?.stop();
     expect(process.listenerCount("exit",),).toBe(before,);
+  });
+
+  test("child exit by signal keeps 128+signal", async () => {
+    for (const [signal, expected,] of [["SIGINT", 130,], ["SIGTERM", 143,],] as const) {
+      spawnSignal = Promise.withResolvers<void>();
+      fake.child = fakeChild(fake.signals,);
+      const pending = ensureLocalServer({ apiBase: BASE, timeoutMs: 5_000, },);
+      await spawnSignal.promise;
+      const child = fake.child as ServerChild & {
+        emitExit(code: number | null, signal?: NodeJS.Signals | null,): void;
+      };
+
+      child.emitExit(null, signal,);
+      await expect(pending,).rejects.toMatchObject({ exitCode: expected, },);
+    }
   });
 
   test("start error keeps the child exit code", () => {

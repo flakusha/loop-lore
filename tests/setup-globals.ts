@@ -18,6 +18,11 @@ import { ISOLATED, } from "../src/test-utils/isolate-only";
 // Production callers go through `src/db/index.ts` which still defaults to DATA_DIR for the
 // actual server, so this only affects test workers.
 if (typeof process !== "undefined") {
+  // The agent harness may export NO_COLOR=1; color-pinning suites assert theme
+  // escapes, so tests run with color on. A suite exercising the opt-out sets
+  // it itself and restores it.
+  delete process.env.NO_COLOR;
+
   const { mkdtempSync, rmSync, } = await import("node:fs");
   const { dirname, join, } = await import("node:path");
   const { appTmpRoot, } = await import("../src/test-utils/tmp-root");

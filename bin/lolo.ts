@@ -144,18 +144,22 @@ lolo help [command]
 /** Per-command usage, also composed into the top-level help text. */
 const USAGE: Record<string, string> = {
   chat: [
+    "  Manage chats and messages.",
     "  chat create --name N [--json]",
     "  chat send <chatId> -m TEXT [--idempotency-key K] [--asset <assetId>...] [--json]",
     "  chat history <chatId> [--page N] [--page-size N] [--json]",
     "  chat list [--page N] [--page-size N] [--json]",
   ].join("\n",),
-  generate: `  generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
+  generate: `  Run one generation turn.
+  generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
              [--provider P] [--model M] [--temperature T] [--max-tokens N] [--stream] [--json]`,
   assets: [
+    "  Upload and link assets.",
     "  assets upload <file> [--alt-text T] [--json]",
     "  assets link <assetId> --chat <chatId> [--json]",
   ].join("\n",),
   characters: [
+    "  Create or import characters.",
     "  characters create --display-name N [--description D] [--personality P]",
     "                    [--appearance A] [--scenario S] [--system-prompt S]",
     "                    [--avatar <assetId>] [--json]",
@@ -175,6 +179,7 @@ const USAGE: Record<string, string> = {
   init: "  init [--force] [--with-vendor]                  Promote first-boot config (local, no server)",
   doctor: "  doctor [--json]                                Print startup checks (local, no server)",
   admin: [
+    "  Read-only admin dashboard data.",
     "  admin health [--json]                       Public health probe",
     "  admin stats [--json]                        Admin overview counts",
     "  admin watchdog [--limit N] [--json]          Watchdog event tail",
@@ -182,6 +187,7 @@ const USAGE: Record<string, string> = {
     "              [--role R] [--status S] [--json] Paginated user list",
   ].join("\n",),
   harness: [
+    "  Inspect harness runs and act on its queue.",
     "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--json]",
     "  harness run <runId> [--json]",
     "  harness stats | usage | permissions [--json]",
@@ -222,7 +228,7 @@ TUI (no subcommand):
   Esc / q       Dismiss the active overlay first; quit when none is open
 
 Operator:
-  bun run init / bun run doctor   First-run setup and diagnostics (no lolo subcommand)
+  bun run init / bun run doctor   First-run setup and diagnostics (also: lolo init / lolo doctor)
 
 Secrets:
   Omit --password / --key to enter the secret at the prompt; argv secrets are
@@ -508,7 +514,7 @@ const loloParser = object({
       "help",
       object({
         action: constant("help",),
-        target: optional(argument(string(),),),
+        targets: withDefault(multiple(argument(string(),),), [],),
       },),
     ),
   ),
@@ -550,16 +556,26 @@ function resolveToken(cliToken: string | undefined,): string | undefined {
   return process.env.LOOP_LORE_TOKEN ?? readSessionToken();
 }
 
+/** Server-side provider rejections point at the command that lists configured providers. */
+function providerHint(error: string,): string {
+  return /unknown provider|provider .*not (found|configured)/i.test(error,)
+    ? `${error} (hint: run \`lolo doctor\` to see configured providers)`
+    : error;
+}
+
 function emit(json: boolean, result: HeadlessResult<unknown>,): void {
   const code = result.ok ? 0 : 1;
   if (json) {
-    process.stdout.write(`${jsonStringifyOr(result.ok ? { data: result.data, } : { error: result.error, },)}\n`,);
+    process.stdout.write(
+      `${jsonStringifyOr(result.ok ? { data: result.data, } : { error: providerHint(result.error,), },)}\n`,
+    );
+
     process.exitCode = code;
     return;
   }
 
   if (!result.ok) {
-    process.stderr.write(`error: ${result.error}\n`,);
+    process.stderr.write(`error: ${providerHint(result.error,)}\n`,);
     process.exitCode = 1;
     return;
   }
@@ -701,23 +717,38 @@ async function runCharacters(
   }
 }
 
-async function runUninstall(parsed: UninstallCommand,): Promise<void> {
+async function runUninstall(parsed: UninstallCommand, json: boolean,): Promise<void> {
   const plan = [
     parsed.keepData ? "build outputs (.tmp, dist, node_modules)" : "app + build + data",
     parsed.purge ? "PURGE: data root removed" : "data preserved",
   ];
 
-  process.stdout.write(`uninstall plan: ${plan.join("; ",)}\n`,);
-  process.stdout.write(
-    `backup-first: ${parsed.backupFirst}; dry-run: ${parsed.dryRun}\n`,
-  );
+  const operatorOwned = "external binaries, ComfyUI, systemd units, Docker volumes, PATH symlinks";
 
-  process.stdout.write(
-    "operator-owned leftovers (NOT deleted): external binaries, ComfyUI, systemd units, Docker volumes, PATH symlinks\n",
-  );
+  const blocker = "not implemented — see TASK-deinstallation-scenarios-clean-removal; nothing was removed";
 
-  process.stdout.write("no secure wipe performed; secrets may remain recoverable\n",);
-  process.stderr.write("not implemented — see TASK-deinstallation-scenarios-clean-removal\n",);
+  if (json) {
+    process.stdout.write(
+      jsonStringifyOr({
+        data: {
+          implemented: false,
+          plan,
+          backupFirst: parsed.backupFirst,
+          dryRun: parsed.dryRun,
+          operatorOwned,
+          secureWipe: false,
+          blockedBy: "TASK-deinstallation-scenarios-clean-removal",
+        },
+      },) + "\n",
+    );
+  } else {
+    process.stdout.write(`uninstall plan: ${plan.join("; ",)}\n`,);
+    process.stdout.write(`backup-first: ${parsed.backupFirst}; dry-run: ${parsed.dryRun}\n`,);
+    process.stdout.write(`operator-owned leftovers (NOT deleted): ${operatorOwned}\n`,);
+    process.stdout.write("no secure wipe performed; secrets may remain recoverable\n",);
+  }
+
+  process.stderr.write(`${blocker}\n`,);
   process.exitCode = 2;
 }
 
@@ -804,14 +835,26 @@ async function runByok(
 }
 
 /** Local init: reuse the shipped runner, message sink and exit-code contract. */
-function runInitCommand(parsed: InitCommand,): void {
+function runInitCommand(parsed: InitCommand, json: boolean,): void {
   try {
-    const result = runInit({ directory: process.cwd(), ...parsed.options, },);
-    const sink = result.code === 0 ? process.stdout : process.stderr;
-    sink.write(`${result.message}\n`,);
+    const result = runInit({ directory: process.cwd(), ...parsed.options, json, },);
+    if (json) {
+      process.stdout.write(
+        jsonStringifyOr({
+          data: { code: result.code, message: result.message, filePath: result.filePath, },
+        },) + "\n",
+      );
+    } else {
+      const sink = result.code === 0 ? process.stdout : process.stderr;
+      sink.write(`${result.message}\n`,);
+    }
+
     process.exitCode = result.code;
   } catch (error) {
-    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
+    const message = error instanceof Error ? error.message : String(error,);
+    if (json) { process.stdout.write(jsonStringifyOr({ error: message, },) + "\n",); }
+    else { process.stderr.write(`error: ${message}\n`,); }
+
     process.exitCode = 2;
   }
 }
@@ -915,15 +958,34 @@ async function runHarness(
   }
 }
 
-function runHelp(cmd: HelpCommand,): void {
-  const target = cmd.target;
-  if (target && USAGE[target]) {
-    process.stdout.write(
-      `Usage: lolo ${target} [options]\n\n${USAGE[target]}\nRun \`lolo --help\` for all commands.\n`,
-    );
-  } else {
-    process.stdout.write(HELP_TEXT,);
+/** Longest command-word prefix that matches curated usage lines. */
+function usageFor(words: readonly string[],): { prefix: string; usage: string } | undefined {
+  const [cmd,] = words;
+  if (cmd === undefined) { return undefined; }
+  const usage = USAGE[cmd];
+  if (usage === undefined) { return undefined; }
+
+  for (let n = words.length; n >= 1; n--) {
+    const prefix = words.slice(0, n,).join(" ",);
+    const lines = usage.split("\n",).filter((line,) => line.trimStart().startsWith(prefix,));
+    if (lines.length > 0) { return { prefix, usage: lines.join("\n",), }; }
   }
+
+  return { prefix: cmd, usage, };
+}
+
+/** Curated help for the given command words, or the full help text. */
+function helpText(words: readonly string[],): string {
+  const found = usageFor(words,);
+  return found === undefined
+    ? HELP_TEXT
+    : `Usage: lolo ${found.prefix} [options]\n\n${found.usage}\nRun \`lolo --help\` for all commands.\n`;
+}
+
+function runHelp(cmd: HelpCommand, json: boolean,): void {
+  const text = helpText(cmd.targets,);
+  if (json) { process.stdout.write(jsonStringifyOr({ data: text, },) + "\n",); }
+  else { process.stdout.write(text,); }
 
   process.exitCode = 0;
 }
@@ -931,8 +993,9 @@ function runHelp(cmd: HelpCommand,): void {
 /** Global options that carry a value; their next argv slot is the value. */
 const GLOBAL_VALUE_OPTIONS = new Set(["--instance", "--token", "--feature",],);
 
-/** First bare word in argv, skipping global options and their values. */
-function firstCommandWord(argv: string[],): string | undefined {
+/** Bare command words in argv, skipping flags and global option values. */
+function commandWords(argv: string[],): string[] {
+  const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (GLOBAL_VALUE_OPTIONS.has(arg,)) {
@@ -941,10 +1004,10 @@ function firstCommandWord(argv: string[],): string | undefined {
     }
 
     if (arg.startsWith("-",)) { continue; }
-    return arg;
+    words.push(arg,);
   }
 
-  return undefined;
+  return words;
 }
 
 /** True when argv carries only global options, so the TUI is the target. */
@@ -972,14 +1035,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   // -h/--help is intercepted so it prints the curated HELP_TEXT instead of
   // the parser-genned per-node dump (JSON-escaped descriptions).
   if (filtered.some((arg,) => arg === "-h" || arg === "--help")) {
-    const target = firstCommandWord(filtered,);
-    const usage = target === undefined ? undefined : USAGE[target];
-    process.stdout.write(
-      usage === undefined
-        ? HELP_TEXT
-        : `Usage: lolo ${target} [options]\n\n${usage}\nRun \`lolo --help\` for all commands.\n`,
-    );
-
+    process.stdout.write(helpText(commandWords(filtered,),),);
     process.exitCode = 0;
     return;
   }
@@ -1021,7 +1077,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
 
   // Local preflight/diagnostic commands: no token, API base, or server boot.
   if (command.action === "init") {
-    runInitCommand(command,);
+    runInitCommand(command, parsed.json,);
     return;
   }
 
@@ -1042,9 +1098,9 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   else if (command.action === "logout") { await runLogout(parsed.json,); }
   else if (command.action === "whoami") { await runWhoami(parsed.json, token,); }
   else if (command.action === "byok") { await runByok(command.sub, parsed.json, token,); }
-  else if (command.action === "uninstall") { await runUninstall(command,); }
+  else if (command.action === "uninstall") { await runUninstall(command, parsed.json,); }
   else if (command.action === "characters") { await runCharacters(command.sub, parsed.json, token,); }
-  else if (command.action === "help") { runHelp(command,); }
+  else if (command.action === "help") { runHelp(command, parsed.json,); }
   else if (command.action === "backends") { await runBackends(parsed.json, command,); }
   else if (command.action === "admin") { await runAdmin(command.sub, parsed.json, token,); }
   else if (command.action === "harness") { await runHarness(command.sub, parsed.json, token,); }

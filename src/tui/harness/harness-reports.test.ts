@@ -86,6 +86,29 @@ describe("HarnessReports", () => {
     expect(pane.render(80, false,),).toEqual([],);
   });
 
+  it("pages and cycles filters through the server query", async () => {
+    const searches: string[] = [];
+    setFetch(<T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      searches.push(new URL(url,).search,);
+      return ok({ items: [], total: 120, } as T,);
+    },);
+
+    const pane = new HarnessReports();
+    await pane.load("tok",);
+    expect(searches[0],).toBe("?limit=50",);
+
+    pane.handleInput("f",);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+    expect(searches[1],).toBe("?limit=50&source=assistant",);
+
+    pane.handleInput("n",);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+    expect(searches[2],).toBe("?limit=50&offset=50&source=assistant",);
+
+    // A filtered, empty page still renders (and keeps the pane reachable).
+    expect(pane.render(80, false,).join("\n",),).toContain("no reports on this page",);
+  });
+
   it("keeps rendering on malformed non-array items", async () => {
     setFetch(<T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       return ok({ items: undefined, total: 0, } as unknown as T,);

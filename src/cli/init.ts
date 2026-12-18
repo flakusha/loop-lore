@@ -44,6 +44,8 @@ export interface InitCliOptions {
   withVendor?: boolean;
   /** Injected vendor sync; the default runs it at the repo root. */
   syncVendor?: () => VendorSyncResult;
+  /** Print the vendor sync report on stderr so `--json` stdout stays one envelope. */
+  json?: boolean;
 }
 
 /** Outcome of one vendor sync. `binaryPaths` is optional: mocks and source-only syncs omit it. */
@@ -94,7 +96,7 @@ export function resolveVendorSyncRoot(directory: string,): string {
 const LLAMA_SWAP_BINARY_PATH = "generation.autoStart.llamaSwap.binaryPath";
 
 /** Converge vendor sources and read the installed binary paths from `--json` output. */
-function defaultVendorSync(directory: string,): VendorSyncResult {
+function defaultVendorSync(directory: string, json: boolean,): VendorSyncResult {
   const result = Bun.spawnSync([process.execPath, "run", "scripts/vendor.ts", "sync", "--json",], {
     cwd: resolveVendorSyncRoot(directory,),
     stdio: ["ignore", "pipe", "inherit",],
@@ -102,7 +104,7 @@ function defaultVendorSync(directory: string,): VendorSyncResult {
 
   const stdout = result.stdout.toString("utf8",);
   // Keep the sync report visible to the operator, success or failure.
-  if (stdout !== "") { process.stdout.write(stdout,); }
+  if (stdout !== "") { (json ? process.stderr : process.stdout).write(stdout,); }
   if (result.exitCode !== 0) { return { ok: false, error: `exit code ${result.exitCode}`, }; }
 
   const parsed = safeJsonParse<unknown>(stdout,);
@@ -263,7 +265,7 @@ export function classifyPromotion(promotion: FirstBootPromotion, directory: stri
  * @throws Whatever the writer throws, after restoring any aside file.
  */
 export function runInit(options: InitCliOptions,): InitCliResult {
-  const { directory, force, withVendor = false, syncVendor, } = options;
+  const { directory, force, withVendor = false, syncVendor, json = false, } = options;
   const promotedPath = path.join(directory, FIRST_BOOT_FILE,);
   let aside: string | undefined;
   if (force && fs.existsSync(promotedPath,)) {
@@ -288,7 +290,7 @@ export function runInit(options: InitCliOptions,): InitCliResult {
     }
 
     if (withVendor && result.code === 0) {
-      const sync = syncVendor ?? (() => defaultVendorSync(directory,));
+      const sync = syncVendor ?? (() => defaultVendorSync(directory, json,));
       const outcome = sync();
       if (!outcome.ok) {
         return {

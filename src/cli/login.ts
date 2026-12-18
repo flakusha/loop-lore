@@ -15,7 +15,7 @@ import { clearSessionToken, readSessionToken, writeSessionToken, } from "../auth
 import { findConfigFile, } from "../config/load/fs";
 import { safeJsonParse, } from "../utils";
 import { resolveApiBase, } from "../utils/api-base";
-import type { HeadlessResult, } from "./headless";
+import { type HeadlessResult, transportError, } from "./headless";
 
 const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -116,7 +116,7 @@ async function fetchMe(base: string, token: string | undefined,): Promise<Headle
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (!response.ok) { return failure(response, "Authentication check failed", true,); }
@@ -147,7 +147,7 @@ export async function login(options: {
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (!response.ok) { return failure(response, "Login failed",); }
@@ -192,7 +192,7 @@ export async function logout(options: AuthOptions = {},): Promise<HeadlessResult
         signal: AbortSignal.timeout(30_000,),
       },);
     } catch (error: unknown) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+      return { ok: false, error: transportError(error,), };
     }
 
     // The route answers with an empty 200; there is no body to parse.

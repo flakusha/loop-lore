@@ -5,9 +5,9 @@
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
-import { jsonParseOr, safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { safeFetch as _realFetch, } from "../../utils";
 import { getApiBase, resolveApiBase, } from "../../utils/api-base";
-import { openSendStream, } from "./stream";
+import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import type { ChatHost, ChatMessage, } from "./types";
 
 /** Live binding: every TUI importer follows the base repointed after autostart. */
@@ -48,6 +48,17 @@ export function setFetch(fn: typeof _realFetch,): void {
   _fetch = fn;
 }
 
+/**
+ * The JSON fetch seam, for modules split out of this file so a test's
+ * `setFetch` still reaches them.
+ * @param url - absolute request URL
+ * @param options - safeFetch request options
+ * @returns the parsed envelope or its failure arm
+ */
+export function fetchJson<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> {
+  return _fetch<T>(url, options,);
+}
+
 /** Attachment descriptor for a message send, mirroring `MessageCreateBody`. */
 export interface MessageAttachment {
   assetId: string;
@@ -59,32 +70,6 @@ export function failureReason(
 ): string | undefined {
   return payload.code ?? payload.data?.reason ??
     (payload.error?.startsWith("NSFW access denied: ",) ? payload.error.slice(20,) : undefined);
-}
-
-/** Envelope fields a failure body can carry (also read by `failureReason`). */
-type FailureEnvelope = Parameters<typeof failureReason>[0];
-/** Surface a stable reason from a captured failure body. Typed VN 409s win. */
-function sendFailureMessage(error: Error, status?: number,): string {
-  const failure = error as Error & { body?: unknown };
-  const body = failure.body;
-  let envelope: FailureEnvelope | undefined;
-  if (typeof body === "string") {
-    envelope = jsonParseOr<FailureEnvelope>(body, {},);
-  } else if (body && typeof body === "object") {
-    envelope = body as FailureEnvelope;
-  }
-
-  const typed = envelope?.data?.reason;
-  if (status === 409 && (typed === "pending_choice" || typed === "pending_question")) {
-    return typed === "pending_choice" ? "VN choice pending" : "VN question pending";
-  }
-
-  const reason = envelope ? failureReason(envelope,) : undefined;
-  if (!reason && typeof body === "string" && body.startsWith("NSFW access denied: ",)) {
-    return error.message + ": " + body.slice(20,);
-  }
-
-  return reason ? error.message + ": " + reason : error.message;
 }
 
 /**
@@ -100,113 +85,6 @@ export async function cancelGeneration(chatId: string, sessionToken?: string,): 
     body: { chatId, },
     handle401: false,
   },).catch(() => undefined);
-}
-
-/**
- * Send message via POST /api/chats/:id/messages.
- * Shows typing indicator, adds user message + assistant auto-reply.
- * @param host
- * @param text
- * @param attachments - optional asset ids the sent message carries
- * @returns {Promise<void>}
- */
-export async function handleSend(
-  host: ChatHost,
-  text: string,
-  attachments?: MessageAttachment[],
-): Promise<void> {
-  if (!host.chatId) {
-    host.showError("No active chat. Press F1 to pick one, or create a chat first.",);
-    return;
-  }
-
-  if (host.isSending) { return; }
-
-  // F1 can switch chats mid-generation; pin every write below to this chat.
-  const chatId = host.chatId;
-
-  host.isSending = true;
-  host.showTyping();
-
-  // The POST blocks until generation finishes, so subscribe first: the server
-  // replays its buffer plus live tokens over this same channel.
-  const stream = openSendStream(host,);
-  const postAbort = new AbortController();
-  let cancelled = false;
-  host.setActiveSend?.({
-    chatId,
-    abort: (): void => {
-      cancelled = true;
-      stream.close();
-      postAbort.abort();
-    },
-  },);
-
-  try {
-    const payload = attachments?.length
-      ? { content: text, role: "user", attachments, }
-      : { content: text, role: "user", };
-
-    const bodyResult = safeJsonStringify(payload,);
-    const result = await _fetch<{
-      id: string;
-      assistantMessage?: { id: string; content: string };
-    }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
-      method: "POST",
-      auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-      body: bodyResult.ok ? bodyResult.value : "{}",
-      handle401: false,
-      // Consent/age 403s carry a stable reason in the body; safeFetch only
-      // attaches it to the error when the caller opts in.
-      includeErrorBody: true,
-      // This POST blocks on a whole assistant generation server-side, so the
-      // shared 30s safeFetch default would abort turns the server completes.
-      timeout: host.sendTimeoutMs,
-      signal: postAbort.signal,
-    },);
-
-    stream.close();
-    // The POST blocks on a full generation; a switch during that await must
-    // not append this turn's rows to the newly selected chat or reload it.
-    if (host.chatId !== chatId) { return; }
-    host.hideTyping();
-    host.setStreamContent?.(null,);
-    if (cancelled) { return; }
-
-    if (!result.ok) {
-      host.showError(sendFailureMessage(result.error, result.status,),);
-      return;
-    }
-
-    const data = result.data;
-
-    // Add user message
-    host.addMessage({ id: data.id, role: "user", content: text, },);
-
-    // Add assistant auto-reply if present. Live tokens already arrived over
-    // SSE; without one, the transcript reload below is the polling fallback.
-    if (data.assistantMessage) {
-      host.addMessage({
-        id: data.assistantMessage.id,
-        role: "assistant",
-        content: data.assistantMessage.content,
-      },);
-    } else {
-      await loadMessages(host,);
-    }
-  } catch (error) {
-    stream.close();
-    host.setStreamContent?.(null,);
-    host.hideTyping();
-    if (cancelled) { return; }
-    if (host.chatId === chatId) {
-      host.showError(`Network error: ${(error as Error).message}`,);
-    }
-  } finally {
-    host.setActiveSend?.(null,);
-    host.isSending = false;
-    host.requestRender();
-  }
 }
 
 /** Rows per page. The widget renders one page — the newest one. */
@@ -283,8 +161,9 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
-    const totalPages = first.page.pagination?.totalPages ?? 1;
+    const totalPages = Math.max(1, first.page.pagination?.totalPages ?? 1,);
     if (totalPages <= 1) {
+      host.paging = { page: 1, totalPages: 1, };
       host.setMessages(first.page.data ?? [],);
       return;
     }
@@ -296,11 +175,45 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
+    host.paging = { page: totalPages, totalPages, };
     host.setMessages(last.page.data ?? [],);
   } catch (error) {
     // `safeFetch` reports network failures as result objects, not throws, so a
     // stale fetch is already dropped by the checks above; this arm only guards
     // an unexpected throw from a host callback.
+    host.showError(`Network error loading messages: ${(error as Error).message}`,);
+  }
+}
+
+/**
+ * Load one older page above the transcript window.
+ *
+ * `loadMessages` leaves a paging cursor on the host; this reads the page
+ * before it and prepends its rows, so a long chat can be walked backwards
+ * without dropping the tail. The cursor moves before the request: a second
+ * scroll-up while this page is in flight must not fetch and prepend it twice.
+ * The widget deduplicates by message id, which also covers a retried page.
+ * @param host - the chat widget (for its chat id, token and paging cursor)
+ */
+export async function loadEarlierMessages(host: ChatHost,): Promise<void> {
+  const requestedChatId = host.chatId;
+  const paging = host.paging;
+  if (!requestedChatId || !paging || paging.page <= 1) { return; }
+  const chatId = encodeURIComponent(requestedChatId,);
+  const page = paging.page - 1;
+  paging.page = page;
+  try {
+    const fetched = await fetchMessagesPage({ host, chatId, page, },);
+    if (host.chatId !== requestedChatId) { return; }
+    if (!fetched.ok) {
+      paging.page = page + 1;
+      host.showError(fetched.message,);
+      return;
+    }
+
+    host.prependMessages?.(fetched.page.data ?? [],);
+  } catch (error) {
+    paging.page = page + 1;
     host.showError(`Network error loading messages: ${(error as Error).message}`,);
   }
 }

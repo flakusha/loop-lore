@@ -266,8 +266,10 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // Ctrl+L - clear messages display
+    // Ctrl+L - re-probe the terminal appearance (terminals without Mode 2031
+    // never report a mid-session dark/light flip) and clear the display.
     if (matchesKey(data, "ctrl+l",)) {
+      host.tui.terminal.refreshAppearance?.();
       chat.clearMessages();
       host.updateStatus("display cleared",);
       return { consume: true, };

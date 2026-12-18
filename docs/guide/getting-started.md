@@ -70,5 +70,10 @@ the `lolo` you run. Re-run the step after moving the checkout.
 | `lolo generate --chat-id C --parent P --actor A` | Generate a reply |
 | `lolo assets upload <file>` | Upload an asset |
 | `lolo characters import <card>` | Import a character card |
+| `lolo init [--force]` | Promote first-boot config (local, no server) |
+| `lolo doctor` | Print startup checks (local, no server) |
+| `lolo uninstall --dry-run` | Print the uninstall plan (removal is not implemented yet) |
 
-`lolo --help` prints the full headless command list.
+`lolo --help` prints the full headless command list. Operator-only setup and
+diagnostics also run without a server: `bun run init` / `bun run doctor` (or
+`lolo init` / `lolo doctor`).

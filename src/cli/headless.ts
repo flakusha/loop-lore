@@ -83,9 +83,9 @@ function authHeaders(sessionToken: string | undefined,): Record<string, string> 
 }
 
 /** Bare network failures get an actionable next step; HTTP errors keep their body. */
-function transportError(error: unknown,): string {
+export function transportError(error: unknown,): string {
   const message = error instanceof Error ? error.message : String(error,);
-  return message === "fetch failed" ? `${message} — run bun run doctor` : message;
+  return `${message} — run bun run doctor`;
 }
 
 async function readErrorText(response: Response,): Promise<string> {

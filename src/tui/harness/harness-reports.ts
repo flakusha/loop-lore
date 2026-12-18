@@ -8,11 +8,23 @@
  */
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { loadReports, type ReportRow, } from "./api";
+import { type HarnessReportFilters, loadReports, type ReportRow, } from "./api";
 
 /** How many report rows the block shows at once. */
 const MAX_VISIBLE = 5;
 const MAX_DETAIL = 48;
+/** One page of reports; the route caps `limit` at 200. */
+const PAGE_SIZE = 50;
+/** `f` cycles these; undefined means no source filter. */
+const SOURCE_FILTERS = [undefined, "assistant", "harness", "giwt", "check",] as const;
+/** `c` cycles these; undefined means no category filter. */
+const CATEGORY_FILTERS = [
+  undefined,
+  "tooling_failure",
+  "retry_exhausted",
+  "persistent_failure",
+  "performance",
+] as const;
 
 /**
  * Format one report row as a compact blessed markup line.
@@ -31,11 +43,27 @@ export function formatReportRow(row: ReportRow,): string {
 /** Observation only: no writes, no report mutation. */
 export class HarnessReports {
   private items: ReportRow[] = [];
+  /** Unpaginated count for the active filters, from the server. */
+  private total = 0;
+  /** Page window start; `n`/`p` move it by one page. */
+  private offset = 0;
+  /** Indexes into SOURCE_FILTERS / CATEGORY_FILTERS. */
+  private sourceIndex = 0;
+  private categoryIndex = 0;
+  /** Reused by paging/filter reloads; refreshed by every load(). */
+  private token: string | undefined;
   /** Last load failure, rendered as a message, never thrown. */
   private error: string | null = null;
   private readonly menu: MenuList;
+  private readonly requestRender: () => void;
 
-  constructor() {
+  /**
+   * @param requestRender - repaint hook for async page/filter reloads
+   */
+  constructor(requestRender: () => void = () => {
+    /* no host wired: tests read render() directly */
+  },) {
+    this.requestRender = requestRender;
     this.menu = new MenuList({
       rows: () => this.rows(),
       onSelect: () => {
@@ -63,7 +91,15 @@ export class HarnessReports {
    * @throws never — a failure lands on the rendered message
    */
   async load(sessionToken: string | undefined,): Promise<void> {
-    const result = await loadReports(sessionToken,);
+    this.token = sessionToken;
+    const filters: HarnessReportFilters = {
+      limit: PAGE_SIZE,
+      offset: this.offset,
+      source: SOURCE_FILTERS[this.sourceIndex],
+      category: CATEGORY_FILTERS[this.categoryIndex],
+    };
+
+    const result = await loadReports(sessionToken, filters,);
     if (!result.ok) {
       this.items = [];
       this.error = result.error;
@@ -74,12 +110,57 @@ export class HarnessReports {
     this.error = null;
     // A malformed wire body must not leave the row list undefined.
     this.items = Array.isArray(result.data.items,) ? result.data.items : [];
+    this.total = typeof result.data.total === "number" ? result.data.total : this.items.length;
     this.menu.resetCursor();
   }
 
-  /** Route navigation keys to the row cursor; no key mutates reports. */
+  /** @returns true when a source or category filter is active */
+  hasFilters(): boolean {
+    return this.sourceIndex > 0 || this.categoryIndex > 0;
+  }
+
+  /**
+   * Route keys: `n`/`p` page, `f`/`c` cycle the server filters, the rest
+   * navigate the row cursor. No key mutates a report.
+   */
   handleInput(data: string,): void {
+    if (data === "n") {
+      void this.page(1,);
+      return;
+    }
+
+    if (data === "p") {
+      void this.page(-1,);
+      return;
+    }
+
+    if (data === "f") {
+      this.sourceIndex = (this.sourceIndex + 1) % SOURCE_FILTERS.length;
+      this.offset = 0;
+      void this.reload();
+      return;
+    }
+
+    if (data === "c") {
+      this.categoryIndex = (this.categoryIndex + 1) % CATEGORY_FILTERS.length;
+      this.offset = 0;
+      void this.reload();
+      return;
+    }
+
     this.menu.handleInput(data,);
+  }
+
+  private async page(delta: number,): Promise<void> {
+    const next = this.offset + delta * PAGE_SIZE;
+    if (next < 0 || next >= this.total) { return; }
+    this.offset = next;
+    await this.reload();
+  }
+
+  private async reload(): Promise<void> {
+    await this.load(this.token,);
+    this.requestRender();
   }
 
   /**
@@ -97,15 +178,26 @@ export class HarnessReports {
    * @returns the block rows, empty when there are no reports
    */
   render(width: number, focused: boolean,): readonly string[] {
-    if (this.items.length === 0) { return []; }
+    if (this.items.length === 0 && !this.hasFilters()) { return []; }
 
     const marker = focused ? " ←" : "";
+    const page = Math.floor(this.offset / PAGE_SIZE,) + 1;
+    const pages = Math.max(1, Math.ceil(this.total / PAGE_SIZE,),);
+    const source = SOURCE_FILTERS[this.sourceIndex] ?? "all";
+    const category = CATEGORY_FILTERS[this.categoryIndex] ?? "all";
     const lines: string[] = [
-      `{bold}Reports${marker}{/bold}`,
-      ...this.menu.render(width,),
+      `{bold}Reports${marker}{/bold} {gray-fg}page ${page}/${pages} · ${this.total} rows · ${escapeMarkup(source,)}/${
+        escapeMarkup(category,)
+      }{/gray-fg}`,
     ];
 
-    lines.push(`{gray-fg}[Tab] switch list{/gray-fg}`,);
+    if (this.items.length === 0) {
+      lines.push(`{gray-fg}(no reports on this page){/gray-fg}`,);
+    } else {
+      lines.push(...this.menu.render(width,),);
+    }
+
+    lines.push(`{gray-fg}[n] next [p] prev [f] source [c] category [Tab] switch list{/gray-fg}`,);
 
     return lines;
   }

@@ -2,16 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Harness settings pane: load/refusal plus SAFE local draft toggles for
- * enabled and per-profile ToS acknowledgement. No repoAccess/profile CRUD/BYOK.
- * Resource contract: the fetch seam is restored after every test; no ports,
- * no subprocess, no DB and no settings writes from this pane.
+ * Harness settings pane: load/refusal plus local draft toggles for enabled,
+ * per-profile ToS acknowledgement and repo access, the profile CRUD the
+ * backend serves (enable toggle, confirmed delete) and the metrics scrape.
+ * No BYOK fields. Resource contract: the fetch seam (and any global fetch
+ * stub) is restored after every test; no ports, no subprocess and no DB.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { setFetch, type SettingsProfile, type SettingsView, } from "./api";
-import { formatSettingRow, HarnessSettings, } from "./harness-settings";
+import { formatSettingRow, } from "./display";
+import { HarnessSettings, } from "./harness-settings";
 
 const LIVE: SettingsProfile = {
   name: "omp-main",
@@ -98,7 +100,7 @@ describe("HarnessSettings", () => {
     expect(settings.render(60, true,),).toEqual([],);
   });
 
-  it("renders draft enabled/ack state, repo access read-only, and hints", async () => {
+  it("renders draft enabled/ack state, repo access, and hints", async () => {
     route(VIEW,);
     const settings = new HarnessSettings();
     await settings.load("tok",);
@@ -111,12 +113,15 @@ describe("HarnessSettings", () => {
 
     const rows = settings.render(80, true,).join("\n",);
     expect(rows,).toContain("Harness settings ←",);
-    expect(rows,).toContain("[x] enabled: on  repo access: on (read-only)",);
+    expect(rows,).toContain("[x] enabled: on  repo access: on",);
     expect(rows,).toContain("[x] ack",);
     expect(rows,).toContain("[ ] ack",);
     expect(rows,).toContain("available omp 1.2",);
     expect(rows,).toContain("unavailable binary not found",);
-    expect(rows,).toContain("[e] toggle enabled  [space] toggle ack  [s] save",);
+    expect(rows,).toContain(
+      "[e] enable [r] repo access [space] ack [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
+    );
+
     expect(calls,).toEqual([],);
     expect(settings.getView(),).toBe(before,);
   });
@@ -150,16 +155,69 @@ describe("HarnessSettings", () => {
     expect(rows,).not.toContain("repoAccessEnabled",);
   });
 
-  it("never includes repoAccessEnabled in patch", async () => {
+  it("includes repoAccessEnabled only after the repo-access draft changes", async () => {
     route(VIEW,);
     const settings = new HarnessSettings();
     await settings.load("tok",);
     settings.toggleEnabled();
     settings.toggleSelectedAck();
 
-    const patch = settings.buildPatch();
-    expect(Object.keys(patch,).sort(),).toEqual(["acknowledgements", "enabled",],);
-    expect("repoAccessEnabled" in patch,).toBe(false,);
+    expect(Object.keys(settings.buildPatch(),).sort(),).toEqual(["acknowledgements", "enabled",],);
+
+    settings.handleInput("r",);
+
+    expect(settings.buildPatch().repoAccessEnabled,).toBe(false,);
+    expect(settings.render(80, true,).join("\n",),).toContain("repo access: off",);
+  });
+
+  it("y after d deletes the selected profile through the CRUD route", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    const realFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      calls.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response(JSON.stringify(VIEW,), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      settings.handleInput("d",);
+      expect(calls,).toEqual([],);
+      expect(settings.render(80, true,).join("\n",),).toContain("Delete profile omp-main? y: confirm | n: cancel",);
+      settings.handleInput("y",);
+      await new Promise((resolve,) => setTimeout(resolve, 0,));
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+
+    expect(calls,).toEqual(["DELETE /api/v1/harness/settings/profiles/omp-main",],);
+  });
+
+  it("m scrapes the metrics text and renders its first sample lines", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    const urls: string[] = [];
+    setFetch(<T,>(url: string,): Promise<FetchResult<T>> => {
+      urls.push(url,);
+      return Promise.resolve({
+        ok: true,
+        data: "# HELP x\n# TYPE x gauge\nloop_lore_harness_runs_total 3\nloop_lore_harness_errors_total 0\n" as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },);
+
+    settings.handleInput("m",);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    expect(urls[0],).toContain("/api/v1/harness/metrics",);
+    const rows = settings.render(80, true,).join("\n",);
+    expect(rows,).toContain("loop_lore_harness_runs_total 3",);
+    expect(rows,).not.toContain("# HELP",);
   });
 
   it("requires a y-confirm before save and cancel keeps the draft", async () => {

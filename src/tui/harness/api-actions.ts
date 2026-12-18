@@ -156,3 +156,55 @@ export async function saveSettings(
     await postAction<SettingsView>(`${API_BASE}/api/v1/harness/settings`, sessionToken, patch, "PUT",),
   );
 }
+
+/** Redacted profile changes the CRUD routes accept (no credential fields). */
+export interface HarnessProfileChanges {
+  flavor?: string;
+  transport?: "acp";
+  enabled?: boolean;
+  tosGrayzoneAcknowledged?: boolean;
+}
+
+/**
+ * Edit one harness profile's redacted fields; the server re-validates before
+ * any write.
+ * @param name - profile name
+ * @param changes - redacted fields to merge
+ * @param sessionToken - admin session token
+ * @returns the refreshed settings view, or the server's refusal message
+ */
+export async function editSettingsProfile(
+  name: string,
+  changes: HarnessProfileChanges,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  const raw = await postAction<SettingsView>(
+    `${API_BASE}/api/v1/harness/settings/profiles/${encodeURIComponent(name,)}`,
+    sessionToken,
+    { action: "edit", name, changes, },
+    "PUT",
+  );
+
+  return buildResult(raw,);
+}
+
+/**
+ * Delete one DB-only harness profile; a file-backed profile is refused by the
+ * server with an actionable message.
+ * @param name - profile name
+ * @param sessionToken - admin session token
+ * @returns the refreshed settings view, or the server's refusal message
+ */
+export async function deleteSettingsProfile(
+  name: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  const raw = await postAction<SettingsView>(
+    `${API_BASE}/api/v1/harness/settings/profiles/${encodeURIComponent(name,)}`,
+    sessionToken,
+    undefined,
+    "DELETE",
+  );
+
+  return buildResult(raw,);
+}

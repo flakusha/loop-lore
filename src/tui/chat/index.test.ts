@@ -92,6 +92,30 @@ describe("ChatWidget transcript", () => {
     expect(chat.itemCount,).toBe(0,);
   });
 
+  it("prependMessages puts an older page above and drops rows already present", () => {
+    const chat = build();
+    chat.setMessages([
+      { id: "2", role: "assistant", content: "two", },
+      { id: "3", role: "user", content: "three", },
+    ],);
+
+    chat.prependMessages([
+      { id: "1", role: "user", content: "one", },
+      { id: "2", role: "assistant", content: "two", },
+    ],);
+
+    expect(chat.messages.map((message,) => message.id),).toEqual(["1", "2", "3",],);
+    expect(chat.transcriptLines,).toEqual([
+      "{bold}user{/bold}: one",
+      "{bold}assistant{/bold}: two",
+      "{bold}user{/bold}: three",
+    ],);
+
+    // A page already fully present is a no-op, never a duplicate.
+    chat.prependMessages([{ id: "1", role: "user", content: "one", },],);
+    expect(chat.messages,).toHaveLength(3,);
+  });
+
   it("showTyping/hideTyping keep exactly one placeholder, removed by row", () => {
     const chat = build();
     chat.addMessage({ id: "1", role: "user", content: "one", },);

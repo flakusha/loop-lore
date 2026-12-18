@@ -164,8 +164,15 @@ export class HarnessTail {
     const lines: string[] = [`{bold}Tail${marker}{/bold}`,];
     if (this.items.length > 0) {
       lines.push(...this.menu.render(width,),);
+      // A closed stream is a visible state, not a silent stop: the buffered
+      // lines stay and the last line says why nothing new arrives.
+      if (!this.connected) {
+        lines.push(`{red-fg}${escapeMarkup(this.error ?? "disconnected",)}{/red-fg}`,);
+      }
     } else if (this.error === null) {
-      lines.push(`{gray-fg}(listening){/gray-fg}`,);
+      lines.push(
+        this.connected ? `{gray-fg}(listening){/gray-fg}` : `{gray-fg}(disconnected){/gray-fg}`,
+      );
     }
 
     lines.push(`{gray-fg}[Tab] switch list{/gray-fg}`,);
@@ -240,7 +247,11 @@ export class HarnessTail {
         this.error = "stream unavailable";
         this.requestRender();
         ctrl.abort();
-      } else if (!ctrl.signal.aborted) { this.connected = false; }
+      } else if (!ctrl.signal.aborted) {
+        // The server closed the stream: repaint so the disconnect marker shows.
+        this.connected = false;
+        this.requestRender();
+      }
     } catch (err) {
       if (ctrl.signal.aborted) { return; }
       this.connected = false;

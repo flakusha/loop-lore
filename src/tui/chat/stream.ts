@@ -22,10 +22,15 @@ import type { ChatHost, } from "./types";
 const ambientFetch = globalThis.fetch;
 const defaultFetch: StreamFetch = (input, init,) => ambientFetch(input, init,);
 
+/** Reconnect attempts after a dropped stream before reporting the error. */
+const MAX_RECONNECTS = 3;
+
 /** Callbacks the host supplies for one chat stream. */
 export interface StreamCallbacks {
   /** One accumulated content snapshot, already converted to plain text. */
   onUpdate(content: string,): void;
+  /** One-line summary of a tool call the generation ran. */
+  onToolCall?(summary: string,): void;
   /** Terminal event: no more updates for this generation. */
   onDone(): void;
   /** Non-terminal failure: caller keeps its polling fallback. */
@@ -45,6 +50,8 @@ export interface ChatStreamOptions {
   callbacks: StreamCallbacks;
   /** Defaults to ambient fetch. */
   fetchFn?: StreamFetch;
+  /** Backoff base between reconnects; defaults to 250ms (tests shrink it). */
+  reconnectDelayMs?: number;
 }
 
 /** Handle used to stop a stream when chat switches or the send settles. */
@@ -108,9 +115,31 @@ export function dispatchFrame(frame: string, callbacks: StreamCallbacks,): boole
     return true;
   }
 
-  // tool_call and unknown events are display-only chrome the TUI does not
-  // render; the token snapshots in stream-update already carry the prose.
+  if (event === "tool_call") {
+    callbacks.onToolCall?.(toolCallSummary(data.join("\n",),),);
+    return false;
+  }
+
+  // Unknown events are display-only chrome the TUI does not render; the
+  // token snapshots in stream-update already carry the prose.
   return false;
+}
+
+/**
+ * Collapse a `tool_call` payload to one line. The payload is the rendered
+ * block from the server (`<details><summary>…<code>name</code></summary>
+ * <pre>args</pre></details>`); {@link streamText} strips it back to text.
+ * @param html - the event's html payload
+ * @returns `Call tool: name args`, whitespace-collapsed and length-capped
+ */
+export function toolCallSummary(html: string,): string {
+  const line = streamText(html,).replace(/\s+/g, " ",).trim();
+  return line.length > 100 ? `${line.slice(0, 99,)}…` : line;
+}
+
+/** Whether a frame carries a named event (comments/keepalives do not). */
+function frameHasEvent(frame: string,): boolean {
+  return /(?:^|\n)event:/.test(frame,);
 }
 
 /**
@@ -120,9 +149,15 @@ export function dispatchFrame(frame: string, callbacks: StreamCallbacks,): boole
  * @returns a subscription the caller closes when the send settles
  */
 export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscription {
-  const { chatId, sessionToken, callbacks, fetchFn = defaultFetch, } = options;
+  const { chatId, sessionToken, callbacks, fetchFn = defaultFetch, reconnectDelayMs = 250, } = options;
   const abort = new AbortController();
   let closed = false;
+  // Events received so far = the next sequence number, replayed by the server
+  // from `Last-Event-ID`. The server never emits `id:` lines, so this count is
+  // the only id the client can send; a trimmed ring buffer makes it an
+  // undercount (duplicate snapshots), never a gap. Duplicates are harmless:
+  // each update carries the accumulated snapshot.
+  let lastEventId = 0;
 
   const close = (): void => {
     if (closed) { return; }
@@ -130,7 +165,8 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
     abort.abort();
   };
 
-  void (async () => {
+  /** One connection; true when a reconnect could still make progress. */
+  const readOnce = async (): Promise<boolean> => {
     try {
       const response = await fetchFn(
         `${API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
@@ -138,6 +174,7 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
           headers: {
             Accept: "text/event-stream",
             ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {}),
+            ...(lastEventId > 0 ? { "Last-Event-ID": String(lastEventId,), } : {}),
           },
           signal: abort.signal,
         },
@@ -146,7 +183,7 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
       if (!response.ok || response.body === null) {
         callbacks.onError(`HTTP ${response.status}`,);
         close();
-        return;
+        return false;
       }
 
       const reader = response.body.getReader();
@@ -154,26 +191,43 @@ export function openChatStream(options: ChatStreamOptions,): ChatStreamSubscript
       let pending = "";
       while (!closed) {
         const { done, value, } = await reader.read();
-        if (done) { break; }
+        if (done) { return true; } // body ended without a terminal frame
         pending += decoder.decode(value, { stream: true, },).replaceAll("\r\n", "\n",);
 
         let split = pending.indexOf("\n\n",);
         while (split !== -1) {
           const frame = pending.slice(0, split,);
           pending = pending.slice(split + 2,);
+          if (frameHasEvent(frame,)) { lastEventId += 1; }
           if (dispatchFrame(frame, callbacks,)) {
             close();
-            return;
+            return false;
           }
 
           split = pending.indexOf("\n\n",);
         }
       }
+
+      return false; // closed by the caller
     } catch (error: unknown) {
-      if (!closed) {
-        callbacks.onError(error instanceof Error ? error.message : String(error,),);
+      if (closed || (error instanceof Error && error.name === "AbortError")) { return false; }
+      return true; // network failure: retry from the last event
+    }
+  };
+
+  void (async () => {
+    for (let attempt = 0; !closed && attempt <= MAX_RECONNECTS; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve,) => setTimeout(resolve, reconnectDelayMs * attempt,));
+        if (closed) { return; }
       }
-    } finally {
+
+      if (!(await readOnce())) { return; }
+    }
+
+    // Retries exhausted: report once so the caller falls back to polling.
+    if (!closed) {
+      callbacks.onError("generation stream disconnected",);
       close();
     }
   })();
@@ -206,6 +260,9 @@ export function openSendStream(host: ChatHost,): ChatStreamSubscription {
       },
       onError: () => {
         if (host.chatId === chatId) { host.setStreamContent?.(null,); }
+      },
+      onToolCall: (summary,) => {
+        if (host.chatId === chatId) { host.addToolRow?.(summary,); }
       },
     },
   },);

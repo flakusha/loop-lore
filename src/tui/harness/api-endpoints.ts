@@ -6,7 +6,7 @@
  * endpoint, thin over the ./api-fetch primitives.
  */
 import { API_BASE, } from "../chat";
-import { doFetch, type HarnessFetchResult, } from "./api-fetch";
+import { doFetch, doFetchText, type HarnessFetchResult, } from "./api-fetch";
 import type {
   EscalationsView,
   LedgerView,
@@ -87,15 +87,46 @@ export async function loadLedger(
   return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
 }
 
+/** Server-side report filters/pagination the reports route accepts. */
+export interface HarnessReportFilters {
+  limit?: number;
+  offset?: number;
+  source?: string;
+  category?: string;
+  tool?: string;
+  dedupeKey?: string;
+}
+
 /**
  * Load tooling failure reports (read-only, newest first on the server).
  * @param sessionToken - admin session token
- * @returns the fetch result carrying the report rows
+ * @param filters - optional server-side filters and page window
+ * @returns the fetch result carrying the report page and its total
  */
 export async function loadReports(
   sessionToken: string | undefined,
+  filters: HarnessReportFilters = {},
 ): Promise<HarnessFetchResult<ReportsView>> {
-  return doFetch(`${API_BASE}/api/v1/harness/reports?limit=50`, sessionToken,);
+  const query = new URLSearchParams();
+  if (filters.limit !== undefined) { query.set("limit", String(filters.limit,),); }
+  if (filters.offset !== undefined && filters.offset > 0) { query.set("offset", String(filters.offset,),); }
+  if (filters.source !== undefined) { query.set("source", filters.source,); }
+  if (filters.category !== undefined) { query.set("category", filters.category,); }
+  if (filters.tool !== undefined) { query.set("tool", filters.tool,); }
+  if (filters.dedupeKey !== undefined) { query.set("dedupe_key", filters.dedupeKey,); }
+  const qs = query.toString();
+  return doFetch(`${API_BASE}/api/v1/harness/reports${qs === "" ? "" : `?${qs}`}`, sessionToken,);
+}
+
+/**
+ * Read the admin harness Prometheus metrics body (plain text).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the exposition text
+ */
+export async function loadMetricsText(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<string>> {
+  return doFetchText(`${API_BASE}/api/v1/harness/metrics`, sessionToken,);
 }
 
 /**

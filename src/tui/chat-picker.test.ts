@@ -15,13 +15,14 @@ import {
   CREATE_STATUS,
   CREATE_TEMPLATE_STATUS,
   CREATING_STATUS,
+  FILTER_STATUS,
   loadChats,
   NO_CHATS_MESSAGE,
   setCreateChat,
   setFetch,
 } from "./chat-picker";
 import type { ChatPickerTemplate, ChatSummary, } from "./chat-picker";
-import { stripRows, tick, } from "./test-support";
+import { stripRows, tick, until, } from "./test-support";
 
 const CHATS: ChatSummary[] = [
   { id: "11111111-1111-1111-1111-111111111111", name: "Alpha", is_pinned: null, },
@@ -469,5 +470,75 @@ describe("ChatPicker", () => {
     // Templates never loaded for the visible session: plain name commit.
     expect(picker.isTemplateStepOpen(),).toBe(false,);
     expect(picker.isCreating(),).toBe(true,);
+  });
+
+  it("renders a loading row instead of a blank flash while the list loads", async () => {
+    const pending = Promise.withResolvers<FetchResult<unknown>>();
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+        (url.endsWith("/api/v1/chat-setup-templates",)
+          ? Promise.resolve({ ok: true, data: [] as ChatPickerTemplate[], status: 200, headers: new Headers(), },)
+          : pending.promise) as Promise<FetchResult<T>>,
+    );
+
+    const picker = build();
+    picker.show();
+    const whileLoading = stripRows(picker.render(60,),).join("\n",);
+    expect(whileLoading,).toContain("Loading chats…",);
+    expect(whileLoading,).not.toContain(NO_CHATS_MESSAGE,);
+
+    pending.resolve({ ok: true, data: { data: CHATS, }, status: 200, headers: new Headers(), },);
+    await tick(2,);
+    expect(stripRows(picker.render(60,),).join("\n",),).toContain("Alpha",);
+  });
+
+  it("`/` filters by name or id, Esc clears, Enter keeps it applied", async () => {
+    stubChats(CHATS,);
+    const picked: string[] = [];
+    const picker = build((chatId,) => picked.push(chatId,));
+    picker.show();
+    await tick(2,);
+
+    picker.handleInput("/",);
+    for (const key of ["b", "e", "t", "a",]) { picker.handleInput(key,); }
+    const filtered = stripRows(picker.render(60,),).join("\n",);
+    expect(filtered,).toContain("Beta",);
+    expect(filtered,).not.toContain("Alpha",);
+    expect(filtered,).toContain(FILTER_STATUS,);
+
+    // Enter keeps the filter and hands the keys back to the list: the
+    // cursor is clamped to the filtered rows, so Enter binds Beta.
+    picker.handleInput("\r",);
+    expect(stripRows(picker.render(60,),).join("\n",),).toContain("1 chat(s) | Enter: bind chat | /: filter",);
+    picker.handleInput("\r",);
+    expect(picked,).toEqual([CHATS[1]!.id,],);
+
+    picker.handleInput("/",);
+    picker.handleInput("\x1b",);
+    expect(stripRows(picker.render(60,),).join("\n",),).toContain("Alpha",);
+  });
+
+  it("`p` flips the highlighted chat's pinned flag", async () => {
+    const puts: { url: string; body: unknown }[] = [];
+    setFetch(
+      <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (options?.method === "PUT") { puts.push({ url, body: options.body, },); }
+        return Promise.resolve({
+          ok: true,
+          data: (url.endsWith("/api/v1/chat-setup-templates",) ? [] : { data: CHATS, }) as T,
+          status: 200,
+          headers: new Headers(),
+        },);
+      },
+    );
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+    picker.handleInput("p",);
+    await until(() => puts.length > 0);
+    expect(puts[0]!.url,).toEndWith(CHATS[0]!.id,);
+    // Alpha is not pinned, so the flip asks for true.
+    expect(puts[0]!.body,).toEqual({ isPinned: true, },);
   });
 });

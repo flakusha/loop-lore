@@ -4,7 +4,7 @@
 import { safeJsonStringify, } from "../../utils";
 import { truncateWithEllipsis, } from "../../utils/text";
 import { escapeMarkup, } from "../markup";
-import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, } from "./api";
+import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, SettingsProfile, } from "./api";
 import type {
   HarnessProfileUsage,
   HarnessResult,
@@ -252,6 +252,28 @@ export function formatSettingsSummary(settings: HarnessSettingsView,): string {
  * @param profile - one configured harness profile
  * @returns one blessed markup line
  */
+/**
+ * Format one configured profile row: name, flavor, acknowledgement and the
+ * availability verdict the server probed.
+ * @param profile - one profile from the settings view
+ * @param acked - local draft acknowledgement state
+ * @returns blessed markup for the settings block
+ */
+export function formatSettingRow(profile: SettingsProfile, acked = profile.tosGrayzoneAcknowledged,): string {
+  const status = profile.availability;
+  const availability = status.available
+    ? status.version === null || status.version === undefined
+      ? "available"
+      : `available ${escapeMarkup(status.version,)}`
+    : `unavailable ${escapeMarkup(status.reason ?? "",)}`;
+
+  const acknowledgement = acked ? "[x] ack (acknowledged)" : "[ ] ack (unacknowledged)";
+
+  return `{cyan-fg}${escapeMarkup(profile.name,)}{/cyan-fg}  ${
+    escapeMarkup(profile.flavor,)
+  }  ${acknowledgement}  ${availability}`;
+}
+
 export function formatSettingsProfile(profile: HarnessSettingsView["profiles"][number],): string {
   const ack = profile.tosGrayzoneAcknowledged ? "{green-fg}ack{/green-fg}" : "{red-fg}pending{/red-fg}";
   return `${escapeMarkup(profile.name,)}  ${escapeMarkup(profile.flavor,)}  ToS ${ack}  ${

@@ -67,6 +67,9 @@ export const NO_CHATS_MESSAGE = "No chats yet | c: create";
 /** Status line while the create prompt is open; `c` is bound on the list. */
 export const CREATE_STATUS = "New chat name | Enter: create | Esc: cancel";
 
+/** Status line while the chat filter is being typed; Esc clears it. */
+export const FILTER_STATUS = "Filter by name or id | Enter: apply | Esc: clear";
+
 /** Status line for a commit already in flight; the prompt is gone. */
 export const CREATING_STATUS = "Creating…";
 
@@ -153,6 +156,12 @@ export class ChatPicker implements Component, Focusable {
   private templateSeq = 0;
   /** Rendered in place of the list when loading failed. */
   private failure: string | null = null;
+  /** True while the chat list request is in flight (blank-flash guard). */
+  private loading = false;
+  /** Active name/id filter; "" shows every chat. */
+  private query = "";
+  /** Inline filter prompt; null when the chat list owns the keys. */
+  private filterField: ChatInputField | null = null;
   private visibleFlag = false;
   private creating = false;
   private prompt: ChatInputField | null = null;
@@ -185,7 +194,7 @@ export class ChatPicker implements Component, Focusable {
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
-        const chat = this.chats[index];
+        const chat = this.visibleChats()[index];
         if (chat) { this.onSelect(chat.id,); }
       },
       vi: true,
@@ -213,7 +222,7 @@ export class ChatPicker implements Component, Focusable {
     const viewport = Math.max(8, this.getViewportRows(),);
     const bodyHeight = Math.max(1, viewport - 3,); // top/bottom border + footer
     const templateOpen = this.pendingName !== null;
-    this.menu.setHeight(bodyHeight - (this.prompt ? 2 : 0),);
+    this.menu.setHeight(bodyHeight - (this.prompt ? 2 : 0) - (this.filterField ? 2 : 0),);
     this.templateMenu.setHeight(Math.max(1, bodyHeight - 2,),);
 
     const body: string[] = [];
@@ -221,14 +230,20 @@ export class ChatPicker implements Component, Focusable {
       body.push("Select a template:", "", ...this.templateMenu.render(width - 2,),);
     } else if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
+    } else if (this.loading && this.rows.length === 0) {
+      body.push("Loading chats…",);
     } else if (this.rows.length === 0) {
-      body.push(this.footer === NO_CHATS_MESSAGE ? NO_CHATS_MESSAGE : "",);
+      body.push(this.query ? "No matching chats" : (this.footer === NO_CHATS_MESSAGE ? NO_CHATS_MESSAGE : ""),);
     } else {
       body.push(...this.menu.render(width - 2,),);
     }
 
     if (this.prompt) {
       body.push("", ...this.prompt.render(width - 2,),);
+    }
+
+    if (this.filterField) {
+      body.push("", ...this.filterField.render(width - 2,),);
     }
 
     while (body.length < bodyHeight) { body.push("",); }
@@ -246,7 +261,10 @@ export class ChatPicker implements Component, Focusable {
    * @returns whether this overlay claims the key
    */
   capturesInput(data: string,): boolean {
-    if (!this.visibleFlag || (!this.prompt && this.pendingName === null)) { return false; }
+    if (!this.visibleFlag || (!this.prompt && this.pendingName === null && this.filterField === null)) {
+      return false;
+    }
+
     return !isShellKey(data,);
   }
 
@@ -286,8 +304,20 @@ export class ChatPicker implements Component, Focusable {
       return;
     }
 
+    if (this.handleFilterInput(data,)) { return; }
+
+    if (data === "/") {
+      this.startFilter();
+      return;
+    }
+
     if (data === "c") {
       this.startCreate();
+      return;
+    }
+
+    if (data === "p") {
+      void this.togglePin();
       return;
     }
 
@@ -295,17 +325,112 @@ export class ChatPicker implements Component, Focusable {
     this.requestRender();
   }
 
+  /**
+   * Keys while the filter prompt is open: Esc clears the filter, Enter keeps
+   * it applied, anything else edits it and re-filters as you type.
+   * @param data - raw key data from pi-tui
+   * @returns whether the filter prompt owned the key
+   */
+  private handleFilterInput(data: string,): boolean {
+    const filter = this.filterField;
+    if (!filter) { return false; }
+    if (matchesKey(data, "escape",)) {
+      this.filterField = null;
+      this.query = "";
+      this.rebuildRows();
+      this.resetFooter();
+    } else if (matchesKey(data, "enter",)) {
+      this.filterField = null;
+      this.resetFooter();
+    } else {
+      filter.handleInput(data,);
+      this.query = filter.getValue();
+      this.rebuildRows();
+      this.requestRender();
+    }
+
+    return true;
+  }
+
+  /** Chats matching the active filter, in server order. */
+  private visibleChats(): ChatSummary[] {
+    const query = this.query.trim().toLowerCase();
+    if (!query) { return this.chats; }
+    return this.chats.filter((chat,) =>
+      chat.name.toLowerCase().includes(query,) || chat.id.toLowerCase().includes(query,)
+    );
+  }
+
+  /** Rebuild the rendered rows from the filtered list and re-clamp the cursor. */
+  private rebuildRows(): void {
+    this.rows = this.visibleChats().map((chat,) =>
+      `${pinnedTag(chat.is_pinned,)}${escapeMarkup(chat.name,) || "(unnamed)"}  {gray}(${chat.id.slice(0, 8,)}…){/gray}`
+    );
+
+    this.menu.resetCursor();
+  }
+
+  /** Re-arm the list footer unless a prompt/commit owns the status line. */
+  private resetFooter(): void {
+    if (this.pendingName !== null || this.prompt !== null || this.filterField !== null || this.creating) {
+      this.requestRender();
+      return;
+    }
+
+    this.footer = this.chats.length > 0
+      ? `${this.rows.length} chat(s) | Enter: bind chat | /: filter | Esc: close`
+      : NO_CHATS_MESSAGE;
+
+    this.requestRender();
+  }
+
+  /** Open the filter prompt seeded with the applied query. */
+  private startFilter(): void {
+    this.filterField = new ChatInputField();
+    this.filterField.setValue(this.query,);
+    this.footer = FILTER_STATUS;
+    this.requestRender();
+  }
+
+  /**
+   * Flip the highlighted chat's pinned flag (PUT /api/v1/chats/:id reads
+   * `isPinned` as a boolean, src/validation/schemas/chat.ts).
+   */
+  private async togglePin(): Promise<void> {
+    const chat = this.visibleChats()[this.menu.getCursor()];
+    if (!chat) { return; }
+    const result = await _fetch<unknown>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chat.id,)}`, {
+      method: "PUT",
+      auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
+      handle401: false,
+      body: { isPinned: chat.is_pinned !== "pinned", },
+    },);
+
+    if (!this.visibleFlag) { return; }
+    if (!result.ok) {
+      this.footer = `Pin failed: ${result.status !== undefined ? `HTTP ${result.status}` : result.error.message}`;
+      this.requestRender();
+      return;
+    }
+
+    await this.refresh();
+  }
+
   /** Show the overlay and load the chat list. */
   show(): void {
     this.visibleFlag = true;
     this.requestRender();
     void this.refresh();
+    // Blank-flash guard: render a loading row until the first answer lands.
+    this.loading = true;
+    this.requestRender();
     void this.loadTemplates();
   }
 
   /** Hide the overlay without touching the bound chat. */
   hide(): void {
     this.visibleFlag = false;
+    this.loading = false;
     // Drop any in-flight loader response so it cannot write hidden state.
     this.loadSeq += 1;
     this.templateSeq += 1;
@@ -484,9 +609,12 @@ export class ChatPicker implements Component, Focusable {
    */
   async refresh(): Promise<void> {
     const seq = ++this.loadSeq;
+    this.loading = true;
+    this.requestRender();
     const result = await loadChats(this.sessionToken,);
 
     if (!this.visibleFlag || seq !== this.loadSeq) { return; }
+    this.loading = false;
     if (!result.ok) {
       this.chats = [];
       this.rows = [];

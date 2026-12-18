@@ -54,6 +54,8 @@ export class UserKeysOverlay implements Component, Focusable {
   private selectedProvider = "";
   private rows: string[] = [];
   private failure: string | null = null;
+  /** True while the key list request is in flight (blank-flash guard). */
+  private loading = false;
   private status = HINT;
   private addOpen = false;
   private field: "provider" | "key" = "provider";
@@ -107,6 +109,7 @@ export class UserKeysOverlay implements Component, Focusable {
 
     const body: string[] = [];
     if (this.failure) { body.push(`{red-fg}${escapeMarkup(this.failure,)}{/red-fg}`,); }
+    else if (this.loading && this.rows.length === 0) { body.push("Loading keys…",); }
     else if (this.rows.length === 0) { body.push("No stored keys",); }
     else { body.push(...this.menu.render(width - 2,),); }
 
@@ -192,6 +195,7 @@ export class UserKeysOverlay implements Component, Focusable {
   /** Hide the overlay, dropping any in-progress secret. */
   hide(): void {
     this.visibleFlag = false;
+    this.loading = false;
     // Drop any in-flight loader/mutation continuation so it cannot write
     // hidden state.
     this.loadSeq += 1;
@@ -215,8 +219,11 @@ export class UserKeysOverlay implements Component, Focusable {
   /** Load keys from the server. */
   async refresh(): Promise<void> {
     const seq = ++this.loadSeq;
+    this.loading = true;
+    this.requestRender();
     const keys = await listUserKeys(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.loadSeq) { return; }
+    this.loading = false;
     const providers = await listUserKeyProviders(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.loadSeq) { return; }
 

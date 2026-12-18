@@ -7,7 +7,8 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { cancelGeneration, handleSend, loadCommands, loadMessages, } from "./api";
+import { cancelGeneration, fetchJson, loadCommands, loadEarlierMessages, loadMessages, } from "./api";
+import { handleSend, } from "./send";
 import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
@@ -49,6 +50,8 @@ interface HostExtras {
   addedMessages: ChatMessage[];
   /** One entry per `setMessages` call: the pages the dispatcher handed the list. */
   rendered: ChatMessage[][];
+  /** Every page prepended above the transcript, one entry per call. */
+  prepended: ChatMessage[][];
 }
 
 /** Minimal ChatHost stub. Blessed types are cast via `as unknown as …`
@@ -59,6 +62,7 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
   const showErrorMessages: string[] = [];
   const addedMessages: ChatMessage[] = [];
   const rendered: ChatMessage[][] = [];
+  const prepended: ChatMessage[][] = [];
   const host: ChatHost & HostExtras = {
     requestRender: makeRequestRender(),
     chatId: "chat-1",
@@ -72,6 +76,9 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
     setMessages(messages: ChatMessage[],) {
       rendered.push(messages,);
     },
+    prependMessages(messages: ChatMessage[],) {
+      prepended.push(messages,);
+    },
     scrollToBottom() {/* no-op */},
     showTyping() {/* no-op */},
     hideTyping() {/* no-op */},
@@ -81,6 +88,7 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
     showErrorMessages,
     addedMessages,
     rendered,
+    prepended,
     ...overrides,
   };
 
@@ -589,6 +597,72 @@ describe("loadMessages", () => {
   });
 });
 
+describe("loadEarlierMessages", () => {
+  it("does nothing without a paging cursor or an earlier page", async () => {
+    setFetch(fetchMustNotBeCalled(),);
+    await loadEarlierMessages(makeHost(),);
+    await loadEarlierMessages(makeHost({ paging: { page: 1, totalPages: 3, }, },),);
+    expect(allCaptured(),).toEqual([],);
+  });
+
+  // The defect this pins: the widget rendered the newest page only, so the
+  // rest of a long chat was unreachable. Scrolling up fetches page-1 and
+  // prepends it instead of replacing the window.
+  it("fetches the page above the loaded window and prepends it", async () => {
+    stubFetchJson(200, {
+      data: [{ id: "m1", role: "user", content: "older", }, { id: "m2", role: "assistant", content: "older reply", },],
+      pagination: { total: 250, page: 1, pageSize: 200, totalPages: 2, },
+    },);
+
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    await loadEarlierMessages(host,);
+
+    expect(getCaptured().url,).toBe("http://localhost:3000/api/v1/chats/chat-1/messages?page=1&pageSize=200",);
+    expect(host.prepended,).toEqual([[
+      { id: "m1", role: "user", content: "older", },
+      { id: "m2", role: "assistant", content: "older reply", },
+    ],],);
+
+    // The tail stays untouched: only prepend runs, never a setMessages swap.
+    expect(host.rendered,).toEqual([],);
+    expect(host.paging,).toEqual({ page: 1, totalPages: 2, },);
+  });
+
+  it("moves the cursor before the request so a second scroll-up is a no-op", async () => {
+    let release: () => void = () => {};
+    const landed = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      await landed;
+      return new Response(
+        JSON.stringify({ data: [], pagination: { total: 250, page: 1, pageSize: 200, totalPages: 2, }, },),
+        { status: 200, headers: { "Content-Type": "application/json", }, },
+      );
+    },);
+
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    const first = loadEarlierMessages(host,);
+    await loadEarlierMessages(host,);
+    release();
+    await first;
+
+    expect(allCaptured(),).toHaveLength(1,);
+  });
+
+  it("keeps the window and restores the cursor when the read fails", async () => {
+    stubFetchJson(500, { error: "boom", },);
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    await loadEarlierMessages(host,);
+
+    expect(host.prepended,).toEqual([],);
+    expect(host.paging,).toEqual({ page: 2, totalPages: 2, },);
+    expect(host.showErrorMessages,).toEqual(["Failed to load messages (HTTP 500)",],);
+  });
+});
+
 describe("API base resolution", () => {
   it("uses an env base set after module import", async () => {
     const key = "LOOP_LORE_API_BASE_URL";
@@ -624,5 +698,24 @@ describe("cancelGeneration", () => {
     },);
 
     await expect(cancelGeneration("chat-1",),).resolves.toBeUndefined();
+  });
+});
+
+describe("fetchJson", () => {
+  it("routes through the fetch seam and returns the parsed envelope", async () => {
+    const requested: string[] = [];
+    setFetch(async (url: string | URL | Request,) => {
+      requested.push(String(url,),);
+      return new Response(JSON.stringify({ data: [1, 2,], },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    },);
+
+    const result = await fetchJson<{ data: number[] }>("http://localhost/api/v1/commands",);
+
+    expect(requested,).toEqual(["http://localhost/api/v1/commands",],);
+    expect(result.ok,).toBe(true,);
+    if (result.ok) { expect(result.data,).toEqual({ data: [1, 2,], },); }
   });
 });

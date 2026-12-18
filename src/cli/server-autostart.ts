@@ -6,6 +6,7 @@
  * Remote API bases are never spawned, and opt-out is honoured everywhere.
  */
 import { spawn, } from "node:child_process";
+import { constants as osConstants, } from "node:os";
 import { fileURLToPath, } from "node:url";
 import { sleep, } from "../utils";
 import { getApiBase, } from "../utils/api-base";
@@ -29,7 +30,7 @@ export interface ServerChild {
   readonly pid?: number;
   /** Captured startup stderr, drained so the child never blocks on a full pipe. */
   readonly stderr?: NodeJS.ReadableStream | null;
-  once(event: "exit", listener: (code: number | null,) => void,): unknown;
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null,) => void,): unknown;
   once(event: "error", listener: (error: Error,) => void,): unknown;
   kill(signal?: NodeJS.Signals,): boolean;
 }
@@ -167,9 +168,9 @@ async function maybeStart(
     stderrTail = `${stderrTail}${String(chunk,)}`.slice(-STDERR_TAIL_MAX,);
   },);
 
-  const onExit = (code: number | null,) => {
-    exitCode = code ?? undefined;
-    exited = `server exited during startup (code ${code ?? "unknown"})`;
+  const onExit = (code: number | null, signal: NodeJS.Signals | null,) => {
+    exitCode = code ?? (signal === null ? undefined : 128 + (osConstants.signals[signal] ?? 0));
+    exited = `server exited during startup (${code !== null ? `code ${code}` : `signal ${signal ?? "unknown"}`})`;
   };
 
   const onError = (error: Error,) => {
@@ -222,7 +223,7 @@ async function maybeStart(
     const reason = exited ?? `did not become healthy within ${timeoutMs}ms`;
     return new LocalServerStartError(
       `Could not start Loop Lore at ${apiBase}: ${reason}.${tail === "" ? "" : `\n${tail}`} ${hint}`,
-      exitCode === FIRST_BOOT_RETRY_EXIT ? FIRST_BOOT_RETRY_EXIT : 1,
+      exitCode !== undefined && (exitCode === FIRST_BOOT_RETRY_EXIT || exitCode >= 128) ? exitCode : 1,
     );
   };
 

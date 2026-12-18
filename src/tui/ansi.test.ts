@@ -6,7 +6,7 @@
  * display formatters emit. Pure string work — no terminal needed.
  */
 import { beforeAll, describe, expect, it, } from "bun:test";
-import { tagsToAnsi, themeFgAnsi, } from "./ansi";
+import { noColor, tagsToAnsi, themeFgAnsi, } from "./ansi";
 import { initThemeSync, theme, } from "./pi";
 
 beforeAll(() => {
@@ -58,5 +58,20 @@ describe("tagsToAnsi", () => {
   it("renders escaped untrusted tag text literally, without ANSI", () => {
     const escaped = "{open}red-fg{close}injected{open}/red-fg{close}";
     expect(tagsToAnsi(escaped,),).toBe("{red-fg}injected{/red-fg}",);
+  });
+
+  it("drops every style tag when NO_COLOR is set", () => {
+    const saved = process.env.NO_COLOR;
+    process.env.NO_COLOR = "1";
+    try {
+      expect(noColor(),).toBe(true,);
+      expect(tagsToAnsi("{red-fg}x{/red-fg} {bold}b{/bold}",),).toBe("x b",);
+      expect(themeFgAnsi("error",),).toBe("",);
+    } finally {
+      if (saved === undefined) { delete process.env.NO_COLOR; }
+      else { process.env.NO_COLOR = saved; }
+    }
+
+    expect(noColor(),).toBe(Boolean(saved,),);
   });
 });

@@ -143,6 +143,18 @@ describe("headless login", () => {
     if (!result.ok) { expect(result.error,).not.toContain("jwt-abc",); }
     expect(readSessionToken(),).toBeUndefined();
   });
+
+  it("network failures point at doctor", async () => {
+    setLoginFetch(
+      (async () => {
+        throw new Error("Unable to connect",);
+      }) as unknown as typeof fetch,
+    );
+
+    const result = await whoami({ apiBase: BASE, token: "tok", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("bun run doctor",); }
+  });
 });
 
 describe("password prompt", () => {

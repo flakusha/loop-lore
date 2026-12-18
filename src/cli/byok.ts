@@ -10,7 +10,7 @@ import { readSessionToken, } from "../auth/session-token";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 
 import { resolveApiBase, } from "../utils/api-base";
-import type { HeadlessResult, } from "./headless";
+import { type HeadlessResult, transportError, } from "./headless";
 
 const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -69,7 +69,7 @@ async function call<T,>(path: string, options: CallOptions,): Promise<HeadlessRe
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (response.status === 204) { return { ok: true, data: true as T, }; }

@@ -70,6 +70,22 @@ describe("UserKeysOverlay", () => {
     expect(overlay.render(70,).join("\n",),).toContain("a: add | d: delete",);
   });
 
+  it("renders a loading row instead of the empty state while keys load", async () => {
+    const pending = Promise.withResolvers<FetchResult<unknown>>();
+    stub(() => pending.promise);
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+
+    const loading = overlay.render(70,).join("\n",);
+    expect(loading,).toContain("Loading keys…",);
+    expect(loading,).not.toContain("No stored keys",);
+
+    pending.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },);
+    await flush();
+    await flush();
+    expect(overlay.render(70,).join("\n",),).toContain("No stored keys",);
+  });
+
   it("adds a masked key and never echoes it into a rendered row", async () => {
     stub((url, options,) =>
       Promise.resolve({
