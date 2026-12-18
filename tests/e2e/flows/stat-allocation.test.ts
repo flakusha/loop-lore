@@ -21,6 +21,14 @@ describe("Stat Allocation E2E", () => {
     await seedUsers(server.db,);
     await seedCharacter(server.db,);
     await seedWorld(server.db,);
+    // The seeded world is a bare row (requires_stats defaults 0); this flow
+    // exercises the enabled allocation path, so opt the world in explicitly.
+    await server.db
+      .updateTable("worlds",)
+      .set({ requires_stats: 1, },)
+      .where("id", "=", WORLD_ID,)
+      .execute();
+
     await api.loginAs(SEED.user.username, SEED.user.password,);
   },);
 

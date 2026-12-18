@@ -194,6 +194,10 @@
   ],
   "ignore": [
     "src/**",
+    // Scratch/research trees (untracked, gitignored): pass 2 runs --no-gitignore,
+    // so their vendored package.json files otherwise register as workspaces and
+    // flood the unlisted-dependency report with their own toolchain (vitest, tar).
+    ".tmp/**",
     // Package tests are discovered by bun, not import edges (same class as
     // src/** above). Package source itself is PROJECT scope and gate-visible.
     "packages/**/*.test.ts",
