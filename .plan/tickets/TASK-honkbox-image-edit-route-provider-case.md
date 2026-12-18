@@ -3,7 +3,7 @@
 
 # TASK: Honkbox image-edit route provider case
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-platform-integrations
@@ -22,3 +22,12 @@ ImageEditBackend admits honkbox (packages/assets image-edit types) but getProvid
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution (2026-12-18, HK2 stale-premise closure)
+
+Verified shipped on dev: `getProvider` has the honkbox case
+(`packages/assets/src/image-edit/routes.ts:107-108`, `honkboxProvider()` at
+`:84-86`), and builtin templates list honkbox in their backends
+(`templates/builtin/img2img.ts:19`, `inpaint.ts:19`). The accept-or-remove
+choice was taken as accept; no remaining work. Source: consolidated plan
+HK2 / do-not-refile list.

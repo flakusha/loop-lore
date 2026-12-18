@@ -22,3 +22,17 @@ Scope: comfyui-honkbox image path gains controlnet slug plus base64 control PNG 
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## 2026-12-18 honkbox gaps audit (M22, verify-first slice)
+
+- No `controlnet` fields exist in `image-request.ts` or
+  `honkbox-image-dispatch.ts`; the ticket's "triple already shipped"
+  premise is unverified live (consolidated plan M22, carried-forward list).
+- First slice (before wiring): confirm the exact honkbox ControlNet field
+  names against a live/captured document. Only then map the loop-lore
+  ControlNet input, reject half-spec client-side, and fall back to the
+  unconditioned graph on 501. Depends on M14 plumbing.
+- [ ] Exact honkbox field names recorded with evidence (live probe or
+      captured fixture).
+- [ ] Conditioned request renders honkbox-side; 501 path is named.
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M22.

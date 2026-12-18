@@ -59,3 +59,18 @@ Filed from the 2026-12-05 honkbox integration gap handoff (`.tmp/research/honkbo
   src/routes/admin/model-roles.test.ts` 28 pass / 0 fail;
   `bun run typecheck:backend` PASS; eslint + dprint clean on changed
   files. Commit SHA in the lane report (appended post-commit).
+
+## 2026-12-18 honkbox gaps audit (M06)
+
+- X2: the evidence above records no tool-calling field on the parsed record,
+  so no tools hint exists yet. Honkbox advertises flat `tool_calling` plus
+  nested capabilities (`api-types/.../models.rs:103-135,169-197`); loop-lore's
+  record/parser drops them (`models.ts:47-60,101-126`) and the false comment
+  at `models.ts:214-215` must be fixed.
+- Scope (parse first, UI second, same ticket): parse `tool_calling` (plus
+  nested `capabilities.{chat,embeddings,vision}`) into the record, add a
+  `tools` hint to `honkboxModelRoleHints`, then display-only picker hints.
+  Never auto-switch roles. Verify scanned entries emit the field.
+- [ ] `tool_calling:true` yields a tools hint; `false`/absent yields none.
+- [ ] Picker renders the hint; role resolution output is byte-identical.
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M06.

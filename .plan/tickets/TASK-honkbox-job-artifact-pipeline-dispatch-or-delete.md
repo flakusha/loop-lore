@@ -29,3 +29,17 @@ ingestHonkboxJobResult, runHonkboxImageJob, openHonkboxEventStream, cancelHonkbo
 - Remaining dead exports: `getHonkboxJobs` (`src/integrations/honkbox/provider.ts:458`, re-exported at `src/integrations/honkbox/index.ts:92`), `cancelHonkboxJob` (`src/integrations/honkbox/provider.ts:486`, `:91`) and `putHonkboxArtifact` (`src/integrations/honkbox/artifacts.ts:112`, `:15`); references are test-only in `src/integrations/honkbox/provider.test.ts:9-10,190-191`, `provider-auth-errors.test.ts:8-9,121-166` and `artifact-delivery.test.ts:22,287-357`.
 - Rescoped scope: wire or delete only the two dead job-control exports. `putHonkboxArtifact` is explicitly excluded: `BUG-honkbox-upload-drops-artifact-mime-metadata.md:14,20,30` reserves it as the first upload caller. Corrected acceptance: no dangling references after removal (or one production caller per export), focused tests passing, docs updated.
 - Status stays Not Started: the dispatch half is already landed; no deletion or production caller for the two remaining exports has landed.
+
+## 2026-12-18 honkbox gaps audit (M09, loop-lore half)
+
+- `cancelHonkboxJob` exists test-only (`provider.ts:488`); image cancel
+  discards the local asset only (`image-gen-route.ts:249-252`).
+- Scope now: wire cancel into the image-dispatch cancel path (works today
+  for image jobs). Delete-or-wire `getHonkboxJobs`: wire only if the M21
+  snapshot reconcile needs it, otherwise delete. The honkbox-side
+  cooperative sync-cancel is proposed ticket H5 (independent halves). Chat
+  AbortSignal-to-cancel needs `X-Job-Id` surfacing from the shared adapter —
+  scope inside the honkbox ticket, not here.
+- [ ] Cancel test asserts the honkbox job is cancelled and no asset persists.
+- [ ] `getHonkboxJobs` has one production caller or zero references.
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M09.

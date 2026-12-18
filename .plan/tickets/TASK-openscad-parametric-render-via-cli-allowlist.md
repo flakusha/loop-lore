@@ -161,3 +161,15 @@ performed by this submit client.
   deletion. No production call site is added here.
 
 **Resolved:** 2026-11-29 registry-driven close: git issue 57326b4 (registry tip: 689465f66 Konstantin Fedotov Close issue)
+
+## 2026-12-18 honkbox gaps audit (M20, decision-gated)
+
+- X6: this ticket is Done for the client+ingest contract, but the exports
+  have zero production callers (tests only) — Done ≠ wired.
+- Operator decision O4 decides: wire one production route mirroring the
+  blender-gen-route shape reusing `openscad-ingest.ts` verbatim, or delete
+  both exports. Honkbox producer liveness is unverified and must be checked
+  in the implementing lane. Reopen/rescope this ticket once O4 is decided;
+  delete path is fileable now, wire path only after O4.
+- [ ] (Gated on O4) One production dispatch site, or zero references remain.
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M20.

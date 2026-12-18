@@ -3,7 +3,7 @@
 
 # TASK: Honkbox probe branch
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** low
 **Effort:** Small
 **Epic:** epic-platform-integrations
@@ -22,3 +22,10 @@ probes.ts has no honkbox branch: type honkbox falls through to the sd-cpp path a
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Resolution (2026-12-18, HK2 stale-premise closure)
+
+Verified shipped on dev: `probes.ts` has an explicit honkbox branch
+(`src/services/server-external-manager/probes.ts:95-97`, noting the `/`
+UI fallback) instead of falling through to the sd-cpp slash probe. Source:
+consolidated plan HK2 / do-not-refile list.

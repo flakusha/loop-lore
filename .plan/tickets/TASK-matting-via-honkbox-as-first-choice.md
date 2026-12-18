@@ -48,3 +48,17 @@ is still open.
 ## 2026-11-27 reachability addendum
 
 - The T5-op premise is stale; the blocker moved to reachability (verified 2026-11-27): the factory reads only env `HONKBOX_BASE_URL`, not the config-file provider entry; it uses a cached probe only and never probes, so honkbox is picked only if another component probed first; and the matting `backend` enum has no `"honkbox"` value, so only `"auto"` can select it. Scope the remaining work to: probe once + read the config-file provider entry + add `"honkbox"` to the matting backend enum. Index/md drift noted (index open vs md In Progress) reconciles post-merge.
+
+## 2026-12-18 honkbox gaps audit (M19)
+
+- `resolveMattingProvider` peeks only at the cached probe
+  (`factory.ts:212-213`); the last AC above (probe at selection time) is the
+  remaining work. The matting enum + config endpoint have since shipped
+  (`generation.ts:67`, `factory.ts:78-91`).
+- Scope: cold cache + configured endpoint → one awaited
+  `getHonkboxCapabilities` (shared TTL) before ordering. Value partly gated
+  by M01 (endpoint must resolve a config-file honkbox —
+  `TASK-honkbox-endpoint-and-autostart-config-honesty.md`).
+- [ ] Unprobed honkbox with a configured endpoint is probed at selection
+      time and ordered first when capable (AC above, M19).
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M19.

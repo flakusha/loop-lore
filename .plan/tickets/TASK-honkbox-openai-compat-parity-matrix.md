@@ -57,3 +57,19 @@ reference anywhere in `src/`; images generations works by config
 `endpoint.ts:27-52`). Docs-only diff: only this ticket + the spec doc
 changed; `docs/**` is dprint-excluded; markdownlint clean. Commit SHA
 in the lane report (appended post-commit).
+
+## 2026-12-18 honkbox gaps audit (M08)
+
+- The matrix above is landed; its voices/rerank rows are now stale against
+  M16 (voices discovery, `BUG-honkbox-tts-voice-engine-family.md`) and M18
+  (rerank bearer + capability-gated swap,
+  `TASK-rerank-via-honkbox-when-capability-enabled.md`).
+- Scope: refresh those rows when M16/M18 land; add an env-gated live
+  conformance script (assert depended-on paths exist in the server's
+  `/v1/openapi.json` + live capabilities parse). One conformance script —
+  no generated-types pipeline. The golden fixture version pin is fictional
+  (X5) until a real version is captured under M07/H4.
+- [ ] Voices and rerank rows match shipped behaviour after M16/M18.
+- [ ] Field rename in a test honkbox build fails the conformance script by
+      name.
+- Source: `.tmp/intercom/PLAN-honkbox-remaining-gaps-2026-12-18.md` M08.
