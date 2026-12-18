@@ -16,6 +16,9 @@ export interface OpenWebUiSourceManifest {
   counts: Record<string, number>;
   warnings: string[];
   features: OpenWebUiSourceFeatures;
+  /** Count of secret-bearing items detected and skipped at the read boundary
+   * (denied-secret table rows + denied config keys). Never includes secret values. */
+  skippedSecrets: number;
 }
 
 /** Result of creating a WAL-safe snapshot of the OpenWebUI DB. */

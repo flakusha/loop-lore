@@ -297,8 +297,19 @@ describe("openwebui import source reader", () => {
     try {
       const m = result.manifest;
       expect(Object.keys(m,).sort(),).toEqual(
-        ["alembicVersion", "counts", "dbSnapshotPath", "features", "sourceRoot", "tablesPresent", "warnings",].sort(),
+        [
+          "alembicVersion",
+          "counts",
+          "dbSnapshotPath",
+          "features",
+          "skippedSecrets",
+          "sourceRoot",
+          "tablesPresent",
+          "warnings",
+        ].sort(),
       );
+
+      expect(m.skippedSecrets,).toBe(0,);
 
       expect(m.tablesPresent,).toContain("chat",);
       expect(m.tablesPresent,).toContain("chat_message",);

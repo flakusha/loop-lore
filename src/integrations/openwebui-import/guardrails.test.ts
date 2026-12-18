@@ -317,7 +317,7 @@ describe("openwebui import guardrails (S9)", () => {
     expect(user,).toEqual({ id: "user-1", name: "Alice", },);
   });
 
-  test("S0 manifest never contains secret values and reports sensitive-table counts (skipped-sensitive evidence)", () => {
+  test("S0 manifest never contains secret values and reports skippedSecrets counter", () => {
     dir = makeTmpRoot();
     const sourceRoot = path.join(dir, "source",);
     fs.mkdirSync(sourceRoot, { recursive: true, },);
@@ -338,10 +338,12 @@ describe("openwebui import guardrails (S9)", () => {
       expect(serialized.includes("oauth_session",),).toBe(false,);
       expect(serialized.includes("auth_session",),).toBe(false,);
 
-      // Skipped-sensitive counts evidence: denied secret tables are present in the source
-      // and their row counts are visible for reporting (values never emitted).
-      // (S0 currently reports table counts for probed tables; denied-table presence is still
-      // detectable via direct DB inspection in guardrails reporting.)
+      // Named counter (S9): denied-secret table rows + denied config keys.
+      // auth(1) + api_key(1) + oauth_session(1) + auth_session(1) = 4 denied rows;
+      // config keys openai.api_keys, webui.web_search.password, webui.web_search.token = 3 denied keys.
+      expect(result.manifest.skippedSecrets,).toBe(7,);
+
+      // Denied secret tables are present in source (evidence they were encountered).
       const sensitiveTablesPresent = ["auth", "api_key", "oauth_session", "auth_session", "config",]
         .filter((name,) => {
           const row = db.query<{ name: string }, [string,]>(
@@ -352,13 +354,6 @@ describe("openwebui import guardrails (S9)", () => {
         },);
 
       expect(sensitiveTablesPresent.sort(),).toEqual(["api_key", "auth", "auth_session", "config", "oauth_session",],);
-
-      const skippedSensitiveRows = sensitiveTablesPresent.reduce((sum, table,) => {
-        const row = db.query<{ count: number }, []>(`SELECT COUNT(*) as count FROM "${table}"`,).get();
-        return sum + (row?.count ?? 0);
-      }, 0,);
-
-      expect(skippedSensitiveRows,).toBe(5,);
     } finally {
       result.cleanup();
     }

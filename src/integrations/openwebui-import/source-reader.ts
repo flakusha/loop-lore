@@ -8,6 +8,8 @@ import path from "node:path";
 import { safeJsonParse, } from "../../utils";
 import {
   defaultRedactHomePath,
+  isDeniedConfigKey,
+  isDeniedSecretTable,
   OpenWebUiImportError,
   redactHomePath,
   redactManifestPaths,
@@ -332,6 +334,48 @@ export function collectOpenWebUiCounts(
   return counts;
 }
 
+function countSkippedSecrets(db: Database, allTables: readonly string[],): number {
+  let count = 0;
+
+  for (const table of allTables) {
+    if (!isDeniedSecretTable(table,)) { continue; }
+    try {
+      const row = db
+        .query<{ count: number }, []>(`SELECT COUNT(*) as count FROM "${table.replace(/"/g, '""',)}"`,)
+        .get();
+
+      count += row?.count ?? 0;
+    } catch {
+      // Ignore unreadable denied table; do not emit table contents.
+    }
+  }
+
+  if (allTables.includes("config",)) {
+    try {
+      const rows = db
+        .query<{ data: string | null }, []>("SELECT data FROM config WHERE data IS NOT NULL AND data != ''",)
+        .all();
+
+      for (const row of rows) {
+        if (!row.data) { continue; }
+        const parsed = safeJsonParse<unknown>(row.data,);
+        if (!parsed.ok || !parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value,)) {
+          continue;
+        }
+        for (const key of Object.keys(parsed.value as Record<string, unknown>,)) {
+          if (isDeniedConfigKey(key,)) {
+            count += 1;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed config rows; no secret values are surfaced.
+    }
+  }
+
+  return count;
+}
+
 /**
  * Open a snapshot DB read-only. Caller owns closing it.
  * @throws {OpenWebUiImportError} When the file is missing, invalid, or cannot be opened read-only.
@@ -366,6 +410,8 @@ export function readOpenWebUiSource(
     try {
       const schema = detectOpenWebUiSchema(db,);
       const counts = collectOpenWebUiCounts(db, schema.tablesPresent,);
+      const allTables = listTableNames(db,);
+      const skippedSecrets = countSkippedSecrets(db, allTables,);
       const manifest: OpenWebUiSourceManifest = {
         sourceRoot: snapshot.sourceRoot,
         dbSnapshotPath: snapshot.snapshotPath,
@@ -374,6 +420,7 @@ export function readOpenWebUiSource(
         counts,
         warnings: [...snapshot.warnings, ...schema.warnings,],
         features: schema.features,
+        skippedSecrets,
       };
 
       const redactionHome = opts.redactHomePath === undefined ? defaultRedactHomePath() : opts.redactHomePath;
