@@ -79,6 +79,7 @@ describe("v1 admin surface — config endpoints", () => {
       listenPort: number | null;
       configPath: string | null;
       running: boolean;
+      models: { id: string; fitLevel: string | null; bestQuant: string | null }[];
     };
 
     expect(Object.keys(body,).sort(),).toEqual([
@@ -86,6 +87,7 @@ describe("v1 admin surface — config endpoints", () => {
       "configPath",
       "configured",
       "listenPort",
+      "models",
       "running",
     ],);
 
