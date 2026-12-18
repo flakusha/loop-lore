@@ -7397,9 +7397,9 @@ export async function insertRagDocuments(
     meta_json?: string;
   },
 ): Promise<string> {
-  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const { id: providedId, ...restOpts } = opts ?? {};
   const id = providedId ?? crypto.randomUUID();
-  await db.insertInto("rag_documents",).values({
+  await insertRow(db, "rag_documents", {
     id,
     source_kind,
     source_id,
@@ -7408,7 +7408,7 @@ export async function insertRagDocuments(
     created_at,
     updated_at,
     ...restOpts,
-  } as any,).execute();
+  },);
   return id;
 }
 
@@ -7423,9 +7423,9 @@ export async function insertRagChunks(
   created_at: number,
   opts?: { id?: string; start_offset?: number | null; end_offset?: number | null; meta_json?: string },
 ): Promise<string> {
-  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const { id: providedId, ...restOpts } = opts ?? {};
   const id = providedId ?? crypto.randomUUID();
-  await db.insertInto("rag_chunks",).values({
+  await insertRow(db, "rag_chunks", {
     id,
     document_id,
     chunk_index,
@@ -7434,7 +7434,7 @@ export async function insertRagChunks(
     token_estimate,
     created_at,
     ...restOpts,
-  } as any,).execute();
+  },);
   return id;
 }
 
@@ -7447,13 +7447,13 @@ export async function insertRagChunkEmbeddings(
   created_at: number,
   opts: { chunk_id: string },
 ): Promise<string> {
-  const { ...restOpts } = opts as Record<string, unknown>;
-  await db.insertInto("rag_chunk_embeddings",).values({
+  const { ...restOpts } = opts;
+  await insertRow(db, "rag_chunk_embeddings", {
     model,
     dimensions,
     vector_blob,
     created_at,
     ...restOpts,
-  } as any,).execute();
+  },);
   return (restOpts as Record<string, unknown>).chunk_id as string;
 }
