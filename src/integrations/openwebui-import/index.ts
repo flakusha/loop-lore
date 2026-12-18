@@ -95,3 +95,44 @@ export {
   readOpenWebUiPresetPersonaData,
   sanitizeModelIdRef,
 } from "./preset-persona-extractor";
+
+export type {
+  ExtractOpenWebUiMemoriesNotesOptions,
+  OpenWebUiImportedMemory,
+  OpenWebUiImportedNote,
+  OpenWebUiMemoryNoteExtraction,
+  ReadOpenWebUiMemoriesNotesResult,
+} from "./memory-note-extractor";
+export {
+  extractNoteContentText,
+  extractOpenWebUiMemoriesNotes,
+  extractOpenWebUiMemoriesNotesFromDb,
+  extractOpenWebUiMemoriesNotesFromSnapshot,
+  MEMORY_NOTE_OPT_IN_WARNING,
+  MEMORY_NOTE_SENSITIVE_WARNING,
+  readOpenWebUiMemoriesNotes,
+  renderOpenWebUiMemoryNoteMarkdown,
+} from "./memory-note-extractor";
+
+export type {
+  ExtractOpenWebUiToolFunctionInventoryOptions,
+  OpenWebUiConfigKeyInventoryItem,
+  OpenWebUiToolFunctionInventory,
+  OpenWebUiToolFunctionInventoryItem,
+  ReadOpenWebUiToolFunctionInventoryResult,
+} from "./tool-function-inventory";
+export {
+  extractOpenWebUiToolFunctionInventoryFromDb,
+  extractOpenWebUiToolFunctionInventoryFromSnapshot,
+  readOpenWebUiToolFunctionInventory,
+  TOOL_FUNCTION_INVENTORY_WARNING,
+} from "./tool-function-inventory";
+
+export type {
+  OpenWebUiRestoreTargetDetection,
+} from "./restore-guard";
+export {
+  assertNotOpenWebUiRestoreTarget,
+  detectOpenWebUiRestoreTarget,
+  OPENWEBUI_RESTORE_REFUSAL_MESSAGE,
+} from "./restore-guard";
