@@ -165,6 +165,7 @@ async function insertRow<K extends keyof DB,>(
 ): Promise<void> {
   await db.insertInto(table,).values(row,).execute();
 }
+
 /** Insert a data_migrations row. */
 export async function insertDataMigrations(
   db: Db,

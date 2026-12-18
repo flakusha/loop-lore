@@ -182,6 +182,18 @@
     },
     {
       "type": "index",
+      "name": "idx_actor_memories_actor_importance",
+      "tbl_name": "actor_memories",
+      "sql": "CREATE INDEX idx_actor_memories_actor_importance ON actor_memories (actor_id, importance DESC)"
+    },
+    {
+      "type": "index",
+      "name": "idx_actor_memories_actor_source_chat_created",
+      "tbl_name": "actor_memories",
+      "sql": "CREATE INDEX idx_actor_memories_actor_source_chat_created ON actor_memories (actor_id, source_chat_id, created_at DESC)"
+    },
+    {
+      "type": "index",
       "name": "idx_actor_memories_created_at",
       "tbl_name": "actor_memories",
       "sql": "CREATE INDEX idx_actor_memories_created_at on actor_memories (created_at)"
@@ -1244,6 +1256,12 @@
     },
     {
       "type": "index",
+      "name": "idx_memory_audit_log_inject_chat",
+      "tbl_name": "memory_audit_log",
+      "sql": "CREATE INDEX idx_memory_audit_log_inject_chat ON memory_audit_log (json_extract(details, '$.chatId'), created_at DESC) WHERE action = 'inject'"
+    },
+    {
+      "type": "index",
       "name": "idx_memory_audit_log_memory",
       "tbl_name": "memory_audit_log",
       "sql": "CREATE INDEX idx_memory_audit_log_memory on memory_audit_log (memory_id, created_at)"
@@ -1337,6 +1355,18 @@
       "name": "idx_messages_archived",
       "tbl_name": "messages",
       "sql": "CREATE INDEX idx_messages_archived on messages (archived_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_messages_chat_actor",
+      "tbl_name": "messages",
+      "sql": "CREATE INDEX idx_messages_chat_actor ON messages (chat_id, actor_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_messages_chat_content_type",
+      "tbl_name": "messages",
+      "sql": "CREATE INDEX idx_messages_chat_content_type ON messages (chat_id, content_type)"
     },
     {
       "type": "index",
