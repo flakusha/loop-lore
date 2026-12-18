@@ -9,8 +9,8 @@ export const PROTECTED_PATHS: Record<string, string[]> = {
 
 export function isProtectedSystemPath(p: string, platform: string = process.platform): boolean {
   const normalized = p.replace(/\\/g, "/").toLowerCase();
-  const protected = PROTECTED_PATHS[platform] || PROTECTED_PATHS.linux;
-  return protected.some(root => {
+  const protectedRoots = PROTECTED_PATHS[platform] || PROTECTED_PATHS.linux;
+  return protectedRoots.some(root => {
     const r = root.replace(/\\/g, "/").toLowerCase();
     return normalized === r || normalized.startsWith(r + "/");
   });
