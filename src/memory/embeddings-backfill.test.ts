@@ -15,7 +15,7 @@ import {
   insertMemoryEmbeddings,
   insertUsers,
 } from "../test-utils/insert-helpers";
-import { selectUnindexedMemories, } from "./embeddings-backfill";
+import { backfillMemoryEmbeddings, EMBED_BACKFILL_BATCH, selectUnindexedMemories, } from "./embeddings-backfill";
 
 describe("selectUnindexedMemories", () => {
   let db: Kysely<DB>;
@@ -58,5 +58,10 @@ describe("selectUnindexedMemories", () => {
     expect(ids,).not.toContain(indexed,);
     expect(ids,).not.toContain(pending,);
     expect((await selectUnindexedMemories(db, 1,)).map((row,) => row.id),).toEqual([older,],);
+  });
+
+  test("backfill with a zero limit indexes nothing and reports zero counts", async () => {
+    expect(EMBED_BACKFILL_BATCH,).toBe(50,);
+    expect(await backfillMemoryEmbeddings(db, 0,),).toEqual({ embedded: 0, failed: 0, },);
   });
 });

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { setFetch, } from "./api";
-import { handleCommandResponse, } from "./command-actions";
+import { dispatchCommandAction, handleCommandResponse, } from "./command-actions";
 import type { ChatHost, ChatMessage, } from "./types";
 
 /** Real client restored after each test. */
@@ -99,5 +99,29 @@ describe("handleCommandResponse", () => {
       subtype: "tts",
       chatId: "chat-1",
     },);
+  });
+});
+
+describe("dispatchCommandAction", () => {
+  it("posts the generation call for a direct generate-voice action", async () => {
+    stubClient({ data: { id: "asset-3", }, },);
+
+    await dispatchCommandAction(makeHost(), { action: "generate-voice", actionPayload: { text: "direct", }, },);
+
+    expect(calls[0]!.url,).toEndWith("/api/v1/generation/audio",);
+    const body = calls[0]!.options.body as Record<string, unknown>;
+    expect(body,).toMatchObject({ prompt: "direct", subtype: "tts", chatId: "chat-1", },);
+  });
+
+  it("issues no fetch without a chat or for an unknown action", async () => {
+    stubClient({ data: { id: "asset-4", }, },);
+
+    await dispatchCommandAction(makeHost({ chatId: "", },), {
+      action: "generate-voice",
+      actionPayload: { text: "x", },
+    },);
+    await dispatchCommandAction(makeHost(), { action: "generate-unknown", actionPayload: { prompt: "x", }, },);
+
+    expect(calls.length,).toBe(0,);
   });
 });

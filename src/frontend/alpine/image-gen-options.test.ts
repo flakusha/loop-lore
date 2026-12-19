@@ -2,11 +2,13 @@ import { describe, expect, test, } from "bun:test";
 import {
   buildImageGenOptionsBody,
   IMAGE_GEN_OPTION_DEFAULTS,
+  IMAGE_GEN_OPTIONS_STORAGE_PREFIX,
   imageGenOptions,
   imageGenOptionsFrom,
   imageGenOptionsKey,
   loadImageGenOptions,
   mergeImageGenOptions,
+  saveImageGenOptions,
 } from "./image-gen-options";
 
 const FULL = {
@@ -187,5 +189,16 @@ describe("imageGenOptions persistence", () => {
     const storage = fakeStorage();
     storage.setItem(imageGenOptionsKey("chat-a",), "{not json",);
     expect(loadImageGenOptions(storage, "chat-a",),).toEqual(IMAGE_GEN_OPTION_DEFAULTS,);
+  });
+
+  test("saveImageGenOptions persists under the per-chat prefixed key", () => {
+    const storage = fakeStorage();
+
+    expect(imageGenOptionsKey("chat-a",),).toBe(`${IMAGE_GEN_OPTIONS_STORAGE_PREFIX}:chat-a`,);
+    saveImageGenOptions(storage, "chat-a", { steps: 12, },);
+    expect(loadImageGenOptions(storage, "chat-a",).steps,).toBe(12,);
+
+    saveImageGenOptions(null, "chat-a", { steps: 99, },);
+    expect(loadImageGenOptions(storage, "chat-a",).steps,).toBe(12,);
   });
 });

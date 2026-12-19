@@ -5,10 +5,14 @@ import { describe, expect, test, } from "bun:test";
 import { createConfigSchema, envMap, jsonSchema, validate, } from "../schema-class";
 import {
   clampPromptBudget,
+  clampPromptCount,
   clampPromptRatio,
   clampRecommendedContextTokens,
+  COMPACTION_MODEL_ROLES,
   effectivePromptBudget,
+  isCompactionModelRole,
   PROMPT_BUDGET_BOUNDS,
+  PROMPT_COUNT_MAX,
   PROMPT_DEFAULTS,
   PROMPT_RATIO_BOUNDS,
   PROMPT_RATIO_DEFAULT,
@@ -44,6 +48,24 @@ describe("PromptSection", () => {
     expect(clampPromptBudget(null,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(Number.NaN,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(256.9,),).toBe(256,);
+  });
+
+  test("clampPromptCount bounds counts and falls back on non-finite values", () => {
+    expect(PROMPT_COUNT_MAX,).toBe(100_000,);
+    expect(clampPromptCount(undefined, 7,),).toBe(7,);
+    expect(clampPromptCount(Number.NaN, 7,),).toBe(7,);
+    expect(clampPromptCount(-3, 7,),).toBe(0,);
+    expect(clampPromptCount(3.9, 7,),).toBe(3,);
+    expect(clampPromptCount(1_000_000, 7,),).toBe(PROMPT_COUNT_MAX,);
+    expect(clampPromptCount(50, 7, 10,),).toBe(10,);
+  });
+
+  test("compaction model roles are the known aux/general pair", () => {
+    expect(COMPACTION_MODEL_ROLES,).toEqual(["aux", "general",],);
+    expect(isCompactionModelRole("aux",),).toBe(true,);
+    expect(isCompactionModelRole("general",),).toBe(true,);
+    expect(isCompactionModelRole("main",),).toBe(false,);
+    expect(isCompactionModelRole(undefined,),).toBe(false,);
   });
 });
 

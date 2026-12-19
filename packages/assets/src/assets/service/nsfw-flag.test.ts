@@ -19,7 +19,7 @@ import {
   insertAssets,
   insertUsers,
 } from "../../../../../src/test-utils/insert-helpers";
-import { nsfwFlaggedAssetIds, } from "./nsfw-flag";
+import { NSFW_ASSET_TAGS, nsfwFlaggedAssetIds, } from "./nsfw-flag";
 
 let db: Kysely<DB>;
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -109,5 +109,15 @@ describe("nsfwFlaggedAssetIds", () => {
     const result = await nsfwFlaggedAssetIds(db, [crypto.randomUUID(),],);
 
     expect(result.size,).toBe(0,);
+  });
+
+  test("an intrinsic uploader NSFW tag flags the asset without an actor link", async () => {
+    expect(NSFW_ASSET_TAGS,).toContain("nsfw",);
+    const assetId = await insertAssets(db, OWNER, "tagged.png", "image/png", AssetType.Image, 10, "raw/y.png",);
+    await db.insertInto("asset_tags",).values({ id: crypto.randomUUID(), asset_id: assetId, tag: "nsfw", },).execute();
+
+    const result = await nsfwFlaggedAssetIds(db, [assetId,],);
+
+    expect(result.has(assetId,),).toBe(true,);
   });
 });

@@ -40,6 +40,7 @@ import type { AssembleContext, } from "../types";
 import {
   chatHistorySection,
   collectHistoryWithinBudget,
+  HISTORY_PAGE_SIZE,
   INCLUDE_THINKING_MAX_CHARS,
   INCLUDE_THINKING_MAX_ROWS,
 } from "./chat-history";
@@ -391,5 +392,22 @@ describe("collectHistoryWithinBudget — progressive decrypt", () => {
 
     expect(decrypts,).toBe(25,);
     expect(entries,).toHaveLength(25,);
+  });
+});
+
+describe("collectHistoryWithinBudget defaults", () => {
+  test("pages with HISTORY_PAGE_SIZE when no page size is configured", async () => {
+    const limits: number[] = [];
+    const entries = await collectHistoryWithinBudget(
+      (_offset, limit,) => {
+        limits.push(limit,);
+        return Promise.resolve([],);
+      },
+      () => Promise.resolve("",),
+      { tokenBudget: 1_000, maxRows: 250, },
+    );
+
+    expect(limits[0],).toBe(HISTORY_PAGE_SIZE,);
+    expect(entries,).toEqual([],);
   });
 });

@@ -2,7 +2,9 @@ import { describe, expect, test, } from "bun:test";
 import {
   loadMediaGenOptions,
   MEDIA_GEN_OPTION_DEFAULTS,
+  MEDIA_GEN_OPTIONS_STORAGE_PREFIX,
   mediaGenOptions,
+  mediaGenOptionsFrom,
   mediaGenOptionsKey,
   mergeMediaAudioOptions,
   mergeMediaVideoOptions,
@@ -77,5 +79,11 @@ describe("media options persistence", () => {
     } finally {
       Object.defineProperty(globalThis, "localStorage", { value: original, configurable: true, },);
     }
+  });
+
+  test("mediaGenOptionsFrom reads the carrier slice or answers undefined", () => {
+    expect(MEDIA_GEN_OPTIONS_STORAGE_PREFIX,).toBe("loop-lore:media-gen-options",);
+    expect(mediaGenOptionsFrom({ _mediaGenOptions: { musicSeconds: 12, }, },),).toEqual({ musicSeconds: 12, },);
+    expect(mediaGenOptionsFrom({},),).toBeUndefined();
   });
 });
