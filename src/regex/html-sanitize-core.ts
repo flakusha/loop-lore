@@ -136,7 +136,7 @@ const NAMED_REF = /&(colon|tab|newline);/gi;
  * @param raw Quoted or unquoted attribute value as written.
  * @returns The normalized value used for scheme matching.
  */
-function normalizeUrlValue(raw: string,): string {
+export function normalizeUrlValue(raw: string,): string {
   const quoted = raw.length >= 2 &&
     ((raw.startsWith('"',) && raw.endsWith('"',)) || (raw.startsWith("'",) && raw.endsWith("'",)));
 

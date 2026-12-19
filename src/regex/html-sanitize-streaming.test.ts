@@ -12,6 +12,7 @@ import {
   stripScriptTags,
   stripUnsafeUrlAttributes,
 } from "./html-sanitize";
+import { sanitizeFinalHtml, } from "./html-sanitize-streaming";
 
 /**
  * Streaming sanitizer — holds back a dangerous tag split across two
@@ -219,5 +220,79 @@ describe("createStreamingSanitizer - in-flight URL attributes", () => {
     expect(sanitize('<p>a<span title="hello',),).toBe('<p>a<span title="hello',);
     const complete = '<p>a<span title="hello">b</span>';
     expect(sanitize(complete,),).toBe(complete,);
+  });
+
+  test("releases a provably-safe quoted URL prefix early", () => {
+    const sanitize = createStreamingSanitizer();
+    expect(sanitize('<p>a</p><a href="https://exa',),).toBe('<p>a</p><a href="https://exa',);
+    expect(sanitize('<p>a</p><a xlink:href="https://exa',),).toBe('<p>a</p><a xlink:href="https://exa',);
+    expect(sanitize('<p>a</p><img src="/static/x',),).toBe('<p>a</p><img src="/static/x',);
+  });
+
+  test("keeps holding a quoted URL prefix that could still become a script URL", () => {
+    const COULD_BECOME_DANGEROUS = [
+      "",
+      " ",
+      "\u0001",
+      "j",
+      "java",
+      "javascript:",
+      "&#106",
+      "&#106;",
+      "&Tab",
+      "&Tab;j",
+    ];
+
+    for (const value of COULD_BECOME_DANGEROUS) {
+      const sanitize = createStreamingSanitizer();
+      expect(sanitize(`<a href="${value}`,), `value=${value}`,).toBe("",);
+    }
+  });
+
+  test("never releases a partial event-handler value", () => {
+    const sanitize = createStreamingSanitizer();
+    expect(sanitize('<div onclick="x',),).toBe("",);
+    expect(sanitize("<div onclick='x",),).toBe("",);
+    expect(sanitize("<div onclick=x",),).not.toContain("onclick",);
+  });
+});
+
+describe("createStreamingSanitizer - markup quotes", () => {
+  test("does not treat a quote inside CDATA as an attribute delimiter", () => {
+    const sanitize = createStreamingSanitizer();
+    const open = '<![CDATA[ href="x';
+    expect(sanitize(open,),).toBe(open,);
+    const done = '<![CDATA[ href="x ]]>tail';
+    expect(sanitize(done,),).toBe(done,);
+  });
+
+  test("does not treat a quote inside a processing instruction as an attribute delimiter", () => {
+    const sanitize = createStreamingSanitizer();
+    const open = '<?xml href="x';
+    expect(sanitize(open,),).toBe(open,);
+    const done = '<?xml href="x ?>tail';
+    expect(sanitize(done,),).toBe(done,);
+  });
+
+  test("keeps comment semantics: quotes inside an unterminated comment are content", () => {
+    const sanitize = createStreamingSanitizer();
+    const open = '<!-- href="x';
+    expect(sanitize(open,),).toBe(open,);
+    const done = '<!-- href="x -->tail';
+    expect(sanitize(done,),).toBe(done,);
+  });
+});
+
+describe("sanitizeFinalHtml", () => {
+  test("drops an unterminated tag with a pending dangerous attribute", () => {
+    expect(sanitizeFinalHtml("<img src=x onerror=alert(1)",),).toBe("",);
+  });
+
+  test("keeps an unterminated tag with only inert attributes", () => {
+    expect(sanitizeFinalHtml('<p>a<span title="hello',),).toBe('<p>a<span title="hello',);
+  });
+
+  test("drops an unterminated quoted URL prefix", () => {
+    expect(sanitizeFinalHtml('<a href="https://exa',),).toBe("",);
   });
 });
