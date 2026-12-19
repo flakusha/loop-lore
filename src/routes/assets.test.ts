@@ -885,3 +885,43 @@ describe("GET /api/assets/preferences + PUT /api/assets/preferences", () => {
     }
   });
 });
+
+describe("POST /api/assets/lifecycle/evict", () => {
+  test("defaults to a config dry run; explicit dryRun:false evicts", async () => {
+    const fx = await seed();
+    try {
+      const id = randomUUID();
+      // Old enough to clear the orphan grace window; 100 bytes over the 1-byte cap.
+      await insertAssets(fx.db, fx.ownerId, "old.png", "image/png", AssetType.Image, 100, `${id}.png`, {
+        id,
+        created_at: "2020-01-01 00:00:00",
+      },);
+
+      const app = makeApp(fx, fx.ownerId, {
+        userRole: "admin",
+        mutate: (c: Config,) => {
+          c.assets.lifecycle.quotaBytes = 1;
+          c.assets.lifecycle.evictionMaxPerRun = 1;
+        },
+      },);
+
+      const dry = await post(app, "/api/assets/lifecycle/evict", {},);
+      expect(dry.status,).toBe(200,);
+      const dryBody = await dry.json() as { dryRun: boolean; deleted: number; ids: string[] };
+      expect(dryBody.dryRun,).toBe(true,);
+      expect(dryBody.deleted,).toBe(0,);
+      expect(dryBody.ids,).toEqual([id,],);
+      const kept = await fx.db.selectFrom("assets",).select("id",).where("id", "=", id,).executeTakeFirst();
+      expect(kept,).toBeDefined();
+
+      const real = await post(app, "/api/assets/lifecycle/evict", { dryRun: false, },);
+      const realBody = await real.json() as { dryRun: boolean; deleted: number };
+      expect(realBody.dryRun,).toBe(false,);
+      expect(realBody.deleted,).toBe(1,);
+      const gone = await fx.db.selectFrom("assets",).select("id",).where("id", "=", id,).executeTakeFirst();
+      expect(gone,).toBeUndefined();
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+});

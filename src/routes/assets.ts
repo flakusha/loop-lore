@@ -522,15 +522,17 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
             if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
             const body = ctx.body as typeof AssetQuotaEvictBody.static;
             const lifecycle = config.assets.lifecycle;
+            // Defaults are conservative: an omitted dryRun reports first.
+            const dryRun = body.dryRun ?? lifecycle.dryRun;
             const result = await evictAssetsOverQuota({
               database,
               uploadDir: config.assets.uploadDir,
-              dryRun: body.dryRun,
+              dryRun,
               maxBytes: body.maxBytes ?? lifecycle.quotaBytes,
               maxEvictions: body.maxEvictions ?? lifecycle.evictionMaxPerRun,
             },);
 
-            return jsonResponse({ ok: true, dryRun: body.dryRun === true, ...result, },);
+            return jsonResponse({ ok: true, dryRun, ...result, },);
           },
           {
             body: AssetQuotaEvictBody,

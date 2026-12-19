@@ -20,6 +20,7 @@
   "ASSETS_LIFECYCLE_ORPHANGRACEDAYS": "assets.lifecycle.orphanGraceDays",
   "ASSETS_LIFECYCLE_QUOTABYTES": "assets.lifecycle.quotaBytes",
   "ASSETS_LIFECYCLE_EVICTIONMAXPERRUN": "assets.lifecycle.evictionMaxPerRun",
+  "ASSETS_LIFECYCLE_DRYRUN": "assets.lifecycle.dryRun",
   "ASSISTANT_ENABLED": "assistant.enabled",
   "ASSISTANT_TRAVELPROMPTS": "assistant.travelPrompts",
   "ASSISTANT_SMARTREGENGATE": "assistant.smartRegenGate",

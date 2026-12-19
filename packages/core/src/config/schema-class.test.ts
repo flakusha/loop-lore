@@ -19,6 +19,14 @@ describe("ConfigSchema", () => {
     expect(d.db.type,).toBe("sqlite",);
   });
 
+  test("retention defaults are enabled and conservative", () => {
+    const d = createConfigSchema().defaults;
+    // Spill cap on by default at 1 GiB; asset eviction reports before deleting.
+    expect(d.cron.asyncOffload.maxDirBytes,).toBe(1024 * 1024 * 1024,);
+    expect(d.assets.lifecycle.quotaBytes,).toBeGreaterThan(0,);
+    expect(d.assets.lifecycle.dryRun,).toBe(true,);
+  });
+
   test("defaults are deep-frozen (new instance each access)", () => {
     const a = createConfigSchema().defaults;
     const b = createConfigSchema().defaults;

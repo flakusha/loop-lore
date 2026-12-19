@@ -13,7 +13,7 @@ export const CRON_DEFAULTS = {
     minAgeMinutes: 5,
     ttlHours: 24,
     deleteExpiredAfterHours: 48,
-    maxDirBytes: 0,
+    maxDirBytes: 1024 * 1024 * 1024, // 1 GiB: bound spill growth without touching a normal working set
   },
 };
 

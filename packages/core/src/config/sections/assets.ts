@@ -16,8 +16,9 @@ export const ASSETS_DEFAULTS = {
   signedUrlExpirySeconds: 900,
   lifecycle: {
     orphanGraceDays: 7,
-    quotaBytes: 0,
+    quotaBytes: 10 * 1024 * 1024 * 1024, // 10 GiB conservative cap
     evictionMaxPerRun: 100,
+    dryRun: true, // report first; an operator opts into deletion explicitly
   },
 };
 
@@ -110,6 +111,11 @@ export const assetsMeta = {
           minimum: 1,
           default: ASSETS_DEFAULTS.lifecycle.evictionMaxPerRun,
           description: "Upper bound on assets evicted by one sweep",
+        },
+        dryRun: {
+          type: "boolean",
+          default: ASSETS_DEFAULTS.lifecycle.dryRun,
+          description: "Default for quota eviction requests that omit dryRun: report candidates without deleting",
         },
       },
     },
