@@ -8,6 +8,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { cachedDiscovery, } from "../../generation/discovery-cache";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { ComfyUIEditProvider, } from "../../image-edit/providers/comfyui-provider";
 import { jsonParseOr, } from "../../utils";
@@ -19,21 +20,27 @@ import { log, workflowGuard, workflowNotFound, } from "./shared";
 /** List filter. Any other value is ignored rather than rejected. */
 const ListQuery = t.Object({ enabled: t.Optional(t.String(),), },);
 
-/** Node info from the last successful probe; ComfyUI going away is not cached. */
-let installedNodes: ComfyUINodeInfo[] | null = null;
+/** Cache key for the admin library node discovery, under the shared cache. */
+const NODE_INFO_KEY = "admin-comfyui-workflows:node-info";
 
 /**
  * Live ComfyUI node classes, or null when the server is unreachable.
  *
  * Best effort by design: the library stays editable with ComfyUI offline, and
- * the caller reports missing nodes only when this resolves.
+ * the caller reports missing nodes only when this resolves. Discovery runs
+ * through the shared bounded-TTL cache so repeated list/get calls do not each
+ * pay an /object_info round trip; failures are not cached, so a ComfyUI that
+ * comes back is picked up on the next request.
  */
-async function installedNodeClasses(): Promise<ComfyUINodeInfo[] | null> {
-  if (installedNodes) { return installedNodes; }
+export async function installedNodeClasses(): Promise<ComfyUINodeInfo[] | null> {
   try {
-    const info = await new ComfyUIEditProvider().getNodeInfo();
-    installedNodes = Object.values(info,);
-    return installedNodes;
+    const info = await cachedDiscovery<Record<string, ComfyUINodeInfo>>(
+      NODE_INFO_KEY,
+      () => new ComfyUIEditProvider().getNodeInfo(),
+      { shouldCache: (value,) => value !== undefined && value !== null, },
+    );
+
+    return Object.values(info,);
   } catch (error) {
     log().warn({ message: "ComfyUI node discovery failed", error: String(error,), },);
     return null;
