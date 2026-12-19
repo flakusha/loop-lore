@@ -560,8 +560,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = "";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("DELETE",);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("sets the content language when a language is set", async () => {
@@ -569,9 +571,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = " fr ";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("PATCH",);
-    expect(JSON.parse(translate?.body ?? "{}",) as Record<string, unknown>,).toEqual({ targetLang: "fr", },);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("fr",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("applies the saved values to the in-memory chat and closes the modal", async () => {
