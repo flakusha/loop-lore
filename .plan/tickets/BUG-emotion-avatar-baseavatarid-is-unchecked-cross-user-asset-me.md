@@ -6,6 +6,7 @@
 **Status:** Wontfix
 **Priority:** high
 **Effort:** Medium
+**Epic:** epic-avatar-media-and-scoped-variants
 **Caveats:** authorization (keep the existing actor/base-avatar guard; never read a foreign asset directly); security (do not reopen the resolved IDOR); scope creep (scope forwarding is tracked in S7, not here).
 
 **Summary:**
