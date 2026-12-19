@@ -70390,7 +70390,7 @@
     "label": "task",
     "priority": "medium",
     "source": ".plan/tickets/TASK-tts-voice-narration.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Tts Voice Narration",
     "type": "TASK"
