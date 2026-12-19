@@ -5,9 +5,11 @@
 /**
  * Image metadata extraction from raw file headers.
  * No external dependencies — reads binary headers directly.
- * Supports: PNG, JPEG, WebP, GIF. Alpha detection lives in ./alpha-detect.
+ * Supports: PNG, JPEG, WebP, GIF. Alpha detection lives in ./alpha-detect;
+ * animation frame/duration detection in ./animation-detect.
  */
 import { detectGifAlpha, detectPngAlpha, detectWebpAlpha, readUint32BE, readUint32LE, } from "./alpha-detect";
+import { detectAnimation, } from "./animation-detect";
 import { decodeTextChunk, ZTXTSIG, } from "./png-text-chunk";
 
 /** */
@@ -18,6 +20,10 @@ export interface ImageMetadata {
   format: "png" | "jpeg" | "webp" | "gif" | "unknown";
   /** Header-level alpha presence (PNG color type/tRNS, WebP ALPH flag, GIF transparency). */
   hasAlpha: boolean;
+  /** Animation frame count from container headers; `1` for stills or malformed blocks. */
+  frames: number;
+  /** Total animation duration in milliseconds, or `null` when unknown. */
+  durationMs: number | null;
 }
 
 const PNG_HEADER = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10,],);
@@ -218,12 +224,19 @@ function parseGifMetadata(buf: Uint8Array,): { width: number; height: number } {
 export function extractImageMetadata(buffer: Uint8Array,): ImageMetadata {
   if (startsWith(buffer, PNG_HEADER,)) {
     const { width, height, caption, } = parsePngMetadata(buffer,);
-    return { width, height, caption, hasAlpha: detectPngAlpha(buffer,), format: "png", };
+    return {
+      width,
+      height,
+      caption,
+      hasAlpha: detectPngAlpha(buffer,),
+      format: "png",
+      ...detectAnimation(buffer, "png",),
+    };
   }
 
   if (buffer[0] === 0xFF && buffer[1] === 0xD8) {
     const { width, height, caption, } = parseJpegMetadata(buffer,);
-    return { width, height, caption, hasAlpha: false, format: "jpeg", };
+    return { width, height, caption, hasAlpha: false, format: "jpeg", frames: 1, durationMs: null, };
   }
 
   if (
@@ -232,7 +245,7 @@ export function extractImageMetadata(buffer: Uint8Array,): ImageMetadata {
     new TextDecoder().decode(buffer.slice(8, 12,),) === "WEBP"
   ) {
     const { width, height, } = parseWebpMetadata(buffer,);
-    return { width, height, hasAlpha: detectWebpAlpha(buffer,), format: "webp", };
+    return { width, height, hasAlpha: detectWebpAlpha(buffer,), format: "webp", ...detectAnimation(buffer, "webp",), };
   }
 
   if (
@@ -240,8 +253,8 @@ export function extractImageMetadata(buffer: Uint8Array,): ImageMetadata {
     new TextDecoder().decode(buffer.slice(0, 6,),) === "GIF89a"
   ) {
     const { width, height, } = parseGifMetadata(buffer,);
-    return { width, height, hasAlpha: detectGifAlpha(buffer,), format: "gif", };
+    return { width, height, hasAlpha: detectGifAlpha(buffer,), format: "gif", ...detectAnimation(buffer, "gif",), };
   }
 
-  return { width: 0, height: 0, hasAlpha: false, format: "unknown", };
+  return { width: 0, height: 0, hasAlpha: false, format: "unknown", frames: 1, durationMs: null, };
 }
