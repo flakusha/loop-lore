@@ -11,6 +11,7 @@ import type { AudioGenRequest, } from "../types";
 import {
   createHonkboxTtsProvider,
   discoverHonkboxTtsVoices,
+  HONKBOX_TTS_VOICES_TIMEOUT_MS,
   peekHonkboxTtsVoices,
 } from "./honkbox-tts";
 
@@ -273,4 +274,26 @@ describe("discoverHonkboxTtsVoices", () => {
       },
     );
   });
+
+  test("a hung voices read times out at the default deadline and yields []", async () => {
+    const url = baseUrl(19111,);
+    const started = Date.now();
+
+    await withStubbedFetch(
+      (_url, init,) => {
+        const { promise, reject, } = Promise.withResolvers<Response>();
+
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted",),), { once: true, },);
+        return promise;
+      },
+      async () => {
+        expect(await discoverHonkboxTtsVoices({ baseUrl: url, },),).toEqual([],);
+      },
+    );
+
+    const elapsed = Date.now() - started;
+
+    expect(elapsed,).toBeGreaterThanOrEqual(HONKBOX_TTS_VOICES_TIMEOUT_MS - 500,);
+    expect(elapsed,).toBeLessThan(HONKBOX_TTS_VOICES_TIMEOUT_MS + 3_000,);
+  }, 15_000,);
 });

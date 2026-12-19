@@ -369,7 +369,29 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
       probe: PROBE,
       prompt: "a portrait",
       outputFormat: "png",
-      gridAxes: [{ axis: "seed", values: Array.from({ length: 17, }, (_v, i,) => i,), },],
+      gridAxes: [{
+        axis: "seed",
+        values: Array.from({ length: dispatch.HONKBOX_GRID_MAX_CELLS + 1, }, (_v, i,) => i,),
+      },],
+      database: fixture.db,
+      uploadDir,
+      ownerId,
+      links: [],
+    },);
+
+    await expect(run,).rejects.toThrow("grid_axes",);
+    expect(runCalls.length,).toBe(0,);
+  });
+
+  test("a grid sweep over the axis cap is rejected by name before submission", async () => {
+    const ownerId = await owner("hb-dispatch-grid-axes-cap",);
+    const axisNames = ["sampler", "steps", "cfg", "seed", "model",];
+    const run = dispatch.dispatchHonkboxImageJob({
+      endpoint: { baseUrl: BASE, },
+      probe: PROBE,
+      prompt: "a portrait",
+      outputFormat: "png",
+      gridAxes: axisNames.slice(0, dispatch.HONKBOX_GRID_MAX_AXES + 1,).map((axis,) => ({ axis, values: [1,], })),
       database: fixture.db,
       uploadDir,
       ownerId,
