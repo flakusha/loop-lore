@@ -955,6 +955,13 @@ describeOrSkip("handleVideoGeneration — workflow selection", () => {
   beforeAll(async () => {
     selectionDb = await createTestDb();
     selectionDbHandle = selectionDb.db;
+    // The handler's NSFW base gate denies unknown users; seed the workflow
+    // selection user as an age-gate-passing adult.
+    await insertUsers(selectionDbHandle, "video-route-user", "Video Route User", {
+      id: "video-route-user" as never,
+      birth_date: "1990-01-01",
+      age_gate_accepted_at: "2026-01-01T00:00:00Z",
+    },);
   },);
 
   afterAll(() => destroyTestDb(selectionDb,));

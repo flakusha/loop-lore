@@ -269,7 +269,25 @@ if (ISOLATED) {
  */
 async function migratedDb(): Promise<Kysely<DB>> {
   const { db, } = await createTestDb();
+  // The handler's NSFW base gate denies unknown users (user_not_found);
+  // seed the shared test user as an age-gate-passing adult (access.test.ts
+  // pattern) so cases reach the behavior under test.
+  await insertUsers(db, "test-user", "Test User", {
+    id: "test-user" as never,
+    birth_date: "1990-01-01",
+    age_gate_accepted_at: "2026-01-01T00:00:00Z",
+  },);
+
   return db;
+}
+
+/** Seed an age-gate-passing user so the handler's NSFW base gate admits the call. */
+async function seedGateUser(db: Kysely<DB>, id: string,): Promise<void> {
+  await insertUsers(db, id, id, {
+    id: id as never,
+    birth_date: "1990-01-01",
+    age_gate_accepted_at: "2026-01-01T00:00:00Z",
+  },);
 }
 
 /**
@@ -674,6 +692,7 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
 
   it("returns HTTP 404 when the prompt template is not found", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "test-user",);
     try {
       const res = await handleImageGeneration(
         makeBody({ prompt: "any prompt", templateId: "tpl-missing", },),
@@ -1063,6 +1082,7 @@ describeOrSkip("handleImageGeneration — bindActorAvatar (Avatar Dogfood slice 
 
   it("answers 404 for a missing actor without generating", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "avatar-user",);
     try {
       const res = await handleImageGeneration(
         makeBody({ bindActorAvatar: "no-such-actor", },),
@@ -1099,6 +1119,7 @@ describeOrSkip("handleImageGeneration — bindActorAvatar (Avatar Dogfood slice 
 
   it("does not bind (and reports avatarId null) without bindActorAvatar", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "test-user",);
     try {
       const res = await handleImageGeneration(makeBody(), db, "test-user",);
 
@@ -1198,6 +1219,7 @@ describeOrSkip("handleImageGeneration — setAsChatBackground", () => {
 
   it("flag without chatId is a no-op", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "bg-user",);
     try {
       const res = await handleImageGeneration(makeBody({ setAsChatBackground: true, },), db, "bg-user",);
 
@@ -1215,6 +1237,7 @@ describeOrSkip("handleImageGeneration — setAsChatBackground", () => {
 describeOrSkip("handleImageGeneration — prompt length bound", () => {
   it("400s a prompt of 2001 characters with the bound message", async () => {
     const db = await migratedDb();
+    await seedGateUser(db, "prompt-bound-image-user",);
     try {
       const res = await handleImageGeneration(
         { prompt: "x".repeat(2_001,), },
