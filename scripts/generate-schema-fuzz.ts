@@ -250,9 +250,9 @@ export function titleFor(f: Found,): string {
  */
 export function casesFor(f: Found,): string[] {
   const ref = `${aliasFor(f.module,)}.${f.name}`;
-  const cases = [`  test("accepts generated values", () => checkAllValid(${ref}));`,];
+  const cases = [`  test("accepts generated values", async () => checkAllValid(${ref},),);`,];
   if (isJsonRoundTrippable(f.schema,)) {
-    cases.push("", `  test("survives a JSON round-trip", () => checkJsonRoundTrip(${ref}));`,);
+    cases.push("", `  test("survives a JSON round-trip", async () => checkJsonRoundTrip(${ref},),);`,);
   }
   return cases;
 }
@@ -279,7 +279,7 @@ const PREAMBLE = `// SPDX-License-Identifier: LGPL-3.0-or-later
 import type { TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 `;
@@ -290,16 +290,16 @@ const BODY = `
 const FC_RUNS = { numRuns: ${FC_RUNS.numRuns}, seed: ${FC_RUNS.seed}, };
 
 /** Every generated value must satisfy its own schema. */
-function checkAllValid(schema: TSchema): void {
-  fc.assert(
+async function checkAllValid(schema: TSchema): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema), (v) => Value.Check(schema, v) === true),
     FC_RUNS,
   );
 }
 
 /** JSON.stringify must be lossless — no dropped keys, no coerced values. */
-function checkJsonRoundTrip(schema: TSchema): void {
-  fc.assert(
+async function checkJsonRoundTrip(schema: TSchema): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema), (v) => {
       const round: unknown = JSON.parse(JSON.stringify(v));
       expect(round).toEqual(v);
