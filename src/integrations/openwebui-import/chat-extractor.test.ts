@@ -404,4 +404,80 @@ describe("openwebui chat extractor", () => {
       ro.close();
     }
   });
+
+  test("array, object and plain-text message contents normalize", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const db = makeArrayContentFixtureDb(dbPath,);
+    db.close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    expect(extracted.chats.length,).toBe(1,);
+    const chat = extracted.chats[0];
+    if (!chat) { return; }
+
+    expect(chat.messages.map((m,) => m.content),).toEqual([
+      "Hello worldplain",
+      "object reply",
+      "system note",
+      "plain legacy text",
+    ],);
+
+    expect(chat.messages.map((m,) => m.role),).toEqual([
+      MessageRole.User,
+      MessageRole.Assistant,
+      MessageRole.System,
+      MessageRole.Assistant,
+    ],);
+  });
 });
+
+/** Normalized-schema fixture whose contents exercise every readMessageContent shape. */
+function makeArrayContentFixtureDb(dbPath: string,): Database {
+  const db = new Database(dbPath,);
+  db.exec(`
+    CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
+    INSERT INTO alembic_version (version_num) VALUES ('3b7e1c9a5f20');
+
+    CREATE TABLE chat (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      title TEXT,
+      chat TEXT,
+      meta TEXT,
+      folder_id TEXT,
+      current_message_id TEXT,
+      created_at INTEGER,
+      updated_at INTEGER
+    );
+    INSERT INTO chat (id, user_id, title, chat, current_message_id, created_at, updated_at)
+    VALUES ('c9', 'user-1', 'Array chat', '{"id":"c9","title":"Array chat","models":["llama3"],"params":{},"tags":[]}', 'm7', 1710010000, 1710010006);
+
+    CREATE TABLE chat_message (
+      id TEXT PRIMARY KEY,
+      chat_id TEXT,
+      role TEXT,
+      parent_id TEXT,
+      content TEXT,
+      output TEXT,
+      model_id TEXT,
+      created_at INTEGER
+    );
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m1', 'c9', 'user', NULL, '[{"type":"text","text":"Hello "},{"type":"text","content":"world"},"plain",{"type":"reasoning","thinking":"x"},{"type":"text"},42]', NULL, NULL, 1710010000);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m2', 'c9', 'assistant', 'm1', '{"type":"message","content":"object reply"}', NULL, 'llama3', 1710010001);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m3', 'c9', 'system', 'm2', '"system note"', NULL, NULL, 1710010002);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m4', 'c9', 'assistant', 'm3', 'plain legacy text', NULL, 'llama3', 1710010003);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m5', 'c9', 'assistant', 'm4', '[{"type":"reasoning","thinking":"x"}]', NULL, 'llama3', 1710010004);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m6', 'c9', 'assistant', 'm5', '{"type":"image"}', NULL, 'llama3', 1710010005);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
+    VALUES ('m7', 'c9', 'tool', 'm6', '"tool output"', NULL, NULL, 1710010006);
+  `,);
+
+  return db;
+}
