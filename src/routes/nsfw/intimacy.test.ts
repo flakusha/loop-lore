@@ -278,6 +278,10 @@ describe("intimacy routes — POST /api/nsfw/intimacy/action", () => {
     await insertChatParticipants(db, chatId, actorId,);
     await insertChatParticipants(db, chatId, targetId,);
     await insertNsfwConsentState(db, userId, chatId, "given", "2026-01-01T00:00:00Z",);
+    // The consent gate fans out to every human participant-backed user in
+    // the chat (resolveRequestContext): the target actor is backed by the
+    // target-owner account, which must hold its own active consent too.
+    await insertNsfwConsentState(db, "intimacy-target-owner-putconsent", chatId, "given", "2026-01-01T00:00:00Z",);
     const res = await makeApp(userId,).handle(
       new Request("http://localhost/api/nsfw/intimacy/action", {
         method: "POST",
@@ -352,6 +356,9 @@ describe("intimacy routes — consent ledger matrix at the route layer", () => {
   test("recordNsfwConsent given → 200 (ledger, not raw insert)", async () => {
     const { userId, actorId, targetId, chatId, } = await seedChat("ledgergiven",);
     await recordNsfwConsent({ database: db, chatId, userId, action: "given", },);
+    // Participant fan-out: the target actor is backed by its owner account,
+    // which must also hold active consent for the gate to open.
+    await insertNsfwConsentState(db, "intimacy-target-owner-ledgergiven", chatId, "given", "2026-01-01T00:00:00Z",);
     const res = await postAction(userId, chatId, actorId, targetId,);
 
     expect(res.status,).toBe(200,);
@@ -393,6 +400,7 @@ describe("intimacy routes — GET /api/nsfw/intimacy/:actorId", () => {
     await insertChatParticipants(db, chatId, actorId,);
     await insertChatParticipants(db, chatId, targetId,);
     await insertNsfwConsentState(db, userId, chatId, "given", "2026-01-01T00:00:00Z",);
+    await insertNsfwConsentState(db, "intimacy-target-owner-pairs", chatId, "given", "2026-01-01T00:00:00Z",);
     const applied = await makeApp(userId,).handle(
       new Request("http://localhost/api/nsfw/intimacy/action", {
         method: "POST",
