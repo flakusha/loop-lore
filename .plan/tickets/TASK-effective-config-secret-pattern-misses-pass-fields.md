@@ -3,7 +3,7 @@
 
 # TASK: Effective config secret pattern misses Pass fields
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-security-sandboxing
@@ -19,6 +19,15 @@ SECRET_KEY_PATTERN in src/admin/config-keys.ts matches password but not imapPass
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
+
+## Resolution
+
+2026-12-19 bookkeeping close of an already-shipped fix (no code change); claim re-verified against dev.
+
+- `src/admin/config-keys.ts:15-16` `SECRET_KEY_PATTERN` includes `pass\b|token|api.?key` (so `imapPass`/`smtpPass`/`pass` match).
+- `src/admin/config-keys.test.ts:60` asserts `imapPass`/`smtpPass`/`pass` are secret; `:66` asserts `bypassHeader`/`IDEMPOTENCY_BYPASS_HEADER` are not.
+- Targeted test run: `bun test src/admin/config-keys.test.ts` passes (11 pass in the combined run).
+- "Documentation updated" is left unticked: no documentation change was evidenced.

@@ -187,4 +187,14 @@ describe("exportChatRoute - regex transforms at render time", () => {
     const mdRes = await app.handle(new Request("http://localhost/api/chats/chat-1/export?format=markdown",),);
     expect(await mdRes.text(),).not.toContain("a1",);
   });
+
+  test("defaults to markdown when no format query parameter is given", async () => {
+    await seedChatWithMessage("default-markdown",);
+    const app = makeApp({},);
+    const res = await app.handle(new Request("http://localhost/api/chats/chat-1/export",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("content-type",),).toContain("text/markdown",);
+    expect(res.headers.get("content-disposition",),).toContain(".md",);
+    expect(await res.text(),).toContain("default-markdown",);
+  });
 });

@@ -29,7 +29,8 @@ Shipped:
   assets, finalize) with SSE job progress in `src/routes/export-sse/` (start, jobs, status,
   download).
 - **World import:** `src/routes/world-import/` (`bundle.ts`, `rows.ts`, `routes.ts`).
-- **Chat export:** `src/chat/export/formats.ts`.
+- **Chat export:** `src/routes/chat-export/format.ts` and
+  `src/routes/chat-export/export-route.ts`.
 
 ## Technical Design
 
