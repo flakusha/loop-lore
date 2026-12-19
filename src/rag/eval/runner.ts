@@ -53,11 +53,14 @@ export async function runSuite(
   const out: RunResult[] = [];
   for (const q of suite.queries) {
     const actual = await retrieve(q.query,);
+    const rank = firstRelevantRank(actual, q.expectedDocIds,);
     out.push({
       queryId: q.id,
       recallAt5: recallAtK(actual, q.expectedDocIds, k,),
       mrr: mrr(actual, q.expectedDocIds,),
-      rank: firstRelevantRank(actual, q.expectedDocIds,),
+      hitAt1: rank === 1 ? 1 : 0,
+      hitAt3: rank !== null && rank <= 3 ? 1 : 0,
+      rank,
     },);
   }
 

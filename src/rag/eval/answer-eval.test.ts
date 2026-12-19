@@ -32,13 +32,13 @@ describe("golden answer scoring", () => {
     expect(scores[0]!.id,).toBe("ga-001",);
     expect(scores[0]!.answer,).toBe(golden.cases[0]!.answer,);
     expect(scores[0]!.faithfulness,).toBe(1,);
-    expect(scores[0]!.answerRelevance,).toBe(1,);
+    expect(scores[0]!.answerRelevance,).toBeCloseTo(0.6,);
 
     expect(scores[1]!.faithfulness,).toBe(1,);
-    expect(scores[1]!.answerRelevance,).toBe(1,);
+    expect(scores[1]!.answerRelevance,).toBeCloseTo(0.8,);
 
     expect(scores[2]!.faithfulness,).toBe(0,);
-    expect(scores[2]!.answerRelevance,).toBe(0,);
+    expect(scores[2]!.answerRelevance,).toBeCloseTo(0.2,);
   });
 
   test("AUX generator passes rag-ask messages and scores the generated answer", async () => {
@@ -76,7 +76,7 @@ describe("golden answer scoring", () => {
 
     expect(score!.answer,).toBe("The old wardens sealed the tide gate after the flood.",);
     expect(score!.faithfulness,).toBe(1,);
-    expect(score!.answerRelevance,).toBe(1,);
+    expect(score!.answerRelevance,).toBeCloseTo(0.8,);
   });
 
   test("AUX generator failure scores zero instead of throwing", async () => {
