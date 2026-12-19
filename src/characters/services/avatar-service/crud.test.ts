@@ -59,4 +59,22 @@ describe("avatar crud atomicity", () => {
 
     expect(links,).toHaveLength(1,);
   });
+
+  test("concurrent primary creates leave exactly one primary avatar", async () => {
+    const ids = await Promise.all([
+      createAvatar(db, { actorId, assetId, label: "race-a", isPrimary: true, },),
+      createAvatar(db, { actorId, assetId, label: "race-b", isPrimary: true, },),
+    ],);
+
+    const rows = await db
+      .selectFrom("character_avatars",)
+      .select(["id", "is_primary",],)
+      .where("actor_id", "=", actorId,)
+      .execute();
+
+    const primaries = rows.filter((row,) => row.is_primary === 1);
+
+    expect(primaries,).toHaveLength(1,);
+    expect(ids,).toContain(primaries[0]?.id as string,);
+  });
 });

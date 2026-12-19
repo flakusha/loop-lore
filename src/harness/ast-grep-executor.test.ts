@@ -174,7 +174,7 @@ describe("ast-grep executor", () => {
       exited,
       kill: (signal,) => {
         kills.push(signal,);
-        resolveExited(-9,);
+        if (signal === "SIGKILL") { resolveExited(-9,); }
       },
     });
 
@@ -185,6 +185,8 @@ describe("ast-grep executor", () => {
     expect(result.exitCode,).toBe(-1,);
     expect(result.stderr,).toContain("deadline",);
     expect(kills[0],).toBeUndefined();
+    // A SIGTERM-ignoring child must still be reaped by the SIGKILL escalation.
+    expect(kills,).toContain("SIGKILL",);
   });
 
   test("escalates to SIGKILL when the child ignores SIGTERM", async () => {
