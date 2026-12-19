@@ -912,6 +912,84 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
   });
 });
 
+describe("rooted worktree tool role gate (production filter path)", () => {
+  /** Commands with no toolsForRoot seam: the rooted leg uses the real
+   *  toolsForWorktree filter, exactly like production. */
+  function productionCommands(execute: (tool: ToolDefinition,) => void,) {
+    return createExternalToolCommands({
+      enabled: () => true,
+      execute: async (tool,) => {
+        execute(tool,);
+        return { content: "ok output", };
+      },
+      principal: assignedPrincipal,
+      resolveWorktree: async () => okResolution,
+    },);
+  }
+
+  const rootedCall = (commands: ReturnType<typeof createExternalToolCommands>, roleInChat: ChatParticipantRole,) =>
+    commands.ctx(
+      ["ctx_tree", '{"path":"."}', "--worktree", "agent-1",],
+      {
+        chatId: "chat-1",
+        namedArgs: { worktree: "agent-1", },
+        positionalArgs: ["ctx_tree", '{"path":"."}',],
+        principal: assignedPrincipal,
+        roleInChat,
+      } as Parameters<typeof commands.ctx>[1],
+    );
+
+  test("a member's rooted /ctx resolves ctx_call through the default filter", async () => {
+    const executed: { tool?: ToolDefinition }[] = [];
+    const commands = productionCommands((tool,) => {
+      executed.push({ tool, },);
+    },);
+
+    const result = await rootedCall(commands, ChatParticipantRole.Member,);
+    expect(result.systemMessage ?? "",).toContain("ok output",);
+    expect(executed,).toHaveLength(1,);
+    expect(executed[0]?.tool?.name,).toBe(CTX_CALL,);
+  });
+
+  test("a guest is refused: write-capable ctx_call is below the minRole gate", async () => {
+    const executed: { tool?: ToolDefinition }[] = [];
+    const commands = productionCommands((tool,) => {
+      executed.push({ tool, },);
+    },);
+
+    const result = await rootedCall(commands, ChatParticipantRole.Guest,);
+    expect(result.systemMessage ?? "",).toContain(
+      "**Worktree refused:** worktree_denied: worktree tools unavailable",
+    );
+
+    expect(executed,).toHaveLength(0,);
+  });
+
+  test("the unrooted path keeps the read-only default tools", async () => {
+    const executed: { tool?: ToolDefinition }[] = [];
+    const defaultRtk = stubTool(RTK_RUN,);
+    const commands = createExternalToolCommands({
+      enabled: () => true,
+      rtkTool: defaultRtk,
+      execute: async (tool,) => {
+        executed.push({ tool, },);
+        return { content: "ok output", };
+      },
+    },);
+
+    const result = await commands.rtk(["status",], {
+      chatId: "chat-1",
+      positionalArgs: ["status",],
+      principal: assignedPrincipal,
+      roleInChat: ChatParticipantRole.Guest,
+    },);
+
+    expect(result.systemMessage ?? "",).toContain("ok output",);
+    expect(executed,).toHaveLength(1,);
+    expect(executed[0]?.tool,).toBe(defaultRtk,);
+  });
+});
+
 /** Rooted /ctx path WITHOUT the toolsForRoot seam: exercises the real registry filter. */
 function realRootedCommands() {
   const calls: WorktreeCall[] = [];

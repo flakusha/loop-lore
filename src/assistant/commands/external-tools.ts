@@ -220,9 +220,13 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       return { ok: false, result: worktreeRefusal(resolution.code, resolution.message,), };
     }
 
+    // Mirror the facade's rooted filter: admit write tools explicitly and let
+    // the registry's own minRole gate drop them for roles below the minimum
+    // (a guest's visible set then lacks ctx_call and the refusal below fires).
     const rooted = deps.toolsForRoot
       ? deps.toolsForRoot(resolution.root,)
       : toolsForWorktree(resolution.root, {}, { role: ctx.roleInChat, },);
+
     const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
     const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
     if (!rootedRtk || !rootedCtx) {
