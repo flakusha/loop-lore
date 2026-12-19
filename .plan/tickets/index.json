@@ -1127,7 +1127,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-ast-grep-reap-sigterm-drained-catch.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "21f69c6"
   },
   "BUG-ASYNC-ORPHAN-SPILL-RETENTION-SWEEP-SILENTLY-DELETED-BY-WORKT": {
@@ -4671,7 +4671,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-fe09-dead-components-sw-runtime-cache-prefix.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "ef337b3"
   },
   "BUG-FEAT-RADICLE-INTEGRATION-ACCEPTANCE-CRITERIA-TOO-THIN": {
@@ -61346,7 +61346,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-pwa-shell-bundle-beyond-push.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "df7e461"
   },
   "TASK-PWA-WEB-PUSH-ENCRYPTED-VAPID-DEVICE-SUBSCRIPTIONS": {
