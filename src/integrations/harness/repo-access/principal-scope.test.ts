@@ -99,6 +99,35 @@ describe("resolveScopeRoot — per-kind matrix", () => {
     expect(r.ok === false && r.code,).toBe("root_unresolved",);
   });
 
+  it("internal-service memoizes the detected root until the detector seam resets", async () => {
+    let first = 0;
+    setRepoScopeRootDetectorForTests(() => {
+      first += 1;
+      return repoRoot;
+    },);
+
+    const a = await resolveScopeRoot(internal,);
+    const b = await resolveScopeRoot(internal,);
+    expect(a.ok,).toBe(true,);
+    expect(b.ok,).toBe(true,);
+
+    expect(first,).toBe(1,);
+
+    // Re-arming the seam is the reset: the next resolution detects again
+    // instead of replaying the memoized root.
+    let second = 0;
+    setRepoScopeRootDetectorForTests(() => {
+      second += 1;
+      return repoRoot;
+    },);
+
+    const c = await resolveScopeRoot(internal,);
+    expect(c.ok,).toBe(true,);
+
+    expect(second,).toBe(1,);
+    expect(first,).toBe(1,);
+  });
+
   it("user principals pass through the explicit root (until project spaces)", async () => {
     const explicit = join(repoRoot, "src",);
     const r = await resolveScopeRoot({ kind: principalKind("user",), userId: "u-1", }, explicit,);

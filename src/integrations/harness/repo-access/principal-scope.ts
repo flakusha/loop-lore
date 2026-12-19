@@ -83,24 +83,41 @@ const defaultRepoRootDetector: RepoRootDetector = () => runGit(["rev-parse", "--
 let repoRootDetector: RepoRootDetector = defaultRepoRootDetector;
 
 /**
+ * Memoized repo root — the process never changes repos mid-run (mirrors
+ * worktree-scope's `detectedRoot`). Only a successful detection is cached;
+ * a failure retries on the next call so a transient git failure never wedges.
+ */
+let detectedRepoRoot: string | null = null;
+/**
  * Replace the repo-root detector. Test-only seam (mirrors
- * worktree-scope's `setScopeRootDetectorForTests`).
+ * worktree-scope's `setScopeRootDetectorForTests`). Also clears the memo so
+ * every seam swap re-detects — that reset is what keeps the tests isolated.
  * @param detector - replacement detector, or null to restore the default
  */
 export function setRepoScopeRootDetectorForTests(detector: (() => string) | null,): void {
   repoRootDetector = detector ?? defaultRepoRootDetector;
+  detectedRepoRoot = null;
 }
 
 /**
- * Detect the repo worktree root; "" on any failure.
+ * Detect the repo worktree root; "" on any failure. The root is memoized
+ * after the first successful detection — one detector invocation per process
+ * instead of one per call; failures are never cached.
  * @returns the absolute repo root, or "" when git fails.
  */
 function detectRepoRoot(): string {
+  if (detectedRepoRoot !== null) { return detectedRepoRoot; }
+
+  let detected = "";
   try {
-    return repoRootDetector().trim();
+    detected = repoRootDetector().trim();
   } catch {
     return "";
   }
+
+  if (detected !== "") { detectedRepoRoot = detected; }
+
+  return detected;
 }
 
 /**

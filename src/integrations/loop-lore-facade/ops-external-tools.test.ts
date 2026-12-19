@@ -10,7 +10,10 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { CTX_CALL, EXTERNAL_TOOLS_ENV, RTK_RUN, } from "../../harness/external-tools";
 import type { RegistryFilter, } from "../../harness/tool-registry";
-import type { TurnWorktreeRootResolution, } from "../../integrations/harness/repo-access/principal-scope";
+import {
+  setRepoScopeRootDetectorForTests,
+  type TurnWorktreeRootResolution,
+} from "../../integrations/harness/repo-access/principal-scope";
 import { createLogger, } from "../../logger";
 import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
 import { createRequestContext, } from "../../middleware/types";
@@ -305,18 +308,34 @@ describe("facade external-tool worktree seams", () => {
   });
 
   test("no-ref internal-service call still succeeds with the principal guard riding along", async () => {
-    const { registry, calls, } = buildRegistry({ env: enabledEnv, },);
-    const result = await runFacadeOp(
-      registry,
-      ctxFor("internal-service", "svc-no-ref-principal",),
-      "harness.rtk_run",
-      { argv: ["read", "a.ts",], },
-    );
+    // Load-bearing: the detector seam belongs to the PRINCIPAL guard only —
+    // the legacy worktree-scope guard has its own detector. Counting
+    // invocations proves the executor consults the principal guard; if the
+    // principal forwarding is reverted, the count stays 0 and this fails.
+    let detectorCalls = 0;
+    setRepoScopeRootDetectorForTests(() => {
+      detectorCalls += 1;
+      return process.cwd();
+    },);
 
-    // The executor now routes through assertParamsWithinPrincipalScope
-    // (internal-service resolves the same repo root the legacy guard did).
-    expect(result.ok,).toBe(true,);
-    expect(calls[0]?.params,).toEqual({ argv: ["read", "a.ts",], },);
+    try {
+      const { registry, calls, } = buildRegistry({ env: enabledEnv, },);
+      const result = await runFacadeOp(
+        registry,
+        ctxFor("internal-service", "svc-no-ref-principal",),
+        "harness.rtk_run",
+        { argv: ["read", "a.ts",], },
+      );
+
+      // The executor routes through assertParamsWithinPrincipalScope
+      // (internal-service resolves the repo root via the principal guard).
+      expect(result.ok,).toBe(true,);
+      expect(calls[0]?.params,).toEqual({ argv: ["read", "a.ts",], },);
+
+      expect(detectorCalls,).toBeGreaterThan(0,);
+    } finally {
+      setRepoScopeRootDetectorForTests(null,);
+    }
   });
 
   test("no-ref external-agent principal is refused and a params.principal cannot widen it", async () => {
