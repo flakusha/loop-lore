@@ -110,4 +110,17 @@ describe("loadBattlePanelPayload prose", () => {
     expect(panel.summary,).toBeUndefined();
     expect(calls,).toBe(0,);
   });
+
+  it("serves persisted prose without calling the caller", async () => {
+    let calls = 0;
+    const panel = await loadBattlePanelPayload(db, battle({ prose: "Saved aftermath.", },), {
+      proseCaller: async () => {
+        calls++;
+        return "fresh";
+      },
+    },);
+
+    expect(panel.summary?.prose,).toBe("Saved aftermath.",);
+    expect(calls,).toBe(0,);
+  });
 });

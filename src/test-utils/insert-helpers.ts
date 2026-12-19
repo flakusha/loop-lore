@@ -4473,6 +4473,7 @@ export async function insertBattles(
     created_at?: string;
     updated_at?: string;
     ended_at?: string | null;
+    prose?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

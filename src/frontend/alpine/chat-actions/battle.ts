@@ -176,6 +176,7 @@ function isSummaryShape(value: unknown,): value is BattleSummaryView {
   if (!value || typeof value !== "object") { return false; }
   const v = value as Record<string, unknown>;
   const winnerOk = v.winner === null || v.winner === "player" || v.winner === "enemy";
+  const proseOk = v.prose === undefined || typeof v.prose === "string";
   const stringList = (x: unknown,): x is string[] => Array.isArray(x,) && x.every((item,) => typeof item === "string");
 
   return (
@@ -185,7 +186,8 @@ function isSummaryShape(value: unknown,): value is BattleSummaryView {
     typeof v.rounds === "number" &&
     stringList(v.survivors,) &&
     stringList(v.fallen,) &&
-    stringList(v.lines,)
+    stringList(v.lines,) &&
+    proseOk
   );
 }
 

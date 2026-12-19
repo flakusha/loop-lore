@@ -1575,6 +1575,7 @@ export interface Battles {
   created_at: Generated<string>;
   updated_at: Generated<string>;
   ended_at: string | null;
+  prose: string | null;
 }
 
 // ── dice_roll_history ────────────────────────────────────────────

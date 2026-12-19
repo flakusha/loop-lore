@@ -3028,6 +3028,7 @@ export const BattlesSchema = t.Object({
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
   ended_at: t.Optional(t.String(),),
+  prose: t.Optional(t.String(),),
 },);
 
 // ── dice_roll_history ────────────────────────────────────────────

@@ -7,7 +7,7 @@ import type { Kysely, } from "kysely";
 import { loadBattlePanelPayload, } from "../../assistant/commands/battle-utils";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
-import { buildCombatant, getBattle, } from "../../rpg/service/battles";
+import { BATTLE_PROSE_BUDGET, buildCombatant, getBattle, persistBattleProse, } from "../../rpg/service/battles";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertBattles,
@@ -43,6 +43,8 @@ describe("GET /api/battle/:id", () => {
       log: "[]",
       ended_at: new Date().toISOString(),
     },);
+
+    await persistBattleProse({ database: db, }, BATTLE_ID, "  The orc falls; the party holds the field.  ",);
   },);
 
   afterAll(async () => {
@@ -71,7 +73,7 @@ describe("GET /api/battle/:id", () => {
     const body = await res.json() as {
       battleId: string;
       battle: { id: string; status: string; combatants: unknown[] };
-      summary: { winner: string; rounds: number; lines: string[] };
+      summary: { winner: string; rounds: number; lines: string[]; prose?: string };
     };
 
     expect(body.battleId,).toBe(BATTLE_ID,);
@@ -81,6 +83,7 @@ describe("GET /api/battle/:id", () => {
     expect(body.summary.winner,).toBe("player",);
     expect(body.summary.rounds,).toBe(3,);
     expect(body.summary.lines[0],).toContain("party win",);
+    expect(body.summary.prose,).toBe("The orc falls; the party holds the field.",);
   });
 
   test("hides another user's battle as 404", async () => {
@@ -97,5 +100,21 @@ describe("GET /api/battle/:id", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("persists bounded prose and serves it back on read", async () => {
+    const id = await insertBattles(db, CHAT_ID, OWNER_ID, { status: "completed", },);
+    await persistBattleProse({ database: db, }, id, "x".repeat(BATTLE_PROSE_BUDGET.maxProseChars + 40,),);
+
+    const battle = await getBattle({ database: db, }, id,);
+    expect(battle?.prose?.length,).toBe(BATTLE_PROSE_BUDGET.maxProseChars,);
+    const payload = await loadBattlePanelPayload(db, battle!,);
+    expect(payload.summary?.prose,).toBe(battle!.prose ?? undefined,);
+  });
+
+  test("ignores empty prose", async () => {
+    const id = await insertBattles(db, CHAT_ID, OWNER_ID, { status: "completed", },);
+    await persistBattleProse({ database: db, }, id, "   \n",);
+    expect((await getBattle({ database: db, }, id,))?.prose,).toBeNull();
   });
 });

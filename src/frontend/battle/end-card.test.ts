@@ -33,4 +33,24 @@ describe("renderBattleEndCard", () => {
       "Fallen: Ogre",
     ],);
   });
+
+  test("renders prose after the deterministic lines", () => {
+    restore = installBattleDom();
+    const card = renderBattleEndCard({
+      battleId: "b1",
+      over: true,
+      winner: "player",
+      rounds: 3,
+      survivors: ["Hero",],
+      fallen: ["Ogre",],
+      lines: ["**Combat over - the party win!**",],
+      prose: "The dust settles over the field.",
+    },);
+
+    const cardEl = card as unknown as FakeEl;
+    expect(cardEl.children.map((row,) => row.textContent),).toEqual([
+      "Combat over - the party win!",
+      "The dust settles over the field.",
+    ],);
+  });
 });

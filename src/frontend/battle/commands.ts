@@ -84,6 +84,8 @@ export interface BattleSummaryView {
   survivors: string[];
   fallen: string[];
   lines: string[];
+  /** Optional LLM prose; the deterministic lines stay authoritative. */
+  prose?: string;
 }
 
 /** */

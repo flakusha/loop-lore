@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 284
+// size-allow: 300
 
 /**
  * /battle-ish command shared helpers.
@@ -22,6 +22,7 @@ import {
   type BattleWithRoster,
   buildCombatant,
   listUsableBattleItems,
+  persistBattleProse,
 } from "../../rpg/service/battles.js";
 import {
   BATTLE_PROSE_BUDGET,
@@ -382,12 +383,25 @@ export async function loadBattlePanelPayload(
   if (battle.status === "active") { return { battle: view, }; }
 
   const summary = buildBattleSummary(battle, inferBattleWinner(battle,),);
-  const caller = opts.proseCaller ??
-    (opts.config ? defaultProseCaller(db, battle.chatId, opts.config, opts.userId,) : undefined);
+  if (battle.prose) {
+    // Persisted prose is served as-is: reads and repeats never spend a model call.
+    summary.prose = battle.prose;
+  } else {
+    const caller = opts.proseCaller ??
+      (opts.config ? defaultProseCaller(db, battle.chatId, opts.config, opts.userId,) : undefined);
 
-  if (caller) {
-    const prose = await generateBattleProse(battle, summary, caller,);
-    if (prose) { summary.prose = prose; }
+    if (caller) {
+      const prose = await generateBattleProse(battle, summary, caller,);
+      if (prose) {
+        summary.prose = prose;
+        await persistBattleProse({ database: db, }, battle.id, prose,).catch((cause: unknown,) => {
+          log().warn("Battle prose was not persisted", {
+            battleId: battle.id,
+            cause: cause instanceof Error ? cause.message : String(cause,),
+          },);
+        },);
+      }
+    }
   }
 
   return { battle: view, summary, };

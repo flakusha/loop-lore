@@ -4798,7 +4798,7 @@
       "type": "table",
       "name": "battles",
       "tbl_name": "battles",
-      "sql": "CREATE TABLE battles (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null, world_id text, status text default 'active' not null, round integer default 1 not null, turn_index integer default 0 not null, combatants text default '[]' not null, log text default '[]' not null, created_by text not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, ended_at text)"
+      "sql": "CREATE TABLE battles (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null, world_id text, status text default 'active' not null, round integer default 1 not null, turn_index integer default 0 not null, combatants text default '[]' not null, log text default '[]' not null, created_by text not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, ended_at text, prose text)"
     },
     {
       "type": "table",
@@ -10615,6 +10615,14 @@
         {
           "cid": 11,
           "name": "ended_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "prose",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,

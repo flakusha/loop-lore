@@ -325,6 +325,7 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
     ended_at: col("text",),
+    prose: col("text",),
   },)
   .table("branch_merge_sources", {
     merge_id: col("text", { notNull: true, },),

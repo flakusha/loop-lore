@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Deterministic end-of-battle card (D4-A).
+ * End-of-battle card (D4-A) with optional persisted prose (D4-B).
  *
- * Renders the persisted battle summary as plain DOM nodes (no markdown, no
- * LLM prose). VN result overlay animation stays deferred to D4-C.
+ * Renders the deterministic summary lines plus any persisted prose as plain
+ * DOM nodes via `textContent` (no markdown). VN result overlay animation
+ * stays deferred to D4-C.
  */
 import type { BattleSummaryView, } from "./commands.js";
 
@@ -24,6 +25,13 @@ export function renderBattleEndCard(summary: BattleSummaryView,): HTMLElement {
     row.className = "battle-end-card-line";
     row.textContent = line.replaceAll("**", "",);
     card.append(row,);
+  }
+
+  if (summary.prose) {
+    const prose = document.createElement("p",);
+    prose.className = "battle-end-card-prose";
+    prose.textContent = summary.prose;
+    card.append(prose,);
   }
 
   return card;
