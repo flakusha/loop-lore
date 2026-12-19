@@ -18,7 +18,7 @@ import {
   RTK_RUN,
   rtkRunTool,
 } from "../../../harness/external-tools";
-import { toolsForWorktree, } from "../../../harness/tool-registry";
+import { type RegistryFilter, toolsForWorktree, } from "../../../harness/tool-registry";
 import {
   resolveTurnWorktreeRoot,
   type TurnWorktreeRootResolution,
@@ -41,11 +41,12 @@ export interface ExternalToolFacadeOptions {
     ref: string,
     principal: FacadePrincipal,
   ) => Promise<TurnWorktreeRootResolution>;
-  toolsForRoot?: (root: string,) => readonly ToolDefinition[];
+  toolsForRoot?: (root: string, filter: RegistryFilter,) => readonly ToolDefinition[];
 }
 
 const ExternalToolBody = t.Object({
   worktreeRef: t.Optional(t.String({ minLength: 1, },),),
+  chatId: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 function disabledResult(name: string,): FacadeResult {
@@ -78,6 +79,32 @@ function worktreeRefusedResult(code: string, message: string,): FacadeResult {
   };
 }
 
+/**
+ * The caller's chat-participant role, or null when no chat context is known.
+ * Fail closed: the site user role (`users.role`) is NOT a chat role and never
+ * stands in for one; a missing chatId or participant row is null, which the
+ * registry ranks as guest.
+ * @param database - Kysely handle
+ * @param principal - the server-resolved facade principal
+ * @param chatId - the chat the call is scoped to, when the caller supplied one
+ * @returns the `chat_participants.role_in_chat` value, or null
+ */
+async function resolveChatRole(
+  database: Kysely<DB>,
+  principal: FacadePrincipal,
+  chatId: string | undefined,
+): Promise<string | null> {
+  if (chatId === undefined || principal.userId === null) { return null; }
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("role_in_chat",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", principal.userId,)
+    .executeTakeFirst();
+
+  return participant?.role_in_chat ?? null;
+}
+
 /** Resolve one op's tool per call so a bare worktree ref can re-root it. */
 function makeHandler(
   name: string,
@@ -91,6 +118,19 @@ function makeHandler(
 
     const params = { ...(body as Record<string, unknown>), };
     const ref = params.worktreeRef;
+    const rawChatId = params.chatId;
+    if (rawChatId !== undefined && (typeof rawChatId !== "string" || rawChatId.length === 0)) {
+      return {
+        ok: false,
+        status: 400,
+        json: {
+          error: "invalid_body",
+          message: `facade op "${name}" requires a non-empty chatId string`,
+        },
+      };
+    }
+
+    const chatId = rawChatId as string | undefined;
     let tool = fallbackTool;
     let admittedScope: { cwd: string; root: string; env: NodeJS.ProcessEnv } | undefined;
     if (ref !== undefined) {
@@ -123,15 +163,32 @@ function makeHandler(
       if (!resolution.ok) { return worktreeRefusedResult(resolution.code, resolution.message,); }
       admittedScope = { cwd: resolution.root, root: resolution.root, env: process.env, };
 
+      // The chat-participant role gates tool visibility; the site user role
+      // never stands in for it. Unknown role ranks as guest (fail closed).
+      const chatRole = await resolveChatRole(ctx.database, ctx.principal, chatId,);
+      const filter: RegistryFilter = { role: chatRole, allowWrite: true, };
       const rooted = options.toolsForRoot
-        ? options.toolsForRoot(resolution.root,)
-        : toolsForWorktree(resolution.root, {}, { role: ctx.principal.userRole, allowWrite: true, },);
+        ? options.toolsForRoot(resolution.root, filter,)
+        : toolsForWorktree(resolution.root, {}, filter,);
 
-      tool = rooted.find((candidate,) => candidate.name === fallbackTool.name) ?? fallbackTool;
+      const rootedTool = rooted.find((candidate,) => candidate.name === fallbackTool.name);
+      if (rootedTool === undefined) {
+        return {
+          ok: false,
+          status: 403,
+          json: {
+            error: "role_denied",
+            message: `facade op "${name}" is not granted to this chat role`,
+          },
+        };
+      }
+
+      tool = rootedTool;
     }
 
-    // The ref is a resolution input, never a tool argument.
+    // The ref and chat context are resolution inputs, never tool arguments.
     delete params.worktreeRef;
+    delete params.chatId;
     const result = await executePluginTool(tool, params, {
       db: ctx.database,
       actorId: ctx.principal.userId ?? "internal-service",

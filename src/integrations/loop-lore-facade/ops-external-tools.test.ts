@@ -9,12 +9,19 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { CTX_CALL, EXTERNAL_TOOLS_ENV, RTK_RUN, } from "../../harness/external-tools";
+import type { RegistryFilter, } from "../../harness/tool-registry";
 import type { TurnWorktreeRootResolution, } from "../../integrations/harness/repo-access/principal-scope";
 import { createLogger, } from "../../logger";
 import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
 import { createRequestContext, } from "../../middleware/types";
 import type { ToolDefinition, ToolResult, } from "../../plugins/types";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { type ExternalToolFacadeOptions, registerExternalToolOps, } from "./ops/external-tools";
 import { createFacadeRegistry, runFacadeOp, } from "./registry";
 import type { FacadePrincipal, } from "./types";
@@ -295,5 +302,91 @@ describe("facade external-tool worktree seams", () => {
     expect(result.ok,).toBe(true,);
     expect(calls[0]?.params,).toEqual(body,);
     expect(seamCalls,).toBe(0,);
+  });
+});
+
+describe("facade external-tool chat role", () => {
+  function roleRegistry(
+    toolsForRoot: (root: string, filter: RegistryFilter,) => readonly ToolDefinition[],
+  ) {
+    const registry = createFacadeRegistry();
+    registerExternalToolOps(registry, { database: db, config, }, {
+      env: enabledEnv,
+      tools: [
+        stubTool(RTK_RUN, { calls: [], },),
+        stubTool(CTX_CALL, { calls: [], },),
+      ],
+      resolveWorktree: async () => ({ ok: true, root: "/srv/tree/agent-x", branch: "agent-x", }),
+      toolsForRoot,
+    },);
+
+    return registry;
+  }
+
+  test("a site admin role does not grant chat-admin in a non-admin chat", async () => {
+    const userId = "u-site-admin-observer";
+    const chatId = "chat-site-admin-observer";
+    await insertUsers(db, "site-admin-observer", "Site Admin Observer", { id: userId, },);
+    await insertActors(db, "Site Admin Observer", { id: userId, user_id: userId, owner_id: userId, },);
+    await insertChats(db, "chat-site-admin-observer", userId, { id: chatId, },);
+    await insertChatParticipants(db, chatId, userId, { role_in_chat: "observer", },);
+
+    const filters: RegistryFilter[] = [];
+    const registry = roleRegistry((_root, filter,) => {
+      filters.push(filter,);
+      return [];
+    },);
+
+    // ctxFor mints the principal with the SITE role "admin".
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", userId,),
+      "harness.ctx_call",
+      { tool: "ctx_read", args: {}, worktreeRef: "agent-x", chatId, },
+    );
+
+    expect(filters,).toEqual([{ role: "observer", allowWrite: true, },],);
+    expect(result.status,).toBe(403,);
+    expect(result.json,).toMatchObject({ error: "role_denied", },);
+  });
+
+  test("a real chat admin still passes", async () => {
+    const userId = "u-chat-owner";
+    const chatId = "chat-chat-owner";
+    await insertUsers(db, "chat-owner", "Chat Owner", { id: userId, },);
+    await insertActors(db, "Chat Owner", { id: userId, user_id: userId, owner_id: userId, },);
+    await insertChats(db, "chat-chat-owner", userId, { id: chatId, },);
+    await insertChatParticipants(db, chatId, userId, { role_in_chat: "owner", },);
+
+    const rootedCalls: CallRecord[] = [];
+    const registry = roleRegistry(() => [stubTool(CTX_CALL, { calls: rootedCalls, },),]);
+
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", userId,),
+      "harness.ctx_call",
+      { tool: "ctx_read", args: {}, worktreeRef: "agent-x", chatId, },
+    );
+
+    expect(result.ok,).toBe(true,);
+    expect(rootedCalls.length,).toBe(1,);
+  });
+
+  test("no chat context leaves the role unknown and denies write tools", async () => {
+    const filters: RegistryFilter[] = [];
+    const registry = roleRegistry((_root, filter,) => {
+      filters.push(filter,);
+      return [];
+    },);
+
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-no-chat",),
+      "harness.ctx_call",
+      { tool: "ctx_read", args: {}, worktreeRef: "agent-x", },
+    );
+
+    expect(filters,).toEqual([{ role: null, allowWrite: true, },],);
+    expect(result.status,).toBe(403,);
   });
 });
