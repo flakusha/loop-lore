@@ -759,6 +759,56 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
     expect(calls[0]?.params,).toEqual({ tool: "ctx_patch", args: { path: "x", }, },);
   });
 
+  test("rooted /ctx uses the real registry filter: member+grant executes, others denied", async () => {
+    const calls: WorktreeCall[] = [];
+    const commands = createExternalToolCommands({
+      enabled: () => true,
+      execute: async (tool, params,) => {
+        calls.push({ tool, params, },);
+        return { content: "ok output", };
+      },
+      resolveWorktree: async () => okResolution,
+    },);
+
+    const invoke = (
+      argv: readonly string[],
+      identity: { roleInChat?: ChatParticipantRole; userRole?: string | null },
+    ) =>
+      commands.ctx(
+        [...argv, "--worktree", "agent-1",],
+        {
+          chatId: "chat-1",
+          namedArgs: { worktree: "agent-1", },
+          positionalArgs: [...argv,],
+          principal: assignedPrincipal,
+          roleInChat: identity.roleInChat,
+          userRole: identity.userRole,
+        } as Parameters<typeof commands.ctx>[1],
+      );
+
+    const observer = await invoke(["ctx_tree", '{"path":"."}',], {
+      roleInChat: ChatParticipantRole.Observer,
+      userRole: "admin",
+    },);
+
+    expect(observer.systemMessage ?? "",).toContain("worktree tools unavailable",);
+
+    const ungranted = await invoke(["ctx_patch", '{"path":"x"}',], {
+      roleInChat: ChatParticipantRole.Member,
+      userRole: "user",
+    },);
+
+    expect(ungranted.systemMessage ?? "",).toContain("permission_denied",);
+
+    const granted = await invoke(["ctx_patch", '{"path":"x"}',], {
+      roleInChat: ChatParticipantRole.Member,
+      userRole: "admin",
+    },);
+
+    expect(granted.systemMessage ?? "",).toContain("ok output",);
+    expect(calls,).toHaveLength(1,);
+  });
+
   test("disabled flag still fails closed for /ctx without executing", async () => {
     const calls: WorktreeCall[] = [];
     const commands = createExternalToolCommands({
