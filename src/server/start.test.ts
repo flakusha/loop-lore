@@ -111,6 +111,11 @@ if (ISOLATED) {
   mock.module("../config/load", () => ({ loadConfig: () => currentConfig, }),);
   mock.module("../cron", () => ({
     getScheduler: () => ({ stop: () => {}, }),
+    defaultJobs: () => [],
+    runCronCatchUp: async () => {
+      bootOrder.push("cron-catch-up",);
+      return { ran: [], skipped: [], failed: [], };
+    },
     startAppScheduler: () => {
       bootOrder.push("scheduler-start",);
       return { stop: () => {}, };
@@ -457,7 +462,7 @@ describeOrSkip("start", () => {
     currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
     bootOrder = [];
     await start();
-    expect(bootOrder,).toEqual(["recovery-start", "recovery-end", "scheduler-start",],);
+    expect(bootOrder,).toEqual(["recovery-start", "recovery-end", "cron-catch-up", "scheduler-start",],);
   });
 
   test("shutdown flushes the durable job journal before process exit", async () => {

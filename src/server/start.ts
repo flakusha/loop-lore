@@ -18,7 +18,7 @@ import {
   resolveInstanceSlugOrNull,
   setEffectiveServerBind,
 } from "../config/state-dir";
-import { startAppScheduler, } from "../cron";
+import { defaultJobs, runCronCatchUp, startAppScheduler, } from "../cron";
 import { initAnonymousMode, initSmk, } from "../crypto";
 import { getDatabase, } from "../db/index";
 import { runDataMigrations, runMigrations, } from "../db/migrate";
@@ -343,6 +343,10 @@ export async function start() {
     { database, logger: serverLogger, instanceSlug: resolveInstanceSlugOrNull(), },
     createBootReconcilers({ config, },),
   );
+
+  // Replay daily maintenance missed while down once recovery has finished;
+  // the durable marker prevents same-day/concurrent replays.
+  await runCronCatchUp({ database, jobs: defaultJobs(), },);
 
   // Cron scheduler starts only after the schema exists AND restart recovery
   // has swept crash-orphaned in-flight rows: createApp runs before migrations
