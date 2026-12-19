@@ -325,4 +325,85 @@ describe("command dispatch modules", () => {
     const ctx = buildCommandContext({ chatId, database: db, config, dispatch, userId, },);
     expect(expandMacros("[{{summary}}]", commandMacroRegistry({ ctx, },),),).toBe("[]",);
   });
+
+  it("scopes the dispatch message window to the active branch", async () => {
+    const { db, chatId, userId, } = await setup();
+    await insertMessages(db, chatId, userId, MessageRole.User, "root", {
+      id: "bw-root",
+      created_at: "2026-12-19T00:00:01.000Z",
+    },);
+
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "kept", {
+      id: "bw-active",
+      parent_id: "bw-root",
+      created_at: "2026-12-19T00:00:02.000Z",
+    },);
+
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "lost", {
+      id: "bw-abandoned",
+      parent_id: "bw-root",
+      created_at: "2026-12-19T00:00:03.000Z",
+    },);
+
+    await insertChatBranches(db, chatId, "bw-active", "active", { id: "bw-br-keep", },);
+    await insertChatBranches(db, chatId, "bw-abandoned", "abandoned", { id: "bw-br-drop", },);
+    await db.updateTable("chats",).set({ active_branch_id: "bw-br-keep", },).where("id", "=", chatId,).execute();
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+
+    expect(dispatch.messages.map((m,) => m.id),).toEqual(["bw-root", "bw-active",],);
+  });
+
+  it("takes the dispatch window from the walk, not created_at order", async () => {
+    const { db, chatId, userId, } = await setup();
+    const total = 60;
+    let previous: string | null = null;
+    for (let i = 1; i <= total; i++) {
+      await insertMessages(db, chatId, userId, MessageRole.User, `msg ${i}`, {
+        id: `bw-long-${i}`,
+        parent_id: previous,
+        created_at: `2026-12-19T00:00:${String(i,).padStart(2, "0",)}.000Z`,
+      },);
+
+      previous = `bw-long-${i}`;
+    }
+
+    // A sibling on the abandoned branch with the NEWEST timestamp: a
+    // created_at window would let it displace walk position #11.
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "lost tail", {
+      id: "bw-long-abandoned",
+      parent_id: "bw-long-1",
+      created_at: "2026-12-19T00:00:59.500Z",
+    },);
+
+    await insertChatBranches(db, chatId, "bw-long-60", "active", { id: "bw-br-long", },);
+    await insertChatBranches(db, chatId, "bw-long-abandoned", "abandoned", { id: "bw-br-lost", },);
+    await db.updateTable("chats",).set({ active_branch_id: "bw-br-long", },).where("id", "=", chatId,).execute();
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+
+    expect(dispatch.messages,).toHaveLength(50,);
+    expect(dispatch.messages[0]!.id,).toBe("bw-long-11",);
+    expect(dispatch.messages.at(-1,)!.id,).toBe("bw-long-60",);
+
+    expect(dispatch.messages.some((m,) => m.id === "bw-long-abandoned"),).toBe(false,);
+  });
+
+  it("keeps the newest-50 window for a legacy unbranched chat", async () => {
+    const { db, chatId, userId, } = await setup();
+    for (let i = 1; i <= 3; i++) {
+      await insertMessages(db, chatId, userId, MessageRole.User, `legacy ${i}`, {
+        id: `bw-legacy-${i}`,
+        created_at: `2026-12-19T00:00:0${i}.000Z`,
+      },);
+    }
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+
+    expect(dispatch.messages.map((m,) => m.id),).toEqual([
+      "bw-legacy-1",
+      "bw-legacy-2",
+      "bw-legacy-3",
+    ],);
+  });
 });

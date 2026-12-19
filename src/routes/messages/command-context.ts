@@ -25,7 +25,7 @@ import {
   MessageStatus,
 } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { findValidCheckpoint, SUMMARY_CHECKPOINT_METADATA_KEY, } from "../../generation/summary-checkpoint";
+import { findValidCheckpoint, } from "../../generation/summary-checkpoint";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
 import { toErrorMessage, uid, } from "../../utils";
@@ -202,7 +202,11 @@ export interface DispatchContext {
   role: ChatParticipantRole;
   userRole: string | null;
   currentCharacter: CommandContext["currentCharacter"];
-  /** Recent messages in chronological order (oldest first). */
+  /**
+   * Recent messages in chronological order (oldest first), scoped to the
+   * active branch's root-to-tip walk; legacy unbranched chats keep the
+   * newest-50 whole-chat window.
+   */
   messages: NonNullable<CommandContext["messages"]>;
   /**
    * Summary text of the latest valid summary checkpoint on the active
@@ -213,55 +217,76 @@ export interface DispatchContext {
 }
 
 /**
+ * Resolve the active-branch root-to-tip walk for one dispatch: the branch
+ * tip when the chat has an active branch, otherwise the newest row's parent
+ * chain. Shared by the `{{summary}}` checkpoint validation and the dispatch
+ * message window so both see the SAME sequence per dispatch.
+ *
+ * Legacy chats whose rows carry no `parent_id` links are flagged
+ * `legacyUnbranched`: `walkMessagePath` would return only the tip itself, so
+ * callers keep the historical newest-50 whole-chat window there. A dangling
+ * `active_branch_id` (no branch row) falls back the same way.
+ * @param database - Kysely instance
+ * @param chatId - Target chat
+ * @param branchId - The chat's active branch, when set
+ * @returns the walk ids (root-to-tip, possibly just the unlinked tip) and
+ * whether the caller should use the legacy whole-chat window
+ */
+async function resolveDispatchWalk(
+  database: Kysely<DB>,
+  chatId: string,
+  branchId: string | null | undefined,
+): Promise<{ pathIds: string[]; legacyUnbranched: boolean }> {
+  if (branchId) {
+    const branch = await loadBranch(database, chatId, branchId,);
+    if (!branch) { return { pathIds: [], legacyUnbranched: true, }; }
+    return {
+      pathIds: await walkMessagePath(database, chatId, branch.parent_message_id,),
+      legacyUnbranched: false,
+    };
+  }
+
+  const newest = await database
+    .selectFrom("messages",)
+    .select(["id", "parent_id",],)
+    .where("chat_id", "=", chatId,)
+    .orderBy("created_at", "desc",)
+    .executeTakeFirst();
+
+  if (!newest) { return { pathIds: [], legacyUnbranched: true, }; }
+  // Unlinked tip: no walkable chain, keep the legacy window.
+  if (newest.parent_id === null) {
+    return { pathIds: [newest.id,], legacyUnbranched: true, };
+  }
+
+  return {
+    pathIds: await walkMessagePath(database, chatId, newest.id,),
+    legacyUnbranched: false,
+  };
+}
+
+/**
  * Resolve the `{{summary}}` checkpoint for one dispatch by validating against
  * the SAME root-to-tip branch walk the stamper hashed (the assembled prompt),
  * never a bounded window: a checkpoint whose anchor sits older than the
  * fetched 50-row window is still honored (branch-prefix hashes only match
- * over the full walk). Branched chats walk from the active branch's tip;
- * legacy unbranched chats walk the parent chain from the newest row.
+ * over the full walk).
  *
- * Cost: one cheap LIKE probe exits early when the chat has no checkpoint at
- * all; otherwise `walkMessagePath` (bounded at maxDepth 1000) plus two
- * set-based queries. The per-dispatch walk is the price of matching the
- * stamper's hash — see FIXED-summary-window note; a cached walk is the
- * obvious follow-up if it ever shows on a profile.
+ * Cost: shares the per-dispatch walk already computed by
+ * {@link resolveDispatchWalk} (bounded at maxDepth 1000), so this adds only
+ * one set-based `WHERE id IN` fetch over the walk ids — no LIKE probe and no
+ * second walk. @see FIXED-summary-window note; a cached walk is the obvious
+ * follow-up if it ever shows on a profile.
  * @param database - Kysely instance
- * @param chatId - Target chat
+ * @param pathIds - The active branch's root-to-tip walk ids
  * @param branchId - The chat's active branch, when set
  * @returns the newest valid checkpoint summary, or undefined
  */
 async function dispatchCheckpointSummary(
   database: Kysely<DB>,
-  chatId: string,
+  pathIds: string[],
   branchId: string | null | undefined,
 ): Promise<string | undefined> {
-  const probe = await database
-    .selectFrom("messages",)
-    .select(["id",],)
-    .where("chat_id", "=", chatId,)
-    .where("metadata", "like", `%${SUMMARY_CHECKPOINT_METADATA_KEY}%`,)
-    .executeTakeFirst();
-
-  if (!probe) { return undefined; }
-
-  let tipId: string | null;
-  if (branchId) {
-    const branch = await loadBranch(database, chatId, branchId,);
-    if (!branch) { return undefined; }
-    tipId = branch.parent_message_id;
-  } else {
-    const newest = await database
-      .selectFrom("messages",)
-      .select(["id",],)
-      .where("chat_id", "=", chatId,)
-      .orderBy("created_at", "desc",)
-      .executeTakeFirst();
-
-    tipId = newest?.id ?? null;
-  }
-
-  if (tipId === null) { return undefined; }
-  const pathIds = await walkMessagePath(database, chatId, tipId,);
   if (pathIds.length === 0) { return undefined; }
 
   const rows = await database
@@ -279,14 +304,17 @@ async function dispatchCheckpointSummary(
 }
 
 /**
- * Fetch the chat context and the chat's recent messages in one concurrent
- * batch. A rejected leg throws with per-leg labels: the old single blanket
- * message blamed the chat-context lookup even when the messages query was
- * the leg that failed.
+ * Fetch the chat context and the chat's recent messages. The message window
+ * is scoped to the active branch: the chat lookup resolves first (its
+ * `active_branch_id` picks the walk tip), then ONE root-to-tip walk is
+ * computed per dispatch and shared by the message window and the
+ * `{{summary}}` checkpoint validation. A rejected leg throws with per-leg
+ * labels: the old single blanket message blamed the chat-context lookup even
+ * when the messages query was the leg that failed.
  * @param database - Kysely instance
  * @param chatId - Target chat
  * @param actorId - Acting actor id
- * @returns the dispatch context (chronological message history)
+ * @returns the dispatch context (chronological, branch-scoped history)
  * @throws {Error} When either lookup rejects
  */
 export async function fetchDispatchContext(
@@ -296,43 +324,63 @@ export async function fetchDispatchContext(
 ): Promise<DispatchContext> {
   const settled = await Promise.allSettled([
     fetchChatAndRole(database, chatId, actorId,),
-    database
-      .selectFrom("messages",)
-      .select(["id", "role", "content", "created_at",],)
-      .where("chat_id", "=", chatId,)
-      .orderBy("created_at", "desc",)
-      .limit(50,)
-      .execute(),
   ],);
 
-  const failures: string[] = [];
-  for (const [index, outcome,] of settled.entries()) {
-    if (outcome.status !== "rejected") { continue; }
-    const leg = index === 0 ? "chat context lookup" : "recent messages lookup";
-    failures.push(`${leg}: ${toErrorMessage(outcome.reason,)}`,);
-  }
-
-  if (failures.length > 0) {
-    throw new Error(`dispatchCommand: ${failures.join("; ",)}`,);
+  if (settled[0]?.status === "rejected") {
+    throw new Error(`dispatchCommand: chat context lookup: ${toErrorMessage(settled[0].reason,)}`,);
   }
 
   const context = settled[0]?.status === "fulfilled"
     ? settled[0].value
     : { chat: undefined, role: ChatParticipantRole.Member, userRole: null, currentCharacter: undefined, };
 
-  const recent = settled[1]?.status === "fulfilled" ? settled[1].value : [];
-  const chronological = recent.slice().reverse();
+  const branchId = context.chat?.active_branch_id;
+  let messages: DispatchContext["messages"];
+  let pathIds: string[];
+  try {
+    const walk = await resolveDispatchWalk(database, chatId, branchId,);
+    pathIds = walk.pathIds;
+    if (walk.legacyUnbranched || pathIds.length === 0) {
+      // Legacy unbranched chat (no parent_id links, or a dangling branch
+      // pointer): keep the historical newest-50 whole-chat window.
+      const recent = await database
+        .selectFrom("messages",)
+        .select(["id", "role", "content", "created_at",],)
+        .where("chat_id", "=", chatId,)
+        .orderBy("created_at", "desc",)
+        .limit(50,)
+        .execute();
+
+      // Stored newest-first; the command context expects chronological order.
+      messages = recent.slice().reverse();
+    } else {
+      // Branch-scoped window: the last 50 ids of the walk, kept in walk
+      // (chronological) order.
+      const windowIds = pathIds.slice(-50,);
+      const rows = await database
+        .selectFrom("messages",)
+        .select(["id", "role", "content", "created_at",],)
+        .where("id", "in", windowIds,)
+        .execute();
+
+      const byId = new Map(rows.map((row,) => [row.id, row,]),);
+      messages = windowIds
+        .map((id,) => byId.get(id,))
+        .filter((row,) => row !== undefined);
+    }
+  } catch (reason) {
+    throw new Error(`dispatchCommand: recent messages lookup: ${toErrorMessage(reason,)}`,);
+  }
 
   return {
     chat: context.chat,
     role: context.role,
     userRole: context.userRole,
     currentCharacter: context.currentCharacter,
-    // Stored newest-first; the command context expects chronological order.
-    messages: chronological,
+    messages,
     // Latest valid checkpoint on the ACTIVE BRANCH's full root-to-tip walk
     // (the sequence the stamper hashed), not the 50-row window — see
     // dispatchCheckpointSummary.
-    summary: await dispatchCheckpointSummary(database, chatId, context.chat?.active_branch_id,),
+    summary: await dispatchCheckpointSummary(database, pathIds, branchId,),
   };
 }
