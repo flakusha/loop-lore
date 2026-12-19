@@ -18,11 +18,14 @@ export const AdminModelDownloadPlanBody = t.Object({
   maxTotalBytes: t.Optional(t.Number({ minimum: 1, },),),
 }, { additionalProperties: false, },);
 
-/** Start request: the plan fields plus the overwrite policy. */
-export const AdminModelDownloadStartBody = t.Intersect([
-  AdminModelDownloadPlanBody,
-  t.Object({ overwrite: t.Optional(t.Boolean(),), }, { additionalProperties: false, },),
-],);
+/** Start request: the plan fields plus the overwrite policy. Flat object (not
+ * Intersect): both branches carried `additionalProperties: false`, so each
+ * `allOf` branch rejected the other's fields and no start request could
+ * ever validate. */
+export const AdminModelDownloadStartBody = t.Object({
+  ...AdminModelDownloadPlanBody.properties,
+  overwrite: t.Optional(t.Boolean(),),
+}, { additionalProperties: false, },);
 
 const ModelFitSchema = t.Object({
   score: t.Number(),
