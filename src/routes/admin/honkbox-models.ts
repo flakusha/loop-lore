@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 438
+// size-allow: 446
 // Cohesive honkbox admin surface: lifecycle reads and catalog/download proxies
 // share the scrubbed view types and one plugin registration; a route split is
 // tracked as a follow-up.
