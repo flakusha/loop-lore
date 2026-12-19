@@ -49,12 +49,15 @@ export function trapFocus(container: Element,): () => void {
   }
 
   const handleKeyDown = (e: Event,) => {
-    if (!(e instanceof KeyboardEvent) || e.key !== "Tab") { return; }
+    // Duck-type key/shiftKey: real KeyboardEvents carry them, and the fake
+    // DOM in unit tests (no KeyboardEvent global) fires plain objects.
+    const keyEvent = e as KeyboardEvent;
+    if (keyEvent.key !== "Tab") { return; }
 
     const target = eventTarget(e,);
     if (!target || !container.contains(target,)) { return; }
 
-    if (e.shiftKey) {
+    if (keyEvent.shiftKey) {
       // Shift + Tab: move backward
       if (target === first) {
         e.preventDefault();
