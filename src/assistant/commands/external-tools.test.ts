@@ -951,6 +951,37 @@ describe("rooted worktree tool role gate (production filter path)", () => {
     expect(executed[0]?.tool?.name,).toBe(CTX_CALL,);
   });
 
+  test("allowWrite admits other write tools but /ctx can only execute the lean-ctx set", async () => {
+    const executed: { tool?: ToolDefinition }[] = [];
+    const commands = productionCommands((tool,) => {
+      executed.push({ tool, },);
+    },);
+
+    const args = ['{"argv":["lean-ctx","call"]}',];
+    const result = await commands.ctx(
+      ["sandbox_run", ...args, "--worktree", "agent-1",],
+      {
+        chatId: "chat-1",
+        namedArgs: { worktree: "agent-1", },
+        positionalArgs: ["sandbox_run", ...args,],
+        principal: assignedPrincipal,
+        roleInChat: ChatParticipantRole.Owner,
+        userRole: "admin",
+      } as Parameters<typeof commands.ctx>[1],
+    );
+
+    // The rooted set contains sandbox_run (member+ + allowWrite), but the
+    // /ctx leg extracts only ctx_call; the ctx_call handler rejects any
+    // out-of-set tool name.
+    expect(result.systemMessage ?? "",).toContain("ok output",);
+    expect(executed,).toHaveLength(1,);
+    expect(executed[0]?.tool?.name,).toBe(CTX_CALL,);
+
+    const dispatched = await executed[0]!.tool!.handler!({ tool: "sandbox_run", args: {}, },);
+    expect(dispatched.isError,).toBe(true,);
+    expect(dispatched.content,).toContain("sandbox_run",);
+  });
+
   test("a guest is refused: write-capable ctx_call is below the minRole gate", async () => {
     const executed: { tool?: ToolDefinition }[] = [];
     const commands = productionCommands((tool,) => {
