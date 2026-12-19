@@ -51,7 +51,7 @@
         "eslint-plugin-markdown": "^5.1.0",
         "eslint-plugin-sonarjs": "^4.2.3",
         "eslint-plugin-unicorn": "^81.0.2",
-        "fast-check": "^4.11.1",
+        "fast-check": "^5.0.1",
         "globals": "^17.15.0",
         "htmx.org": "4.0.0",
         "jscpd": "5.4.4",
@@ -1392,7 +1392,7 @@
 
     "express-rate-limit": ["express-rate-limit@8.7.6", "", { "dependencies": { "debug": "^4.4.3", "ip-address": "^10.2.0" }, "peerDependencies": { "express": ">= 4.11" } }, "sha512-dJhOEVq65pkGdDvM1sw/w8FbZTC+zvbfK53sW/7wXLnIaNw6p9lD9R5jz87T1XAyOKrxU8ICDlibW9VvlZ9p4Q=="],
 
-    "fast-check": ["fast-check@4.11.1", "", { "dependencies": { "pure-rand": "^8.0.0" } }, "sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA=="],
+    "fast-check": ["fast-check@5.0.1", "", { "dependencies": { "pure-rand": "^8.0.0" } }, "sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA=="],
 
     "fast-decode-uri-component": ["fast-decode-uri-component@1.0.1", "", {}, "sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg=="],
 
