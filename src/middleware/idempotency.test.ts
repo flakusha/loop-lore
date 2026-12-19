@@ -235,10 +235,9 @@ describe("idempotent (memory backend)", () => {
     idem.recordResponse({ method: "POST", route: "/api/x", requestId: "r-5", response, },);
     await flushMicrotasks();
     // TTL expiry requires real wall-clock to advance past `completedAt`.
-    // The 5 ms gap exceeds the 1 ms ttlMs deterministically.
-    await nextTick();
-    await nextTick();
-    await nextTick();
+    // The 5 ms gap exceeds the 1 ms ttlMs deterministically. (nextTick
+    // is not a clock: three ticks can elapse in well under 1 ms.)
+    await new Promise((resolve,) => setTimeout(resolve, 5,));
     expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-5",),),).toBeUndefined();
   });
 

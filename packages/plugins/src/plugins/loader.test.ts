@@ -507,7 +507,7 @@ describe("unloadAllPlugins via single loads", () => {
     const dir = makePluginDir({ "plugin.ts": THROWING_UNLOAD_PLUGIN, });
 
     await loadSinglePlugin(stubDb(), "fixture-unload-boom", dir, "core",);
-    expect(unloadAllPlugins(),).resolves.toBeUndefined();
+    await expect(unloadAllPlugins(),).resolves.toBeUndefined();
 
     expect(registry.listPlugins(),).toEqual([],);
   });
