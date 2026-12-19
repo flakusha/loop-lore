@@ -148,4 +148,48 @@ describeOrSkip("mountPreviewAnchorEditor", () => {
     await flush();
     expect(body.querySelectorAll(".asset-anchor-marker",).length,).toBe(1,);
   });
+
+  test("reads and writes the chosen transform context", async () => {
+    feHandler = (url, opts,) => {
+      if (opts.method === "PUT") { return new Response("{}", { status: 200, },); }
+      expect(url,).toContain("/transform?context=chat_bubble",);
+      return new Response(JSON.stringify({ focal_point_x: 0.25, focal_point_y: 0.75, },), { status: 200, },);
+    };
+
+    const { body, img, } = mountedBody();
+    mountPreviewAnchorEditor(body as unknown as HTMLElement, "a3", "chat_bubble",);
+    await flush();
+    const marker = body.querySelector(".asset-anchor-marker",);
+    expect(marker?.style["left"],).toBe("25%",);
+    expect(marker?.style["top"],).toBe("75%",);
+
+    img.dispatch("click", { clientX: 110, clientY: 70, },);
+    await flush();
+    const put = calls.find((c,) => c.url.includes("/api/v1/assets/a3/transform",) && c.opts.method === "PUT");
+    expect(JSON.parse(put!.opts.body as string,),).toEqual({
+      context: "chat_bubble",
+      focalPointX: 0.5,
+      focalPointY: 0.5,
+    },);
+  });
+
+  test("detect prefills the marker without saving", async () => {
+    feHandler = (url,) => {
+      if (url.includes("/face-anchor",)) {
+        return new Response(JSON.stringify({ x: 0.2, y: 0.9, source: "aux-model", },), { status: 200, },);
+      }
+
+      return new Response("{}", { status: 404, },);
+    };
+
+    const { body, } = mountedBody();
+    mountPreviewAnchorEditor(body as unknown as HTMLElement, "a4",);
+    await flush();
+    body.querySelector("button",)?.dispatch("click",);
+    await flush();
+    const marker = body.querySelector(".asset-anchor-marker",);
+    expect(marker?.style["left"],).toBe("20%",);
+    expect(marker?.style["top"],).toBe("90%",);
+    expect(calls.some((c,) => c.opts.method === "PUT"),).toBe(false,);
+  });
 },);

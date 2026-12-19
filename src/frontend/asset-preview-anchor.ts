@@ -6,9 +6,9 @@
  * click-to-place editor on the preview image, wired to the sprite-context
  * transform endpoints with toast notification.
  */
-import { safeResponseJson, } from "../utils";
+import { clamp, safeResponseJson, } from "../utils";
 import { jsonBody, } from "./alpine/json";
-import { mountAnchorEditor, } from "./asset-anchor";
+import { type AnchorContext, mountAnchorEditor, } from "./asset-anchor";
 import { feFetch, } from "./fe-fetch";
 import { anchorFromTransform, } from "./vn/sprite-anchor";
 
@@ -17,13 +17,15 @@ let anchorCleanup: (() => void) | null = null;
 
 /**
  * Click-to-place face-anchor editor over the preview image. Prefills from
- * the resolved sprite-context transform; each placement PUTs focalPointX/Y.
+ * the resolved transform of the chosen context; each placement PUTs
+ * focalPointX/Y back to that context.
  *
- * @param body
- * @param assetId
+ * @param body - Preview body hosting the image.
+ * @param assetId - Asset being previewed.
+ * @param context - Transform context to read/write (sprite default).
  * @returns {void}
  */
-export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string,): void {
+export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string, context: AnchorContext = "sprite",): void {
   anchorCleanup?.();
   anchorCleanup = null;
   const img = body.querySelector("img",);
@@ -33,10 +35,23 @@ export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string,): v
     body.style.position = "relative";
   }
 
+  // Context selector lives in the preview modal; switching remounts the editor
+  // so the marker prefills from the newly chosen context.
+  const select = body.closest?.("#preview-modal",)?.querySelector<HTMLSelectElement>("[data-field='anchor-context']",);
+  if (select) {
+    if ([...select.options,].some((option,) => option.value === context)) { select.value = context; }
+    select.onchange = () => {
+      const next = select.value;
+      if (next === "sprite" || next === "chat_bubble" || next === "avatar_circle" || next === "gallery") {
+        mountPreviewAnchorEditor(body, assetId, next,);
+      }
+    };
+  }
+
   anchorCleanup = mountAnchorEditor(img, assetId, {
     load: async (id,) => {
       try {
-        const res = await feFetch(`/api/v1/assets/${id}/transform?context=sprite`,);
+        const res = await feFetch(`/api/v1/assets/${id}/transform?context=${context}`,);
         if (!res.ok) { return null; }
         const body = await safeResponseJson(res,);
         if (body === null) {
@@ -53,12 +68,26 @@ export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string,): v
         const res = await feFetch(`/api/v1/assets/${id}/transform`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", },
-          body: jsonBody({ context: "sprite", focalPointX: point.x, focalPointY: point.y, },),
+          body: jsonBody({ context, focalPointX: point.x, focalPointY: point.y, },),
         },);
 
         return res.ok;
       } catch {
         return false;
+      }
+    },
+    detect: async (id,) => {
+      try {
+        const res = await feFetch(`/api/v1/assets/${id}/face-anchor`,);
+        if (!res.ok) { return null; }
+        const body = await safeResponseJson(res,);
+        if (body === null) { return null; }
+        const { x, y, } = body as { x?: unknown; y?: unknown };
+        if (typeof x !== "number" || typeof y !== "number") { return null; }
+        if (!Number.isFinite(x,) || !Number.isFinite(y,)) { return null; }
+        return { x: clamp(x, 0, 1,), y: clamp(y, 0, 1,), };
+      } catch {
+        return null;
       }
     },
     notify: (kind, message,) => {

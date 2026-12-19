@@ -5,9 +5,9 @@
  * Face-anchor editor for the asset preview modal.
  *
  * Click-to-place marker over the preview image: the marker position is the
- * per-image anchor (prefilled from the resolved transform — seed-backed when
- * untouched), persisted to the sprite context on every placement. Manual
- * placement always wins; no automatic detector exists yet.
+ * per-image anchor (prefilled from the resolved transform of the chosen
+ * context), persisted back to that context on every placement. Manual
+ * placement always wins; automatic detection only prefills the marker.
  */
 
 import { clamp, } from "../utils";
@@ -18,11 +18,16 @@ export interface AnchorPoint {
   y: number;
 }
 
+/** Transform contexts the editor can read/write (mirrors TransformContext). */
+export type AnchorContext = "sprite" | "chat_bubble" | "avatar_circle" | "gallery";
+
 /** Transport + notification seams (injected for tests). */
 export interface AnchorEditorDeps {
   load: (assetId: string,) => Promise<AnchorPoint | null>;
   save: (assetId: string, point: AnchorPoint,) => Promise<boolean>;
   notify: (kind: "success" | "error", message: string,) => void;
+  /** Best-effort face suggestion; never persists (manual placement wins). */
+  detect?: (assetId: string,) => Promise<AnchorPoint | null>;
 }
 
 /**
@@ -54,6 +59,18 @@ function makeMarker(): HTMLElement {
   return marker;
 }
 
+/** "Detect face" prefill button (only mounted when a detector is wired). */
+function makeDetectButton(): HTMLButtonElement {
+  const button = document.createElement("button",);
+  button.type = "button";
+  button.className = "btn btn-ghost btn-sm";
+  button.textContent = "Detect face";
+  button.style.position = "absolute";
+  button.style.top = "8px";
+  button.style.right = "8px";
+  return button;
+}
+
 function placeMarker(marker: HTMLElement, point: AnchorPoint,): void {
   marker.style.left = `${point.x * 100}%`;
   marker.style.top = `${point.y * 100}%`;
@@ -72,6 +89,20 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
   if (!parent.style.position) { parent.style.position = "relative"; }
   const marker = makeMarker();
   parent.append(marker,);
+
+  let detectButton: HTMLButtonElement | null = null;
+  if (deps.detect) {
+    const detect = deps.detect;
+    detectButton = makeDetectButton();
+    detectButton.addEventListener("click", () => {
+      detect(assetId,).then((point,) => {
+        // Prefill only: the marker moves, nothing is saved.
+        if (point) { placeMarker(marker, point,); }
+      },).catch(() => undefined);
+    },);
+
+    parent.append(detectButton,);
+  }
 
   deps.load(assetId,).then((point,) => {
     if (point) { placeMarker(marker, point,); }
@@ -92,5 +123,6 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
   return () => {
     img.removeEventListener("click", onClick,);
     marker.remove();
+    detectButton?.remove();
   };
 }

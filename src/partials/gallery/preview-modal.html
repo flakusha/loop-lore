@@ -12,6 +12,15 @@
       <span class="title" data-field="filename"></span>
       <button class="btn-icon" x-on:click="window.closeModal($el)">&times;</button>
     </div>
+    <div style="display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-4)">
+      <label class="form-label" for="anchor-context" style="font-size: var(--text-sm); margin: 0">Anchor context</label>
+      <select id="anchor-context" class="form-input" data-field="anchor-context" style="width: auto">
+        <option value="sprite">Sprite</option>
+        <option value="chat_bubble">Chat bubble</option>
+        <option value="avatar_circle">Avatar circle</option>
+        <option value="gallery">Gallery</option>
+      </select>
+    </div>
     <div class="modal-body" style="padding: 0" data-field="preview-body"></div>
     <div data-field="tags-panel"></div>
     <div class="modal-footer" style="justify-content: space-between">
