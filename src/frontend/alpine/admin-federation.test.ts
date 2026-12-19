@@ -296,13 +296,13 @@ describeOrSkip("admin federation — instance identity and origin actions", () =
     try {
       const state = fresh();
       state.openFederationOrigin("https://gpu.example",);
-      state.openFederationOrigin("http://cpu.example",);
+      state.openFederationOrigin(" http://cpu.example ",);
       state.openFederationOrigin("javascript:alert(1)",);
       state.openFederationOrigin("not a url",);
 
       expect(opened,).toEqual([
-        ["https://gpu.example", "_blank", "noopener,noreferrer",],
-        ["http://cpu.example", "_blank", "noopener,noreferrer",],
+        ["https://gpu.example/", "_blank", "noopener,noreferrer",],
+        ["http://cpu.example/", "_blank", "noopener,noreferrer",],
       ],);
     } finally {
       (globalThis as any).window = realWindow;

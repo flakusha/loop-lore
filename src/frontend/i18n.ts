@@ -204,7 +204,10 @@ export function resolveAutoLocale(): Locale {
  */
 export function getSavedLocaleSelection(): UiLocaleSelection {
   const saved = readLocal("locale",);
-  return saved !== null && isUiLocaleSelection(saved,) ? saved : UI_LOCALE_AUTO;
+  if (saved === null) { return UI_LOCALE_AUTO; }
+  if (isUiLocaleSelection(saved,)) { return saved; }
+  removeLocal("locale",);
+  return UI_LOCALE_AUTO;
 }
 
 /**

@@ -7,14 +7,19 @@
  * under the file-size budget.
  */
 
-/** Only http(s) origins are ever opened. */
-export function isHttpOrigin(origin: string,): boolean {
+/** @returns the parsed href when `origin` is http(s), else null. */
+function normalizeHttpOrigin(origin: string,): string | null {
   try {
     const url = new URL(origin,);
-    return url.protocol === "http:" || url.protocol === "https:";
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Only http(s) origins are ever opened. */
+export function isHttpOrigin(origin: string,): boolean {
+  return normalizeHttpOrigin(origin,) !== null;
 }
 
 /**
@@ -23,8 +28,9 @@ export function isHttpOrigin(origin: string,): boolean {
  * @param origin peer origin
  */
 export function openFederationOrigin(origin: string,): void {
-  if (!isHttpOrigin(origin,)) { return; }
-  window.open(origin, "_blank", "noopener,noreferrer",);
+  const href = normalizeHttpOrigin(origin,);
+  if (href === null) { return; }
+  window.open(href, "_blank", "noopener,noreferrer",);
 }
 
 /** Legacy copy path for non-secure contexts, where `navigator.clipboard` is absent. */

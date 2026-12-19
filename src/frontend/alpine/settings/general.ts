@@ -124,6 +124,12 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
           if (typeof settings.locale === "string") {
             this.locale = explicitLocale(settings.locale,) ?? UI_LOCALE_AUTO;
             if (this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
+          } else if (typeof __USER_ID === "string" && __USER_ID !== "") {
+            // Legacy accounts have no locale key at all: the account default
+            // is auto, so drop any stale device/SSR pin. Anonymous sessions
+            // keep the device pin restored in init().
+            this.locale = UI_LOCALE_AUTO;
+            applyLocalePin(UI_LOCALE_AUTO,);
           }
 
           if (typeof settings.maxTokens === "number") { this.maxTokens = settings.maxTokens; }

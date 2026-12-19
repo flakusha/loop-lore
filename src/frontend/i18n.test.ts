@@ -201,6 +201,7 @@ describe("auto locale selection", () => {
 
     install("ja", "not-a-locale",);
     expect(getSavedLocaleSelection(),).toBe(UI_LOCALE_AUTO,);
+    expect(host.localStorage?.getItem("locale",),).toBeNull();
     expect(getSavedLocale(),).toBe("ja",);
   });
 
