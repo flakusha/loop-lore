@@ -8,6 +8,38 @@ import { forbiddenResponse, jsonError, requireUserId, } from "../../routes/http-
 import { safeJsonStringify, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { getBuffer, } from "../index";
+import { normalizeStreamEventType, } from "../stream-events";
+
+/** Reconnect delay advertised to EventSource clients (ms). */
+const SSE_RETRY_MS = 3000;
+
+/**
+ * Format one SSE frame. The `id` is the replay cursor to echo as
+ * `Last-Event-ID`: `StreamBuffer.replay(from)` returns events with
+ * `sequence >= from`, so emitting `sequence + 1` makes the next reconnect
+ * resume strictly after this event.
+ * @param type
+ * @param data
+ * @param id
+ * @returns Complete SSE frame ending in a blank line.
+ */
+function formatSseFrame(type: string, data: string, id: number,): string {
+  const eventType = normalizeStreamEventType(type,);
+  const dataBlock = Array.from(data.split("\n",), (line,) => `data: ${line}`,).join("\n",);
+  return `id: ${id}\nevent: ${eventType}\n${dataBlock}\n\n`;
+}
+
+/**
+ * SSE `id:` for a synthetic terminal frame. Event frames emit
+ * `sequence + 1`, so the terminal cursor advances past the last emitted id
+ * (and stays at the origin 0 when no events exist) to keep ids strictly
+ * increasing within one stream.
+ * @param currentSequence - `StreamBuffer.currentSequence` (next sequence to assign).
+ * @returns Monotonic replay cursor for the terminal frame.
+ */
+function terminalFrameId(currentSequence: number,): number {
+  return currentSequence === 0 ? 0 : currentSequence + 1;
+}
 
 /**
  * GET /api/generation/stream/:chatId
@@ -58,40 +90,77 @@ export async function handleGenerationStream(
      */
     async start(controller,) {
       const encoder = new TextEncoder();
+      // Send the reconnect delay once at stream start. The browser applies it
+      // to every native EventSource reconnect on this stream.
+      controller.enqueue(encoder.encode(`retry: ${SSE_RETRY_MS}\n\n`,),);
+
       const buffer = await waitForBuffer(chatId, 15_000,);
       if (!buffer) {
-        controller.enqueue(encoder.encode("event: stream-error\ndata: No active generation\n\n",),);
+        controller.enqueue(
+          encoder.encode(formatSseFrame("stream-error", "No active generation", 0,),),
+        );
+
         controller.close();
         return;
       }
 
       for (const event of buffer.replay(replayFrom,)) {
-        const lines = event.html.split("\n",);
-        const dataBlock = Array.from(lines, (l,) => `data: ${l}`,).join("\n",);
-        controller.enqueue(encoder.encode(`event: ${event.type}\n${dataBlock}\n\n`,),);
+        controller.enqueue(
+          encoder.encode(formatSseFrame(event.type, event.html, event.sequence + 1,),),
+        );
       }
 
-      if (buffer.isDone || buffer.hasError) {
-        controller.close();
+      if (buffer.isDone) {
+        try {
+          controller.enqueue(
+            encoder.encode(formatSseFrame("stream-done", "{}", terminalFrameId(buffer.currentSequence,),),),
+          );
+
+          controller.close();
+        } catch {
+          // Ignore
+        }
+
+        return;
+      }
+
+      if (buffer.hasError) {
+        try {
+          const payload = safeJsonStringify({ error: String(buffer.hasError,), },);
+          controller.enqueue(
+            encoder.encode(
+              formatSseFrame(
+                "stream-error",
+                payload.ok ? payload.value : "{}",
+                terminalFrameId(buffer.currentSequence,),
+              ),
+            ),
+          );
+
+          controller.close();
+        } catch {
+          // Ignore
+        }
+
         return;
       }
 
       const unsubscribe = buffer.subscribe(
         (event,) => {
           try {
-            const dataBlock = Array.from(
-              event.html.split("\n",),
-              (l,) => `data: ${l}`,
-            ).join("\n",);
-
-            controller.enqueue(encoder.encode(`event: ${event.type}\n${dataBlock}\n\n`,),);
+            controller.enqueue(
+              encoder.encode(formatSseFrame(event.type, event.html, event.sequence + 1,),),
+            );
           } catch {
             // Controller might be closed — ignore
           }
         },
         () => {
           try {
-            controller.enqueue(encoder.encode("event: stream-done\ndata: {}\n\n",),);
+            controller.enqueue(
+              encoder.encode(formatSseFrame("stream-done", "{}", terminalFrameId(buffer.currentSequence,),),),
+            );
+
             controller.close();
           } catch {
             // Ignore
@@ -101,7 +170,13 @@ export async function handleGenerationStream(
           try {
             const payload = safeJsonStringify({ error: String(error,), },);
             controller.enqueue(
-              encoder.encode(`event: stream-error\ndata: ${payload.ok ? payload.value : "{}"}\n\n`,),
+              encoder.encode(
+                formatSseFrame(
+                  "stream-error",
+                  payload.ok ? payload.value : "{}",
+                  terminalFrameId(buffer.currentSequence,),
+                ),
+              ),
             );
 
             controller.close();

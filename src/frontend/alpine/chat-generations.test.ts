@@ -250,14 +250,15 @@ function jsonRes(body: unknown, status = 200,): Response {
   return new Response(JSON.stringify(body,), { status, },);
 }
 
-type Listener = (event: { data: string },) => void;
+type Listener = (event: { data: string; lastEventId?: string },) => void;
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
+  static readonly OPEN = 1;
   static readonly CLOSED = 2;
   listeners = new Map<string, Listener[]>();
   closed = false;
-  readyState = 1;
+  readyState = FakeEventSource.OPEN;
   constructor(public url: string,) {
     FakeEventSource.instances.push(this,);
   }
@@ -270,8 +271,8 @@ class FakeEventSource {
     this.closed = true;
     this.readyState = FakeEventSource.CLOSED;
   }
-  emit(type: string, data = "",) {
-    for (const cb of this.listeners.get(type,) ?? []) { cb({ data, },); }
+  emit(type: string, data = "", lastEventId = "",) {
+    for (const cb of this.listeners.get(type,) ?? []) { cb({ data, lastEventId, },); }
   }
 }
 
@@ -344,9 +345,29 @@ const realEventSource = (globalThis as Record<string, unknown>)["EventSource"];
 const realDocument = (globalThis as Record<string, unknown>)["document"];
 const realPurify = (globalThis as Record<string, unknown>)["__DOMPurify"];
 const realCatalog = globalThis.__localeStrings;
+const realSessionStorage = (globalThis as Record<string, unknown>)["sessionStorage"];
+
+/** In-memory sessionStorage stand-in so cursor tests are isolated per test. */
+class FakeSessionStorage {
+  private store = new Map<string, string>();
+  getItem(key: string,): string | null {
+    return this.store.get(key,) ?? null;
+  }
+  setItem(key: string, value: string,): void {
+    this.store.set(key, String(value,),);
+  }
+  removeItem(key: string,): void {
+    this.store.delete(key,);
+  }
+}
+
+let sessionStore = new FakeSessionStorage();
+
 function stubGlobals(container: { innerHTML: string } | null, sanitize?: (html: string,) => string,) {
   (globalThis as Record<string, unknown>)["EventSource"] = FakeEventSource;
   FakeEventSource.instances = [];
+  sessionStore = new FakeSessionStorage();
+  (globalThis as Record<string, unknown>)["sessionStorage"] = sessionStore;
   if (container && !(container as { replaceChildren?: unknown }).replaceChildren) {
     (container as { replaceChildren?: () => void }).replaceChildren = () => {};
   }
@@ -382,6 +403,12 @@ afterAll(() => {
     delete (globalThis as Record<string, unknown>)["__DOMPurify"];
   } else {
     (globalThis as Record<string, unknown>)["__DOMPurify"] = realPurify;
+  }
+
+  if (realSessionStorage === undefined) {
+    delete (globalThis as Record<string, unknown>)["sessionStorage"];
+  } else {
+    (globalThis as Record<string, unknown>)["sessionStorage"] = realSessionStorage;
   }
 
   genHandler = null;
@@ -514,6 +541,299 @@ describeOrSkip("connectGenerationSSE", () => {
     es.readyState = FakeEventSource.CLOSED;
     es.emit("error",);
     expect(host.isGenerating,).toBe(false,);
+  });
+
+  test("hard close reconciles with status and reconnects with capped exponential backoff", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: true, attemptId: "a1", lastSeq: 2, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      expect(FakeEventSource.instances.length,).toBe(1,);
+
+      const closeAndProbe = async () => {
+        const es = FakeEventSource.instances[FakeEventSource.instances.length - 1]!;
+        es.readyState = FakeEventSource.CLOSED;
+        es.emit("error",);
+        await settle();
+      };
+
+      const delays = [500, 1000, 2000, 4000, 5000,];
+      for (const delay of delays) {
+        await closeAndProbe();
+        expect(host.isGenerating,).toBe(true,);
+        const before = FakeEventSource.instances.length;
+        await vi.advanceTimersByTime(delay - 1,);
+        expect(FakeEventSource.instances.length,).toBe(before,);
+        await vi.advanceTimersByTime(1,);
+        expect(FakeEventSource.instances.length,).toBe(before + 1,);
+      }
+
+      // The next hard close exhausts the attempt cap; no more reconnects.
+      await closeAndProbe();
+      await vi.advanceTimersByTime(60_000,);
+      expect(FakeEventSource.instances.length,).toBe(6,);
+      expect(apiCalls.filter((c,) => c.url === "/api/v1/generation/status/chat-1").length,).toBe(6,);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
+  test("inactive status stops reconnecting", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: null, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const es = FakeEventSource.instances[0]!;
+      es.readyState = FakeEventSource.CLOSED;
+      es.emit("error",);
+      await settle();
+
+      expect(host.isGenerating,).toBe(false,);
+      expect(apiCalls.some((c,) => c.url === "/api/v1/generation/status/chat-1"),).toBe(true,);
+      await vi.advanceTimersByTime(10_000,);
+      expect(FakeEventSource.instances.length,).toBe(1,);
+      expect(host.loads,).toEqual(["messages", "auto:ai",],);
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
+  test("reconnect ignores replayed ids and accepts newer events", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: true, attemptId: "a1", lastSeq: 3, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const first = FakeEventSource.instances[0]!;
+      first.emit("stream-update", "v1", "1",);
+      first.emit("tool_call", "t1", "2",);
+      first.readyState = FakeEventSource.CLOSED;
+      first.emit("error",);
+      await settle();
+      await vi.advanceTimersByTime(500,);
+
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      const second = FakeEventSource.instances[1]!;
+      second.emit("stream-update", "v1", "1",);
+      second.emit("tool_call", "t1", "2",);
+      expect(host._streamContent,).toBe("v1",);
+      expect(host._streamToolCalls,).toEqual(["t1",],);
+
+      second.emit("stream-update", "v3", "3",);
+      expect(host._streamContent,).toBe("v3",);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
+  test("replayed duplicate frames do not reset the reconnect backoff", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: true, attemptId: "a1", lastSeq: 3, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const first = FakeEventSource.instances[0]!;
+      first.emit("stream-update", "v1", "1",);
+      first.readyState = FakeEventSource.CLOSED;
+      first.emit("error",);
+      await settle();
+      await vi.advanceTimersByTime(500,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+
+      const second = FakeEventSource.instances[1]!;
+      // A replayed duplicate must not reset the attempt counter.
+      second.emit("stream-update", "dup", "1",);
+      expect(host._streamContent,).toBe("v1",);
+      second.readyState = FakeEventSource.CLOSED;
+      second.emit("error",);
+      await settle();
+
+      // Second backoff step is 1000ms, not another 500ms.
+      await vi.advanceTimersByTime(999,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      await vi.advanceTimersByTime(1,);
+      expect(FakeEventSource.instances.length,).toBe(3,);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
+  test("inactive status still replays missed lastSeq then stops", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: 2, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const first = FakeEventSource.instances[0]!;
+      first.readyState = FakeEventSource.CLOSED;
+      first.emit("error",);
+      await settle();
+      expect(host.isGenerating,).toBe(false,);
+
+      await vi.advanceTimersByTime(500,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      const second = FakeEventSource.instances[1]!;
+      second.emit("stream-update", "final", "2",);
+
+      second.readyState = FakeEventSource.CLOSED;
+      second.emit("error",);
+      await settle();
+      await vi.advanceTimersByTime(10_000,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
+  test("persists the last sequence per chat in sessionStorage", () => {
+    stubGlobals(null,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+
+    es.emit("stream-update", "a", "1",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("1",);
+    es.emit("stream-update", "duplicate", "1",);
+    expect(host._streamContent,).toBe("a",);
+    es.emit("tool_call", "t1", "2",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("2",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-2:lastSeq",),).toBeNull();
+    host._cleanupSSE();
+  });
+
+  test("seeds the replay cursor from sessionStorage and drops replayed frames", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ isActive: true, attemptId: "a1", lastSeq: 3, generation: null, },);
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "2",);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    await settle();
+    const es = FakeEventSource.instances[0]!;
+
+    es.emit("stream-update", "old", "2",);
+    es.emit("tool_call", "old-tool", "1",);
+    expect(host._streamContent,).toBe("",);
+    expect(host._streamToolCalls,).toEqual([],);
+    es.emit("stream-update", "new", "3",);
+    expect(host._streamContent,).toBe("new",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("3",);
+    host._cleanupSSE();
+    genHandler = null;
+  });
+
+  test("stale persisted cursor after a recreated buffer does not drop fresh ids", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: null, generation: null, },);
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "9",);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    await settle();
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+    const es = FakeEventSource.instances[0]!;
+    es.emit("stream-update", "fresh", "1",);
+    expect(host._streamContent,).toBe("fresh",);
+    host._cleanupSSE();
+    genHandler = null;
+  });
+
+  test("clears the persisted cursor on terminal stream frames", () => {
+    stubGlobals(null,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+    es.emit("stream-update", "a", "1",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("1",);
+    es.emit("stream-done",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es2 = FakeEventSource.instances[1]!;
+    es2.emit("stream-update", "b", "1",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("1",);
+    es2.emit("stream-error", JSON.stringify({ error: "boom", },),);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+  });
+
+  test("server cursor rewind resets the persisted cursor and replays", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "9",);
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: 2, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      await settle();
+      const first = FakeEventSource.instances[0]!;
+      first.readyState = FakeEventSource.CLOSED;
+      first.emit("error",);
+      await settle();
+      expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+      await vi.advanceTimersByTime(500,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      FakeEventSource.instances[1]!.emit("stream-update", "replayed", "1",);
+      expect(host._streamContent,).toBe("replayed",);
+      expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("1",);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
   });
 },);
 
@@ -667,6 +987,21 @@ describeOrSkip("cancelGeneration", () => {
     const host = genHost();
     await chatGenerations.cancelGeneration!.call(asState(host,),);
     expect(host.toasts.length,).toBe(1,);
+  });
+
+  test("clears the persisted cursor so a fresh generation replays from id 1", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ ok: true, },);
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "7",);
+    const host = genHost();
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+    genHandler = null;
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    FakeEventSource.instances[0]!.emit("stream-update", "fresh", "1",);
+    expect(host._streamContent,).toBe("fresh",);
+    host._cleanupSSE();
   });
 },);
 

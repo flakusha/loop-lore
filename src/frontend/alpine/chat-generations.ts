@@ -45,12 +45,63 @@ import {
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
+// Bounded reconnect for a hard-closed EventSource: 500ms, 1s, 2s, 4s, 5s cap.
+const SSE_RECONNECT_BASE_MS = 500;
+const SSE_RECONNECT_MAX_MS = 5000;
+const SSE_MAX_RECONNECT_ATTEMPTS = 5;
+const sseReconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let nextSseConnectToken = 0;
+const sseConnectTokens = new Map<string, number>();
+
+/** Session-scoped replay cursor key for a chat's generation stream. */
+const sseSeqKey = (chatId: string,) => `loop-lore:gen:chat:${chatId}:lastSeq`;
+
+/** Read the persisted SSE replay cursor for a chat (null when absent/invalid). */
+function readSseLastSeq(chatId: string,): number | null {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(sseSeqKey(chatId,),);
+    if (raw === null || raw === undefined) { return null; }
+    const parsed = Number(raw,);
+    return Number.isFinite(parsed,) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the SSE replay cursor for a chat. */
+function writeSseLastSeq(chatId: string, seq: number,): void {
+  try {
+    globalThis.sessionStorage?.setItem(sseSeqKey(chatId,), String(seq,),);
+  } catch {
+    /* storage unavailable or full — cursor stays in-memory */
+  }
+}
+
+/** Drop the persisted SSE replay cursor for a chat. */
+function clearSseLastSeq(chatId: string,): void {
+  try {
+    globalThis.sessionStorage?.removeItem(sseSeqKey(chatId,),);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Cancel a pending generation-stream reconnect for a chat. */
+function cancelSseReconnect(chatId: string,): void {
+  const timer = sseReconnectTimers.get(chatId,);
+  if (timer !== undefined) {
+    clearTimeout(timer,);
+    sseReconnectTimers.delete(chatId,);
+  }
+}
+
 export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
   /**
    * @param {string} chatId
    * @returns {void}
    */
   connectGenerationSSE(chatId: string,) {
+    cancelSseReconnect(chatId,);
     if (this._generationEventSource) {
       this._generationEventSource.close();
     }
@@ -58,124 +109,243 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     this.isGenerating = true;
 
     const url = `/api/v1/generation/stream/${chatId}`;
-
-    const es = new EventSource(url,);
-
-    this._generationEventSource = es;
+    const self = this;
 
     // Stale-stream guard: handlers close over the chat this stream belongs to
     // and must not write shared stream state after the user switched chats.
-    const isStale = () => this.activeChat !== chatId;
+    const isStale = () => self.activeChat !== chatId;
+    const connectToken = ++nextSseConnectToken;
+    sseConnectTokens.set(chatId, connectToken,);
+    const isSuperseded = () => isStale() || sseConnectTokens.get(chatId,) !== connectToken;
 
-    es.addEventListener("stream-update", (event: MessageEvent,) => {
-      if (isStale()) {
-        return;
-      }
+    let reconnectAttempt = 0;
+    // Last SSE `id:` seen for this chat; replayed frames at or below it are
+    // duplicates after a manual reconnect. Seeded from sessionStorage so the
+    // cursor survives reloads and tab restores.
+    let lastEventId: number | null = readSseLastSeq(chatId,);
 
-      this._streamContent = event.data;
-
-      this.renderStreamContainer();
-
-      this.activeAttemptId = chatId;
-    },);
-
-    es.addEventListener("tool_call", (event: MessageEvent,) => {
-      if (isStale()) {
-        return;
-      }
-
-      this._streamToolCalls.push(event.data,);
-
-      this.renderStreamContainer();
-    },);
-
-    es.addEventListener("pending_message:changed", (event: MessageEvent,) => {
-      if (isStale()) { return; }
-      this.applyPendingMessageState(event.data,);
-    },);
-
-    es.addEventListener("stream-done", () => {
-      // A stale stream must not write shared state — a newer chat may own it.
-      if (isStale()) {
-        return;
-      }
-
-      trackTelemetry("generation.completed", {
-        chatId,
-      },);
-
-      this.isGenerating = false;
-
-      this.activeAttemptId = null;
-
-      this.generationDetail = null;
-
-      this._streamToolCalls = [];
-
-      this._streamContent = "";
-
-      this._cleanupSSE();
-
+    const reloadAfterDone = (): void => {
       void (async () => {
         try {
-          await this.loadMessages();
-          await this.fireAutoQuickReplies("ai",);
+          await self.loadMessages();
+          await self.fireAutoQuickReplies("ai",);
         } catch {
           /* non-critical */
         }
       })();
-    },);
+    };
 
-    es.addEventListener("stream-error", (event: MessageEvent,) => {
-      // A stale stream must not write shared state — a newer chat may own it.
-      if (isStale()) {
+    function scheduleReconnect(): void {
+      if (isSuperseded()) { return; }
+      if (sseReconnectTimers.has(chatId,)) { return; }
+      if (reconnectAttempt >= SSE_MAX_RECONNECT_ATTEMPTS) {
+        log.warn("SSE reconnect attempts exhausted", { chatId, attempts: reconnectAttempt, },);
         return;
       }
 
-      log.warn("generation error via SSE", {
-        chatId,
-        error: event.data,
-      },);
+      const delay = Math.min(SSE_RECONNECT_BASE_MS * 2 ** reconnectAttempt, SSE_RECONNECT_MAX_MS,);
+      reconnectAttempt += 1;
+      const timer = setTimeout(() => {
+        sseReconnectTimers.delete(chatId,);
+        if (isSuperseded() || self._generationEventSource?.readyState === EventSource.OPEN) { return; }
+        open();
+      }, delay,);
 
-      this.isGenerating = false;
+      sseReconnectTimers.set(chatId, timer,);
+    }
 
-      this.activeAttemptId = null;
-
-      this.generationDetail = null;
-
-      this._streamToolCalls = [];
-
-      this._streamContent = "";
-
-      this._cleanupSSE();
-
+    async function reconcileAndMaybeReconnect(): Promise<void> {
+      let active = false;
+      let missed = false;
       try {
-        const data = parseOr(ErrorEvent, jsonParseOr(event.data, null,), {},);
+        const response = await apiFetch(`/api/v1/generation/status/${chatId}`,);
+        if (isSuperseded()) { return; }
+        const data = await safeResponseJson(response,) as {
+          isActive?: boolean;
+          lastSeq?: number | null;
+        } | null;
 
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: data.error ?? t("toasts.generationFailed",),
+        if (data === null) { throw new Error("Malformed JSON response",); }
+        if (isSuperseded()) { return; }
+
+        active = Boolean(data.isActive,);
+        const serverSeq = typeof data.lastSeq === "number" ? data.lastSeq : null;
+        // A server cursor behind the persisted one means the buffer was
+        // evicted/recreated; restart replay instead of dropping every frame.
+        if (serverSeq !== null && lastEventId !== null && serverSeq < lastEventId) {
+          lastEventId = null;
+          clearSseLastSeq(chatId,);
+        }
+
+        missed = serverSeq !== null && (lastEventId === null ? serverSeq > 0 : serverSeq > lastEventId);
+        self.isGenerating = active;
+      } catch (error) {
+        if (isSuperseded()) { return; }
+        log.debug("SSE reconnect status probe failed", {
+          chatId,
+          error: String(error,),
         },);
-      } catch {
-        this.$dispatch?.("show-toast", {
-          type: "error",
-          message: t("toasts.generationFailed",),
-        },);
+
+        active = true;
+        self.isGenerating = active;
       }
-    },);
 
-    es.addEventListener("error", () => {
-      if (es.readyState !== EventSource.CLOSED) {
+      if (active || missed) {
+        scheduleReconnect();
         return;
       }
 
-      log.debug("SSE connection closed permanently", {
-        chatId,
+      self.activeAttemptId = null;
+      self.generationDetail = null;
+      self._cleanupSSE();
+      reloadAfterDone();
+    }
+
+    const acceptFrame = (event: MessageEvent,): boolean => {
+      if (!event.lastEventId) {
+        reconnectAttempt = 0;
+        return true;
+      }
+
+      const id = Number(event.lastEventId,);
+      if (!Number.isFinite(id,)) {
+        reconnectAttempt = 0;
+        return true;
+      }
+
+      if (lastEventId !== null && id <= lastEventId) { return false; }
+      lastEventId = id;
+      reconnectAttempt = 0;
+      writeSseLastSeq(chatId, id,);
+      return true;
+    };
+
+    function open(): void {
+      const es = new EventSource(url,);
+      self._generationEventSource = es;
+
+      es.addEventListener("stream-update", (event: MessageEvent,) => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        if (!acceptFrame(event,)) { return; }
+        self._streamContent = event.data;
+        self.renderStreamContainer();
+        self.activeAttemptId = chatId;
       },);
 
-      this.isGenerating = false;
-      this._cleanupSSE();
-    },);
+      es.addEventListener("tool_call", (event: MessageEvent,) => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        if (!acceptFrame(event,)) { return; }
+        self._streamToolCalls.push(event.data,);
+        self.renderStreamContainer();
+      },);
+
+      es.addEventListener("pending_message:changed", (event: MessageEvent,) => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        if (!acceptFrame(event,)) { return; }
+        self.applyPendingMessageState(event.data,);
+      },);
+
+      es.addEventListener("stream-done", () => {
+        // A stale stream must not write shared state — a newer chat may own it.
+        if (isStale() || self._generationEventSource !== es) { return; }
+        cancelSseReconnect(chatId,);
+        clearSseLastSeq(chatId,);
+
+        trackTelemetry("generation.completed", {
+          chatId,
+        },);
+
+        self.isGenerating = false;
+        self.activeAttemptId = null;
+        self.generationDetail = null;
+        self._streamToolCalls = [];
+        self._streamContent = "";
+        self._cleanupSSE();
+        reloadAfterDone();
+      },);
+
+      es.addEventListener("stream-error", (event: MessageEvent,) => {
+        // A stale stream must not write shared state — a newer chat may own it.
+        if (isStale() || self._generationEventSource !== es) { return; }
+        cancelSseReconnect(chatId,);
+        clearSseLastSeq(chatId,);
+
+        log.warn("generation error via SSE", {
+          chatId,
+          error: event.data,
+        },);
+
+        self.isGenerating = false;
+        self.activeAttemptId = null;
+        self.generationDetail = null;
+        self._streamToolCalls = [];
+        self._streamContent = "";
+        self._cleanupSSE();
+
+        try {
+          const data = parseOr(ErrorEvent, jsonParseOr(event.data, null,), {},);
+
+          self.$dispatch?.("show-toast", {
+            type: "error",
+            message: data.error ?? t("toasts.generationFailed",),
+          },);
+        } catch {
+          self.$dispatch?.("show-toast", {
+            type: "error",
+            message: t("toasts.generationFailed",),
+          },);
+        }
+      },);
+
+      es.addEventListener("error", () => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        // While CONNECTING the browser reconnects natively, echoing the last
+        // id as Last-Event-ID and honoring the server retry directive.
+        if (es.readyState !== EventSource.CLOSED) { return; }
+
+        log.debug("SSE connection closed; reconciling with status probe", {
+          chatId,
+        },);
+
+        self.isGenerating = false;
+        void reconcileAndMaybeReconnect();
+      },);
+    }
+
+    async function validateSeedAndOpen(): Promise<void> {
+      if (lastEventId !== null) {
+        try {
+          const response = await apiFetch(`/api/v1/generation/status/${chatId}`,);
+          if (isSuperseded()) { return; }
+          const data = await safeResponseJson(response,) as {
+            lastSeq?: number | null;
+          } | null;
+
+          if (isSuperseded()) { return; }
+          const serverSeq = data && typeof data.lastSeq === "number" ? data.lastSeq : null;
+          // No buffer or a behind cursor means the buffer was evicted/recreated;
+          // drop the stale cursor so fresh ids are not rejected as duplicates.
+          if (serverSeq === null || serverSeq < lastEventId) {
+            lastEventId = null;
+            clearSseLastSeq(chatId,);
+          }
+        } catch (error) {
+          if (isSuperseded()) { return; }
+          log.debug("SSE initial cursor validation failed", {
+            chatId,
+            error: String(error,),
+          },);
+
+          lastEventId = null;
+          clearSseLastSeq(chatId,);
+        }
+      }
+
+      if (isSuperseded()) { return; }
+      open();
+    }
+
+    void validateSeedAndOpen();
   },
 
   ...chatGenerationPolling,
@@ -235,6 +405,13 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       // the next message load renders the persisted draft.
       this.isGenerating = false;
       this.activeAttemptId = null;
+      const cancelledChatId = this.activeChat;
+      cancelSseReconnect(cancelledChatId ?? "",);
+      if (cancelledChatId) {
+        sseConnectTokens.delete(cancelledChatId,);
+        clearSseLastSeq(cancelledChatId,);
+      }
+
       this._generationEventSource?.close();
       this._generationEventSource = null;
     }
