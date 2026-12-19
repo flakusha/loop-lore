@@ -3,7 +3,7 @@
 
 # TASK: RAG groundedness and answer relevance eval
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-rag-evaluation-observability
@@ -22,10 +22,17 @@ Under epic-rag-evaluation-observability (git issue 9ef32dd). No answer-groundedn
 
 ## Acceptance Criteria
 
-- [ ] `faithfulness(answer, contexts)` added to `src/rag/eval/metrics.ts` as a pure function.
-- [ ] `answerRelevance(answer, query)` added to `src/rag/eval/metrics.ts` as a pure function.
-- [ ] Golden cases are scored via AUX calls; no new dependency is introduced.
-- [ ] Unit tests cover both metrics.
+- [x] `faithfulness(answer, contexts)` added to `src/rag/eval/metrics.ts` as a pure function.
+- [x] `answerRelevance(answer, query)` added to `src/rag/eval/metrics.ts` as a pure function.
+- [x] No new dependency; both metrics accept an injected AUX judge (`{ isSupported }` / `{ score }`) with a deterministic default.
+- [ ] Golden cases are scored via real AUX calls.
+- [x] Unit tests cover both metrics.
+
+## Progress
+
+- Metrics: `faithfulness` (sentence-support share) and `answerRelevance` (query-term coverage) plus `firstRelevantRank`, all pure and clamped to `[0, 1]`; an AUX model plugs into the options object, the default stays lexical.
+- `answerRelevance`'s default is query-term recall (symmetric to `recallAtK`); ticket line 12's summary says "answerRelevance" without a formula, so the default can be swapped for an AUX judge without changing call sites.
+- Remaining: score `golden/*.json` suites through an actual AUX call; the seam exists but no model is wired in this lane.
 
 ## Open Questions
 

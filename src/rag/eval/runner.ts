@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { GoldenSuite, } from "./golden/types";
-import { hitAtK, mrr, recallAtK, } from "./metrics";
+import { firstRelevantRank, mrr, recallAtK, } from "./metrics";
 
 export interface RunResult {
   queryId: string;
@@ -10,6 +10,29 @@ export interface RunResult {
   mrr: number;
   hitAt1: number;
   hitAt3: number;
+  /** 1-based rank of the first expected item, or null when none was retrieved. */
+  rank: number | null;
+}
+
+/** Aggregate ranking quality over a run. */
+export interface RankReport {
+  total: number;
+  hitAt1: number;
+  hitAt3: number;
+  mrr: number;
+}
+
+/**
+ * Summarize per-query ranks as hit@1, hit@3 and mean reciprocal rank.
+ * @param results - output of {@link runSuite}
+ * @returns aggregate report; all-zero for an empty run
+ */
+export function summarizeRanks(results: RunResult[],): RankReport {
+  if (results.length === 0) { return { total: 0, hitAt1: 0, hitAt3: 0, mrr: 0, }; }
+  const hitAt1 = results.filter((result,) => result.rank === 1).length / results.length;
+  const hitAt3 = results.filter((result,) => result.rank !== null && result.rank <= 3).length / results.length;
+  const meanMrr = results.reduce((sum, result,) => sum + result.mrr, 0,) / results.length;
+  return { total: results.length, hitAt1, hitAt3, mrr: meanMrr, };
 }
 
 export interface RunSummary {
@@ -34,8 +57,7 @@ export async function runSuite(
       queryId: q.id,
       recallAt5: recallAtK(actual, q.expectedDocIds, k,),
       mrr: mrr(actual, q.expectedDocIds,),
-      hitAt1: hitAtK(actual, q.expectedDocIds, 1,),
-      hitAt3: hitAtK(actual, q.expectedDocIds, 3,),
+      rank: firstRelevantRank(actual, q.expectedDocIds,),
     },);
   }
 
