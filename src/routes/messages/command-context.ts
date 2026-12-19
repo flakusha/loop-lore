@@ -298,7 +298,7 @@ export async function fetchDispatchContext(
     fetchChatAndRole(database, chatId, actorId,),
     database
       .selectFrom("messages",)
-      .select(["id", "role", "content", "created_at", "metadata",],)
+      .select(["id", "role", "content", "created_at",],)
       .where("chat_id", "=", chatId,)
       .orderBy("created_at", "desc",)
       .limit(50,)

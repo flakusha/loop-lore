@@ -103,6 +103,21 @@ describe("command dispatch modules", () => {
     expect(dispatch.messages,).toEqual([],);
   });
 
+  it("omits message metadata from the fetched dispatch window", async () => {
+    const { db, chatId, userId, } = await setup();
+    await insertMessages(db, chatId, userId, MessageRole.User, "hello", {
+      id: "msg-meta-probe",
+      metadata: JSON.stringify({ layerTrace: "x".repeat(512,), },),
+    },);
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+
+    expect(dispatch.messages,).toHaveLength(1,);
+    const first = dispatch.messages[0]!;
+    expect(first.id,).toBe("msg-meta-probe",);
+    expect("metadata" in first,).toBe(false,);
+  });
+
   it("builds the command context from the dispatch context", async () => {
     const { db, chatId, userId, } = await setup();
     const dispatch = await fetchDispatchContext(db, chatId, userId,);

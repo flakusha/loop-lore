@@ -30,8 +30,6 @@ export interface CommandContext {
     role: string;
     content: string;
     created_at: string;
-    /** Raw `messages.metadata` JSON, when the caller fetched it. */
-    metadata?: string | null;
   }[];
   /**
    * Compaction summary available at dispatch time — the latest valid summary
