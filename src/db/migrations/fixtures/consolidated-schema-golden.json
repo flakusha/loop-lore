@@ -3140,6 +3140,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_cron_job_state_1",
+      "tbl_name": "cron_job_state",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_data_migrations_1",
       "tbl_name": "data_migrations",
       "sql": ""
@@ -4732,7 +4738,7 @@
       "type": "table",
       "name": "assets",
       "tbl_name": "assets",
-      "sql": "CREATE TABLE assets (id text primary key, owner_id text not null references users (id), filename text not null, mime_type text not null, asset_type text not null, size_bytes integer not null, storage_path text not null, storage_backend text default 'local' not null, width integer, height integer, duration_secs real, alt_text text, visibility text default 'private' not null, created_at text default (datetime('now')) not null, encryption_tier text default 'public' not null, encrypted_key_id text, alpha_status text default 'unknown' not null, content_hash text, content_version integer default 0 not null, record_hash text default '' not null, thumbnail_path text, license text, attribution text, phash text)"
+      "sql": "CREATE TABLE assets (id text primary key, owner_id text not null references users (id), filename text not null, mime_type text not null, asset_type text not null, size_bytes integer not null, storage_path text not null, storage_backend text default 'local' not null, width integer, height integer, duration_secs real, alt_text text, visibility text default 'private' not null, created_at text default (datetime('now')) not null, encryption_tier text default 'public' not null, encrypted_key_id text, alpha_status text default 'unknown' not null, content_hash text, content_version integer default 0 not null, record_hash text default '' not null, thumbnail_path text, license text, attribution text, phash text, archived_at text)"
     },
     {
       "type": "table",
@@ -5123,6 +5129,12 @@
       "name": "crafting_station_instances",
       "tbl_name": "crafting_station_instances",
       "sql": "CREATE TABLE crafting_station_instances (id text primary key, station_def_id text not null references crafting_station_defs (id) on delete cascade, world_id text not null references worlds (id) on delete cascade, location_id text references locations (id) on delete set null, owner_actor_id text references actors (id) on delete set null, current_durability integer not null, is_active integer default 1 not null, created_at text not null, updated_at text not null)"
+    },
+    {
+      "type": "table",
+      "name": "cron_job_state",
+      "tbl_name": "cron_job_state",
+      "sql": "CREATE TABLE cron_job_state (name text primary key, last_success_at text, claimed_at text)"
     },
     {
       "type": "table",
@@ -9985,6 +9997,14 @@
         {
           "cid": 23,
           "name": "phash",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 24,
+          "name": "archived_at",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
@@ -17009,6 +17029,35 @@
           "match": "NONE"
         }
       ]
+    },
+    "cron_job_state": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "last_success_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "claimed_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
     },
     "data_migrations": {
       "info": [
