@@ -25,6 +25,8 @@ export interface ProviderInstanceConfig {
   baseUrl: string;
   /** Server-level API key (overridden by user BYO key) */
   apiKey?: string;
+  /** Env var supplying `apiKey` (read at provider construction; the value never lives in config). When set it wins over `apiKey` and must be present + non-empty in the process env. */
+  apiKeyEnv?: string;
   /** Default model ID */
   model: string;
   /** Connection timeout in ms */

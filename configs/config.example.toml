@@ -109,6 +109,22 @@ openaiCompatible = []
 # retries = 3
 # allowUserApiKey = true
 
+# Lemonade (local meta-inference server, lemond) — chat leg via the existing
+# openai-compatible provider; no special-casing in code. Set LEMONADE_API_KEY
+# in lemond's env AND export it for loop-lore; it is read via apiKeyEnv so the
+# value never lives in this file (omit apiKeyEnv when lemond is unauthenticated
+# on loopback). First request auto-loads the model (~17 GB for
+# Inkling-2-Mini-GGUF), hence the long timeout.
+# [[generation.providers.openaiCompatible]]
+# name = "lemonade"
+# label = "Lemonade (local)"
+# baseUrl = "http://localhost:13305/v1"
+# apiKeyEnv = "LEMONADE_API_KEY"
+# model = "Inkling-2-Mini-GGUF"
+# timeout = 300000
+# retries = 2
+# allowUserApiKey = false # never route user BYOK keys to loopback Lemonade
+
 # Example model limits:
 # [generation.providers.openaiCompatible.models.claude-3-opus]
 # contextLimit = 200000

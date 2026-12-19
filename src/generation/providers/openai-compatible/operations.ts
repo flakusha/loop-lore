@@ -33,7 +33,17 @@ export async function listModelsDispatch(state: OpenAiCompatibleState,): Promise
 
   // Honkbox catalogs mix LLMs with SD/LoRA/etc entries. Only LLMs may answer
   // chat and pass this provider's health probe; generic servers omit `kind`.
-  const chatEntries = data.data.filter((m,) => m.kind === undefined || m.kind === null || m.kind === "llm");
+  // Lemonade-style catalogs omit `kind` and carry `labels` instead: entries
+  // with a string `labels` array must include "chat" (embedding/image/tts
+  // entries would otherwise pollute chat discovery). Label-less entries keep
+  // the kind rule unchanged.
+  const chatEntries = data.data.filter((m,) => {
+    if (!(m.kind === undefined || m.kind === null || m.kind === "llm")) { return false; }
+    if (Array.isArray(m.labels,) && m.labels.every((l,) => typeof l === "string")) {
+      return m.labels.includes("chat",);
+    }
+    return true;
+  },);
 
   return Array.from(chatEntries, (m,) => modelInfoFromOpenAi(m,),);
 }

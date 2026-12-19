@@ -38,6 +38,15 @@ export function modelInfoFromOpenAi(raw: Record<string, unknown>,): ModelInfo {
   if (typeof raw.thinking === "boolean") { info.thinking = raw.thinking; }
   if (typeof raw.tool_calling === "boolean") { info.toolCalling = raw.tool_calling; }
   if (Array.isArray(raw.modalities,)) { info.modalities = Array.from(raw.modalities, String,); }
+  // Advisory label mapping (e.g. Lemonade `labels`): only fills fields the
+  // explicit boolean/modalities fields left unset — never overrides them.
+  if (isStringArray(raw.labels,)) {
+    if (info.toolCalling === undefined && raw.labels.includes("tool-calling",)) { info.toolCalling = true; }
+    if (info.thinking === undefined && raw.labels.includes("reasoning",)) { info.thinking = true; }
+    if (info.modalities && raw.labels.includes("vision",) && !info.modalities.includes("vision",)) {
+      info.modalities.push("vision",);
+    }
+  }
   const modality = asModelModality(raw.modality,);
   if (modality) { info.modality = modality; }
   const sizeMatch = /(\d+(?:\.\d+)?\s*[bB])/i.exec(id,);
