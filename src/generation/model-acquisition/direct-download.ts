@@ -16,8 +16,8 @@
  */
 
 import { createHash, randomUUID, } from "node:crypto";
-import { createReadStream, } from "node:fs";
-import { mkdir, open, rename, rm, stat, } from "node:fs/promises";
+import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, } from "node:path";
 import { type FetchResult, proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 import { assertHfRepoPath, hfAuthHeader, hfResolveUrl, isAllowedHfHost, normalizeHfRevision, } from "./hf-source";
@@ -200,7 +200,7 @@ async function openHfStream(
  */
 async function hashFile(path: string,): Promise<string> {
   const hash = createHash("sha256",);
-  for await (const chunk of createReadStream(path,)) { hash.update(chunk as Buffer,); }
+  for await (const chunk of fs.createReadStream(path,)) { hash.update(chunk as Buffer,); }
   return hash.digest("hex",);
 }
 
@@ -230,7 +230,7 @@ async function downloadOne(
     return { ok: false, error: `destination escapes the models root: ${safePath}`, cancelled: false, };
   }
 
-  const existing = await stat(finalPath,).catch(() => undefined);
+  const existing = await fsPromises.stat(finalPath,).catch(() => undefined);
   if (existing?.isFile()) {
     const digest = await hashFile(finalPath,);
     if (file.sha256 !== undefined && digest === file.sha256) {
@@ -242,9 +242,9 @@ async function downloadOne(
     }
   }
 
-  await mkdir(dirname(finalPath,), { recursive: true, },);
+  await fsPromises.mkdir(dirname(finalPath,), { recursive: true, },);
   const tempPath = `${finalPath}.part-${randomUUID()}`;
-  const handle = await open(tempPath, "w",);
+  const handle = await fsPromises.open(tempPath, "w",);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     const response = await openHfStream(
@@ -291,12 +291,12 @@ async function downloadOne(
       throw new Error(`sha256 mismatch for ${safePath}: expected ${file.sha256}, got ${digest}`,);
     }
 
-    await rename(tempPath, finalPath,);
+    await fsPromises.rename(tempPath, finalPath,);
     return { ok: true, outcome: { path: safePath, state: "downloaded", bytes, sha256: digest, }, };
   } catch (error) {
     await reader?.cancel().catch(() => undefined);
     await handle.close().catch(() => undefined);
-    await rm(tempPath, { force: true, },);
+    await fsPromises.rm(tempPath, { force: true, },);
     const cancelled = isAbort(error, ctx.signal,);
     return {
       ok: false,
@@ -313,7 +313,7 @@ async function downloadOne(
  */
 export async function downloadHfFiles(opts: DirectDownloadOptions,): Promise<DirectDownloadResult> {
   const destinationDir = resolve(opts.destinationDir,);
-  await mkdir(destinationDir, { recursive: true, },);
+  await fsPromises.mkdir(destinationDir, { recursive: true, },);
 
   let revision: string;
   try {

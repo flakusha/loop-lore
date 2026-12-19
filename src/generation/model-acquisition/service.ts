@@ -24,7 +24,7 @@
 
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { stat, statfs, } from "node:fs/promises";
+import fsPromises from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, } from "node:path";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -238,7 +238,7 @@ export function isComfyUIModelRole(value: string,): value is ComfyUIModelRole {
 
 /** @param path - file or directory @returns whether it is an existing directory */
 async function isDirectory(path: string,): Promise<boolean> {
-  const info = await stat(path,).catch(() => undefined);
+  const info = await fsPromises.stat(path,).catch(() => undefined);
   return info?.isDirectory() ?? false;
 }
 
@@ -354,7 +354,7 @@ function selectHfFiles(
  * @returns free bytes on its filesystem, or undefined when unreadable
  */
 async function freeBytes(path: string,): Promise<number | undefined> {
-  const stats = await statfs(path,).catch(() => undefined);
+  const stats = await fsPromises.statfs(path,).catch(() => undefined);
   return stats ? Number(stats.bavail,) * Number(stats.bsize,) : undefined;
 }
 
@@ -481,7 +481,7 @@ async function planDirect(
       return { ok: false, code: "invalid", error: `file escapes the destination: ${entry.path}`, };
     }
 
-    const info = await stat(finalPath,).catch(() => undefined);
+    const info = await fsPromises.stat(finalPath,).catch(() => undefined);
     files.push({
       path: entry.path,
       ...(entry.sizeBytes !== undefined ? { sizeBytes: entry.sizeBytes, } : {}),

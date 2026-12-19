@@ -107,16 +107,16 @@ const BASELINE = [
   "src/harness/query.ts",
   // ast-grep root canonicalizer: its realpath must observe the REAL
   // filesystem (same deliberate interception-proof form as
-  // worktree-scope.ts below) — the default is injectable for tests.
+  // scope-path.ts below) — the default is injectable for tests.
   "src/harness/ast-grep-cli.ts",
   // Instance-registry root canonicalizer: same REAL-filesystem realpath
   // rationale as ast-grep-cli.ts above; the default is injectable for tests.
   "src/harness/instance-registry.ts",
-  // Containment guard: its realpath must observe the REAL filesystem even
-  // inside an active sandbox scope — a policed realpath would make the guard
-  // judge the sandbox allowlist (and recurse through the interceptor) instead
-  // of resolving actual symlinks.
-  "src/harness/worktree-scope.ts",
+  // Shared containment primitive behind the guards above: the named realpath
+  // import is the deliberate interception-proof form — a policed realpath
+  // would make the guard judge the sandbox allowlist (and recurse through
+  // the interceptor) instead of resolving actual symlinks.
+  "src/harness/scope-path.ts",
   "src/i18n/locale-loader.ts",
   // Test-only fake ACP server (never reachable from a command handler): it
   // writes the ephemeral spawn script under an mkdtemp tmpdir and rmSync's
@@ -154,6 +154,9 @@ const BASELINE = [
   // here would recurse into the interceptor it is deciding for.
   "src/harness/project-metadata/items.ts",
   "src/harness/project-metadata/load.ts",
+  // Eval-only fixture loader (golden/known-answer JSONL): imported only by
+  // its own test suite, never reachable from a command handler.
+  "src/rag/eval/known-answer.ts",
 ];
 
 /**
