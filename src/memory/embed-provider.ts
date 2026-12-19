@@ -12,6 +12,7 @@
  *   OLLAMA_EMBED_MODEL   embedding model id (default "nomic-embed-text")
  *   EMBEDDINGS_API       "ollama" (default) | "openai"
  *   EMBEDDINGS_BASE_URL  EMBEDDINGS_BASE_URL -> OLLAMA_BASE_URL -> localhost:11434
+ *   E2E_EMBEDDINGS_KEY / LEMONADE_API_KEY  loopback embeddings bearer key
  */
 import { embedDispatch, } from "../generation/providers/ollama-native/operations";
 import type { OllamaNativeState, } from "../generation/providers/ollama-native/types";
@@ -104,18 +105,26 @@ function isLoopback(base: string,): boolean {
  * Bearer key for the OpenAI-compatible embeddings transport.
  *
  * E2E_EMBEDDINGS_KEY is the surface-specific key and is always used.
+ * LEMONADE_API_KEY is the local Lemonade server key: after the explicit key,
+ * it is sent to a loopback endpoint (localhost Lemonade / llama.cpp).
  * BYOK_E2E_API_KEY is the shared OpenRouter key: it is only sent to a remote
  * endpoint, never to a loopback one, so a local llama.cpp server keeps
- * working unauthenticated exactly as before.
+ * working unauthenticated exactly as before and a user's BYO key is never
+ * forwarded to loopback Lemonade.
  * @param base
  * @returns {string | undefined}
  */
 function resolveEmbeddingsApiKey(base: string,): string | undefined {
   const explicit = process.env.E2E_EMBEDDINGS_KEY?.trim();
   if (explicit) { return explicit; }
+  if (isLoopback(base,)) {
+    const lemonade = process.env.LEMONADE_API_KEY?.trim();
+    return lemonade || undefined;
+  }
+
   const shared = process.env.BYOK_E2E_API_KEY?.trim();
   if (!shared) { return undefined; }
-  return isLoopback(base,) ? undefined : shared;
+  return shared;
 }
 
 /**

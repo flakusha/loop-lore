@@ -65,6 +65,7 @@ export const AdminSetupProviderBody = t.Object({
   apiKey: t.Optional(t.String({ maxLength: 4096, },),),
   allowedHosts: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 253, },),),),
   setDefault: t.Optional(t.Boolean(),),
+  allowUserApiKey: t.Optional(t.Boolean(),),
 },);
 
 /** A stored provider instance — never carries key material. */
@@ -76,6 +77,8 @@ export const AdminServerProviderDescriptor = t.Object({
   kind: t.Optional(ServerProviderKindSchema,),
   allowedHosts: t.Array(t.String()),
   hasApiKey: t.Boolean(),
+  /** Whether the stored instance accepts user BYO API keys. */
+  allowUserApiKey: t.Optional(t.Boolean(),),
   /** Whether the instance is live in the provider registry. */
   state: t.Union([t.Literal("live"), t.Literal("error"),],),
   /** Why the instance is not live — present only in the error state. */

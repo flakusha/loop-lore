@@ -619,6 +619,7 @@
       "apiKey": "Clé d'API",
       "apiKeyStored": "Une clé est déjà enregistrée. Laissez ce champ vide pour la conserver.",
       "setDefault": "Définir comme fournisseur par défaut",
+      "allowUserApiKey": "Autoriser les clés API personnelles des utilisateurs pour ce fournisseur",
       "testTitle": "Tester la connexion et les rôles",
       "test": "Tester la connexion",
       "unreachable": "Injoignable",

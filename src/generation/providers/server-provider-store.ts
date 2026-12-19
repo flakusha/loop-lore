@@ -25,6 +25,7 @@ import { getProvider, unregisterProvider, } from "./registry";
 import { auditProviderStore, } from "./server-provider-audit";
 import {
   assertValidServerProviderName,
+  isLoopbackBaseUrl,
   isServerProviderKind,
   resolveApprovedHosts,
   type ServerProviderDescriptor,
@@ -87,6 +88,7 @@ export async function listServerProviders(db: Kysely<DB>,): Promise<ServerProvid
       kind: provider.kind ?? "openai-compatible",
       allowedHosts: provider.allowedHosts,
       hasApiKey: apiKey !== undefined && apiKey !== "",
+      allowUserApiKey: provider.allowUserApiKey,
       state: live ? "live" : "error",
       error: live ? undefined : inactiveReason(provider, apiKey,),
     },);
@@ -196,7 +198,10 @@ export async function saveServerProvider(
     allowedHosts,
     timeout: input.timeout ?? DEFAULT_TIMEOUT_MS,
     retries: input.retries ?? DEFAULT_RETRIES,
-    allowUserApiKey: input.allowUserApiKey ?? true,
+    // Loopback instances default to denying BYO keys; an update keeps the
+    // stored intent instead of silently flipping it back to true.
+    allowUserApiKey: input.allowUserApiKey ??
+      (isUpdate ? previous?.allowUserApiKey !== false : !isLoopbackBaseUrl(input.baseUrl,)),
     setDefault: becomesDefault,
   };
 
@@ -242,6 +247,7 @@ export async function saveServerProvider(
     model: record.model,
     allowedHosts: record.allowedHosts,
     hasApiKey: apiKey !== "",
+    allowUserApiKey: record.allowUserApiKey,
     state: "live",
   };
 }

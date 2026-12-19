@@ -11,6 +11,7 @@ export interface ProviderDescriptor {
   kind?: string;
   allowedHosts: string[];
   hasApiKey: boolean;
+  allowUserApiKey?: boolean;
   /** Whether the instance is live in the provider registry. */
   state: "live" | "error";
   /** Why the instance is not live — present only in the error state. */
@@ -79,6 +80,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     label: "Ollama",
     baseUrl: "http://localhost:11434/v1",
     model: "llama3.2",
+    kind: "openai-compatible",
+  },
+  {
+    id: "lemonade",
+    label: "Lemonade (local)",
+    baseUrl: "http://localhost:13305/v1",
+    model: "Inkling-2-Mini-GGUF",
     kind: "openai-compatible",
   },
   {

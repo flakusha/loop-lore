@@ -309,6 +309,82 @@ describe("admin setup-provider routes", () => {
     expect(body.provider.hasApiKey,).toBe(false,);
   });
 
+  test("POST stores allowUserApiKey and a loopback provider defaults to false", async () => {
+    const app = makeApp(db, "admin",);
+    const create = await app.handle(
+      new Request("http://localhost/api/v1/admin/setup/providers", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "lemonade-local",
+          label: "Lemonade",
+          baseUrl: "http://127.0.0.1:13305/v1",
+          model: "Inkling-2-Mini-GGUF",
+        },),
+      },),
+    );
+
+    expect(create.status,).toBe(200,);
+    registered.push("lemonade-local",);
+    const created = await create.json() as {
+      provider: { allowUserApiKey: boolean; hasApiKey: boolean };
+    };
+
+    expect(created.provider.allowUserApiKey,).toBe(false,);
+    expect(created.provider.hasApiKey,).toBe(false,);
+
+    // An update that omits allowUserApiKey keeps the stored false.
+    const update = await app.handle(
+      new Request("http://localhost/api/v1/admin/setup/providers", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "lemonade-local",
+          label: "Lemonade",
+          baseUrl: "http://127.0.0.1:13305/v1",
+          model: "Inkling-2-Mini-GGUF",
+          apiKey: "lm-route-key",
+        },),
+      },),
+    );
+
+    expect(update.status,).toBe(200,);
+    const updated = await update.json() as {
+      provider: { allowUserApiKey: boolean; hasApiKey: boolean };
+    };
+
+    expect(updated.provider.allowUserApiKey,).toBe(false,);
+    expect(updated.provider.hasApiKey,).toBe(true,);
+
+    // A remote provider can opt out explicitly and the listing exposes it.
+    const remote = await app.handle(
+      new Request("http://localhost/api/v1/admin/setup/providers", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "remote-opt-out",
+          label: "Remote Opt Out",
+          baseUrl: "https://api.example.com/v1",
+          model: "demo-model",
+          allowUserApiKey: false,
+        },),
+      },),
+    );
+
+    expect(remote.status,).toBe(200,);
+    registered.push("remote-opt-out",);
+    const remoteBody = await remote.json() as { provider: { allowUserApiKey: boolean } };
+    expect(remoteBody.provider.allowUserApiKey,).toBe(false,);
+
+    const list = await app.handle(new Request("http://localhost/api/v1/admin/setup/providers",),);
+    const listing = await list.json() as {
+      providers: { name: string; allowUserApiKey: boolean }[];
+    };
+
+    const lemonade = listing.providers.find((entry,) => entry.name === "lemonade-local");
+    expect(lemonade?.allowUserApiKey,).toBe(false,);
+  });
+
   test("GET reports the live state of a stored provider", async () => {
     const app = makeApp(db, "admin",);
     const create = await app.handle(

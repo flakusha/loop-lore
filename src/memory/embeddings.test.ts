@@ -63,6 +63,9 @@ let nextOpenAIEmbedding: number[] | null = null;
 /** Last JSON body received by the fake /v1/embeddings endpoint. */
 let lastOpenAIBody: { model?: string; input?: string } | undefined;
 
+/** Authorization header received by the fake /v1/embeddings endpoint. */
+let lastOpenAIAuth: string | null | undefined;
+
 /** Rerank response served next at /rerank (null → 500 error). */
 let nextRerank:
   | { results: { index: number; score?: unknown; relevance_score?: unknown }[] }
@@ -72,6 +75,7 @@ let nextRerank:
 function resetEmbedBodies(): void {
   lastEmbedBody = undefined;
   lastOpenAIBody = undefined;
+  lastOpenAIAuth = undefined;
 }
 
 /** Last JSON body received by the fake /rerank endpoint. */
@@ -103,6 +107,7 @@ const server = Bun.serve({
     }
 
     if (pathname === "/v1/embeddings") {
+      lastOpenAIAuth = req.headers.get("authorization",);
       lastOpenAIBody = await req.json() as { model?: string; input?: string };
       if (nextOpenAIEmbedding === null) {
         return Response.json({ error: "no model loaded", }, { status: 500, },);
@@ -134,6 +139,9 @@ const ORIGINAL_ENV: Record<string, string | undefined> = {
   OLLAMA_EMBED_MODEL: process.env.OLLAMA_EMBED_MODEL,
   RERANK_BASE_URL: process.env.RERANK_BASE_URL,
   RERANK_MODEL: process.env.RERANK_MODEL,
+  E2E_EMBEDDINGS_KEY: process.env.E2E_EMBEDDINGS_KEY,
+  LEMONADE_API_KEY: process.env.LEMONADE_API_KEY,
+  BYOK_E2E_API_KEY: process.env.BYOK_E2E_API_KEY,
 };
 
 beforeAll(() => {
@@ -204,6 +212,56 @@ describe("embedText", () => {
     expect(lastOpenAIBody?.model,).toBe("text-embedder-under-test",);
     expect(lastOpenAIBody?.input,).toBe("openai me",);
     expect(lastEmbedBody,).toBeUndefined(); // ollama route not touched
+  });
+
+  test("LEMONADE_API_KEY authorises the loopback openai embeddings transport", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("lemonade me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer lm-fake-key",);
+  });
+
+  test("no Authorization header reaches loopback embeddings when no key is set", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    delete process.env.BYOK_E2E_API_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("anonymous me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
+  });
+
+  test("E2E_EMBEDDINGS_KEY wins over LEMONADE_API_KEY", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.E2E_EMBEDDINGS_KEY = "explicit-key";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("explicit me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer explicit-key",);
+  });
+
+  test("a user BYOK key is never sent to loopback embeddings", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    process.env.BYOK_E2E_API_KEY = "byo-secret";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("byo me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
   });
 
   test("default transport stays on the ollama /api/embed route", async () => {

@@ -29,6 +29,7 @@ export interface ProviderPayload {
   kind?: string;
   apiKey?: string;
   setDefault?: boolean;
+  allowUserApiKey?: boolean;
 }
 
 /** Error body the admin API answers with: `{ error, code, meta }`. */

@@ -18,6 +18,16 @@ import type { ProviderPayload, } from "./api";
 import { deriveProviderName, MODEL_ROLES, PROVIDER_PRESETS, } from "./presets";
 import type { ProviderDescriptor, } from "./presets";
 
+/** True when a base URL points at this machine (mirrors isLoopbackBaseUrl on the server). */
+function isLoopbackUrl(baseUrl: string,): boolean {
+  try {
+    const host = new URL(baseUrl,).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
 /** State of the two-screen provider connection wizard. */
 export interface ProviderWizardState {
   open: boolean;
@@ -31,6 +41,8 @@ export interface ProviderWizardState {
   kind: string;
   apiKey: string;
   setDefault: boolean;
+  /** Whether users may route their own BYO keys to this provider. */
+  allowUserApiKey: boolean;
   hasStoredKey: boolean;
   saving: boolean;
   error: string;
@@ -104,6 +116,7 @@ export function createProviderWizard(): ProviderWizardSlice {
     kind: "openai-compatible",
     apiKey: "",
     setDefault: false,
+    allowUserApiKey: true,
     hasStoredKey: false,
     saving: false,
     error: "",
@@ -136,6 +149,7 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.kind = "openai-compatible";
       this.wizard.apiKey = "";
       this.wizard.setDefault = false;
+      this.wizard.allowUserApiKey = true;
       this.wizard.hasStoredKey = false;
       this.wizard.error = "";
       this.wizard.savedName = "";
@@ -169,6 +183,8 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.baseUrl = preset.baseUrl;
       this.wizard.model = preset.model;
       this.wizard.kind = preset.kind;
+      // Local servers must never receive a user's BYO key.
+      this.wizard.allowUserApiKey = !isLoopbackUrl(preset.baseUrl,);
     },
 
     editProvider(this: ProviderWizardScope, name: string,): void {
@@ -183,6 +199,7 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.kind = provider.kind ?? preset?.kind ?? "openai-compatible";
       this.wizard.apiKey = "";
       this.wizard.hasStoredKey = provider.hasApiKey;
+      this.wizard.allowUserApiKey = provider.allowUserApiKey !== false;
       this.wizard.setDefault = false;
       this.wizard.error = "";
       this.wizard.step = 1;
@@ -202,6 +219,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         baseUrl: this.wizard.baseUrl,
         model: this.wizard.model,
         setDefault: this.wizard.setDefault,
+        allowUserApiKey: this.wizard.allowUserApiKey,
       };
 
       // The backend defaults an absent kind to openai-compatible — only the

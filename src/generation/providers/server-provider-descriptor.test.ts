@@ -10,6 +10,7 @@ import { describe, expect, test, } from "bun:test";
 import {
   assertValidServerProviderName,
   descriptorNameFromKey,
+  isLoopbackBaseUrl,
   isServerProviderKind,
   parseStoredServerProvider,
   resolveApprovedHosts,
@@ -125,6 +126,16 @@ describe("parseStoredServerProvider", () => {
       name: "acme",
       baseUrl: "https://api.example.com/v1",
     },),),).toBeNull();
+  });
+});
+
+describe("isLoopbackBaseUrl", () => {
+  test("recognises loopback hosts only", () => {
+    expect(isLoopbackBaseUrl("http://localhost:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("http://127.0.0.1:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("http://[::1]:13305/v1",),).toBe(true,);
+    expect(isLoopbackBaseUrl("https://api.example.com/v1",),).toBe(false,);
+    expect(isLoopbackBaseUrl("not-a-url",),).toBe(false,);
   });
 });
 

@@ -136,6 +136,7 @@ describe("provider connection wizard", () => {
       baseUrl: "https://api.openai.com/v1",
       model: "gpt-4o-mini",
       setDefault: false,
+      allowUserApiKey: true,
       apiKey: "sk-secret",
     },);
 
@@ -409,6 +410,29 @@ describe("provider connection wizard", () => {
     expect(renderedToasts(),).toHaveLength(0,);
   });
 
+  test("a loopback preset turns allowUserApiKey off in the payload", async () => {
+    handler = async (_url: string, init: RequestInit,) => {
+      if (init.method === "POST") { return jsonResponse({ ok: true, provider: savedProvider, },); }
+      return jsonResponse({ providers: [], },);
+    };
+
+    const wizard = createProviderWizard();
+    wizard.selectPreset("lemonade",);
+    wizard.wizard.apiKey = "sk-local";
+
+    await wizard.saveProvider();
+
+    expect(calls[0]?.body,).toEqual({
+      name: "lemonade",
+      label: "Lemonade (local)",
+      baseUrl: "http://localhost:13305/v1",
+      model: "Inkling-2-Mini-GGUF",
+      setDefault: false,
+      allowUserApiKey: false,
+      apiKey: "sk-local",
+    },);
+  });
+
   test("a native preset carries its kind onto the wire", async () => {
     handler = async (_url: string, init: RequestInit,) => {
       if (init.method === "POST") { return jsonResponse({ ok: true, provider: savedProvider, },); }
@@ -428,6 +452,7 @@ describe("provider connection wizard", () => {
       model: "claude-sonnet-4-5",
       kind: "anthropic",
       setDefault: false,
+      allowUserApiKey: true,
       apiKey: "sk-secret",
     },);
   });

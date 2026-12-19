@@ -70,6 +70,11 @@
         {{{t("admin.providerWizard.setDefault")}}}
       </label>
 
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px">
+        <input type="checkbox" x-model="wizard.allowUserApiKey" />
+        {{{t("admin.providerWizard.allowUserApiKey")}}}
+      </label>
+
       <p x-show="wizard.error;" style="color: #c00; font-size: 12px; margin: 0" x-text="wizard.error;"></p>
 
       <div x-show="wizard.providers.length > 0;">

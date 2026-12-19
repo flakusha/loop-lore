@@ -84,6 +84,8 @@ export interface ServerProviderDescriptor {
   kind?: ServerProviderKind;
   /** Whether a sealed API key is stored for this instance. */
   hasApiKey: boolean;
+  /** Whether the instance accepts user BYO API keys. */
+  allowUserApiKey: boolean;
   /** Whether the instance is live in the provider registry. */
   state: ServerProviderState;
   /** Why the instance is not live — present only in the "error" state. */
@@ -218,6 +220,22 @@ function isHostnameLabel(label: string,): boolean {
   }
 
   return true;
+}
+
+/**
+ * Whether a base URL points at this machine (localhost / 127.0.0.1 / ::1).
+ * Loopback instances default to allowUserApiKey=false so a user's BYO key is
+ * never forwarded to a local server.
+ * @param baseUrl - provider base URL
+ * @returns true for a loopback host
+ */
+export function isLoopbackBaseUrl(baseUrl: string,): boolean {
+  try {
+    const host = new URL(baseUrl,).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  } catch {
+    return false;
+  }
 }
 
 /**

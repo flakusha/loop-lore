@@ -60,7 +60,18 @@ describe("AdminSetupProviderBody", () => {
       apiKey: "sk-value",
       allowedHosts: ["api.example.com",],
       setDefault: true,
+      allowUserApiKey: false,
     },)).toBe(true,);
+  });
+
+  test("rejects a non-boolean allowUserApiKey", () => {
+    expect(Value.Check(AdminSetupProviderBody, {
+      name: "acme",
+      label: "Acme",
+      baseUrl: "https://api.example.com/v1",
+      model: "demo-model",
+      allowUserApiKey: "no",
+    },)).toBe(false,);
   });
 
   test("rejects an instance name the store could not address", () => {

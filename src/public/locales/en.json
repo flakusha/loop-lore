@@ -706,6 +706,7 @@
       "apiKey": "API key",
       "apiKeyStored": "A key is already stored. Leave this blank to keep it.",
       "setDefault": "Set as default provider",
+      "allowUserApiKey": "Allow users' own API keys for this provider",
       "testTitle": "Test connection & roles",
       "test": "Test connection",
       "unreachable": "Unreachable",

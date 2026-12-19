@@ -619,6 +619,7 @@
       "apiKey": "API キー",
       "apiKeyStored": "キーはすでに保存されています。空欄のままにすると保存済みのキーが維持されます。",
       "setDefault": "既定のプロバイダーに設定",
+      "allowUserApiKey": "このプロバイダーでユーザー自身の API キーを許可する",
       "testTitle": "接続とロールの確認",
       "test": "接続をテスト",
       "unreachable": "接続できません",

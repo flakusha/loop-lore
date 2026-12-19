@@ -619,6 +619,7 @@
       "apiKey": "API 키",
       "apiKeyStored": "키가 이미 저장되어 있습니다. 비워 두면 저장된 키가 유지됩니다.",
       "setDefault": "기본 제공자로 설정",
+      "allowUserApiKey": "이 제공자에 사용자 고유 API 키 허용",
       "testTitle": "연결 및 역할 테스트",
       "test": "연결 테스트",
       "unreachable": "연결 불가",

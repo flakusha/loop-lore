@@ -619,6 +619,7 @@
       "apiKey": "API-Schlüssel",
       "apiKeyStored": "Ein Schlüssel ist bereits gespeichert. Leer lassen, um ihn beizubehalten.",
       "setDefault": "Als Standard-Provider festlegen",
+      "allowUserApiKey": "Eigene API-Schlüssel von Benutzern für diesen Anbieter erlauben",
       "testTitle": "Verbindung und Rollen testen",
       "test": "Verbindung testen",
       "unreachable": "Nicht erreichbar",

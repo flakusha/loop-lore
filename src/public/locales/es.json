@@ -619,6 +619,7 @@
       "apiKey": "Clave de API",
       "apiKeyStored": "Ya hay una clave guardada. Déjala vacía para conservarla.",
       "setDefault": "Establecer como proveedor predeterminado",
+      "allowUserApiKey": "Permitir las claves API propias de los usuarios para este proveedor",
       "testTitle": "Probar la conexión y los roles",
       "test": "Probar conexión",
       "unreachable": "Inaccesible",
