@@ -227,6 +227,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/grading/decisions | Get grading decisions |
 | GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
 | GET | /api/v1/admin/honkbox/catalog | List honkbox curated catalog |
+| POST | /api/v1/admin/honkbox/catalog/provenance/refresh | Refresh honkbox model provenance metadata |
 | GET | /api/v1/admin/honkbox/downloads | List honkbox download jobs |
 | POST | /api/v1/admin/honkbox/downloads | Create a honkbox managed download |
 | DELETE | /api/v1/admin/honkbox/downloads/{id} | Cancel a honkbox managed download |
@@ -236,7 +237,10 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/honkbox/model-catalog/{source}/* | Read one honkbox remote catalog model |
 | GET | /api/v1/admin/honkbox/model-catalog/search | Search the honkbox remote model catalog |
 | GET | /api/v1/admin/honkbox/models | List honkbox installed models |
+| DELETE | /api/v1/admin/honkbox/models/{slug} | Delete one honkbox model |
 | GET | /api/v1/admin/honkbox/models/{slug}/fit | Read honkbox fit for one model slug |
+| POST | /api/v1/admin/honkbox/models/{slug}/unload | Unload one resident honkbox model |
+| POST | /api/v1/admin/honkbox/models/refresh | Re-scan the honkbox model registry |
 | GET | /api/v1/admin/honkbox/status | Read honkbox capability and queue status |
 | POST | /api/v1/admin/instances/sweep-owner | Fail the in-flight rows of one retired instance |
 | GET | /api/v1/admin/integration-tokens | — |

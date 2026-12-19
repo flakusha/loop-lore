@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
+// Cohesive admin schema barrel: one bounded schema per admin route; the
+// remote-model fields share the honkbox download contract.
 
 /**
  * Admin route validation schemas.
@@ -330,7 +333,11 @@ export const AdminHonkboxCatalogSearchQuery = t.Object({
  * Body for POST /api/v1/admin/honkbox/downloads (honkbox `DownloadRequest`
  * subset). Exactly one source form is enforced in the route: `repo`+`file`
  * or `url`. `tokenEnv` is the NAME of a honkbox env var only — there is
- * deliberately no raw-token field on this surface.
+ * deliberately no raw-token field on this surface. The conventional names
+ * (HF_TOKEN, CIVITAI_TOKEN, GITHUB_TOKEN, MODELSCOPE_TOKEN, ZENODO_TOKEN) are
+ * listed as `HONKBOX_DOWNLOAD_TOKEN_ENVS` in
+ * `src/integrations/honkbox/downloads.ts`; their values live in honkbox's env
+ * file or process env (`generation.autoStart.honkbox.envFile`).
  */
 export const AdminHonkboxDownloadCreateBody = t.Object({
   repo: t.Optional(t.String({ minLength: 1, maxLength: 512, }),),
@@ -342,6 +349,7 @@ export const AdminHonkboxDownloadCreateBody = t.Object({
     t.Literal("sd",),
     t.Literal("stt",),
     t.Literal("tts",),
+    t.Literal("ocr",),
     t.Literal("upscaler",),
     t.Literal("asset",),
   ],),
@@ -354,4 +362,17 @@ export const AdminHonkboxDownloadCreateBody = t.Object({
   dryRun: t.Optional(t.Boolean(),),
   resume: t.Optional(t.Boolean(),),
   tokenEnv: t.Optional(t.String({ pattern: "^[A-Z_][A-Z0-9_]*$", maxLength: 128, }),),
+  allowPatterns: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 1024, },),),),
+  ignorePatterns: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 1024, },),),),
+  destinationRoot: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+},);
+
+/**
+ * Body for POST /api/v1/admin/honkbox/catalog/provenance/refresh (honkbox
+ * `ProvenanceRefreshRequest` subset). `slugs` selects registry entries;
+ * omitted means every catalog entry.
+ */
+export const AdminHonkboxProvenanceRefreshBody = t.Object({
+  slugs: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 512, },),),),
+  missingOnly: t.Optional(t.Boolean(),),
 },);

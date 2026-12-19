@@ -24,7 +24,15 @@ export interface LlamaSwapStatus {
   configPath: string | null;
   running: boolean;
   note?: string;
-  models?: { id: string; fitLevel: string | null; bestQuant: string | null }[];
+  models?: {
+    id: string;
+    fitLevel: string | null;
+    bestQuant: string | null;
+    /** Present in the effective llama-swap config. */
+    configured?: boolean;
+    /** Currently loaded according to GET /running. */
+    running?: boolean;
+  }[];
 }
 
 /** Editable subset of the llama-swap configuration. */
@@ -72,6 +80,8 @@ function normalizeStatus(body: Partial<LlamaSwapStatus>,): LlamaSwapStatus {
               id: m.id,
               fitLevel: typeof m.fitLevel === "string" ? m.fitLevel : null,
               bestQuant: typeof m.bestQuant === "string" ? m.bestQuant : null,
+              configured: m.configured === true,
+              running: m.running === true,
             },]
             : []
         ),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 423
+// size-allow: 438
 // Cohesive honkbox admin surface: lifecycle reads and catalog/download proxies
 // share the scrubbed view types and one plugin registration; a route split is
 // tracked as a follow-up.
@@ -44,11 +44,13 @@ import {
   type HonkboxModelLifecycleBridge,
   type HonkboxModelReadOperation,
   type HonkboxModelReadResult,
+  type HonkboxModelOperation,
 } from "../../integrations/honkbox/model-lifecycle";
 import {
   AdminHonkboxCatalogSearchQuery,
   AdminHonkboxDownloadCreateBody,
   ErrorResponse,
+  AdminHonkboxProvenanceRefreshBody,
 } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
@@ -91,7 +93,11 @@ type HonkboxRouteOperation =
   | "catalogDetail"
   | "downloadCreate"
   | "downloadCancel"
-  | "downloadVerify";
+  | "downloadVerify"
+  | "refreshModels"
+  | "deleteModel"
+  | "unloadModel"
+  | "refreshProvenance";
 
 /** Test seams; production uses the provider config, cached probe and bridge. */
 export interface HonkboxModelsRouteOpts extends AdminRouteOpts {
@@ -145,6 +151,10 @@ const HonkboxModelReadResponse = t.Object({
     t.Literal("downloadCreate",),
     t.Literal("downloadCancel",),
     t.Literal("downloadVerify",),
+    t.Literal("refreshModels",),
+    t.Literal("deleteModel",),
+    t.Literal("unloadModel",),
+    t.Literal("refreshProvenance",),
   ],),
   ok: t.Boolean(),
   state: t.Union([
@@ -208,7 +218,7 @@ function failedRead(
  */
 async function readModelOp(
   opts: HonkboxModelsRouteOpts,
-  operation: HonkboxModelReadOperation,
+  operation: HonkboxModelOperation,
   run: (bridge: HonkboxModelLifecycleBridge,) => Promise<HonkboxModelReadResult>,
 ): Promise<HonkboxModelReadView> {
   const loaded = await loadTarget(opts,);
@@ -223,6 +233,7 @@ async function readModelOp(
       baseUrl: target.baseUrl,
       apiKey: target.apiKey,
       capabilities: caps,
+      ...(opts.fetchFn ? { fetchFn: opts.fetchFn, } : {}),
     },)))(endpoint, capabilities,);
 
   const result = await run(bridge,);
@@ -246,10 +257,15 @@ async function readModelOp(
 async function handleRead(
   ctx: ParamCtx,
   opts: HonkboxModelsRouteOpts,
-  operation: HonkboxModelReadOperation,
+  operation: HonkboxModelOperation,
   run: (bridge: HonkboxModelLifecycleBridge, param: string,) => Promise<HonkboxModelReadResult>,
 ): Promise<Response> {
-  const paramKey = operation === "modelFit" ? "slug" : operation === "download" ? "id" : "";
+  const paramKey = operation === "modelFit" || operation === "deleteModel" || operation === "unloadModel"
+    ? "slug"
+    : operation === "download"
+    ? "id"
+    : "";
+
   const param = paramKey ? (ctx.params?.[paramKey] ?? "") : "";
   const result = await withPermissionAuth(
     ctx,
@@ -340,7 +356,7 @@ const rescannedDoneDownloads = new Set<string>();
  */
 function observeDoneDownloads(
   opts: HonkboxModelsRouteOpts,
-  operation: HonkboxModelReadOperation,
+  operation: HonkboxModelOperation,
   data: unknown,
 ): void {
   if (operation !== "downloads" && operation !== "download") { return; }
@@ -675,6 +691,67 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
           409: HonkboxModelReadResponse,
           502: HonkboxModelReadResponse,
         },
+      },
+    )
+    .post(
+      `${prefix}/admin/honkbox/models/refresh`,
+      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "refreshModels", (bridge,) => bridge.refreshModels(),),
+      {
+        detail: {
+          summary: "Re-scan the honkbox model registry",
+          description:
+            "Lifecycle mutator; gated on the advertised model_lifecycle refresh flag. Idempotent re-scan returning the fresh catalog.",
+          tags: ["Admin", "Integrations",],
+        },
+        response: READ_RESPONSE,
+      },
+    )
+    .delete(
+      `${prefix}/admin/honkbox/models/:slug`,
+      (ctx,) =>
+        handleRead(ctx as unknown as ParamCtx, opts, "deleteModel", (bridge, slug,) => bridge.deleteModel(slug,),),
+      {
+        detail: {
+          summary: "Delete one honkbox model",
+          description:
+            "Lifecycle mutator; gated on the advertised delete flag. Permanent upstream removal - a resident/busy model is refused (409 in-band).",
+          tags: ["Admin", "Integrations",],
+        },
+        response: READ_RESPONSE,
+      },
+    )
+    .post(
+      `${prefix}/admin/honkbox/models/:slug/unload`,
+      (ctx,) =>
+        handleRead(ctx as unknown as ParamCtx, opts, "unloadModel", (bridge, slug,) => bridge.unloadModel(slug,),),
+      {
+        detail: {
+          summary: "Unload one resident honkbox model",
+          description:
+            "Lifecycle mutator; gated on the advertised unload flag. A pinned or leased model is refused (409 in-band).",
+          tags: ["Admin", "Integrations",],
+        },
+        response: READ_RESPONSE,
+      },
+    )
+    .post(
+      `${prefix}/admin/honkbox/catalog/provenance/refresh`,
+      (ctx,) =>
+        handleRead(
+          ctx as unknown as ParamCtx,
+          opts,
+          "refreshProvenance",
+          (bridge,) => bridge.refreshProvenance(ctx.body ?? undefined,),
+        ),
+      {
+        detail: {
+          summary: "Refresh honkbox model provenance metadata",
+          description:
+            "Lifecycle mutator; gated on the advertised refresh flag. Bounded remote identity lookup by verified local hash; slugs omitted means every entry.",
+          tags: ["Admin", "Integrations",],
+        },
+        body: AdminHonkboxProvenanceRefreshBody,
+        response: READ_RESPONSE,
       },
     );
 }

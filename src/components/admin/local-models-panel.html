@@ -372,9 +372,12 @@
         <span x-text="t('admin.localModels.models')"></span>:
         <template x-for="m in status.models" :key="m.id">
           <div>
-            <span x-text="m.id"></span><span x-show="m.fitLevel"> — <span x-text="m.fitLevel"></span></span><span
-              x-show="m.bestQuant"
-            >
+            <span x-text="m.id"></span>
+            <span x-show="m.configured" style="color: var(--text-secondary)">
+              · <span x-text="t('admin.localModels.llamaSwap.configured')"></span></span>
+            <span x-show="m.running" style="color: var(--color-success, #28a745)">
+              · <span x-text="t('admin.localModels.llamaSwap.running')"></span></span>
+            <span x-show="m.fitLevel"> — <span x-text="m.fitLevel"></span></span><span x-show="m.bestQuant">
               · <span x-text="m.bestQuant"></span></span>
           </div>
         </template>

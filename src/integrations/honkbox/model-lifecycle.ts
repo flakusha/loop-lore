@@ -2,21 +2,20 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Honkbox model-lifecycle read-only bridge (PLAN L1, parser-side H1 landed).
+ * Honkbox model-lifecycle bridge (PLAN L1, parser-side H1 landed).
  *
- * GET-style reads only: installed/curated inventory, host fit advice and
- * download-job reads, each gated per-operation on the `model_lifecycle`
- * descriptor from the capabilities probe. When the descriptor is absent
- * (older server, honkbox not yet emitting `model_lifecycle`) or the specific
- * flag is false, the operation reports `unavailable` and NO transport call
- * is issued — support is never inferred from route names. Refresh, delete,
- * unload, download create/cancel and sharing writes are deliberately absent
- * here; they are later slices (L2/L3/L4) and must never appear on this
- * surface. Catalog search/detail live on the separate gated bridge in
- * `catalog-search.ts`, and download writes on the client in
- * `downloads.ts`; neither belongs on this read-only surface.
+ * Inventory/fit/download reads plus the lifecycle mutators the capability
+ * descriptor advertises (refresh, delete, unload, provenance refresh), each
+ * gated per-operation on `model_lifecycle` from the capabilities probe. When
+ * the descriptor is absent (older server) or the specific flag is false, the
+ * operation reports `unavailable` and NO transport call is issued - support
+ * is never inferred from route names. Sharing/export writes stay absent: no
+ * bridge method invents an export path the server did not advertise. Catalog
+ * search/detail live on the separate gated bridge in `catalog-search.ts`,
+ * and download writes on the client in `downloads.ts`.
  */
 
+import { safeJsonStringify, } from "../../utils";
 import {
   type HonkboxCapabilities,
   type HonkboxModelLifecycle,
@@ -34,10 +33,12 @@ export const HONKBOX_MODELS_FIT_PATH = "/models/fit";
 /** Download-job reads endpoint relative to the `/v1`-inclusive base URL. */
 export const HONKBOX_DOWNLOADS_PATH = "/downloads";
 
-/** Read deadline when the caller does not narrow it. */
+/** Provenance-refresh endpoint relative to the `/v1`-inclusive base URL. */
+export const HONKBOX_PROVENANCE_REFRESH_PATH = "/catalog/provenance/refresh";
+/** Deadline when the caller does not narrow it. */
 export const DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS = 3_000;
 
-/** Operations this bridge can perform — every one is a GET read. */
+/** Read operations (GET) this bridge can perform. */
 export type HonkboxModelReadOperation =
   | "models"
   | "catalog"
@@ -46,12 +47,22 @@ export type HonkboxModelReadOperation =
   | "downloads"
   | "download";
 
-/** Read outcome — gating, transport, HTTP and parse failures are Results. */
+/** Lifecycle mutators, each gated on its advertised flag. */
+export type HonkboxModelMutationOperation =
+  | "refreshModels"
+  | "deleteModel"
+  | "unloadModel"
+  | "refreshProvenance";
+
+/** Every operation this bridge can perform. */
+export type HonkboxModelOperation = HonkboxModelReadOperation | HonkboxModelMutationOperation;
+/** Bridge outcome (reads and mutators) - gating, transport, HTTP and parse
+ * failures are Results. */
 export type HonkboxModelReadResult =
-  | { ok: true; operation: HonkboxModelReadOperation; data: unknown }
+  | { ok: true; operation: HonkboxModelOperation; data: unknown }
   | {
     ok: false;
-    operation: HonkboxModelReadOperation;
+    operation: HonkboxModelOperation;
     reason:
       | "unavailable"
       | "invalid-base-url"
@@ -66,46 +77,63 @@ export type HonkboxModelReadResult =
 export interface HonkboxModelLifecycleBridgeOptions {
   /** Provider base URL including `/v1` (trailing slashes tolerated). */
   readonly baseUrl: string;
-  /** Bearer credential for the reads (never exposed to the browser). */
+  /** Bearer credential for the calls (never exposed to the browser). */
   readonly apiKey?: string;
-  /** Probed capabilities; `modelLifecycle` and top-level `downloads` gate reads. */
+  /** Probed capabilities; `modelLifecycle` and top-level `downloads` gate calls. */
   readonly capabilities?: Pick<HonkboxCapabilities, "modelLifecycle" | "downloads">;
   /** Transport seam for tests; defaults to the global fetch. */
   readonly fetchFn?: typeof fetch;
-  /** Read deadline in ms (default {@link DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS}). */
+  /** Deadline in ms (default {@link DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS}). */
   readonly timeoutMs?: number;
 }
 
-/** The read-only bridge surface. No mutating methods exist on this type. */
+/** Operator request for `POST /v1/catalog/provenance/refresh`; the wire body
+ * is `{ slugs?, missing_only? }`. `slugs` omitted means every catalog entry. */
+export interface HonkboxProvenanceRefreshInput {
+  readonly slugs?: readonly string[];
+  readonly missingOnly?: boolean;
+}
+/** The bridge surface: GET reads plus flag-gated lifecycle mutators. */
 export interface HonkboxModelLifecycleBridge {
-  /** `GET /v1/models` — gated on the descriptor being present at all. */
+  /** `GET /v1/models` - gated on the descriptor being present at all. */
   readonly listModels: () => Promise<HonkboxModelReadResult>;
-  /** `GET /v1/catalog` — gated on the descriptor being present at all. */
+  /** `GET /v1/catalog` - gated on the descriptor being present at all. */
   readonly listCatalog: () => Promise<HonkboxModelReadResult>;
-  /** `GET /v1/models/fit` — gated on `modelLifecycle.fit`. */
+  /** `GET /v1/models/fit` - gated on `modelLifecycle.fit`. */
   readonly getFit: () => Promise<HonkboxModelReadResult>;
-  /** `GET /v1/models/{slug}/fit` — gated on `modelLifecycle.fit`. */
+  /** `GET /v1/models/{slug}/fit` - gated on `modelLifecycle.fit`. */
   readonly getModelFit: (slug: string,) => Promise<HonkboxModelReadResult>;
-  /** `GET /v1/downloads` — gated on advertised download providers. */
+  /** `GET /v1/downloads` - gated on advertised download providers. */
   readonly listDownloads: () => Promise<HonkboxModelReadResult>;
-  /** `GET /v1/downloads/{id}` — gated on advertised download providers. */
+  /** `GET /v1/downloads/{id}` - gated on advertised download providers. */
   readonly getDownload: (id: string,) => Promise<HonkboxModelReadResult>;
+  /** `POST /v1/models/refresh` - gated on `modelLifecycle.refresh`. */
+  readonly refreshModels: () => Promise<HonkboxModelReadResult>;
+  /** `DELETE /v1/models/{slug}` - gated on `modelLifecycle.delete`. */
+  readonly deleteModel: (slug: string,) => Promise<HonkboxModelReadResult>;
+  /** `POST /v1/models/{slug}/unload` - gated on `modelLifecycle.unload`. */
+  readonly unloadModel: (slug: string,) => Promise<HonkboxModelReadResult>;
+  /** `POST /v1/catalog/provenance/refresh` - gated on `modelLifecycle.refresh`
+   * (the registry-mutation flag; the descriptor has no provenance-specific one). */
+  readonly refreshProvenance: (
+    input?: HonkboxProvenanceRefreshInput,
+  ) => Promise<HonkboxModelReadResult>;
 }
 
 /** Build one unavailable result; gating failures never reach transport. */
 async function unavailable(
-  operation: HonkboxModelReadOperation,
+  operation: HonkboxModelOperation,
   detail: string,
 ): Promise<HonkboxModelReadResult> {
   return { ok: false, operation, reason: "unavailable", detail, };
 }
 
 /**
- * Create the read-only bridge bound to one probed descriptor snapshot.
- * Every method never throws — gating, transport, HTTP and parse failures
+ * Create the bridge bound to one probed descriptor snapshot.
+ * Every method never throws - gating, transport, HTTP and parse failures
  * map onto {@link HonkboxModelReadResult}.
  * @param opts - endpoint, credential, probed capabilities and transport seam
- * @returns the GET-only bridge
+ * @returns the gated bridge
  */
 export function createHonkboxModelLifecycleBridge(
   opts: HonkboxModelLifecycleBridgeOptions,
@@ -115,11 +143,13 @@ export function createHonkboxModelLifecycleBridge(
   const fetchFn = opts.fetchFn ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS;
 
-  /** Issue one gated GET; absence of its gate answers before any transport. */
-  async function read(
-    operation: HonkboxModelReadOperation,
+  /** Issue one gated request; absence of its gate answers before any transport. */
+  async function request(
+    operation: HonkboxModelOperation,
+    method: "GET" | "POST" | "DELETE",
     path: string,
     gateDetail: string | undefined,
+    body?: unknown,
   ): Promise<HonkboxModelReadResult> {
     if (gateDetail !== undefined) { return unavailable(operation, gateDetail,); }
     if (!base) {
@@ -131,14 +161,21 @@ export function createHonkboxModelLifecycleBridge(
       };
     }
 
+    const serialized = body === undefined ? undefined : safeJsonStringify(body,);
+    if (serialized !== undefined && !serialized.ok) {
+      return unavailable(operation, "request body is not serializable",);
+    }
+
     let response: Response;
     try {
       response = await fetchFn(`${base}${path}`, {
-        method: "GET",
+        method,
         headers: {
           accept: "application/json",
+          ...(serialized !== undefined ? { "content-type": "application/json", } : {}),
           ...(opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}`, } : {}),
         },
+        ...(serialized !== undefined ? { body: serialized.value, } : {}),
         signal: AbortSignal.timeout(timeoutMs,),
       },);
     } catch (error) {
@@ -160,6 +197,8 @@ export function createHonkboxModelLifecycleBridge(
       };
     }
 
+    // 204/empty bodies are a successful mutation with nothing to report.
+    if (response.status === 204) { return { ok: true, operation, data: null, }; }
     try {
       const data: unknown = await response.json();
       return { ok: true, operation, data, };
@@ -178,6 +217,12 @@ export function createHonkboxModelLifecycleBridge(
     : undefined;
 
   const fitGate = lifecycle?.fit ? undefined : absent ?? "honkbox model fit not advertised";
+  const refreshGate = lifecycle?.refresh
+    ? undefined
+    : absent ?? "honkbox model refresh not advertised";
+
+  const deleteGate = lifecycle?.delete ? undefined : absent ?? "honkbox model delete not advertised";
+  const unloadGate = lifecycle?.unload ? undefined : absent ?? "honkbox model unload not advertised";
   const topLevelDownloads = opts.capabilities?.downloads?.providers ?? [];
   const hasAdvertisedDownload = topLevelDownloads.some((provider,) =>
     provider.implemented && provider.provider.length > 0
@@ -188,25 +233,48 @@ export function createHonkboxModelLifecycleBridge(
     : absent ?? "honkbox model downloads not advertised";
 
   return {
-    listModels: () => read("models", HONKBOX_MODELS_PATH, absent,),
-    listCatalog: () => read("catalog", HONKBOX_CATALOG_PATH, absent,),
-    getFit: () => read("fit", HONKBOX_MODELS_FIT_PATH, fitGate,),
+    listModels: () => request("models", "GET", HONKBOX_MODELS_PATH, absent,),
+    listCatalog: () => request("catalog", "GET", HONKBOX_CATALOG_PATH, absent,),
+    getFit: () => request("fit", "GET", HONKBOX_MODELS_FIT_PATH, fitGate,),
     getModelFit: (slug,) => {
       const raw = slug.trim();
       if (!raw) { return unavailable("modelFit", "model slug must not be blank",); }
       const segment = honkboxPathSegment(raw,);
       return segment
-        ? read("modelFit", `/models/${segment}/fit`, fitGate,)
+        ? request("modelFit", "GET", `/models/${segment}/fit`, fitGate,)
         : unavailable("modelFit", "model slug must be one non-dot path segment",);
     },
-    listDownloads: () => read("downloads", HONKBOX_DOWNLOADS_PATH, downloadsGate,),
+    listDownloads: () => request("downloads", "GET", HONKBOX_DOWNLOADS_PATH, downloadsGate,),
     getDownload: (id,) => {
       const raw = id.trim();
       if (!raw) { return unavailable("download", "download id must not be blank",); }
       const segment = honkboxPathSegment(raw,);
       return segment
-        ? read("download", `${HONKBOX_DOWNLOADS_PATH}/${segment}`, downloadsGate,)
+        ? request("download", "GET", `${HONKBOX_DOWNLOADS_PATH}/${segment}`, downloadsGate,)
         : unavailable("download", "download id must be one non-dot path segment",);
+    },
+    refreshModels: () => request("refreshModels", "POST", `${HONKBOX_MODELS_PATH}/refresh`, refreshGate,),
+    deleteModel: (slug,) => {
+      const segment = honkboxPathSegment(slug.trim(),);
+      return segment
+        ? request("deleteModel", "DELETE", `${HONKBOX_MODELS_PATH}/${segment}`, deleteGate,)
+        : unavailable("deleteModel", "model slug must be one non-dot path segment",);
+    },
+    unloadModel: (slug,) => {
+      const segment = honkboxPathSegment(slug.trim(),);
+      return segment
+        ? request("unloadModel", "POST", `${HONKBOX_MODELS_PATH}/${segment}/unload`, unloadGate,)
+        : unavailable("unloadModel", "model slug must be one non-dot path segment",);
+    },
+    refreshProvenance: (input = {},) => {
+      const slugs = (input.slugs ?? [])
+        .map((entry,) => entry.trim())
+        .filter((entry,) => entry.length > 0);
+
+      return request("refreshProvenance", "POST", HONKBOX_PROVENANCE_REFRESH_PATH, refreshGate, {
+        ...(slugs.length > 0 ? { slugs, } : {}),
+        ...(input.missingOnly !== undefined ? { missing_only: input.missingOnly, } : {}),
+      },);
     },
   };
 }

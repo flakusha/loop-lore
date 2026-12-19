@@ -16,6 +16,8 @@ import {
   AdminComfyUIDiscoveryResponse,
   AdminComfyUISetupBody,
   AdminDbBackupRestoreBody,
+  AdminHonkboxDownloadCreateBody,
+  AdminHonkboxProvenanceRefreshBody,
   AdminLlamaSwapConfigBody,
   AdminLlamaSwapStatusResponse,
   AdminSdCppDiscoveryResponse,
@@ -273,5 +275,49 @@ describe("bounded admin boundaries", () => {
   test("setup delete names use the same boundary as create names", () => {
     expect(Value.Check(AdminSdSetupNameParams, { name: "my-sdcpp" },),).toBe(true,);
     expect(Value.Check(AdminSdSetupNameParams, { name: "../x" },),).toBe(false,);
+  });
+});
+
+describe("AdminHonkboxDownloadCreateBody", () => {
+  test("accepts the HF tree-plan options, ambient_cg and the ocr kind", () => {
+    expect(Value.Check(AdminHonkboxDownloadCreateBody, {
+      repo: "owner/model",
+      file: "model.onnx",
+      kind: "ocr",
+      provider: "ambient_cg",
+      allowPatterns: ["*.safetensors"],
+      ignorePatterns: ["*.bin"],
+      destinationRoot: "sub/dir",
+    },),).toBe(true,);
+  });
+
+  test("tokenEnv stays an env-var NAME and rejects a raw credential shape", () => {
+    expect(Value.Check(AdminHonkboxDownloadCreateBody, {
+      repo: "owner/model",
+      file: "model.gguf",
+      kind: "llm",
+      tokenEnv: "HF_TOKEN",
+    },),).toBe(true,);
+
+    expect(Value.Check(AdminHonkboxDownloadCreateBody, {
+      repo: "owner/model",
+      file: "model.gguf",
+      kind: "llm",
+      tokenEnv: "hf-secret-value",
+    },),).toBe(false,);
+  });
+});
+
+describe("AdminHonkboxProvenanceRefreshBody", () => {
+  test("accepts an empty body, slugs and missingOnly", () => {
+    expect(Value.Check(AdminHonkboxProvenanceRefreshBody, {},),).toBe(true,);
+    expect(Value.Check(AdminHonkboxProvenanceRefreshBody, {
+      slugs: ["llm:a"],
+      missingOnly: false,
+    },),).toBe(true,);
+  });
+
+  test("rejects blank slugs", () => {
+    expect(Value.Check(AdminHonkboxProvenanceRefreshBody, { slugs: [""], },),).toBe(false,);
   });
 });

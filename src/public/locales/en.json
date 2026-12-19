@@ -848,6 +848,25 @@
       "tokenLabel": "Token (shown once)",
       "tokenExpiresAt": "Expires at:"
     },
+    "honkbox": {
+      "modelsRefresh": "Refresh models",
+      "provenanceRefresh": "Refresh provenance",
+      "unload": "Unload",
+      "delete": "Delete",
+      "deleteConfirm": "Delete honkbox model {slug}?",
+      "cancelDownload": "Cancel",
+      "cancelFailed": "Failed to cancel the download",
+      "create": "Create download",
+      "creating": "Creating…",
+      "createFailed": "Failed to create the download",
+      "created": "Download queued:",
+      "license": "License",
+      "gated": "Gated",
+      "licenseAck": "I acknowledge the model license and access terms",
+      "licenseRequired": "Acknowledge the license before creating a gated download",
+      "tokenEnvHelp": "tokenEnv is the NAME of the honkbox environment variable holding the credential, never the token itself.",
+      "lifecycleFailed": "Honkbox model operation failed"
+    },
     "integrity": {
       "title": "Database integrity",
       "help": "Last integrity check verdict and safe-mode state. Acknowledging runs a fresh check; safe mode clears only when integrity passes.",

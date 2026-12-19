@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 575
-// Measured 575 code lines (2026-12-19): the admin projection owns the status
+// size-allow: 750
+// Measured 750 code lines (2026-12-19): the admin projection owns the status
 // models, normalizers and bridge callers (status, models/fit/downloads,
-// catalog search/detail, dry-run plan, verify) in one module.
+// catalog search/detail, plan/create/cancel, verify, lifecycle writes) in one module.
 
 /**
  * Read-only admin caller for the honkbox capability/queue status panel.
@@ -16,6 +16,7 @@
  * the section's own channel so the rest of the Local Models tab remains usable.
  */
 import { safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonParseOr, safeJsonStringify, } from "./json";
 
 /** `GET /api/v1/admin/honkbox/status`. */
@@ -39,6 +40,23 @@ export const HONKBOX_CATALOG_DETAIL_URL = "/api/v1/admin/honkbox/model-catalog";
 /** `POST /api/v1/admin/honkbox/downloads/verify` (verify proxy). */
 export const HONKBOX_DOWNLOAD_VERIFY_URL = "/api/v1/admin/honkbox/downloads/verify";
 
+/** `POST /api/v1/admin/honkbox/models/refresh` (rescan the model roots). */
+export const HONKBOX_MODELS_REFRESH_URL = "/api/v1/admin/honkbox/models/refresh";
+
+/** `DELETE .../models/<slug>` and `POST .../models/<slug>/unload`. */
+export const HONKBOX_MODEL_URL = "/api/v1/admin/honkbox/models";
+
+/** `POST /api/v1/admin/honkbox/catalog/provenance/refresh`. */
+export const HONKBOX_CATALOG_PROVENANCE_REFRESH_URL = "/api/v1/admin/honkbox/catalog/provenance/refresh";
+
+/** Candidate status feature keys per lifecycle control (camelCase first). */
+const LIFECYCLE_CAPABILITY_KEYS: Record<string, string[]> = {
+  refresh: ["modelRefresh", "model_refresh",],
+  delete: ["modelDelete", "model_delete",],
+  unload: ["modelUnload", "model_unload",],
+  provenanceRefresh: ["modelProvenanceRefresh", "catalogProvenanceRefresh", "provenanceRefresh",],
+  downloadCancel: ["downloadCancel", "download_cancel",],
+};
 /** One writable output container the server advertises. */
 export interface HonkboxWriteFormat {
   format: string;
@@ -168,6 +186,20 @@ export interface AdminHonkboxState {
   verifyLoading: boolean;
   verifyError: string;
   verifyResult: HonkboxVerifyResult | null;
+  planProvider: string;
+  planAllowPatterns: string;
+  planIgnorePatterns: string;
+  planDestinationRoot: string;
+  planTokenEnv: string;
+  licenseAck: boolean;
+  createLoading: boolean;
+  createError: string;
+  createdDownload: { id: string; state: string } | null;
+  cancelLoadingId: string;
+  cancelError: string;
+  lifecycleLoading: string;
+  lifecycleError: string;
+  lifecycleUnavailable: Record<string, boolean>;
   /** Alpine lifecycle hook — loads the current status. */
   init(): Promise<void>;
   /** Reload the status from the server. */
@@ -182,6 +214,22 @@ export interface AdminHonkboxState {
   submitPlan(): Promise<void>;
   /** Verify one managed download file (re-hash). */
   verifyDownload(): Promise<void>;
+  /** Whether a lifecycle control is offered by the parsed capabilities. */
+  capabilityOn(op: string,): boolean;
+  /** Build the shared download body for a plan (dry run) or a create. */
+  downloadRequest(dryRun: boolean,): Record<string, unknown>;
+  /** Create the managed download from the current form. */
+  createDownload(): Promise<void>;
+  /** Cancel one managed download by id. */
+  cancelDownload(id: string,): Promise<void>;
+  /** Rescan the honkbox model roots. */
+  refreshModels(): Promise<void>;
+  /** Refresh catalog provenance digests. */
+  refreshProvenance(): Promise<void>;
+  /** Unload one resident model. */
+  unloadModel(slug: string,): Promise<void>;
+  /** Delete one installed model (confirmed). */
+  deleteModel(slug: string,): Promise<void>;
 }
 
 /** One per-model fit row; byte budgets are null when honkbox asserted none. */
@@ -210,6 +258,8 @@ export interface HonkboxCatalogResult {
 /** One remote catalog model detail. */
 export interface HonkboxCatalogDetail {
   modelId: string;
+  license: string | null;
+  gated: boolean;
   files: { path: string; sha256: string | null }[];
 }
 
@@ -503,6 +553,8 @@ function normalizeCatalogDetail(data: unknown,): HonkboxCatalogDetail | null {
   const files = Array.isArray(record.files,) ? record.files : [];
   return {
     modelId,
+    license: asNullableString(record.license,),
+    gated: record.gated === true,
     files: files.map((row,) => asRecord(row,))
       .filter((row,) => typeof row.path === "string" || typeof row.name === "string")
       .map((row,) => ({
@@ -561,11 +613,47 @@ async function bridgeRead(url: string, init?: RequestInit,): Promise<{ state: st
     throw new Error(body.message ?? body.error ?? "Could not load honkbox data",);
   }
 
+  if (res.status === 204) { return { state: "ok", data: null, }; }
+
   const parsed = (await safeResponseJson(res,)) as { state?: unknown; data?: unknown } | null;
   if (parsed === null) { throw new Error("Malformed JSON response",); }
   return { state: typeof parsed.state === "string" ? parsed.state : "unavailable", data: parsed.data, };
 }
 
+/**
+ * Run one lifecycle write; an in-band unavailable state hides the control.
+ * @param state - the panel state
+ * @param op - capability key for the control
+ * @param url - admin bridge URL
+ * @param method - HTTP verb
+ * @param after - optional refresh once the write succeeds
+ */
+async function lifecycleWrite(
+  state: AdminHonkboxState,
+  op: string,
+  url: string,
+  method: "POST" | "DELETE",
+  after?: () => Promise<void> | void,
+): Promise<void> {
+  if (state.lifecycleLoading) { return; }
+  state.lifecycleLoading = op;
+  state.lifecycleError = "";
+  try {
+    const read = await bridgeRead(url, { method, },);
+    if (read.state !== "ok") {
+      state.lifecycleUnavailable = { ...state.lifecycleUnavailable, [op]: true, };
+      state.lifecycleError = `${t("admin.honkbox.lifecycleFailed",)} (${read.state})`;
+      return;
+    }
+
+    if (after) { await after(); }
+  } catch (error) {
+    state.lifecycleUnavailable = { ...state.lifecycleUnavailable, [op]: true, };
+    state.lifecycleError = error instanceof Error ? error.message : t("admin.honkbox.lifecycleFailed",);
+  } finally {
+    state.lifecycleLoading = "";
+  }
+}
 /**
  * Build a fresh honkbox panel state.
  * @returns {AdminHonkboxState}
@@ -598,6 +686,20 @@ export function createAdminHonkbox(): AdminHonkboxState {
     verifyLoading: false,
     verifyError: "",
     verifyResult: null,
+    planProvider: "",
+    planAllowPatterns: "",
+    planIgnorePatterns: "",
+    planDestinationRoot: "",
+    planTokenEnv: "",
+    licenseAck: false,
+    createLoading: false,
+    createError: "",
+    createdDownload: null,
+    cancelLoadingId: "",
+    cancelError: "",
+    lifecycleLoading: "",
+    lifecycleError: "",
+    lifecycleUnavailable: {},
 
     async init() {
       await this.loadStatus();
@@ -686,6 +788,8 @@ export function createAdminHonkbox(): AdminHonkboxState {
 
     async loadCatalogDetail(source: string, modelId: string,) {
       this.catalogError = "";
+      // Never carry an acknowledgement across models; gated rows re-ask.
+      this.licenseAck = false;
       try {
         const read = await bridgeRead(`${HONKBOX_CATALOG_DETAIL_URL}/${encodeURIComponent(source,)}/${modelId}`,);
         this.catalogDetail = read.state === "ok" ? normalizeCatalogDetail(read.data,) : null;
@@ -701,12 +805,7 @@ export function createAdminHonkbox(): AdminHonkboxState {
       this.planLoading = true;
       this.planError = "";
       try {
-        const payload = safeJsonStringify({
-          kind: this.planKind,
-          ...(this.planRepo.trim() ? { repo: this.planRepo.trim(), } : {}),
-          ...(this.planFile.trim() ? { file: this.planFile.trim(), } : {}),
-          dryRun: true,
-        },);
+        const payload = safeJsonStringify(this.downloadRequest(true,),);
 
         const read = await bridgeRead(HONKBOX_DOWNLOADS_URL, {
           method: "POST",
@@ -744,6 +843,119 @@ export function createAdminHonkbox(): AdminHonkboxState {
       } finally {
         this.verifyLoading = false;
       }
+    },
+
+    capabilityOn(op: string,) {
+      if (this.lifecycleUnavailable[op] === true) { return false; }
+      const features = this.status.capabilities.features;
+      for (const key of LIFECYCLE_CAPABILITY_KEYS[op] ?? [op,]) {
+        if (key in features) { return features[key] === true; }
+      }
+
+      // Not advertised in the status projection: keep the control; the proxy
+      // still fails closed with an in-band unavailable state.
+      return true;
+    },
+
+    downloadRequest(dryRun: boolean,) {
+      const body: Record<string, unknown> = { kind: this.planKind.trim() || "llm", };
+      if (this.planRepo.trim()) { body.repo = this.planRepo.trim(); }
+      if (this.planFile.trim()) { body.file = this.planFile.trim(); }
+      if (this.planProvider.trim()) { body.provider = this.planProvider.trim(); }
+      const allowPatterns = this.planAllowPatterns.split(",",).map((part,) => part.trim()).filter((part,) =>
+        part.length > 0
+      );
+
+      if (allowPatterns.length > 0) { body.allowPatterns = allowPatterns; }
+      const ignorePatterns = this.planIgnorePatterns.split(",",).map((part,) => part.trim()).filter((part,) =>
+        part.length > 0
+      );
+
+      if (ignorePatterns.length > 0) { body.ignorePatterns = ignorePatterns; }
+      if (this.planDestinationRoot.trim()) { body.destinationRoot = this.planDestinationRoot.trim(); }
+      if (this.planTokenEnv.trim()) { body.tokenEnv = this.planTokenEnv.trim(); }
+      if (dryRun) { body.dryRun = true; }
+      return body;
+    },
+
+    async createDownload() {
+      if (this.createLoading) { return; }
+      if (this.catalogDetail?.gated === true && !this.licenseAck) {
+        this.createError = t("admin.honkbox.licenseRequired",);
+        return;
+      }
+
+      this.createLoading = true;
+      this.createError = "";
+      this.createdDownload = null;
+      try {
+        const payload = safeJsonStringify(this.downloadRequest(false,),);
+        const read = await bridgeRead(HONKBOX_DOWNLOADS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: payload.ok ? payload.value : undefined,
+        },);
+
+        if (read.state !== "ok") {
+          this.createError = `${t("admin.honkbox.createFailed",)} (${read.state})`;
+          return;
+        }
+
+        const record = asRecord(read.data,);
+        const id = asNullableString(record.id,);
+        this.createdDownload = { id: id ?? "", state: asNullableString(record.state,) ?? "accepted", };
+        if (id) {
+          this.downloads = [{ id, state: this.createdDownload.state, kind: this.planKind, }, ...this.downloads,];
+        }
+      } catch (error) {
+        this.createError = error instanceof Error ? error.message : t("admin.honkbox.createFailed",);
+      } finally {
+        this.createLoading = false;
+      }
+    },
+
+    async cancelDownload(id: string,) {
+      if (!id || this.cancelLoadingId) { return; }
+      this.cancelLoadingId = id;
+      this.cancelError = "";
+      try {
+        const res = await apiFetch(`${HONKBOX_DOWNLOADS_URL}/${encodeURIComponent(id,)}`, {
+          method: "DELETE",
+          headers: { Accept: "application/json", },
+        },);
+
+        if (!res.ok) {
+          const body = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
+          throw new Error(body.message ?? body.error ?? t("admin.honkbox.cancelFailed",),);
+        }
+
+        this.downloads = this.downloads.filter((row,) => row.id !== id);
+      } catch (error) {
+        this.cancelError = error instanceof Error ? error.message : t("admin.honkbox.cancelFailed",);
+      } finally {
+        this.cancelLoadingId = "";
+      }
+    },
+
+    async refreshModels() {
+      await lifecycleWrite(this, "refresh", HONKBOX_MODELS_REFRESH_URL, "POST", async () => {
+        await this.loadModels();
+      },);
+    },
+
+    async refreshProvenance() {
+      await lifecycleWrite(this, "provenanceRefresh", HONKBOX_CATALOG_PROVENANCE_REFRESH_URL, "POST",);
+    },
+
+    async unloadModel(slug: string,) {
+      await lifecycleWrite(this, "unload", `${HONKBOX_MODEL_URL}/${encodeURIComponent(slug,)}/unload`, "POST",);
+    },
+
+    async deleteModel(slug: string,) {
+      if (!confirm(t("admin.honkbox.deleteConfirm", { slug, },),)) { return; }
+      await lifecycleWrite(this, "delete", `${HONKBOX_MODEL_URL}/${encodeURIComponent(slug,)}`, "DELETE", () => {
+        this.models = this.models.filter((row,) => row.slug !== slug);
+      },);
     },
   };
 }

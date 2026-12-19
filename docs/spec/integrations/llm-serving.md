@@ -239,6 +239,27 @@ Honkbox checks scope by route family (its `required_scope` rule): admin families
 
 Unknown rows are deliberate: loop-lore has no mapping for them, so read the 403 body rather than assuming a scope from the OpenAI-compatible path.
 
+### Honkbox managed-download credentials
+
+Managed downloads (`/v1/downloads*`) carry provider credentials by NAME only. `tokenEnv` on the admin create body is the name of a honkbox env var (`[A-Z_][A-Z0-9_]*`), never a value; loop-lore validates the shape and forwards it as `token_env` (`src/validation/schemas/admin.ts:329-362`, `src/integrations/honkbox/downloads.ts:22-23`, `:274`). The shared list of conventional names lives in `HONKBOX_DOWNLOAD_TOKEN_ENVS` (`src/integrations/honkbox/downloads.ts`). There is deliberately no raw-token field on this surface.
+
+| Conventional name | Honkbox provider / trigger | Honkbox default knob |
+| ----------------- | -------------------------- | -------------------- |
+| `HF_TOKEN` | `hf` | `[downloads] hf_token_env` |
+| `CIVITAI_TOKEN` | `direct` (or `llama_server`) download whose URL host is `civitai.com` | `[downloads] civitai_token_env` |
+| `GITHUB_TOKEN` | `github_release` | `[downloads] github_token_env` |
+| `MODELSCOPE_TOKEN` | `model_scope` | `[downloads] modelscope_token_env` |
+| `ZENODO_TOKEN` | `zenodo` | `[downloads] zenodo_token_env` |
+
+The values live in honkbox's env file or process environment, never in loop-lore config. Point honkbox at the env file with `generation.autoStart.honkbox.envFile` (forwarded as `--env-file`; `packages/core/src/config/schema/auto-start.ts:213-216`, `src/services/server-external-manager/start-honkbox.ts:86-87`). Honkbox resolves a name from real process env first, then the env file, at fetch time only. When `token_env` is omitted, honkbox applies the provider default above (each overridable with `HONKBOX_DOWNLOADS_<PROVIDER>_TOKEN_ENV`).
+
+Two cautions:
+
+- An ambient `GITHUB_TOKEN` (for example the one CI provides) is picked up implicitly for `github_release` downloads when `token_env` is omitted. Pass an explicit `token_env` when the credential must be deliberate.
+- `HF_TOKEN` is also read directly, from process env only, by honkbox's image-to-3D idol route, so an env-file-only token works for downloads but not there. `HONKBOX_HF_TOKEN` is a separate direct read in the provenance-refresh path.
+
+On a cross-host redirect honkbox drops the credential and records `auth_dropped: "cross_host_redirect"` on the download state; the value is never logged or echoed.
+
 ### Honkbox OpenAI-compatible surfaces
 
 Which honkbox OpenAI-shaped endpoints loop-lore can reach by configuration alone, audited against `src/` (no live probing; statuses are config-surface facts, not reachability guarantees). `works by config` means an existing loop-lore knob can point the existing client at honkbox today.

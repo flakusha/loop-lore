@@ -10,6 +10,7 @@ import {
   LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
   LLAMA_SWAP_AUTOSTART_ENABLED_KEY,
   LLAMA_SWAP_AUTOSTART_LISTEN_PORT_KEY,
+  readConfiguredLlamaSwapModels,
   readEffectiveLlamaSwapConfig,
 } from "./llama-swap-effective-config";
 
@@ -63,5 +64,28 @@ describe("readEffectiveLlamaSwapConfig", () => {
     } finally {
       await destroyTestDb(emptyFixture,);
     }
+  });
+});
+
+describe("readConfiguredLlamaSwapModels", () => {
+  const fromYaml = (yaml: string,) => async () => yaml;
+
+  test("reads model-map keys in config order", async () => {
+    expect(
+      await readConfiguredLlamaSwapModels("x.yml", fromYaml("models:\n  second: {}\n  first: {}\n",),),
+    ).toEqual(["second", "first",],);
+  });
+
+  test("reads list entries by name or bare string", async () => {
+    expect(
+      await readConfiguredLlamaSwapModels("x.yml", fromYaml("models:\n  - name: a\n  - b\n  - {}\n",),),
+    ).toEqual(["a", "b",],);
+  });
+
+  test("degrades on empty path, missing file, malformed YAML, or no models", async () => {
+    expect(await readConfiguredLlamaSwapModels("", fromYaml("models: {}",),),).toEqual([],);
+    expect(await readConfiguredLlamaSwapModels("/nonexistent/llama-swap.yml",),).toEqual([],);
+    expect(await readConfiguredLlamaSwapModels("x.yml", fromYaml("models: [unclosed",),),).toEqual([],);
+    expect(await readConfiguredLlamaSwapModels("x.yml", fromYaml("other: 1",),),).toEqual([],);
   });
 });

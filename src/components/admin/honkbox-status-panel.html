@@ -104,6 +104,15 @@
       >
         Load models
       </button>
+      <button
+        class="btn btn-secondary btn-xs"
+        x-show="capabilityOn('refresh')"
+        @click="refreshModels()"
+        :disabled="lifecycleLoading !== ''"
+        data-testid="honkbox-models-refresh"
+      >
+        {{{t("admin.honkbox.modelsRefresh")}}}
+      </button>
     </div>
     <div x-show="modelsLoading" style="color: var(--text-secondary)">Loading…</div>
     <div
@@ -120,9 +129,34 @@
       data-testid="honkbox-models-error"
     >
     </div>
+    <div
+      x-show="lifecycleError !== ''"
+      style="color: var(--color-danger, #dc3545)"
+      x-text="lifecycleError"
+      data-testid="honkbox-lifecycle-error"
+    >
+    </div>
     <template x-for="model in models" :key="model.slug + ':' + model.id">
       <div>
         <span x-text="model.id"></span> (<span x-text="model.kind"></span>)
+        <button
+          class="btn btn-secondary btn-xs"
+          x-show="capabilityOn('unload')"
+          @click="unloadModel(model.slug)"
+          :disabled="lifecycleLoading !== ''"
+          data-testid="honkbox-model-unload"
+        >
+          {{{t("admin.honkbox.unload")}}}
+        </button>
+        <button
+          class="btn btn-danger btn-xs"
+          x-show="capabilityOn('delete')"
+          @click="deleteModel(model.slug)"
+          :disabled="lifecycleLoading !== ''"
+          data-testid="honkbox-model-delete"
+        >
+          {{{t("admin.honkbox.delete")}}}
+        </button>
       </div>
     </template>
     <div x-show="fitRows.length > 0" data-testid="honkbox-fit" style="margin-top: var(--space-2)">
@@ -139,8 +173,26 @@
     <div x-show="downloads.length > 0" data-testid="honkbox-downloads" style="margin-top: var(--space-2)">
       <strong>Downloads</strong>
       <template x-for="dl in downloads" :key="dl.id + ':' + dl.state">
-        <div><span x-text="dl.id"></span> (<span x-text="dl.kind"></span>) — <span x-text="dl.state"></span></div>
+        <div>
+          <span x-text="dl.id"></span> (<span x-text="dl.kind"></span>) — <span x-text="dl.state"></span>
+          <button
+            class="btn btn-danger btn-xs"
+            x-show="capabilityOn('downloadCancel')"
+            @click="cancelDownload(dl.id)"
+            :disabled="cancelLoadingId !== ''"
+            data-testid="honkbox-download-cancel"
+          >
+            {{{t("admin.honkbox.cancelDownload")}}}
+          </button>
+        </div>
       </template>
+      <div
+        x-show="cancelError !== ''"
+        style="color: var(--color-danger, #dc3545)"
+        x-text="cancelError"
+        data-testid="honkbox-cancel-error"
+      >
+      </div>
     </div>
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-live">
@@ -181,6 +233,15 @@
   </div>
   <div style="font-size: 12px; margin-top: var(--space-3)" data-testid="honkbox-catalog">
     <strong>Remote catalog</strong>
+    <button
+      class="btn btn-secondary btn-xs"
+      x-show="capabilityOn('provenanceRefresh')"
+      @click="refreshProvenance()"
+      :disabled="lifecycleLoading !== ''"
+      data-testid="honkbox-catalog-provenance-refresh"
+    >
+      {{{t("admin.honkbox.provenanceRefresh")}}}
+    </button>
     <div style="display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1)">
       <input type="text" x-model="catalogQuery" placeholder="Search models" data-testid="honkbox-catalog-query" />
       <input type="text" x-model="catalogSource" placeholder="Source (e.g. hf)" data-testid="honkbox-catalog-source" />
@@ -215,6 +276,20 @@
     </template>
     <div x-show="catalogDetail !== null" data-testid="honkbox-catalog-detail">
       <strong x-text="catalogDetail?.modelId"></strong>
+      <div>
+        {{{t("admin.honkbox.license")}}}: <span
+          x-text="catalogDetail?.license ?? 'unknown'"
+          data-testid="honkbox-catalog-license"
+        ></span>
+        · {{{t("admin.honkbox.gated")}}}: <span
+          x-text="catalogDetail?.gated ? 'yes' : 'no'"
+          data-testid="honkbox-catalog-gated"
+        ></span>
+      </div>
+      <label x-show="catalogDetail?.gated === true" data-testid="honkbox-license-ack-label">
+        <input type="checkbox" x-model="licenseAck" data-testid="honkbox-license-ack" />
+        {{{t("admin.honkbox.licenseAck")}}}
+      </label>
       <template x-for="file in catalogDetail?.files ?? []" :key="file.path">
         <div><span x-text="file.path"></span> <span x-text="file.sha256 ?? 'sha unknown'"></span></div>
       </template>
@@ -226,6 +301,36 @@
       <input type="text" x-model="planKind" data-testid="honkbox-plan-kind" aria-label="Kind" />
       <input type="text" x-model="planRepo" placeholder="owner/model" data-testid="honkbox-plan-repo" />
       <input type="text" x-model="planFile" placeholder="file" data-testid="honkbox-plan-file" />
+      <input
+        type="text"
+        x-model="planProvider"
+        placeholder="provider (optional)"
+        data-testid="honkbox-plan-provider"
+      />
+      <input
+        type="text"
+        x-model="planAllowPatterns"
+        placeholder="allow patterns (comma-separated)"
+        data-testid="honkbox-plan-allow-patterns"
+      />
+      <input
+        type="text"
+        x-model="planIgnorePatterns"
+        placeholder="ignore patterns (comma-separated)"
+        data-testid="honkbox-plan-ignore-patterns"
+      />
+      <input
+        type="text"
+        x-model="planDestinationRoot"
+        placeholder="destination subdirectory"
+        data-testid="honkbox-plan-destination-root"
+      />
+      <input
+        type="text"
+        x-model="planTokenEnv"
+        placeholder="tokenEnv NAME"
+        data-testid="honkbox-plan-token-env"
+      />
       <button
         class="btn btn-secondary btn-xs"
         @click="submitPlan()"
@@ -234,6 +339,18 @@
       >
         Plan
       </button>
+      <button
+        class="btn btn-primary btn-xs"
+        @click="createDownload()"
+        :disabled="createLoading || (catalogDetail?.gated === true && !licenseAck)"
+        data-testid="honkbox-create-submit"
+      >
+        <span x-show="!createLoading">{{{t("admin.honkbox.create")}}}</span>
+        <span x-show="createLoading">{{{t("admin.honkbox.creating")}}}</span>
+      </button>
+    </div>
+    <div style="font-size: 11px; color: var(--text-secondary)">
+      {{{t("admin.honkbox.tokenEnvHelp")}}}
     </div>
     <div
       x-show="planError !== ''"
@@ -241,6 +358,18 @@
       x-text="planError"
       data-testid="honkbox-plan-error"
     >
+    </div>
+    <div
+      x-show="createError !== ''"
+      style="color: var(--color-danger, #dc3545)"
+      x-text="createError"
+      data-testid="honkbox-create-error"
+    >
+    </div>
+    <div x-show="createdDownload !== null" data-testid="honkbox-create-result">
+      {{{t("admin.honkbox.created")}}} <span x-text="createdDownload?.id"></span> (<span
+        x-text="createdDownload?.state"
+      ></span>)
     </div>
     <div x-show="plan !== null" data-testid="honkbox-plan-result">
       Provider: <span x-text="plan?.provider"></span>

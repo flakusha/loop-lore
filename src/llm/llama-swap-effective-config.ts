@@ -7,6 +7,7 @@
  * the admin status surface and the render-time unload port, so a PATCH cannot
  * diverge from what the runtime actually uses.
  */
+import { load as yamlLoad, } from "js-yaml";
 import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../admin/config";
 import type { DB, } from "../db/schema";
@@ -65,4 +66,51 @@ export async function readEffectiveLlamaSwapConfig(
     ...(listenPort === undefined ? {} : { listenPort, }),
     ...(file?.binaryPath === undefined ? {} : { binaryPath: file.binaryPath, }),
   };
+}
+
+/** One configured model entry: llama-swap accepts a name map or a list. */
+function configuredModelNames(models: unknown,): string[] {
+  if (Array.isArray(models,)) {
+    return models.flatMap((entry,) => {
+      if (typeof entry === "string") { return [entry,]; }
+      if (entry !== null && typeof entry === "object" && "name" in entry && typeof entry.name === "string") {
+        return [entry.name,];
+      }
+
+      return [];
+    },);
+  }
+
+  if (models !== null && typeof models === "object") { return Object.keys(models,); }
+  return [];
+}
+
+/**
+ * Read the configured model ids from the effective llama-swap YAML.
+ * @param configPath - Effective config path (empty path reads nothing).
+ * @param readText - Test seam (defaults to reading the file from disk).
+ * @returns Model ids in config order; [] when the file is missing or malformed.
+ */
+export async function readConfiguredLlamaSwapModels(
+  configPath: string,
+  readText: (path: string,) => Promise<string> = (path,) => Bun.file(path,).text(),
+): Promise<string[]> {
+  if (configPath.trim() === "") { return []; }
+
+  let raw: string;
+  try {
+    raw = await readText(configPath,);
+  } catch {
+    return [];
+  }
+
+  let document: unknown;
+  try {
+    document = yamlLoad(raw,);
+  } catch {
+    return [];
+  }
+
+  if (document === null || typeof document !== "object" || !("models" in document)) { return []; }
+  return configuredModelNames(document.models,);
 }

@@ -18,7 +18,7 @@ const STATUS: LlamaSwapStatus = {
   configPath: "/etc/llama-swap.yml",
   running: false,
   note: "runtime state unavailable",
-  models: [{ id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", },],
+  models: [{ id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", configured: true, running: true, },],
 };
 
 let calls: { url: string; opts?: RequestInit }[] = [];
@@ -69,8 +69,8 @@ test("loadStatus drops malformed model entries and coerces fit fields", async ()
   await state.loadStatus();
 
   expect(state.status.models,).toEqual([
-    { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", },
-    { id: "llama-3", fitLevel: null, bestQuant: null, },
+    { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", configured: false, running: false, },
+    { id: "llama-3", fitLevel: null, bestQuant: null, configured: false, running: false, },
   ],);
 });
 

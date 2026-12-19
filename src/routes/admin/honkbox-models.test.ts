@@ -65,6 +65,19 @@ function stubBridge(
       calls.push(`download:${id}`,);
       return resultFor("download",);
     },
+    refreshModels: record("refreshModels",),
+    deleteModel: async (slug,) => {
+      calls.push(`deleteModel:${slug}`,);
+      return resultFor("deleteModel",);
+    },
+    unloadModel: async (slug,) => {
+      calls.push(`unloadModel:${slug}`,);
+      return resultFor("unloadModel",);
+    },
+    refreshProvenance: async (input,) => {
+      calls.push(`refreshProvenance:${JSON.stringify(input ?? null,)}`,);
+      return resultFor("refreshProvenance",);
+    },
   };
 }
 
@@ -230,21 +243,69 @@ test("per-slug fit and per-id download reads forward the route param", async () 
   expect(calls,).toEqual(["modelFit:qwen-2-5", "download:job-42",],);
 });
 
-test("no mutation verb exists on the model reads", async () => {
-  const app = makeApp("admin", () => okResult({},),);
-  const post = await app.handle(new Request("http://localhost/api/v1/admin/honkbox/models", { method: "POST", },),);
-  expect(post.status,).toBe(404,);
-  const del = await app.handle(
-    new Request("http://localhost/api/v1/admin/honkbox/models/qwen", { method: "DELETE", },),
+test("lifecycle mutation routes forward their slug; bare model writes stay absent", async () => {
+  const calls: string[] = [];
+  const app = makeApp(
+    "admin",
+    (operation,) => ({ ok: true, operation: operation as never, data: { seen: operation, }, }),
+    {},
+    calls,
   );
 
-  expect(del.status,).toBe(404,);
+  const bare = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models", { method: "POST", },),
+  );
+
+  expect(bare.status,).toBe(404,);
+
+  const refresh = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/refresh", { method: "POST", },),
+  );
+
+  expect(refresh.status,).toBe(200,);
+  expect((await refresh.json() as Record<string, unknown>).operation,).toBe("refreshModels",);
+
+  const del = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/qwen-2", { method: "DELETE", },),
+  );
+
+  expect(del.status,).toBe(200,);
+  expect((await del.json() as Record<string, unknown>).operation,).toBe("deleteModel",);
+
+  const unload = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/qwen-2/unload", { method: "POST", },),
+  );
+
+  expect(unload.status,).toBe(200,);
+  expect((await unload.json() as Record<string, unknown>).operation,).toBe("unloadModel",);
+
+  const provenance = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/catalog/provenance/refresh", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ slugs: ["llm:a",], missingOnly: true, },),
+    },),
+  );
+
+  expect(provenance.status,).toBe(200,);
+  expect((await provenance.json() as Record<string, unknown>).operation,).toBe(
+    "refreshProvenance",
+  );
+
+  expect(calls,).toEqual([
+    "refreshModels",
+    "deleteModel:qwen-2",
+    "unloadModel:qwen-2",
+    'refreshProvenance:{"slugs":["llm:a"],"missingOnly":true}',
+  ],);
 });
 
 // ── Cycle 2b/3/4 proxies (stubbed honkbox fetch, no live calls) ──
 
 /** Probe fixture advertising search, implemented providers, dry-run and cancel. */
-function fullProbe(lifecycle: { dryRun?: boolean; cancel?: boolean } = {},): HonkboxProbeResult {
+function fullProbe(
+  lifecycle: { dryRun?: boolean; cancel?: boolean; refresh?: boolean; delete?: boolean; unload?: boolean } = {},
+): HonkboxProbeResult {
   const parsed = parseHonkboxCapabilities({
     api_version: "v1",
     server: { name: "honkbox", version: "0.9.0", },
@@ -255,12 +316,13 @@ function fullProbe(lifecycle: { dryRun?: boolean; cancel?: boolean } = {},): Hon
         { provider: "hf", implemented: true, integrity: "digest", resume: true, rate_limit_policy: "none", },
         { provider: "direct", implemented: true, integrity: "etag_only", resume: true, rate_limit_policy: "none", },
         { provider: "comfyui_node", implemented: false, integrity: "none", resume: false, rate_limit_policy: "none", },
+        { provider: "ambient_cg", implemented: true, integrity: "none", resume: false, rate_limit_policy: "none", },
       ],
     },
     model_lifecycle: {
-      refresh: true,
-      delete: false,
-      unload: false,
+      refresh: lifecycle.refresh ?? true,
+      delete: lifecycle.delete ?? false,
+      unload: lifecycle.unload ?? false,
       fit: true,
       downloads: {
         dry_run: lifecycle.dryRun ?? true,
@@ -447,6 +509,118 @@ test("download create maps the body to the honkbox wire shape with token_env nam
     resume: true,
     token_env: "HF_TOKEN",
   },);
+});
+
+test("download create forwards tree-plan options, ambient_cg and ocr", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp(
+    "admin",
+    calls,
+    () => Response.json({ id: "dl_2", state: "queued", }, { status: 202, },),
+  );
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/downloads", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({
+        repo: "owner/model",
+        file: "model.onnx",
+        kind: "ocr",
+        provider: "ambient_cg",
+        allowPatterns: ["*.safetensors", " ",],
+        ignorePatterns: ["*.bin",],
+        destinationRoot: "sub/dir",
+      },),
+    },),
+  );
+
+  expect(res.status,).toBe(200,);
+  expect((await res.json() as Record<string, unknown>).ok,).toBe(true,);
+  expect(calls[0]?.body,).toEqual({
+    kind: "ocr",
+    repo: "owner/model",
+    file: "model.onnx",
+    provider: "ambient_cg",
+    allow_patterns: ["*.safetensors",],
+    ignore_patterns: ["*.bin",],
+    destination_root: "sub/dir",
+  },);
+});
+
+test("model refresh/delete/unload proxy their exact honkbox paths when advertised", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({ ok: true, },), {
+    // Exercise the real gated bridge over the stub transport, not the bridge seam.
+    createBridge: undefined,
+    probe: async () => fullProbe({ delete: true, unload: true, },),
+  },);
+
+  const refresh = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/refresh", { method: "POST", },),
+  );
+
+  expect(refresh.status,).toBe(200,);
+  const del = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/qwen%202", { method: "DELETE", },),
+  );
+
+  expect(del.status,).toBe(200,);
+  const unload = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/models/qwen-2/unload", { method: "POST", },),
+  );
+
+  expect(unload.status,).toBe(200,);
+
+  expect(calls.map((call,) => `${call.method} ${call.url}`),).toEqual([
+    `POST ${BASE}/models/refresh`,
+    `DELETE ${BASE}/models/qwen%202`,
+    `POST ${BASE}/models/qwen-2/unload`,
+  ],);
+});
+
+test("mutation routes refuse in-band when their flag is off and never transport", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({ ok: true, },), {
+    createBridge: undefined,
+  },);
+
+  // fullProbe advertises refresh but not delete/unload.
+  for (
+    const [method, path,] of [["DELETE", "/models/qwen",], ["POST", "/models/qwen/unload",],] as const
+  ) {
+    const res = await app.handle(
+      new Request(`http://localhost/api/v1/admin/honkbox${path}`, { method, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect((await res.json() as Record<string, unknown>).state,).toBe("unavailable",);
+  }
+
+  expect(calls,).toHaveLength(0,);
+});
+
+test("provenance refresh proxies slugs/missingOnly and returns the upstream body", async () => {
+  const calls: StubCall[] = [];
+  const app = makeProxyApp("admin", calls, () => Response.json({ outcomes: [], },), {
+    createBridge: undefined,
+  },);
+
+  const res = await app.handle(
+    new Request("http://localhost/api/v1/admin/honkbox/catalog/provenance/refresh", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ slugs: ["llm:a",], missingOnly: false, },),
+    },),
+  );
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as Record<string, unknown>;
+  expect(body.operation,).toBe("refreshProvenance",);
+  expect(body.ok,).toBe(true,);
+  expect(calls[0]?.method,).toBe("POST",);
+  expect(calls[0]?.url,).toBe(`${BASE}/catalog/provenance/refresh`,);
+  expect(calls[0]?.body,).toEqual({ slugs: ["llm:a",], missing_only: false, },);
 });
 
 test("download verify proxies kind/path and scrubs the verdict path", async () => {

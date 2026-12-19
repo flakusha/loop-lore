@@ -12,15 +12,16 @@
  * `listenPort`). DB overrides live in `system_config` under the mirrored dot
  * paths below and win over the file-plane `generation.autoStart.llamaSwap`.
  */
-import { type Context, Elysia, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import { setConfig, } from "../../admin/config";
 import {
   LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
   LLAMA_SWAP_AUTOSTART_ENABLED_KEY,
   LLAMA_SWAP_AUTOSTART_LISTEN_PORT_KEY,
+  readConfiguredLlamaSwapModels,
   readEffectiveLlamaSwapConfig,
 } from "../../llm/llama-swap-effective-config";
-import { readRunningModels, resolveLlamaSwapBase, } from "../../llm/llama-swap-unload";
+import { mergeModelStates, readRunningModels, resolveLlamaSwapBase, } from "../../llm/llama-swap-unload";
 import {
   AdminLlamaSwapConfigBody,
   AdminLlamaSwapStatusResponse,
@@ -33,6 +34,24 @@ import type { AdminRouteOpts, } from "./types";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
 type Ctx = Context & AuthContext;
+
+/**
+ * Status response with per-model install state. The shared base schema keeps
+ * the contract; the composite adds the fields the sibling-owned base does not
+ * declare yet (an Elysia response schema strips undeclared keys).
+ */
+const AdminLlamaSwapStatusWithModelState = t.Composite([
+  AdminLlamaSwapStatusResponse,
+  t.Object({
+    models: t.Optional(t.Array(t.Object({
+      id: t.String(),
+      fitLevel: t.Union([t.String(), t.Null(),],),
+      bestQuant: t.Union([t.String(), t.Null(),],),
+      configured: t.Boolean(),
+      running: t.Boolean(),
+    },),),),
+  },),
+],);
 
 // Boundary validation lives in AdminLlamaSwapConfigBody.
 
@@ -54,16 +73,26 @@ async function readStatus(opts: AdminRouteOpts,) {
     ? { ok: false, ids: [], }
     : await readRunningModels({ llamaSwapBase: base, timeoutMs: 1_500, },);
 
-  // Presentation only: cached llmfit verdicts for the warm ids the probe
-  // already returned. Fit fields stay null on a miss; never a guess.
-  let models = probe.ids.map((id,) => ({ id, fitLevel: null as string | null, bestQuant: null as string | null, }));
-  if (probe.ids.length > 0) {
+  // Installed catalog = configured YAML models merged with the warm set.
+  // A missing/unreadable config file degrades to the running-only view.
+  const configured = effective?.configPath ? await readConfiguredLlamaSwapModels(effective.configPath,) : [];
+  const merged = mergeModelStates(configured, probe.ids,);
+
+  // Presentation only: cached llmfit verdicts for every listed id. Fit
+  // fields stay null on a miss; never a guess.
+  let models = merged.map((entry,) => ({
+    ...entry,
+    fitLevel: null as string | null,
+    bestQuant: null as string | null,
+  }));
+
+  if (merged.length > 0) {
     try {
       const { fitForModels, } = await import("../../models/fit-lookup");
-      const fits = await fitForModels(opts.database, probe.ids,);
-      models = probe.ids.map((id,) => {
-        const fit = fits.get(id,);
-        return { id, fitLevel: fit?.fitLevel ?? null, bestQuant: fit?.bestQuant ?? null, };
+      const fits = await fitForModels(opts.database, merged.map((entry,) => entry.id),);
+      models = merged.map((entry,) => {
+        const fit = fits.get(entry.id,);
+        return { ...entry, fitLevel: fit?.fitLevel ?? null, bestQuant: fit?.bestQuant ?? null, };
       },);
     } catch {
       // Keep the null-fit models;
@@ -99,7 +128,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           async () => Response.json(await readStatus(opts,),),
         );
       }, {
-        response: { 200: AdminLlamaSwapStatusResponse, 403: ErrorResponse, },
+        response: { 200: AdminLlamaSwapStatusWithModelState, 403: ErrorResponse, },
       },)
       .patch(`${prefix}/admin/llama-swap/config`, async (ctx,) => {
         const body = ctx.body;
@@ -136,7 +165,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       }, {
         body: AdminLlamaSwapConfigBody,
         response: {
-          200: AdminLlamaSwapStatusResponse,
+          200: AdminLlamaSwapStatusWithModelState,
           400: ErrorResponse,
           403: ErrorResponse,
         },

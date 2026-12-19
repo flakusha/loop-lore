@@ -924,6 +924,25 @@
       "saveFailed": "保存插件配置失败。",
       "saved": "插件配置已保存。",
       "redactedMarker": "\"{key}\" 中的已遮盖占位符无法保存。请重新输入该值或删除该键。"
+    },
+    "honkbox": {
+      "modelsRefresh": "Refresh models",
+      "provenanceRefresh": "Refresh provenance",
+      "unload": "Unload",
+      "delete": "Delete",
+      "deleteConfirm": "Delete honkbox model {slug}?",
+      "cancelDownload": "Cancel",
+      "cancelFailed": "Failed to cancel the download",
+      "create": "Create download",
+      "creating": "Creating…",
+      "createFailed": "Failed to create the download",
+      "created": "Download queued:",
+      "license": "License",
+      "gated": "Gated",
+      "licenseAck": "I acknowledge the model license and access terms",
+      "licenseRequired": "Acknowledge the license before creating a gated download",
+      "tokenEnvHelp": "tokenEnv is the NAME of the honkbox environment variable holding the credential, never the token itself.",
+      "lifecycleFailed": "Honkbox model operation failed"
     }
   },
   "errors": {

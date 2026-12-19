@@ -236,6 +236,41 @@ export async function readRunningModels(
   return { ok: true, ids, };
 }
 
+/** One model in the admin status list: installed in the config and/or warm. */
+export interface LlamaSwapModelState {
+  id: string;
+  configured: boolean;
+  running: boolean;
+}
+
+/**
+ * Merge the configured model map with the warm set.
+ * @param configured - Ids from the effective YAML, in config order.
+ * @param running - Ids from `GET /running`.
+ * @returns Configured models first (config order), then running-only ids sorted.
+ */
+export function mergeModelStates(
+  configured: readonly string[],
+  running: readonly string[],
+): LlamaSwapModelState[] {
+  const warm = new Set(running,);
+  const seen = new Set<string>();
+  const models: LlamaSwapModelState[] = [];
+  for (const id of configured) {
+    if (id === "" || seen.has(id,)) { continue; }
+    seen.add(id,);
+    models.push({ id, configured: true, running: warm.has(id,), },);
+  }
+
+  for (const id of [...warm,].sort()) {
+    if (seen.has(id,)) { continue; }
+    seen.add(id,);
+    models.push({ id, configured: false, running: true, },);
+  }
+
+  return models;
+}
+
 /**
  * Fetch the warm set from a FRESH `GET {base}/running` — stateless, never cached across awaits.
  * Legacy wrapper kept for callers that treat probe failure as "nothing to evict".

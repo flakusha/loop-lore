@@ -54,6 +54,23 @@ import { gitWorktreeRemove, } from "./agent/api/worktree";
 import { startWorktreeCleanup, } from "./agent/cleanup";
 import { onValidationError, } from "./validation";
 
+import { modelDownloadRoutes, } from "./routes/admin/model-download";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+/**
+ * Elysia App Builder
+ *
+ * Creates the Elysia HTTP application. Public routes and migrated
+ * route modules are registered first. Everything else falls through
+ * to the catch-all handler which delegates to the existing dispatch
+ * logic (handleApiRequest, static files).
+ *
+ * Uses closure injection (not .state()/.decorate()) to avoid Elysia's
+ * complex type inference issues when merging plugins.
+ */
+
 /**
  * Elysia App Builder
  *
@@ -391,6 +408,18 @@ export function createApp(deps: AppDeps,) {
       },),
     ],
   },);
+
+  // Model acquisition into ComfyUI model folders: the versioned path is spelled
+  // by the plugin itself, and the barrel's governance hooks ride route-locally
+  // (same pattern as the assets upload above) since this mounts outside v1Routes.
+  app.use(
+    modelDownloadRoutes({
+      database,
+      config,
+      beforeHandle: [governanceBeforeHook(governanceEnabled,),],
+      afterHandle: [governanceAfterHook(governanceEnabled,),],
+    },),
+  );
 
   // ── Convenience redirects ─────────────────────────────────────
   // Authenticated users land on the chat; everyone else on the login screen.

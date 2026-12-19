@@ -34,13 +34,14 @@ function lifecycle(
 interface RecordedCall {
   readonly url: string;
   readonly method: string | undefined;
+  readonly body?: unknown;
 }
 
 /** Stub transport recording every call; `respond` shapes the reply. */
 function stubTransport(respond: () => Response | Promise<Response>,) {
   const calls: RecordedCall[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit,) => {
-    calls.push({ url: String(input,), method: init?.method, },);
+    calls.push({ url: String(input,), method: init?.method, body: init?.body, },);
     return await respond();
   }) as typeof fetch;
 
@@ -262,24 +263,87 @@ describe("createHonkboxModelLifecycleBridge transport failures", () => {
   });
 });
 
-describe("read-only invariant", () => {
-  test("surface is exactly the six GET reads — no mutation methods exist", async () => {
+describe("lifecycle mutators", () => {
+  test("advertised mutators call their exact paths with the right verbs", async () => {
+    const { bridge, calls, } = okBridge(lifecycle(),);
+    expect(await bridge.refreshModels(),).toMatchObject({ ok: true, operation: "refreshModels", },);
+    expect(await bridge.deleteModel("llm:qwen 2",),)
+      .toMatchObject({ ok: true, operation: "deleteModel", },);
+
+    expect(await bridge.unloadModel("qwen-2",),)
+      .toMatchObject({ ok: true, operation: "unloadModel", },);
+
+    expect(await bridge.refreshProvenance({ slugs: [" llm:a ", "",], missingOnly: false, },),)
+      .toMatchObject({ ok: true, operation: "refreshProvenance", },);
+
+    expect(calls,).toEqual([
+      { url: `${BASE}/models/refresh`, method: "POST", body: undefined, },
+      { url: `${BASE}/models/llm%3Aqwen%202`, method: "DELETE", body: undefined, },
+      { url: `${BASE}/models/qwen-2/unload`, method: "POST", body: undefined, },
+      {
+        url: `${BASE}/catalog/provenance/refresh`,
+        method: "POST",
+        body: JSON.stringify({ slugs: ["llm:a",], missing_only: false, },),
+      },
+    ],);
+  });
+
+  test("absent descriptor: every mutator unavailable, zero transport", async () => {
+    const { bridge, calls, } = okBridge();
+    for (
+      const result of [
+        await bridge.refreshModels(),
+        await bridge.deleteModel("qwen",),
+        await bridge.unloadModel("qwen",),
+        await bridge.refreshProvenance(),
+      ]
+    ) {
+      expect(result,).toMatchObject({ ok: false, reason: "unavailable", },);
+    }
+
+    expect(calls,).toEqual([],);
+  });
+
+  test("a false flag refuses only its own mutator", async () => {
+    const { bridge, calls, } = okBridge(lifecycle({ refresh: false, },),);
+    expect(await bridge.refreshModels(),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(await bridge.refreshProvenance(),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(await bridge.deleteModel("qwen",),).toMatchObject({ ok: true, },);
+    expect(calls,).toHaveLength(1,);
+  });
+
+  test("blank or dot-segment slugs are refused locally", async () => {
+    const { bridge, calls, } = okBridge(lifecycle(),);
+    expect(await bridge.deleteModel(" .. ",),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(await bridge.unloadModel("",),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(calls,).toEqual([],);
+  });
+});
+
+describe("bridge surface", () => {
+  test("exposes reads plus flag-gated mutators - no sharing/export path", async () => {
     const { bridge, calls, } = okBridge(lifecycle(),);
     expect(Object.keys(bridge,).sort(),).toEqual([
+      "deleteModel",
       "getDownload",
       "getFit",
       "getModelFit",
       "listCatalog",
       "listDownloads",
       "listModels",
+      "refreshModels",
+      "refreshProvenance",
+      "unloadModel",
     ],);
 
-    for (const mutation of ["refresh", "delete", "unload", "cancel", "create", "download", "load", "export",]) {
-      expect(mutation in bridge,).toBe(false,);
+    for (
+      const absentMethod of ["cancel", "create", "download", "export", "import", "load", "share",]
+    ) {
+      expect(absentMethod in bridge,).toBe(false,);
     }
 
-    await bridge.listModels();
-    expect(calls.every((call,) => call.method === "GET"),).toBe(true,);
+    await bridge.refreshModels();
+    expect(calls.map((call,) => call.method),).toEqual(["POST",],);
   });
 });
 

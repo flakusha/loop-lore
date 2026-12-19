@@ -7,10 +7,13 @@ import {
   type AdminHonkboxState,
   createAdminHonkbox,
   HONKBOX_CATALOG_DETAIL_URL,
+  HONKBOX_CATALOG_PROVENANCE_REFRESH_URL,
   HONKBOX_CATALOG_SEARCH_URL,
   HONKBOX_DOWNLOAD_VERIFY_URL,
   HONKBOX_DOWNLOADS_URL,
   HONKBOX_FIT_URL,
+  HONKBOX_MODEL_URL,
+  HONKBOX_MODELS_REFRESH_URL,
   HONKBOX_MODELS_URL,
   HONKBOX_STATUS_URL,
   type HonkboxStatus,
@@ -295,6 +298,8 @@ test("searchCatalog and loadCatalogDetail project hits and files", async () => {
   expect(urls[1],).toBe(`${HONKBOX_CATALOG_DETAIL_URL}/hf/owner/model`,);
   expect(state.catalogDetail,).toEqual({
     modelId: "owner/model",
+    license: null,
+    gated: false,
     files: [{ path: "m.gguf", sha256: "abc", },],
   },);
 });
@@ -334,4 +339,129 @@ test("submitPlan posts a dry run and projects the plan; verify posts kind/path",
   await state.verifyDownload();
   expect(JSON.parse(bodies[1] ?? "{}",),).toEqual({ kind: "llm", path: "m.gguf", },);
   expect(state.verifyResult,).toEqual({ state: "ok", sha256: "def", bytes: 42, },);
+});
+
+test("createDownload posts the tree-plan fields and appends the accepted row", async () => {
+  const bodies: string[] = [];
+  handler = async (_url, opts,) => {
+    bodies.push(String(opts?.body ?? "",),);
+    return Response.json({ ok: true, state: "ok", data: { id: "dl2", state: "queued", }, },);
+  };
+
+  state.planKind = "llm";
+  state.planRepo = "owner/model";
+  state.planFile = "m.gguf";
+  state.planProvider = "hf";
+  state.planAllowPatterns = "*.gguf, *.json";
+  state.planIgnorePatterns = "*.tmp";
+  state.planDestinationRoot = "sub";
+  state.planTokenEnv = "HF_TOKEN";
+  await state.createDownload();
+
+  expect(urls,).toEqual([HONKBOX_DOWNLOADS_URL,],);
+  expect(JSON.parse(bodies[0] ?? "{}",),).toEqual({
+    kind: "llm",
+    repo: "owner/model",
+    file: "m.gguf",
+    provider: "hf",
+    allowPatterns: ["*.gguf", "*.json",],
+    ignorePatterns: ["*.tmp",],
+    destinationRoot: "sub",
+    tokenEnv: "HF_TOKEN",
+  },);
+
+  expect(state.createdDownload,).toEqual({ id: "dl2", state: "queued", },);
+  expect(state.downloads,).toEqual([{ id: "dl2", state: "queued", kind: "llm", },],);
+  expect(state.createError,).toBe("",);
+});
+
+test("createDownload refuses a gated model until acknowledged", async () => {
+  handler = async (url,) =>
+    url.startsWith(HONKBOX_CATALOG_DETAIL_URL,)
+      ? Response.json({
+        ok: true,
+        state: "ok",
+        data: { model_id: "owner/model", license: "apache-2.0", gated: true, files: [], },
+      },)
+      : Response.json({ ok: true, state: "ok", data: { id: "dl1", state: "queued", }, },);
+
+  await state.loadCatalogDetail("hf", "owner/model",);
+  expect(state.catalogDetail?.gated,).toBe(true,);
+  expect(state.catalogDetail?.license,).toBe("apache-2.0",);
+  expect(state.licenseAck,).toBe(false,);
+
+  await state.createDownload();
+  expect(state.createError,).not.toBe("",);
+  expect(urls,).toEqual([`${HONKBOX_CATALOG_DETAIL_URL}/hf/owner/model`,],);
+
+  state.licenseAck = true;
+  await state.createDownload();
+  expect(urls.length,).toBe(2,);
+  expect(state.createdDownload,).toEqual({ id: "dl1", state: "queued", },);
+});
+
+test("cancelDownload removes the row and surfaces a failed cancel", async () => {
+  state.downloads = [{ id: "dl1", state: "running", kind: "llm", },];
+  handler = async () => new Response(null, { status: 204, },);
+
+  await state.cancelDownload("dl1",);
+  expect(urls,).toEqual([`${HONKBOX_DOWNLOADS_URL}/dl1`,],);
+  expect(state.downloads,).toEqual([],);
+  expect(state.cancelError,).toBe("",);
+
+  state.downloads = [{ id: "dl2", state: "running", kind: "llm", },];
+  handler = async () => new Response(JSON.stringify({ message: "missing", },), { status: 404, },);
+  await state.cancelDownload("dl2",);
+  expect(state.cancelError,).toBe("missing",);
+  expect(state.downloads,).toEqual([{ id: "dl2", state: "running", kind: "llm", },],);
+});
+
+test("refreshModels rescans then reloads the model reads", async () => {
+  handler = async (url,) =>
+    url === HONKBOX_MODELS_REFRESH_URL
+      ? Response.json({ ok: true, state: "ok", data: null, },)
+      : Response.json({ ok: true, state: "ok", data: { data: [], }, },);
+
+  await state.refreshModels();
+
+  expect(urls,).toEqual([
+    HONKBOX_MODELS_REFRESH_URL,
+    HONKBOX_MODELS_URL,
+    HONKBOX_FIT_URL,
+    HONKBOX_DOWNLOADS_URL,
+  ],);
+});
+
+test("lifecycle writes hit the admin routes and hide on an unavailable reply", async () => {
+  const originalConfirm = globalThis.confirm;
+  globalThis.confirm = () => true;
+  try {
+    handler = async (url,) =>
+      url === HONKBOX_CATALOG_PROVENANCE_REFRESH_URL
+        ? Response.json({ ok: false, state: "unavailable", data: null, },)
+        : Response.json({ ok: true, state: "ok", data: null, },);
+
+    await state.refreshProvenance();
+    expect(urls,).toEqual([HONKBOX_CATALOG_PROVENANCE_REFRESH_URL,],);
+    expect(state.capabilityOn("provenanceRefresh",),).toBe(false,);
+
+    state.models = [{ id: "qwen", slug: "qwen", kind: "llm", },];
+    await state.unloadModel("qwen",);
+    await state.deleteModel("qwen",);
+    expect(urls,).toEqual([
+      HONKBOX_CATALOG_PROVENANCE_REFRESH_URL,
+      `${HONKBOX_MODEL_URL}/qwen/unload`,
+      `${HONKBOX_MODEL_URL}/qwen`,
+    ],);
+
+    expect(state.models,).toEqual([],);
+  } finally {
+    globalThis.confirm = originalConfirm;
+  }
+});
+
+test("capabilityOn reads an advertised lifecycle flag and defaults to on", () => {
+  state.status.capabilities.features = { modelUnload: false, };
+  expect(state.capabilityOn("unload",),).toBe(false,);
+  expect(state.capabilityOn("delete",),).toBe(true,);
 });

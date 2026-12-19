@@ -924,6 +924,25 @@
       "saveFailed": "Не удалось сохранить конфигурацию плагина.",
       "saved": "Конфигурация плагина сохранена.",
       "redactedMarker": "Скрытый заполнитель в \"{key}\" нельзя сохранить. Введите значение заново или удалите этот ключ."
+    },
+    "honkbox": {
+      "modelsRefresh": "Refresh models",
+      "provenanceRefresh": "Refresh provenance",
+      "unload": "Unload",
+      "delete": "Delete",
+      "deleteConfirm": "Delete honkbox model {slug}?",
+      "cancelDownload": "Cancel",
+      "cancelFailed": "Failed to cancel the download",
+      "create": "Create download",
+      "creating": "Creating…",
+      "createFailed": "Failed to create the download",
+      "created": "Download queued:",
+      "license": "License",
+      "gated": "Gated",
+      "licenseAck": "I acknowledge the model license and access terms",
+      "licenseRequired": "Acknowledge the license before creating a gated download",
+      "tokenEnvHelp": "tokenEnv is the NAME of the honkbox environment variable holding the credential, never the token itself.",
+      "lifecycleFailed": "Honkbox model operation failed"
     }
   },
   "errors": {

@@ -22,6 +22,15 @@ export const honkboxMeta = {
     },
     configPath: { type: "string", description: "Path to an optional honkbox config file, passed as `--config`", },
     binaryPath: { type: "string", description: "Explicit path to honkbox; wins over PATH and must exist", },
+    dataDir: {
+      type: "string",
+      description: "Data dir root, passed as `--data-dir`; config/env/log/jobs/models derive from it",
+    },
+    envFile: {
+      type: "string",
+      description:
+        "Env file (dotenv KEY=VALUE), passed as `--env-file`; values feed download-token lookups inside honkbox, NOT API auth",
+    },
     model: {
       type: "string",
       description: "Model alias exposed through the OpenAI-compatible API (default: local-chat)",

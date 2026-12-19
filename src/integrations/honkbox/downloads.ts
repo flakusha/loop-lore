@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 545
+// size-allow: 555
 // Cohesive single-endpoint client (/v1 downloads): wire DTOs, request builders,
 // defensive parsers and create/cancel/verify share one upstream contract.
 
@@ -46,12 +46,25 @@ export const HONKBOX_DOWNLOAD_KINDS = [
   "sd",
   "stt",
   "tts",
+  "ocr",
   "upscaler",
   "asset",
 ] as const;
 
 /** One accepted download modality (`DownloadRequest.kind`). */
 export type HonkboxDownloadKind = (typeof HONKBOX_DOWNLOAD_KINDS)[number];
+
+/** Conventional honkbox env-file names for the hf / direct-civitai /
+ * github_release / model_scope / zenodo download providers. The VALUES live in
+ * honkbox's env file or process env (loop-lore pointer:
+ * `generation.autoStart.honkbox.envFile`); `tokenEnv` carries only the NAME. */
+export const HONKBOX_DOWNLOAD_TOKEN_ENVS = [
+  "HF_TOKEN",
+  "CIVITAI_TOKEN",
+  "GITHUB_TOKEN",
+  "MODELSCOPE_TOKEN",
+  "ZENODO_TOKEN",
+] as const;
 
 /** Caller-facing create input. `tokenEnv` is an env-var NAME resolved
  * inside honkbox's fetch, never a credential value. */

@@ -9,7 +9,9 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { getConfigValue, } from "../../admin/config";
+import { mkdirSync, rmSync, writeFileSync, } from "node:fs";
+import { join, } from "node:path";
+import { getConfigValue, setConfig, } from "../../admin/config";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import {
@@ -78,7 +80,13 @@ interface LlamaSwapStatus {
   listenPort: number | null;
   configPath: string | null;
   running: boolean;
-  models: { id: string; fitLevel: string | null; bestQuant: string | null }[];
+  models: {
+    id: string;
+    fitLevel: string | null;
+    bestQuant: string | null;
+    configured?: boolean;
+    running?: boolean;
+  }[];
 }
 
 describe("admin llama-swap routes", () => {
@@ -145,11 +153,34 @@ describe("admin llama-swap routes", () => {
       const body = (await res.json()) as LlamaSwapStatus;
       expect(body.models,).toEqual([
         system
-          ? { id: "qwen3-8b", fitLevel: "Perfect", bestQuant: "Q8_0", }
-          : { id: "qwen3-8b", fitLevel: null, bestQuant: null, },
+          ? { id: "qwen3-8b", configured: false, running: true, fitLevel: "Perfect", bestQuant: "Q8_0", }
+          : { id: "qwen3-8b", configured: false, running: true, fitLevel: null, bestQuant: null, },
       ],);
     } finally {
       probeReachable = false;
+    }
+  });
+
+  test("merges configured YAML models with the warm set", async () => {
+    const dir = join(process.cwd(), ".tmp", "llama-swap-route-test",);
+    const configPath = join(dir, "config.yaml",);
+    mkdirSync(dir, { recursive: true, },);
+    writeFileSync(configPath, "models:\n  qwen3-8b: {}\n  idle-model: {}\n",);
+    await setConfig(db, LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY, configPath, "test",);
+
+    probeReachable = true;
+    try {
+      const res = await handle(makeApp("admin",), "GET", "/api/admin/llama-swap/status",);
+      expect(res.status,).toBe(200,);
+      const body = (await res.json()) as LlamaSwapStatus;
+      expect(body.models.map((m,) => ({ id: m.id, configured: m.configured, running: m.running, })),).toEqual([
+        { id: "qwen3-8b", configured: true, running: true, },
+        { id: "idle-model", configured: true, running: false, },
+      ],);
+    } finally {
+      probeReachable = false;
+      rmSync(dir, { recursive: true, force: true, },);
+      await setConfig(db, LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY, " ", "test",);
     }
   });
 

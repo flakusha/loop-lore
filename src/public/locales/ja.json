@@ -924,6 +924,25 @@
       "saveFailed": "プラグイン設定の保存に失敗しました。",
       "saved": "プラグイン設定を保存しました。",
       "redactedMarker": "「{key}」の伏字プレースホルダーは保存できません。値を再入力するか、キーを削除してください。"
+    },
+    "honkbox": {
+      "modelsRefresh": "Refresh models",
+      "provenanceRefresh": "Refresh provenance",
+      "unload": "Unload",
+      "delete": "Delete",
+      "deleteConfirm": "Delete honkbox model {slug}?",
+      "cancelDownload": "Cancel",
+      "cancelFailed": "Failed to cancel the download",
+      "create": "Create download",
+      "creating": "Creating…",
+      "createFailed": "Failed to create the download",
+      "created": "Download queued:",
+      "license": "License",
+      "gated": "Gated",
+      "licenseAck": "I acknowledge the model license and access terms",
+      "licenseRequired": "Acknowledge the license before creating a gated download",
+      "tokenEnvHelp": "tokenEnv is the NAME of the honkbox environment variable holding the credential, never the token itself.",
+      "lifecycleFailed": "Honkbox model operation failed"
     }
   },
   "errors": {

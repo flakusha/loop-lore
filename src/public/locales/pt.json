@@ -924,6 +924,25 @@
       "saveFailed": "Falha ao salvar a configuração do plugin.",
       "saved": "Configuração do plugin salva.",
       "redactedMarker": "Um marcador oculto em \"{key}\" não pode ser salvo. Digite novamente o valor ou remova a chave."
+    },
+    "honkbox": {
+      "modelsRefresh": "Refresh models",
+      "provenanceRefresh": "Refresh provenance",
+      "unload": "Unload",
+      "delete": "Delete",
+      "deleteConfirm": "Delete honkbox model {slug}?",
+      "cancelDownload": "Cancel",
+      "cancelFailed": "Failed to cancel the download",
+      "create": "Create download",
+      "creating": "Creating…",
+      "createFailed": "Failed to create the download",
+      "created": "Download queued:",
+      "license": "License",
+      "gated": "Gated",
+      "licenseAck": "I acknowledge the model license and access terms",
+      "licenseRequired": "Acknowledge the license before creating a gated download",
+      "tokenEnvHelp": "tokenEnv is the NAME of the honkbox environment variable holding the credential, never the token itself.",
+      "lifecycleFailed": "Honkbox model operation failed"
     }
   },
   "errors": {
