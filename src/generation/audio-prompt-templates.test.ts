@@ -19,9 +19,6 @@ import {
 
 const CTX = {
   speaker: "Aria",
-  emotion: "excited",
-  tone: "whisper",
-  pace: "slow",
   genre: "fantasy orchestral",
   mood: "epic battle",
   instrumentation: "drums, brass",
@@ -43,7 +40,7 @@ describe("audio builtin profiles", () => {
   test("piper resolves SSML bodies; stable-audio resolves JSON bodies", () => {
     const { template: ssml, } = resolveAudioProfile("tts", "balanced", { profileId: "piper", },);
     expect(ssml,).toContain("<speak>",);
-    expect(ssml,).toContain('rate="{{pace}}"',);
+    expect(ssml,).toBe("<speak>{{text}}</speak>",);
     const { template: json, } = resolveAudioProfile("music", "balanced", { profileId: "musicgen", },);
     expect(json,).toContain('"genre"',);
     expect(json,).toContain("{{instrumentation}}",);
@@ -54,7 +51,7 @@ describe("audio builtin profiles", () => {
   });
 
   test("declares the ticket variables", () => {
-    for (const key of ["speaker", "emotion", "tone", "pace", "genre", "mood", "instrumentation", "text",]) {
+    for (const key of ["speaker", "genre", "mood", "instrumentation", "text",]) {
       expect(key in AUDIO_TEMPLATE_VARIABLES,).toBe(true,);
     }
   });
@@ -102,7 +99,7 @@ describe("resolveTemplate (audio substitution)", () => {
     const { template, } = resolveAudioProfile("tts", "balanced", {},);
     const out = resolveTemplate(template, CTX,);
     expect(out,).toContain("Voice: Aria",);
-    expect(out,).toContain("Emotion: excited",);
+    expect(out,).toContain("Read aloud naturally",);
     expect(out,).toContain("The dragon awakens",);
   });
 });

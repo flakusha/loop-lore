@@ -8,6 +8,7 @@ import type { DB, } from "../../../db/schema";
 import { parseEmotionImpact, } from "../../../memory/emotion-impact";
 import type { ProvisionContext, } from "../../../memory/provision";
 import type { MemoryEntry, } from "../../../memory/types";
+import { NSFW_RATING_HIERARCHY, NSFWContentRating, } from "../../../schemas";
 import { safeJsonParse, } from "../../../utils";
 
 /**
@@ -93,12 +94,39 @@ export async function buildProvisionContext(
     .where("chat_id", "=", chatId,)
     .executeTakeFirst();
 
+  // Consuming-chat rating ceiling for memory isolation: chat override wins
+  // over world override; "disabled" means SFW. User preference is not
+  // consulted here (no user id at this layer) - the override is the decisive
+  // SFW signal, and the viewing actor rating is the weakest link below it.
+  const chatRow = await db.selectFrom("chats",)
+    .select(["nsfw_override", "world_id",],)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  const worldOverride = chatRow?.world_id
+    ? (await db.selectFrom("worlds",).select("nsfw_override",).where("id", "=", chatRow.world_id,).executeTakeFirst())
+      ?.nsfw_override
+    : null;
+
+  const nsfwOverride = chatRow?.nsfw_override ?? worldOverride ?? null;
+  const targetNsfwEnabled = nsfwOverride !== "disabled";
+  const viewer = await db.selectFrom("actors",)
+    .select("content_rating",)
+    .where("id", "=", actorId,)
+    .executeTakeFirst();
+
+  const targetNsfwRating: NSFWContentRating = targetNsfwEnabled
+    ? viewer?.content_rating as NSFWContentRating | undefined ?? NSFWContentRating.SFW
+    : NSFWContentRating.SFW;
+
   return {
     viewerId: actorId,
     ownerId,
     chatId,
     worldId,
     participantIds,
+    targetNsfwEnabled,
+    targetNsfwRating,
     timelineId: scopeCtx.timelineId,
     partyChatIds: scopeCtx.partyChatIds,
     trustModifier,
@@ -174,6 +202,20 @@ export interface FetchMemoriesOpts {
   /** Viewer's replay/swipe branch; keeps branch-agnostic rows plus this branch. */
   branchId?: string;
 }
+/** Parse the namespaced NSFW stamp out of a memory row context JSON. */
+function parseNsfwStamp(context: string | null,): Pick<MemoryEntry, "sourceNsfwEnabled" | "sourceNsfwRating"> {
+  const parsed = safeJsonParse<{ nsfw?: { enabled?: boolean; rating?: string } }>(context ?? "",);
+  const nsfw = parsed.ok ? parsed.value.nsfw : undefined;
+  const rating = typeof nsfw?.rating === "string" && (NSFW_RATING_HIERARCHY as readonly string[]).includes(nsfw.rating,)
+    ? nsfw.rating as MemoryEntry["sourceNsfwRating"]
+    : undefined;
+
+  return {
+    sourceNsfwEnabled: typeof nsfw?.enabled === "boolean" ? nsfw.enabled : undefined,
+    sourceNsfwRating: rating,
+  };
+}
+
 export async function fetchActorMemories(
   db: Kysely<DB>,
   { actorId, limit = 50, onlyChatId, timelineId, worldVersion, branchId, }: FetchMemoriesOpts,
@@ -260,6 +302,9 @@ export async function fetchActorMemories(
     worldVersion: r.world_version,
     branchId: r.branch_id ?? undefined,
     shareability: r.shareability,
+    // Rating stamp lives in the existing `context` JSON (namespaced), written
+    // at extraction; legacy rows have no stamp and stay injectable.
+    ...parseNsfwStamp(r.context,),
     emotionImpact: parseEmotionImpact(r.emotion_impact,),
     expiresAt: r.expires_at ?? undefined,
     createdAt: r.created_at,

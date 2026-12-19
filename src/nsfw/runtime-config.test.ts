@@ -81,12 +81,10 @@ describe("nsfw runtime config store", () => {
     },);
 
     await insertConfig(db, "nsfw.allowNsfw", "false",);
-    await insertConfig(db, "nsfw.nsfwMinAge", "21",);
 
     await applyStoredNsfwConfig(db,);
     const cfg = getRuntimeNsfwConfig();
     expect(cfg.allowNsfw,).toBe(false,);
-    expect(cfg.nsfwMinAge,).toBe(21,);
   });
 
   test("effectiveNsfwConfig blocks when the runtime store forbids NSFW", () => {
@@ -107,8 +105,9 @@ describe("nsfw runtime config store", () => {
     },);
 
     expect(effective.allowNsfw,).toBe(false,);
-    // The admin threshold wins over the file value.
-    expect(effective.nsfwMinAge,).toBe(21,);
+    // There is one age threshold (ageGate.minimumAge): the deprecated
+    // nsfwMinAge is never promoted from the runtime store.
+    expect(effective.nsfwMinAge,).toBe(18,);
   });
 
   test("updateRuntimeNsfwFileConfig keeps the admin override", () => {

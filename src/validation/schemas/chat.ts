@@ -85,10 +85,17 @@ export const ChatUpdateBody = t.Object({
   isPaused: t.Optional(t.Boolean(),),
   freezePanel: t.Optional(t.Boolean(),),
   gmConfig: t.Optional(GmConfigSchema,),
+  // Response streaming for this chat (null = server default).
+  streaming: t.Optional(t.Union([t.Boolean(), t.Null(),],),),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
   thinkingVisibility: t.Optional(ThinkingVisibilitySchema,),
   promptOverride: t.Optional(t.Union([
     t.String({ maxLength: 20_000, },),
+    t.Null(),
+  ],),),
+  // Per-chat LLM prompt template binding; null clears it (FEAT-065-LLM).
+  promptTemplateId: t.Optional(t.Union([
+    t.String({ minLength: 1, },),
     t.Null(),
   ],),),
   quickReplies: t.Optional(t.Union([

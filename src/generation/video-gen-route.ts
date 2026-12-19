@@ -16,6 +16,7 @@ import { callAux, } from "../aux-pipeline/runner";
 import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
+import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { parseDeferTarget, } from "./job-control";
@@ -85,6 +86,16 @@ export async function handleVideoGeneration(
   const discard = registerDiscardOnCancel(resolvedChatId, "other",);
 
   const config = loadConfig();
+  // Media generation is NSFW-capable: require the same base NSFW access
+  // (global toggle, moderation state, age gate) as the chat/generation routes.
+  const nsfwAccess = await canAccessNsfw(db, config, userId,);
+  if (!nsfwAccess.allowed) {
+    return Response.json(
+      { error: `NSFW access denied: ${nsfwAccess.reason ?? "unknown"}`, status: 403, },
+      { status: 403, },
+    );
+  }
+
   const providers = config.generation.providers.video;
 
   // Workflow precedence: explicit body field > stored user selection > config

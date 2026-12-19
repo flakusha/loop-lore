@@ -54,6 +54,8 @@ export interface GmSettingsFields {
   outputStyleIntensity: number;
   /** Hidden carriage opt-in — flat TOML episode context injects when true. */
   carriageEnabled: boolean;
+  /** Per-chat content language (gm_config.contentLanguage, the unified key). */
+  contentLanguage?: string;
 }
 
 /**
@@ -177,6 +179,12 @@ export function buildGmConfig(
     gmConfig.carriageEnabled = true;
   } else {
     delete gmConfig.carriageEnabled;
+  }
+
+  // Unified content-language key; the update route clears the legacy
+  // story_state.autoTranslateLang alias when this is written.
+  if (fields.contentLanguage !== undefined) {
+    gmConfig.contentLanguage = fields.contentLanguage.trim();
   }
 
   // Per-chat assistant tuning persists through the existing gm_config JSON

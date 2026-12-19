@@ -1048,6 +1048,111 @@ describe("loreSection — token budget cap", () => {
       await sqlite.close();
     }
   });
+
+  test("timeline lines are reserved inside the lore budget", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "gm", "GM",);
+      const user = await db.selectFrom("users",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertActors(db, "Speaker",);
+      const actor = await db.selectFrom("actors",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertWorlds(db, user.id, "Reserve World",);
+      const world = await db.selectFrom("worlds",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+
+      // A heavy selective entry that would consume the whole budget alone.
+      await insertWorldLoreEntries(db, world.id, `HEAVY-${"y".repeat(HEAVY,)}`, {
+        enabled,
+        constant: 0,
+        position: beforeChar,
+        cooldown_seconds: noCooldown,
+        priority: 10,
+      },);
+
+      // A long foreshadowing line whose tokens must be reserved first.
+      await insertWorldEventSteerings(db, world.id, "o".repeat(400,), { timeline_id: "prime", status: "pending", },);
+
+      const budget = 256;
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actor.id,
+          display_name: "Speaker",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: "chat-lore-reserve", mode: "story", world_id: world.id, current_location_id: null, },
+        params: { actorId: actor.id, chatId: "chat-lore-reserve", modelId: "test-model", selectiveKeys: [], },
+        isStory: true,
+        tokenBudget: 8000,
+        config: {
+          prompt: new PromptSection({ loreTokenBudget: budget, },),
+        } as AssembleContext["config"],
+      };
+
+      const text = (await loreSection.build(ctx,)).map((m,) => m.content).join("\n",);
+
+      expect(text,).toContain("[foreshadowing]",);
+      // The omen is kept and the heavy entry yields: total stays in budget.
+      expect(text,).not.toContain("HEAVY-",);
+      expect(estimateTokens(text,),).toBeLessThanOrEqual(budget,);
+    } finally {
+      await sqlite.close();
+    }
+  });
+
+  test("prompt.loreMaxCandidates bounds the loaded candidate pool", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "gm", "GM",);
+      const user = await db.selectFrom("users",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertActors(db, "Speaker",);
+      const actor = await db.selectFrom("actors",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertWorlds(db, user.id, "Bounded World",);
+      const world = await db.selectFrom("worlds",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+
+      for (const [i, marker,] of ["PIN-A", "PIN-B",].entries()) {
+        await insertWorldLoreEntries(db, world.id, marker, {
+          enabled,
+          constant: 1,
+          position: beforeChar,
+          cooldown_seconds: noCooldown,
+          insertion_order: i,
+        },);
+      }
+
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actor.id,
+          display_name: "Speaker",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: "chat-lore-bounded", mode: "story", world_id: world.id, current_location_id: null, },
+        params: { actorId: actor.id, chatId: "chat-lore-bounded", modelId: "test-model", selectiveKeys: [], },
+        isStory: true,
+        tokenBudget: 8000,
+        config: {
+          prompt: new PromptSection({ loreMaxCandidates: 1, },),
+        } as AssembleContext["config"],
+      };
+
+      const text = (await loreSection.build(ctx,)).map((m,) => m.content).join("\n",);
+      expect(text.match(/PIN-[AB]/g,) ?? [],).toHaveLength(1,);
+    } finally {
+      await sqlite.close();
+    }
+  });
 });
 
 /**

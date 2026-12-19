@@ -139,6 +139,7 @@ export function parseTemplatePayload(
 
   if (modality === "llm") {
     if (!Array.isArray(record.sections,)) { return null; }
+    if (!record.sections.every(isLlmTemplateSection,)) { return null; }
     return value as LlmTemplatePayload;
   }
 
@@ -161,6 +162,27 @@ export function parseTemplatePayload(
 
   if (typeof record.body !== "string") { return null; }
   return value as SimpleTemplatePayload;
+}
+
+/**
+ * Shape-check one LLM template section: `role` must be a known chat role,
+ * `enabled` boolean, `priority` a non-negative integer, and `identifier` /
+ * `content` strings. `identifier` itself is a free-form builder name (empty
+ * for a static section); an unknown name degrades to static rendering and is
+ * warned about at render, where the section registry is available.
+ * @param value - Candidate section from a parsed payload
+ * @returns `true` when the value is a well-formed section
+ */
+function isLlmTemplateSection(value: unknown,): value is LlmTemplateSection {
+  if (typeof value !== "object" || value === null) { return false; }
+  const section = value as Record<string, unknown>;
+  return typeof section.identifier === "string" &&
+    (section.role === "system" || section.role === "user" || section.role === "assistant") &&
+    typeof section.content === "string" &&
+    typeof section.enabled === "boolean" &&
+    typeof section.priority === "number" &&
+    Number.isInteger(section.priority,) &&
+    section.priority >= 0;
 }
 
 /**

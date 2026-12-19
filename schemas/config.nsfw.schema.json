@@ -14,11 +14,6 @@
           "default": true,
           "description": "Allow NSFW content"
         },
-        "nsfwMinAge": {
-          "type": "integer",
-          "default": 18,
-          "description": "Minimum age for NSFW content"
-        },
         "consentRequired": {
           "type": "boolean",
           "default": true,
@@ -41,8 +36,7 @@
         }
       },
       "required": [
-        "allowNsfw",
-        "nsfwMinAge"
+        "allowNsfw"
       ]
     }
   },

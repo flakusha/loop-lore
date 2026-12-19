@@ -11,6 +11,7 @@ import {
   migrateChat,
   updateChat,
 } from "../../chat/service";
+import { getOwnedTemplate, } from "../../generation/template-service";
 import { jsonParseOr, } from "../../utils";
 import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
 import {
@@ -123,6 +124,11 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           const hasExplicit = (key: string,) => key in rawBody;
           const rawGmConfig = rawBody.gmConfig;
 
+          if (body.promptTemplateId) {
+            const ownedTemplate = await getOwnedTemplate(database, body.promptTemplateId, userId,);
+            if (!ownedTemplate) { return jsonError("Template not found", HttpStatus.BadRequest,); }
+          }
+
           const result = await updateChat(database, id, {
             name: body.name,
             mode: hasExplicit("mode",) ? body.mode : undefined,
@@ -137,11 +143,13 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             renderingOverride: hasExplicit("renderingOverride",) ? body.renderingOverride : undefined,
             thinkingVisibility: body.thinkingVisibility,
             promptOverride: hasExplicit("promptOverride",) ? body.promptOverride : undefined,
+            promptTemplateId: hasExplicit("promptTemplateId",) ? body.promptTemplateId : undefined,
             authorNote: hasExplicit("authorNote",) ? body.authorNote : undefined,
             quickReplies: hasExplicit("quickReplies",) ? body.quickReplies : undefined,
             outputStylePreset: hasExplicit("outputStylePreset",) ? body.outputStylePreset : undefined,
             customInstructions: hasExplicit("customInstructions",) ? body.customInstructions : undefined,
             autonomyConfig: hasExplicit("autonomyConfig",) ? body.autonomyConfig : undefined,
+            streaming: hasExplicit("streaming",) ? body.streaming : undefined,
             userRole,
           },);
 

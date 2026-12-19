@@ -31,6 +31,7 @@ import {
   type TemplateModality,
 } from "../db/enums";
 import type { DB, } from "../db/schema";
+import { initNsfwRuntimeConfig, resetNsfwRuntimeConfig, } from "../nsfw/runtime-config";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertAssets, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
@@ -635,8 +636,24 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     expect(json.error,).toContain("Authentication",);
   });
 
-  // (9) Authorization: unknown chat → HTTP 403 (IDOR write guard)
+  it("returns HTTP 403 when the NSFW capability gate denies the principal", async () => {
+    const { db, } = await createTestDb();
+    initNsfwRuntimeConfig({ allowNsfw: false, consentRequired: true, useLlmClassifier: false, },);
+    try {
+      const res = await handleImageGeneration(
+        makeBody({ prompt: "any prompt", chatId: "no-such-chat", },),
+        db,
+        "test-user",
+      );
 
+      expect(res.status,).toBe(403,);
+      const json = await res.json() as { error: string };
+      expect(json.error,).toContain("NSFW access denied",);
+    } finally {
+      resetNsfwRuntimeConfig();
+      await db.destroy();
+    }
+  });
   it("returns HTTP 403 when the chat does not exist for this user", async () => {
     const { db, } = await createTestDb();
     try {

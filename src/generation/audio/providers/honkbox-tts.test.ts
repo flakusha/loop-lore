@@ -109,41 +109,16 @@ describe("createHonkboxTtsProvider", () => {
     );
   });
 
-  test("a request voice overrides the factory voice", async () => {
-    const url = baseUrl(19102,);
-    const provider = createHonkboxTtsProvider({
-      baseUrl: url,
-      probe: probe(true,),
-      voice: "af-heart",
-    },);
+  test("a request voice overrides the configured voice", async () => {
+    const url = baseUrl(19108,);
+    const provider = createHonkboxTtsProvider({ baseUrl: url, probe: probe(true,), voice: "af-heart", },);
 
     await withStubbedFetch(
       () => new Response(new Uint8Array([1,],), { status: 200, },),
       async (calls,) => {
-        await provider.generate(request("hello", { voice: " am-adam ", },),);
+        await provider.generate({ ...request("hello",), voice: { speaker: "bf-emma", emotion: "excited", }, },);
         const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
-        expect(body.voice,).toBe("am-adam",);
-      },
-    );
-  });
-
-  test("ignores speaker and emotion: only voice is on the honkbox wire", async () => {
-    const url = baseUrl(19111,);
-    const provider = createHonkboxTtsProvider({ baseUrl: url, probe: probe(true,), },);
-
-    await withStubbedFetch(
-      () => new Response(new Uint8Array([1,],), { status: 200, },),
-      async (calls,) => {
-        const outcome = await provider.generate(
-          request("hello", { voice: "af-heart", speaker: "Iria", emotion: "warm", },),
-        );
-
-        expect(outcome.ok,).toBe(true,);
-        const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
-        expect(body.voice,).toBe("af-heart",);
-        // speaker/emotion are not part of /v1/synthesize: ignored, never sent.
-        expect("speaker" in body,).toBe(false,);
-        expect("emotion" in body,).toBe(false,);
+        expect(body.voice,).toBe("bf-emma",);
       },
     );
   });

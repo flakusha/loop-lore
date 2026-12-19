@@ -1,6 +1,6 @@
 import { describe, expect, it, } from "bun:test";
 import { estimateTokens, } from "../chat/token-utils";
-import { ContextCompactor, } from "./context-compactor";
+import { ContextCompactor, extractiveSummarize, } from "./context-compactor";
 import type { GenerationMessage, } from "./gen-types-options";
 
 /**
@@ -68,6 +68,15 @@ describe("ContextCompactor", () => {
     expect(res.messages[2]?.content,).toContain("[Conversation Summary]",);
     expect(res.messages,).toHaveLength(5,);
     expect(res.droppedTokens,).toBeGreaterThan(0,);
+  });
+
+  it("extractive summary keeps the middle band, not just head and tail", () => {
+    const segments = Array.from({ length: 40, }, (_, i,) => `turn-${i}`,);
+    const summary = extractiveSummarize(segments,);
+    expect(summary,).toContain("turn-0",);
+    expect(summary,).toContain("turn-39",);
+    // A middle turning point is sampled instead of being discarded.
+    expect(summary,).toContain("turn-20",);
   });
 
   it("does not emit an empty summary when the older window has no conversation", async () => {

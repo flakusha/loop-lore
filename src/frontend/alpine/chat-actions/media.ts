@@ -10,6 +10,7 @@ import { imageGenOptions, type ImageGenOptionsState, mergeImageGenOptions, } fro
 import { capImagePrompt, imagePrompt, type ImagePromptState, } from "../image-prompt";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
+import { mediaGenOptions, type MediaGenOptionsState, } from "../media-gen-options";
 import type { ChatState, MessageAttachment, } from "../types";
 import { mediaVariants, type MediaVariantsState, } from "./media-variants";
 
@@ -25,7 +26,12 @@ interface GeneratedImageAsset {
 
 /** Image-generation state/actions spread into the chat component beside ChatState. */
 export interface MediaState
-  extends ImageGenOptionsState, ImagePromptState, MediaVariantsState, Pick<ChatState, "generateImageFromMessage">
+  extends
+    ImageGenOptionsState,
+    ImagePromptState,
+    MediaGenOptionsState,
+    MediaVariantsState,
+    Pick<ChatState, "generateImageFromMessage">
 {
   /** Per-message in-flight flag: busy indicator + duplicate-send guard. */
   _imageGenerating: Record<string, boolean>;
@@ -150,6 +156,7 @@ async function requestImageDraft(deps: ImageDraftDeps, msgId: string,): Promise<
 export const media: Partial<ChatState> & MediaState & ThisType<ChatState & MediaState> = {
   ...imagePrompt,
   ...imageGenOptions,
+  ...mediaGenOptions,
   ...mediaVariants,
   _imageGenerating: {},
   _imageCancelled: {},

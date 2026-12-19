@@ -44,6 +44,8 @@
  *
  * Included entries are ordered by `priority` (high first) then insertion order.
  */
+import { estimateTokens, } from "../../../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import { selectWithinBudget, } from "../../../memory/budget";
 import { getConvergentEvents, } from "../../../story/timeline/convergence";
 import { listPendingSteerings, } from "../../../story/timeline/event-steering";
@@ -216,7 +218,7 @@ export const loreSection: SectionBuilder = {
     // a group are mutually exclusive — exactly one of them fires per turn.
     // Winner: most matched keys, then priority, then insertion order.
     // ponytail: one shallow row copy per admitted row to carry the matched-key count, so the admission pass stays
-    // independent of the DB row type - revisit when a world's lorebook exceeds ~1000 rows (the load query has no LIMIT).
+    // independent of the DB row type - the load query is capped at prompt.loreMaxCandidates, keeping the copy bounded.
     const groupAdmission = admitExclusiveGroups(
       admittedEntries.map((entry,) => ({
         ...entry,
@@ -246,7 +248,10 @@ export const loreSection: SectionBuilder = {
     // stable, and selectWithinBudget's own importance sort is stable too, so
     // this order decides which entries survive the cap).
     relevantEntries.sort(
-      (a, b,) => b.priority - a.priority || b.matched_keys - a.matched_keys,
+      (a, b,) =>
+        b.priority - a.priority ||
+        b.matched_keys - a.matched_keys ||
+        a.insertion_order - b.insertion_order,
     );
 
     // Token-budget cap (TASK-ctx-lore-budget): the lore section was
@@ -259,9 +264,49 @@ export const loreSection: SectionBuilder = {
     // the rest compete by priority in the section's existing order.
     // The imported lorebook envelope (worlds.token_budget) caps the configured
     // section budget; it never raises it, so global defaults stay the ceiling.
+    // Timeline foreshadowing + cross-story convergence (epic-timeline-system
+    // lore-injection AC). Gathered BEFORE the budget pass so their tokens are
+    // reserved inside the section budget (CM-lore-budget-overflow): lore
+    // entries can never crowd the timeline lines out of the configured cap.
+    // Pending steerings inject as audience-scoped foreshadowing on the chat's
+    // branch; convergent world events surface sibling stories' consequences
+    // while the caller's own story is excluded by getConvergentEvents.
+    // Audience filtering reuses the lore gate; bracket sentinels survive the
+    // wrapSection escape pass like [disputed].
+    const promptCfg = ctx.config?.prompt;
+    const timelineLines: string[] = [];
+    if (chat.world_id) {
+      const pending = await listPendingSteerings({
+        db: ctx.db,
+        worldId: chat.world_id,
+        timelineId: chat.timeline_id ?? undefined,
+        limit: promptCfg?.loreMaxSteerings ?? PROMPT_DEFAULTS.loreMaxSteerings,
+      },);
+
+      const visibleSteerings = pending.filter((row,) =>
+        isLoreVisibleTo({ audienceScope: parseLoreScope(row.audience_scope,), }, identityWithLocation,)
+      );
+
+      const convergent = await getConvergentEvents({
+        db: ctx.db,
+        worldId: chat.world_id,
+        excludeStoryId: chat.id,
+        limit: promptCfg?.loreMaxConvergentEvents ?? PROMPT_DEFAULTS.loreMaxConvergentEvents,
+      },);
+
+      for (const row of visibleSteerings) { timelineLines.push(`[foreshadowing] ${row.description}`,); }
+      for (const row of convergent) { timelineLines.push(`[sibling story] ${row.description}`,); }
+    }
+
+    const timelineTokens = timelineLines.reduce((sum, line,) => sum + estimateTokens(line,), 0,);
+
     const sectionBudget = await resolveSectionBudget(ctx, "lore",);
     const envelopeBudget = loaded.tokenBudget;
     const maxTokens = envelopeBudget && envelopeBudget > 0 ? Math.min(sectionBudget, envelopeBudget,) : sectionBudget;
+    // Reserve the timeline lines' tokens so total lore text stays within the
+    // budget; entries get whatever is left. Pinned constants may still exceed
+    // it by design - they are never dropped.
+    const entryBudget = Math.max(0, maxTokens - timelineTokens,);
     const budgeted = selectWithinBudget(
       Array.from(relevantEntries, (entry,) => ({
         entry,
@@ -270,7 +315,7 @@ export const loreSection: SectionBuilder = {
         importance: entry.priority,
         pinned: Boolean(entry.constant,),
       }),),
-      { maxTokens, },
+      { maxTokens: entryBudget, },
     ).map((m,) => m.entry);
 
     // Final-outcome reclassification + surfacing: budget losers, then hand
@@ -304,7 +349,8 @@ export const loreSection: SectionBuilder = {
     // Errors are swallowed: cooldown / verification tracking are
     // non-critical and must never fail prompt assembly.
     const now = new Date().toISOString();
-    for (const entry of relevantEntries) {
+    // Read-only assembly (budget advisor) must not stamp activation.
+    for (const entry of ctx.params.readOnly ? [] : relevantEntries) {
       if (entry.cooldown_seconds <= 0) { continue; }
       // Try actor_lore_entries first
       const actorResult = await ctx.db
@@ -349,38 +395,7 @@ export const loreSection: SectionBuilder = {
       parts.push(lines.join("\n\n",),);
     }
 
-    // Timeline foreshadowing + cross-story convergence (epic-timeline-system
-    // lore-injection AC). Pending steerings inject as audience-scoped
-    // foreshadowing on the chat's branch; convergent world events surface
-    // sibling stories' consequences while the caller's own story is excluded
-    // by getConvergentEvents. Audience filtering reuses the lore gate;
-    // bracket sentinels survive the wrapSection escape pass like [disputed].
-    if (chat.world_id) {
-      const pending = await listPendingSteerings({
-        db: ctx.db,
-        worldId: chat.world_id,
-        timelineId: chat.timeline_id ?? undefined,
-        limit: MAX_PROMPT_STEERINGS,
-      },);
-
-      const visibleSteerings = pending.filter((row,) =>
-        isLoreVisibleTo({ audienceScope: parseLoreScope(row.audience_scope,), }, identityWithLocation,)
-      );
-
-      const convergent = await getConvergentEvents({
-        db: ctx.db,
-        worldId: chat.world_id,
-        excludeStoryId: chat.id,
-        limit: MAX_CONVERGENT_EVENTS,
-      },);
-
-      const timelineLines = [
-        ...Array.from(visibleSteerings, (row,) => `[foreshadowing] ${row.description}`,),
-        ...Array.from(convergent, (row,) => `[sibling story] ${row.description}`,),
-      ];
-
-      if (timelineLines.length > 0) { parts.push(timelineLines.join("\n",),); }
-    }
+    if (timelineLines.length > 0) { parts.push(timelineLines.join("\n",),); }
 
     const loreText = parts.join("\n\n",);
     return loreText ? [{ role: "system", content: wrapSection("lore", loreText,), },] : [];
@@ -388,10 +403,10 @@ export const loreSection: SectionBuilder = {
 };
 
 /** Cap on pending steerings injected as foreshadowing per prompt. */
-export const MAX_PROMPT_STEERINGS = 5;
+export const MAX_PROMPT_STEERINGS = PROMPT_DEFAULTS.loreMaxSteerings;
 
 /** Cap on sibling-story convergent events injected per prompt. */
-export const MAX_CONVERGENT_EVENTS = 10;
+export const MAX_CONVERGENT_EVENTS = PROMPT_DEFAULTS.loreMaxConvergentEvents;
 
 /**
  * Default token budget for the admitted lore section (TASK-ctx-lore-budget).

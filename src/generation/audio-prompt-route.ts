@@ -17,6 +17,7 @@ import { loadConfig, } from "../config/load";
 import type { DB, } from "../db/schema";
 import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
+import { type AudioVoice, listAudioProviders, } from "./audio/types";
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /** Max prompt length accepted per request. */
@@ -43,12 +44,39 @@ interface AudioGenBody {
   emotion?: string;
   /** Audio provider id (default: first configured ComfyUI, else local). */
   provider?: string;
+  /** Generation sub-type; `tts` makes the route prefer a TTS provider. */
+  subtype?: "tts" | "sfx" | "music";
   /** Explicit workflow id; overrides the user's stored selection and config defaults. */
   workflow?: string;
   /** Chat the track belongs to; linkage requires access. */
   chatId?: string;
   /** Message the track belongs to; linkage requires access. */
   messageId?: string;
+  /** Optional voice direction; `speaker` selects the provider voice id. */
+  voice?: AudioVoice;
+}
+
+/** Max characters per voice direction field. */
+const MAX_VOICE_CHARS = 120;
+
+/**
+ * Narrow the optional voice block.
+ * @param raw - the request voice field
+ * @returns undefined when absent/empty, the trimmed fields when valid, null when malformed
+ */
+function parseVoice(raw: AudioGenBody["voice"],): AudioVoice | undefined | null {
+  if (raw === undefined) { return undefined; }
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) { return null; }
+  const voice: AudioVoice = {};
+  for (const key of ["speaker", "emotion", "tone", "pace",] as const) {
+    const value = raw[key];
+    if (value === undefined) { continue; }
+    if (typeof value !== "string" || value.length > MAX_VOICE_CHARS) { return null; }
+    const trimmed = value.trim();
+    if (trimmed) { voice[key] = trimmed; }
+  }
+
+  return Object.keys(voice,).length > 0 ? voice : undefined;
 }
 
 type OptionalTtsFields = { ok: true; voice?: string; speaker?: string; emotion?: string } | {
@@ -101,6 +129,14 @@ export async function handleAudioGeneration(
     );
   }
 
+  const voice = parseVoice(req.voice,);
+  if (voice === null) {
+    return Response.json(
+      { error: `voice fields must be strings of at most ${MAX_VOICE_CHARS} characters`, status: 400, },
+      { status: 400, },
+    );
+  }
+
   const seconds = req.seconds ?? DEFAULT_SECONDS;
   if (!Number.isFinite(seconds,) || seconds < 1 || seconds > AUDIO_MAX_SECONDS) {
     return Response.json(
@@ -109,16 +145,17 @@ export async function handleAudioGeneration(
     );
   }
 
-  const tts = parseOptionalTtsFields(req,);
-  if (!tts.ok) {
-    return Response.json({ error: tts.error, status: 400, }, { status: 400, },);
-  }
-
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
 
-  const resolved = resolveAudioProvider({ provider: req.provider, },);
+  // A voice request or explicit tts subtype: without a provider, prefer a
+  // registered TTS provider over the ambient/music order (ComfyUI → local).
+  const wantsTts = voice !== undefined || req.subtype === "tts";
+  const provider = req.provider ??
+    (wantsTts ? listAudioProviders().find((id,) => id.startsWith("tts:",)) : undefined);
+
+  const resolved = resolveAudioProvider({ provider, },);
   if (!resolved.ok) {
     return Response.json({ error: resolved.error, status: resolved.status, }, { status: resolved.status, },);
   }
@@ -161,12 +198,10 @@ export async function handleAudioGeneration(
     seconds: Math.round(seconds,),
     seed: typeof req.seed === "number" && Number.isFinite(req.seed,) ? req.seed : undefined,
     workflow,
-    ...(tts.voice ? { voice: tts.voice, } : {}),
-    ...(tts.speaker ? { speaker: tts.speaker, } : {}),
-    ...(tts.emotion ? { emotion: tts.emotion, } : {}),
+    ...(voice ? { voice, } : {}),
   };
 
-  const outcome = await generateAudio({ request, provider: req.provider, },);
+  const outcome = await generateAudio({ request, provider, },);
 
   if (!outcome.ok) {
     return Response.json(

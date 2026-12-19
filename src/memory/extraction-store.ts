@@ -15,6 +15,7 @@ import type { ExtractionKind, } from "../db/enums-story";
 import { getLogger, } from "../logger";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
 import { recordAuditLog, } from "./audit";
+import { embedText, storeEmbedding, } from "./embeddings";
 import { MAX_CHAIN_IDS, } from "./history-search";
 import type { ExtractedMemory, } from "./types";
 
@@ -64,17 +65,43 @@ export async function storeMemories(
   // Loop + audit are one atomic unit: per-row autocommit leaves a partial,
   // unaudited batch behind when any statement fails mid-sequence
   // (BUG-memory-extraction-store-writes-memories-without-a-transactio).
-  return db.transaction().execute(async (trx,) => {
+  // Rows committed by this call, indexed after the transaction closes so a
+  // slow embedding provider never holds the write lock.
+  const inserted: Array<{ id: string; content: string }> = [];
+  const stored = await db.transaction().execute(async (trx,) => {
     let stored = 0;
     // Timeline binding (epic-memory-propagation): memories don't propagate
     // between timelines by default, so a new row is bound to the source
     // chat's timeline. An unresolvable chat row stores NULL —
     // timeline-agnostic (visible everywhere) — rather than guessing.
-    const sourceTimeline = await trx
+    const sourceChat = await trx
       .selectFrom("chats",)
-      .select("timeline_id",)
+      .select(["timeline_id", "nsfw_override", "world_id",],)
       .where("id", "=", chatId,)
       .executeTakeFirst();
+
+    // Rating stamp (NS-memory-rating): the same override order the NSFW gate
+    // uses (chat > world > default enabled) plus the source actor rating,
+    // stored in the existing `context` JSON column - no migration.
+    const sourceWorldOverride = sourceChat?.world_id
+      ? (await trx.selectFrom("worlds",).select("nsfw_override",).where("id", "=", sourceChat.world_id,)
+        .executeTakeFirst())?.nsfw_override
+      : null;
+
+    const sourceNsfwOverride = sourceChat?.nsfw_override ?? sourceWorldOverride ?? null;
+    const sourceNsfwEnabled = sourceNsfwOverride !== "disabled";
+    const sourceActor = await trx
+      .selectFrom("actors",)
+      .select("content_rating",)
+      .where("id", "=", actorId,)
+      .executeTakeFirst();
+
+    const nsfwContext = jsonStringifyOr({
+      nsfw: {
+        enabled: sourceNsfwEnabled,
+        rating: sourceNsfwEnabled ? sourceActor?.content_rating ?? "sfw" : "sfw",
+      },
+    },);
 
     const auditEntries: Array<
       { memoryId: string; actorId: string; userId: string | null; action: "create"; details: Record<string, unknown> }
@@ -120,12 +147,15 @@ export async function storeMemories(
           extraction_kind: extractionKind,
           scope: "character",
           privacy: "shared",
-          timeline_id: sourceTimeline?.timeline_id ?? null,
+          timeline_id: sourceChat?.timeline_id ?? null,
+          context: nsfwContext,
           review_status: provenance.reviewStatus ?? "committed",
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },)
         .execute();
+
+      inserted.push({ id, content: memory.content, },);
 
       // Collapse repeats inside this batch too, as the old per-row SELECT did.
       existing.add(memory.content,);
@@ -155,6 +185,25 @@ export async function storeMemories(
 
     return stored;
   },);
+
+  // Vector indexing (CM-embedding-writer): semantic recall only sees rows
+  // with a stored embedding. Failures are non-fatal - the memory row is
+  // already durable and the memory.embed-backfill cron retries unindexed rows.
+  for (const row of inserted) {
+    try {
+      const vector = await embedText(row.content,);
+      await storeEmbedding(db, row.id, vector,);
+    } catch (err) {
+      getLog().debug("memory embedding skipped (provider unavailable)", {
+        memoryId: row.id,
+        err: err instanceof Error ? err.message : String(err,),
+      },);
+
+      break;
+    }
+  }
+
+  return stored;
 }
 
 /**

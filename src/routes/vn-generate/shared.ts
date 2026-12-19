@@ -12,6 +12,7 @@ import { PromptAssembler, } from "../../assistant/prompt-assembler";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveProvider, } from "../../generation/providers/registry";
+import { compactMessagesBestEffort, } from "../../generation/summary-checkpoint";
 import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, } from "../../utils";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -67,10 +68,15 @@ export async function runVnGeneration(args: VnGenerationArgs,): Promise<VnGenera
     .limit(1,)
     .executeTakeFirst();
 
+  // Resolve the provider first so assembly sees the same provider the
+  // completion below uses (task routing / context window).
+  const resolved = await resolveProvider({ config, userId, db: database, },);
+
   const assembled = await assembler.assemble({
     chatId,
     actorId: firstParticipant?.id ?? "",
     modelId: "default",
+    providerId: resolved.resolvedProviderName,
     userId: args.promptUserId,
     systemPromptOverride: resolveSystemPrompt(config.templates.llm, args.promptPurpose,),
     includeStoryContext: true,
@@ -79,12 +85,14 @@ export async function runVnGeneration(args: VnGenerationArgs,): Promise<VnGenera
     task: args.task,
   },);
 
-  const messages = [
+  let messages: typeof assembled.messages = [
     ...assembled.messages,
     { role: "user" as const, content: args.userContent, },
   ];
 
-  const resolved = await resolveProvider({ config, userId, db: database, },);
+  // Shared compaction helper (CM-compaction-paths): an over-budget VN prompt
+  // is folded through a summary checkpoint instead of being sent whole.
+  messages = await compactMessagesBestEffort(database, config, messages, assembled.tokenBudget,);
 
   const response = await resolved.provider.complete({
     model: resolved.resolvedModel,

@@ -55,6 +55,8 @@ export interface KeyphraseRecallCtx {
   params: { userId?: string };
   /** Turn number recorded on injection audit rows for cooldown tracking. */
   turnNumber?: number;
+  /** Read-only assembly: never start a cooldown or write a recall audit row. */
+  readOnly?: boolean;
 }
 
 /** Prompt context carrying the per-assembly dedup gate. */
@@ -192,8 +194,10 @@ export async function applyKeyphraseRecalls(
   const alreadySelected = new Set(selected.map((entry,) => entry.id),);
   const forced = hits.filter((entry,) => !alreadySelected.has(entry.id,));
   if (forced.length === 0) { return selected; }
-  for (const entry of forced) {
-    recordKeyphraseRecall({ chatId: ctx.chat.id, memoryId: entry.id, now, },);
+  if (!ctx.readOnly) {
+    for (const entry of forced) {
+      recordKeyphraseRecall({ chatId: ctx.chat.id, memoryId: entry.id, now, },);
+    }
   }
 
   // One audit row per ACTOR, matching `memories.ts`: a single row stamped with
@@ -206,6 +210,8 @@ export async function applyKeyphraseRecalls(
     if (group) { group.push(entry,); }
     else { byActor.set(actorId, [entry,],); }
   }
+
+  if (ctx.readOnly) { return [...selected, ...forced,]; }
 
   await recordAuditLog(
     ctx.db,

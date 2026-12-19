@@ -3,6 +3,5 @@
 
 [nsfw]
 allowNsfw = true
-nsfwMinAge = 18
 consentRequired = true
 useLlmClassifier = true # LLM safety filter for extreme content — on by default

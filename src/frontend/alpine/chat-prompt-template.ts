@@ -6,6 +6,7 @@ import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { promptSections, type PromptSectionsState, } from "./prompt-sections";
+import { enhanceText, } from "./text-enhance";
 import type { ChatState, PromptTemplateInfo, } from "./types";
 
 /**
@@ -25,6 +26,10 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
     _promptExpanded: false,
     _promptOverrideDraft: "",
     _promptOverrideSaving: false,
+    _promptOverrideImproving: false,
+    _promptTemplateIdDraft: "",
+    _promptTemplateIdOptions: [] as { id: string; name: string }[],
+    _promptTemplateIdSaving: false,
     _authorNoteDraft: "",
     _authorNoteSaving: false,
 
@@ -48,6 +53,7 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
           if (this.activeChat !== chatId) { return; }
           this._promptTemplate = info;
           this._promptOverrideDraft = info.override ?? "";
+          this._promptTemplateIdDraft = info.promptTemplateId ?? "";
           this._authorNoteDraft = info.authorNoteOverride ?? "";
         }
       } catch {
@@ -85,6 +91,92 @@ export const chatPromptTemplate: Partial<ChatState> & PromptSectionsState & This
         this.$dispatch?.("show-toast", { type: "error", message: "Failed to save prompt override", },);
       } finally {
         this._promptOverrideSaving = false;
+      }
+    },
+
+    /**
+     * Load the LLM templates the chat may bind to (owner-visible list).
+     * @returns {Promise<void>}
+     */
+    async loadPromptTemplateOptions() {
+      try {
+        const res = await apiFetch(`/api/v1/templates?modality=llm`,);
+        if (!res.ok) { return; }
+        const data = (await safeResponseJson(res,)) as
+          | { templates?: { id: string; name: string; modality: string }[] }
+          | null;
+
+        if (!data?.templates) { return; }
+        this._promptTemplateIdOptions = data.templates
+          .filter((entry,) => entry.modality === "llm")
+          .map((entry,) => ({ id: entry.id, name: entry.name, }));
+      } catch {
+        /* non-critical */
+      }
+    },
+
+    /**
+     * Persist the per-chat prompt-template binding (PUT promptTemplateId);
+     * `clear` unbinds it so default resolution applies.
+     * @param {boolean} [clear]
+     * @returns {Promise<void>}
+     */
+    async savePromptTemplateId(clear = false,) {
+      if (!this.activeChat || this._promptTemplateIdSaving) { return; }
+      const next = clear ? null : this._promptTemplateIdDraft || null;
+      this._promptTemplateIdSaving = true;
+      try {
+        const res = await apiFetch(`/api/v1/chats/${this.activeChat}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ promptTemplateId: next, },),
+        },);
+
+        if (res.ok) {
+          await this.loadPromptTemplate();
+          await this.loadPromptSections();
+          this.$dispatch?.("show-toast", {
+            type: "success",
+            message: next ? "Prompt template bound" : "Prompt template unbound",
+          },);
+        } else {
+          this.$dispatch?.("show-toast", { type: "error", message: "Failed to save prompt template", },);
+        }
+      } catch {
+        this.$dispatch?.("show-toast", { type: "error", message: "Failed to save prompt template", },);
+      } finally {
+        this._promptTemplateIdSaving = false;
+      }
+    },
+
+    /**
+     * Rewrite the per-chat override draft through the shared prompt-improvement
+     * service (`/improve`): the textarea keeps the result for review, and the
+     * user still saves explicitly.
+     * @returns {Promise<void>}
+     */
+    async improvePromptOverride() {
+      const text = this._promptOverrideDraft.trim();
+      if (!text || this._promptOverrideImproving) { return; }
+      this._promptOverrideImproving = true;
+      try {
+        const improved = await enhanceText({ text, level: "style-chat", chatId: this.activeChat ?? undefined, }, {
+          onServerFailure: (failure,) => {
+            const message = failure.injectionBlocked
+              ? t("toasts.promptInjectionBlocked",)
+              : failure.message ?? t("toasts.promptImproveFailed",);
+
+            this.$dispatch?.("show-toast", { type: "error", message, },);
+          },
+        },);
+
+        if (!improved) { return; }
+        this._promptOverrideDraft = improved;
+        this.$dispatch?.("show-toast", { type: "success", message: t("toasts.promptImproved",), },);
+      } catch {
+        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.promptImproveFailed",), },);
+      } finally {
+        this._promptOverrideImproving = false;
       }
     },
 

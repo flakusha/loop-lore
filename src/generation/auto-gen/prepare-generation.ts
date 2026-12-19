@@ -145,6 +145,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
     messages: prompt.messages,
     tokenBudget: prompt.tokenBudget,
     branchId: (await activeBranchId(database, chatId,)) ?? undefined,
+    config,
     requireShrink: true,
   },);
 

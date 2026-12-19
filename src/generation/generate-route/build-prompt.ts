@@ -118,6 +118,7 @@ export async function buildPrompt({
       messages,
       tokenBudget: assembled.tokenBudget,
       branchId: (await activeBranchId(database, input.chatId,)) ?? undefined,
+      config: cfg,
     },);
 
     if (didCompact) {

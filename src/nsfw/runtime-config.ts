@@ -20,7 +20,6 @@ export type NsfwRuntimeConfig = NsfwConfig;
 
 const DEFAULTS: NsfwRuntimeConfig = {
   allowNsfw: true,
-  nsfwMinAge: 18,
   consentRequired: true,
   // Mirrors the canonical file default (packages/core/src/config/sections/
   // nsfw.ts NSFW_DEFAULTS); the store must not invent a different default.
@@ -102,7 +101,6 @@ export function effectiveNsfwConfig(fileConfig: NsfwConfig,): NsfwConfig {
   return {
     ...fileConfig,
     allowNsfw: fileConfig.allowNsfw && runtime.allowNsfw,
-    nsfwMinAge: runtime.nsfwMinAge,
   };
 }
 
@@ -152,7 +150,6 @@ export async function applyStoredNsfwConfig(db: Kysely<DB>,): Promise<void> {
   // nothing writes them any more, and reading them would silently shadow the
   // live config with a value no admin surface can update.
   const allowRaw = await getConfigValue(db, "nsfw.allowNsfw",);
-  const minAgeRaw = await getConfigValue(db, "nsfw.nsfwMinAge",);
 
   const patch: Partial<NsfwRuntimeConfig> = {};
 
@@ -162,11 +159,6 @@ export async function applyStoredNsfwConfig(db: Kysely<DB>,): Promise<void> {
     else if (allowRaw === "false") { parsed = false; }
 
     if (parsed !== undefined) { patch.allowNsfw = parsed; }
-  }
-
-  if (minAgeRaw !== undefined) {
-    const parsed = Number(minAgeRaw,);
-    if (Number.isFinite(parsed,) && parsed >= 1 && parsed <= 150) { patch.nsfwMinAge = parsed; }
   }
 
   if (Object.keys(patch,).length > 0) {

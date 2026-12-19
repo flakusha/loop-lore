@@ -145,6 +145,8 @@ export interface UpdateChatParams {
   renderingOverride?: ChatRenderingOverride | null;
   thinkingVisibility?: ThinkingVisibility;
   promptOverride?: string | null;
+  /** Per-chat LLM prompt template binding (null clears it). */
+  promptTemplateId?: string | null;
   quickReplies?: QuickReplyButton[] | null;
   /** Chat-level output-style preset ("" / null clears the override). */
   outputStylePreset?: string | null;
@@ -154,6 +156,8 @@ export interface UpdateChatParams {
   authorNote?: string | null;
   /** Chat-level autonomy pacing override (TASK-autonomy-config-surface). */
   autonomyConfig?: Record<string, unknown>;
+  /** Per-chat response streaming (null restores the server default). */
+  streaming?: boolean | null;
 }
 
 /** */

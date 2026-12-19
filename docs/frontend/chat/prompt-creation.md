@@ -261,8 +261,9 @@ Single string with section markers:
 ## Image Generation (SD) Integration
 
 Image generation uses a separate prompt pipeline, not the text prompt
-assembler. The SD integration (planned, see `docs/stable-diffusion-cpp.md`)
-composes image prompts from:
+assembler: `src/generation/prompt-templates/` shapes the prompt and
+`src/generation/image-gen-route.ts` dispatches it (backend notes in
+`docs/stable-diffusion-cpp.md`). It composes image prompts from:
 
 - **Character appearance**: extracted from `actors.description` +
   `actors.settings` (appearance fields)

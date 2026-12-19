@@ -12,9 +12,11 @@ import {
   createTransition,
   type MessageRef,
   promoteMessagesToMemories,
+  selectMessagesForPromotion,
 } from "../../chat";
 import { estimateTokens, } from "../../chat/token-utils";
 import type { TransitionSource, } from "../../chat/types/transitions";
+import { MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { toErrorMessage, } from "../../utils";
 import { log, } from "./helpers";
@@ -90,14 +92,31 @@ export async function applyContextCut(
       return ref;
     },).filter((m,): m is MessageRef => m !== null);
 
+    const maxTokens = chatCtx?.context_max_tokens ?? 4000;
+    // The same pure selection the promotion pipeline runs below, so exactly
+    // the rows it considered are the ones hidden afterwards.
+    const promotedMessageIds = selectMessagesForPromotion(messageRefs, maxTokens,);
     promotedMemoryIds = await promoteMessagesToMemories(database, {
       messages: messageRefs,
-      maxTokens: chatCtx?.context_max_tokens ?? 4000,
+      maxTokens,
       actorId: actorId ?? "",
       chatId,
       worldId: chatCtx?.world_id ?? null,
       participantIds: Array.from(participants, (p,) => p.actor_id,),
     },);
+
+    // A context cut must actually shrink the window (CM-context-cut-no-cut):
+    // the promoted rows now live as memories, so hide them from the prompt
+    // history. `auto_hidden` keeps them out of the chat-history section
+    // (visible-only filter) without destroying them. Runs only after a
+    // successful promotion - a failed promotion leaves history intact.
+    if (promotedMessageIds.length > 0) {
+      await database
+        .updateTable("messages",)
+        .set({ visibility: MessageVisibility.AutoHidden, },)
+        .where("id", "in", promotedMessageIds,)
+        .execute();
+    }
   } catch (error) {
     log().warn("Context cut memory promotion failed", {
       chatId,

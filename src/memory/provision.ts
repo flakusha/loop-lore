@@ -12,6 +12,7 @@
  */
 import { estimateTokens, } from "../chat/token-utils";
 import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
+import { NSFW_RATING_SEVERITY, type NSFWContentRating, } from "../schemas";
 import { selectWithinBudget, } from "./budget";
 import { evaluateShareability, parseShareability, } from "./shareability";
 import type { MemoryEntry, MemoryPrivacy, } from "./types";
@@ -44,6 +45,12 @@ export interface ProvisionContext {
   partyChatIds?: string[];
   /** Optional trust modifier for this viewer-owner pair (-1 to +1). */
   trustModifier?: number;
+  /** Whether NSFW is enabled in the consuming chat (chat/world override
+   * resolution). Omitted = no rating enforcement. */
+  targetNsfwEnabled?: boolean;
+  /** Effective content ceiling of the consuming chat (min of the viewing
+   * actor rating and the chat setting). Omitted = no ceiling enforcement. */
+  targetNsfwRating?: NSFWContentRating;
   /** Random function for deterministic testing. */
   randomFn?: () => number;
 }
@@ -146,6 +153,19 @@ function evaluateMemory(
 
   if (ctx.branchId !== undefined && memory.branchId !== undefined && memory.branchId !== ctx.branchId) {
     return "snapshot:branch_mismatch";
+  }
+
+  // Rating isolation: a memory formed in an NSFW chat never injects into an
+  // SFW one, and the source rating may not exceed the consuming ceiling.
+  // Legacy memories carry no stamp and stay injectable everywhere.
+  if (memory.sourceNsfwEnabled === true && ctx.targetNsfwEnabled === false) {
+    return "rating:nsfw_memory_in_sfw_chat";
+  }
+
+  if (memory.sourceNsfwRating !== undefined && ctx.targetNsfwRating !== undefined) {
+    if (NSFW_RATING_SEVERITY[memory.sourceNsfwRating] > NSFW_RATING_SEVERITY[ctx.targetNsfwRating]) {
+      return "rating:source_exceeds_target";
+    }
   }
 
   return privacy === "secret" ? null : checkPrivacy(memory, ctx,);

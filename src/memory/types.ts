@@ -11,6 +11,7 @@
 
 import type { Config, } from "../config/schema";
 import type { ExtractionKind, MemoryType, } from "../db/enums-story";
+import type { NSFWContentRating, } from "../schemas";
 
 /**
  * Memory scope determines ownership and injection target.
@@ -116,6 +117,12 @@ export interface MemoryEntry {
   privacy: MemoryPrivacy;
   /** Shareability config — JSON-encoded, controls who this memory can be revealed to. */
   shareability: string | null;
+  /** NSFW rating of the chat this memory was formed in (stamped at extraction
+   * into the existing `actor_memories.context` JSON - no migration). Undefined
+   * for legacy rows, which stay injectable everywhere. */
+  sourceNsfwRating?: NSFWContentRating;
+  /** Whether that source chat had NSFW enabled at extraction time. */
+  sourceNsfwEnabled?: boolean;
   /** Structured emotion charge carried by this memory (TASK-memory-emotion-impact);
    * mirrors the JSON `actor_memories.emotion_impact` column. Undefined = none. */
   emotionImpact?: MemoryEmotionImpact;

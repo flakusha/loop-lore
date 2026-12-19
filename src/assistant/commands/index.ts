@@ -62,6 +62,7 @@ import "./summarize";
 import "./timeline";
 import "./translate";
 import "./video";
+import "./voice";
 import "./whatif";
 import "./workflow";
 import "./worlds-access";

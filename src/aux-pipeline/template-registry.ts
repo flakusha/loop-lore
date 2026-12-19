@@ -193,6 +193,16 @@ export const AUX_CLASSIFICATION_TASKS: Readonly<Record<AuxTaskName, Classificati
     // Long structured rewrite (multi-heading, multi-shot), deterministic.
     call: { timeoutMs: 15_000, maxTokens: 2000, temperature: 0, },
   },),
+  "context-compaction": defineClassificationTask({
+    // Conversation fold for context-window compaction; the caller builds the
+    // messages (summary instructions + the older window segments).
+    task: "context-compaction",
+    purpose: null,
+    labels: [],
+    preferClassifier: false,
+    // Long input, one prose paragraph out; deterministic and generous.
+    call: { timeoutMs: 15_000, maxTokens: 600, temperature: 0, },
+  },),
   "image-prompt": defineClassificationTask({
     task: "image-prompt",
     purpose: null, // caller-built messages come from the image prompt templates

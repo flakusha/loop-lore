@@ -69,9 +69,10 @@ function errorDetail(error: Error & { body?: unknown }, fallback: string,): stri
  */
 export function createHonkboxTtsProvider(opts: HonkboxTtsOptions,): AudioProvider {
   const base = normalizeHonkboxBaseUrl(opts.baseUrl,);
-  // Omit `voice` by default: honkbox expects exact voice ids, and an
-  // engine-family label is not one — the server default applies.
-  const voice = opts.voice?.trim() ? opts.voice : undefined;
+  // Request-level direction wins over the provider configured voice; only
+  // `speaker` maps to the wire voice id. Engine-family labels from the probe
+  // are never sent as voice ids — omit `voice` so the server default applies.
+  const configuredVoice = opts.voice?.trim() ? opts.voice : undefined;
 
   return {
     id: "tts:honkbox",
@@ -87,12 +88,12 @@ export function createHonkboxTtsProvider(opts: HonkboxTtsOptions,): AudioProvide
         return { ok: false, error: "text is required: the text to synthesize", status: 400, };
       }
 
-      const requestVoice = request.voice?.trim();
-      const wireVoice = requestVoice || voice;
+      const voice = request.voice?.speaker?.trim() ? request.voice.speaker : configuredVoice;
+
       const body = safeJsonStringify({
         model: opts.model ?? "",
         text,
-        ...(wireVoice ? { voice: wireVoice, } : {}),
+        ...(voice ? { voice, } : {}),
       },);
 
       if (!body.ok) {

@@ -7,7 +7,12 @@ import { FEATURE_PROFILES, } from "../schema/features";
 import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "../schema/providers";
 import { validateAcpProfiles, validateHarnessTranscripts, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
-import { PROMPT_BUDGET_BOUNDS, RECOMMENDED_CONTEXT_AUTO, RECOMMENDED_CONTEXT_BOUNDS, } from "../sections/prompt";
+import {
+  isCompactionModelRole,
+  PROMPT_BUDGET_BOUNDS,
+  RECOMMENDED_CONTEXT_AUTO,
+  RECOMMENDED_CONTEXT_BOUNDS,
+} from "../sections/prompt";
 
 /**
  * @param config - Merged config to check.
@@ -109,6 +114,40 @@ function validateComfyUIAutoStart(config: Config,): void {
     throw new Error("generation.autoStart.comfyui.readinessTimeoutMs must be a positive number",);
   }
 }
+
+/**
+ * Configurable prompt caps must be non-negative integers; the semantic score
+ * floor is a 0-1 fraction and the compaction role a known enum.
+ * @param prompt - merged prompt config
+ * @throws {Error} If a cap, score floor or model role is invalid.
+ */
+function validatePromptCaps(prompt: Config["prompt"],): void {
+  for (
+    const field of [
+      "loreMaxCandidates",
+      "loreMaxSteerings",
+      "loreMaxConvergentEvents",
+      "memoryFetchLimit",
+      "memoryOtherParticipantLimit",
+      "memorySemanticWindowMessages",
+    ] as const
+  ) {
+    const value = prompt[field];
+    if (!Number.isInteger(value,) || value < 0) {
+      throw new Error(`Invalid prompt.${field}: ${String(value,)}. Must be a non-negative integer`,);
+    }
+  }
+
+  const minScore = prompt.memorySemanticMinScore;
+  if (!Number.isFinite(minScore,) || minScore < 0 || minScore > 1) {
+    throw new Error(`Invalid prompt.memorySemanticMinScore: ${String(minScore,)}. Must be 0-1`,);
+  }
+
+  if (!isCompactionModelRole(prompt.compactionModelRole,)) {
+    throw new Error(`Invalid prompt.compactionModelRole: "${prompt.compactionModelRole}"`,);
+  }
+}
+
 /**
  * @param config - Fully merged config to check, after defaults are applied.
  * @throws {Error} If any config value fails schema validation.
@@ -248,6 +287,8 @@ export const validate = (config: Config,): void => {
       );
     }
   }
+
+  validatePromptCaps(config.prompt,);
 
   // An explicit desired context window must be a bounded integer; 0 means
   // "follow the model window" and is the shipped default.

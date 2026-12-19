@@ -28,11 +28,9 @@ function log(): Logger {
 
 /** Config keys (dotted paths matching HOT_APPLY_PATHS) */
 const NSFW_ALLOW_KEY = "nsfw.allowNsfw";
-const NSFW_MIN_AGE_KEY = "nsfw.nsfwMinAge";
 
 interface NsfwAdminConfig {
   allowNsfw: boolean;
-  nsfwMinAge: number;
 }
 
 /**
@@ -59,7 +57,6 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
           // Runtime store is the source of truth for enforcement, so the
           // panel always reflects the live (file/DB/admin-updated) values.
           allowNsfw: runtime.allowNsfw,
-          nsfwMinAge: runtime.nsfwMinAge,
         };
 
         return jsonResponse(config,);
@@ -84,7 +81,6 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
 
         const body = ctx.body as {
           allowNsfw?: boolean;
-          nsfwMinAge?: number;
         };
 
         try {
@@ -98,20 +94,11 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
             );
           }
 
-          if (body.nsfwMinAge !== undefined) {
-            const age = Math.max(13, Math.min(25, body.nsfwMinAge,),);
-            const rr = await setConfig(database, NSFW_MIN_AGE_KEY, String(age,), "Minimum age for NSFW content",);
-            requiresRestart = requiresRestart || rr;
-          }
-
           // Persisting is not enough: enforcement (and the GET above) read the
           // runtime store, which hot-apply only mutates when a config snapshot
           // exists. Apply directly so the toggle is live either way.
           const patch: Partial<NsfwRuntimeConfig> = {};
           if (body.allowNsfw !== undefined) { patch.allowNsfw = body.allowNsfw; }
-          if (body.nsfwMinAge !== undefined) {
-            patch.nsfwMinAge = Math.max(13, Math.min(25, body.nsfwMinAge,),);
-          }
 
           if (Object.keys(patch,).length > 0) { updateRuntimeNsfwConfig(patch,); }
 

@@ -5,7 +5,6 @@
 
 export const NSFW_DEFAULTS = {
   allowNsfw: true,
-  nsfwMinAge: 18,
   consentRequired: true,
   piiSecret: "",
   reporterHashSecret: "",
@@ -15,7 +14,9 @@ export const NSFW_DEFAULTS = {
 /** */
 export class NsfwSection {
   allowNsfw = NSFW_DEFAULTS.allowNsfw;
-  nsfwMinAge = NSFW_DEFAULTS.nsfwMinAge;
+  /** @deprecated Ignored. The age threshold is `ageGate.minimumAge`. Kept
+   * only so existing config files and fixtures still parse. */
+  nsfwMinAge?: number;
   consentRequired = NSFW_DEFAULTS.consentRequired;
   piiSecret? = NSFW_DEFAULTS.piiSecret;
   reporterHashSecret? = NSFW_DEFAULTS.reporterHashSecret;
@@ -36,11 +37,6 @@ export const nsfwMeta = {
   description: "NSFW configuration",
   properties: {
     allowNsfw: { type: "boolean", default: NSFW_DEFAULTS.allowNsfw, description: "Allow NSFW content", },
-    nsfwMinAge: {
-      type: "integer",
-      default: NSFW_DEFAULTS.nsfwMinAge,
-      description: "Minimum age for NSFW content",
-    },
     consentRequired: {
       type: "boolean",
       default: NSFW_DEFAULTS.consentRequired,
@@ -63,5 +59,5 @@ export const nsfwMeta = {
       description: "Augment NSFW keyword detection with an LLM content rating classifier",
     },
   },
-  required: ["allowNsfw", "nsfwMinAge",] as const,
+  required: ["allowNsfw",] as const,
 };

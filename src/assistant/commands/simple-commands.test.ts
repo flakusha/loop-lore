@@ -266,6 +266,18 @@ describe("/music", () => {
     expect(result.actionPayload,).toEqual({ prompt: "epic battle theme", seconds: 30, },);
   });
 
+  it("shapes the prompt through the music profile when valves are given", () => {
+    const result = mustGet("music",)(
+      ["epic", "battle",],
+      baseCtx({ namedArgs: { genre: "orchestral", }, },),
+    ) as CommandResult;
+
+    expect(result.actionPayload,).toEqual({
+      prompt: "Music: orchestral. Mood: epic battle.",
+      seconds: 30,
+    },);
+  });
+
   it("is registered as unavailable (hidden from listings)", () => {
     expect(listCommands(),).not.toContain("music",);
     expect(getCommand("music",),).toBeDefined();

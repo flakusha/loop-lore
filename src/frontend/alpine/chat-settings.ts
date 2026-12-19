@@ -29,6 +29,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _chatSettingsMode: "story",
   _chatSettingsTurnStrategy: "round_robin",
   _chatSettingsThinkingVisibility: "hidden" as "hidden" | "collapsed" | "visible",
+  // chats.streaming writer: null in the DB means the server default (on).
+  _chatStreaming: true,
   _chatOnline: false,
   _selectedPersonaId: null as string | null,
   _impersonatingActorId: null as string | null,
@@ -87,6 +89,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       | "hidden"
       | "collapsed"
       | "visible";
+    this._chatStreaming = chat?.streaming !== 0;
 
     this._chatOnline = Array.isArray(this.messages,) && this.messages.some((m,) => m.status === "confirmed");
     this._groupPaused = this.isChatPaused(chat,);
@@ -193,11 +196,13 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         outputStylePreset: this._outputStylePreset,
         outputStyleIntensity: this._outputStyleIntensity,
         carriageEnabled: this._carriageEnabled,
+        contentLanguage: this._chatContentLanguage,
       }, this._actorModels,);
 
       const body: Record<string, unknown> = {
         name: this._chatSettingsName.trim(),
         isPaused: this._groupPaused,
+        streaming: this._chatStreaming,
         thinkingVisibility: this._chatSettingsThinkingVisibility,
         outputStylePreset: this._outputStylePreset,
         customInstructions: this._customInstructions.trim() || null,
@@ -228,22 +233,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      // DEPRECATED alias contract: the endpoint writes the unified
-      // gm_config.contentLanguage key (and clears the legacy story_state
-      // fallback) server-side.
-      const targetLang = this._chatContentLanguage.trim();
-      const translateRes = targetLang
-        ? await apiFetch(`/api/v1/chats/${this.activeChat}/auto-translate`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ targetLang, },),
-        },)
-        : await apiFetch(`/api/v1/chats/${this.activeChat}/auto-translate`, { method: "DELETE", },);
-
-      if (!translateRes.ok) {
-        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSaveAutoTranslate",), },);
-        return;
-      }
+      // Content language rides in gmConfig.contentLanguage (the unified key);
+      // the PUT handler retires the legacy story_state.autoTranslateLang alias.
 
       const chats = this.chats;
       const chat = chats.find((c,) => c.id === this.activeChat);

@@ -10,6 +10,8 @@
  * point, so the clamps here are UX hints, never a security boundary.
  */
 
+import { jsonParseOr, safeJsonStringify, } from "./json";
+
 /** Numeric option as x-model.number writes it: a number, "" when cleared, or null. */
 export type ImageGenNumericOption = number | "" | null;
 
@@ -36,6 +38,8 @@ export interface ImageGenOptionsState {
   toggleImageGenOptions(): void;
   clearImageGenOptions(): void;
   initImageGenOptions(): void;
+  /** Write the current sheet to per-chat storage (change handler). */
+  persistImageGenOptions(): void;
 }
 
 /** Neutral starting point: every field empty, `n` at the server default. */
@@ -157,6 +161,57 @@ export function imageGenOptionsFrom(ctx: object,): Partial<ImageGenOptions> | un
   return carriesImageGenOptions(ctx,) ? ctx._imageGenOptions : undefined;
 }
 
+/** localStorage key prefix for the per-chat image option sheet. */
+export const IMAGE_GEN_OPTIONS_STORAGE_PREFIX = "loop-lore:image-gen-options";
+
+/** Per-chat storage key; the global sheet uses the bare prefix. */
+export function imageGenOptionsKey(chatId?: string | null,): string {
+  return chatId ? `${IMAGE_GEN_OPTIONS_STORAGE_PREFIX}:${chatId}` : IMAGE_GEN_OPTIONS_STORAGE_PREFIX;
+}
+
+/** Browser storage when available (absent in tests/SSR). */
+function browserStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The chat an Alpine component is bound to, when it carries one. */
+function activeChatOf(ctx: object,): string | null {
+  const id = (ctx as { activeChat?: string | null }).activeChat;
+  return typeof id === "string" && id ? id : null;
+}
+
+/** Restore the last sheet for a chat, merged over the neutral defaults. */
+export function loadImageGenOptions(storage: Storage | null, chatId?: string | null,): ImageGenOptions {
+  if (!storage) { return { ...IMAGE_GEN_OPTION_DEFAULTS, }; }
+  try {
+    const raw = storage.getItem(imageGenOptionsKey(chatId,),);
+    if (!raw) { return { ...IMAGE_GEN_OPTION_DEFAULTS, }; }
+    return { ...IMAGE_GEN_OPTION_DEFAULTS, ...jsonParseOr<Partial<ImageGenOptions>>(raw, {},), };
+  } catch {
+    return { ...IMAGE_GEN_OPTION_DEFAULTS, };
+  }
+}
+
+/** Persist the sheet for a chat (best-effort: storage may be full/disabled). */
+export function saveImageGenOptions(
+  storage: Storage | null,
+  chatId: string | null | undefined,
+  options: Partial<ImageGenOptions>,
+): void {
+  if (!storage) { return; }
+  const encoded = safeJsonStringify(options,);
+  if (!encoded.ok) { return; }
+  try {
+    storage.setItem(imageGenOptionsKey(chatId,), encoded.value,);
+  } catch {
+    /* quota/denied: the sheet stays in memory */
+  }
+}
+
 export const imageGenOptions: ImageGenOptionsState & ThisType<ImageGenOptionsState> = {
   _imageGenOptions: { ...IMAGE_GEN_OPTION_DEFAULTS, },
   _imageGenOptionsOpen: false,
@@ -167,10 +222,15 @@ export const imageGenOptions: ImageGenOptionsState & ThisType<ImageGenOptionsSta
 
   clearImageGenOptions() {
     this._imageGenOptions = { ...IMAGE_GEN_OPTION_DEFAULTS, };
+    this.persistImageGenOptions();
   },
 
   /** Claim a per-component options object; spreads share one reference otherwise. */
   initImageGenOptions() {
-    this.clearImageGenOptions();
+    this._imageGenOptions = loadImageGenOptions(browserStorage(), activeChatOf(this,),);
+  },
+
+  persistImageGenOptions() {
+    saveImageGenOptions(browserStorage(), activeChatOf(this,), this._imageGenOptions,);
   },
 };

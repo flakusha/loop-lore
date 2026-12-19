@@ -63,6 +63,11 @@ Rules:
 
 /**
  * Purpose → default system prompt (source of truth for LLM text templates).
+ *
+ * Editing is file-only: there is no admin/frontend editor for
+ * `systemPrompts.<purpose>`. Override a purpose in
+ * `configs/templates/llm.yaml` (see `configs/templates/llm.example.yaml`);
+ * the template library manages `prompt_templates` rows, not this registry.
  */
 export const LLM_PROMPT_DEFAULTS: Record<string, string> = {
   /** Main chat system prompt (generic baseline; actors usually define their own) */
@@ -109,6 +114,8 @@ export const LLM_PROMPT_DEFAULTS: Record<string, string> = {
   chatTitle: CHAT_TITLE_PROMPT,
   /** Aux: RAG answer base — the call site appends `\n\nContext:\n…` */
   ragAsk: RAG_ASK_PROMPT,
+  /** Aux: image alt-text captioning */
+  caption: "Generate a concise one-sentence description of this image. Focus on the main subject and visual elements.",
 };
 
 /**

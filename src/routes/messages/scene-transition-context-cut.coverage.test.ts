@@ -68,6 +68,22 @@ describe("applyContextCut", () => {
       .execute();
 
     expect(memories.length,).toBeGreaterThan(0,);
+
+    // The cut shrinks the prompt window: promoted rows leave the visible set.
+    const hidden = await db
+      .selectFrom("messages",).select("id",)
+      .where("chat_id", "=", chatId,)
+      .where("visibility", "=", "auto_hidden",)
+      .execute();
+
+    const visible = await db
+      .selectFrom("messages",).select("id",)
+      .where("chat_id", "=", chatId,)
+      .where("visibility", "=", "visible",)
+      .execute();
+
+    expect(hidden.length,).toBeGreaterThan(0,);
+    expect(visible,).toHaveLength(0,);
   });
 
   test("non-participant actor degrades to empty promotion without throwing", async () => {

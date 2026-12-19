@@ -22,6 +22,8 @@ export interface ChatCoreChatThreadState {
     story_state?: string;
     gm_config?: string;
     thinking_visibility?: string;
+    /** chats.streaming: 1 on, 0 off, null/absent = server default. */
+    streaming?: number | null;
     world_id?: string;
     prompt_override?: string | null;
     quick_replies?: string | null;
@@ -76,6 +78,8 @@ export interface ChatCoreChatThreadState {
   _chatSettingsMode: string;
   _chatSettingsTurnStrategy: string;
   _chatSettingsThinkingVisibility: "hidden" | "collapsed" | "visible";
+  /** chats.streaming writer: null in the DB means the server default (on). */
+  _chatStreaming: boolean;
   _chatOnline: boolean;
   _groupPaused: boolean;
   _renameChatId: string;

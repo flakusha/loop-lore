@@ -26,6 +26,7 @@ import {
   type LlmTemplateSection,
   parseTemplatePayload,
 } from "../../generation/template-types";
+import { getChildLogger, } from "../../logger";
 import { expandMacros, LEGACY_TEMPLATE_MACRO_OPTIONS, type MacroRegistry, } from "../macro/engine";
 import { dropOverBudgetSections, reorderPromptMessages, trimHistoryToBudget, } from "../prompt-budget";
 import { PROMPT_SECTIONS, } from "./registry";
@@ -42,6 +43,17 @@ const VARIABLE_ALIASES: Record<string, string> = {
   sceneSummary: "storyContext",
   systemPrompt: "system",
 };
+
+/**
+ * Every identifier a template section may link to: registered builder names
+ * plus the legacy variable aliases. An identifier outside this set renders as
+ * static content and is warned about.
+ */
+const KNOWN_SECTION_IDENTIFIERS = new Set([
+  ...PROMPT_SECTIONS.map((section,) => section.name),
+  ...Object.keys(VARIABLE_ALIASES,),
+  ...Object.values(VARIABLE_ALIASES,),
+],);
 
 /** Scalar variables available to static section content. */
 interface ScalarVars {
@@ -122,6 +134,13 @@ export async function assembleFromTemplate(
 
   for (const [i, section,] of active.entries()) {
     const name = section.identifier || `custom:${i}`;
+    if (section.identifier && !KNOWN_SECTION_IDENTIFIERS.has(section.identifier,)) {
+      getChildLogger("prompt-template",)?.warn(
+        "Unknown template section identifier; rendering static content",
+        { identifier: section.identifier, },
+      );
+    }
+
     let built: GenerationMessage[];
     if (section.identifier && builtin.has(section.identifier,)) {
       built = builtin.get(section.identifier,) ?? [];

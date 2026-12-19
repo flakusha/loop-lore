@@ -4,6 +4,8 @@ import {
   IMAGE_GEN_OPTION_DEFAULTS,
   imageGenOptions,
   imageGenOptionsFrom,
+  imageGenOptionsKey,
+  loadImageGenOptions,
   mergeImageGenOptions,
 } from "./image-gen-options";
 
@@ -119,6 +121,7 @@ describe("imageGenOptions state", () => {
       _imageGenOptionsOpen: false,
       toggleImageGenOptions: imageGenOptions.toggleImageGenOptions,
       clearImageGenOptions: imageGenOptions.clearImageGenOptions,
+      persistImageGenOptions: imageGenOptions.persistImageGenOptions,
     };
 
     ctx.toggleImageGenOptions();
@@ -136,5 +139,53 @@ describe("imageGenOptions state", () => {
 
     first._imageGenOptions.steps = 30;
     expect(second._imageGenOptions.steps,).toBeNull();
+  });
+});
+
+describe("imageGenOptions persistence", () => {
+  function fakeStorage(): Storage {
+    const data = new Map<string, string>();
+    return {
+      clear: () => data.clear(),
+      getItem: (key: string,) => data.get(key,) ?? null,
+      key: (index: number,) => Array.from(data.keys(),)[index] ?? null,
+      get length() {
+        return data.size;
+      },
+      removeItem: (key: string,) => {
+        data.delete(key,);
+      },
+      setItem: (key: string, value: string,) => {
+        data.set(key, value,);
+      },
+    };
+  }
+
+  test("reopening the sheet restores the last choice for the chat", () => {
+    const original = globalThis.localStorage;
+    try {
+      Object.defineProperty(globalThis, "localStorage", { value: fakeStorage(), configurable: true, },);
+      const first = { ...imageGenOptions, activeChat: "chat-a", };
+      first.initImageGenOptions();
+      first._imageGenOptions.steps = 30;
+      first.persistImageGenOptions();
+
+      const reopened = { ...imageGenOptions, activeChat: "chat-a", };
+      reopened.initImageGenOptions();
+      expect(reopened._imageGenOptions.steps,).toBe(30,);
+
+      // Another chat keeps its own neutral sheet.
+      const otherChat = { ...imageGenOptions, activeChat: "chat-b", };
+      otherChat.initImageGenOptions();
+      expect(otherChat._imageGenOptions.steps,).toBeNull();
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", { value: original, configurable: true, },);
+    }
+  });
+
+  test("a corrupt stored sheet degrades to defaults", () => {
+    const storage = fakeStorage();
+    storage.setItem(imageGenOptionsKey("chat-a",), "{not json",);
+    expect(loadImageGenOptions(storage, "chat-a",),).toEqual(IMAGE_GEN_OPTION_DEFAULTS,);
   });
 });

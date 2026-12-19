@@ -270,6 +270,7 @@ const TEMPLATE_INFO: PromptTemplateInfo = {
   registryDefault: "default prompt",
   override: "Be terse",
   usingOverride: true,
+  promptTemplateId: null,
   authorNoteOverride: null,
   authorNoteDefault: null,
   authorNote: null,

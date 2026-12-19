@@ -17,7 +17,7 @@ import { NSFW_INTIMACY_THRESHOLD, } from "./constants";
  *
  * Combines:
  * - NSFW config (allowNsfw toggle)
- * - User age (from birth_date + nsfwMinAge)
+ * - User age (from birth_date + ageGate.minimumAge)
  * - Age gate acceptance
  * @param database
  * @param config

@@ -25,6 +25,9 @@ export const GM_CONFIG_PRESENTATION_KEYS = [
   "responseLengthCustom",
   "outputStyle",
   "carriageEnabled",
+  // Chat-level behavior the backend permits online (mirrors access.ts).
+  "assistantTuning",
+  "contentLanguage",
 ] as const;
 
 /**

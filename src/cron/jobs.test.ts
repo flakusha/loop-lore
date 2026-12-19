@@ -40,6 +40,7 @@ describe("cron default jobs", () => {
       "crypto.key-rotation-check",
       "memory.decay",
       "memory.purge",
+      "memory.embed-backfill",
       "federation.gossip",
       "federation.resync",
       "federation.outbox-drain",

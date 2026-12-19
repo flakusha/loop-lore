@@ -123,6 +123,7 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
           registryDefault,
           override: (chat as { prompt_override?: string | null }).prompt_override ?? null,
           usingOverride: Boolean((chat as { prompt_override?: string | null }).prompt_override,),
+          promptTemplateId: (chat as { prompt_template_id?: string | null }).prompt_template_id ?? null,
           authorNoteOverride,
           authorNoteDefault: characterPostHistory,
           authorNote,

@@ -21,9 +21,8 @@ import type {
 const NATURAL_BODIES: Record<AudioSubtype, Record<"instant" | "balanced" | "detailed", string>> = {
   tts: {
     instant: "Voice: {{speaker}}. Read aloud: {{text}}",
-    balanced: "Voice: {{speaker}}. Emotion: {{emotion}}. Tone: {{tone}}, pace {{pace}}. Read aloud: {{text}}",
-    detailed: "Voice: {{speaker}}. Emotion: {{emotion}}. Tone: {{tone}}. Pace: {{pace}}." +
-      " Read aloud with feeling: {{text}}",
+    balanced: "Voice: {{speaker}}. Read aloud naturally: {{text}}",
+    detailed: "Voice: {{speaker}}. Read aloud with feeling: {{text}}",
   },
   sfx: {
     instant: "Sound effect: {{text}}. Mood: {{mood}}.",
@@ -39,17 +38,17 @@ const NATURAL_BODIES: Record<AudioSubtype, Record<"instant" | "balanced" | "deta
   },
   "voice-clone": {
     instant: "Clone the reference voice of {{speaker}}. Read: {{text}}",
-    balanced: "Clone the reference voice of {{speaker}}. Emotion: {{emotion}}. Read: {{text}}",
-    detailed: "Clone the reference voice of {{speaker}}, matching timbre exactly. Emotion: {{emotion}}." +
-      " Tone: {{tone}}, pace {{pace}}. Read: {{text}}",
+    balanced: "Clone the reference voice of {{speaker}}. Read naturally: {{text}}",
+    detailed: "Clone the reference voice of {{speaker}}, matching timbre exactly. Read with feeling: {{text}}",
   },
 };
 
-/** SSML bodies override the natural TTS bodies for SSML-format profiles. */
+/** SSML bodies override the natural TTS bodies for SSML-format profiles.
+ * Detail level is inert: the SSML wire only honours the text itself. */
 const SSML_TTS_BODIES: Record<"instant" | "balanced" | "detailed", string> = {
   instant: "<speak>{{text}}</speak>",
-  balanced: '<speak><prosody rate="{{pace}}">{{text}}</prosody></speak>',
-  detailed: '<speak><prosody rate="{{pace}}" pitch="{{tone}}">{{text}}</prosody></speak>',
+  balanced: "<speak>{{text}}</speak>",
+  detailed: "<speak>{{text}}</speak>",
 };
 
 /** JSON bodies override SFX/music for JSON-format profiles. */

@@ -8,8 +8,9 @@
  * model profiles live in `audio-prompt-profiles.ts`; this module carries
  * the template types, `{{variable}}` substitution, profile resolution,
  * and the role-switch [system, user] LLM messages that draft TTS, SFX,
- * and music prompts. Audio generation has no provider yet (FEAT-089/090/091
- * are future) — the per-modality apply route answers 501 until one lands.
+ * and music prompts. Providers are registered by `audio/engine.ts`; TTS
+ * (honkbox / OpenRouter) is live, ambient/SFX/music resolve through the
+ * audio generation route.
  */
 import type { TemplateDetailLevel, } from "../db/enums";
 import {
@@ -56,10 +57,7 @@ export type AudioTemplateContext = Record<string, string>;
 
 /** Declared audio template variables (`{{token}}` → source). */
 export const AUDIO_TEMPLATE_VARIABLES = {
-  speaker: "actors.display_name / voice_id — who speaks or is cloned",
-  emotion: "request param — delivery emotion, e.g. excited",
-  tone: "request param — vocal tone, e.g. whisper",
-  pace: "request param — speaking pace, e.g. slow",
+  speaker: "request voice.speaker / actors.display_name — who speaks or is cloned",
   genre: "request param — music genre, e.g. fantasy orchestral",
   mood: "request param — scene mood, e.g. epic battle",
   instrumentation: "request param — e.g. drums, brass",

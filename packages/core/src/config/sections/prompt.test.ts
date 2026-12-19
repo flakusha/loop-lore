@@ -150,6 +150,36 @@ describe("prompt config integration", () => {
     expect(promptMeta.properties.loreTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.memoryTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.recommendedContextTokens.default,).toBe(RECOMMENDED_CONTEXT_AUTO,);
-    expect(promptMeta.required,).toEqual(["loreTokenBudget", "memoryTokenBudget", "recommendedContextTokens",],);
+    expect(promptMeta.required,).toEqual([
+      "loreTokenBudget",
+      "memoryTokenBudget",
+      "recommendedContextTokens",
+      "loreMaxCandidates",
+      "loreMaxSteerings",
+      "loreMaxConvergentEvents",
+      "memoryFetchLimit",
+      "memoryOtherParticipantLimit",
+      "memorySemanticWindowMessages",
+      "memorySemanticMinScore",
+      "compactionModelRole",
+    ],);
+  });
+
+  test("injected caps round-trip and reject nonsense values", () => {
+    const prompt = new PromptSection({
+      loreMaxCandidates: 42,
+      loreMaxSteerings: -1,
+      memoryFetchLimit: 7.9,
+      memorySemanticMinScore: 0.7,
+      compactionModelRole: "general",
+    },);
+    expect(prompt.loreMaxCandidates,).toBe(42,);
+    expect(prompt.loreMaxSteerings,).toBe(0,);
+    expect(prompt.memoryFetchLimit,).toBe(7,);
+    expect(prompt.memorySemanticMinScore,).toBe(0.7,);
+    expect(prompt.compactionModelRole,).toBe("general",);
+
+    const fallback = new PromptSection({ compactionModelRole: "nope" as never, },);
+    expect(fallback.compactionModelRole,).toBe(PROMPT_DEFAULTS.compactionModelRole,);
   });
 });

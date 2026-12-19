@@ -18,6 +18,7 @@
  */
 import { safeJsonParse, } from "@/utils";
 import type { ExpressionBuilder, Kysely, } from "kysely";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import type { DB, } from "../../../db/schema";
 import { resolveLifecycleConfig, } from "../../lore/lifecycle";
 import type { AssembleContext, } from "../types";
@@ -59,9 +60,11 @@ interface ActorLoreQueryOptions {
   actorId: string;
   worldId: string | null;
   timelineId: string;
+  /** Candidate cap (`prompt.loreMaxCandidates`). */
+  limit: number;
 }
 
-function actorLoreQuery({ db, actorId, worldId, timelineId, }: ActorLoreQueryOptions,) {
+function actorLoreQuery({ db, actorId, worldId, timelineId, limit, }: ActorLoreQueryOptions,) {
   return db
     .selectFrom("actor_lore_entries",)
     .select([
@@ -102,6 +105,10 @@ function actorLoreQuery({ db, actorId, worldId, timelineId, }: ActorLoreQueryOpt
       ],)
     )
     .orderBy("position", "asc",)
+    // Bounded candidate pool: the section only admits what fits the token
+    // budget, so loading every row of a huge lorebook is waste
+    // (CM-lore-unbounded-load). Lowest positions win ties, as before.
+    .limit(limit,)
     .execute();
 }
 
@@ -122,12 +129,19 @@ function actorLoreQuery({ db, actorId, worldId, timelineId, }: ActorLoreQueryOpt
  * @throws {Error}
  */
 export async function loadLore(
-  ctx: Pick<AssembleContext, "db" | "chat" | "actor">,
+  ctx: Pick<AssembleContext, "db" | "chat" | "actor" | "config">,
 ): Promise<LoadedLore> {
   const chat = ctx.chat;
   const timelineId = chat.timeline_id ?? DEFAULT_TIMELINE;
+  const maxCandidates = ctx.config?.prompt?.loreMaxCandidates ?? PROMPT_DEFAULTS.loreMaxCandidates;
   const results = await Promise.allSettled([
-    actorLoreQuery({ db: ctx.db, actorId: ctx.actor.id, worldId: chat.world_id ?? null, timelineId, },),
+    actorLoreQuery({
+      db: ctx.db,
+      actorId: ctx.actor.id,
+      worldId: chat.world_id ?? null,
+      timelineId,
+      limit: maxCandidates,
+    },),
     chat.world_id
       ? ctx.db
         .selectFrom("world_lore_entries",)
@@ -166,6 +180,7 @@ export async function loadLore(
           ],)
         )
         .orderBy("position", "asc",)
+        .limit(maxCandidates,)
         .execute()
       : Promise.resolve([] as LoreRow[],),
     resolveActorIdentity(ctx.db, ctx.actor.id, chat.world_id ?? null,),

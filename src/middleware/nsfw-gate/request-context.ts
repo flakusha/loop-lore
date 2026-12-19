@@ -197,7 +197,6 @@ export async function resolveRequestContext(args: RequestContextArgs,): Promise<
  * pipeline already fetched for the base stage.
  * @param gateConfig
  * @param gateConfig.allowNsfw
- * @param gateConfig.nsfwMinAge
  * @param inputs
  * @param participantIds
  * @param excludeUserId

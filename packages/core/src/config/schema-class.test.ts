@@ -62,7 +62,7 @@ describe("ConfigSchema", () => {
   test("envMap includes nsfw config", () => {
     const map = envMap();
     expect(map.ALLOW_NSFW,).toBe("nsfw.allowNsfw",);
-    expect(map.NSFW_MIN_AGE,).toBe("nsfw.nsfwMinAge",);
+    // nsfwMinAge is deprecated (one threshold: ageGate.minimumAge) - no env mapping.\n    expect(map.NSFW_MIN_AGE,).toBeUndefined();
     expect(map.NSFW_CONSENT_REQUIRED,).toBe("nsfw.consentRequired",);
   });
 

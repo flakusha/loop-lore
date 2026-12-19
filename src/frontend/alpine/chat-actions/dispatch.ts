@@ -9,6 +9,7 @@ import { t, } from "../i18n";
 import { imageGenOptionsFrom, mergeImageGenOptions, } from "../image-gen-options";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
+import { mediaGenOptionsFrom, mergeMediaVideoOptions, } from "../media-gen-options";
 import type { ChatState, } from "../types";
 import { audioActionHandlers, } from "./audio";
 import { battleActionHandlers, } from "./battle";
@@ -118,7 +119,10 @@ const actionHandlers: Record<string, ActionHandler> = {
     await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/video",
-      { prompt: (payload?.prompt as string) ?? "", chatId, },
+      mergeMediaVideoOptions(
+        { prompt: (payload?.prompt as string) ?? "", chatId, },
+        mediaGenOptionsFrom(ctx,) ?? {},
+      ),
       "Video generation",
       chatId,
     );

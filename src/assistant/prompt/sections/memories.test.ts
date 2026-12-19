@@ -319,6 +319,68 @@ describe("memorySection — deduped keyphrase recalls leave no audit/cooldown tr
       sqlite.close();
     }
   });
+
+  test("read-only assembly injects but writes no touch, audit or cooldown rows", async () => {
+    clearKeyphraseRecallCooldowns();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Character",);
+      const userId = (await db.selectFrom("users",).select("id",).executeTakeFirstOrThrow()).id;
+      const actorId = (await db.selectFrom("actors",).select("id",).executeTakeFirstOrThrow()).id;
+      await insertChats(db, "Advisor chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select("id",).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, actorId,);
+      await insertMessages(db, chat.id, actorId, MessageRole.User, `Remember the ${KEY_PHRASE}.`, {
+        status: MessageStatus.Confirmed,
+      } as never,);
+
+      const memoryId = await insertActorMemories(db, actorId, "READONLY_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actorId,
+          display_name: "Character",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId, chatId: chat.id, modelId: "test-model", readOnly: true, },
+        isStory: false,
+        tokenBudget: 4000,
+        randomFn: () => 0.999,
+      };
+
+      const output = (await memorySection.build(ctx,)).map((m,) => m.content).join("\n",);
+      expect(output,).toContain("READONLY_KEYPHRASE_JOURNAL",);
+
+      // Zero writes: no audit row, no touch, no recall cooldown.
+      expect(await db.selectFrom("memory_audit_log",).select("id",).execute(),).toHaveLength(0,);
+      const row = await db
+        .selectFrom("actor_memories",)
+        .select(["last_accessed_at",],)
+        .where("id", "=", memoryId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.last_accessed_at,).toBeNull();
+      expect(
+        keyphraseRecallAllowed({ chatId: chat.id, memoryId, now: Date.now(), },),
+      ).toBe(true,);
+    } finally {
+      clearKeyphraseRecallCooldowns();
+      sqlite.close();
+    }
+  });
 });
 
 describe("memorySection helpers — carry scoping", () => {

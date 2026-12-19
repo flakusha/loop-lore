@@ -4,6 +4,7 @@
  * Tests privacy-aware filtering, scope checks, and token budget enforcement.
  */
 import { describe, expect, test, } from "bun:test";
+import { NSFWContentRating, } from "../schemas";
 import { assertAssistantScopeMarking, provisionMemories, } from "./provision";
 import type { ProvisionContext, } from "./provision";
 import type { MemoryEntry, } from "./types";
@@ -57,6 +58,49 @@ describe("snapshot isolation", () => {
     const mem = makeMemory({ id: "m-future", worldVersion: 5, },);
     expect(provisionMemories([mem,], makeCtx({ worldVersion: 4, },),).accepted,).toEqual([],);
     expect(provisionMemories([mem,], makeCtx({ worldVersion: 5, },),).accepted,).toEqual([mem,],);
+  });
+});
+
+describe("rating isolation", () => {
+  test("withholds an NSFW memory from an SFW consuming chat", () => {
+    const mem = makeMemory({
+      id: "m-nsfw",
+      sourceNsfwEnabled: true,
+      sourceNsfwRating: NSFWContentRating.NSFW_MODERATE,
+    },);
+
+    expect(
+      provisionMemories([mem,], makeCtx({ targetNsfwEnabled: false, targetNsfwRating: NSFWContentRating.SFW, },),)
+        .accepted,
+    ).toEqual([],);
+
+    expect(
+      provisionMemories(
+        [mem,],
+        makeCtx({
+          targetNsfwEnabled: true,
+          targetNsfwRating: NSFWContentRating.NSFW_MILD,
+        },),
+      ).accepted,
+    ).toEqual([],);
+
+    expect(
+      provisionMemories(
+        [mem,],
+        makeCtx({
+          targetNsfwEnabled: true,
+          targetNsfwRating: NSFWContentRating.NSFW_MODERATE,
+        },),
+      ).accepted,
+    ).toEqual([mem,],);
+  });
+
+  test("legacy unstamped memories stay injectable", () => {
+    const mem = makeMemory({ id: "m-legacy", },);
+    expect(
+      provisionMemories([mem,], makeCtx({ targetNsfwEnabled: false, targetNsfwRating: NSFWContentRating.SFW, },),)
+        .accepted,
+    ).toEqual([mem,],);
   });
 });
 

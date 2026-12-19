@@ -67,6 +67,15 @@
               hidden
             >{{{ t("common.openInEditor") }}}</a>
             <button
+              class="btn btn-ghost btn-sm"
+              @click="improvePromptOverride()"
+              :disabled="_promptOverrideImproving || !_promptOverrideDraft.trim()"
+              data-testid="prompt-template-override-improve"
+            >
+              <span x-show="!_promptOverrideImproving">Improve</span>
+              <span x-show="_promptOverrideImproving">Improving…</span>
+            </button>
+            <button
               class="btn btn-primary btn-sm"
               @click="savePromptOverride()"
               :disabled="_promptOverrideSaving || _promptOverrideDraft.trim() === (_promptTemplate?.override ?? '')"
@@ -86,6 +95,44 @@
           </div>
           <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
             Overrides the character / world-setup / registry system prompt for this chat.
+          </small>
+        </div>
+
+        <!-- Per-chat prompt template binding (chats.prompt_template_id) -->
+        <div style="margin-top: var(--space-3); border-top: 1px solid var(--border-color, #333); padding-top: var(--space-2)">
+          <span class="form-label" style="display: block">Chat Prompt Template</span>
+          <select
+            class="form-input"
+            x-model="_promptTemplateIdDraft"
+            x-init="loadPromptTemplateOptions()"
+            data-testid="prompt-template-id-select"
+          >
+            <option value="">Use default resolution</option>
+            <template x-for="opt in _promptTemplateIdOptions" :key="opt.id">
+              <option :value="opt.id" x-text="opt.name"></option>
+            </template>
+          </select>
+          <div style="display: flex; gap: var(--space-2); margin-top: var(--space-2)">
+            <button
+              class="btn btn-primary btn-sm"
+              @click="savePromptTemplateId()"
+              :disabled="_promptTemplateIdSaving || _promptTemplateIdDraft === (_promptTemplate?.promptTemplateId ?? '')"
+              data-testid="prompt-template-id-save"
+            >
+              <span x-show="!_promptTemplateIdSaving">Save Template</span>
+              <span x-show="_promptTemplateIdSaving">Saving…</span>
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              x-show="_promptTemplate?.promptTemplateId"
+              @click="_promptTemplateIdDraft = ''; savePromptTemplateId(true)"
+              data-testid="prompt-template-id-clear"
+            >
+              Clear
+            </button>
+          </div>
+          <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
+            Replaces the whole LLM prompt for this chat with a saved template.
           </small>
         </div>
 

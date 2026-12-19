@@ -41,6 +41,10 @@ export function levelToRating(level: string,): NSFWContentRating {
       return NSFWContentRating.NSFW_MILD;
     }
 
+    case "sfw": {
+      return NSFWContentRating.SFW;
+    }
+
     default: {
       // Fail closed: an unknown level string is treated as the strictest
       // rating (NSFW_EXTREME), never downgraded to SFW. A classifier tag
@@ -75,8 +79,9 @@ export function computeEffectiveLimit(context: HookContext,): NSFWContentRating 
     return computeEffectiveRating(actorRating, userRating, chatRating,);
   }
 
-  // Fallback: use nsfwPolicy (legacy path)
-  const policy = context.nsfwPolicy ?? "mild";
+  // Fallback: use nsfwPolicy (legacy path). Absent policy means SFW, not
+  // permissive: an actor that declares no policy cannot exceed SFW.
+  const policy = context.nsfwPolicy ?? "sfw";
   return levelToRating(policy,);
 }
 

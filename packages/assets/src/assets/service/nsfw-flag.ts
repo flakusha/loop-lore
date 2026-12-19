@@ -8,6 +8,10 @@
  * is linked to an actor whose `content_rating` is NSFW
  * (`asset_links.entity_type = 'actor'` → `actors.content_rating`).
  *
+ * Intrinsic fallback: an uploader-declared rating tag (`asset_tags.tag` in
+ * `NSFW_ASSET_TAGS`) also flags the asset when no NSFW actor link exists; a
+ * moderation service can supersede this later.
+ *
  * Consumers:
  * - `src/routes/assets.ts` batch download (gated callers get flagged assets
  *   omitted),
@@ -21,6 +25,15 @@ import { AssetLinkEntity, } from "../../../../../src/db/enums";
 import type { ContentRating, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import { isNsfwRating, } from "../../../../../src/middleware/nsfw-gate/constants";
+
+/** Asset tags that declare an intrinsic NSFW rating (uploader declaration). */
+export const NSFW_ASSET_TAGS: readonly string[] = [
+  "nsfw",
+  "nsfw_mild",
+  "nsfw_moderate",
+  "nsfw_intense",
+  "nsfw_extreme",
+];
 
 /**
  * Resolve the ids of assets linked to an NSFW-rated actor, in ONE query.
@@ -48,6 +61,17 @@ export async function nsfwFlaggedAssetIds(
       flagged.add(row.asset_id,);
     }
   }
+
+  // Intrinsic fallback: an uploader-declared rating tag flags the asset even
+  // when no NSFW actor link exists (explicit media attached without a
+  // character). Any tag scope counts - over-flagging only hides more.
+  const declared = await database
+    .selectFrom("asset_tags",)
+    .select("asset_id",)
+    .where("asset_id", "in", [...ids,],)
+    .where("tag", "in", [...NSFW_ASSET_TAGS,],)
+    .execute();
+  for (const row of declared) { flagged.add(row.asset_id,); }
 
   return flagged;
 }

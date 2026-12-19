@@ -42,6 +42,8 @@ export interface OwnedCharacter {
   personality?: string;
   appearance?: string;
   scenario?: string;
+  /** The actor's own system prompt, when set. */
+  systemPrompt?: string;
   /** Optimistic-locking version the actor PUT route requires. */
   contentVersion: number;
 }
@@ -172,7 +174,7 @@ export async function requireOwnedCharacter(
   if (!userId) { return { ok: false, message: denied, }; }
   const row = await db
     .selectFrom("actors",)
-    .select(["display_name", "description", "personality", "appearance", "scenario", "row_version",],)
+    .select(["display_name", "description", "personality", "appearance", "scenario", "system_prompt", "row_version",],)
     .where("id", "=", actorId,)
     .executeTakeFirst();
 
@@ -189,6 +191,7 @@ export async function requireOwnedCharacter(
       personality: row.personality ?? undefined,
       appearance: row.appearance ?? undefined,
       scenario: row.scenario ?? undefined,
+      systemPrompt: row.system_prompt ?? undefined,
       contentVersion: row.row_version,
     },
   };

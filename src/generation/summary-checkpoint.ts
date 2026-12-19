@@ -34,9 +34,12 @@
  */
 import type { Kysely, } from "kysely";
 import { createHash, type Hash, } from "node:crypto";
+import { callAux, } from "../aux-pipeline/runner";
+import type { Config, } from "../config/schema";
+import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
-import { type CompactResult, ContextCompactor, } from "./context-compactor";
+import { type CompactResult, ContextCompactor, extractiveSummarize, type Summarizer, } from "./context-compactor";
 import type { GenerationMessage, } from "./gen-types-options";
 
 // ponytail: hard cap matching the extractive summarizer's own MAX, so a
@@ -361,8 +364,40 @@ export interface CheckpointCompactionOptions {
   /** Active branch; summaries from another branch are never reused. */
   branchId?: string;
   compactor?: ContextCompactor;
+  /**
+   * Application config; when given, the LLM summarizer is enabled using
+   * `prompt.compactionModelRole` (general vs aux). Omitted: extractive.
+   */
+  config?: Config;
   /** Reject a compaction that does not shrink the prompt (default false). */
   requireShrink?: boolean;
+}
+
+/** Summary instructions for the LLM compaction fold. */
+const COMPACTION_SYSTEM_PROMPT = [
+  "Summarize the conversation for a role-playing chat so the story can continue.",
+  "Keep character names, places, promises, revealed secrets and unresolved plot threads.",
+  "Write one concise paragraph (max 200 words); do not invent events.",
+].join(" ",);
+
+/**
+ * LLM-backed summarizer that degrades to the extractive fallback.
+ * @param config - application config (model role selection)
+ * @param db - Kysely handle for role resolution
+ * @returns a Summarizer safe to hand to ContextCompactor
+ */
+function llmSummarizer(config: Config, db: Kysely<DB>,): Summarizer {
+  const role = config.prompt.compactionModelRole === "general" ? ModelRole.Main : ModelRole.Auxiliary;
+  return async (segments,) => {
+    const result = await callAux("context-compaction", config, db, [
+      { role: "system", content: COMPACTION_SYSTEM_PROMPT, },
+      { role: "user", content: segments.join("\n",), },
+    ], { role, },);
+
+    // callAux returns null on any failure: keep the no-network fallback so a
+    // missing provider never fails the generation path.
+    return result?.content || extractiveSummarize(segments,);
+  };
 }
 
 /**
@@ -378,7 +413,11 @@ export interface CheckpointCompactionOptions {
  * @returns the compaction result (compacted: false when nothing applies)
  */
 export async function compactWithCheckpoint(opts: CheckpointCompactionOptions,): Promise<CompactResult> {
-  const compactor = opts.compactor ?? new ContextCompactor();
+  const compactor = opts.compactor ??
+    new ContextCompactor(
+      opts.config ? { summarizer: llmSummarizer(opts.config, opts.database,), } : {},
+    );
+
   const plan = compactor.plan(opts.messages, opts.tokenBudget,);
   if (!plan) { return { messages: opts.messages, compacted: false, droppedTokens: 0, }; }
 
@@ -407,4 +446,27 @@ export async function compactWithCheckpoint(opts: CheckpointCompactionOptions,):
   }
 
   return result;
+}
+
+/**
+ * Best-effort compaction: fold messages through {@link compactWithCheckpoint},
+ * returning the input unchanged when nothing applies or summarizing fails.
+ * @param database - Kysely handle
+ * @param config - application config (undefined keeps the extractive summary)
+ * @param messages - prompt messages
+ * @param tokenBudget - effective context budget
+ * @returns compacted messages, or the input
+ */
+export async function compactMessagesBestEffort(
+  database: Kysely<DB>,
+  config: Config | undefined,
+  messages: GenerationMessage[],
+  tokenBudget: number,
+): Promise<GenerationMessage[]> {
+  try {
+    const compaction = await compactWithCheckpoint({ database, config, messages, tokenBudget, },);
+    return compaction.compacted ? compaction.messages : messages;
+  } catch {
+    return messages;
+  }
 }

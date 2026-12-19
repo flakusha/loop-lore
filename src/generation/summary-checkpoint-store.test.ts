@@ -9,6 +9,7 @@ import type { GenerationMessage, } from "./gen-types-options";
 import {
   checkpointFromMetadata,
   checkpointSpan,
+  compactMessagesBestEffort,
   compactWithCheckpoint,
   loadCheckpoint,
   SUMMARY_CHECKPOINT_METADATA_KEY,
@@ -74,6 +75,17 @@ describe("summary checkpoint persistence", () => {
     expect(second.summary,).toBe(first.summary,);
     // Measured effect: one summary instead of two.
     expect(counter.calls(),).toBe(1,);
+  });
+
+  test("best-effort helper compacts an over-budget prompt and leaves a small one alone", async () => {
+    const messages = await history(20,);
+    const compacted = await compactMessagesBestEffort(tdb.db, undefined, messages, 100,);
+
+    expect(compacted.length,).toBeLessThan(messages.length,);
+    expect(compacted.some((m,) => m.content?.includes("[Conversation Summary]",)),).toBe(true,);
+
+    const small: GenerationMessage[] = [{ role: "user", content: "hi", },];
+    expect(await compactMessagesBestEffort(tdb.db, undefined, small, 100,),).toEqual(small,);
   });
 
   test("recomputes after a message is appended to the folded range", async () => {

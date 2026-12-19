@@ -37,7 +37,12 @@ import {
   insertUsers,
 } from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
-import { chatHistorySection, INCLUDE_THINKING_MAX_CHARS, INCLUDE_THINKING_MAX_ROWS, } from "./chat-history";
+import {
+  chatHistorySection,
+  collectHistoryWithinBudget,
+  INCLUDE_THINKING_MAX_CHARS,
+  INCLUDE_THINKING_MAX_ROWS,
+} from "./chat-history";
 
 /**
  * @param db
@@ -349,5 +354,42 @@ describe("chatHistorySection — includeThinking (wave2 #4, default OFF)", () =>
     } finally {
       sqlite.close();
     }
+  });
+});
+
+describe("collectHistoryWithinBudget — progressive decrypt", () => {
+  test("stops decrypting once the token budget is filled", async () => {
+    const rows = Array.from({ length: 500, }, (_, i,) => i,);
+    const rowContent = "x".repeat(400,);
+    let decrypts = 0;
+
+    const entries = await collectHistoryWithinBudget(
+      (offset, limit,) => Promise.resolve(rows.slice(offset, offset + limit,),),
+      (row,) => {
+        decrypts += 1;
+        return Promise.resolve(`${row}:${rowContent}`,);
+      },
+      { tokenBudget: 1000, maxRows: 500, pageSize: 10, },
+    );
+
+    // ~100 tokens per row: ten rows fill the budget, not all 500.
+    expect(decrypts,).toBeLessThan(20,);
+    expect(entries.length,).toBeLessThan(20,);
+    expect(entries[0]!.row,).toBe(0,);
+  });
+
+  test("empty rows are still bounded by maxRows", async () => {
+    let decrypts = 0;
+    const entries = await collectHistoryWithinBudget(
+      (offset, limit,) => Promise.resolve(Array.from({ length: limit, }, (_, i,) => offset + i,),),
+      () => {
+        decrypts += 1;
+        return Promise.resolve("",);
+      },
+      { tokenBudget: 100_000, maxRows: 25, pageSize: 10, },
+    );
+
+    expect(decrypts,).toBe(25,);
+    expect(entries,).toHaveLength(25,);
   });
 });

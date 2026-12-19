@@ -103,6 +103,12 @@ export interface PromptParams {
    * deterministic assembly.
    */
   randomFn?: () => number;
+  /**
+   * Read-only assembly (budget advisor / debug stats): sections must not
+   * write access stats, cooldowns, audit rows or lore activation stamps.
+   * Default false - generation paths keep their side effects.
+   */
+  readOnly?: boolean;
 }
 
 /** Why one scanned lore entry did or did not fire in one assembly. */

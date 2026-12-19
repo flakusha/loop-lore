@@ -53,7 +53,7 @@ export function healthPanelMethods() {
     }[],
     auxTotal: 0,
     loadingAuxTelemetry: false,
-    nsfwConfig: { allowNsfw: true, nsfwMinAge: 18, },
+    nsfwConfig: { allowNsfw: true, },
     loadingNsfw: false,
 
     /**

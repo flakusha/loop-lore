@@ -412,20 +412,6 @@
               ></span>
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 200px 1fr; gap: var(--space-3); align-items: center; margin-bottom: var(--space-3)">
-            <div style="font-size: 13px; font-weight: 500">Minimum Age</div>
-            <div style="display: flex; align-items: center; gap: var(--space-2)">
-              <input
-                type="number"
-                class="form-input"
-                style="width: 80px; font-size: 13px"
-                min="13"
-                max="25"
-                x-model.number="nsfwConfig.nsfwMinAge"
-              />
-              <span style="font-size: 12px; color: var(--text-secondary)">years</span>
-            </div>
-          </div>
           <button class="btn btn-primary btn-xs" @click="saveNsfwConfig()">Save NSFW Policy</button>
         </div>
       </div>

@@ -165,6 +165,17 @@ export function defaultJobs(): CronJobDef[] {
       },
     },),
     defineJob({
+      name: "memory.embed-backfill",
+      schedule: "20 * * * *",
+      enabled: true,
+      run: async ({ database, logger, },) => {
+        const { backfillMemoryEmbeddings, } = await import("../memory/embeddings-backfill");
+        const summary = await backfillMemoryEmbeddings(database,);
+        logger.info("memory embedding backfill complete", { module: "cron", ...summary, },);
+        return summary;
+      },
+    },),
+    defineJob({
       name: "federation.gossip",
       schedule: "* * * * *",
       enabled: true,

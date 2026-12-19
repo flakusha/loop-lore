@@ -148,16 +148,27 @@ export class ContextCompactor {
 }
 
 /**
- * Extractive fallback: keeps the opening context and the final stretch of
- * the older window, trimmed to a sane size. No LLM required.
+ * Extractive fallback: keeps the opening context, an even sample of the
+ * middle band and the final stretch, trimmed symmetrically to a sane size.
+ * No LLM required.
  * @param segments
+ * @returns joined excerpt
  */
-function extractiveSummarize(segments: string[],): string {
+export function extractiveSummarize(segments: string[],): string {
   if (segments.length === 0) { return "(no earlier context)"; }
-  const head = segments.slice(0, Math.ceil(segments.length * 0.3,),);
-  const tail = segments.slice(-Math.ceil(segments.length * 0.2,),);
-  const parts = [...head, "…", ...tail,];
-  const joined = parts.join("\n",);
   const MAX = 2000;
-  return joined.length > MAX ? `${joined.slice(0, MAX,)}…` : joined;
+  const headCount = Math.ceil(segments.length * 0.3,);
+  const tailCount = Math.ceil(segments.length * 0.2,);
+  const head = segments.slice(0, headCount,);
+  const tail = segments.slice(segments.length - tailCount,);
+  // The middle band was previously discarded entirely; sample it evenly so a
+  // long fold keeps its turning points instead of only its first and last few.
+  const middle = segments.slice(headCount, segments.length - tailCount,);
+  const step = Math.max(1, Math.ceil(middle.length / 5,),);
+  const middleSample = middle.filter((_, i,) => i % step === 0);
+  const joined = [...head, ...middleSample, ...tail,].join("\n",);
+  // Symmetric trim: keep both ends so the tail is never the part that is lost.
+  return joined.length > MAX
+    ? `${joined.slice(0, MAX / 2,)}…${joined.slice(-MAX / 2,)}`
+    : joined;
 }

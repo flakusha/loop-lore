@@ -64,7 +64,7 @@ follow dependency order:
 | Video in assets | `src/db/enums-content.ts` | Schema | `AssetType.Video = "video"` exists |
 | Audio prompt templates + profiles | `src/generation/audio-prompt-templates.ts`, `audio-prompt-profiles.ts` | Built | FEAT-065-SUB-AUDIO (Done) — subtypes, families, detail levels, prompt formats |
 | Audio/video template CRUD | `src/routes/templates/modality.ts` | Built | `POST /api/templates/audio` and `/video` create rows; unified `POST /api/templates/:id/apply` renders prompts only |
-| Audio/video generation dispatch | `POST /api/templates/audio/:id/apply`, `POST /api/templates/video/:id/apply` | Missing | 501 for both modalities — `src/routes/templates/modality.ts:189-201`; no audio or video provider |
+| Audio/video generation dispatch | `POST /api/templates/audio/:id/apply`, `POST /api/templates/video/:id/apply` | Wired | audio renders scene tags and dispatches to the ambient route, video renders a prompt and dispatches to `POST /api/v1/generation/video` — `src/routes/templates/modality.ts` |
 | ComfyUI client | `src/generation/providers/comfyui.ts` | Partial | Image-only output extraction; terminal sinks list `SaveVideo` but nothing reads audio/video outputs |
 | TTS provider | — | Missing | No TTS integration |
 | Ambient sound | `src/generation/audio/` | Missing | Directory does not exist |

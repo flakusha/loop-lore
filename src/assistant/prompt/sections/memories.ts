@@ -13,6 +13,7 @@
  * privacy/provision filtering but before injection filtering.
  */
 import { estimateTokens, } from "../../../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import { getLogger, } from "../../../logger";
 import { recordAuditLog, } from "../../../memory/audit";
 import { selectWithinBudget, } from "../../../memory/budget";
@@ -56,8 +57,10 @@ export const memorySection: SectionBuilder = {
     );
 
     const participantIds = baseCtx.participantIds;
-
-    const OTHER_MEMORY_CAP = 5;
+    const promptCfg = ctx.config?.prompt;
+    const speakerMemoryLimit = promptCfg?.memoryFetchLimit ?? PROMPT_DEFAULTS.memoryFetchLimit;
+    const otherMemoryLimit = promptCfg?.memoryOtherParticipantLimit ??
+      PROMPT_DEFAULTS.memoryOtherParticipantLimit;
 
     const otherParticipants: string[] = [];
     for (const p of participantIds) { if (p !== ctx.actor.id) { otherParticipants.push(p,); } }
@@ -73,7 +76,7 @@ export const memorySection: SectionBuilder = {
       const hasCopies = await chatHasMemoryCopies(ctx.db, ownerId, ctx.chat.id,);
       const rows = await fetchActorMemories(ctx.db, {
         actorId: ownerId,
-        limit: isSpeaker ? 50 : OTHER_MEMORY_CAP,
+        limit: isSpeaker ? speakerMemoryLimit : otherMemoryLimit,
         onlyChatId: hasCopies ? ctx.chat.id : undefined,
         timelineId,
         worldVersion: baseCtx.worldVersion,
@@ -130,7 +133,7 @@ export const memorySection: SectionBuilder = {
           .select("content",)
           .where("chat_id", "=", ctx.chat.id,)
           .orderBy("created_at", "desc",)
-          .limit(5,)
+          .limit(promptCfg?.memorySemanticWindowMessages ?? PROMPT_DEFAULTS.memorySemanticWindowMessages,)
           .execute();
 
         if (recent.length > 0) {
@@ -140,7 +143,7 @@ export const memorySection: SectionBuilder = {
             mutable.map((m,) => m.id),
             queryText,
             mutable.length,
-            0.3,
+            promptCfg?.memorySemanticMinScore ?? PROMPT_DEFAULTS.memorySemanticMinScore,
           );
 
           if (matched.length > 0) {
@@ -250,7 +253,7 @@ export const memorySection: SectionBuilder = {
 
     if (budgeted.length === 0) { return []; }
 
-    const keyphraseCtx = { ...ctx, turnNumber, };
+    const keyphraseCtx = { ...ctx, turnNumber, readOnly: ctx.params.readOnly, };
     // Submit selected + forced hits through the assembly gate first: a
     // forced hit dropped by cross-system dedup must never start a recall
     // cooldown or write a keyphrase audit row.
@@ -263,18 +266,21 @@ export const memorySection: SectionBuilder = {
     if (finalInjected.length === 0) { return []; }
 
     // Touch last_accessed on every injected memory (BUG-TOUCHMEMORY). Prompt
-    // assembly must never fail because the touch write fails.
-    try {
-      await touchMemories(ctx.db, finalInjected.map((m,) => m.id),);
-    } catch (err) {
-      getLogger().warn(
-        "memory section: failed to touch injected memories",
-        {
-          err: err instanceof Error ? err.message : String(err,),
-          chatId: ctx.chat.id,
-          memoryIds: finalInjected.map((m,) => m.id),
-        },
-      );
+    // assembly must never fail because the touch write fails. Read-only
+    // assembly (budget advisor) skips the write entirely.
+    if (!ctx.params.readOnly) {
+      try {
+        await touchMemories(ctx.db, finalInjected.map((m,) => m.id),);
+      } catch (err) {
+        getLogger().warn(
+          "memory section: failed to touch injected memories",
+          {
+            err: err instanceof Error ? err.message : String(err,),
+            chatId: ctx.chat.id,
+            memoryIds: finalInjected.map((m,) => m.id),
+          },
+        );
+      }
     }
 
     const memoryText = finalInjected
@@ -311,7 +317,7 @@ export const memorySection: SectionBuilder = {
       },);
     }
 
-    if (auditEntries.length > 0) {
+    if (auditEntries.length > 0 && !ctx.params.readOnly) {
       await recordAuditLog(ctx.db, auditEntries,);
     }
 

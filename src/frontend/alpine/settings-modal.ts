@@ -6,6 +6,7 @@ import { $, } from "../dom";
 import { readLocal, writeLocal, } from "../storage";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, } from "./json";
+import { chatPreferencePayload, writeChatPreferenceLocals, } from "./settings/chat";
 
 settingsModal = function() {
   return {
@@ -14,6 +15,7 @@ settingsModal = function() {
     theme: readLocal("theme-preference",) || "default",
     enterToSend: readLocal("chat-enter-to-send",) !== "0",
     autoScroll: readLocal("chat-auto-scroll",) !== "0",
+    inlinePreview: readLocal("chat-inline-preview",) !== "0",
     detailLevel: readLocal("chat-detail-level",) || "Immersion",
     provider: "OpenAI",
     model: "",
@@ -43,6 +45,9 @@ settingsModal = function() {
           if (s.model) { this.model = s.model; }
           if (typeof s.temperature === "number") { this.temperature = s.temperature; }
           if (s.detailLevel) { this.detailLevel = s.detailLevel; }
+          if (typeof s.enterToSend === "boolean") { this.enterToSend = s.enterToSend; }
+          if (typeof s.autoScroll === "boolean") { this.autoScroll = s.autoScroll; }
+          if (typeof s.inlinePreview === "boolean") { this.inlinePreview = s.inlinePreview; }
           if (typeof s.customInstructions === "string") { this.customInstructions = s.customInstructions; }
         }
       } catch {
@@ -116,10 +121,15 @@ settingsModal = function() {
       }
 
       if (section === "chat" || this.tab === "chat") {
-        payload.detailLevel = this.detailLevel;
-        writeLocal("chat-enter-to-send", this.enterToSend ? "1" : "0",);
-        writeLocal("chat-auto-scroll", this.autoScroll ? "1" : "0",);
-        writeLocal("chat-detail-level", this.detailLevel,);
+        const flags = {
+          enterToSend: this.enterToSend,
+          autoScroll: this.autoScroll,
+          inlinePreview: this.inlinePreview,
+          detailLevel: this.detailLevel,
+        };
+
+        writeChatPreferenceLocals(flags,);
+        Object.assign(payload, chatPreferencePayload(flags,),);
       }
 
       if (section === "api" || this.tab === "generation") {

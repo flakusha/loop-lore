@@ -16,6 +16,7 @@ import { AssetType, } from "../db/enums";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
+import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 
@@ -363,6 +364,16 @@ export async function handleImageGeneration(
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
   const db = database ?? getDatabase();
+  // Media generation is NSFW-capable: require the same base NSFW access
+  // (global toggle, moderation state, age gate) as the chat/generation routes.
+  const nsfwAccess = await canAccessNsfw(db, loadConfig(), userId,);
+  if (!nsfwAccess.allowed) {
+    return Response.json(
+      { error: `NSFW access denied: ${nsfwAccess.reason ?? "unknown"}`, status: 403, },
+      { status: 403, },
+    );
+  }
+
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
 

@@ -33,7 +33,7 @@ export function applyHotConfig(change: ConfigChange,): void {
   for (const path of hotPaths) {
     if (path === "logging.level") {
       getLogger().setLevel(config.logging.level,);
-    } else if (path === "nsfw.allowNsfw" || path === "nsfw.nsfwMinAge") {
+    } else if (path === "nsfw.allowNsfw") {
       // Enforcement reads the runtime store, not the per-request file config.
       applyNsfwHotPath(path, config, change.domain,);
     } else if (path.startsWith("ageGate.",)) {
@@ -71,7 +71,6 @@ export function applyHotConfig(change: ConfigChange,): void {
 function applyNsfwHotPath(path: string, config: ConfigChange["config"], domain: string,): void {
   const patch: Partial<NsfwRuntimeConfig> = {};
   if (path === "nsfw.allowNsfw") { patch.allowNsfw = config.nsfw.allowNsfw; }
-  if (path === "nsfw.nsfwMinAge") { patch.nsfwMinAge = config.nsfw.nsfwMinAge; }
 
   if (domain === "system_config") {
     updateRuntimeNsfwConfig(patch,);

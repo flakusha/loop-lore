@@ -64,7 +64,7 @@ export function createOpenRouterTtsProvider(opts: OpenRouterTtsOptions = {},): A
   const apiKey = opts.apiKey ?? process.env.BYOK_E2E_API_KEY ?? "";
   const baseUrl = (opts.baseUrl ?? process.env.BYOK_E2E_BASE_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "",);
   const model = opts.model ?? process.env.E2E_TTS_MODEL ?? DEFAULT_MODEL;
-  const voice = opts.voice ?? process.env.E2E_TTS_VOICE ?? DEFAULT_VOICE;
+  const defaultVoice = opts.voice ?? process.env.E2E_TTS_VOICE ?? DEFAULT_VOICE;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   return {
@@ -78,12 +78,14 @@ export function createOpenRouterTtsProvider(opts: OpenRouterTtsOptions = {},): A
         };
       }
 
-      const requestVoice = request.voice?.trim();
-      const wireVoice = requestVoice || voice;
+      // Request-level direction wins over the configured voice; the wire
+      // only carries a voice id, so only `speaker` is honourable.
+      const voice = request.voice?.speaker ?? defaultVoice;
+
       const body = safeJsonStringify({
         model,
         input: request.prompt,
-        ...(wireVoice ? { voice: wireVoice, } : {}),
+        ...(voice ? { voice, } : {}),
         response_format: "mp3",
       },);
 

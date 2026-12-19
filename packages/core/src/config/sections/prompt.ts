@@ -57,6 +57,44 @@ export function clampPromptBudget(value: number | undefined | null,): number {
   return Math.min(PROMPT_BUDGET_BOUNDS.max, Math.max(PROMPT_BUDGET_BOUNDS.min, Math.floor(value,),),);
 }
 
+/** Upper bound for any configurable count cap (candidates, rows, steerings). */
+export const PROMPT_COUNT_MAX = 100_000;
+
+/**
+ * Clamp a configurable count cap to a non-negative integer; non-finite
+ * values fall back to the shipped default.
+ * @param value - configured cap
+ * @param fallback - default used for unset/non-finite values
+ * @param max - inclusive upper bound
+ * @returns integer in [0, max]
+ */
+export function clampPromptCount(
+  value: number | undefined | null,
+  fallback: number,
+  max = PROMPT_COUNT_MAX,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value,)) {
+    return fallback;
+  }
+
+  return Math.min(max, Math.max(0, Math.floor(value,),),);
+}
+
+/** Model role the context compactor asks for its LLM summary. */
+export type CompactionModelRole = "general" | "aux";
+
+/** Selectable compaction model roles; `aux` is the cheap default. */
+export const COMPACTION_MODEL_ROLES: readonly CompactionModelRole[] = ["aux", "general",];
+
+/**
+ * Narrow an arbitrary config value to a {@link CompactionModelRole}.
+ * @param value - candidate value
+ * @returns true when the value is a known role
+ */
+export function isCompactionModelRole(value: unknown,): value is CompactionModelRole {
+  return value === "aux" || value === "general";
+}
+
 /** Inclusive bounds for the per-world prompt-budget context-share ratio. */
 export const PROMPT_RATIO_BOUNDS = {
   min: 0.25,
@@ -101,6 +139,16 @@ export const PROMPT_DEFAULTS = {
   loreTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
   memoryTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
   recommendedContextTokens: RECOMMENDED_CONTEXT_AUTO,
+  // Candidate/cap defaults mirror the historical hardcoded limits so
+  // behavior is unchanged until an operator configures them.
+  loreMaxCandidates: 1000,
+  loreMaxSteerings: 5,
+  loreMaxConvergentEvents: 10,
+  memoryFetchLimit: 50,
+  memoryOtherParticipantLimit: 5,
+  memorySemanticWindowMessages: 5,
+  memorySemanticMinScore: 0.3,
+  compactionModelRole: "aux" as CompactionModelRole,
 };
 
 /** */
@@ -108,6 +156,14 @@ export class PromptSection {
   loreTokenBudget = PROMPT_DEFAULTS.loreTokenBudget;
   memoryTokenBudget = PROMPT_DEFAULTS.memoryTokenBudget;
   recommendedContextTokens = PROMPT_DEFAULTS.recommendedContextTokens;
+  loreMaxCandidates = PROMPT_DEFAULTS.loreMaxCandidates;
+  loreMaxSteerings = PROMPT_DEFAULTS.loreMaxSteerings;
+  loreMaxConvergentEvents = PROMPT_DEFAULTS.loreMaxConvergentEvents;
+  memoryFetchLimit = PROMPT_DEFAULTS.memoryFetchLimit;
+  memoryOtherParticipantLimit = PROMPT_DEFAULTS.memoryOtherParticipantLimit;
+  memorySemanticWindowMessages = PROMPT_DEFAULTS.memorySemanticWindowMessages;
+  memorySemanticMinScore = PROMPT_DEFAULTS.memorySemanticMinScore;
+  compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
 
   /**
    * @param overrides - partial overrides; each budget is clamped into bounds
@@ -117,6 +173,28 @@ export class PromptSection {
     this.loreTokenBudget = clampPromptBudget(this.loreTokenBudget,);
     this.memoryTokenBudget = clampPromptBudget(this.memoryTokenBudget,);
     this.recommendedContextTokens = clampRecommendedContextTokens(this.recommendedContextTokens,);
+    this.loreMaxCandidates = clampPromptCount(this.loreMaxCandidates, PROMPT_DEFAULTS.loreMaxCandidates,);
+    this.loreMaxSteerings = clampPromptCount(this.loreMaxSteerings, PROMPT_DEFAULTS.loreMaxSteerings, 100,);
+    this.loreMaxConvergentEvents = clampPromptCount(
+      this.loreMaxConvergentEvents,
+      PROMPT_DEFAULTS.loreMaxConvergentEvents,
+      1000,
+    );
+    this.memoryFetchLimit = clampPromptCount(this.memoryFetchLimit, PROMPT_DEFAULTS.memoryFetchLimit,);
+    this.memoryOtherParticipantLimit = clampPromptCount(
+      this.memoryOtherParticipantLimit,
+      PROMPT_DEFAULTS.memoryOtherParticipantLimit,
+      100,
+    );
+    this.memorySemanticWindowMessages = clampPromptCount(
+      this.memorySemanticWindowMessages,
+      PROMPT_DEFAULTS.memorySemanticWindowMessages,
+      50,
+    );
+    this.memorySemanticMinScore = clampPromptRatio(this.memorySemanticMinScore,);
+    if (!isCompactionModelRole(this.compactionModelRole,)) {
+      this.compactionModelRole = PROMPT_DEFAULTS.compactionModelRole;
+    }
   }
 }
 
@@ -146,6 +224,59 @@ export const promptMeta = {
         `${RECOMMENDED_CONTEXT_BOUNDS.min}-${RECOMMENDED_CONTEXT_BOUNDS.max} caps it explicitly; ` +
         "32K fallback when the model window is unknown)",
     },
+    loreMaxCandidates: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.loreMaxCandidates,
+      description: "Maximum lore entries loaded per section before budget admission",
+    },
+    loreMaxSteerings: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.loreMaxSteerings,
+      description: "Maximum steering entries injected per prompt",
+    },
+    loreMaxConvergentEvents: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.loreMaxConvergentEvents,
+      description: "Maximum convergent timeline events injected per prompt",
+    },
+    memoryFetchLimit: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.memoryFetchLimit,
+      description: "Maximum candidate memories fetched for the speaking actor",
+    },
+    memoryOtherParticipantLimit: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.memoryOtherParticipantLimit,
+      description: "Maximum candidate memories fetched per non-speaking participant",
+    },
+    memorySemanticWindowMessages: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.memorySemanticWindowMessages,
+      description: "Recent messages embedded as the semantic-recall query",
+    },
+    memorySemanticMinScore: {
+      type: "number",
+      default: PROMPT_DEFAULTS.memorySemanticMinScore,
+      description: "Minimum cosine score for a semantically recalled memory (0-1)",
+    },
+    compactionModelRole: {
+      type: "string",
+      enum: COMPACTION_MODEL_ROLES,
+      default: PROMPT_DEFAULTS.compactionModelRole,
+      description: "Model role for LLM context compaction summaries (aux = cheap)",
+    },
   },
-  required: ["loreTokenBudget", "memoryTokenBudget", "recommendedContextTokens",] as const,
+  required: [
+    "loreTokenBudget",
+    "memoryTokenBudget",
+    "recommendedContextTokens",
+    "loreMaxCandidates",
+    "loreMaxSteerings",
+    "loreMaxConvergentEvents",
+    "memoryFetchLimit",
+    "memoryOtherParticipantLimit",
+    "memorySemanticWindowMessages",
+    "memorySemanticMinScore",
+    "compactionModelRole",
+  ] as const,
 };

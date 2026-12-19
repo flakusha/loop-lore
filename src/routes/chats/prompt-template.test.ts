@@ -12,6 +12,7 @@ import {
   insertActors,
   insertChatParticipants,
   insertChats,
+  insertPromptTemplates,
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
@@ -34,6 +35,7 @@ interface PromptBody {
   registryDefault: string;
   override: string | null;
   usingOverride: boolean;
+  promptTemplateId: string | null;
 }
 
 /**
@@ -270,6 +272,37 @@ describe("promptTemplateRoutes — GET /api/chats/:id/prompt-template", () => {
     const body = (await res.json()) as PromptBody;
     expect(body.prompt,).toBe("CUSTOM_OVERRIDE",);
     expect(body.registryDefault,).toBe("CUSTOM_OVERRIDE",);
+
+    await db.destroy();
+  });
+
+  test("prompt_template_id on chat is surfaced in response", async () => {
+    createLogger({ level: "error", },);
+    const { db, } = await createTestDb();
+    const userId = await seedUserWithActor(db,);
+    const templateId = await insertPromptTemplates(db, userId, "Chat Template", {
+      payload: JSON.stringify({ sections: [], },),
+    },);
+
+    const chatId = uid();
+    await insertChats(db, "Chat", userId, {
+      id: chatId,
+      mode: "story",
+      prompt_template_id: templateId,
+    } as never,);
+
+    await insertChatParticipants(db, chatId, userId, {
+      role_in_chat: "owner" as never,
+    },);
+
+    const app = makeApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${chatId}/prompt-template`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as PromptBody;
+    expect(body.promptTemplateId,).toBe(templateId,);
 
     await db.destroy();
   });

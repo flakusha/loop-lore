@@ -22,6 +22,7 @@
     class="image-gen-options-sheet"
     x-show="_imageGenOptionsOpen"
     x-cloak
+    @change="persistImageGenOptions()"
     data-testid="image-gen-options-sheet"
   >
     <label class="form-label" for="image-gen-size">Size preset</label>

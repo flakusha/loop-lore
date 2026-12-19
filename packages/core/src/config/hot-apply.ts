@@ -33,7 +33,6 @@ export type ConfigChangeClass = "hot" | "restart" | "none";
 export const HOT_APPLY_PATHS: Readonly<Record<string, true>> = {
   "logging.level": true,
   "nsfw.allowNsfw": true,
-  "nsfw.nsfwMinAge": true,
   "ageGate.enabled": true,
   "ageGate.minimumAge": true,
   "ageGate.mode": true,

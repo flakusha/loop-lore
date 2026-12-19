@@ -3,7 +3,7 @@ import type { Kysely, } from "kysely";
 import { MessageStatus, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { createTestDb, } from "../../../test-utils/create-test-db";
-import { insertActors, insertMessages, insertUsers, } from "../../../test-utils/insert-helpers";
+import { insertActors, insertMessages, insertPromptTemplates, insertUsers, } from "../../../test-utils/insert-helpers";
 import { createChat, } from "../chats";
 import { updateChat, } from "./update";
 
@@ -430,6 +430,69 @@ describe("updateChat promptOverride (per-chat prompt override)", () => {
   });
 });
 
+describe("updateChat promptTemplateId (per-chat prompt template binding)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+  let templateId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "tpl-creator", "Template Creator", { id: "user-tpl", } as never,);
+    await insertActors(
+      db,
+      "Template Creator",
+      { id: "user-tpl", user_id: "user-tpl", owner_id: "user-tpl", } as never,
+    );
+
+    templateId = await insertPromptTemplates(db, "user-tpl", "Bound Template", {
+      payload: JSON.stringify({ sections: [], },),
+    },);
+
+    chatId = await createChat(db, {
+      name: "Template Chat",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-tpl",
+      participantIds: ["user-tpl",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  /** */
+  async function promptTemplateIdOf(): Promise<string | null> {
+    const row = await db
+      .selectFrom("chats",)
+      .select("prompt_template_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    return row?.prompt_template_id ?? null;
+  }
+
+  it("persists a template binding", async () => {
+    const res = await updateChat(db, chatId, { promptTemplateId: templateId, },);
+
+    expect(res,).toEqual({ ok: true, },);
+    expect(await promptTemplateIdOf(),).toBe(templateId,);
+  });
+
+  it("clears a template binding with null", async () => {
+    await updateChat(db, chatId, { promptTemplateId: templateId, },);
+    await updateChat(db, chatId, { promptTemplateId: null, },);
+    expect(await promptTemplateIdOf(),).toBeNull();
+  });
+
+  it("leaves the binding untouched when the field is omitted", async () => {
+    await updateChat(db, chatId, { promptTemplateId: templateId, },);
+    await updateChat(db, chatId, { name: "Renamed", },);
+    expect(await promptTemplateIdOf(),).toBe(templateId,);
+  });
+});
+
 describe("updateChat quickReplies (quick-reply button sets)", () => {
   let db: Kysely<DB>;
   let chatId: string;
@@ -624,5 +687,56 @@ describe("updateChat autonomyConfig (chat-level pacing override)", () => {
     const res = await updateChat(db, chatId, { name: "Renamed", },);
     expect(res,).toEqual({ ok: true, },);
     expect(JSON.parse((await autonomyConfigOf()) ?? "null",),).toEqual(cfg,);
+  });
+});
+
+describe("updateChat streaming writer (chats.streaming)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "stream-creator", "Stream Creator", { id: "user-stream", } as never,);
+    await insertActors(
+      db,
+      "Stream Creator",
+      { id: "user-stream", user_id: "user-stream", owner_id: "user-stream", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "Stream Story",
+      type: "group",
+      mode: "story",
+      createdBy: "user-stream",
+      participantIds: ["user-stream",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  async function streamingOf(): Promise<number | null | undefined> {
+    const row = await db.selectFrom("chats",).select("streaming",).where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    return row?.streaming;
+  }
+
+  it("round-trips the per-chat streaming toggle and null restores the server default", async () => {
+    expect(await streamingOf(),).toBeNull();
+    expect(await updateChat(db, chatId, { streaming: false, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBe(0,);
+    expect(await updateChat(db, chatId, { streaming: true, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBe(1,);
+    expect(await updateChat(db, chatId, { streaming: null, },),).toEqual({ ok: true, },);
+    expect(await streamingOf(),).toBeNull();
+  });
+
+  it("leaves the toggle untouched when the field is omitted", async () => {
+    await updateChat(db, chatId, { streaming: false, },);
+    await updateChat(db, chatId, { name: "Renamed", },);
+    expect(await streamingOf(),).toBe(0,);
   });
 });

@@ -84,6 +84,8 @@ export interface PromptTemplateInfo {
   override: string | null;
   /** True when an override is currently active for this chat. */
   usingOverride: boolean;
+  /** Bound LLM prompt template id (null = default resolution). */
+  promptTemplateId: string | null;
   /** Per-chat Author's Note override (null = use the actor default). */
   authorNoteOverride: string | null;
   /** Actor fallback for the Author's Note (post-history instructions). */

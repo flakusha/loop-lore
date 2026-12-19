@@ -10,6 +10,7 @@ import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
 import type { MessageAttachment, } from "./api";
+import { handleCommandResponse, } from "./command-actions";
 import { openSendStream, } from "./stream";
 import type { ChatHost, } from "./types";
 
@@ -87,8 +88,12 @@ export async function handleSend(
 
     const bodyResult = safeJsonStringify(payload,);
     const result = await fetchJson<{
-      id: string;
+      id?: string;
       assistantMessage?: { id: string; content: string };
+      command?: string | null;
+      systemMessage?: string | null;
+      action?: string | null;
+      actionPayload?: Record<string, unknown> | null;
     }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
@@ -117,6 +122,11 @@ export async function handleSend(
     }
 
     const data = result.data;
+
+    // Command responses carry no chat row: the TUI runs the action itself.
+    if (await handleCommandResponse(host, data,)) { return; }
+
+    if (!data.id) { return; }
 
     // Add user message
     host.addMessage({ id: data.id, role: "user", content: text, },);

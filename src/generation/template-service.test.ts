@@ -49,6 +49,38 @@ describe("serializeTemplateInput", () => {
 
     expect(serializeTemplateInput({ name: "T", modality: "image", payload: {}, },).ok,).toBe(false,);
   });
+
+  test("accepts a well-formed LLM section list", () => {
+    const res = serializeTemplateInput({
+      name: "L",
+      modality: "llm",
+      payload: {
+        sections: [{ identifier: "system", role: "system", content: "hi", enabled: true, priority: 0, },],
+      },
+    },);
+
+    expect(res.ok,).toBe(true,);
+  });
+
+  test("rejects malformed LLM sections", () => {
+    const section = { identifier: "system", role: "system", content: "hi", enabled: true, priority: 0, };
+    const rejects = (patch: Record<string, unknown>,) =>
+      serializeTemplateInput({
+        name: "L",
+        modality: "llm",
+        payload: { sections: [{ ...section, ...patch, },], },
+      },).ok;
+
+    expect(rejects({ role: "tool", },),).toBe(false,);
+    expect(rejects({ enabled: "yes", },),).toBe(false,);
+    expect(rejects({ priority: -1, },),).toBe(false,);
+    expect(rejects({ priority: 1.5, },),).toBe(false,);
+    expect(rejects({ identifier: 7, },),).toBe(false,);
+    expect(rejects({ content: null, },),).toBe(false,);
+    expect(
+      serializeTemplateInput({ name: "L", modality: "llm", payload: { sections: [{ ...section, }, "nope",], }, },).ok,
+    ).toBe(false,);
+  });
 });
 
 describe("template service CRUD", () => {
