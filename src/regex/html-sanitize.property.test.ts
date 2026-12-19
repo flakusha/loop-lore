@@ -22,9 +22,58 @@ import {
   ON_EVENT_UNQUOTED,
   sanitizeHtml,
 } from "./html-sanitize-core";
+import { createStreamingSanitizer, } from "./html-sanitize-streaming";
 
 const RUNS = { numRuns: 200, seed: 20261024, };
 
+/** Arbitrary chunk-boundary candidates; each is reduced modulo the input
+ *  length, deduplicated, and the full input is always fed last. */
+const CHUNK_CUTS = fc.array(fc.nat({ max: 80, },), { maxLength: 16, },);
+
+/** Self-contained fragments: every dangerous tag is balanced, so the
+ *  whole-input sanitization has no unclosed opener to hold back. */
+const SETTLED_FRAGMENTS = [
+  "hello ",
+  "<p>text</p>",
+  '<a href="javascript:alert(1)">link</a>',
+  '<a href="https://example.com">ok</a>',
+  "<script>alert(1)</script>",
+  '<iframe src="x">body</iframe>',
+  "<style>.x{color:red}</style>",
+  '<svg onload="alert(1)"></svg>',
+  '<img src=x onerror="alert(1)">',
+  '<a xlink:href="javascript:alert(1)">x</a>',
+  '<a xml:base="javascript:alert(1)">x</a>',
+  "<math><mi>x</mi></math>",
+  "<form><input></form>",
+  "<button>click</button>",
+  "<object data=x></object>",
+  "<embed src=x />",
+];
+
+const settledInput = fc
+  .array(fc.constantFrom(...SETTLED_FRAGMENTS,), { maxLength: 8, },)
+  .map((parts,) => parts.join("",));
+
+/**
+ * Feed `input` to a fresh streaming sanitizer in the chunk order given by
+ * `cuts` (deduplicated, ascending, full input last) and return the settled
+ * cumulative-safe prefix.
+ * @param input Full input to replay.
+ * @param cuts Candidate chunk boundaries.
+ * @returns The sanitizer output after the final chunk.
+ */
+function feedChunked(input: string, cuts: readonly number[],): string {
+  const sanitize = createStreamingSanitizer();
+  const boundaries = [...new Set(cuts.map((cut,) => cut % (input.length + 1)),),].sort((a, b,) => a - b);
+  let at = 0;
+  for (const boundary of boundaries) {
+    at = Math.max(at, boundary,);
+    sanitize(input.slice(0, at,),);
+  }
+
+  return sanitize(input,);
+}
 const hasScriptOpen = (html: string,): boolean => html.toLowerCase().includes("<script",);
 const hasInlineHandler = (html: string,): boolean =>
   [ON_EVENT_DOUBLE, ON_EVENT_SINGLE, ON_EVENT_UNQUOTED,].some((re,) => {
@@ -107,6 +156,33 @@ describe("sanitizeHtml — properties", () => {
         const once = sanitizeHtml(x,);
         expect(sanitizeHtml(once,),).toBe(once,);
         expect(hasScriptOpen(once,),).toBe(false,);
+      },),
+      RUNS,
+    );
+  });
+
+  test("streaming output is a prefix of the whole-input verdict, held only at a tag opener", () => {
+    // The streaming sanitizer may hold back an unclosed dangerous opener, but
+    // it must never emit content the whole-input pipeline would have dropped,
+    // and the hold always starts at a `<`.
+    fc.assert(
+      fc.property(fc.string({ maxLength: 120, },), CHUNK_CUTS, (input, cuts,) => {
+        const whole = sanitizeHtml(input,);
+        const streamed = feedChunked(input, cuts,);
+        expect(whole.startsWith(streamed,),).toBe(true,);
+        if (streamed !== whole) { expect(whole[streamed.length],).toBe("<",); }
+      },),
+      RUNS,
+    );
+  });
+
+  test("chunked verdict equals whole verdict for settled input", () => {
+    // Balanced input has no unclosed dangerous opener, so arbitrary chunking
+    // (including splits inside tags and attributes) must settle on exactly
+    // the one-shot sanitized output.
+    fc.assert(
+      fc.property(settledInput, CHUNK_CUTS, (input, cuts,) => {
+        expect(feedChunked(input, cuts,),).toBe(sanitizeHtml(input,),);
       },),
       RUNS,
     );

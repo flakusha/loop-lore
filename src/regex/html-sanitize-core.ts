@@ -112,11 +112,14 @@ export const ON_EVENT_SINGLE = /\bon\w+\s*=\s*'[^']*'/gi;
  *  `=` (`onerror=alert(1)`, `onerror = alert(1)`) — both are valid HTML. */
 export const ON_EVENT_UNQUOTED = /\bon\w+\s*=\s*[^\s"'>]+/gi;
 
-/** A navigable URL attribute (`href`/`src`) plus the character preceding it.
- *  Requiring that separator keeps `data-href`-style names and prose out of
- *  the match. Values may be double-quoted, single-quoted, or unquoted — the
- *  unquoted form is a valid `javascript:` vector. */
-const URL_ATTR = /([\s"'/<])((?:href|src)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
+/** A navigable URL attribute (`href`/`src`/`base`) plus the character
+ *  preceding it. Requiring that separator keeps `data-href`-style names and
+ *  prose out of the match. An optional namespace prefix (`xlink:href`,
+ *  `xml:base`) is treated as part of the attribute name so namespaced
+ *  attributes are checked with the same rules as plain ones. Values may be
+ *  double-quoted, single-quoted, or unquoted — the unquoted form is a valid
+ *  `javascript:` vector. */
+const URL_ATTR = /([\s"'/<])((?:[\w.-]+:)?(?:href|src|base)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 
 /** Numeric character references, which the browser decodes inside an
  *  attribute value before the URL parser sees the scheme. */
@@ -168,7 +171,8 @@ function isUnsafeUrlValue(normalized: string,): boolean {
 }
 
 /**
- * Remove `href`/`src` attributes whose value resolves to a script-executing
+ * Remove URL-bearing attributes (`href`/`src`/`base`, plain or namespaced
+ * like `xlink:href`/`xml:base`) whose value resolves to a script-executing
  * scheme. Covers unquoted values, character-reference encoding
  * (`&#106;avascript:`), and interior whitespace (`java\tscript:`) that the
  * URL parser strips.

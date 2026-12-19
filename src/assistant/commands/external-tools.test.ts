@@ -823,3 +823,62 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
     expect(seen[0]?.ctx?.scope,).toBeUndefined();
   });
 });
+
+/** Rooted /ctx path WITHOUT the toolsForRoot seam: exercises the real registry filter. */
+function realRootedCommands() {
+  const calls: WorktreeCall[] = [];
+  const commands = createExternalToolCommands({
+    enabled: () => true,
+    execute: async (tool, params,) => {
+      calls.push({ tool, params, },);
+      return { content: "ok output", };
+    },
+    resolveWorktree: async () => okResolution,
+  },);
+
+  // Malformed JSON stops after tool selection, before any real lean-ctx spawn.
+  const run = async (
+    identity: { roleInChat?: ChatParticipantRole; userRole?: string | null },
+  ): Promise<CommandResult> =>
+    commands.ctx(
+      ["ctx_tree", "{oops", "--worktree", "agent-1",],
+      {
+        chatId: "chat-1",
+        namedArgs: { worktree: "agent-1", },
+        positionalArgs: ["ctx_tree", "{oops",],
+        principal: assignedPrincipal,
+        roleInChat: identity.roleInChat,
+        userRole: identity.userRole,
+      } as Parameters<typeof commands.ctx>[1],
+    );
+
+  return { calls, run, };
+}
+
+describe("rooted tool visibility (real toolsForWorktree filter)", () => {
+  test("guest, observer and ungranted member never receive the write-capable ctx tool", async () => {
+    for (
+      const identity of [
+        {},
+        { roleInChat: ChatParticipantRole.Observer, userRole: "admin", },
+        { roleInChat: ChatParticipantRole.Member, userRole: "user", },
+      ]
+    ) {
+      const { calls, run, } = realRootedCommands();
+      const result = await run(identity,);
+      expect(result.systemMessage ?? "",).toContain(
+        "**Worktree refused:** worktree_denied: worktree tools unavailable",
+      );
+
+      expect(calls,).toEqual([],);
+    }
+  });
+
+  test("member with the admin.worktree grant reaches the rooted ctx tool", async () => {
+    const { calls, run, } = realRootedCommands();
+    const result = await run({ roleInChat: ChatParticipantRole.Member, userRole: "admin", },);
+    // Tool was selected (no worktree_denied) and stopped at JSON parsing.
+    expect(result.systemMessage ?? "",).toContain("Invalid JSON args for /ctx.",);
+    expect(calls,).toEqual([],);
+  });
+});

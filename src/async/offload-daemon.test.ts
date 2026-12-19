@@ -978,3 +978,114 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
     }
   });
 });
+
+describe("pruneOrphanSpills — spill byte cap", () => {
+  const TTL_MS = 60 * 60 * 1000;
+  const CAP = 8;
+  let sweepDir = "";
+
+  beforeEach(() => {
+    sweepDir = mkdtempSync(path.join(tmpdir(), "loop-lore-spill-cap-",),);
+  },);
+
+  afterEach(() => {
+    rmSync(sweepDir, { recursive: true, force: true, },);
+  },);
+
+  /** Write a 4-byte spill file with an explicit mtime. */
+  function seedFile(name: string, mtimeMs: number,): string {
+    const filePath = path.join(sweepDir, name,);
+    writeFileSync(filePath, "AAAA",);
+    const ts = new Date(mtimeMs,);
+    utimesSync(filePath, ts, ts,);
+    return filePath;
+  }
+
+  test("keeps every file while the total is under the cap", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const files = [
+        seedFile("a.json.gz", now - 3_000,),
+        seedFile("b.json.gz", now - 2_000,),
+        seedFile("c.json.gz", now - 1_000,),
+      ];
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: 100, },);
+
+      expect(pruned,).toBe(0,);
+      for (const filePath of files) { expect(existsSync(filePath,),).toBe(true,); }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("evicts the oldest unreferenced files first when over the cap", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const oldest = seedFile("oldest.json.gz", now - 3_000,);
+      const middle = seedFile("middle.json.gz", now - 2_000,);
+      const newest = seedFile("newest.json.gz", now - 1_000,);
+
+      // 12 bytes total, cap 8: one 4-byte file must go, and it must be the oldest.
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: CAP, },);
+
+      expect(pruned,).toBe(1,);
+      expect(existsSync(oldest,),).toBe(false,);
+      expect(existsSync(middle,),).toBe(true,);
+      expect(existsSync(newest,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("never evicts a file referenced by a request_results row", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const referenced = seedFile("referenced.json.gz", now - 3_000,);
+      const middle = seedFile("middle.json.gz", now - 2_000,);
+      const newest = seedFile("newest.json.gz", now - 1_000,);
+      await seedRequest(ctx.db, {
+        id: "cap-ref",
+        status: "complete",
+        completedAt: minutesAgo(1,),
+        offloadPath: referenced,
+      },);
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: CAP, },);
+
+      // The oldest file is referenced, so the next-oldest pays for the cap.
+      expect(pruned,).toBe(1,);
+      expect(existsSync(referenced,),).toBe(true,);
+      expect(existsSync(middle,),).toBe(false,);
+      expect(existsSync(newest,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("a zero cap disables byte-cap eviction", async () => {
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const files = [
+        seedFile("a.json.gz", now - 3_000,),
+        seedFile("b.json.gz", now - 2_000,),
+        seedFile("c.json.gz", now - 1_000,),
+      ];
+
+      const pruned = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, byteCapBytes: 0, },);
+
+      expect(pruned,).toBe(0,);
+      for (const filePath of files) { expect(existsSync(filePath,),).toBe(true,); }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+});

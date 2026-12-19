@@ -125,6 +125,21 @@ describe("stripUnsafeUrlAttributes", () => {
       '<a href="https://example.com">link</a>',
     );
   });
+
+  test("strips namespaced xlink:href and xml:base javascript: values", () => {
+    expect(stripUnsafeUrlAttributes('<a xlink:href="javascript:alert(1)">x</a>',),).toBe("<a >x</a>",);
+    expect(stripUnsafeUrlAttributes("<a xlink:href='javascript:alert(1)'>x</a>",),).toBe("<a >x</a>",);
+    expect(stripUnsafeUrlAttributes("<a xlink:href=javascript:alert(1)>x</a>",),).toBe("<a >x</a>",);
+    expect(stripUnsafeUrlAttributes('<a xml:base="javascript:alert(1)">x</a>',),).toBe("<a >x</a>",);
+  });
+
+  test("preserves safe namespaced URLs and non-URL namespaced attributes", () => {
+    const safe = '<a xlink:href="https://example.com">link</a>';
+    expect(stripUnsafeUrlAttributes(safe,),).toBe(safe,);
+    expect(stripUnsafeUrlAttributes('<a data-href="javascript:alert(1)">x</a>',),).toBe(
+      '<a data-href="javascript:alert(1)">x</a>',
+    );
+  });
 });
 
 describe("DANGEROUS_TAGS", () => {

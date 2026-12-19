@@ -220,7 +220,14 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       return { ok: false, result: worktreeRefusal(resolution.code, resolution.message,), };
     }
 
-    const rooted = deps.toolsForRoot ? deps.toolsForRoot(resolution.root,) : toolsForWorktree(resolution.root,);
+    // Rooted tools carry the caller's real chat role plus the site-level
+    // write grant: ctx_call is declared write-capable, so a guest or an
+    // ungranted member gets only the read-only subset. No per-command case.
+    const rootedFilter = { role: ctx.roleInChat, allowWrite: can(ctx.userRole, CTX_PATCH_PERMISSION,), };
+    const rooted = deps.toolsForRoot
+      ? deps.toolsForRoot(resolution.root,)
+      : toolsForWorktree(resolution.root, {}, rootedFilter,);
+
     const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
     const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
     if (!rootedRtk || !rootedCtx) {

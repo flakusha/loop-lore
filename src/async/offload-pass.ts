@@ -13,6 +13,8 @@ export interface OffloadPassOpts {
   minAgeMs: number;
   ttlMs: number;
   maxInlineBytes: number;
+  /** Max total spill bytes before oldest unreferenced files are evicted (default 1 GiB; 0 disables). */
+  spillByteCapBytes?: number;
 }
 
 /**
@@ -151,6 +153,6 @@ export async function runOffloadPass(
     if (batch.length < 500) { break; }
   }
 
-  const pruned = await pruneOrphanSpills(database, { ttlMs, now, },);
+  const pruned = await pruneOrphanSpills(database, { ttlMs, now, byteCapBytes: opts.spillByteCapBytes, },);
   return { offloaded, expired, pruned, rowsDeleted, };
 }

@@ -35,6 +35,8 @@ export interface OffloadDaemonConfig {
   minAgeMs?: number;
   /** Spill rows whose `response_body` length exceeds this (default 1 MiB). */
   maxInlineBytes?: number;
+  /** Max total spill bytes before oldest unreferenced files are evicted (default 1 GiB; 0 disables). */
+  spillByteCapBytes?: number;
   /** TTL for `complete`/`failed` rows before they're marked `expired`. */
   ttlMs?: number;
   /** Custom trigger evaluator. Default = cron-only. */
@@ -67,6 +69,7 @@ export class OffloadDaemon {
   private readonly minAgeMs: number;
   private readonly ttlMs: number;
   private readonly maxInlineBytes: number;
+  private readonly spillByteCapBytes: number | undefined;
   readonly state: DaState;
 
   constructor(
@@ -78,6 +81,7 @@ export class OffloadDaemon {
     this.minAgeMs = config.minAgeMs ?? DEFAULT_MIN_AGE_MS;
     this.ttlMs = config.ttlMs ?? DEFAULT_TTL_MS;
     this.maxInlineBytes = getMaxInlineBytes(config.maxInlineBytes, asyncStoreConfig,);
+    this.spillByteCapBytes = config.spillByteCapBytes;
     this.state = { rowCount: 0, lastWriteAt: Date.now(), eventLoopLagMs: 0, };
     ensureSpillDir();
   }
@@ -122,6 +126,7 @@ export class OffloadDaemon {
         minAgeMs: this.minAgeMs,
         ttlMs: this.ttlMs,
         maxInlineBytes: this.maxInlineBytes,
+        spillByteCapBytes: this.spillByteCapBytes,
       },);
     } finally {
       this.running = false;
