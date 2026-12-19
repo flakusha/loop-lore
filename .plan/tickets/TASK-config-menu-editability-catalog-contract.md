@@ -4,7 +4,7 @@
 # TASK: Config menu editability catalog contract
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-frontend-backend-integration
@@ -23,11 +23,11 @@
 
 ## Acceptance Criteria
 
-- [ ] Extend the existing config-menu contract tests (no new framework) so every current `EDITABLE_KEY_MAP` target and `STANDALONE_KEYS` key is asserted present and `editable === true` in the admin catalog.
-- [ ] Every editable admin field is asserted to have a known validation path via `validateEditableConfigValue` or an explicit standalone exemption; an unmapped editable control fails the test.
-- [ ] A negative test asserts that a schema-only field stays read-only and cannot be written through config-menu PATCH.
-- [ ] The user catalog round-trips with `SettingsUpdateAllowedKeys`: a user-catalog field without an allowlist key fails, and an allowlist key without a catalog entry must be explicitly classified (API-only or UI-elsewhere) rather than silently passing.
-- [ ] The test runs in the ordinary bun test path with stable output and no network.
+- [x] Extend the existing config-menu contract tests (no new framework) so every current `EDITABLE_KEY_MAP` target and `STANDALONE_KEYS` key is asserted present and `editable === true` in the admin catalog.
+- [x] Every editable admin field is asserted to have a known validation path via `validateEditableConfigValue` or an explicit standalone exemption; an unmapped editable control fails the test.
+- [x] A negative test asserts that a schema-only field stays read-only and cannot be written through config-menu PATCH.
+- [x] The user catalog round-trips with `SettingsUpdateAllowedKeys`: a user-catalog field without an allowlist key fails, and an allowlist key without a catalog entry must be explicitly classified (API-only or UI-elsewhere) rather than silently passing.
+- [x] The test runs in the ordinary bun test path with stable output and no network.
 
 git issue: c120fdb
 

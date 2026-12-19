@@ -3,7 +3,7 @@
 
 # BUG: Game-state prompt readback uses wrong grid keys
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 
@@ -17,10 +17,10 @@ Distinct from `BUG-game-state-prompt-grid-keys-reject-valid-blocks.md`, which co
 
 **Acceptance Criteria:**
 
-- [ ] A snapshot produced by `extractAndStore` reinjects `Grid: WxH.` into the next prompt.
-- [ ] A second prompt after two snapshots carries the real movement diff, not a hand-written fixture string.
-- [ ] One test asserts the prompt example and the stored shape against `GameStateSchema`, replacing the `w/h` assertion.
-- [ ] Targeted prompt-section tests pass.
+- [x] A snapshot produced by `extractAndStore` reinjects `Grid: WxH.` into the next prompt.
+- [x] A second prompt after two snapshots carries the real movement diff, not a hand-written fixture string.
+- [x] One test asserts the prompt example and the stored shape against `GameStateSchema`, replacing the `w/h` assertion.
+- [x] Targeted prompt-section tests pass.
 
 **Epic:** epic-2d-sprite-world.md
 **Related:** .plan/tickets/BUG-game-state-prompt-grid-keys-reject-valid-blocks.md, .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md
