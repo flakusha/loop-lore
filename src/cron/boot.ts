@@ -57,11 +57,16 @@ export function configureAppBackupScheduling(config: Config,): void {
  */
 export function startAppScheduler(deps: AppSchedulerDeps,): Scheduler {
   configureAppBackupScheduling(deps.config,);
-  return startScheduler({
+  const scheduler = startScheduler({
     database: deps.database,
     config: deps.config,
     features: deps.features,
     logger: resolveLogger(deps.logger,),
     jobs: defaultJobs(),
   },);
+
+  // Replay a maintenance window missed while the process was down exactly
+  // once: the persisted last-success marker dedupes across boots.
+  void scheduler.catchUp();
+  return scheduler;
 }

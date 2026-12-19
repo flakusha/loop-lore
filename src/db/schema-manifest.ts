@@ -1002,6 +1002,11 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("maintenance_state", {
+    job_name: col("text", { primaryKey: true, },),
+    last_success_at: col("text", { notNull: true, },),
+    updated_at: col("text", { notNull: true, hasDefault: true, },),
+  },)
   .table("map_zones", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     map_id: col("text", { notNull: true, },),

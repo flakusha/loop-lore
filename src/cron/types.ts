@@ -31,6 +31,12 @@ export interface CronJobDef {
   catchUp?: boolean;
   /** Unit of work. Throw/reject → recorded + logged, job reschedules. */
   run: (ctx: JobContext,) => Promise<unknown>;
+  /**
+   * Catch-up window: when set, a boot after downtime runs the job once if its
+   * persisted last success is missing or older than this many ms. Exactly one
+   * replay per boot, never two.
+   */
+  catchUpMs?: number;
 }
 
 /** Observable per-job status for admin + tests. */
@@ -66,6 +72,8 @@ export interface Scheduler {
   stop(): void;
   getStatus(): JobStatusEntry[];
   runOnce(name: string,): Promise<unknown>;
+  /** Replay each catch-up job whose persisted last success is stale. Idempotent. */
+  catchUp(): Promise<void>;
 }
 
 /** */

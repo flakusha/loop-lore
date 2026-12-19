@@ -48,6 +48,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "telemetry.retention",
       schedule: "0 3 * * *",
       enabled: true,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       catchUp: true,
       run: async ({ database, },) => {
         const { runRetentionCleanup, } = await import("../telemetry/cleanup");
@@ -90,14 +91,17 @@ export function defaultJobs(): CronJobDef[] {
       name: "async.offload",
       schedule: "*/5 * * * *",
       enabled: true,
-      run: async ({ database, },) => {
+      run: async ({ database, config, },) => {
         const { runOffloadPass, } = await import("../async/offload");
         const { createAsyncStore, } = await import("../async/store");
         const store = createAsyncStore(database,);
+        const offload = config.cron.asyncOffload;
         return runOffloadPass(database, {
-          minAgeMs: 5 * 60 * 1000,
-          ttlMs: 24 * 60 * 60 * 1000,
+          minAgeMs: offload.minAgeMinutes * 60 * 1000,
+          ttlMs: offload.ttlHours * 60 * 60 * 1000,
           maxInlineBytes: store.config.maxInlineBytes,
+          deleteExpiredAfterMs: offload.deleteExpiredAfterHours * 60 * 60 * 1000,
+          maxDirBytes: offload.maxDirBytes,
         },);
       },
     },),

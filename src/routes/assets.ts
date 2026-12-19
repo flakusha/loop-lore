@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 520
+// size-allow: 600
 
 /**
  * Asset batch routes (gallery batch operations §7.7).
@@ -44,10 +44,13 @@ import {
   deleteAsset,
   downloadFileName,
   type DownloadNaming,
+  evictAssetsOverQuota,
   getAsset,
   getAssetData,
   getDownloadNaming,
   nsfwFlaggedAssetIds,
+  pruneOrphanAssets,
+  setAssetArchived,
   setDownloadNaming,
 } from "../assets/service";
 import type { Config, } from "../config/schema";
@@ -60,11 +63,16 @@ import { canAccessNsfw, } from "../middleware/nsfw-gate";
 import { escapeLike, } from "../search/query";
 import { can, } from "../users/permissions";
 import {
+  AssetArchiveBody,
+  AssetArchiveResponse,
   AssetBatchDeleteResponse,
   AssetBatchIdsBody,
   AssetDownloadAllBody,
+  AssetLifecycleSweepBody,
+  AssetLifecycleSweepResponse,
   AssetPreferencesBody,
   AssetPreferencesResponse,
+  AssetQuotaEvictBody,
   ErrorResponse,
 } from "../validation/schemas";
 import {
@@ -480,6 +488,73 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
               401: ErrorResponse,
               404: ErrorResponse,
             },
+          },
+        )
+        // ── Lifecycle: archive flag, orphan prune, quota eviction ──
+        .post(
+          `${prefix}/assets/lifecycle/prune`,
+          async (ctx,) => {
+            const userId = requireUserId(ctx,);
+            if (typeof userId !== "string") { return userId; }
+            const { userRole, } = ctx as unknown as BatchAuthContext;
+            if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
+            const body = ctx.body as typeof AssetLifecycleSweepBody.static;
+            const result = await pruneOrphanAssets({
+              database,
+              uploadDir: config.assets.uploadDir,
+              dryRun: body.dryRun,
+              ...(body.graceDays === undefined ? {} : { graceMs: body.graceDays * 24 * 60 * 60 * 1000, }),
+            },);
+
+            return jsonResponse({ ok: true, dryRun: body.dryRun === true, ...result, },);
+          },
+          {
+            body: AssetLifecycleSweepBody,
+            response: { 200: AssetLifecycleSweepResponse, 401: ErrorResponse, 403: ErrorResponse, },
+          },
+        )
+        .post(
+          `${prefix}/assets/lifecycle/evict`,
+          async (ctx,) => {
+            const userId = requireUserId(ctx,);
+            if (typeof userId !== "string") { return userId; }
+            const { userRole, } = ctx as unknown as BatchAuthContext;
+            if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
+            const body = ctx.body as typeof AssetQuotaEvictBody.static;
+            const lifecycle = config.assets.lifecycle;
+            const result = await evictAssetsOverQuota({
+              database,
+              uploadDir: config.assets.uploadDir,
+              dryRun: body.dryRun,
+              maxBytes: body.maxBytes ?? lifecycle.quotaBytes,
+              maxEvictions: body.maxEvictions ?? lifecycle.evictionMaxPerRun,
+            },);
+
+            return jsonResponse({ ok: true, dryRun: body.dryRun === true, ...result, },);
+          },
+          {
+            body: AssetQuotaEvictBody,
+            response: { 200: AssetLifecycleSweepResponse, 401: ErrorResponse, 403: ErrorResponse, },
+          },
+        )
+        .post(
+          `${prefix}/assets/:id/archive`,
+          async (ctx,) => {
+            const userId = requireUserId(ctx,);
+            if (typeof userId !== "string") { return userId; }
+            const body = ctx.body as typeof AssetArchiveBody.static;
+            const updated = await setAssetArchived(database, {
+              assetId: ctx.params.id,
+              ownerId: userId,
+              archived: body.archived,
+            },);
+
+            if (!updated) { return notFoundResponse("Asset not found",); }
+            return jsonResponse({ ok: true, archived: body.archived, },);
+          },
+          {
+            body: AssetArchiveBody,
+            response: { 200: AssetArchiveResponse, 401: ErrorResponse, 404: ErrorResponse, },
           },
         )
         // ── Download preferences ───────────────────────────────

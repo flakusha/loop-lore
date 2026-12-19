@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { safeJsonParse, } from "../utils";
+import { awaitPendingBackupWrites, } from "./external-storage";
 
 // Assets deleted this process: a backup scheduled for one must not persist.
 // Bounded FIFO because asset ids are UUIDs and never reused.
@@ -60,4 +61,19 @@ export async function deleteAssetBackups(db: Kysely<DB>, ownerId: string, assetI
   if (ids.length === 0) { return 0; }
   const deleted = await db.deleteFrom("backup_records",).where("id", "in", ids,).executeTakeFirst();
   return Number(deleted.numDeletedRows ?? 0n,);
+}
+
+/**
+ * Full asset-backup discard for one asset: cancel a pending schedule, drain
+ * the serialized write chain so an in-flight backup lands, then remove the
+ * stored rows. Callers use it instead of hand-sequencing the three helpers.
+ * @param db - Kysely handle
+ * @param ownerId - asset owner (backup rows are owner-scoped)
+ * @param assetId - asset whose backups are discarded
+ * @returns number of deleted backup rows
+ */
+export async function discardAssetBackups(db: Kysely<DB>, ownerId: string, assetId: string,): Promise<number> {
+  cancelAssetBackups(assetId,);
+  await awaitPendingBackupWrites();
+  return deleteAssetBackups(db, ownerId, assetId,);
 }

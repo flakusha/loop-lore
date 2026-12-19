@@ -7,7 +7,10 @@
 // single lifecycle (start/stop), per-run status, and an error wrapper so a
 // failing job is logged + recorded instead of killing the process.
 
+import type { Db, } from "../db";
 import { featuresForOpts, } from "../features/surface";
+import type { Logger, } from "../logger/types";
+import { parseExpiryMs, } from "../utils/date";
 import { recordJobSuccess, } from "./catch-up";
 import type { CronFactory, CronJobDef, JobContext, JobStatusEntry, Scheduler, SchedulerDeps, } from "./types";
 
@@ -40,6 +43,8 @@ interface LiveJob {
   runCount: number;
   /** In-flight flag for the overlap guard (one run per job at a time). */
   running: boolean;
+  /** Boot-resolved run context, reused by scheduled fires and catch-up. */
+  ctx: JobContext;
 }
 
 /**
@@ -76,6 +81,75 @@ function assertValidSchedule(name: string, schedule: string,): string {
   return parsed.toISOString();
 }
 
+/**
+ * Persisted last-success time for a catch-up job.
+ * @param database - Kysely handle
+ * @param jobName - stable job name
+ * @returns ISO timestamp, or null when the job never succeeded.
+ */
+async function readMaintenanceSuccess(database: Db, jobName: string,): Promise<string | null> {
+  const row = await database
+    .selectFrom("maintenance_state",)
+    .select("last_success_at",)
+    .where("job_name", "=", jobName,)
+    .executeTakeFirst();
+
+  return row?.last_success_at ?? null;
+}
+
+/**
+ * Upsert the last-success marker. Only called after a run succeeded, so a
+ * failed catch-up is retried on the next boot instead of being swallowed.
+ * @param database - Kysely handle
+ * @param jobName - stable job name
+ * @param at - ISO completion timestamp
+ */
+async function recordMaintenanceSuccess(database: Db, jobName: string, at: string,): Promise<void> {
+  await database
+    .insertInto("maintenance_state",)
+    .values({ job_name: jobName, last_success_at: at, },)
+    .onConflict((oc,) => oc.column("job_name",).doUpdateSet({ last_success_at: at, updated_at: at, },))
+    .execute();
+}
+
+/**
+ * Whether a catch-up job missed its window: no marker yet, or the last success
+ * is at least one `catchUpMs` old. An unreadable marker is treated as fresh
+ * (skip) so a DB hiccup cannot stack replays.
+ * @param job - live job with a `catchUpMs` window
+ * @param database - Kysely handle
+ * @param logger - scheduler logger
+ * @returns true when the job should be replayed now.
+ */
+async function isCatchUpStale(job: LiveJob, database: Db, logger: Logger,): Promise<boolean> {
+  let last: string | null;
+  try {
+    last = await readMaintenanceSuccess(database, job.def.name,);
+  } catch (error: unknown) {
+    logger.warn(`cron catch-up marker read failed: ${job.def.name}`, { module: "cron", error: String(error,), },);
+    return false;
+  }
+
+  if (last === null) { return true; }
+  const lastMs = parseExpiryMs(last,);
+  return lastMs === null || Date.now() - lastMs >= (job.def.catchUpMs ?? 0);
+}
+
+/**
+ * Persist the success marker for a catch-up job. Best-effort: a marker write
+ * failure is logged, never reported as a failed maintenance run.
+ * @param job - live job that just succeeded
+ * @param ctx - run context (logger)
+ * @param database - Kysely handle
+ */
+async function recordCatchUpSuccess(job: LiveJob, ctx: JobContext, database: Db,): Promise<void> {
+  if (job.def.catchUpMs === undefined || job.lastRunAt === null) { return; }
+  try {
+    await recordMaintenanceSuccess(database, job.def.name, job.lastRunAt,);
+  } catch (error: unknown) {
+    ctx.logger.warn(`cron catch-up marker write failed: ${job.def.name}`, { module: "cron", error: String(error,), },);
+  }
+}
 /**
  * Start all enabled jobs. Unknown job names in `config.cron.jobs` are
  * rejected loudly — a typo'd override must fail at boot, not silently idle.
@@ -123,6 +197,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
         job.lastRunAt = new Date().toISOString();
         job.lastError = null;
         job.runCount += 1;
+        await recordCatchUpSuccess(job, ctx, database,);
         return result;
       } catch (error: unknown) {
         job.lastError = String(error,);
@@ -146,6 +221,13 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
       (override.enabled ?? def.enabled);
 
     const schedule = override.schedule ?? def.schedule;
+    const ctx: JobContext = {
+      database,
+      config,
+      features,
+      logger: logger.child({ module: `cron:${def.name}`, },),
+    };
+
     const job: LiveJob = {
       def,
       schedule,
@@ -156,18 +238,13 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
       nextRunAt: null,
       runCount: 0,
       running: false,
+      ctx,
     };
 
     live.set(def.name, job,);
     if (!enabled) { continue; }
 
     job.nextRunAt = assertValidSchedule(def.name, schedule,);
-    const ctx: JobContext = {
-      database,
-      config,
-      features,
-      logger: logger.child({ module: `cron:${def.name}`, },),
-    };
 
     const handle = cronImpl(schedule, () => {
       void invoke(job, ctx,).catch(() => {
@@ -190,6 +267,22 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
       lastError: job.lastError,
       runCount: job.runCount,
     }),);
+
+  /**
+   * Replay each stale catch-up job once. The persisted success marker is the
+   * dedupe: a completed replay is never repeated by a later call or boot, and
+   * the per-job in-flight guard keeps concurrent calls from stacking.
+   */
+  async function catchUp(): Promise<void> {
+    for (const job of live.values()) {
+      if (!job.enabled || job.def.catchUpMs === undefined) { continue; }
+      if (!(await isCatchUpStale(job, database, logger,))) { continue; }
+
+      try {
+        await invoke(job, job.ctx,);
+      } catch { /* invoke() recorded and logged it; a failed replay retries next boot */ }
+    }
+  }
 
   const scheduler: Scheduler = {
     /**
@@ -219,6 +312,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
         logger: logger.child({ module: `cron:${name}`, },),
       },);
     },
+    catchUp,
   };
 
   setScheduler(scheduler,);

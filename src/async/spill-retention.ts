@@ -106,6 +106,103 @@ function isDeadNamespaceFile(filePath: string,): boolean {
 }
 
 /**
+ * Spill files old enough to collect: past the full TTL cutoff, or past one
+ * TTL inside a dead process namespace.
+ * @param dir - spill root to scan
+ * @param cutoffMs - 2xTTL cutoff
+ * @param deadPidCutoffMs - 1xTTL cutoff for dead-process namespaces
+ * @returns candidate file paths.
+ */
+function collectAgeCandidates(dir: string, cutoffMs: number, deadPidCutoffMs: number,): string[] {
+  const candidates: string[] = [];
+  for (const filePath of collectSpillFiles(dir,)) {
+    let mtimeMs: number;
+    try {
+      mtimeMs = fs.statSync(filePath,).mtimeMs;
+    } catch {
+      /* raced with another writer/sweeper */ continue;
+    }
+
+    if (mtimeMs <= cutoffMs || (mtimeMs <= deadPidCutoffMs && isDeadNamespaceFile(filePath,))) {
+      candidates.push(filePath,);
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Paths a live (non-expired) `request_results` row still points at. Chunked
+ * because SQLite caps host parameters per statement.
+ * @param database - Kysely handle
+ * @param paths - candidate spill file paths
+ * @returns set of paths that must never be evicted.
+ */
+async function liveReferencedPaths(database: Kysely<DB>, paths: string[],): Promise<Set<string>> {
+  const referenced = new Set<string>();
+  const CHUNK = 500;
+  for (let i = 0; i < paths.length; i += CHUNK) {
+    const chunk = paths.slice(i, i + CHUNK,);
+    const rows = await database
+      .selectFrom("request_results",)
+      .select(["offload_path", "status",],)
+      .where("offload_path", "in", chunk,)
+      .execute();
+
+    for (const row of rows) {
+      if (row.offload_path !== null && row.status !== "expired") { referenced.add(row.offload_path,); }
+    }
+  }
+
+  return referenced;
+}
+
+/**
+ * Enforce a byte cap on the spill root after the age-based prune: evict the
+ * oldest files first, but never a file a non-expired `request_results` row
+ * still references. Unreferenced and expired-only files are the only
+ * eviction candidates, so the cap can never break a live offload read.
+ * @param database - Kysely handle
+ * @param dir - spill root to bound
+ * @param maxBytes - byte cap; files are evicted oldest-first until total <= maxBytes
+ * @returns number of files evicted.
+ */
+async function evictOldestBeyondCap(
+  database: Kysely<DB>,
+  dir: string,
+  maxBytes: number,
+): Promise<number> {
+  const entries: { path: string; size: number; mtimeMs: number }[] = [];
+  let total = 0;
+  for (const filePath of collectSpillFiles(dir,)) {
+    try {
+      const stat = fs.statSync(filePath,);
+      entries.push({ path: filePath, size: stat.size, mtimeMs: stat.mtimeMs, },);
+      total += stat.size;
+    } catch {
+      /* raced with another writer/sweeper */ continue;
+    }
+  }
+
+  if (total <= maxBytes) { return 0; }
+
+  const protectedPaths = await liveReferencedPaths(database, entries.map((entry,) => entry.path),);
+  entries.sort((a, b,) => a.mtimeMs - b.mtimeMs);
+  let evicted = 0;
+  for (const entry of entries) {
+    if (total <= maxBytes) { break; }
+    if (protectedPaths.has(entry.path,)) { continue; }
+    try {
+      fs.unlinkSync(entry.path,);
+      total -= entry.size;
+      evicted++;
+    } catch { /* raced with another writer — keep going */ }
+  }
+
+  return evicted;
+}
+
+/**
  * Rows referencing any of `paths`, as a set. Chunked for SQLite's
  * host-parameter limit; a chunking race can only over-retain, never delete.
  * @param database - Kysely handle
@@ -184,17 +281,18 @@ async function evictOverByteCap(
  * oldest unreferenced files. Files still referenced by any row — regardless of
  * row status — are always kept.
  * @param database - Kysely handle
- * @param opts - ttlMs sets the 2× age cutoff; byteCapBytes bounds total spill bytes; `now`/`dir` are test seams.
+ * @param opts - ttlMs sets the 2× age cutoff; byteCapBytes/maxBytes bound total spill bytes; `now`/`dir` are test seams.
  * @param opts.ttlMs
  * @param opts.byteCapBytes - max total bytes under `dir` (default {@link DEFAULT_SPILL_BYTE_CAP_BYTES});
  *   `0`, negative, or non-finite disables byte-cap eviction (age/orphan cleanup still runs).
+ * @param opts.maxBytes - alias for byteCapBytes when byteCapBytes is unset.
  * @param opts.now
  * @param opts.dir
  * @returns number of spill files removed (age-pruned + cap-evicted).
  */
 export async function pruneOrphanSpills(
   database: Kysely<DB>,
-  opts: { ttlMs: number; now?: number; dir?: string; byteCapBytes?: number },
+  opts: { ttlMs: number; now?: number; dir?: string; byteCapBytes?: number; maxBytes?: number },
 ): Promise<number> {
   const log = getLogger().child({ module: "async-offload", },);
   // Sweep the ROOT, not the current process namespace: spills are written to
@@ -207,7 +305,7 @@ export async function pruneOrphanSpills(
   const now = opts.now ?? Date.now();
   const cutoffMs = now - 2 * opts.ttlMs;
   const deadPidCutoffMs = now - opts.ttlMs;
-  const byteCap = opts.byteCapBytes ?? DEFAULT_SPILL_BYTE_CAP_BYTES;
+  const byteCap = opts.byteCapBytes ?? opts.maxBytes ?? DEFAULT_SPILL_BYTE_CAP_BYTES;
   const capEnabled = Number.isFinite(byteCap,) && byteCap > 0;
   const found = collectSpillFiles(dir,);
   const files = new Map<string, { mtimeMs: number; size: number }>();

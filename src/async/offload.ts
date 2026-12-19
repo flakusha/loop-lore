@@ -39,6 +39,10 @@ export interface OffloadDaemonConfig {
   spillByteCapBytes?: number;
   /** TTL for `complete`/`failed` rows before they're marked `expired`. */
   ttlMs?: number;
+  /** Safety age past expiry before an expired row is deleted (default 2x ttlMs). */
+  deleteExpiredAfterMs?: number;
+  /** Byte cap for the spill directory; 0 or undefined leaves it uncapped. */
+  maxDirBytes?: number;
   /** Custom trigger evaluator. Default = cron-only. */
   shouldRun?: (state: DaState,) => boolean | Promise<boolean>;
 }
@@ -61,16 +65,29 @@ function getMaxInlineBytes(override: number | undefined, fallback: AsyncStoreCon
 
 /** Offload daemon handle — owns the timer, the re-entrancy guard, and the live {@link DaState}. */
 export class OffloadDaemon {
+
   private readonly log = getLogger().child({ module: "async-offload", },);
+
   private timer: IntervalHandle | null = null;
+
   private running = false;
+
   private stopping = false;
+
   private readonly intervalMs: number;
+
   private readonly minAgeMs: number;
+
   private readonly ttlMs: number;
+
   private readonly maxInlineBytes: number;
+
   private readonly spillByteCapBytes: number | undefined;
-  readonly state: DaState;
+
+  private readonly deleteExpiredAfterMs: number | undefined;
+
+  private readonly maxDirBytes: number | undefined;
+
 
   constructor(
     private database: Kysely<DB>,
@@ -82,9 +99,10 @@ export class OffloadDaemon {
     this.ttlMs = config.ttlMs ?? DEFAULT_TTL_MS;
     this.maxInlineBytes = getMaxInlineBytes(config.maxInlineBytes, asyncStoreConfig,);
     this.spillByteCapBytes = config.spillByteCapBytes;
+    this.deleteExpiredAfterMs = config.deleteExpiredAfterMs;
+    this.maxDirBytes = config.maxDirBytes;
     this.state = { rowCount: 0, lastWriteAt: Date.now(), eventLoopLagMs: 0, };
     ensureSpillDir();
-  }
 
   /** Start the interval timer. No-op when already started. */
   start(): void {
@@ -101,7 +119,6 @@ export class OffloadDaemon {
       ttlMs: this.ttlMs,
       maxInlineBytes: this.maxInlineBytes,
     },);
-  }
 
   /** Stop the interval timer. Idempotent. */
   stop(): void {
@@ -112,11 +129,10 @@ export class OffloadDaemon {
     }
 
     this.log.info("offload daemon stopped",);
-  }
 
   /**
    * Run a single offload pass (re-entrancy guarded; returns zeros if already running).
-   * @returns counts `{ offloaded, expired, pruned }` for this pass.
+   * @returns counts `{ offloaded, expired, pruned, rowsDeleted }` for this pass.
    */
   async runOnce(): Promise<{ offloaded: number; expired: number; pruned: number; rowsDeleted: number }> {
     if (this.running) { return { offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, }; }
@@ -127,12 +143,17 @@ export class OffloadDaemon {
         ttlMs: this.ttlMs,
         maxInlineBytes: this.maxInlineBytes,
         spillByteCapBytes: this.spillByteCapBytes,
+        deleteExpiredAfterMs: this.deleteExpiredAfterMs,
+        maxDirBytes: this.maxDirBytes,
       },);
     } finally {
       this.running = false;
       this.state.lastWriteAt = Date.now();
     }
-  }
+
+  private readonly maxInlineBytes: number;
+
+  private readonly deleteExpiredAfterMs: number | undefined;
 }
 
 /**

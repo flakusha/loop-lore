@@ -88,6 +88,7 @@ describe("createApp scheduler boot order", () => {
       },
       getStatus: () => [],
       runOnce: async () => undefined,
+      catchUp: async () => {},
     },);
 
     app.listen(0,);

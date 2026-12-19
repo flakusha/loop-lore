@@ -14,6 +14,11 @@ export const ASSETS_DEFAULTS = {
   downloadNaming: "raw",
   signedUrlSecret: "",
   signedUrlExpirySeconds: 900,
+  lifecycle: {
+    orphanGraceDays: 7,
+    quotaBytes: 0,
+    evictionMaxPerRun: 100,
+  },
 };
 
 /** */
@@ -26,6 +31,7 @@ export class AssetsSection {
   downloadNaming: string = ASSETS_DEFAULTS.downloadNaming;
   signedUrlSecret? = ASSETS_DEFAULTS.signedUrlSecret;
   signedUrlExpirySeconds? = ASSETS_DEFAULTS.signedUrlExpirySeconds;
+  lifecycle = ASSETS_DEFAULTS.lifecycle;
 
   /**
    * @param overrides
@@ -82,6 +88,30 @@ export const assetsMeta = {
       minimum: 1,
       default: ASSETS_DEFAULTS.signedUrlExpirySeconds,
       description: "Signed-URL lifetime in seconds (default: 900 = 15 min)",
+    },
+    lifecycle: {
+      type: "object",
+      description: "Asset retention: archive-aware orphan prune and bounded quota eviction",
+      properties: {
+        orphanGraceDays: {
+          type: "integer",
+          minimum: 0,
+          default: ASSETS_DEFAULTS.lifecycle.orphanGraceDays,
+          description: "Age before an unreferenced asset is prunable",
+        },
+        quotaBytes: {
+          type: "integer",
+          minimum: 0,
+          default: ASSETS_DEFAULTS.lifecycle.quotaBytes,
+          description: "Asset storage byte cap; oldest eligible assets evicted above it (0 = uncapped)",
+        },
+        evictionMaxPerRun: {
+          type: "integer",
+          minimum: 1,
+          default: ASSETS_DEFAULTS.lifecycle.evictionMaxPerRun,
+          description: "Upper bound on assets evicted by one sweep",
+        },
+      },
     },
   },
   required: ["enabled", "uploadDir", "maxFileSize", "compression", "perceptualHash",] as const,

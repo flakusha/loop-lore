@@ -2685,3 +2685,10 @@ export interface CronJobState {
   last_success_at: string | null;
   claimed_at: string | null;
 }
+
+// ── maintenance_state ────────────────────────────────────────────
+export interface MaintenanceState {
+  job_name: string;
+  last_success_at: string;
+  updated_at: Generated<string>;
+}

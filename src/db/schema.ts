@@ -291,4 +291,5 @@ export interface DB {
   rag_chunk_embeddings: import("./schema-core").RagChunkEmbeddings;
   saved_searches: import("./schema-core").SavedSearches;
   cron_job_state: import("./schema-core").CronJobState;
+  maintenance_state: import("./schema-core").MaintenanceState;
 }

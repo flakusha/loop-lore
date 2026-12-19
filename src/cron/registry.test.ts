@@ -6,6 +6,7 @@ import type { Config, } from "../config/schema";
 import { configSchema, } from "../config/schema-class";
 import type { Db, } from "../db";
 import { createLogger, getLogger, } from "../logger";
+import { createTestDb, } from "../test-utils/create-test-db";
 import { defineJob, getScheduler, startScheduler, } from "./registry";
 import type { CronFactory, CronHandle, CronJobDef, } from "./types";
 
@@ -43,12 +44,13 @@ function makeFactory(captured: Captured[],): CronFactory {
 function makeDeps(overrides: {
   jobs?: CronJobDef[];
   cronImpl?: CronFactory;
-  cronConfig?: Config["cron"];
+  cronConfig?: Partial<Config["cron"]>;
 } = {},):
   & { database: Db; config: Config; logger: ReturnType<typeof getLogger> }
   & Pick<typeof overrides, "jobs" | "cronImpl">
 {
-  const config = { ...configSchema.defaults, cron: overrides.cronConfig ?? { enabled: true, jobs: {}, }, };
+  const cronDefaults = configSchema.defaults.cron;
+  const config = { ...configSchema.defaults, cron: { ...cronDefaults, ...overrides.cronConfig, }, };
   return {
     database: {} as Db,
     config,
@@ -285,6 +287,67 @@ describe("cron registry", () => {
     } finally {
       (Bun.cron as unknown as { parse: typeof Bun.cron.parse }).parse = original;
       scheduler?.stop();
+    }
+  });
+
+  test("catchUp replays a missed daily tick exactly once and never twice", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const ctx = await createTestDb();
+    try {
+      let runs = 0;
+      const job = defineJob({
+        name: "test.catchup",
+        schedule: "0 3 * * *",
+        enabled: true,
+        catchUpMs: DAY_MS,
+        run: async () => {
+          runs += 1;
+        },
+      },);
+
+      const deps = {
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+        cronImpl: makeFactory([],),
+      };
+
+      const first = startScheduler(deps,);
+      try {
+        await first.catchUp();
+        expect(runs,).toBe(1,);
+        // Success marker persisted: a second call in the same process is a no-op.
+        await first.catchUp();
+        expect(runs,).toBe(1,);
+      } finally {
+        first.stop();
+      }
+
+      // Restart over the same DB: the marker dedupes across boots.
+      const second = startScheduler({ ...deps, cronImpl: makeFactory([],), },);
+      try {
+        await second.catchUp();
+        expect(runs,).toBe(1,);
+
+        // A tick missed while down (marker older than the window) replays once...
+        await ctx.db
+          .updateTable("maintenance_state",)
+          .set({ last_success_at: new Date(Date.now() - 2 * DAY_MS,).toISOString(), },)
+          .execute();
+
+        await second.catchUp();
+        expect(runs,).toBe(2,);
+
+        // ...and never twice.
+        await second.catchUp();
+        expect(runs,).toBe(2,);
+      } finally {
+        second.stop();
+      }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
     }
   });
 });

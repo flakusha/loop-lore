@@ -73,6 +73,45 @@ export const AssetPreferencesResponse = t.Object({
   ],),
 },);
 
+/** Body for `POST /api/assets/:id/archive`: set or clear the lifecycle archive flag. */
+export const AssetArchiveBody = t.Object({
+  archived: t.Boolean(),
+},);
+
+/** Response for `POST /api/assets/:id/archive`. */
+export const AssetArchiveResponse = t.Object({
+  ok: t.Boolean(),
+  archived: t.Boolean(),
+},);
+
+/**
+ * Body for `POST /api/assets/lifecycle/prune`: dry-run preview and an
+ * optional grace-window override. Deletes nothing when `dryRun` is true.
+ */
+export const AssetLifecycleSweepBody = t.Object({
+  dryRun: t.Optional(t.Boolean(),),
+  graceDays: t.Optional(t.Integer({ minimum: 0, },),),
+},);
+
+/**
+ * Body for `POST /api/assets/lifecycle/evict`: dry-run preview plus optional
+ * byte-cap and per-sweep eviction-bound overrides (config defaults otherwise).
+ */
+export const AssetQuotaEvictBody = t.Object({
+  dryRun: t.Optional(t.Boolean(),),
+  maxBytes: t.Optional(t.Integer({ minimum: 0, },),),
+  maxEvictions: t.Optional(t.Integer({ minimum: 1, maximum: 1000, },),),
+},);
+
+/** Response for both lifecycle sweeps: the selected ids and the applied deletes. */
+export const AssetLifecycleSweepResponse = t.Object({
+  ok: t.Boolean(),
+  dryRun: t.Boolean(),
+  ids: t.Array(t.String(),),
+  deleted: t.Integer(),
+  freedBytes: t.Integer(),
+},);
+
 /**
  * Response for `POST /api/assets/batch-delete`. Only ids actually deleted are
  * reported — unknown or not-owned ids are silently skipped so the response is

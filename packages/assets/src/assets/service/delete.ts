@@ -14,8 +14,7 @@ import { AssetAlphaStatus, AssetLinkEntity, } from "../../../../../src/db/enums"
 import type { DB, } from "../../../../../src/db/schema";
 import { MATTING_SOURCE_LABEL, } from "../../../../../src/generation/matting/service";
 import { getChildLogger, } from "../../../../../src/logger";
-import { cancelAssetBackups, deleteAssetBackups, } from "../../../../../src/resource/asset-backup-cleanup";
-import { awaitPendingBackupWrites, } from "../../../../../src/resource/external-storage";
+import { discardAssetBackups, } from "../../../../../src/resource/asset-backup-cleanup";
 import { deleteFile, } from "./file-system";
 import { deleteAssetTags, } from "./tags";
 import type { DeleteAssetOpts, } from "./types";
@@ -126,9 +125,7 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
   // payload parse removes whatever landed. A cleanup failure must not fail
   // the delete.
   try {
-    cancelAssetBackups(assetId,);
-    await awaitPendingBackupWrites();
-    await deleteAssetBackups(database, asset.owner_id, assetId,);
+    await discardAssetBackups(database, asset.owner_id, assetId,);
   } catch (error: unknown) {
     getLog()?.warn("asset backup cleanup failed", {
       assetId,

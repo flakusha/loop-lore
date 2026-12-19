@@ -122,3 +122,14 @@ export type {
   PhashBackfillSkips,
   PhashBackfillSummary,
 } from "./phash-backfill";
+
+export {
+  evictAssetsOverQuota,
+  hasLiveLink,
+  pruneOrphanAssets,
+  setAssetArchived,
+} from "./lifecycle";
+export type {
+  AssetLifecycleSweepOpts,
+  AssetLifecycleSweepResult,
+} from "./lifecycle";

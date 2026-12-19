@@ -152,6 +152,30 @@
           "minimum": 1,
           "default": 900,
           "description": "Signed-URL lifetime in seconds (default: 900 = 15 min)"
+        },
+        "lifecycle": {
+          "type": "object",
+          "description": "Asset retention: archive-aware orphan prune and bounded quota eviction",
+          "properties": {
+            "orphanGraceDays": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 7,
+              "description": "Age before an unreferenced asset is prunable"
+            },
+            "quotaBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "Asset storage byte cap; oldest eligible assets evicted above it (0 = uncapped)"
+            },
+            "evictionMaxPerRun": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100,
+              "description": "Upper bound on assets evicted by one sweep"
+            }
+          }
         }
       },
       "required": [
@@ -2956,6 +2980,36 @@
                 "type": "string",
                 "description": "Cron expression override"
               }
+            }
+          }
+        },
+        "asyncOffload": {
+          "type": "object",
+          "description": "Async request-result offload scan: row expiry, spill retention byte cap",
+          "properties": {
+            "minAgeMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 5,
+              "description": "Minimum age before a completed body is spilled to disk"
+            },
+            "ttlHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 24,
+              "description": "Hours before a completed/failed result row is marked expired"
+            },
+            "deleteExpiredAfterHours": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 48,
+              "description": "Safety age after which expired rows are deleted (never fresher rows)"
+            },
+            "maxDirBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "Byte cap for the spill dir; oldest unreferenced/expired files evicted first (0 = uncapped)"
             }
           }
         }

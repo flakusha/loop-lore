@@ -4555,3 +4555,10 @@ export const CronJobStateSchema = t.Object({
   last_success_at: t.Optional(t.String(),),
   claimed_at: t.Optional(t.String(),),
 },);
+
+// ── maintenance_state ────────────────────────────────────────────
+export const MaintenanceStateSchema = t.Object({
+  last_success_at: t.String(),
+  job_name: t.Optional(t.String(),),
+  updated_at: t.Optional(t.String(),),
+},);

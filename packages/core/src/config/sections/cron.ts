@@ -9,6 +9,12 @@ export const CRON_DEFAULTS = {
   enabled: true,
   grading: { enabled: true, },
   jobs: {},
+  asyncOffload: {
+    minAgeMinutes: 5,
+    ttlHours: 24,
+    deleteExpiredAfterHours: 48,
+    maxDirBytes: 0,
+  },
 };
 
 /** */
@@ -16,6 +22,7 @@ export class CronSection {
   enabled = CRON_DEFAULTS.enabled;
   grading?: { enabled?: boolean } = { ...CRON_DEFAULTS.grading, };
   jobs: Record<string, CronJobOverride> = CRON_DEFAULTS.jobs;
+  asyncOffload = CRON_DEFAULTS.asyncOffload;
 
   /**
    * @param overrides
@@ -55,6 +62,36 @@ export const cronMeta = {
         properties: {
           enabled: { type: "boolean", description: "Enable this job", },
           schedule: { type: "string", description: "Cron expression override", },
+        },
+      },
+    },
+    asyncOffload: {
+      type: "object",
+      description: "Async request-result offload scan: row expiry, spill retention byte cap",
+      properties: {
+        minAgeMinutes: {
+          type: "integer",
+          minimum: 0,
+          default: CRON_DEFAULTS.asyncOffload.minAgeMinutes,
+          description: "Minimum age before a completed body is spilled to disk",
+        },
+        ttlHours: {
+          type: "integer",
+          minimum: 1,
+          default: CRON_DEFAULTS.asyncOffload.ttlHours,
+          description: "Hours before a completed/failed result row is marked expired",
+        },
+        deleteExpiredAfterHours: {
+          type: "integer",
+          minimum: 1,
+          default: CRON_DEFAULTS.asyncOffload.deleteExpiredAfterHours,
+          description: "Safety age after which expired rows are deleted (never fresher rows)",
+        },
+        maxDirBytes: {
+          type: "integer",
+          minimum: 0,
+          default: CRON_DEFAULTS.asyncOffload.maxDirBytes,
+          description: "Byte cap for the spill dir; oldest unreferenced/expired files evicted first (0 = uncapped)",
         },
       },
     },

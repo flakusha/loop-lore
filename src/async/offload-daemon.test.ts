@@ -426,7 +426,14 @@ describe("OffloadDaemon.runOnce — phase 2: TTL expiry", () => {
 
     await seedRequest(db, { id: "old-pending", status: "pending", completedAt: minutesAgo(30,), },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 30 * 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
+    // Keep rows inside the deletion safety window so expiry marking is observable.
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      maxInlineBytes: 10,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     const result = await daemon.runOnce();
 
     expect(result.expired,).toBe(2,);
@@ -513,7 +520,13 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       offloadPath: null,
     },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    // Long safety window: this test asserts path nulling, not row deletion.
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     await daemon.runOnce();
 
     expect(existsSync(goneFile,),).toBe(false,);
@@ -552,7 +565,12 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       offloadPath: missingFile,
     },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    const daemon = startOffloadDaemon(db, {}, {
+      ttlMs: 60 * 1000,
+      minAgeMs: 0,
+      deleteExpiredAfterMs: 24 * 60 * 60 * 1000,
+    },);
+
     await daemon.runOnce();
 
     const row = await db
@@ -636,6 +654,32 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
 
     expect(failedRow?.offload_path,).toBe(keptFile,);
   });
+
+  test("deletes expired rows past the safety age and keeps fresh rows", async () => {
+    await seedRequest(db, { id: "del-old-1", status: "expired", completedAt: minutesAgo(60,), },);
+    await seedRequest(db, { id: "del-old-2", status: "expired", completedAt: minutesAgo(90,), },);
+    // Expired but inside the 2x TTL safety window: still resolvable, must stay.
+    await seedRequest(db, { id: "del-recent", status: "expired", completedAt: minutesAgo(0.5,), },);
+    // Fresh non-expired row: the delete is scoped to `expired` only.
+    await seedRequest(db, {
+      id: "del-live",
+      status: "complete",
+      completedAt: minutesAgo(0.5,),
+      responseBody: "fresh",
+    },);
+
+    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
+    const result = await daemon.runOnce();
+    daemon.stop();
+
+    expect(result.rowsDeleted,).toBe(2,);
+    const rows = await db.selectFrom("request_results",).select("id",).execute();
+    const ids = new Set(rows.map((row,) => row.id),);
+    expect(ids.has("del-old-1",),).toBe(false,);
+    expect(ids.has("del-old-2",),).toBe(false,);
+    expect(ids.has("del-recent",),).toBe(true,);
+    expect(ids.has("del-live",),).toBe(true,);
+  });
 });
 
 describe("OffloadDaemon lifecycle", () => {
@@ -712,6 +756,7 @@ describe("OffloadDaemon.runOnce — reentrancy", () => {
       // bail out with zero work instead of double-processing.
       const inFlight = daemon.runOnce();
       const overlapping = await daemon.runOnce();
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       daemon.stop();
@@ -975,6 +1020,55 @@ describe("pruneOrphanSpills — retention cap for unreferenced spill files", () 
       await ctxB.db.destroy();
       ctxB.sqlite.close();
       rmSync(stateRoot, { recursive: true, force: true, },);
+    }
+  });
+
+  test("byte cap evicts oldest files but never a live-referenced one", async () => {
+    const { utimesSync, } = await import("node:fs");
+    const ctx = await createTestDb();
+    try {
+      const now = Date.now();
+      const liveReferenced = path.join(sweepDir, "cap-live.json.gz",);
+      const expiredReferenced = path.join(sweepDir, "cap-expired.json.gz",);
+      const orphanOld = path.join(sweepDir, "cap-orphan-old.json.gz",);
+      const orphanNew = path.join(sweepDir, "cap-orphan-new.json.gz",);
+      for (const p of [liveReferenced, expiredReferenced, orphanOld, orphanNew,]) {
+        writeFileSync(p, "x".repeat(100,),);
+      }
+
+      // Oldest first: the live-referenced file would be evicted on mtime alone,
+      // so its survival proves the reference veto, not luck of ordering.
+      utimesSync(liveReferenced, new Date(now - 9000,), new Date(now - 9000,),);
+      utimesSync(expiredReferenced, new Date(now - 8000,), new Date(now - 8000,),);
+      utimesSync(orphanOld, new Date(now - 7000,), new Date(now - 7000,),);
+      utimesSync(orphanNew, new Date(now - 6000,), new Date(now - 6000,),);
+
+      await seedRequest(ctx.db, {
+        id: "cap-live-row",
+        status: "complete",
+        completedAt: minutesAgo(1,),
+        offloadPath: liveReferenced,
+      },);
+
+      await seedRequest(ctx.db, {
+        id: "cap-expired-row",
+        status: "expired",
+        completedAt: minutesAgo(1,),
+        offloadPath: expiredReferenced,
+      },);
+
+      // All files are fresh enough that the age prune leaves them alone: only
+      // the byte cap can remove anything here. 400 bytes -> cap 250 frees 150.
+      const evicted = await pruneOrphanSpills(ctx.db, { ttlMs: TTL_MS, dir: sweepDir, maxBytes: 250, },);
+
+      expect(evicted,).toBe(2,);
+      expect(existsSync(liveReferenced,), "a non-expired row reference must veto eviction",).toBe(true,);
+      expect(existsSync(expiredReferenced,), "expired-only references are evictable",).toBe(false,);
+      expect(existsSync(orphanOld,),).toBe(false,);
+      expect(existsSync(orphanNew,),).toBe(true,);
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
     }
   });
 });
