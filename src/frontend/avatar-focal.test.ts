@@ -111,8 +111,8 @@ describe("avatarCircleObjectPosition", () => {
     }) as unknown as typeof fetch;
 
     let known: Record<string, string> = {};
-    const commit = (next: Record<string, string>,) => {
-      known = next;
+    const commit = (update: (prev: Record<string, string>,) => Record<string, string>,) => {
+      known = update(known,);
     };
 
     expect(avatarCircleObjectPosition("thumb-1", known, commit,),).toBe("",);
@@ -120,6 +120,27 @@ describe("avatarCircleObjectPosition", () => {
     expect(urls[0],).toContain("/api/v1/assets/thumb-1/transform?context=avatar_circle&explicit=1",);
     expect(known["thumb-1"],).toBe("25% 75%",);
     expect(avatarCircleObjectPosition("thumb-1", known, commit,),).toBe("25% 75%",);
+  });
+
+  test("merges concurrent resolutions at commit time", async () => {
+    (globalThis as { document: unknown }).document = { querySelector: () => null, cookie: "", };
+    globalThis.fetch = (async (url: string,) => {
+      const id = /assets\/([^/]+)\/transform/u.exec(url,)?.[1];
+      const x = id === "thumb-a" ? 0.1 : 0.2;
+      return new Response(JSON.stringify({ focal_point_x: x, focal_point_y: 0.5, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    let known: Record<string, string> = {};
+    const commit = (update: (prev: Record<string, string>,) => Record<string, string>,) => {
+      known = update(known,);
+    };
+
+    avatarCircleObjectPosition("thumb-a", known, commit,);
+    avatarCircleObjectPosition("thumb-b", known, commit,);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    expect(known["thumb-a"],).toBe("10% 50%",);
+    expect(known["thumb-b"],).toBe("20% 50%",);
   });
 
   test("returns empty for a missing asset id", () => {

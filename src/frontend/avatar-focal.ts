@@ -35,7 +35,7 @@ export function makeExplicitRowFetcher(context: string,): FetchFocalRow {
   return async (assetId: string,) => {
     const res = await feFetch(
       `/api/v1/assets/${encodeURIComponent(assetId,)}/transform?context=${encodeURIComponent(context,)}&explicit=1`,
-      { signal: AbortSignal.timeout(5_000,), allowNon2xx: true, },
+      { signal: AbortSignal.timeout(5_000,), },
     ).catch(() => null);
 
     if (!res?.ok) { return null; }
@@ -85,19 +85,20 @@ const avatarCircleFocal = createFocalLoader(makeExplicitRowFetcher("avatar_circl
  * `commit` writes the updated map back so Alpine sees the change.
  * @param assetId - Asset id (empty/null yields "").
  * @param known - Component-local style cache.
- * @param commit - Writes the next cache object back to the component.
+ * @param commit - Applies a single-entry updater to the component cache.
  * @returns The cached "X% Y%" string, or "" while pending/unset.
  */
 export function avatarCircleObjectPosition(
   assetId: string | null | undefined,
   known: Record<string, string>,
-  commit: (next: Record<string, string>,) => void,
+  commit: (update: (prev: Record<string, string>,) => Record<string, string>,) => void,
 ): string {
   if (!assetId) { return ""; }
   const cached = known[assetId];
   if (cached !== undefined) { return cached; }
   void avatarCircleFocal(assetId,).then((anchor,) => {
-    commit({ ...known, [assetId]: focalObjectPosition(anchor,), },);
+    // Merge at commit time: concurrent resolutions must not drop each other.
+    commit((prev,) => ({ ...prev, [assetId]: focalObjectPosition(anchor,), }));
   },);
 
   return "";

@@ -35,7 +35,13 @@ function editNumberField(id: string,): number | undefined {
 }
 
 /** Apply the slider values to the avatar preview crop + value readouts. */
-globalThis.updateAvatarFocusPreview = function() {
+globalThis.updateAvatarFocusPreview = function(event?: Event,) {
+  // Slider input marks the asset dirty: the async row prefill never applies.
+  if (event?.type === "input") {
+    const dirtyId = editField("char-avatar-id",);
+    if (dirtyId) { focalDirty.add(dirtyId,); }
+  }
+
   for (const axis of ["x", "y",] as const) {
     const val = document.querySelector(`#edit-avatar-focus-${axis}-val`,);
     const slider = document.querySelector<HTMLInputElement>(`#edit-avatar-focus-${axis}`,);
@@ -51,14 +57,14 @@ globalThis.updateAvatarFocusPreview = function() {
 
   // Per-asset avatar_circle row prefills the sliders on first sight only, and
   // only while they still hold the values captured at request start: a drag
-  // that raced the fetch always wins. Misses stay uninitialized so a later
-  // mount can still apply a row.
+  // that raced the fetch always wins. Misses are not marked initialized (the
+  // loader still caches the miss for the page session).
   const assetId = editField("char-avatar-id",);
   if (!assetId || focalInitialized.has(assetId,)) { return; }
   const startX = editField("edit-avatar-focus-x",);
   const startY = editField("edit-avatar-focus-y",);
   void avatarCircleFocal(assetId,).then((anchor,) => {
-    if (!anchor) { return; }
+    if (!anchor || focalDirty.has(assetId,)) { return; }
     if (editField("edit-avatar-focus-x",) !== startX || editField("edit-avatar-focus-y",) !== startY) { return; }
     focalInitialized.add(assetId,);
     const x = String(Math.round(anchor.x * 100,),);
@@ -266,3 +272,6 @@ const avatarCircleFocal = createFocalLoader(makeExplicitRowFetcher("avatar_circl
 
 /** Asset ids whose explicit row was already applied to the sliders. */
 const focalInitialized = new Set<string>();
+
+/** Asset ids the user moved a slider for; the row never applies after that. */
+const focalDirty = new Set<string>();

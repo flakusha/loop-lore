@@ -73,7 +73,7 @@ declare global {
   var saveCharacterEdit: (characterId: string,) => Promise<void>;
   var initJournalKeyphrases: (characterId: string,) => Promise<void>;
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
-  var updateAvatarFocusPreview: () => void;
+  var updateAvatarFocusPreview: (event?: Event,) => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
   var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
   var pickCharacterAvatar: () => void;

@@ -89,8 +89,8 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
    * @returns "X% Y%", or "" when nothing explicit is set.
    */
   avatarCircleStyle(assetId: string,): string {
-    return avatarCircleObjectPosition(assetId, this._avatarCircleStyles, (next,) => {
-      this._avatarCircleStyles = next;
+    return avatarCircleObjectPosition(assetId, this._avatarCircleStyles, (update,) => {
+      this._avatarCircleStyles = update(this._avatarCircleStyles,);
     },);
   },
 

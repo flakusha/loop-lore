@@ -88,7 +88,7 @@ const page = globalThis as unknown as {
   saveCharacterEdit: (characterId: string,) => Promise<void>;
   uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
   uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
-  updateAvatarFocusPreview: () => void;
+  updateAvatarFocusPreview: (event?: Event,) => void;
   clearAvatar: () => void;
   clearVoiceSample: () => void;
 };
@@ -351,6 +351,34 @@ describeOrSkip("updateAvatarFocusPreview", () => {
     page.updateAvatarFocusPreview();
     // The user drags while the row fetch is still in flight.
     els.get("edit-avatar-focus-x",)!.value = "70";
+    resolveRow(new Response(JSON.stringify({ focal_point_x: 0.2, focal_point_y: 0.9, },), { status: 200, },),);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    expect(els.get("edit-avatar-focus-x",)!.value,).toBe("70",);
+    expect(els.get("edit-avatar-focus-y",)!.value,).toBe("50",);
+  });
+
+  test("ignores the row after an input event marks the asset dirty", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "char-avatar-id": "av-circle-3",
+      "edit-avatar-focus-x": "50",
+      "edit-avatar-focus-y": "50",
+    },);
+
+    els.set("edit-avatar-focus-x-val", makeEl(),);
+    els.set("edit-avatar-focus-y-val", makeEl(),);
+    els.set("avatar-preview img", makeEl(),);
+    let resolveRow: (response: Response,) => void = () => {};
+    feHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolveRow = resolve;
+      },);
+
+    page.updateAvatarFocusPreview();
+    // A real drag fires the slider's input handler, then re-runs the preview.
+    els.get("edit-avatar-focus-x",)!.value = "70";
+    page.updateAvatarFocusPreview(new Event("input",),);
     resolveRow(new Response(JSON.stringify({ focal_point_x: 0.2, focal_point_y: 0.9, },), { status: 200, },),);
     await new Promise((resolve,) => setTimeout(resolve, 0,));
 
