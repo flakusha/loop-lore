@@ -459,6 +459,7 @@ export async function runHonkboxImageJob(
  * @param jobId - the job id from `/v1/jobs`
  * @returns true when the server accepted the cancel
  * @throws {HonkboxAuthError|HonkboxScopeError} on 401/403 dispatch failures
+ * @throws {Error} When the job id is blank or a dot segment
  */
 export async function cancelHonkboxJob(
   opts: HonkboxDispatchOptions,

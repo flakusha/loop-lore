@@ -146,11 +146,11 @@ export function honkboxCatalogSearchPath(
  * provider-native id keeps its `/` separators; each segment is encoded.
  * @returns the path, or undefined when source/id is blank or a dot segment */
 export function honkboxCatalogDetailPath(source: string, id: string,): string | undefined {
-  const sourceSegment = honkboxPathSegment(source,);
+  const sourceSegment = honkboxPathSegment(source.trim(),);
   const segments: string[] = [];
   for (const part of id.split("/",)) {
     if (!part) { continue; }
-    const segment = honkboxPathSegment(part,);
+    const segment = honkboxPathSegment(part.trim(),);
     if (!segment) { return undefined; }
     segments.push(segment,);
   }

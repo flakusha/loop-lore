@@ -878,11 +878,13 @@ describe("registry constants and URL helpers", () => {
     expect(normalizeHonkboxBaseUrl("",),).toBe("",);
   });
 
-  test("honkboxPathSegment encodes and rejects dot segments", () => {
+  test("honkboxPathSegment encodes raw values verbatim and rejects dot segments", () => {
     expect(honkboxPathSegment("dl 1/x",),).toBe("dl%201%2Fx",);
     expect(honkboxPathSegment("..",),).toBeUndefined();
     expect(honkboxPathSegment(".",),).toBeUndefined();
-    expect(honkboxPathSegment("  ",),).toBeUndefined();
+    expect(honkboxPathSegment("",),).toBeUndefined();
+    expect(honkboxPathSegment("  sha256:abc  ",),).toBe(encodeURIComponent("  sha256:abc  ",),);
+    expect(honkboxPathSegment(" ",),).toBe(encodeURIComponent(" ",),);
   });
 
   test("peekHonkboxCapabilities sees probed entries and misses unknown hosts", async () => {

@@ -1123,4 +1123,22 @@ describe("honkbox artifact id path-segment guard", () => {
 
     expect(calls,).toEqual([`http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/sha256%3Aabc/bytes`,],);
   });
+
+  test("a whitespace-padded artifact id is encoded verbatim and a whitespace-only id stays valid (encoded, not trimmed or rejected)", async () => {
+    const calls: string[] = [];
+    await withMockFetch(async (url,) => {
+      calls.push(url,);
+      return new Response("bytes", { status: 200, },);
+    }, async () => {
+      const padded = await getHonkboxArtifactBytes(client, "  sha256:abc  ",);
+      await padded.body?.cancel();
+      const blank = await getHonkboxArtifactBytes(client, " ",);
+      await blank.body?.cancel();
+    },);
+
+    expect(calls,).toEqual([
+      `http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/${encodeURIComponent("  sha256:abc  ",)}/bytes`,
+      `http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/${encodeURIComponent(" ",)}/bytes`,
+    ],);
+  });
 });

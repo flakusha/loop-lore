@@ -446,4 +446,30 @@ describe("honkbox job id path-segment guard", () => {
       globalThis.fetch = prior;
     }
   });
+
+  test("a whitespace-padded job id is encoded verbatim and a whitespace-only id stays valid (encoded, not trimmed or rejected)", async () => {
+    const calls: string[] = [];
+    const prior = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request,) => {
+      calls.push(String(input,),);
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      expect(
+        await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, "  job 1  ",),
+      ).toBeTrue();
+
+      expect(
+        await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, " ",),
+      ).toBeTrue();
+    } finally {
+      globalThis.fetch = prior;
+    }
+
+    expect(calls,).toEqual([
+      `http://127.0.0.1:9010/v1/jobs/${encodeURIComponent("  job 1  ",)}/cancel`,
+      `http://127.0.0.1:9010/v1/jobs/${encodeURIComponent(" ",)}/cancel`,
+    ],);
+  });
 });

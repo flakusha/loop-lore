@@ -499,16 +499,17 @@ export function normalizeHonkboxBaseUrl(baseUrl: string,): string {
   return baseUrl.trim().replace(/\/+$/, "",);
 }
 
-/** Encode one URL path segment for an upstream honkbox request. Dot segments
- * are rejected: `encodeURIComponent("..")` stays `..`, which a server or proxy
+/** Encode one URL path segment for an upstream honkbox request. The value is
+ * used verbatim: upstream ids are opaque handles, so no trimming happens here
+ * (callers that historically trimmed must do so explicitly). Dot segments are
+ * rejected: `encodeURIComponent("..")` stays `..`, which a server or proxy
  * can normalize into a different endpoint.
  * @param value - raw segment text
  * @returns the encoded segment, or undefined when blank or a dot segment */
 export function honkboxPathSegment(value: string,): string | undefined {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === "." || trimmed === "..") { return undefined; }
+  if (!value || value === "." || value === "..") { return undefined; }
 
-  return encodeURIComponent(trimmed,);
+  return encodeURIComponent(value,);
 }
 
 /** Cache key: base URL plus a credential fingerprint (never the raw key).
