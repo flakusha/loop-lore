@@ -23,6 +23,32 @@ function explicitLocale(value: unknown,): string | null {
   return typeof value === "string" && isLocale(value,) ? value : null;
 }
 
+/** The settings fields restored from device storage for an anonymous session. */
+type DevicePreferences = Pick<
+  SettingsState,
+  "theme" | "locale" | "enterToSend" | "autoScroll" | "inlinePreview" | "detailLevel"
+>;
+
+/**
+ * Restore the device-persisted preferences for an anonymous session. Account
+ * sessions skip this: their server blob is authoritative.
+ * @param target - the settings state to populate
+ */
+function restoreDevicePreferences(target: DevicePreferences,): void {
+  const savedTheme = storageGet("local", "theme-preference",);
+  if (savedTheme) { target.theme = savedTheme; }
+  const savedLocale = storageGet("local", "locale",);
+  if (savedLocale) { target.locale = explicitLocale(savedLocale,) ?? UI_LOCALE_AUTO; }
+  const enter = storageGet("local", "chat-enter-to-send",);
+  if (enter !== null) { target.enterToSend = enter === "1"; }
+  const scroll = storageGet("local", "chat-auto-scroll",);
+  if (scroll !== null) { target.autoScroll = scroll === "1"; }
+  const preview = storageGet("local", "chat-inline-preview",);
+  if (preview !== null) { target.inlinePreview = preview === "1"; }
+  const detail = storageGet("local", "chat-detail-level",);
+  if (detail) { target.detailLevel = detail; }
+}
+
 /**
  * @throws {Error}
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
@@ -43,20 +69,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       // Only anonymous sessions restore from the device. For an account,
       // loadSettings() below is authoritative — a stale local value must not
       // win over the persisted users.settings blob.
-      if (typeof __USER_ID !== "string" || __USER_ID === "") {
-        const savedTheme = storageGet("local", "theme-preference",);
-        if (savedTheme) { this.theme = savedTheme; }
-        const savedLocale = storageGet("local", "locale",);
-        if (savedLocale) { this.locale = explicitLocale(savedLocale,) ?? UI_LOCALE_AUTO; }
-        const enter = storageGet("local", "chat-enter-to-send",);
-        if (enter !== null) { this.enterToSend = enter === "1"; }
-        const scroll = storageGet("local", "chat-auto-scroll",);
-        if (scroll !== null) { this.autoScroll = scroll === "1"; }
-        const preview = storageGet("local", "chat-inline-preview",);
-        if (preview !== null) { this.inlinePreview = preview === "1"; }
-        const detail = storageGet("local", "chat-detail-level",);
-        if (detail) { this.detailLevel = detail; }
-      }
+      if (typeof __USER_ID !== "string" || __USER_ID === "") { restoreDevicePreferences(this,); }
 
       this.localInferenceOptIn = isLocalInferenceOptedIn();
       await this.loadLocales();
