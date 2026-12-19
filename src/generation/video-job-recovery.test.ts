@@ -206,7 +206,7 @@ describe("the status poll after a restart", () => {
     await getJobJournal()!.flush();
     expect(outcome,).toBe("interrupted",);
 
-    const res = handleVideoGenerationStatus("vr-poll", fixture.db, "user-1",);
+    const res = await handleVideoGenerationStatus("vr-poll", fixture.db, "user-1",);
     expect(res.status,).toBe(200,);
     const body = await res.json() as { data: { status: string; code?: number; error?: string } };
     expect(body.data.status,).toBe("failed",);

@@ -253,6 +253,8 @@ export interface AdminHarnessQueueState {
   /** Internal: the one open EventSource (null when the panel is hidden). */
   _harnessStream: EventSource | null;
   loading: boolean;
+  /** True when the global generation pause is on: enqueue is blocked, controls stay live. */
+  generationPaused: boolean;
   submitting: boolean;
   cancellingId: string | null;
   /** Turn id with a priority/interrupt request in flight (null when idle). */
@@ -275,6 +277,8 @@ export interface AdminHarnessQueueState {
   init(): Promise<void>;
   /** Reload the queue. */
   load(): Promise<void>;
+  /** Refresh the global generation pause banner state (advisory; failures keep the last state). */
+  loadPauseState(): Promise<void>;
   /** Load enqueue-form profile suggestions on first focus (best-effort; failure leaves free text). */
   loadProfileOptions(): Promise<void>;
   /** Enqueue the form's single turn. */

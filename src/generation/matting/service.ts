@@ -18,6 +18,7 @@ import { linkAsset, } from "../../assets/service/links";
 import type { AssetRecord, } from "../../assets/service/types";
 import { AssetAlphaStatus, AssetLinkEntity, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { isGenerationHeld, } from "../../generation/global-hold";
 import { getLogger, } from "../../logger";
 import { uid, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
@@ -64,6 +65,7 @@ export class MattingService {
    * @returns The job handle to poll, or the reason the asset was rejected.
    */
   async startMatting({ assetId, ownerId, }: StartMattingOpts,): Promise<StartMattingResult> {
+    if (await isGenerationHeld(this.#database,)) { return { ok: false, error: "generation_paused", }; }
     const asset = await this.#loadAsset(assetId,);
     if (!asset) { return { ok: false, error: "asset_not_found", }; }
     if (asset.owner_id !== ownerId) { return { ok: false, error: "forbidden", }; }

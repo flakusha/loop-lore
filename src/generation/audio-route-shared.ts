@@ -14,6 +14,7 @@ import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
 import { type DiscardOnCancelHandle, registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { isGenerationHeld, } from "./global-hold";
 import { cancelledGenerationResponse, type GenerationChatLink, resolveGenerationChat, } from "./route-guards";
 
 /** Max track length accepted per request (both audio routes). */
@@ -45,6 +46,12 @@ export async function beginAudioRoute<T extends GenerationChatLink,>(
 
   const req = body as T;
   const db = database ?? getDatabase();
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
 

@@ -257,6 +257,11 @@ export function mattingRoutes(
                   message: "Asset is not eligible for matting (unknown/native alpha, or a job is already pending)",
                   status: HttpStatus.Conflict,
                 },);
+              case "generation_paused":
+                return jsonError({
+                  message: "Generation is paused by the operator - try again later",
+                  status: HttpStatus.Conflict,
+                },);
             }
           }
 

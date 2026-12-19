@@ -31,6 +31,7 @@ import type { Logger, } from "../logger/index";
 import { resolveSystemPrompt, } from "../prompts";
 import { forbiddenResponse, } from "../routes/http-utils";
 import type { GenerationMessage, } from "./gen-types-options";
+import { isGenerationHeld, } from "./global-hold";
 import { getProvider, resolveProvider, } from "./providers/registry";
 import type { GenerateRequest, } from "./providers/types";
 
@@ -61,6 +62,12 @@ export async function handleImageCaption(
 
   if (!userId) {
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
+  }
+
+  if (await isGenerationHeld(database ?? getDatabase(),)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
   }
 
   if (!req.assetIds || req.assetIds.length === 0) {

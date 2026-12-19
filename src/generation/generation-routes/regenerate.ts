@@ -21,6 +21,7 @@ import {
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
 import { handleGenerate, } from "../generate-route";
+import { isGenerationHeld, } from "../global-hold";
 import { isValidRegenStyle, type RegenStyle, VALID_REGEN_STYLES, } from "../smart-regen";
 
 // ── Route: Regenerate (validator) ─────────────────────────
@@ -171,6 +172,12 @@ export async function handleRegenerate(
   // chat's message (BUG-generation-control-plane-routes-lack-authorization).
   const authUserId = requireUserId({ userId, },);
   if (typeof authUserId !== "string") { return authUserId; }
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
 

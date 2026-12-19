@@ -20,6 +20,7 @@
  * rather than crashing the panel.
  */
 import { safeResponseJson, } from "../../utils";
+import { readGenerationPause, } from "./admin-generation-pause";
 import { JSON_HEADERS, SETTINGS_URL, } from "./admin-harness-detail";
 import {
   buildHarnessQueueEnqueuePayload,
@@ -63,6 +64,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     profileOptionsLoaded: false,
     groupedRows: [],
     _harnessStream: null,
+    generationPaused: false,
     loading: false,
     submitting: false,
     cancellingId: null,
@@ -84,6 +86,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     async init() {
       connectHarnessStream(this,);
       await this.load();
+      await this.loadPauseState();
     },
 
     async load() {
@@ -121,6 +124,14 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
       }
     },
 
+    async loadPauseState() {
+      try {
+        this.generationPaused = (await readGenerationPause()).paused;
+      } catch {
+        // Pause state is advisory here; the enqueue route remains the authority.
+      }
+    },
+
     async loadProfileOptions() {
       if (this.profileOptionsLoaded) { return; }
       this.profileOptionsLoaded = true;
@@ -135,6 +146,11 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
 
     async enqueue() {
       if (this.submitting) { return; }
+      if (this.generationPaused) {
+        this.error = t("harnessQueue.paused",);
+        return;
+      }
+
       const result = buildHarnessQueueEnqueuePayload(this,);
       if (!result.ok) {
         this.error = t(
@@ -160,6 +176,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
         this.prompt = "";
         await this.load();
       } catch (error) {
+        if ((error as { status?: number } | null)?.status === 409) { this.generationPaused = true; }
         this.error = harnessQueueErrorMessage(error, "harnessQueue.enqueueFailed",);
       } finally {
         this.submitting = false;

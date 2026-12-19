@@ -20,7 +20,9 @@ import {
   listDueVideoJobs,
   listVideoJobs,
   markVideoJobRetried,
+  pumpDueVideoJobs,
   resumeVideoJob,
+  setVideoJobPumpHoldCheck,
   storeVideoJob,
   VIDEO_JOB_STORE_MAX,
   type VideoJob,
@@ -198,6 +200,37 @@ describe("video job store", () => {
     markVideoJobRetried("job-retry", "owner-1", "retry-1",);
     expect(job.retryOf,).toBe("retry-1",);
     expect(() => markVideoJobRetried("missing", "owner-1", "retry-2",)).not.toThrow();
+  });
+});
+
+describe("video job pump hold", () => {
+  afterEach(() => {
+    setVideoJobPumpHoldCheck(null,);
+    __resetVideoJobsForTests();
+  },);
+
+  test("pumpDueVideoJobs does not resume due jobs while held", async () => {
+    let resumed = 0;
+    const job = pendingJob("job-held", "owner-1", 1,);
+    job.deferred = true;
+    job.scheduledFor = 10;
+    job.resume = () => {
+      resumed++;
+    };
+
+    storeVideoJob(job,);
+
+    setVideoJobPumpHoldCheck(() => true);
+    await pumpDueVideoJobs(100,);
+
+    expect(resumed,).toBe(0,);
+    expect(getVideoJob("job-held",)?.deferred,).toBe(true,);
+
+    setVideoJobPumpHoldCheck(() => false);
+    await pumpDueVideoJobs(100,);
+
+    expect(resumed,).toBe(1,);
+    expect(getVideoJob("job-held",)?.deferred,).toBe(false,);
   });
 });
 

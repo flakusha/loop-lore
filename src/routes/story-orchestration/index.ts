@@ -20,6 +20,7 @@ import { Elysia, t, } from "elysia";
 import { isChatOwner, } from "../../chat/service";
 import { TurnStrategy, } from "../../db/enums";
 import { TurnStatus, } from "../../db/enums-story/turns";
+import { isGenerationHeld, } from "../../generation/global-hold";
 import { safeJsonStringify, } from "../../utils";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
@@ -104,6 +105,10 @@ export function storyOrchestrationRoutes(
           const chat = await loadChat(db, params.id,);
           if (!chat) { return notFound(); }
           if (!(await isChatOwner(db, params.id, userId,))) { return forbiddenResponse("Not allowed",); }
+
+          if (await isGenerationHeld(db,)) {
+            return jsonError({ message: "Generation is paused by the operator - try again later", status: 409, },);
+          }
 
           if (body.forceActorId) {
             const participant = await db.selectFrom("chat_participants",)

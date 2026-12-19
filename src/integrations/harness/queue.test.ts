@@ -22,8 +22,10 @@ import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { type Kysely, } from "kysely";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
+import { setConfig, } from "../../admin/config";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { type DB, } from "../../db/schema";
+import { GENERATION_PAUSED_KEY, } from "../../generation/global-hold";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -1281,5 +1283,61 @@ describe("reprioritise", () => {
     const result = await queue.reprioritise(batch.turnIds[0]!, 9,);
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.code,).toBe("not_queued",); }
+  });
+});
+
+describe("global generation pause", () => {
+  it("enqueue refuses while paused", async () => {
+    await setConfig(fixture.db, GENERATION_PAUSED_KEY, "true", "test pause",);
+
+    await expect(queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "paused-enqueue",),],
+    },),).rejects.toMatchObject({ name: "HarnessQueueError", code: "generation_paused", },);
+  });
+
+  it("holds queued turns while paused, claims them after unpause, and still cancels", async () => {
+    let paused = true;
+    const heldQueue = createHarnessTurnQueue({
+      database: fixture.db,
+      runtime: () => FAKE_RUNTIME,
+      dispatch: stub.dispatch,
+      isPaused: async () => paused,
+    },);
+
+    const queuedTurn = (id: string, prompt: string,) => ({
+      id,
+      batchId: `batch-${id}`,
+      profile: "omp",
+      prompt,
+      chatId,
+      actorId,
+      requestedBy: userId,
+      requestedRole: "admin",
+      priority: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    await insertQueuedTurns(fixture.db, [
+      queuedTurn("paused-turn-1", "held-by-pause",),
+      queuedTurn("paused-turn-2", "cancelled-while-paused",),
+    ],);
+
+    await heldQueue.recoverAndPump();
+    await flush();
+    expect(stub.calls.length,).toBe(0,);
+    expect((await rowsByPrompt()).get("held-by-pause",)?.status,).toBe("queued",);
+
+    const cancelled = await heldQueue.cancel("paused-turn-2",);
+    expect(cancelled.ok,).toBe(true,);
+
+    paused = false;
+    await heldQueue.recoverAndPump();
+    await stub.waitForCall();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["held-by-pause",],);
+    stub.settle("held-by-pause", "paused-message",);
+    await heldQueue.idle();
   });
 });

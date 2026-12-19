@@ -15,12 +15,12 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { failVideoJob, getVideoJob, pumpDueVideoJobs, } from "./video-jobs";
 
-export function handleVideoGenerationStatus(
+export async function handleVideoGenerationStatus(
   jobId: string,
   database?: Kysely<DB>,
   userId?: string,
   userRole?: string | null,
-): Response {
+): Promise<Response> {
   void database;
   void userRole;
   if (!userId) {
@@ -29,7 +29,7 @@ export function handleVideoGenerationStatus(
 
   // Lazy pump: a deferred job resumes through the existing gate when a status
   // read (or a new submit) finds it due. No daemon or second queue involved.
-  pumpDueVideoJobs();
+  await pumpDueVideoJobs();
 
   const job = getVideoJob(jobId,);
   // 404 for foreign jobs too: confirming existence would leak another

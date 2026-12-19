@@ -15,9 +15,11 @@
 
 import type { Kysely, } from "kysely";
 import { getStore, } from "../async/store-registry";
+import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { safeResponseJson, } from "../utils";
+import { isGenerationHeld, } from "./global-hold";
 import {
   cancelVideoJob,
   deferVideoJob,
@@ -96,10 +98,17 @@ export async function handleJobDefer(
   jobId: string,
   userId: string | undefined,
   body: unknown,
+  database?: Kysely<DB>,
 ): Promise<Response> {
   if (!userId) { return unauthorized(); }
   const job = getVideoJob(jobId,);
   if (!job || job.ownerId !== userId) { return notFound(); }
+  if (await isGenerationHeld(database ?? getDatabase(),)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   if (job.status !== "pending") {
     return Response.json({ data: { jobId, status: job.status, deferred: false, }, },);
   }
@@ -160,6 +169,11 @@ export async function handleJobRetry(
   if (!userId) { return unauthorized(); }
   const job = getVideoJob(jobId,);
   if (!job || job.ownerId !== userId) { return notFound(); }
+  if (await isGenerationHeld(deps.database,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
 
   if (job.status === "pending") {
     if (!job.deferred) {

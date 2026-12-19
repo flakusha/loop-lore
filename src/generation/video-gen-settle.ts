@@ -30,6 +30,7 @@ import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-confi
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
 import type { DiscardOnCancelHandle, } from "./cancellation-actions/side-effects";
+import { isGenerationHeld, } from "./global-hold";
 import { composeVideoBackends, } from "./video-backend-instances";
 import {
   dispatchThroughVideoGate,
@@ -43,6 +44,7 @@ import {
   type VideoApiKeyResolver,
   type VideoGenRequest,
 } from "./video-engine";
+import { journalVideoJob, } from "./video-job-record";
 import {
   cancelVideoJob,
   completeVideoJob,
@@ -164,6 +166,26 @@ async function runVideoRender(job: {
   discard: DiscardOnCancelHandle;
   queueDecision?: HonkboxQueueDecision;
 },): Promise<void> {
+  // Defense-in-depth: never dispatch new work while globally paused.
+  // Route/recovery gates should prevent this; re-park so lazy pump resumes later.
+  try {
+    if (await isGenerationHeld(job.database,)) {
+      const current = getVideoJob(job.jobId,);
+      if (current && current.status === "pending") {
+        const scheduledFor = Date.now() + 15_000;
+        current.started = false;
+        current.deferred = true;
+        current.scheduledFor = scheduledFor;
+        current.deadline += Math.max(0, scheduledFor - Date.now(),);
+        journalVideoJob(current,);
+      }
+
+      return;
+    }
+  } catch {
+    /* fail-open: same posture as isGenerationHeld */
+  }
+
   const log = getChildLogger("video-gen",);
   let outcome: Awaited<ReturnType<typeof generateVideoWithFailover>> | undefined;
   try {

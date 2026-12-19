@@ -18,6 +18,7 @@ import {
   HonkboxBlenderUnavailableError,
 } from "../integrations/honkbox/blender";
 import { HonkboxCapabilityUnavailableError, } from "../integrations/honkbox/provider";
+import { isGenerationHeld, } from "./global-hold";
 import {
   dispatchHonkboxBlenderJob,
   honkboxBlenderTarget,
@@ -57,6 +58,11 @@ export async function handleBlenderGeneration(
   }
 
   const db = database ?? getDatabase();
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
 
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }

@@ -19,6 +19,7 @@ import type { DB, } from "../db/schema";
 import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { isGenerationHeld, } from "./global-hold";
 import { parseDeferTarget, } from "./job-control";
 import { formatMinimaxPrompt, minimaxModeForWorkflow, } from "./minimax/prompt-format";
 import { preflightRequest, } from "./preflight";
@@ -79,6 +80,11 @@ export async function handleVideoGeneration(
   }
 
   const db = database ?? getDatabase();
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
 
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
@@ -306,7 +312,7 @@ export async function handleVideoGeneration(
   },);
 
   // A new submit is one of the two lazy-pump points for due deferred jobs.
-  pumpDueVideoJobs();
+  await pumpDueVideoJobs();
 
   return Response.json(
     { data: { jobId, status: scheduledFor === null ? "pending" : "deferred", scheduledFor, }, },

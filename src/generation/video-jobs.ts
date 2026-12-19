@@ -242,13 +242,29 @@ export function markVideoJobRetried(jobId: string, ownerId: string, retryJobId: 
   if (job && job.ownerId === ownerId) { job.retryOf = retryJobId; }
 }
 
+export type VideoJobPumpHoldCheck = () => boolean | Promise<boolean>;
+let pumpHoldCheck: VideoJobPumpHoldCheck | null = null;
+
+/** Install or clear the global-hold gate for the lazy deferred pump. Test seam. */
+export function setVideoJobPumpHoldCheck(fn: VideoJobPumpHoldCheck | null,): void {
+  pumpHoldCheck = fn;
+}
+
 /**
  * Lazy pump: resume due deferred jobs through their stored render closure.
  * Called on the next status read or submit, so no background daemon exists.
  * @param now - current epoch ms (injectable for tests)
  * @returns {void}
  */
-export function pumpDueVideoJobs(now = Date.now(),): void {
+export async function pumpDueVideoJobs(now = Date.now(),): Promise<void> {
+  if (pumpHoldCheck) {
+    try {
+      if (await pumpHoldCheck()) { return; }
+    } catch {
+      /* fail-open: same posture as isGenerationHeld */
+    }
+  }
+
   for (const job of listDueVideoJobs(now,)) {
     job.deferred = false;
     job.scheduledFor = null;

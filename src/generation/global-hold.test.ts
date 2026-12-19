@@ -21,7 +21,7 @@ import { createLogger, } from "../logger";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
 import type { GenerateRequest, } from "./generate-route/types";
 import { validateGenerateRequest, } from "./generate-route/validate";
-import { GENERATION_PAUSED_KEY, isGenerationHeld, } from "./global-hold";
+import { GENERATION_PAUSED_KEY, getGenerationHoldState, isGenerationHeld, setGenerationHeld, } from "./global-hold";
 
 let testDb: Kysely<DB>;
 let testSqlite: Database;
@@ -141,5 +141,30 @@ describe("validateGenerateRequest - global hold", () => {
     },);
 
     expect(rejected,).toBeNull();
+  });
+});
+
+describe("setGenerationHeld / getGenerationHoldState", () => {
+  test("persists and reads hold state", async () => {
+    await setGenerationHeld(testDb, true, "test pause",);
+    const held = await getGenerationHoldState(testDb,);
+    expect(held.paused,).toBe(true,);
+    expect(held.key,).toBe(GENERATION_PAUSED_KEY,);
+    expect(typeof held.updatedAt,).toBe("string",);
+
+    await setGenerationHeld(testDb, false, "resume",);
+    const resumed = await getGenerationHoldState(testDb,);
+    expect(resumed.paused,).toBe(false,);
+  });
+
+  test("fail-opens on read error", async () => {
+    const broken = {
+      ...testDb,
+      selectFrom: () => {
+        throw new Error("db down",);
+      },
+    } as unknown as Kysely<DB>;
+    const state = await getGenerationHoldState(broken,);
+    expect(state,).toEqual({ paused: false, key: GENERATION_PAUSED_KEY, updatedAt: null, },);
   });
 });

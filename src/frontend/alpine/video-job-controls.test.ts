@@ -99,6 +99,22 @@ describeOrSkip("videoJobControls", () => {
     expect(calls[0]?.url,).toBe("/api/v1/generation/jobs/j1/retry",);
   });
 
+  test("retry surfaces the server's paused message", async () => {
+    handler = () => {
+      throw Object.assign(new Error("Conflict",), {
+        status: 409,
+        body: { error: "Generation is paused by the operator - try again later", },
+      },);
+    };
+
+    const state = fresh();
+    state.jobId = "j1";
+    await state.retry();
+
+    expect(state.error,).toBe("Generation is paused by the operator - try again later",);
+    expect(state.busy,).toBe(false,);
+  });
+
   test("control calls are no-ops without a job id", async () => {
     const state = fresh();
     await state.cancel();

@@ -154,11 +154,68 @@ test("load lists turns from the read route", async () => {
     async (calls,) => {
       const state = createAdminHarnessQueue();
       await state.init();
-      expect(calls.map((call,) => call.url),).toEqual(["/api/v1/harness/queue?limit=200",],);
+      expect(calls.map((call,) => call.url),).toEqual([
+        "/api/v1/harness/queue?limit=200",
+        "/api/v1/admin/generation/pause",
+      ],);
+
       expect(state.rows.map((row,) => row.id),).toEqual(["qf-load-1",],);
       expect(state.rows[0]!.priority,).toBe(7,);
       expect(state.error,).toBe("",);
       expect(state.loading,).toBe(false,);
+    },
+  );
+});
+
+test("init marks the panel paused from the admin pause route", async () => {
+  await withFetch(
+    async (url,) =>
+      url === "/api/v1/admin/generation/pause"
+        ? Response.json({ paused: true, key: "generation_paused", updatedAt: "2026-12-19T00:00:00Z", },)
+        : Response.json({ items: [], },),
+    async (calls,) => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      expect(state.generationPaused,).toBe(true,);
+
+      state.profile = "omp";
+      state.prompt = "hello";
+      state.chatId = "chat-paused";
+      state.actorId = "actor-paused";
+      await state.enqueue();
+
+      expect(state.error,).toBe("Generation is paused by the operator - try again later.",);
+      expect(calls.filter((call,) => call.opts?.method === "POST"),).toHaveLength(0,);
+    },
+  );
+});
+
+test("enqueue surfaces the paused 409 and flips the banner", async () => {
+  await withFetch(
+    async (url, opts,) => {
+      if (opts?.method === "POST") {
+        throw Object.assign(new Error("Conflict",), {
+          status: 409,
+          body: { error: "Generation is paused by the operator - try again later", },
+        },);
+      }
+
+      return url === "/api/v1/admin/generation/pause"
+        ? Response.json({ paused: false, key: "generation_paused", updatedAt: null, },)
+        : Response.json({ items: [], },);
+    },
+    async () => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      state.profile = "omp";
+      state.prompt = "hello";
+      state.chatId = "chat-409";
+      state.actorId = "actor-409";
+      await state.enqueue();
+
+      expect(state.generationPaused,).toBe(true,);
+      expect(state.error,).toBe("Generation is paused by the operator - try again later",);
+      expect(state.submitting,).toBe(false,);
     },
   );
 });
@@ -822,12 +879,15 @@ test("a terminal run frame reloads the queue; jobs and malformed frames do not",
 
 test("a manual refresh reloads the queue from the read route", async () => {
   let turn = 0;
-  await withFetch(async () => Response.json({ items: [queued(`qf-refresh-${++turn}`,),], },), async (calls,) => {
+  await withFetch(async (url,) =>
+    url === "/api/v1/admin/generation/pause"
+      ? Response.json({ paused: false, key: "generation_paused", updatedAt: null, },)
+      : Response.json({ items: [queued(`qf-refresh-${++turn}`,),], },), async (calls,) => {
     const state = createAdminHarnessQueue();
     await state.init();
     expect(state.rows.map((row,) => row.id),).toEqual(["qf-refresh-1",],);
     await state.load();
-    expect(calls.length,).toBe(2,);
+    expect(calls.length,).toBe(3,);
     expect(state.rows.map((row,) => row.id),).toEqual(["qf-refresh-2",],);
     expect(state.error,).toBe("",);
     expect(state.loading,).toBe(false,);

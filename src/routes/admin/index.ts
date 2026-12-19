@@ -15,6 +15,7 @@ import { dbBackupRoutes, } from "./db-backup";
 import { dbBrowserRoutes, } from "./db-browser";
 import { effectiveConfigRoutes, } from "./effective-config";
 import { federationAdminRoutes, } from "./federation";
+import { generationPauseRoutes, } from "./generation-pause";
 import { gradingRoutes, } from "./grading";
 import { integrationTokenRoutes, } from "./integration-tokens";
 import { integrityRoutes, } from "./integrity";
@@ -130,5 +131,6 @@ export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
     .use(dbBrowserRoutes(opts, prefix,),)
     .use(watchdogRoutes(opts, prefix,),)
     .use(integrityRoutes(opts, prefix,),)
-    .use(gradingRoutes(opts, prefix,),);
+    .use(gradingRoutes(opts, prefix,),)
+    .use(generationPauseRoutes(opts, prefix,),);
 }

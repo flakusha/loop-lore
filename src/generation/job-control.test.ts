@@ -119,7 +119,7 @@ describe("generation job control", () => {
 
     // Fast-forward: the pump is time-driven, not daemon-driven.
     job.scheduledFor = Date.now() - 1;
-    pumpDueVideoJobs();
+    await pumpDueVideoJobs();
 
     expect(resume,).toHaveBeenCalledTimes(1,);
     expect(job.deferred,).toBe(false,);
@@ -147,6 +147,40 @@ describe("generation job control", () => {
     const running = makeJob("user-a",);
     storeVideoJob(running,);
     expect((await handleJobRetry(running.id, "user-a", deps,)).status,).toBe(409,);
+  });
+
+  test("retry and deferred-resume refuse while generation is paused", async () => {
+    const { setConfig, } = await import("../admin/config");
+    const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
+    await setConfig(fixture.db, GENERATION_PAUSED_KEY, "true", "test pause",);
+
+    const submit = mock(async () => new Response(JSON.stringify({ data: { jobId: "new-job", }, },), { status: 202, },));
+    const deps = { database: fixture.db, submit, };
+
+    const terminal = makeJob("user-a", { status: "failed", error: "boom", errorStatus: 502, },);
+    storeVideoJob(terminal,);
+    const retryRes = await handleJobRetry(terminal.id, "user-a", deps,);
+    expect(retryRes.status,).toBe(409,);
+    expect(submit,).not.toHaveBeenCalled();
+
+    const resume = mock(() => {},);
+    const deferred = makeJob("user-a", { deferred: true, scheduledFor: Date.now() + 60_000, resume, },);
+    storeVideoJob(deferred,);
+    const resumeRes = await handleJobRetry(deferred.id, "user-a", deps,);
+    expect(resumeRes.status,).toBe(409,);
+    expect(resume,).not.toHaveBeenCalled();
+
+    const pending = makeJob("user-a",);
+    storeVideoJob(pending,);
+    const deferRes = await handleJobDefer(pending.id, "user-a", { scheduledFor: Date.now() + 120_000, }, fixture.db,);
+    expect(deferRes.status,).toBe(409,);
+    expect(getVideoJob(pending.id,)?.deferred,).toBeUndefined();
+
+    const cancel = mock(async () => {},);
+    const cancellable = makeJob("user-a", { cancel, },);
+    storeVideoJob(cancellable,);
+    const cancelRes = await handleJobCancel(cancellable.id, "user-a",);
+    expect(cancelRes.status,).toBe(200,);
   });
 
   test("control routes require an authenticated caller", async () => {

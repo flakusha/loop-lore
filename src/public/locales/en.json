@@ -914,6 +914,22 @@
       "rejectionOwn": "Refusing to sweep this instance’s own slug — it is not retired",
       "applyDone": "Owner sweep applied"
     },
+    "generationPause": {
+      "title": "Generation pause",
+      "help": "Pauses new generation starts across the server: LLM, image, video, audio, harness queue dispatch and auto-generation. Work already running continues.",
+      "running": "Running",
+      "paused": "Paused",
+      "pause": "Pause generation",
+      "resume": "Resume generation",
+      "saving": "Saving…",
+      "loading": "Loading pause state…",
+      "updatedAt": "Last changed {at}",
+      "runningNote": "Pausing stops NEW starts only. Running jobs continue; cancel them separately from their own controls.",
+      "loadFailed": "Failed to load the generation pause state.",
+      "saveFailed": "Failed to change the generation pause state.",
+      "forbidden": "You do not have permission to control generation.",
+      "unauthorized": "Your session is not authorized to control generation."
+    },
     "localModels": {
       "tab": "Local Models",
       "title": "Local model backends",
@@ -3026,7 +3042,11 @@
     "priorityUpdated": "Priority updated.",
     "priorityFailed": "Failed to update the turn priority.",
     "interrupted": "Turn interrupted.",
-    "interruptFailed": "Failed to interrupt the turn."
+    "interruptFailed": "Failed to interrupt the turn.",
+    "pausedTitle": "Generation paused",
+    "pausedBanner": "The operator paused new generation starts. Enqueue is disabled; queued turns stay queued and run after resume. Running turns continue.",
+    "pausedEnqueue": "Enqueue is disabled while generation is paused.",
+    "paused": "Generation is paused by the operator - try again later."
   },
   "harness": {
     "tabLabel": "Harness",

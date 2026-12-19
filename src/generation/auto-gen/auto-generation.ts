@@ -18,6 +18,7 @@ import type { DB, } from "../../db/schema";
 import { runImmersionGatePrecheck, } from "../../immersion";
 import { getLogger, } from "../../logger";
 import { parseAssistantTuning, } from "../assistant-tuning";
+import { isGenerationHeld, } from "../global-hold";
 import { layerTraceFromAssembly, } from "../quality";
 import { callLlm, } from "./call-llm";
 import { combineTrackingAbortSignal, } from "./cascade-pause-watcher";
@@ -88,6 +89,22 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
 
   const log = getLogger().child({ module: "auto-gen", requestId, },);
   log.debug("generation pipeline start", { chatId, parentMessageId, userId, cascadeDepth, },);
+
+  // Global hold: refuse NEW generation starts (operator pause). No throw —
+  // callers fire-and-forget this function.
+  if (await isGenerationHeld(database,)) {
+    log.info("generation paused globally, skipping auto-generation", { chatId, parentMessageId, },);
+    await postJobStatus({
+      database,
+      chatId,
+      userId,
+      requestId,
+      state: "failed",
+      step: "paused",
+    },);
+
+    return;
+  }
 
   // Emit a named progress step to the async store (when one is wired),
   // emitting progress updates for the status endpoint. Scoped by userId

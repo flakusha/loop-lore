@@ -73,4 +73,5 @@ export type StartMattingResult =
 export type MattingError =
   | "asset_not_found"
   | "not_eligible"
-  | "forbidden";
+  | "forbidden"
+  | "generation_paused";

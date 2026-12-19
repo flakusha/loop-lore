@@ -25,6 +25,7 @@ import {
 import { forbiddenResponse, } from "../routes/http-utils";
 import { detectInjectionSignals, } from "../validation/prompt-injection";
 import { promptBodyError, } from "../validation/schemas/generation";
+import { isGenerationHeld, } from "./global-hold";
 
 const STYLE_CONTEXT_MESSAGES = 5;
 const STYLE_CONTEXT_MAX_CHARS = 2000;
@@ -56,6 +57,12 @@ export async function handlePromptImprove(
 
   if (!userId) {
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
+  }
+
+  if (await isGenerationHeld(database ?? getDatabase(),)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
   }
 
   const invalid = promptBodyError(body,);

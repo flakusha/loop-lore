@@ -19,6 +19,7 @@ import { getLogger, } from "../logger";
 import { canAccessNsfw, } from "../middleware/nsfw-gate/access";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
+import { isGenerationHeld, } from "./global-hold";
 
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import {
@@ -371,6 +372,12 @@ export async function handleImageGeneration(
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
   const db = database ?? getDatabase();
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   // Media generation is NSFW-capable: require the same base NSFW access
   // (global toggle, moderation state, age gate) as the chat/generation routes.
   const nsfwAccess = await canAccessNsfw(db, loadConfig(), userId,);

@@ -8,6 +8,7 @@ import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
+import { isGenerationHeld, } from "../global-hold";
 import type { RetryFromPointResponse, } from "../types";
 
 // ── Route: Retry with step-from-point ──────────────────────
@@ -59,6 +60,12 @@ export async function handleRetryGeneration(
 
   // Authorization: only admin, creator, or a participant may cancel/retry a
   // chat's generation (BUG-generation-control-plane-routes-lack-authorization).
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
+  }
+
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
 

@@ -11,12 +11,21 @@
       </div>
       <button
         class="btn btn-secondary btn-xs"
-        @click="load()"
+        @click="load(); loadPauseState()"
         :disabled="loading || submitting || cancellingId !== null"
         data-testid="harness-queue-refresh"
       >
         {{{t("harnessQueue.refresh")}}}
       </button>
+    </div>
+    <div
+      x-show="generationPaused"
+      role="status"
+      style="padding: var(--space-3); background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; margin-bottom: var(--space-3); font-size: 12px; color: #6b5400"
+      data-testid="harness-queue-paused"
+    >
+      <strong>{{{t("harnessQueue.pausedTitle")}}}</strong>
+      <div>{{{t("harnessQueue.pausedBanner")}}}</div>
     </div>
 
     <div style="display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3)">
@@ -71,7 +80,7 @@
 
       <button
         class="btn btn-secondary btn-xs"
-        @click="load()"
+        @click="load(); loadPauseState()"
         :disabled="loading"
         data-testid="harness-queue-refresh-inline"
       >
@@ -154,12 +163,20 @@
         <button
           class="btn btn-primary btn-sm"
           @click="enqueue()"
-          :disabled="loading || submitting || cancellingId !== null"
+          :disabled="loading || submitting || cancellingId !== null || generationPaused"
+          :title="generationPaused ? t('harnessQueue.pausedEnqueue') : ''"
           data-testid="harness-queue-enqueue"
         >
           <span x-show="!submitting">{{{t("harnessQueue.enqueue")}}}</span>
           <span x-show="submitting">{{{t("harnessQueue.submitting")}}}</span>
         </button>
+        <div
+          x-show="generationPaused"
+          style="font-size: 12px; color: var(--text-secondary); margin-top: var(--space-1)"
+          x-text="t('harnessQueue.pausedEnqueue')"
+          data-testid="harness-queue-paused-enqueue"
+        >
+        </div>
       </div>
     </div>
 

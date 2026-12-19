@@ -10,6 +10,7 @@
  * is the smallest caller that exposes cancel and "delay until later".
  */
 import { safeResponseJson, } from "../../utils";
+import { getThrownErrorMessage, } from "../fe-fetch";
 import { type GenerationBusyState, generationBusyState, } from "./generation";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -111,8 +112,8 @@ async function controlRequest(
     }
 
     await state.poll();
-  } catch {
-    state.error = `Video job ${verb} unavailable`;
+  } catch (error) {
+    state.error = getThrownErrorMessage(error, `Video job ${verb} unavailable`,);
   } finally {
     state.busy = false;
   }

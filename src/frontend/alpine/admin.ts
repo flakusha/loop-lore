@@ -11,6 +11,7 @@ import { adminChats, } from "./admin-chats";
 import { adminClassifierVocab, } from "./admin-classifier-vocab";
 import { adminCron, } from "./admin-cron";
 import { adminFederation, } from "./admin-federation";
+import { adminGenerationPause, } from "./admin-generation-pause";
 import { adminHarness, } from "./admin-harness";
 import { adminKnowledgeGraph, } from "./admin-knowledge-graph";
 import { adminLora, } from "./admin-lora";
@@ -79,6 +80,7 @@ adminGlobals.adminPage = function() {
     ...adminReview,
     ...adminApprovals,
     ...adminSystem,
+    ...adminGenerationPause,
     ...adminCron,
     ...adminClassifierVocab,
     ...adminTemplates,
@@ -202,6 +204,7 @@ adminGlobals.adminPage = function() {
         }
 
         case "system": {
+          this.loadGenerationPause();
           this.loadSystemConfig();
           this.loadNsfwConfig();
           this.loadClassifierVocab();

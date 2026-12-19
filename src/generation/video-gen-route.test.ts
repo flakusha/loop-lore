@@ -169,6 +169,8 @@ if (ISOLATED) {
   mock.module("../assets/service/delete", () => ({
     ...realDelete,
     deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
+    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
+    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
       // Mirror the production delete effect (row + file); the real service is
       // mocked process-wide, so it cannot be called from this stub.
       if (opts.assetId === orphanAssetId) {
@@ -234,7 +236,7 @@ async function submitAndPoll(body: unknown, db: Kysely<DB>, userId: string,): Pr
 async function pollToTerminal(jobId: string, db: Kysely<DB>, userId: string,): Promise<Record<string, unknown>> {
   let terminal: Record<string, unknown> = {};
   for (let tick = 0; tick < 50; tick += 1) {
-    const poll = handleVideoGenerationStatus(jobId, db, userId, "user",);
+    const poll = await handleVideoGenerationStatus(jobId, db, userId, "user",);
     const payload = (await poll.json()) as { data: Record<string, unknown> };
     terminal = payload.data;
     if (terminal["status"] !== "pending") { break; }
@@ -655,13 +657,13 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
     expect(asset["provider"],).toBe("comfyui:txt2video",);
   });
 
-  test("401 without an authenticated user", () => {
-    const res = handleVideoGenerationStatus("any-job", pollDb,);
+  test("401 without an authenticated user", async () => {
+    const res = await handleVideoGenerationStatus("any-job", pollDb,);
     expect(res.status,).toBe(401,);
   });
 
-  test("404 for an unknown job id", () => {
-    const res = handleVideoGenerationStatus("no-such-job", pollDb, "video-status-user", "user",);
+  test("404 for an unknown job id", async () => {
+    const res = await handleVideoGenerationStatus("no-such-job", pollDb, "video-status-user", "user",);
     expect(res.status,).toBe(404,);
   });
 
@@ -669,7 +671,7 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
     const submit = await handleVideoGeneration({ prompt: "a clip", }, pollDb, "video-status-user", "user",);
     const submitBody = (await submit.json()) as { data: { jobId: string } };
 
-    const res = handleVideoGenerationStatus(submitBody.data.jobId, pollDb, "video-status-other", "user",);
+    const res = await handleVideoGenerationStatus(submitBody.data.jobId, pollDb, "video-status-other", "user",);
     expect(res.status,).toBe(404,);
   });
 
@@ -686,7 +688,7 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
       createdAt: Date.now() - 10_000,
     },);
 
-    const res = handleVideoGenerationStatus("aged-video-job", pollDb, "video-status-user", "user",);
+    const res = await handleVideoGenerationStatus("aged-video-job", pollDb, "video-status-user", "user",);
     const body = (await res.json()) as { data: { status: string; code: number; error: string } };
     expect(body.data.status,).toBe("failed",);
     expect(body.data.code,).toBe(504,);

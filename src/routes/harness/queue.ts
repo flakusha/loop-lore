@@ -125,13 +125,23 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             );
           } catch (error) {
             if (error instanceof HarnessQueueError) {
-              return error.code === "harness_disabled"
-                ? jsonError(NOT_COMPOSED,)
-                : jsonError({
+              if (error.code === "harness_disabled") {
+                return jsonError(NOT_COMPOSED,);
+              }
+
+              if (error.code === "generation_paused") {
+                return jsonError({
                   message: error.message,
-                  status: HttpStatus.BadRequest,
-                  code: ErrorCode.BadRequest,
+                  status: HttpStatus.Conflict,
+                  code: ErrorCode.Conflict,
                 },);
+              }
+
+              return jsonError({
+                message: error.message,
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
             }
 
             getChildLogger("routes.harness",)?.error("Harness queue enqueue failed", asError(error,),);
@@ -143,7 +153,13 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           }
         }, {
           body: HarnessQueueEnqueueRequest,
-          response: { 200: HarnessQueueEnqueueResponse, 400: ErrorResponse, 503: ErrorResponse, ...denied, },
+          response: {
+            200: HarnessQueueEnqueueResponse,
+            400: ErrorResponse,
+            409: ErrorResponse,
+            503: ErrorResponse,
+            ...denied,
+          },
         },)
         .get(`${prefix}/harness/queue`, async (ctx,) => {
           const queue = getHarnessTurnQueue();

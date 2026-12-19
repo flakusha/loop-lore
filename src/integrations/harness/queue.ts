@@ -51,6 +51,7 @@ import { resolveInstanceSlug, } from "../../config/state-dir";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, } from "../../db/schema";
 import { type HarnessQueueOccupancy, } from "../../frontend/alpine/admin-harness-schema";
+import { isGenerationHeld, } from "../../generation/global-hold";
 import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
 import { principalKind, } from "../../middleware/principal-kind";
@@ -194,6 +195,8 @@ export interface CreateHarnessTurnQueueOptions {
   budget?: SharedAdmissionBudget;
   /** Canonical repo root for worktree resolution; the server cwd by default. */
   repoRoot?: string;
+  /** Pause gate; defaults to the DB-backed global generation hold. */
+  isPaused?: () => Promise<boolean>;
 }
 export { type HarnessQueueCode, HarnessQueueError, } from "./queue-store";
 /** The outcome of a cancel attempt — a Result, not a throw. */
@@ -269,6 +272,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CONCURRENT;
   const instanceSlug = options.instanceSlug ?? resolveInstanceSlug();
   const budget = options.budget ?? sharedAdmissionBudget();
+  const isPaused = options.isPaused ?? (() => isGenerationHeld(options.database,));
   /** profile → in-flight turn id: this instance's local concurrency count. */
   const inFlight = new Map<string, string>();
   let pumping = false;
@@ -344,6 +348,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     if (pumping) { return; }
     pumping = true;
     try {
+      if (await isPaused().catch(() => false)) { return; }
       while (inFlight.size < maxConcurrent) {
         const lease = budget.tryAcquire();
         if (!lease) { break; }
@@ -556,6 +561,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     async enqueue(enqueueOptions,) {
       if (!options.runtime()) {
         throw new HarnessQueueError("harness_disabled", "the harness runtime is not composed",);
+      }
+
+      if (await isPaused().catch(() => false)) {
+        throw new HarnessQueueError("generation_paused", "Generation is paused by the operator - try again later",);
       }
 
       if (enqueueOptions.turns.length === 0) {
