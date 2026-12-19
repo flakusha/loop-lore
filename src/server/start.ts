@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 401
+// size-allow: 402
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
@@ -346,7 +346,7 @@ export async function start() {
 
   // Replay daily maintenance missed while down once recovery has finished;
   // the durable marker prevents same-day/concurrent replays.
-  await runCronCatchUp({ database, jobs: defaultJobs(), },);
+  await runCronCatchUp({ database, config, features, logger: serverLogger, jobs: defaultJobs(), },);
 
   // Cron scheduler starts only after the schema exists AND restart recovery
   // has swept crash-orphaned in-flight rows: createApp runs before migrations

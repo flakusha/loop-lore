@@ -59,6 +59,7 @@ export interface Assets {
   license: string | null;
   attribution: string | null;
   phash: string | null;
+  archived_at: string | null;
 }
 
 // ── asset_tags ────────────────────────────────────────────

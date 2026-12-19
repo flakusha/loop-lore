@@ -426,7 +426,7 @@ describe("OffloadDaemon.runOnce — phase 2: TTL expiry", () => {
 
     await seedRequest(db, { id: "old-pending", status: "pending", completedAt: minutesAgo(30,), },);
 
-    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
+    const daemon = startOffloadDaemon(db, {}, { ttlMs: 30 * 60 * 1000, minAgeMs: 0, maxInlineBytes: 10, },);
     const result = await daemon.runOnce();
 
     expect(result.expired,).toBe(2,);
@@ -480,7 +480,7 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
     sqlite.close();
   },);
 
-  test("unlinks spill files of long-expired rows and nulls their paths", async () => {
+  test("unlinks spill files of long-expired rows and deletes them past the safety cutoff", async () => {
     const goneFile = path.join(offloadDir(), "cleanup-gone.json.gz",);
     writeFileSync(goneFile, "pretend-gzip",);
     filePaths.push(goneFile,);
@@ -525,7 +525,7 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .where("id", "=", "expired-old",)
       .executeTakeFirst();
 
-    expect(oldRow?.offload_path,).toBeNull();
+    expect(oldRow,).toBeUndefined();
     const recentRow = await db
       .selectFrom("request_results",)
       .select("offload_path",)
@@ -533,10 +533,17 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .executeTakeFirst();
 
     expect(recentRow?.offload_path,).toBe(staysFile,);
+    const noPathRow = await db
+      .selectFrom("request_results",)
+      .select("id",)
+      .where("id", "=", "expired-nopath",)
+      .executeTakeFirst();
+
+    expect(noPathRow,).toBeUndefined();
     daemon.stop();
   });
 
-  test("tolerates an already-vanished spill file (still nulls the path)", async () => {
+  test("tolerates an already-vanished spill file and prunes the expired row", async () => {
     const missingFile = path.join(offloadDir(), "cleanup-missing.json.gz",);
     await seedRequest(db, {
       id: "expired-missing-file",
@@ -550,11 +557,45 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
 
     const row = await db
       .selectFrom("request_results",)
-      .select("offload_path",)
+      .select("id",)
       .where("id", "=", "expired-missing-file",)
       .executeTakeFirst();
 
-    expect(row?.offload_path,).toBeNull();
+    expect(row,).toBeUndefined();
+    daemon.stop();
+  });
+
+  test("prunes expired rows while keeping active/recent rows and cleaning orphan spills independently", async () => {
+    const { utimesSync, } = await import("node:fs");
+    const orphanFile = path.join(offloadDir(), "independent-orphan.json.gz",);
+    writeFileSync(orphanFile, "x",);
+    filePaths.push(orphanFile,);
+    const oldTs = new Date(Date.now() - 4 * 60 * 1000,);
+    utimesSync(orphanFile, oldTs, oldTs,);
+
+    await seedRequest(db, {
+      id: "expired-keep-sibling",
+      status: "expired",
+      completedAt: minutesAgo(60,),
+      offloadPath: null,
+    },);
+
+    await seedRequest(db, { id: "pending-keep", status: "pending", completedAt: minutesAgo(60,), offloadPath: null, },);
+    await seedRequest(db, {
+      id: "recent-complete-keep",
+      status: "complete",
+      completedAt: minutesAgo(0.5,),
+      offloadPath: null,
+    },);
+
+    const daemon = startOffloadDaemon(db, {}, { ttlMs: 60 * 1000, minAgeMs: 0, },);
+    const result = await daemon.runOnce();
+
+    expect(result.rowsDeleted,).toBe(1,);
+    expect(result.pruned,).toBe(1,);
+    expect(existsSync(orphanFile,),).toBe(false,);
+    const remaining = await db.selectFrom("request_results",).select("id",).orderBy("id",).execute();
+    expect(remaining.map((r,) => r.id),).toEqual(["pending-keep", "recent-complete-keep",],);
     daemon.stop();
   });
 
@@ -671,8 +712,8 @@ describe("OffloadDaemon.runOnce — reentrancy", () => {
       // bail out with zero work instead of double-processing.
       const inFlight = daemon.runOnce();
       const overlapping = await daemon.runOnce();
-      expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, },);
-      expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, },);
+      expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
+      expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       daemon.stop();
     } finally {
       await ctx.db.destroy();

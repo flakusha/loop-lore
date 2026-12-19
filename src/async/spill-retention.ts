@@ -117,6 +117,10 @@ function isDeadNamespaceFile(filePath: string,): boolean {
  * @param opts.now
  * @param opts.dir
  * @returns number of orphaned spill files removed.
+ *
+ * Byte-cap eviction is deferred: no async/offload config key exists for a
+ * spill byte cap, and adding a config schema surface solely for it is outside
+ * the row-lifecycle pass (see FIXED-gap-closure-1219-laneE.md).
  */
 export async function pruneOrphanSpills(
   database: Kysely<DB>,

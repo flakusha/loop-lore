@@ -3,7 +3,8 @@
 
 # TASK: Battle end representation in chat/VN: summary message vs panel state
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** [2026-12-19] D4-A deterministic end card shipped; D4-B LLM prose and D4-C expandable/VN overlay/egui deferred (see Decision below)
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -16,11 +17,22 @@ Decides how an entire battle is represented in chat/VN once resolved. Today: eac
 
 (fill in before starting: why this change, constraints, alternatives considered.)
 
+**Decision (2026-12-19):**
+
+Keep one canonical ticket (this one); `TASK-BATTLE-SUMMARY-LLM-PROSE-EXPANDABLE-CARD-VN-OVERLAY` is retired as a duplicate.
+
+- **D4-A (shipped):** terminal `/battle end` and `/attack` action payloads carry the persisted `battle` view plus deterministic `buildBattleSummary` payload; `GET /api/battle/:id` returns the persisted battle view and summary for owned chats; the chat/VN battle panel renders a deterministic `battle-end-card` from the summary.
+- **D4-B (deferred):** LLM prose summary of `battle.log` with generation cost/latency budget and fallback to the deterministic template.
+- **D4-C (deferred):** expandable/collapsible summary card with full-log reveal, VN result overlay animation, and egui parity.
+
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Deterministic battle-end card backed by persisted payload/read route in chat/VN
+- [x] Terminal `/battle end` and `/attack` return deterministic summary payload
+- [ ] D4-B LLM prose summary (deferred)
+- [ ] D4-C expandable card, VN result overlay, egui parity (deferred)
+- [x] Tests passing
+- [x] Documentation updated (ticket decision/deferrals)
 
 Imported from git issue aeb002e.
 

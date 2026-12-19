@@ -35,9 +35,9 @@ import {
   type BattleItemView,
   BattleStatus,
   type BattleWithRoster,
-  buildBattleSummary,
   endBattle,
   getActiveBattle,
+  getBattle,
   listUsableBattleItems,
   startBattle,
 } from "../../rpg/service/battles";
@@ -50,6 +50,7 @@ import {
   formatBattle,
   formatRosterNames,
   loadBattleEnvironment,
+  loadBattlePanelPayload,
   resolveBattleRoster,
   serializeBattle,
 } from "./battle-utils";
@@ -152,12 +153,14 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
       endedAt: new Date().toISOString(),
     };
 
-    // TODO(D4-B): LLM prose summary of battle.log. TODO(D4-C): expandable card + VN result overlay.
-    const summary = buildBattleSummary(abandoned, null,);
+    // D4-B (LLM prose) and D4-C (VN result overlay) are deferred; see the
+    // battle-end ticket. The deterministic card payload is the first slice.
+    const ended = (await getBattle({ database: db, }, active.id,)) ?? abandoned;
+    const panel = await loadBattlePanelPayload(db, ended,);
     return {
-      systemMessage: summary.lines.join("\n",),
+      systemMessage: (panel.summary ?? { lines: [], }).lines.join("\n",),
       action: "battle-ended",
-      actionPayload: { battleId: active.id, },
+      actionPayload: { battleId: active.id, ...panel, },
       handled: true,
     };
   }

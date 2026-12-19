@@ -448,6 +448,11 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, },),
     updated_at: col("text", { notNull: true, },),
   },)
+  .table("cron_job_state", {
+    name: col("text", { primaryKey: true, },),
+    last_success_at: col("text",),
+    claimed_at: col("text",),
+  },)
   .table("data_migrations", {
     table_name: col("text", { notNull: true, },),
     from_version: col("integer", { notNull: true, },),
@@ -2629,6 +2634,7 @@ export const SCHEMA = new SchemaManifest()
     license: col("text",),
     attribution: col("text",),
     phash: col("text",),
+    archived_at: col("text",),
   },)
   // ── Blog System ──────────────────────────────────────────────
   .table("blog_comments", {

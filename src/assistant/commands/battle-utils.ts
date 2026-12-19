@@ -17,7 +17,13 @@ import {
   type BattleItemView,
   type BattleWithRoster,
   buildCombatant,
+  listUsableBattleItems,
 } from "../../rpg/service/battles.js";
+import {
+  type BattleSummary,
+  buildBattleSummary,
+  inferBattleWinner,
+} from "../../rpg/service/battles/summary.js";
 import { log, } from "../../rpg/service/log.js";
 import { abilityModifier, proficiencyBonus, } from "../../rpg/stats.js";
 import { getConditions, } from "../../worlds/conditions.js";
@@ -255,11 +261,7 @@ function projectRoll(entry: CombatAction, roster: Combatant[],): SerializedRoll 
  * @param environmentalEffects - World-conditions labels (empty when none apply)
  * @returns The panel `BattleView` payload
  */
-export function serializeBattle(
-  battle: BattleWithRoster,
-  usableItems: BattleItemView[] = [],
-  environmentalEffects: EnvironmentalEffect[] = [],
-): {
+export interface SerializedBattle {
   id: string;
   status: string;
   round: number;
@@ -282,7 +284,21 @@ export function serializeBattle(
   }[];
   log: SerializedLogEntry[];
   environmentalEffects: EnvironmentalEffect[];
-} {
+}
+
+/**
+ * Persisted battle payload shared by chat action payloads and the read route.
+ */
+export interface BattlePanelPayload {
+  battle: SerializedBattle;
+  summary?: BattleSummary;
+}
+
+export function serializeBattle(
+  battle: BattleWithRoster,
+  usableItems: BattleItemView[] = [],
+  environmentalEffects: EnvironmentalEffect[] = [],
+): SerializedBattle {
   const combatants = Array.from(battle.combatants, (c,) => ({
     id: c.id,
     name: c.name,
@@ -324,6 +340,24 @@ export function serializeBattle(
     log,
     environmentalEffects,
   };
+}
+
+/**
+ * Build the persisted battle panel payload, including a deterministic summary
+ * once the battle is terminal.
+ * @param db - Database handle
+ * @param battle - Persisted battle to serialize
+ * @returns Panel view plus terminal summary when applicable
+ */
+export async function loadBattlePanelPayload(
+  db: Kysely<DB>,
+  battle: BattleWithRoster,
+): Promise<BattlePanelPayload> {
+  const actor = actingCombatant(battle,);
+  const items = actor ? await listUsableBattleItems({ database: db, }, actor.id,) : [];
+  const view = serializeBattle(battle, items, await loadBattleEnvironment(db, battle.worldId,),);
+  if (battle.status === "active") { return { battle: view, }; }
+  return { battle: view, summary: buildBattleSummary(battle, inferBattleWinner(battle,),), };
 }
 
 /**

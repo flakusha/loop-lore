@@ -2678,3 +2678,10 @@ export interface SavedSearches {
   created_at: Generated<string>;
   updated_at: Generated<string>;
 }
+
+// ── cron_job_state ────────────────────────────────────────────
+export interface CronJobState {
+  name: string;
+  last_success_at: string | null;
+  claimed_at: string | null;
+}

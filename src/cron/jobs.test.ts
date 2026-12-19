@@ -36,6 +36,7 @@ describe("cron default jobs", () => {
       "logs.retention",
       "chat.archive-expiration",
       "async.offload",
+      "assets.lifecycle",
       "crypto.key-rotation-check",
       "memory.decay",
       "memory.purge",

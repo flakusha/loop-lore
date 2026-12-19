@@ -27,6 +27,8 @@ export interface CronJobDef {
   enabled: boolean;
   /** Let the process exit while scheduled (default true — maintenance never blocks shutdown). */
   unref?: boolean;
+  /** Daily maintenance job replayed once after boot recovery if missed. */
+  catchUp?: boolean;
   /** Unit of work. Throw/reject → recorded + logged, job reschedules. */
   run: (ctx: JobContext,) => Promise<unknown>;
 }

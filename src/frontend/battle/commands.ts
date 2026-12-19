@@ -75,6 +75,17 @@ export interface BattleItemView {
   quantity: number;
 }
 
+/** Deterministic end-of-battle summary delivered with terminal battle payloads. */
+export interface BattleSummaryView {
+  battleId: string;
+  over: boolean;
+  winner: "player" | "enemy" | null;
+  rounds: number;
+  survivors: string[];
+  fallen: string[];
+  lines: string[];
+}
+
 /** */
 export interface BattleView {
   id: string;
@@ -88,6 +99,8 @@ export interface BattleView {
   log: BattleLogEntryView[];
   /** Active world-conditions labels (empty when the battle has no world or none apply). */
   environmentalEffects?: EnvironmentalEffect[];
+  /** Deterministic end card for terminal battles. */
+  summary?: BattleSummaryView;
 }
 
 /** */

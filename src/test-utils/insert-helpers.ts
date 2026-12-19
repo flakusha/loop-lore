@@ -5233,6 +5233,7 @@ export async function insertAssets(
     license?: string | null;
     attribution?: string | null;
     phash?: string | null;
+    archived_at?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7481,4 +7482,16 @@ export async function insertSavedSearches(
     ...restOpts,
   },);
   return id;
+}
+
+/** Insert a cron_job_state row. */
+export async function insertCronJobState(
+  db: Db,
+  opts: { name: string; last_success_at?: string | null; claimed_at?: string | null },
+): Promise<string> {
+  const { ...restOpts } = opts;
+  await insertRow(db, "cron_job_state", {
+    ...restOpts,
+  },);
+  return (restOpts as Record<string, unknown>).name as string;
 }

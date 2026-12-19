@@ -28,7 +28,7 @@ export interface OffloadPassOpts {
 export async function runOffloadPass(
   database: Kysely<DB>,
   opts: OffloadPassOpts,
-): Promise<{ offloaded: number; expired: number; pruned: number }> {
+): Promise<{ offloaded: number; expired: number; pruned: number; rowsDeleted: number }> {
   const log = getLogger().child({ module: "async-offload", },);
   const { minAgeMs, ttlMs, maxInlineBytes, } = opts;
   let offloaded = 0;
@@ -126,6 +126,31 @@ export async function runOffloadPass(
     } catch { /* already gone */ }
   }
 
+  // Prune expired rows past the same 2×TTL safety cutoff in bounded chunks.
+  // Active/in-flight statuses are never selected and non-expired rows stay
+  // until they cross the cutoff. Orphan-file cleanup below stays independent
+  // of row pruning: a stale spill file with no row still gets swept.
+  let rowsDeleted = 0;
+  while (true) {
+    const batch = await database
+      .selectFrom("request_results",)
+      .select("id",)
+      .where("status", "=", "expired",)
+      .where("completed_at", "<=", oldCutoff,)
+      .limit(500,)
+      .execute();
+
+    if (batch.length === 0) { break; }
+    const result = await database
+      .deleteFrom("request_results",)
+      .where("id", "in", batch.map((row,) => row.id),)
+      .executeTakeFirst();
+
+    const shape = result as unknown as { numDeletedRows?: number | bigint } | undefined;
+    rowsDeleted += Number(shape?.numDeletedRows ?? batch.length,);
+    if (batch.length < 500) { break; }
+  }
+
   const pruned = await pruneOrphanSpills(database, { ttlMs, now, },);
-  return { offloaded, expired, pruned, };
+  return { offloaded, expired, pruned, rowsDeleted, };
 }

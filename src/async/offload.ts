@@ -114,8 +114,8 @@ export class OffloadDaemon {
    * Run a single offload pass (re-entrancy guarded; returns zeros if already running).
    * @returns counts `{ offloaded, expired, pruned }` for this pass.
    */
-  async runOnce(): Promise<{ offloaded: number; expired: number; pruned: number }> {
-    if (this.running) { return { offloaded: 0, expired: 0, pruned: 0, }; }
+  async runOnce(): Promise<{ offloaded: number; expired: number; pruned: number; rowsDeleted: number }> {
+    if (this.running) { return { offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, }; }
     this.running = true;
     try {
       return await runOffloadPass(this.database, {

@@ -8,6 +8,7 @@
 // failing job is logged + recorded instead of killing the process.
 
 import { featuresForOpts, } from "../features/surface";
+import { recordJobSuccess, } from "./catch-up";
 import type { CronFactory, CronJobDef, JobContext, JobStatusEntry, Scheduler, SchedulerDeps, } from "./types";
 
 /**
@@ -118,6 +119,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
     try {
       try {
         const result = await job.def.run(ctx,);
+        if (job.def.catchUp === true) { await recordJobSuccess(database, job.def.name,); }
         job.lastRunAt = new Date().toISOString();
         job.lastError = null;
         job.runCount += 1;

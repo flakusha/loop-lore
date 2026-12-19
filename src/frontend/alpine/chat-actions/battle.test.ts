@@ -223,6 +223,37 @@ describe("battleActionHandlers rendering actions", () => {
     expect(ctx.rendered,).toEqual([null,],);
   });
 
+  test("battle-ended renders a persisted terminal payload with its summary", () => {
+    const ctx = buildCtx();
+    const summary = {
+      battleId: "b1",
+      over: true,
+      winner: "player",
+      rounds: 3,
+      survivors: ["Hero",],
+      fallen: ["Ogre",],
+      lines: ["**Combat over - the party win!**", "Rounds: 3",],
+    };
+
+    battleActionHandlers["battle-ended"]!(ctx, {
+      battleId: "b1",
+      battle: {
+        ...validBattle.battle,
+        status: "completed",
+        combatants: [
+          { ...validBattle.battle.combatants[0], },
+          { ...validBattle.battle.combatants[1], hp: 0, },
+        ],
+      },
+      summary,
+    }, "chat-1",);
+
+    expect(ctx.rendered,).toHaveLength(1,);
+    const view = ctx.rendered[0] as { status: string; summary?: unknown };
+    expect(view.status,).toBe("completed",);
+    expect(view.summary,).toEqual(summary,);
+  });
+
   test("forwards action economy when the backend delivers counters", () => {
     const ctx = buildCtx();
     battleActionHandlers["battle-started"]!(ctx, {

@@ -3398,6 +3398,7 @@ export const AssetsSchema = t.Object({
   license: t.Optional(t.String(),),
   attribution: t.Optional(t.String(),),
   phash: t.Optional(t.String(),),
+  archived_at: t.Optional(t.String(),),
 },);
 
 // ── asset_transforms ────────────────────────────────────────────
@@ -4546,4 +4547,11 @@ export const SavedSearchesSchema = t.Object({
   filters: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
+},);
+
+// ── cron_job_state ────────────────────────────────────────────
+export const CronJobStateSchema = t.Object({
+  name: t.Optional(t.String(),),
+  last_success_at: t.Optional(t.String(),),
+  claimed_at: t.Optional(t.String(),),
 },);

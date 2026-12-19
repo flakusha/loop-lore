@@ -3,7 +3,8 @@
 
 # TASK: server-side chat drafts (multi-device sync, last-write-wins)
 
-**Status:** Not Started
+**Status:** Wontfix
+**Status Note:** [2026-12-19] local-only decision — no server draft storage/sync in this slice; see Decision below
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** security, authorization, stale state, idempotency
@@ -24,5 +25,9 @@ Evidence: src/frontend/alpine/chat-drafts.ts is local-only (localStorage snapsho
 - [ ] Tests passing
 - [ ] Documentation updated
 
+
+## Decision (2026-12-19)
+
+Keep chat drafts local-only. `src/frontend/alpine/chat-drafts.ts` snapshots composer text to `localStorage` per chat, and no server-side plaintext or client-encrypted draft blob/endpoint will be added. This preserves the stated plaintext-on-device privacy posture (REVIEW-fe-plan W12); cross-device sync is deliberately dropped rather than building a second storage/sync path. Existing local draft persistence (TASK-composer-draft-persistence) remains the shipped behavior.
 
 git issue: be91308

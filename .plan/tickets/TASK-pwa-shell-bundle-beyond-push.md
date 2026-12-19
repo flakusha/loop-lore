@@ -3,7 +3,8 @@
 
 # TASK: PWA shell bundle beyond push (install prompt, app badge, share target, file handlers)
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** [2026-12-19] Verified all bundle legs shipped: deferred install prompt, unread app badge, share_target/file_handlers filename-confirm intake (W16); targeted PWA tests 57 pass
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** security, stale state, accessibility
@@ -18,13 +19,13 @@ Evidence (.tmp/intercom/FOLLOWUPS-research-1216.md S6): PWA shell bundle (instal
 
 **Acceptance Criteria:**
 
-- [ ] Install prompt is handled (deferred prompt captured and offered in-app, not the raw browser prompt only)
-- [ ] App badge reflects unread state and clears with it
-- [ ] Share target and file handlers route shared/file content to a review screen first (S4.7); nothing is imported without user confirmation
-- [ ] W16 sub-decision implemented as recorded: filename-confirm flow only; no new parse-only/preview endpoint is added
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Install prompt is handled (deferred prompt captured and offered in-app, not the raw browser prompt only)
+- [x] App badge reflects unread state and clears with it
+- [x] Share target and file handlers route shared/file content to a review screen first (S4.7); nothing is imported without user confirmation
+- [x] W16 sub-decision implemented as recorded: filename-confirm flow only; no new parse-only/preview endpoint is added
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated (inline PWA JSDoc + ticket notes)
 
 
 git issue: df7e461

@@ -27,6 +27,13 @@ interface Manifest {
   start_url: string;
   display: string;
   icons?: ManifestIcon[];
+  share_target?: {
+    action: string;
+    method: string;
+    enctype: string;
+    params: { title?: string; text?: string; url?: string };
+  };
+  file_handlers?: { action: string; accept: Record<string, string[]> }[];
 }
 
 /** @returns the IHDR pixel dimensions of a PNG file. */
@@ -75,6 +82,25 @@ describe("web app manifest", () => {
       expect(existsSync(file,),).toBe(true,);
       const { width, height, } = pngSize(file,);
       expect(`${width}x${height}`,).toBe(icon.sizes,);
+    }
+  });
+
+  test("declares a share target into the characters import intake", () => {
+    const share = manifest.share_target;
+    expect(share?.method,).toBe("GET",);
+    expect(share?.params.url,).toBe("url",);
+    expect(share?.action,).toContain("/views/characters",);
+    const url = new URL(share?.action ?? "", "https://example.test",);
+    expect(url.pathname,).toBe("/views/characters",);
+    expect(url.searchParams.get("pwa",),).toBe("share",);
+  });
+
+  test("declares file handlers for the importer's accepted extensions", () => {
+    const handler = manifest.file_handlers?.[0];
+    expect(handler?.action,).toBe("/views/characters",);
+    const extensions = Object.values(handler?.accept ?? {},).flat();
+    for (const ext of [".json", ".png", ".yaml", ".yml", ".toml", ".charx",]) {
+      expect(extensions,).toContain(ext,);
     }
   });
 

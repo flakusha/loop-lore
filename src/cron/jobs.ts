@@ -48,6 +48,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "telemetry.retention",
       schedule: "0 3 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, },) => {
         const { runRetentionCleanup, } = await import("../telemetry/cleanup");
         await runRetentionCleanup(database,);
@@ -57,6 +58,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "chat.unread-reconcile",
       schedule: "10 4 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, },) => {
         const { runUnreadReconcile, } = await import("../chat/service/unread-reconcile");
         await runUnreadReconcile(database,);
@@ -66,6 +68,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "logs.retention",
       schedule: "30 3 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, },) => {
         const { runLogRetentionCleanup, } = await import("../logger/retention");
         await runLogRetentionCleanup(database,);
@@ -75,6 +78,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "chat.archive-expiration",
       schedule: "0 3 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, logger, },) => {
         const { runArchiveExpirationGc, } = await import("../gc/archive-expiration");
         const summary = await runArchiveExpirationGc(database, { logger, },);
@@ -95,6 +99,25 @@ export function defaultJobs(): CronJobDef[] {
           ttlMs: 24 * 60 * 60 * 1000,
           maxInlineBytes: store.config.maxInlineBytes,
         },);
+      },
+    },),
+    defineJob({
+      name: "assets.lifecycle",
+      schedule: "30 4 * * *",
+      enabled: true,
+      catchUp: true,
+      run: async ({ database, config, logger, },) => {
+        const { runAssetLifecycle, } = await import("../assets/lifecycle");
+        const summary = await runAssetLifecycle({ database, uploadDir: config.assets.uploadDir, },);
+        logger.info("asset lifecycle pass complete", {
+          module: "cron",
+          archived: summary.archived.length,
+          deleted: summary.deleted.length,
+          orphans: summary.orphans.length,
+          quotaEvicted: summary.quotaEvicted.length,
+        },);
+
+        return summary;
       },
     },),
     defineJob({
@@ -125,6 +148,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "memory.purge",
       schedule: "0 5 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, logger, },) => {
         // Soft-mark only; hard delete stays an explicit config opt-in.
         const { purgeStaleMemories, } = await import("../memory/purge");
@@ -333,6 +357,7 @@ export function defaultJobs(): CronJobDef[] {
       name: "models.rankings-prune",
       schedule: "0 3 * * *",
       enabled: true,
+      catchUp: true,
       run: async ({ database, logger, },) => {
         const { pruneRankings, } = await import("../models/rankings");
         const deleted = await pruneRankings(database,);
