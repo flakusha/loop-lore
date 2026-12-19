@@ -19,7 +19,7 @@
 import type { TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 

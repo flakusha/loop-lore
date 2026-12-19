@@ -16,7 +16,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { containsProfanity, filter, } from "./service";
 
 const RUNS = { numRuns: 200, seed: 20261024, };

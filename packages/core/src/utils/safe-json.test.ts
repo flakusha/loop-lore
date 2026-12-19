@@ -1,5 +1,5 @@
 import { describe, expect, it, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { DEFAULT_MAX_SIZE, } from "./safe-fetch/constants";
 import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "./safe-json";
 

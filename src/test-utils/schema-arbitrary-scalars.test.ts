@@ -11,7 +11,7 @@
  * TypeBox builder in the other suite can express.
  */
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { asNode, integerArb, normalizeZeros, numberArb, stringArb, } from "./schema-arbitrary-scalars";
 
 describe("asNode", () => {

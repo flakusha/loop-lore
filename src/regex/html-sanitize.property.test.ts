@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   ON_EVENT_DOUBLE,
   ON_EVENT_SINGLE,

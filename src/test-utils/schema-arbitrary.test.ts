@@ -5,7 +5,7 @@ import type { TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
 import { t, } from "elysia";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import * as actors from "../validation/schemas/actors";
 import * as assets from "../validation/schemas/assets";
 import * as chat from "../validation/schemas/chat";

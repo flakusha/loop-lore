@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { createMusicLinkService, } from "./music-links";
 import { extractTrackId, toEmbedSrc, } from "./music-links/url";

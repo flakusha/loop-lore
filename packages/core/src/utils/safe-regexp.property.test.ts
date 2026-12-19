@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { compileSafeRegExp, hasSafeShape, } from "./safe-regexp";
 
 const RUNS = { numRuns: 200, seed: 20261024, };
