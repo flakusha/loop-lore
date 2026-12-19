@@ -22,6 +22,7 @@ import { messageReactionsRoutes, } from "../message-reactions";
 import { messageSeenRoutes, } from "../message-seen";
 import { messagesRoutes, } from "../messages";
 import { musicLinksRoutes, } from "../music-links";
+import { ragRoutes, } from "../rag";
 import { scheduledRoutes, } from "../scheduled";
 import { vnGenerateRoutes, } from "../vn-generate";
 import { voiceNoteRoutes, } from "../voice-notes";
@@ -55,6 +56,7 @@ export function chatsSurface(opts: RegisterPluginsOpts,) {
       .use(chatPinRoutes(handleOpts, prefix,),)
       .use(chatExportRoutes(handleOpts, prefix,),)
       .use(chatContextRoutes(handleOpts, prefix,),)
+      .use(ragRoutes({ database, }, prefix,),)
       .use(invitesRoutes(handleOpts, prefix,),)
       .use(worldInvitesRoutes(handleOpts, prefix,),)
       .use(vnGenerateRoutes({ database, config, }, prefix,),)

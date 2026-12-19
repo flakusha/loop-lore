@@ -15,6 +15,7 @@ import type { ResponseLengthConfig, } from "../../chat/response-length";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { GenerationMessage, } from "../../generation/gen-types-options";
+import type { EmbedFn, } from "../../rag/ingest/types";
 
 /** */
 import type { AssembleRole, AssemblyInjectables, InjectableReport, } from "./carriage-isolation";
@@ -152,6 +153,7 @@ const VOLATILE_SECTIONS = new Set([
   "outfitContext",
   "lore",
   "memories",
+  "ragContext",
   "events",
   "storyContext",
   "travelPrompts",
@@ -324,6 +326,12 @@ export interface AssembleContext {
    * of flaky coin flips (see `memories-keyphrase.test.ts`).
    */
   randomFn?: () => number;
+  /**
+   * Injectable embedder for the RAG context section. Omitted in production
+   * (the shared provider runs); tests pass a deterministic vector source so
+   * retrieval is not network- or model-dependent.
+   */
+  ragEmbed?: EmbedFn;
   /** Current turn number for injection cooldowns. Derived from the chat when omitted. */
   turnNumber?: number;
   /** memoryId → last injected turn. Derived from the audit log when omitted. */
@@ -390,6 +398,7 @@ export const PRIORITY = {
   turnSkipAbsence: 0,
   lore: 2,
   memories: 3,
+  ragContext: 3,
   dynamicContext: 0,
   recentEvents: 0,
   interactionContext: 0,
@@ -445,6 +454,7 @@ export const SECTION_LOSSLESSNESS = {
   turnSkipAbsence: "lossless",
   lore: "lossy",
   memories: "lossy",
+  ragContext: "lossy",
   dynamicContext: "lossless",
   recentEvents: "lossy",
   interactionContext: "lossless",

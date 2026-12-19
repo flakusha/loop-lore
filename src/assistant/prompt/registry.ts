@@ -34,6 +34,7 @@ import { outputLanguageSection, } from "./sections/output-language";
 import { styleSection, } from "./sections/output-style";
 import { pluginAgentRoleSection, } from "./sections/plugin-agent-role";
 import { postHistorySection, } from "./sections/post-history";
+import { ragContextSection, } from "./sections/rag-context";
 import { recentEventsSection, } from "./sections/recent-events";
 import { storyContextSection, } from "./sections/story-context";
 import { systemSection, } from "./sections/system";
@@ -84,6 +85,9 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   actorGrowthSection,
   loreSection,
   memorySection,
+  // Retrieved chat-scoped RAG documents; emits nothing (byte-identical
+  // prompt) when the store has no hit for the latest user turn.
+  ragContextSection,
   eventSection,
   storyContextSection,
   travelSection,
