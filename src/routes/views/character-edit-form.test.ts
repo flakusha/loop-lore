@@ -57,6 +57,12 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("keep it short",);
   });
 
+  test("renders the gallery picker button next to the avatar controls", () => {
+    const html = buildEditFormHtml(BASE,);
+    expect(html,).toContain('data-testid="avatar-pick-gallery"',);
+    expect(html,).toContain('id="avatar-preview"',);
+  });
+
   test("renders voice upload and remove controls", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain('id="char-voice-id"',);

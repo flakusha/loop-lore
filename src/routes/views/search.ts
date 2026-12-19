@@ -90,7 +90,8 @@ async function serveGallerySearch(
     return htmlResponse(renderGalleryEmptyState("search",),);
   }
 
-  return htmlResponse(renderGalleryCards(viewModel,),);
+  const action = params.get("select",) === "1" ? "pick" : "preview";
+  return htmlResponse(renderGalleryCards(viewModel, { action, },),);
 }
 
 /**

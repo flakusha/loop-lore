@@ -213,12 +213,17 @@ globalThis.filterBar = function() {
       const el = (this as unknown as { $el: HTMLElement }).$el;
       const searchUrl = el.closest<HTMLElement>("[data-search-url]",)?.dataset.searchUrl ?? "/dynamic/gallery/search";
       const targetId = el.closest<HTMLElement>("[data-target-id]",)?.dataset.targetId ?? "asset-grid";
-      const params = new URLSearchParams();
+      // Keep any query already carried by data-search-url (e.g. the picker"s
+      // select=1) instead of starting a second "?" segment.
+      const queryStart = searchUrl.indexOf("?",);
+      const baseUrl = queryStart === -1 ? searchUrl : searchUrl.slice(0, queryStart,);
+      const params = new URLSearchParams(queryStart === -1 ? "" : searchUrl.slice(queryStart + 1,),);
       if (this.query) { params.set("q", this.query,); }
       if (this.typeFilter !== "all") { params.set("type", this.typeFilter,); }
       if (this.sortBy !== "name") { params.set("sort", this.sortBy,); }
       if (this.tagFilter !== "all") { params.set("tag", this.tagFilter,); }
-      const url = `${searchUrl}?${params.toString()}`;
+      const query = params.toString();
+      const url = query ? `${baseUrl}?${query}` : baseUrl;
       globalThis.htmx.ajax("GET", url, { target: `#${targetId}`, swap: "innerHTML", },);
     },
     /**

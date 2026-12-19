@@ -76,6 +76,7 @@ declare global {
   var updateAvatarFocusPreview: () => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
   var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
+  var pickCharacterAvatar: () => void;
   var clearAvatar: () => void;
   var clearVoiceSample: () => void;
   // (filterAssets removed — gallery search now server-driven)

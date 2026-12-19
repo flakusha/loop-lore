@@ -158,6 +158,32 @@ describe("views/gallery-cards renderer", () => {
     expect(nsfw,).not.toContain('"onerror=',);
     expect(nsfw,).not.toContain("');",);
   });
+
+  test("pick mode emits data attributes and dispatches the selection", () => {
+    const picked: GalleryAssetItem = {
+      id: `x"o'a<t>)`,
+      filename: "pick.png",
+      assetType: "image",
+      sizeBytes: 1,
+      createdAt: "2026-01-01 00:00:00",
+      thumbUrl: "/api/v1/assets/pick/thumb",
+      previewIcon: "🖼️",
+      previewLabel: "Image",
+      tags: [],
+      nsfw: false,
+    };
+
+    const html = renderGalleryCards({ assets: [picked,], page: 1, pageSize: 200, }, { action: "pick", },);
+
+    // Dynamic values stay in HTML-escaped data-* attributes.
+    expect(html,).toContain(`data-asset-id="x&quot;o&#x27;a&lt;t&gt;)"`,);
+    expect(html,).toContain(`data-asset-filename="pick.png"`,);
+    expect(html,).toContain(`data-asset-type="image"`,);
+    expect(html,).toContain(`data-asset-thumb="/api/v1/assets/pick/thumb"`,);
+    // The card dispatches the selection instead of opening the preview.
+    expect(html,).toContain(`$dispatch('asset-picked'`,);
+    expect(html,).not.toContain("openAssetPreviewById",);
+  });
 });
 
 describe("views/gallery", () => {

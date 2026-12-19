@@ -13,12 +13,23 @@ import { formatSize, } from "../../utils/format-size";
 import { escapeHtml, escapeHtmlAndJsString, } from "./escape-html";
 import type { GalleryGridViewModel, GallerySearchViewModel, } from "./view-models/gallery-grid";
 
+/** Options for the shared gallery card renderer. */
+export interface GalleryCardOptions {
+  /** "preview" (default) opens the preview modal; "pick" dispatches `asset-picked`. */
+  action?: "preview" | "pick";
+}
+
 /**
  * @param viewModel - the grid or search view-model; only `assets` is read
+ * @param options - card action: preview (default) or pick
  * @returns the asset card markup, or the empty state when there are no assets
  */
-export function renderGalleryCards(viewModel: GalleryGridViewModel | GallerySearchViewModel,): string {
+export function renderGalleryCards(
+  viewModel: GalleryGridViewModel | GallerySearchViewModel,
+  options: GalleryCardOptions = {},
+): string {
   if (viewModel.assets.length === 0) { return renderGalleryEmptyState("grid",); }
+  const action = options.action ?? "preview";
   const cards = viewModel.assets.map((a,) => {
     const filename = escapeHtml(a.filename,);
     const size = formatSize(a.sizeBytes,);
@@ -49,7 +60,19 @@ export function renderGalleryCards(viewModel: GalleryGridViewModel | GallerySear
     // helper (HTML attribute + JS string).
     const idHtml = escapeHtml(a.id,);
     const idJs = escapeHtmlAndJsString(a.id,);
-    return `<div class="asset-card" data-tags="${tags}" tabindex="0" role="button" x-on:click="window.openAssetPreviewById('${idJs}')" x-on:keydown.enter.prevent="window.openAssetPreviewById('${idJs}')" x-on:keydown.space.prevent="window.openAssetPreviewById('${idJs}')" data-testid="asset-card-${idHtml}">
+    // Pick mode keeps every dynamic value in data-* attributes (HTML-escaped)
+    // and dispatches the selection; preview mode keeps the existing call.
+    const activate = action === "pick"
+      ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null })"
+      : `window.openAssetPreviewById('${idJs}')`;
+
+    const pickData = action === "pick"
+      ? ` data-asset-id="${idHtml}" data-asset-filename="${filename}" data-asset-type="${
+        escapeHtml(a.assetType,)
+      }" data-asset-thumb="${escapeHtml(a.thumbUrl ?? "",)}"`
+      : "";
+
+    return `<div class="asset-card"${pickData} data-tags="${tags}" tabindex="0" role="button" x-on:click="${activate}" x-on:keydown.enter.prevent="${activate}" x-on:keydown.space.prevent="${activate}" data-testid="asset-card-${idHtml}">
       <div class="thumb${a.nsfw ? " nsfw-coverable" : ""}"${blurScope}>${thumbForAsset(a,)}${revealButton}</div>
       <div class="details">
         <span class="name">${filename}</span>

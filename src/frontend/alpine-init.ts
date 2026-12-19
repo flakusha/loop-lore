@@ -32,6 +32,7 @@ import "./ui";
 import "./asset-preview";
 // ── 10a. TASK-001: centered asset preview modal + avatar centerer ──
 import "./components/asset-preview-modal";
+import "./components/asset-picker";
 import "./components/avatar-centerer";
 // ── 10b. TASK-023: 3D view mode switcher (orbit/first-person/cinematic) ──
 import "./scene/view-mode";

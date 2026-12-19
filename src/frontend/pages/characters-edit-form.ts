@@ -190,6 +190,26 @@ globalThis.clearVoiceSample = function() {
   showToast("info", "Voice sample removed — save to apply",);
 };
 
+globalThis.pickCharacterAvatar = function() {
+  globalThis.openAssetPicker({
+    accept: "image",
+    title: "Choose from gallery",
+    onSelect: (asset,) => {
+      const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
+      if (hidden) { hidden.value = asset.id; }
+      const preview = document.querySelector("#avatar-preview",);
+      if (preview) {
+        // eslint-disable-next-line no-restricted-syntax -- asset.id escapeHtml-d; only static img markup otherwise
+        preview.innerHTML = `<img src="/api/v1/assets/${
+          escapeHtml(asset.id,)
+        }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`;
+      }
+
+      showToast("success", t("toasts.avatarUploadedApply",),);
+    },
+  },);
+};
+
 globalThis.clearAvatar = function() {
   const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
   if (hidden) { hidden.value = ""; }
