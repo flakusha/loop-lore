@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
+// Measured 255 code lines (2026-12-19): the preview pipeline gates share one handler.
 
 /**
  * `/modify` — LLM-assisted modifications with quality gates (epic batch B4,

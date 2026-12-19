@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
+// size-allow: 267
 
 /**
  * LLM prompt-template rendering (FEAT-065-LLM).

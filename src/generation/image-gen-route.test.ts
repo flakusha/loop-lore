@@ -654,6 +654,7 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
       await db.destroy();
     }
   });
+
   it("returns HTTP 403 when the chat does not exist for this user", async () => {
     const { db, } = await createTestDb();
     try {

@@ -106,6 +106,9 @@
       "requiredRole": "member"
     },
     {
+      "name": "voice"
+    },
+    {
       "name": "whatif",
       "requiredRole": "member"
     },
@@ -378,6 +381,7 @@
         "priority",
         "skip",
         "harness",
+        "voice",
         "whatif",
         "workflow",
         "orchestrate",

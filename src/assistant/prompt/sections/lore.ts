@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 271
+// Measured 271 code lines (2026-12-19): bounded candidate loading and the reserved foreshadowing budget share one walk.
 
 /**
  * Lore section — actor and world lore entries. Constant and non-selective
