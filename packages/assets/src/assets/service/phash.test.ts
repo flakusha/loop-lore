@@ -7,19 +7,18 @@
  * the caller opts in for an unencrypted image, and every failure path leaves
  * the upload intact with a NULL value. It is never a dedup key.
  */
-import sharp from "sharp";
-import { AssetType, } from "../../../../../src/db/enums";
 import { afterAll, expect, test, } from "bun:test";
-import { computePerceptualHash, DHASH_PREFIX, DHASH_SIZE, DHASH_TIMEOUT_SECONDS, encodeDHash, } from "./phash";
-import { computePerceptualHash, DHASH_PREFIX, encodeDHash, } from "./phash";
-import { createAsset, } from "./create";
-import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
-import { describePristine, } from "../../../../../src/test-utils/pristine";
-import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
-import { join, } from "node:path";
-import { makeMinimalPng, } from "../test-helpers";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+import sharp from "sharp";
+import { AssetType, } from "../../../../../src/db/enums";
+import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
+import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
+import { describePristine, } from "../../../../../src/test-utils/pristine";
+import { makeMinimalPng, } from "../test-helpers";
+import { createAsset, } from "./create";
+import { computePerceptualHash, DHASH_PREFIX, DHASH_SIZE, DHASH_TIMEOUT_SECONDS, encodeDHash, } from "./phash";
 
 // 32x32 grayscale ramp (x*7 + y*13 mod 256) as PNG. Embedded, not generated,
 // so the expected dHash below is a fixed fixture rather than a second sharp run.
