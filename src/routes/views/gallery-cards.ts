@@ -9,6 +9,7 @@
  */
 
 import type { AssetType, } from "../../db/enums";
+import { jsonStringifyOr, } from "../../utils";
 import { formatSize, } from "../../utils/format-size";
 import { escapeHtml, escapeHtmlAndJsString, } from "./escape-html";
 import type { GalleryGridViewModel, GallerySearchViewModel, } from "./view-models/gallery-grid";
@@ -62,14 +63,15 @@ export function renderGalleryCards(
     const idJs = escapeHtmlAndJsString(a.id,);
     // Pick mode keeps every dynamic value in data-* attributes (HTML-escaped)
     // and dispatches the selection; preview mode keeps the existing call.
+    const tagsJson = escapeHtml(jsonStringifyOr(a.tags, "[]",),);
     const activate = action === "pick"
-      ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null })"
+      ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null, tags: JSON.parse($el.dataset.assetTags || '[]') })"
       : `window.openAssetPreviewById('${idJs}')`;
 
     const pickData = action === "pick"
       ? ` data-asset-id="${idHtml}" data-asset-filename="${filename}" data-asset-type="${
         escapeHtml(a.assetType,)
-      }" data-asset-thumb="${escapeHtml(a.thumbUrl ?? "",)}"`
+      }" data-asset-thumb="${escapeHtml(a.thumbUrl ?? "",)}" data-asset-tags="${tagsJson}"`
       : "";
 
     return `<div class="asset-card"${pickData} data-tags="${tags}" tabindex="0" role="button" x-on:click="${activate}" x-on:keydown.enter.prevent="${activate}" x-on:keydown.space.prevent="${activate}" data-testid="asset-card-${idHtml}">

@@ -25,6 +25,7 @@ const originals: Record<string, unknown> = {
 
 let ajaxCalls: AjaxCall[];
 let focused: string[];
+let filterAttrs: Record<string, string>;
 let doc: {
   activeElement: null;
   contains: () => boolean;
@@ -35,6 +36,7 @@ let doc: {
 beforeEach(() => {
   ajaxCalls = [];
   focused = [];
+  filterAttrs = {};
   host.HTMLElement = class {};
   host.requestAnimationFrame = (callback: () => void,) => callback();
   host.htmx = {
@@ -47,10 +49,21 @@ beforeEach(() => {
     activeElement: null,
     contains: () => true,
     body: { style: { overflow: "", }, },
-    querySelector: (selector: string,) =>
-      selector === "#asset-picker-modal"
-        ? { querySelector: () => ({ focus: () => focused.push("first",), }), }
-        : null,
+    querySelector: (selector: string,) => {
+      if (selector === "#asset-picker-modal") {
+        return { querySelector: () => ({ focus: () => focused.push("first",), }), };
+      }
+
+      if (selector === "#asset-picker-filter") {
+        return {
+          setAttribute: (name: string, value: string,) => {
+            filterAttrs[name] = value;
+          },
+        };
+      }
+
+      return null;
+    },
   };
 
   host.document = doc;
@@ -70,13 +83,23 @@ test("buildAssetPickerSearchUrl seeds select mode and filters", () => {
 
 test("open locks the page, titles the modal and loads the grid", () => {
   const state = assetPicker();
-  state.open({ accept: "image", title: "Pick an asset", onSelect: () => {}, },);
+  state.open({ accept: "image", title: "Pick an asset", entityType: "actor", entityId: "a1", onSelect: () => {}, },);
 
   expect(state.isOpen,).toBe(true,);
   expect(state.title,).toBe("Pick an asset",);
   expect(doc.body.style.overflow,).toBe("hidden",);
+  // The filter bar is seeded with the same scope, so its next search merges
+  // select/type/entity instead of dropping them.
+  expect(filterAttrs["data-search-url"],).toBe(
+    "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1",
+  );
+
   expect(ajaxCalls,).toEqual([
-    { method: "GET", url: "/dynamic/gallery/search?select=1&type=image", target: "#asset-picker-grid", },
+    {
+      method: "GET",
+      url: "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1",
+      target: "#asset-picker-grid",
+    },
   ],);
 
   expect(focused,).toEqual(["first",],);
@@ -94,8 +117,8 @@ test("select filters by accept, hands the asset to onSelect, then closes", () =>
   state.select({ id: "wrong", filename: "a.mp3", assetType: "audio", },);
   expect(picked,).toEqual([],);
 
-  state.select({ id: "ok", filename: "b.png", assetType: "image", thumbUrl: "/t", },);
-  expect(picked,).toEqual([{ id: "ok", tags: [], },],);
+  state.select({ id: "ok", filename: "b.png", assetType: "image", thumbUrl: "/t", tags: ["cozy",], },);
+  expect(picked,).toEqual([{ id: "ok", tags: ["cozy",], },],);
   expect(state.isOpen,).toBe(false,);
 });
 

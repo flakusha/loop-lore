@@ -90,8 +90,12 @@ export function assetPicker(): AssetPickerState {
       restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       if (savedOverflow === null) { savedOverflow = document.body.style.overflow; }
       document.body.style.overflow = "hidden";
+      // Seed the embedded filter bar with the same scope as the first load, so
+      // every later search (which merges into this query) keeps accept/entity.
+      const searchUrl = buildAssetPickerSearchUrl(options,);
+      document.querySelector<HTMLElement>("#asset-picker-filter",)?.setAttribute("data-search-url", searchUrl,);
       if (typeof htmx !== "undefined") {
-        htmx.ajax("GET", buildAssetPickerSearchUrl(options,), {
+        htmx.ajax("GET", searchUrl, {
           target: "#asset-picker-grid",
           swap: "innerHTML",
         },);

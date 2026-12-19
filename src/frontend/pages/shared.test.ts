@@ -394,12 +394,19 @@ describeOrSkip("filterBar", () => {
     expect(htmxCalls[0]!.opts,).toEqual({ target: "#asset-grid", swap: "innerHTML", },);
   });
 
-  test("triggerSearch keeps the query already on data-search-url", async () => {
-    const state = await newState({ searchUrl: "/dynamic/gallery/search?select=1", targetId: "asset-picker-grid", },);
+  test("a second picker search keeps accept and entity scope", async () => {
+    const state = await newState({
+      searchUrl: "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1",
+      targetId: "asset-picker-grid",
+    },);
+
     state.query = "sw";
     state.triggerSearch();
 
-    expect(htmxCalls[0]!.url,).toBe("/dynamic/gallery/search?select=1&q=sw",);
+    expect(htmxCalls[0]!.url,).toBe(
+      "/dynamic/gallery/search?select=1&type=image&entityType=actor&entityId=a1&q=sw",
+    );
+
     expect(htmxCalls[0]!.opts,).toEqual({ target: "#asset-picker-grid", swap: "innerHTML", },);
   });
 

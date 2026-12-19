@@ -169,7 +169,7 @@ describe("views/gallery-cards renderer", () => {
       thumbUrl: "/api/v1/assets/pick/thumb",
       previewIcon: "🖼️",
       previewLabel: "Image",
-      tags: [],
+      tags: ["cozy", "a&b",],
       nsfw: false,
     };
 
@@ -180,6 +180,8 @@ describe("views/gallery-cards renderer", () => {
     expect(html,).toContain(`data-asset-filename="pick.png"`,);
     expect(html,).toContain(`data-asset-type="image"`,);
     expect(html,).toContain(`data-asset-thumb="/api/v1/assets/pick/thumb"`,);
+    // Tags ride along as attribute-escaped JSON (the picker parses them back).
+    expect(html,).toContain(`data-asset-tags="[&quot;cozy&quot;,&quot;a&amp;b&quot;]"`,);
     // The card dispatches the selection instead of opening the preview.
     expect(html,).toContain(`$dispatch('asset-picked'`,);
     expect(html,).not.toContain("openAssetPreviewById",);
