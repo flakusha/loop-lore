@@ -27,7 +27,8 @@ export type AuxTaskName =
   | "adapt"
   | "immersion-audit"
   | "image-prompt"
-  | "minimax-prompt";
+  | "minimax-prompt"
+  | "battle-summary";
 
 /** Per-call options for `callAux`. All optional — runner defaults apply. */
 export interface AuxCallOptions {

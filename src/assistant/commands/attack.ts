@@ -107,11 +107,12 @@ registerCommand("attack", async (args, ctx,): Promise<CommandResult> => {
 
     const updatedBattle = { ...active, combatants: result.combatants, };
     const persisted = (await getBattle({ database: db, }, active.id,)) ?? updatedBattle;
-    const panel = await loadBattlePanelPayload(db, persisted,);
+    const panel = await loadBattlePanelPayload(db, persisted, { config: ctx.config, userId, },);
     const lines = [result.attack.narration, "", formatBattle(updatedBattle,),];
 
     if (result.over && panel.summary) {
       lines.push("", ...panel.summary.lines,);
+      if (panel.summary.prose) { lines.push("", panel.summary.prose,); }
     }
 
     return {

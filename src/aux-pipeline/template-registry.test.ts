@@ -34,6 +34,7 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
     expect(Object.keys(AUX_CLASSIFICATION_TASKS,).sort(),).toEqual(
       [
         "adapt",
+        "battle-summary",
         "carriage",
         "chat-title",
         "gm-tool",

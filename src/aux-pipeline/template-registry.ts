@@ -201,4 +201,12 @@ export const AUX_CLASSIFICATION_TASKS: Readonly<Record<AuxTaskName, Classificati
     // One short SD prompt rewrite; caller passes the profile token hint.
     call: { timeoutMs: 15_000, maxTokens: 400, temperature: 0.7, },
   },),
+  "battle-summary": defineClassificationTask({
+    task: "battle-summary",
+    purpose: "summarize", // revives the dormant summarize default for post-battle prose
+    labels: [],
+    preferClassifier: false,
+    // Bounded prose: short output, hard timeout so it never blocks the command.
+    call: { timeoutMs: 1500, maxTokens: 200, temperature: 0.3, },
+  },),
 };

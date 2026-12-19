@@ -153,12 +153,17 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
       endedAt: new Date().toISOString(),
     };
 
-    // D4-B (LLM prose) and D4-C (VN result overlay) are deferred; see the
-    // battle-end ticket. The deterministic card payload is the first slice.
+    // D4-B: prose is additive and bounded; D4-C (VN result overlay) stays
+    // deferred. The deterministic card payload is authoritative.
     const ended = (await getBattle({ database: db, }, active.id,)) ?? abandoned;
-    const panel = await loadBattlePanelPayload(db, ended,);
+    const panel = await loadBattlePanelPayload(db, ended, { config: ctx.config, userId, },);
+    const summaryLines = (panel.summary ?? { lines: [], }).lines;
+    const systemMessage = panel.summary?.prose
+      ? [...summaryLines, "", panel.summary.prose,].join("\n",)
+      : summaryLines.join("\n",);
+
     return {
-      systemMessage: (panel.summary ?? { lines: [], }).lines.join("\n",),
+      systemMessage,
       action: "battle-ended",
       actionPayload: { battleId: active.id, ...panel, },
       handled: true,
