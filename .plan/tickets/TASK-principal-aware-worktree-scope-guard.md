@@ -3,7 +3,7 @@
 
 # TASK: Principal-aware worktree scope guard
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-rsi-repo-access
@@ -30,6 +30,16 @@ AC: a param-supplied principal is ignored; default (no principal) behavior uncha
 
 **Acceptance Criteria:**
 
-- [ ] A param-supplied principal is ignored
-- [ ] Default (no principal) behavior unchanged (git toplevel) for back-compat
-- [ ] Escape still denied per kind in tests
+- [x] A param-supplied principal is ignored
+- [x] Default (no principal) behavior unchanged (git toplevel) for back-compat
+- [x] Escape still denied per kind in tests
+
+## Resolution
+
+Closed 2026-12-19 (lane `rsi-scope-resolver-1219`, operator decision 9a).
+`ScopeGuardInput` carries the server-resolved `principal`
+(`src/harness/worktree-scope.ts`) and `assertParamsWithinScope` selects the
+root through repo-access `resolveScopeRoot` (git toplevel when absent). Tests
+in `src/harness/worktree-scope.test.ts` cover each principal kind, the
+param-supplied principal being ignored, and the no-principal fallback: 57
+pass / 0 fail across the guard and resolver suites.
