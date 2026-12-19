@@ -86,6 +86,7 @@ import * as validation_imageEdit from "@/validation/schemas/image-edit";
 import * as validation_invites from "@/validation/schemas/invites";
 import * as validation_lore from "@/validation/schemas/lore";
 import * as validation_messages from "@/validation/schemas/messages";
+import * as validation_modelDownload from "@/validation/schemas/model-download";
 import * as validation_musicLinks from "@/validation/schemas/music-links";
 import * as validation_notifications from "@/validation/schemas/notifications";
 import * as validation_nsfw from "@/validation/schemas/nsfw";
@@ -506,6 +507,13 @@ describe("AdminHonkboxDownloadCreateBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminHonkboxDownloadCreateBody,));
 });
 
+describe("AdminHonkboxProvenanceRefreshBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminHonkboxProvenanceRefreshBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_admin.AdminHonkboxProvenanceRefreshBody,));
+});
+
 describe("AdminInferenceAddResponse [validation/responses]", () => {
   test("accepts generated values", async () => checkAllValid(validation_responses.AdminInferenceAddResponse,));
 
@@ -567,6 +575,41 @@ describe("AdminLlamaSwapStatusResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_admin.AdminLlamaSwapStatusResponse,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminLlamaSwapStatusResponse,));
+});
+
+describe("AdminModelDownloadJobResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadJobResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadJobResponse,));
+});
+
+describe("AdminModelDownloadJobsResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadJobsResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadJobsResponse,));
+});
+
+describe("AdminModelDownloadPlanBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadPlanBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadPlanBody,));
+});
+
+describe("AdminModelDownloadPlanResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadPlanResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadPlanResponse,));
+});
+
+describe("AdminModelDownloadStartBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadStartBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadStartBody,));
 });
 
 describe("AdminModelRoleOverrideBody", () => {
@@ -846,6 +889,18 @@ describe("appealIdParam", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_appeals.appealIdParam,));
 });
 
+describe("AssetArchiveBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetArchiveBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetArchiveBody,));
+});
+
+describe("AssetArchiveResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetArchiveResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetArchiveResponse,));
+});
+
 describe("AssetBatchDeleteResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_assets.AssetBatchDeleteResponse,));
 
@@ -870,6 +925,18 @@ describe("AssetIdParams", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_assetTags_helpers.AssetIdParams,));
 });
 
+describe("AssetLifecycleSweepBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetLifecycleSweepBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetLifecycleSweepBody,));
+});
+
+describe("AssetLifecycleSweepResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetLifecycleSweepResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetLifecycleSweepResponse,));
+});
+
 describe("AssetPreferencesBody", () => {
   test("accepts generated values", async () => checkAllValid(validation_assets.AssetPreferencesBody,));
 
@@ -880,6 +947,12 @@ describe("AssetPreferencesResponse", () => {
   test("accepts generated values", async () => checkAllValid(validation_assets.AssetPreferencesResponse,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetPreferencesResponse,));
+});
+
+describe("AssetQuotaEvictBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetQuotaEvictBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetQuotaEvictBody,));
 });
 
 describe("AssetTagListResponse", () => {
@@ -3372,4 +3445,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 525 schemas discovered across 650 module(s).
+// 536 schemas discovered across 652 module(s).
