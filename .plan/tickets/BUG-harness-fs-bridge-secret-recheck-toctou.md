@@ -22,3 +22,5 @@ Implemented + verified in worktree `tree/codegen-wave-1205` (round-2 worker w-fs
 - [x] Implementation complete
 - [x] Tests passing
 - [x] Documentation updated
+
+**Resolution:** Hardened fs bridge via openat2 `RESOLVE_BENEATH` (`src/integrations/harness/fs-openat2.ts`); the descriptor-bound post-open recheck keeps scope and secret-basename checks ahead of any read/write. Verified 2026-12-19 in `tree/verify-closure-1219`: `bun test` on `runtime-fs-openat2.test.ts`, `runtime-fs-reader.test.ts` and `runtime-fs-toctou.test.ts` = 30 pass / 0 fail.
