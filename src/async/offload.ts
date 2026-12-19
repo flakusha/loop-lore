@@ -65,7 +65,6 @@ function getMaxInlineBytes(override: number | undefined, fallback: AsyncStoreCon
 
 /** Offload daemon handle — owns the timer, the re-entrancy guard, and the live {@link DaState}. */
 export class OffloadDaemon {
-
   private readonly log = getLogger().child({ module: "async-offload", },);
 
   private timer: IntervalHandle | null = null;
@@ -73,6 +72,8 @@ export class OffloadDaemon {
   private running = false;
 
   private stopping = false;
+
+  readonly state: DaState;
 
   private readonly intervalMs: number;
 
@@ -88,7 +89,6 @@ export class OffloadDaemon {
 
   private readonly maxDirBytes: number | undefined;
 
-
   constructor(
     private database: Kysely<DB>,
     asyncStoreConfig: AsyncStoreConfig,
@@ -103,6 +103,7 @@ export class OffloadDaemon {
     this.maxDirBytes = config.maxDirBytes;
     this.state = { rowCount: 0, lastWriteAt: Date.now(), eventLoopLagMs: 0, };
     ensureSpillDir();
+  }
 
   /** Start the interval timer. No-op when already started. */
   start(): void {
@@ -119,6 +120,7 @@ export class OffloadDaemon {
       ttlMs: this.ttlMs,
       maxInlineBytes: this.maxInlineBytes,
     },);
+  }
 
   /** Stop the interval timer. Idempotent. */
   stop(): void {
@@ -129,6 +131,7 @@ export class OffloadDaemon {
     }
 
     this.log.info("offload daemon stopped",);
+  }
 
   /**
    * Run a single offload pass (re-entrancy guarded; returns zeros if already running).
@@ -150,10 +153,7 @@ export class OffloadDaemon {
       this.running = false;
       this.state.lastWriteAt = Date.now();
     }
-
-  private readonly maxInlineBytes: number;
-
-  private readonly deleteExpiredAfterMs: number | undefined;
+  }
 }
 
 /**

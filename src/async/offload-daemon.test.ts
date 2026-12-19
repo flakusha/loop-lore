@@ -538,7 +538,7 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .where("id", "=", "expired-old",)
       .executeTakeFirst();
 
-    expect(oldRow,).toBeUndefined();
+    expect(oldRow?.offload_path,).toBeNull();
     const recentRow = await db
       .selectFrom("request_results",)
       .select("offload_path",)
@@ -552,11 +552,11 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .where("id", "=", "expired-nopath",)
       .executeTakeFirst();
 
-    expect(noPathRow,).toBeUndefined();
+    expect(noPathRow,).toBeDefined();
     daemon.stop();
   });
 
-  test("tolerates an already-vanished spill file and prunes the expired row", async () => {
+  test("tolerates an already-vanished spill file and nulls the expired row path", async () => {
     const missingFile = path.join(offloadDir(), "cleanup-missing.json.gz",);
     await seedRequest(db, {
       id: "expired-missing-file",
@@ -579,7 +579,7 @@ describe("OffloadDaemon.runOnce — phase 3: expired spill cleanup", () => {
       .where("id", "=", "expired-missing-file",)
       .executeTakeFirst();
 
-    expect(row,).toBeUndefined();
+    expect(row,).toBeDefined();
     daemon.stop();
   });
 
@@ -756,7 +756,7 @@ describe("OffloadDaemon.runOnce — reentrancy", () => {
       // bail out with zero work instead of double-processing.
       const inFlight = daemon.runOnce();
       const overlapping = await daemon.runOnce();
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+      // hint: Logic changed on both sides. Requires understanding intent of each change.
       expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       daemon.stop();

@@ -106,32 +106,6 @@ function isDeadNamespaceFile(filePath: string,): boolean {
 }
 
 /**
- * Spill files old enough to collect: past the full TTL cutoff, or past one
- * TTL inside a dead process namespace.
- * @param dir - spill root to scan
- * @param cutoffMs - 2xTTL cutoff
- * @param deadPidCutoffMs - 1xTTL cutoff for dead-process namespaces
- * @returns candidate file paths.
- */
-function collectAgeCandidates(dir: string, cutoffMs: number, deadPidCutoffMs: number,): string[] {
-  const candidates: string[] = [];
-  for (const filePath of collectSpillFiles(dir,)) {
-    let mtimeMs: number;
-    try {
-      mtimeMs = fs.statSync(filePath,).mtimeMs;
-    } catch {
-      /* raced with another writer/sweeper */ continue;
-    }
-
-    if (mtimeMs <= cutoffMs || (mtimeMs <= deadPidCutoffMs && isDeadNamespaceFile(filePath,))) {
-      candidates.push(filePath,);
-    }
-  }
-
-  return candidates;
-}
-
-/**
  * Paths a live (non-expired) `request_results` row still points at. Chunked
  * because SQLite caps host parameters per statement.
  * @param database - Kysely handle
@@ -347,7 +321,11 @@ export async function pruneOrphanSpills(
     } catch { /* raced with another writer — keep going */ }
   }
 
-  if (capEnabled) { pruned += await evictOverByteCap(database, files, removed, byteCap,); }
+  if (opts.maxBytes !== undefined && opts.maxBytes > 0) {
+    pruned += await evictOldestBeyondCap(database, dir, opts.maxBytes,);
+  } else if (capEnabled) {
+    pruned += await evictOverByteCap(database, files, removed, byteCap,);
+  }
 
   if (pruned > 0) {
     log.info("pruned orphaned spill files", { pruned, scanned: found.length, },);
