@@ -3,118 +3,19 @@
 
 /**
  * VN branching-choice generation — helper + POST /api/chats/:id/vn/generate-choices.
+ *
+ * Prompt assembly/provider completion lives in ./shared.ts; this module owns
+ * the choice prompt, the JSON list field, and persistence to `vn_choices`.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import { PromptAssembler, } from "../../assistant/prompt-assembler";
-import { checkChatAccess, } from "../../chat/service";
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
-import { resolveProvider, } from "../../generation/providers/registry";
 import { getLogger, type Logger, } from "../../logger";
-import { resolveSystemPrompt, } from "../../prompts";
-import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
-import { forbidden, } from "../../validation/middleware";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { jsonStringifyOr, uid, } from "../../utils";
+import { handleVnGenerateRequest, parseVnJsonList, runVnGeneration, } from "./shared";
 import type { ChoiceGenerationResult, GenerateChoicesBody, VnGenerateRouteOpts, } from "./types";
 
 /** */
 function log(): Logger {
   return getLogger().child({ module: "vn-generate-choices", },);
-}
-
-// ── Prompt Templates ───────────────────────────────────────
-// VN system prompts live in src/prompts/vn.ts (registry defaults); the
-// resolver overlays user overrides from configs/templates/llm.yaml.
-
-// ── Choice Generation ──────────────────────────────────────
-
-/**
- * @param database
- * @param chatId
- * @param body
- * @param config
- * @param userId
- */
-async function generateBranchingChoices(
-  database: Kysely<DB>,
-  chatId: string,
-  body: GenerateChoicesBody,
-  config: Config,
-  userId: string,
-): Promise<ChoiceGenerationResult> {
-  const assembler = new PromptAssembler(database,);
-
-  // Get first actor in chat for prompt assembly
-  const firstParticipant = await database
-    .selectFrom("chat_participants",)
-    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-    .where("chat_participants.chat_id", "=", chatId,)
-    .select("actors.id",)
-    .limit(1,)
-    .executeTakeFirst();
-
-  const actorId = firstParticipant?.id ?? "";
-
-  const assembled = await assembler.assemble({
-    chatId,
-    actorId,
-    modelId: "default",
-    systemPromptOverride: resolveSystemPrompt(config.templates.llm, "vnChoices",),
-    includeStoryContext: true,
-    includeExamples: false,
-    config,
-    task: "vn-choice",
-  },);
-
-  const choiceCount = body.count ?? 3;
-  const styleInstruction = body.style
-    ? `\n\nStyle: ${body.style} choices.`
-    : "";
-
-  const contextInstruction = body.context
-    ? `\n\nContext: ${body.context}`
-    : "";
-
-  const messages = [
-    ...assembled.messages,
-    {
-      role: "user" as const,
-      content:
-        `Generate ${choiceCount} branching choices for scene index ${body.sceneIndex}.${styleInstruction}${contextInstruction}\n\nRespond in JSON format:\n{\n  "choices": [\n    {\n      "label": "Choice label (3-8 words)",\n      "description": "Brief outcome description",\n      "consequences": {},\n      "relationship_impact": {},\n      "mood_impact": {}\n    }\n  ]\n}`,
-    },
-  ];
-
-  // Resolve provider
-  const resolved = await resolveProvider({
-    config,
-    userId,
-    db: database,
-  },);
-
-  // Call LLM
-  const response = await resolved.provider.complete({
-    model: resolved.resolvedModel,
-    messages,
-    apiKey: resolved.resolvedApiKey,
-    params: {
-      temperature: 0.9,
-      maxTokens: body.maxTokens ?? 800,
-    },
-  },);
-
-  const parsed = jsonParseOr<{
-    choices: ChoiceGenerationResult["choices"];
-  }>(response.content, { choices: [], },);
-
-  return {
-    choices: parsed.choices.slice(0, choiceCount,),
-    sceneIndex: body.sceneIndex,
-    metadata: {
-      model: resolved.resolvedModel,
-      provider: resolved.resolvedProviderName,
-    },
-  };
 }
 
 const ChoicesStyleSchema = t.Optional(t.Union([
@@ -142,24 +43,36 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
     new Elysia({ name: "vn-generate-choices", },)
       .post(
         "/:id/vn/generate-choices",
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
+        (ctx: any,) =>
+          handleVnGenerateRequest(ctx, opts, async (chatId, userId,) => {
+            const body = ctx.body as GenerateChoicesBody;
+            const choiceCount = body.count ?? 3;
+            const styleInstruction = body.style
+              ? `\n\nStyle: ${body.style} choices.`
+              : "";
 
-          const { id: chatId, } = ctx.params as { id: string };
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
-          if (!access.ok) { return forbidden(); }
+            const contextInstruction = body.context
+              ? `\n\nContext: ${body.context}`
+              : "";
 
-          const body = ctx.body as GenerateChoicesBody;
-
-          try {
-            const result = await generateBranchingChoices(
+            const outcome = await runVnGeneration({
               database,
+              config: opts.config,
               chatId,
-              body,
-              opts.config,
               userId,
-            );
+              promptPurpose: "vnChoices",
+              task: "vn-choice",
+              userContent:
+                `Generate ${choiceCount} branching choices for scene index ${body.sceneIndex}.${styleInstruction}${contextInstruction}\n\nRespond in JSON format:\n{\n  "choices": [\n    {\n      "label": "Choice label (3-8 words)",\n      "description": "Brief outcome description",\n      "consequences": {},\n      "relationship_impact": {},\n      "mood_impact": {}\n    }\n  ]\n}`,
+              temperature: 0.9,
+              maxTokens: body.maxTokens ?? 800,
+            },);
+
+            const result: ChoiceGenerationResult = {
+              choices: parseVnJsonList(outcome.content, "choices", choiceCount,),
+              sceneIndex: body.sceneIndex,
+              metadata: outcome.metadata,
+            };
 
             // Persist every generated choice so the creator-side
             // GET /api/chats/:id/vn-choices?sceneIndex=N can list them.
@@ -191,11 +104,8 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
               count: choices.length,
             },);
 
-            return jsonResponse({ data: result, },);
-          } catch {
-            return jsonError("Generation failed", 500,);
-          }
-        },
+            return result;
+          },),
         {
           body: ChoicesBodySchema,
           params: t.Object({ id: t.String(), },),

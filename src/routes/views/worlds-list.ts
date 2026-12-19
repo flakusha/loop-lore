@@ -12,9 +12,24 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { createI18nContext, } from "../../middleware/i18n";
 import { jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { escapeHtml, } from "./layout";
+
+const defaultTranslator = createI18nContext("en",).t;
+
+/** License terms shown in the world list card summary. */
+export interface WorldListLicense {
+  kind: string;
+  spdxId: string | null;
+  licenseText: string | null;
+  attributionAuthor: string | null;
+  attributionUrl: string | null;
+  attributionNotice: string | null;
+  allowedUse: string[];
+  prohibitedUse: string[];
+}
 
 /** A world plus its dashboard preview data. */
 export interface WorldListCard {
@@ -26,6 +41,7 @@ export interface WorldListCard {
   npcCount: number;
   timeOfDay: string | null;
   weather: string | null;
+  license: WorldListLicense | null;
 }
 
 /** A world row with only the fields the card needs. */
@@ -34,6 +50,39 @@ export interface WorldListRow {
   name: string;
   description: string | null;
   updated_at: string | null;
+}
+
+function parseListFlagArray(raw: string,): string[] {
+  const parsed = jsonParseOr<unknown>(raw, null,);
+  if (!Array.isArray(parsed,)) { return []; }
+  return parsed.filter((flag,): flag is string => typeof flag === "string");
+}
+
+function decodeListLicense(row: {
+  spdx_or_custom: string;
+  spdx_id: string | null;
+  license_text: string | null;
+  attribution: string;
+  allowed_use: string;
+  prohibited_use: string;
+},): WorldListLicense {
+  const attr = jsonParseOr<Record<string, unknown>>(row.attribution, {},);
+  const attrText = (key: "author" | "url" | "notice",): string | null => {
+    if (typeof attr !== "object" || attr === null || !(key in attr)) { return null; }
+    const value = attr[key];
+    return typeof value === "string" && value.trim() !== "" ? value : null;
+  };
+
+  return {
+    kind: row.spdx_or_custom,
+    spdxId: row.spdx_id,
+    licenseText: row.license_text,
+    attributionAuthor: attrText("author",),
+    attributionUrl: attrText("url",),
+    attributionNotice: attrText("notice",),
+    allowedUse: parseListFlagArray(row.allowed_use,),
+    prohibitedUse: parseListFlagArray(row.prohibited_use,),
+  };
 }
 
 /**
@@ -59,9 +108,9 @@ function countDistinctNpcs(
 }
 
 /**
- * Load dashboard preview data for the given worlds. Three queries total,
- * regardless of world count (locations, location_states, none for worlds
- * themselves — rows are passed in).
+ * Load dashboard preview data for the given worlds. Four queries total,
+ * regardless of world count (locations, location_states, world_licenses, and
+ * none for worlds themselves — rows are passed in).
  * @param database
  * @param worlds
  * @returns one card per world, with location/NPC counts and the freshest conditions
@@ -96,6 +145,14 @@ export async function loadWorldListCards(
     else { statesByWorld.set(s.world_id, [s,],); }
   }
 
+  const licenses = await database
+    .selectFrom("world_licenses",)
+    .select(["world_id", "spdx_or_custom", "spdx_id", "license_text", "attribution", "allowed_use", "prohibited_use",],)
+    .where("world_id", "in", worldIds,)
+    .execute();
+
+  const licenseByWorld = new Map(licenses.map((row,) => [row.world_id, decodeListLicense(row,),]),);
+
   return worlds.map((w,) => {
     const worldStates = statesByWorld.get(w.id,) ?? [];
     // States were ordered ascending by updated_at, so the last one is the
@@ -111,6 +168,7 @@ export async function loadWorldListCards(
       npcCount: countDistinctNpcs(statesByWorld, w.id,),
       timeOfDay: freshest?.time_of_day ?? null,
       weather: freshest?.weather ?? null,
+      license: licenseByWorld.get(w.id,) ?? null,
     };
   },);
 }
@@ -138,13 +196,71 @@ export function formatRelativeAge(iso: string | null, nowMs: number,): string {
   return toDate(then,).toISOString().slice(0, 10,);
 }
 
+function licenseKindLabel(kind: string, translate: (key: string,) => string,): string {
+  const key = kind === "spdx"
+    ? "worlds.license.kindSpdx"
+    : kind === "custom"
+    ? "worlds.license.kindCustom"
+    : null;
+
+  if (!key) { return kind.replaceAll("_", " ",); }
+  const label = translate(key,);
+  return label === key || label === "" ? kind.replaceAll("_", " ",) : label;
+}
+
+function licenseUseFlagLabel(flag: string, translate: (key: string,) => string,): string {
+  const key = `worlds.license.useFlags.${flag}`;
+  const label = translate(key,);
+  return label === key || label === "" ? flag.replaceAll("_", " ",) : label;
+}
+
+/** Compact license tags for a list card. */
+function renderWorldLicenseSummary(
+  license: WorldListLicense | null,
+  translate: (key: string,) => string,
+): string {
+  if (!license) { return ""; }
+  let terms = license.spdxId ?? "";
+  if (license.kind !== "spdx" || terms === "") {
+    const text = (license.licenseText ?? "").trim();
+    terms = text.length > 80 ? `${text.slice(0, 80,)}…` : text;
+  }
+
+  if (terms === "") { terms = license.kind; }
+  const kindLabel = licenseKindLabel(license.kind, translate,);
+  const tags: string[] = [`<span class="tag">⚖ ${escapeHtml(kindLabel,)} ${escapeHtml(terms,)}</span>`,];
+
+  const attributionParts: string[] = [];
+  if (license.attributionAuthor) { attributionParts.push(license.attributionAuthor,); }
+  if (license.attributionUrl) { attributionParts.push(license.attributionUrl,); }
+  if (license.attributionNotice) { attributionParts.push(license.attributionNotice,); }
+  if (attributionParts.length > 0) {
+    tags.push(`<span class="tag">© ${escapeHtml(attributionParts.join(" · ",),)}</span>`,);
+  }
+
+  for (const flag of license.allowedUse) {
+    tags.push(`<span class="tag">✓ ${escapeHtml(licenseUseFlagLabel(flag, translate,),)}</span>`,);
+  }
+
+  for (const flag of license.prohibitedUse) {
+    tags.push(`<span class="tag">✗ ${escapeHtml(licenseUseFlagLabel(flag, translate,),)}</span>`,);
+  }
+
+  return `<div class="world-license" data-testid="world-license-summary">${tags.join("",)}</div>`;
+}
+
 /**
  * Render one world card for the worlds list (conditions badges + previews).
  * @param card
  * @param nowMs
+ * @param translate request translator for localized license labels
  * @returns the HTML markup for one world card
  */
-export function renderWorldCard(card: WorldListCard, nowMs: number,): string {
+export function renderWorldCard(
+  card: WorldListCard,
+  nowMs: number,
+  translate: (key: string,) => string = defaultTranslator,
+): string {
   const conditions: string[] = [];
   if (card.timeOfDay) { conditions.push(`<span class="condition">🕑 ${escapeHtml(card.timeOfDay,)}</span>`,); }
   if (card.weather) { conditions.push(`<span class="condition">🌦 ${escapeHtml(card.weather,)}</span>`,); }
@@ -152,12 +268,15 @@ export function renderWorldCard(card: WorldListCard, nowMs: number,): string {
     ? `<div class="world-conditions">${conditions.join("",)}</div>`
     : "";
 
+  const licenseHtml = renderWorldLicenseSummary(card.license, translate,);
+
   return `<div class="world-card" x-on:click="window.location.assign('/worlds/${card.id}')" data-testid="world-card-${card.id}">
     <div class="world-header"><h3 class="world-name">${
     escapeHtml(card.name,)
   }</h3><span class="world-id">ID: ${card.id}</span></div>
     <div class="world-description">${escapeHtml(card.description ?? "",)}</div>
     ${conditionsHtml}
+    ${licenseHtml}
     <div class="world-meta">
       <span class="tag">📍 ${card.locationCount} locations</span>
       <span class="tag">👤 ${card.npcCount} NPCs</span>

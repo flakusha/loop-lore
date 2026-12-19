@@ -15,6 +15,7 @@ import type { DB, } from "../db/schema";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { getLogger, } from "../logger";
 import { resolveSystemPrompt, } from "../prompts";
+import { asError, } from "../utils";
 
 const FALLBACK_TITLE = "New chat";
 const FALLBACK_MAX = 40;
@@ -70,7 +71,7 @@ export async function suggestChatTitle(args: {
     getLogger()
       .child({ module: "chat-title", },)
       .debug("chat title suggestion failed, using fallback", {
-        error: (error as Error).message,
+        error: asError(error,).message,
       },);
 
     return fallback;
@@ -120,16 +121,22 @@ export async function titleUntitledChatFromFirstMessage(args: {
       firstMessage: args.firstMessage,
     },);
 
+    // CAS on the untitled name: a user rename during the AUX call wins.
     await args.db
       .updateTable("chats",)
       .set({ name: title, updated_at: new Date().toISOString(), },)
       .where("id", "=", args.chatId,)
+      .where((eb,) =>
+        record.name === null
+          ? eb("name", "is", null,)
+          : eb("name", "in", [record.name, "", "New Chat",],)
+      )
       .execute();
   } catch (error) {
     getLogger()
       .child({ module: "chat-title", },)
       .debug("chat title update failed, keeping placeholder", {
-        error: (error as Error).message,
+        error: asError(error,).message,
       },);
   }
 }

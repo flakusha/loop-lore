@@ -15,7 +15,14 @@ import { createLogger, } from "../../logger/index.js";
 import type { Combatant, } from "../../rpg/combat.js";
 import type { StatBlock, } from "../../rpg/stats.js";
 import { createTestDb, } from "../../test-utils/create-test-db.js";
-import { insertUsers, } from "../../test-utils/insert-helpers.js";
+import {
+  insertChats,
+  insertItems,
+  insertLocationEdges,
+  insertLocations,
+  insertUsers,
+  insertWorlds,
+} from "../../test-utils/insert-helpers.js";
 import { uid, } from "../../utils.js";
 import {
   advanceTurn,
@@ -267,5 +274,158 @@ describe("battles service", () => {
     expect(reloaded!.endedAt,).not.toBeNull();
     const active = await getActiveBattle({ database: db, }, chatId,);
     expect(active,).toBeNull();
+  });
+
+  it("endBattle writes back the chat location and mints loot once", async () => {
+    const chatId = uid();
+    const worldId = uid();
+    const fromId = uid();
+    const toId = uid();
+    const itemId = uid();
+    await insertWorlds(db, createdBy, "Battle World", { id: worldId, } as never,);
+    await insertLocations(db, worldId, "Origin", { id: fromId, } as never,);
+    await insertLocations(db, worldId, "Spoils", { id: toId, } as never,);
+    await insertChats(db, "Party", createdBy, {
+      id: chatId,
+      world_id: worldId,
+      current_location_id: fromId,
+    } as never,);
+
+    await insertItems(db, worldId, "Spoils", "material", {
+      id: itemId,
+      rarity: "common",
+      properties: "{}",
+    } as never,);
+
+    const battle = await startBattle({ database: db, }, {
+      chatId,
+      worldId,
+      createdBy,
+      combatants: [makeCombatant("alice", "Alice", false,),],
+    },);
+
+    const lootTable = [{
+      itemId,
+      dropChance: 100,
+      minQuantity: 1,
+      maxQuantity: 1,
+      requiredLevel: 1,
+    },];
+
+    await endBattle({ database: db, }, battle.id, "completed", {
+      locationId: toId,
+      lootTable,
+      monsterLevel: 5,
+    },);
+
+    const chat = await db
+      .selectFrom("chats",)
+      .select("current_location_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(chat.current_location_id,).toBe(toId,);
+
+    const events = await db
+      .selectFrom("chat_location_events",)
+      .select("source",)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    expect(events,).toHaveLength(1,);
+    expect(events[0]?.source,).toBe("auto",);
+
+    const minted = await db
+      .selectFrom("world_items",)
+      .select(["id", "location_id",],)
+      .where("location_id", "=", toId,)
+      .execute();
+
+    expect(minted,).toHaveLength(1,);
+
+    // A repeated end is refused before any writeback can replay.
+    await expect(endBattle({ database: db, }, battle.id, "completed", {
+      locationId: toId,
+      lootTable,
+      monsterLevel: 5,
+    },),).rejects.toThrow("not active",);
+
+    const eventsAfter = await db
+      .selectFrom("chat_location_events",)
+      .select("id",)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    const mintedAfter = await db
+      .selectFrom("world_items",)
+      .select("id",)
+      .where("location_id", "=", toId,)
+      .execute();
+
+    expect(eventsAfter,).toHaveLength(1,);
+    expect(mintedAfter,).toHaveLength(1,);
+  });
+
+  it("endBattle writeback keeps the fast-travel lock", async () => {
+    const chatId = uid();
+    const worldId = uid();
+    const ownerId = uid();
+    const fromId = uid();
+    const gatedId = uid();
+    const itemId = uid();
+    await insertUsers(db, `owner-${ownerId}`, "Owner", { id: ownerId, } as never,);
+    await insertWorlds(db, ownerId, "Locked World", { id: worldId, } as never,);
+    await insertLocations(db, worldId, "Origin", { id: fromId, } as never,);
+    await insertLocations(db, worldId, "Gated", { id: gatedId, } as never,);
+    await insertChats(db, "Party", createdBy, {
+      id: chatId,
+      world_id: worldId,
+      current_location_id: fromId,
+    } as never,);
+
+    await insertLocationEdges(db, worldId, fromId, gatedId, {
+      mode: "walk",
+      requires_discovery: 1,
+    },);
+
+    await insertItems(db, worldId, "Spoils", "material", {
+      id: itemId,
+      rarity: "common",
+      properties: "{}",
+    } as never,);
+
+    const battle = await startBattle({ database: db, }, {
+      chatId,
+      worldId,
+      createdBy,
+      combatants: [makeCombatant("alice", "Alice", false,),],
+    },);
+
+    await endBattle({ database: db, }, battle.id, "completed", {
+      locationId: gatedId,
+      lootTable: [{
+        itemId,
+        dropChance: 100,
+        minQuantity: 1,
+        maxQuantity: 1,
+        requiredLevel: 1,
+      },],
+      monsterLevel: 5,
+    },);
+
+    const chat = await db
+      .selectFrom("chats",)
+      .select("current_location_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(chat.current_location_id,).toBe(fromId,);
+    const minted = await db
+      .selectFrom("world_items",)
+      .select("id",)
+      .where("location_id", "=", gatedId,)
+      .execute();
+
+    expect(minted,).toHaveLength(0,);
   });
 });

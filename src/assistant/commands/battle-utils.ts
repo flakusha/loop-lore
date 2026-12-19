@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 284
+
 /**
  * /battle-ish command shared helpers.
  *
@@ -10,6 +12,8 @@
  * all participants). The calling user is the commander, not a combatant.
  */
 import type { Kysely, } from "kysely";
+import { callAux, } from "../../aux-pipeline";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema.js";
 import type { EnvironmentalEffect, } from "../../frontend/battle/environmental-effects.js";
 import type { CombatAction, Combatant, } from "../../rpg/combat.js";
@@ -17,7 +21,16 @@ import {
   type BattleItemView,
   type BattleWithRoster,
   buildCombatant,
+  listUsableBattleItems,
 } from "../../rpg/service/battles.js";
+import {
+  BATTLE_PROSE_BUDGET,
+  type BattleProseCaller,
+  type BattleSummary,
+  buildBattleSummary,
+  generateBattleProse,
+  inferBattleWinner,
+} from "../../rpg/service/battles/summary.js";
 import { log, } from "../../rpg/service/log.js";
 import { abilityModifier, proficiencyBonus, } from "../../rpg/stats.js";
 import { getConditions, } from "../../worlds/conditions.js";
@@ -255,11 +268,7 @@ function projectRoll(entry: CombatAction, roster: Combatant[],): SerializedRoll 
  * @param environmentalEffects - World-conditions labels (empty when none apply)
  * @returns The panel `BattleView` payload
  */
-export function serializeBattle(
-  battle: BattleWithRoster,
-  usableItems: BattleItemView[] = [],
-  environmentalEffects: EnvironmentalEffect[] = [],
-): {
+export interface SerializedBattle {
   id: string;
   status: string;
   round: number;
@@ -282,7 +291,21 @@ export function serializeBattle(
   }[];
   log: SerializedLogEntry[];
   environmentalEffects: EnvironmentalEffect[];
-} {
+}
+
+/**
+ * Persisted battle payload shared by chat action payloads and the read route.
+ */
+export interface BattlePanelPayload {
+  battle: SerializedBattle;
+  summary?: BattleSummary;
+}
+
+export function serializeBattle(
+  battle: BattleWithRoster,
+  usableItems: BattleItemView[] = [],
+  environmentalEffects: EnvironmentalEffect[] = [],
+): SerializedBattle {
   const combatants = Array.from(battle.combatants, (c,) => ({
     id: c.id,
     name: c.name,
@@ -323,6 +346,77 @@ export function serializeBattle(
     combatants,
     log,
     environmentalEffects,
+  };
+}
+
+/** Options for {@link loadBattlePanelPayload}. */
+export interface BattlePanelOptions {
+  /** App config; the LLM prose path only runs when this is supplied. */
+  config?: Config;
+  /** Caller user id for BYO key resolution in the prose call. */
+  userId?: string;
+  /** Injected prose caller (tests / alternate providers); defaults to callAux. */
+  proseCaller?: BattleProseCaller;
+}
+
+/**
+ * Build the persisted battle panel payload, including a deterministic summary
+ * once the battle is terminal and, when configured, bounded LLM prose.
+ *
+ * The deterministic summary is authoritative: prose is additive and dropped on
+ * timeout/error/empty output. The read route passes no config, so GETs stay
+ * deterministic and never spend a model call.
+ * @param db - Database handle
+ * @param battle - Persisted battle to serialize
+ * @param opts - Optional prose wiring (config/user/prose caller)
+ * @returns Panel view plus terminal summary when applicable
+ */
+export async function loadBattlePanelPayload(
+  db: Kysely<DB>,
+  battle: BattleWithRoster,
+  opts: BattlePanelOptions = {},
+): Promise<BattlePanelPayload> {
+  const actor = actingCombatant(battle,);
+  const items = actor ? await listUsableBattleItems({ database: db, }, actor.id,) : [];
+  const view = serializeBattle(battle, items, await loadBattleEnvironment(db, battle.worldId,),);
+  if (battle.status === "active") { return { battle: view, }; }
+
+  const summary = buildBattleSummary(battle, inferBattleWinner(battle,),);
+  const caller = opts.proseCaller ??
+    (opts.config ? defaultProseCaller(db, battle.chatId, opts.config, opts.userId,) : undefined);
+
+  if (caller) {
+    const prose = await generateBattleProse(battle, summary, caller,);
+    if (prose) { summary.prose = prose; }
+  }
+
+  return { battle: view, summary, };
+}
+
+/**
+ * Default prose caller: the shared AUX pipeline, capped by the prose budget.
+ * @param db - Database handle
+ * @param chatId - Chat for telemetry + BYO resolution
+ * @param config - App config
+ * @param userId - Caller user id
+ * @returns Caller returning the model's text, or null when unavailable
+ */
+function defaultProseCaller(
+  db: Kysely<DB>,
+  chatId: string,
+  config: Config,
+  userId: string | undefined,
+): BattleProseCaller {
+  return async (messages,) => {
+    const result = await callAux("battle-summary", config, db, messages, {
+      userId,
+      chatId,
+      maxTokens: BATTLE_PROSE_BUDGET.maxTokens,
+      timeoutMs: BATTLE_PROSE_BUDGET.timeoutMs,
+      temperature: BATTLE_PROSE_BUDGET.temperature,
+    },);
+
+    return result?.content ?? null;
   };
 }
 

@@ -19,7 +19,8 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db";
 import { getLogger, } from "../logger";
-import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
+import { asError, jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
+import { toDate, } from "../utils/date";
 import { mustFromString, safeFromBase64Url, } from "../utils/safe-buffer";
 
 /**
@@ -76,6 +77,9 @@ export interface ListAuditLogOpts {
 
 /** Default page size when caller omits `limit`. */
 const DEFAULT_LIMIT = 50;
+
+/** Default retention for audit rows (days): the cooldown history and UI trail need no more. */
+export const DEFAULT_AUDIT_RETENTION_DAYS = 90;
 /** Hard cap so a runaway caller cannot drain a multi-million-row log. */
 const MAX_LIMIT = 200;
 /**
@@ -162,10 +166,43 @@ export async function recordAuditLog(
     await db.insertInto("memory_audit_log",).values(rows,).execute();
   } catch (error) {
     getLog().warn("recordAuditLog failed", {
-      error: (error as Error).message,
+      error: asError(error,).message,
       count: entries.length,
     },);
   }
+}
+
+/**
+ * Delete audit rows older than the retention window.
+ *
+ * The log grows one `inject` row per actor per prompt assembly plus lifecycle
+ * rows, with no other bound (reads are paged, writes are not). One statement
+ * keeps this simple; chunk it like telemetry cleanup if lock time ever
+ * matters. No `created_at`-leading index exists, so this scans - acceptable
+ * for a daily cron pass.
+ * @param db
+ * @param opts - clock and window overrides (tests)
+ * @returns rows deleted
+ */
+export async function purgeAuditLog(
+  db: Kysely<DB>,
+  opts: { now?: Date; retentionDays?: number } = {},
+): Promise<number> {
+  const retentionDays = opts.retentionDays ?? DEFAULT_AUDIT_RETENTION_DAYS;
+  // Defense in depth: a non-positive window builds a future cutoff and
+  // deletes every row.
+  if (!Number.isFinite(retentionDays,) || retentionDays <= 0) {
+    getLog().warn("audit retention skipped: invalid window", { retentionDays, },);
+    return 0;
+  }
+
+  const cutoff = toDate((opts.now ?? new Date()).getTime() - retentionDays * 86_400_000,).toISOString();
+  const result = await db
+    .deleteFrom("memory_audit_log",)
+    .where("created_at", "<", cutoff,)
+    .executeTakeFirst();
+
+  return Number(result?.numDeletedRows ?? 0,);
 }
 
 /**

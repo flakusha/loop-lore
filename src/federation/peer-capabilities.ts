@@ -3,16 +3,31 @@
 
 // src/federation/peer-capabilities.ts — DECLARED vs OBSERVED workload classes.
 //
-// Declared: what this instance is configured to accept
-// (`config.federation.workloadOffload.classes`) — published as
-// `/api/instance-state` `capabilities`.
+// Declared: what this instance is configured to accept, plus `relay` for a
+// routing-only node (`config.federation.nodeRole`) — published as
+// `/api/instance-state` `capabilities`. A relay advertises the classes it may
+// forward, but never executes one locally.
 // Observed: what a peer advertised, normalized into `mesh_peers.capabilities`
 // by `touchPeer`. Unknown strings are dropped and logged, never persisted and
 // never reflected back out. Routing intersects the two (later slice).
 
 import { type Config, } from "../config/schema";
-import { PEER_WORKLOAD_CLASSES, type PeerWorkloadClass, } from "../db/enums";
+import {
+  PEER_WORKLOAD_CLASSES,
+  type PeerNodeRole,
+  PeerWorkloadClass,
+} from "../db/enums";
 import { getChildLogger, } from "../logger";
+
+/**
+ * Whether this node is federation-routing only. Relay nodes advertise,
+ * persist peers and forward workloads, but never execute one locally.
+ * @param config Loaded config
+ * @returns true for `federation.nodeRole === "relay"`
+ */
+export function isRelayNode(config: Config,): boolean {
+  return config.federation?.nodeRole === "relay";
+}
 
 /** Narrow an arbitrary wire value to a member of the closed class enum. */
 export function isPeerWorkloadClass(value: unknown,): value is PeerWorkloadClass {
@@ -28,13 +43,26 @@ export function isPeerWorkloadClass(value: unknown,): value is PeerWorkloadClass
  */
 export function declaredWorkloadClasses(config: Config,): PeerWorkloadClass[] {
   const configured = config.federation.workloadOffload?.classes;
-  if (!Array.isArray(configured,)) { return []; }
   const seen = new Set<PeerWorkloadClass>();
-  for (const entry of configured) {
-    if (isPeerWorkloadClass(entry,)) { seen.add(entry,); }
+  if (isRelayNode(config,)) { seen.add(PeerWorkloadClass.Relay,); }
+
+  if (Array.isArray(configured,)) {
+    for (const entry of configured) {
+      if (isPeerWorkloadClass(entry,) && entry !== PeerWorkloadClass.Relay) { seen.add(entry,); }
+    }
   }
 
   return [...seen,];
+}
+
+/**
+ * Narrow an advertised node role. Unknown values read as `instance`: a peer
+ * cannot promote itself to relay by labeling its advertisement.
+ * @param raw Advertised role.
+ * @returns The persisted role.
+ */
+export function parseNodeRole(raw: unknown,): PeerNodeRole {
+  return raw === "relay" ? "relay" : "instance";
 }
 
 /**

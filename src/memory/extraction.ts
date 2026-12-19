@@ -12,18 +12,10 @@ import { callAux, } from "../aux-pipeline";
 import { resolveClassifierPrompt, } from "../aux-pipeline/class-template-resolver";
 import type { DB, } from "../db";
 import type { GenerationMessage, } from "../generation/gen-types-options";
-import { getLogger, } from "../logger";
-import { jsonParseOr, } from "../utils";
+import { asError, jsonParseOr, } from "../utils";
 import { sanitizeEmotionImpact, } from "./emotion-impact";
-import { resolveReviewStatus, storeMemories, } from "./extraction-store";
+import { getLog, resolveReviewStatus, storeMemories, } from "./extraction-store";
 import type { ExtractedMemory, ExtractionOpts, } from "./types";
-
-/**
- * @returns logger scoped to the memory-extraction module
- */
-function getLog() {
-  return getLogger().child({ module: "memory-extraction", },);
-}
 
 /**
  * Extract memories from an AI response.
@@ -88,7 +80,7 @@ export async function extractMemories(
 
     return result;
   } catch (error) {
-    getLog().warn("Extraction failed", { error: (error as Error).message, actorId, chatId, },);
+    getLog().warn("Extraction failed", { error: asError(error,).message, actorId, chatId, },);
     return [];
   }
 }
@@ -144,6 +136,6 @@ export async function extractAndStoreMemories(
       },);
     }
   } catch (error) {
-    getLog().warn("Background extraction failed", { error: (error as Error).message, actorId: opts.actorId, },);
+    getLog().warn("Background extraction failed", { error: asError(error,).message, actorId: opts.actorId, },);
   }
 }

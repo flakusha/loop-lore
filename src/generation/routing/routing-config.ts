@@ -9,7 +9,7 @@
  */
 
 /** Ordering strategies the router implements. */
-export type ModelRoutingStrategy = "capability-match" | "cheapest" | "fastest" | "round-robin";
+export type ModelRoutingStrategy = "capability-match" | "cheapest" | "fastest" | "highest-quality" | "round-robin";
 
 /** One per-task-type override. A rule with no match never applies. */
 export interface RoutingRule {
@@ -25,6 +25,10 @@ export interface GenerationRoutingConfig {
   strategy: ModelRoutingStrategy;
   /** Hard cap on the fallback chain; entries past it are dropped. */
   fallbacks?: number;
+  /** Advisory characteristic tie-break after hard gates; off by default. */
+  characteristicTieBreak?: boolean;
+  /** Emit metadata-only limit-hit warn lines; absent = off. */
+  limitHitEvents?: boolean;
   /** Per-task-type strategy overrides. */
   rules?: RoutingRule[];
 }

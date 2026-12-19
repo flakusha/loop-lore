@@ -28,12 +28,19 @@ import type { Config, } from "../../config/schema";
 import type { AssistantWorkflowConfig, } from "../../config/sections/templates";
 import type { DB, } from "../../db/schema";
 import { stripLeadingMention, } from "../../group-chat/mention-parser";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
+import { CHARACTER_PICTURE_INTENT, } from "../../regex/intent";
 import { auditCommandInvocation, } from "./command-audit";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
 import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
 import { log, } from "./helpers";
+
+/** Server-issued scope threaded from the request boundary into command contexts. */
+export interface DispatchCommandOptions {
+  readonly principal?: RepoAccessPrincipal;
+}
 
 /**
  * The workflow branch for content that is not a registered command: an
@@ -90,6 +97,7 @@ async function runWorkflowFallback(
  * @param actorId - Calling actor id
  * @param chatId - Target chat
  * @param content - Raw message content
+ * @param options - Server-issued principal for worktree-scoped tools
  * @returns handled with the HTTP response, or handled:false when the content is not a command
  * @throws {Error} When the chat-context lookups fail
  */
@@ -99,6 +107,7 @@ export async function dispatchCommand(
   actorId: string,
   chatId: string,
   content: string,
+  options: DispatchCommandOptions = {},
 ): Promise<DispatchOutcome> {
   // Group-chat messages may address the bot first ("@Luna make a video").
   // Slash parsing, trigger matching, and step capture all run on the
@@ -106,19 +115,34 @@ export async function dispatchCommand(
   const effectiveContent = stripLeadingMention(content,);
   if (effectiveContent.length === 0) { return { handled: false, }; }
 
-  if (splitPipeChain(effectiveContent,).length > 1) {
-    return dispatchPipeChain(database, config, actorId, chatId, effectiveContent,);
+  // "picture of <character>" is a natural-language spelling of /avatar.
+  // Prefix the captured identity so the existing command path binds the
+  // generated image to the current chat character; everything else is untouched.
+  const pictureMatch = CHARACTER_PICTURE_INTENT.exec(effectiveContent,);
+  const dispatchContent = pictureMatch?.[1]
+    ? `/avatar ${pictureMatch[1]}: ${effectiveContent.trim()}`
+    : effectiveContent;
+
+  if (splitPipeChain(dispatchContent,).length > 1) {
+    return dispatchPipeChain(database, config, actorId, chatId, dispatchContent, options,);
   }
 
   const loadedWorkflows = Object.values(config.templates?.workflows?.workflows ?? {},);
-  const rawParsed = parseCommand(effectiveContent,);
+  const rawParsed = parseCommand(dispatchContent,);
   if (rawParsed === null || getCommand(rawParsed.command,) === undefined) {
-    const workflowResult = await runWorkflowFallback(database, chatId, effectiveContent, loadedWorkflows,);
+    const workflowResult = await runWorkflowFallback(database, chatId, dispatchContent, loadedWorkflows,);
     if (workflowResult === null) { return { handled: false, }; }
 
     auditCommandInvocation({ args: [], command: "workflow", result: workflowResult, userId: actorId, },);
     if (workflowResult.systemMessage) {
-      await insertCommandSystemMessage(database, config, chatId, actorId, workflowResult.systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        workflowResult.systemMessage,
+        workflowResult.untrusted === true,
+      );
     }
 
     log().info("Command dispatched", { command: "workflow", handled: true, },);
@@ -126,8 +150,16 @@ export async function dispatchCommand(
   }
 
   const dispatch = await fetchDispatchContext(database, chatId, actorId,);
-  const ctx = buildCommandContext({ chatId, database, config, dispatch, userId: actorId, },);
-  const expanded = expandMacros(effectiveContent, commandMacroRegistry({ ctx, },),);
+  const ctx = buildCommandContext({
+    chatId,
+    database,
+    config,
+    dispatch,
+    userId: actorId,
+    principal: options.principal,
+  },);
+
+  const expanded = expandMacros(dispatchContent, commandMacroRegistry({ ctx, },),);
   const parsed = parseCommand(expanded,);
   const commandName = parsed?.command ?? "";
   const outcome = parsed !== null && getCommand(commandName,) !== undefined
@@ -138,8 +170,7 @@ export async function dispatchCommand(
       commandName: rawParsed.command,
       result: {
         handled: true,
-        systemMessage:
-          `**Command failed:** macro expansion of \`${effectiveContent}\` no longer resolves to a command.`,
+        systemMessage: `**Command failed:** macro expansion of \`${dispatchContent}\` no longer resolves to a command.`,
       },
     };
 
@@ -152,7 +183,14 @@ export async function dispatchCommand(
     // The handler already ran its side effects; a failed system-message insert
     // must not surface as an unhandled 500 that hides the completed command.
     try {
-      await insertCommandSystemMessage(database, config, chatId, actorId, result.systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        result.systemMessage,
+        result.untrusted === true,
+      );
     } catch (error) {
       log().warn("command system message insert failed", {
         command: commandName,

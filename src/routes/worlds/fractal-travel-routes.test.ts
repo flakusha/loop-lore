@@ -8,6 +8,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { TravelRouteService, } from "../../locations";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -166,6 +167,69 @@ describe("fractalTravelRoutes", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("cross-world route mutations are refused and leave victim rows untouched", async () => {
+    const app = appWithAuth(ownerId, "solo",);
+    const victimWorldId = await insertWorlds(db, ownerId, "Victim World", { id: uid(), } as never,);
+    const victimRouteId = await insertTravelRoutes(db, victimWorldId, "Victim Route", "sea",);
+    const victimLocId = await insertLocations(db, victimWorldId, "Victim Port",);
+    const victimTransportId = await insertLocations(db, victimWorldId, "Victim Ferry", {
+      kind: "transport",
+      mobility_mode: "free",
+    },);
+
+    const stopRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/travel-routes/${victimRouteId}/stops`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locationId: victimLocId, stopOrder: 0, },),
+      },),
+    );
+
+    expect(stopRes.status,).toBe(404,);
+    const stops = await db.selectFrom("travel_route_stops",).select("id",).where("route_id", "=", victimRouteId,)
+      .execute();
+
+    expect(stops.length,).toBe(0,);
+
+    const attachRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/travel-routes/${victimRouteId}/attach/${victimTransportId}`, {
+        method: "POST",
+      },),
+    );
+
+    expect(attachRes.status,).toBe(404,);
+
+    await db.updateTable("locations",).set({ current_route_id: victimRouteId, } as never,).where(
+      "id",
+      "=",
+      victimTransportId,
+    ).execute();
+
+    const detachRes = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/travel-routes/${victimRouteId}/attach/${victimTransportId}`, {
+        method: "DELETE",
+      },),
+    );
+
+    expect(detachRes.status,).toBe(404,);
+    let loc = await db.selectFrom("locations",).select("current_route_id",).where("id", "=", victimTransportId,)
+      .executeTakeFirst();
+
+    expect(loc?.current_route_id,).toBe(victimRouteId,);
+
+    const svc = new TravelRouteService(db,);
+    await svc.detachTransport(victimTransportId, "some-other-route",);
+    loc = await db.selectFrom("locations",).select("current_route_id",).where("id", "=", victimTransportId,)
+      .executeTakeFirst();
+
+    expect(loc?.current_route_id,).toBe(victimRouteId,);
+    await svc.detachTransport(victimTransportId, victimRouteId,);
+    loc = await db.selectFrom("locations",).select("current_route_id",).where("id", "=", victimTransportId,)
+      .executeTakeFirst();
+
+    expect(loc?.current_route_id ?? null,).toBeNull();
   });
 
   test("an anonymous caller cannot list the routes of a private world", async () => {

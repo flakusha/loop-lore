@@ -1,0 +1,125 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Media generation options: video fields POST /api/v1/generation/video validates, music length. -->
+<section
+  class="image-gen-options"
+  x-show="$store.ui.hasActiveChat"
+  x-init="initMediaGenOptions()"
+  data-testid="media-gen-options"
+>
+  <button
+    type="button"
+    class="btn btn-secondary btn-sm"
+    @click="toggleMediaGenOptions()"
+    :aria-expanded="String(_mediaGenOptionsOpen)"
+    data-testid="media-gen-options-toggle"
+  >
+    🎬 Media options
+  </button>
+
+  <div
+    class="image-gen-options-sheet"
+    x-show="_mediaGenOptionsOpen"
+    x-cloak
+    @change="persistMediaGenOptions()"
+    data-testid="media-gen-options-sheet"
+  >
+    <label class="form-label" for="media-gen-video-seconds">Video length (seconds)</label>
+    <input
+      id="media-gen-video-seconds"
+      class="form-input"
+      type="number"
+      min="1"
+      step="1"
+      placeholder="Workflow default"
+      x-model.number="_mediaGenOptions.videoSeconds"
+      data-testid="media-gen-video-seconds"
+    />
+
+    <label class="form-label" for="media-gen-video-width">Video width</label>
+    <input
+      id="media-gen-video-width"
+      class="form-input"
+      type="number"
+      min="64"
+      step="8"
+      placeholder="Workflow default"
+      x-model.number="_mediaGenOptions.videoWidth"
+      data-testid="media-gen-video-width"
+    />
+
+    <label class="form-label" for="media-gen-video-height">Video height</label>
+    <input
+      id="media-gen-video-height"
+      class="form-input"
+      type="number"
+      min="64"
+      step="8"
+      placeholder="Workflow default"
+      x-model.number="_mediaGenOptions.videoHeight"
+      data-testid="media-gen-video-height"
+    />
+
+    <label class="form-label" for="media-gen-video-steps">Sampling steps</label>
+    <input
+      id="media-gen-video-steps"
+      class="form-input"
+      type="number"
+      min="1"
+      step="1"
+      placeholder="Workflow default"
+      x-model.number="_mediaGenOptions.videoSteps"
+      data-testid="media-gen-video-steps"
+    />
+
+    <label class="form-label" for="media-gen-video-cfg">CFG scale</label>
+    <input
+      id="media-gen-video-cfg"
+      class="form-input"
+      type="number"
+      min="0"
+      step="0.5"
+      placeholder="Workflow default"
+      x-model.number="_mediaGenOptions.videoCfgScale"
+      data-testid="media-gen-video-cfg"
+    />
+
+    <label class="form-label" for="media-gen-video-seed">Seed</label>
+    <input
+      id="media-gen-video-seed"
+      class="form-input"
+      type="number"
+      min="0"
+      step="1"
+      placeholder="Random"
+      x-model.number="_mediaGenOptions.videoSeed"
+      data-testid="media-gen-video-seed"
+    />
+
+    <label class="form-label" for="media-gen-music-seconds">Music length (seconds)</label>
+    <input
+      id="media-gen-music-seconds"
+      class="form-input"
+      type="number"
+      min="1"
+      step="1"
+      placeholder="30"
+      x-model.number="_mediaGenOptions.musicSeconds"
+      data-testid="media-gen-music-seconds"
+    />
+
+    <p class="form-hint" data-testid="media-gen-voice-note">
+      Voice narration follows the configured TTS provider; it has no per-chat options yet.
+    </p>
+
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm"
+      @click="resetMediaGenOptions()"
+      data-testid="media-gen-options-reset"
+    >
+      Reset
+    </button>
+  </div>
+</section>

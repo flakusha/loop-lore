@@ -19,9 +19,19 @@
         hx-target="#asset-grid"
         hx-swap="innerHTML"
         hx-target-error="#toast-container"
+        data-hx-success-event="asset:uploaded"
         data-testid="upload-form"
       >
-        <div class="drop-zone" style="margin-bottom: var(--space-4)" id="upload-dropzone">
+        <div
+          class="drop-zone"
+          style="margin-bottom: var(--space-4)"
+          id="upload-dropzone"
+          role="button"
+          tabindex="0"
+          x-on:click="window.document.getElementById('upload-file-input').click()"
+          x-on:keydown.enter.prevent="window.document.getElementById('upload-file-input').click()"
+          x-on:keydown.space.prevent="window.document.getElementById('upload-file-input').click()"
+        >
           <div class="icon">📤</div>
           <div class="text">{{{ t("gallery.dragDrop") }}}</div>
           <div class="hint">{{{ t("gallery.orClickToBrowse") }}}</div>

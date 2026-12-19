@@ -12,7 +12,7 @@ import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 import { generateInviteCode, } from "./code";
-import type { InviteError, } from "./types";
+import type { InviteResult, } from "./types";
 
 export type InviteTableName = "chat_invites" | "world_invites";
 export type InviteScopeId = string;
@@ -31,9 +31,7 @@ export interface CreateInviteParams<Input extends InviteCreateCommon,> {
   resolveScope: ResolveScope<Input>;
 }
 
-export type InviteResult<T,> =
-  | { ok: true; value: T }
-  | { ok: false; error: InviteError };
+export type { InviteResult, };
 
 /**
  * @param {CreateInviteParams<Input>} params
@@ -100,12 +98,13 @@ export async function createInviteRow<Input extends InviteCreateCommon,>(
 
       return { ok: true, value: row, };
     } catch (error) {
+      // Both invite tables declare `code` as `.unique()` (migrations 002/005),
+      // so SQLite emits exactly this token for a code collision. Any other
+      // constraint failure (e.g. FOREIGN KEY) must propagate unchanged.
       const msg = error instanceof Error ? error.message : String(error,);
-      if (msg.includes("UNIQUE",) || msg.includes("constraint",)) {
-        continue;
+      if (msg !== `UNIQUE constraint failed: ${table}.code`) {
+        throw error;
       }
-
-      throw error;
     }
   }
 

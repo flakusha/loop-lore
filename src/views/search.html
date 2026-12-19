@@ -62,6 +62,29 @@
           <div class="description">{{{t("search.emptyHint")}}}</div>
         </div>
 
+        <!-- Character hits -->
+        <section x-show="results.characters.length > 0" data-testid="omni-search-characters">
+          <h2 class="section-title">
+            {{{t("search.characters")}}} <span x-text="`(${results.characters.length})`"></span>
+          </h2>
+          <template x-for="character in results.characters" :key="character.characterId">
+            <div
+              class="omni-item"
+              x-on:click="openCharacter(character.characterId)"
+              role="link"
+              tabindex="0"
+              x-on:keydown.enter.prevent="openCharacter(character.characterId)"
+              :aria-label="$t('search.openCharacter') + ': ' + character.name"
+              :data-testid="'omni-character-' + character.characterId"
+            >
+              <span class="omni-icon">🎭</span>
+              <div class="omni-body">
+                <div class="omni-title" x-text="character.name"></div>
+              </div>
+            </div>
+          </template>
+        </section>
+
         <!-- Chat hits -->
         <section x-show="results.chats.length > 0" data-testid="omni-search-chats">
           <h2 class="section-title">

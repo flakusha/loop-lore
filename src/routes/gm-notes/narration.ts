@@ -5,7 +5,7 @@
  * GM Notes — shadow-note reveal narration.
  */
 import { randomUUID, } from "node:crypto";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import { assertChatKeyAvailable, encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
 import {
   ContentEncoding,
   MessageContentFormat,
@@ -48,6 +48,7 @@ export async function injectShadowRevealNarration(
   const narrationId = randomUUID() as string;
   let storedContent = text;
   let storedKeyId: string | null = null;
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk()!;
     const enc = await encryptMessageContent({

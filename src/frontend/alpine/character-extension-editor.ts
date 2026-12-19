@@ -17,7 +17,7 @@
 // the plugin loader, and resolving it drags the whole backend into the frontend
 // tsc project (ES2026 target, no `@/` paths).
 import type { BundleCharacterRequirements, } from "../../plugins/types";
-import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -157,25 +157,31 @@ const seed: CharacterExtensionEditorState = {
     this.error = "";
     try {
       const res = await (this._cxFetch ?? apiFetch)(`/api/v1/actors/${actorId}`, {},);
+      if (this._cxActorId !== actorId) { return; }
       if (!res.ok) {
         this.error = `Load failed (${res.status})`;
         return;
       }
 
-      const body = (await res.json()) as { data?: { settings?: string } };
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (this._cxActorId !== actorId) { return; }
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      // GET /actors/:id returns the actor unwrapped; accept both shapes.
+      const body = parsed2 as { data?: { settings?: string }; settings?: string };
       // The server exposes canonical extensions through `settings` (the
       // UI/persona JSON blob); it may be undefined for new actors.
-      const raw = body.data?.settings ?? "{}";
+      const raw = body.data?.settings ?? body.settings ?? "{}";
       const parsed = safeParse(raw,);
       this.current = parsed;
       this.draft = structuredClone(parsed,) as CharacterExtensionsPayload;
       this.bundleId = typeof parsed.plugin_bundle === "string" ? parsed.plugin_bundle : "";
       this.validation = checkBundle(this.draft, this._cxRequirements,);
     } catch (e) {
+      if (this._cxActorId !== actorId) { return; }
       log.error("load failed", e instanceof Error ? e : undefined, {},);
       this.error = `Load failed: ${e instanceof Error ? e.message : String(e,)}`;
     } finally {
-      this.loading = false;
+      if (this._cxActorId === actorId) { this.loading = false; }
     }
   },
 
@@ -273,8 +279,6 @@ export function characterExtensionEditorFactory(
   state.message = "";
   state.validation = { valid: true, missing: [], };
   state.setActorId(actorId,);
-  // Load() makes a network request; callers can await or ignore.
-  void state.load();
   return state;
 }
 

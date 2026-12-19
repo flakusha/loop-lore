@@ -110,7 +110,11 @@ export async function createLocationChat(
       : readTemplateRenderingOverride(template.gm_config,),
     visibility: hasExplicit("visibility",)
       ? (body.visibility as string)
-      : (template.visibility ?? "private"),
+      // Location chats are joinable/discoverable, which the chat-privacy
+      // rules only allow for public chats — fall back to public (not
+      // private) when the template carries no visibility, so the guard
+      // above can match the chat this function creates.
+      : (template.visibility ?? "public"),
     templateId: template.id,
   },);
 }

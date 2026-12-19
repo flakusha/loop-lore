@@ -15,6 +15,7 @@
  * Pairs with `src/components/character/professions-panel.html`; state merges
  * into ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -74,7 +75,11 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json() as { professions?: ProfessionView[] };
+      const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.professions = Array.isArray(data.professions,) ? data.professions : [];
     } catch (error) {
       log.error("Failed to load professions", error instanceof Error ? error : undefined,);
@@ -155,12 +160,16 @@ export const professions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json() as {
+      const data = await safeResponseJson(res,) as {
         leveledUp?: boolean;
         newLevel?: number;
         newTitle?: string;
         titleChanged?: boolean;
       };
+
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       if (data.leveledUp) {
         this.professionFeedback = {

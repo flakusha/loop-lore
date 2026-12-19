@@ -22,7 +22,7 @@ Inspired by:
 loop-lore rebuilds the core — characters, chats, lorebooks, multi-backend
 LLM — on a sane foundation:
 
-- **TypeScript + Bun** — no compilation step, fast runtime
+- **TypeScript + Bun** — frontend and server are transpiled by Bun (no ahead-of-time compilation); native Rust/WASM stages are optional and opt-in
 - **Database-backed** — `bun:sqlite` local via Kysely (`src/db/index.ts`
   `createSqliteDialect`); PostgreSQL exists only as a `DbType` enum value,
   no dialect wiring yet
@@ -77,6 +77,14 @@ bun test src/
 ```
 
 Full guide: [`docs/guide/getting-started.md`](docs/guide/getting-started.md).
+
+## State & instances
+
+Runtime data lives under the XDG state dir (`~/.local/state/loop-lore`),
+one subdir per instance — never in the repo. `bun run start --instance
+demo` (or `LOOP_LORE_INSTANCE=demo`) isolates a second copy; explicit
+paths (`LOOP_LORE_DB_PATH`, …) override everything. Details:
+[`docs/guide/state-and-instances.md`](docs/guide/state-and-instances.md).
 
 ---
 

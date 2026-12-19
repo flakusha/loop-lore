@@ -59,12 +59,14 @@ function hit(role: string | null, path: string,): Promise<Response> {
 const LIVE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "zai/glm-4.6", capabilities: ["tools",], }, },
 };
 
 const IDLE: AcpProfileConfig = {
   name: "q",
   command: ["fake", "q",],
+  fs: false,
   harness: "opencode",
   tiers: { fast: { model: "q/fast", capabilities: ["tools",], }, },
 };
@@ -103,7 +105,18 @@ describe("harnessModelRoutes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { items: Array<Record<string, unknown>> };
     expect(body.items,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        capabilities: null,
+        discoveredAt: expect.any(Number,),
+        flavor: "omp",
+        free: null,
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
+      },
       {
         source: "static",
         profile: "q",
@@ -111,6 +124,10 @@ describe("harnessModelRoutes", () => {
         model: "q/fast",
         reason: "no live connection — reported from static profile config",
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });

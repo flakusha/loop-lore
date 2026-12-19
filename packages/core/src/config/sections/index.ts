@@ -17,6 +17,7 @@ export { DATABASE_DEFAULTS, databaseMeta, DatabaseSection, } from "./database";
 export { DOCS_DEFAULTS, docsMeta, DocsSection, } from "./docs";
 export { DYNAMIC_RESPONSE_DEFAULTS, dynamicResponseMeta, DynamicResponseSection, } from "./dynamic-response";
 export { ENCRYPTION_DEFAULTS, encryptionMeta, EncryptionSection, } from "./encryption";
+export { FEATURES_DEFAULTS, } from "./features";
 export { GENERATION_DEFAULTS, generationMeta, GenerationSection, } from "./generation";
 export {
   HARNESS_DEFAULTS,
@@ -24,6 +25,7 @@ export {
   HarnessSection,
   isConcreteModelId,
   validateAcpProfiles,
+  validateHarnessTranscripts,
 } from "./harness";
 export { CSP_DEFAULTS, HEADERS_DEFAULTS, headersMeta, HeadersSection, } from "./headers";
 export {
@@ -33,6 +35,7 @@ export {
 } from "./integrations";
 export { ITEMS_DEFAULTS, itemsMeta, ItemsSection, } from "./items";
 export { LOGGING_DEFAULTS, loggingMeta, LoggingSection, } from "./logging";
+export { MCP_DEFAULTS, mcpMeta, validateMcpConfig, } from "./mcp";
 export { MESSAGES_DEFAULTS, messagesMeta, MessagesSection, } from "./messages";
 export { NSFW_DEFAULTS, nsfwMeta, NsfwSection, } from "./nsfw";
 export {
@@ -44,12 +47,5 @@ export {
   PromptSection,
 } from "./prompt";
 export { SERVER_DEFAULTS, serverMeta, ServerSection, } from "./server";
-export {
-  TRANSPORT_COMPRESSION_DEFAULTS,
-  TRANSPORT_DEFAULTS,
-  TRANSPORT_LIMITS_DEFAULTS,
-  transportMeta,
-  TransportSection,
-} from "./transport";
 export { TUI_DEFAULTS, tuiMeta, TuiSection, } from "./tui";
 export { WEB_DEFAULTS, WEB_TERMINAL_DEFAULTS, webMeta, WebSection, } from "./web";

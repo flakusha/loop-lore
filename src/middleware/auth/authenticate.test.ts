@@ -157,7 +157,7 @@ describe("authenticate — presented-token handling", () => {
     await expectUnauthorized(await authenticate({ request: req(token,), database: db, authConfig: SOLO_CONFIG, },),);
   });
 
-  it("token presented with no jwtSecret → solo context + warn, token never logged", async () => {
+  it("token presented with no jwtSecret → 401 for solo and guest configs, token never logged", async () => {
     const { token, } = await seedSession();
     const written: string[] = [];
     const spy = spyOn(process.stderr, "write",).mockImplementation((chunk: unknown,) => {
@@ -166,10 +166,17 @@ describe("authenticate — presented-token handling", () => {
     },);
 
     try {
-      const result = await authenticate({ request: req(token,), database: db, authConfig: NO_SECRET_CONFIG, },);
-      expect("context" in result,).toBe(true,);
-      if (!("context" in result)) { throw new Error("expected context",); }
-      expect(result.context.userRole,).toBe(UserRole.Solo,);
+      await expectUnauthorized(
+        await authenticate({ request: req(token,), database: db, authConfig: NO_SECRET_CONFIG, },),
+      );
+
+      await expectUnauthorized(
+        await authenticate({
+          request: req(token,),
+          database: db,
+          authConfig: { ...NO_SECRET_CONFIG, required: true, guestAccess: true, },
+        },),
+      );
 
       // The module's cached child logger owns its own async queue, so poll
       // stderr until its 100ms flush lands rather than flushing the root.

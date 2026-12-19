@@ -185,4 +185,38 @@ export const AUX_CLASSIFICATION_TASKS: Readonly<Record<AuxTaskName, Classificati
     // Deterministic severity verdicts; one short label.
     call: { temperature: 0, maxTokens: 20, },
   },),
+  "minimax-prompt": defineClassificationTask({
+    task: "minimax-prompt",
+    purpose: null, // caller-built messages pin the exact FL/REF heading grammar
+    labels: [],
+    preferClassifier: false,
+    // Long structured rewrite (multi-heading, multi-shot), deterministic.
+    call: { timeoutMs: 15_000, maxTokens: 2000, temperature: 0, },
+  },),
+  "context-compaction": defineClassificationTask({
+    // Conversation fold for context-window compaction; the caller builds the
+    // messages (summary instructions + the older window segments).
+    task: "context-compaction",
+    purpose: null,
+    labels: [],
+    preferClassifier: false,
+    // Long input, one prose paragraph out; deterministic and generous.
+    call: { timeoutMs: 15_000, maxTokens: 600, temperature: 0, },
+  },),
+  "image-prompt": defineClassificationTask({
+    task: "image-prompt",
+    purpose: null, // caller-built messages come from the image prompt templates
+    labels: [],
+    preferClassifier: false,
+    // One short SD prompt rewrite; caller passes the profile token hint.
+    call: { timeoutMs: 15_000, maxTokens: 400, temperature: 0.7, },
+  },),
+  "battle-summary": defineClassificationTask({
+    task: "battle-summary",
+    purpose: "summarize", // revives the dormant summarize default for post-battle prose
+    labels: [],
+    preferClassifier: false,
+    // Bounded prose: short output, hard timeout so it never blocks the command.
+    call: { timeoutMs: 1500, maxTokens: 200, temperature: 0.3, },
+  },),
 };

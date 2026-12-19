@@ -9,7 +9,7 @@
  * global database and model roles; setTestDatabase() points that global at
  * the in-memory DB and a "mock" provider is registered in the registry.
  */
-import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, mock, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { AssetLinkEntity, AssetType, MessageRole, ModelRole, } from "../../db/enums";
 import { setTestDatabase, } from "../../db/index";
@@ -230,3 +230,64 @@ describeReal("/caption", () => {
     expect(result.systemMessage,).toBe("No captions could be generated for the image.",);
   });
 },);
+
+// A malformed route body must fail the command gracefully instead of being
+// read as if it were a well-formed caption payload.
+describe("/caption malformed route response", () => {
+  /** Answer the route with `body` for the duration of `fn`, then restore the real route. */
+  async function withRouteBody(body: string, fn: () => Promise<void>,): Promise<void> {
+    const realRoute = await import("../../generation/caption-route");
+    // Value-snapshot BEFORE the mock: bun rewrites the namespace live bindings
+    // on mock.module, so a bare-namespace restore would hand later files the stub.
+    const realSnapshot: Record<string, unknown> = { ...realRoute, };
+    mock.module("../../generation/caption-route", () => ({
+      ...realSnapshot,
+      handleImageCaption: async () => new Response(body, { status: 200, },),
+    }),);
+
+    try {
+      await fn();
+    } finally {
+      mock.module("../../generation/caption-route", () => realSnapshot,);
+    }
+  }
+
+  it("fails gracefully when the route body is not JSON", async () => {
+    const messageId = crypto.randomUUID();
+    await seedMessage(messageId,);
+    await seedImageAsset(messageId,);
+
+    await withRouteBody("not json at all", async () => {
+      const result = await captionHandler()([messageId,], ctxFor(),);
+      expect(result.systemMessage,).toContain("**Caption generation failed:**",);
+      expect(result.systemMessage,).toContain("Malformed JSON response",);
+      expect(result.action,).toBeUndefined();
+    },);
+  });
+
+  it("fails gracefully when the route body is a JSON array", async () => {
+    const messageId = crypto.randomUUID();
+    await seedMessage(messageId,);
+    await seedImageAsset(messageId,);
+
+    await withRouteBody("[]", async () => {
+      const result = await captionHandler()([messageId,], ctxFor(),);
+      expect(result.systemMessage,).toContain("**Caption generation failed:**",);
+      expect(result.systemMessage,).toContain("Malformed JSON response",);
+      expect(result.action,).toBeUndefined();
+    },);
+  });
+
+  it("fails gracefully when the route body has an unexpected shape", async () => {
+    const messageId = crypto.randomUUID();
+    await seedMessage(messageId,);
+    await seedImageAsset(messageId,);
+
+    await withRouteBody(JSON.stringify({ foo: 1, },), async () => {
+      const result = await captionHandler()([messageId,], ctxFor(),);
+      expect(result.systemMessage,).toContain("**Caption generation failed:**",);
+      expect(result.systemMessage,).toContain("Malformed JSON response",);
+      expect(result.action,).toBeUndefined();
+    },);
+  });
+});

@@ -4,6 +4,7 @@
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { chatSettings, } from "./chat-settings";
+import { convertActions, } from "./chat-settings/convert";
 
 // ── Network stub ──────────────────────────────────────────────────
 // chat-settings.ts imports `apiFetch` from ./htmx (a direct ESM binding), so
@@ -30,6 +31,7 @@ let calls: FetchCall[] = [];
 let handler: (url: string, method: string, body: string | null,) => Promise<Response> = async () => Response.json({},);
 let toasts: { type: string; message: string }[] = [];
 let titleEl = { textContent: "", };
+let chatStore: { currentChat: unknown } = { currentChat: null, };
 
 beforeEach(() => {
   calls = [];
@@ -55,7 +57,7 @@ beforeEach(() => {
   };
 
   const uiStore = { showChatSettings: false, };
-  const chatStore: { currentChat: unknown } = { currentChat: null, };
+  chatStore = { currentChat: null, };
   globals.Alpine = {
     store: (name: string,) => (name === "ui" ? uiStore : chatStore),
     initTree: () => {},
@@ -72,6 +74,8 @@ afterEach(() => {
 interface ChatRow {
   id: string;
   name?: string;
+  type?: string;
+  created_by?: string;
   mode?: string;
   turn_strategy?: string;
   thinking_visibility?: string;
@@ -108,6 +112,11 @@ interface SettingsMethods {
 }
 
 const methods = chatSettings as unknown as SettingsMethods;
+
+const convertMethods = convertActions as unknown as {
+  convertChatToGroup(this: Host,): Promise<void>;
+  canConvertChatToGroup(this: Host,): boolean;
+};
 
 interface ActorModelsSeen {
   config: unknown;
@@ -308,6 +317,156 @@ describe("chatSettings.openChatSettings", () => {
   });
 });
 
+describe("chatSettings.convertChatToGroup", () => {
+  const originalConfirm = globalThis.confirm;
+
+  afterEach(() => {
+    globalThis.confirm = originalConfirm;
+  },);
+
+  test("POSTs the conversion and reloads the chat and participants", async () => {
+    globalThis.confirm = () => true;
+    let reloadedChats = 0;
+    let reloadedParticipants = 0;
+    handler = async (url, method,) => {
+      expect(url,).toBe("/api/v1/chats/chat-1/convert-to-group",);
+      expect(method,).toBe("POST",);
+      return Response.json({ ok: true, chatId: "chat-1", addedParticipantIds: [], },);
+    };
+
+    const host = freshHost({
+      activeChat: "chat-1",
+      loadChats: async () => {
+        reloadedChats += 1;
+      },
+      loadChatParticipants: async () => {
+        reloadedParticipants += 1;
+      },
+    },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(reloadedChats,).toBe(1,);
+    expect(reloadedParticipants,).toBe(1,);
+    expect(toasts,).toEqual([{ type: "success", message: "Chat converted to a group chat", },],);
+  });
+
+  test("re-points the chat store at the refreshed row", async () => {
+    globalThis.confirm = () => true;
+    const row = { id: "chat-1", type: "group", };
+    const host = freshHost({ activeChat: "chat-1", chats: [row,], },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(chatStore.currentChat,).toBe(row,);
+  });
+
+  test("does nothing when the confirmation is declined", async () => {
+    globalThis.confirm = () => false;
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  test("does nothing without an active chat", async () => {
+    globalThis.confirm = () => true;
+    const host = freshHost({},);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  // The fetch chain throws on non-2xx, so a refusal (409) lands in the
+  // catch path rather than the res.ok branch.
+  test("toasts a generic error on refusal", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => Response.json({ error: "Chat is already a group chat", }, { status: 409, },);
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
+
+  test("toasts a generic error when the request throws", async () => {
+    globalThis.confirm = () => true;
+    handler = async () => {
+      throw new Error("network down",);
+    };
+
+    const host = freshHost({ activeChat: "chat-1", },);
+
+    await convertMethods.convertChatToGroup.call(host,);
+
+    expect(toasts,).toEqual([{ type: "error", message: "Could not convert the chat", },],);
+  });
+});
+
+describe("chatSettings.canConvertChatToGroup", () => {
+  const originalUserId = globalThis.__USER_ID;
+
+  afterEach(() => {
+    globalThis.__USER_ID = originalUserId;
+  },);
+
+  test("allows a listed owner or the creator on a solo chat", () => {
+    globalThis.__USER_ID = "user-1";
+    const asOwner = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: ["user-1",],
+    },);
+
+    const asCreator = freshHost({
+      currentChat: { id: "chat-1", type: "direct", created_by: "user-1", },
+      _owners: [],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(asOwner,),).toBe(true,);
+    expect(convertMethods.canConvertChatToGroup.call(asCreator,),).toBe(true,);
+  });
+
+  test("allows an admin even without a user id", () => {
+    globalThis.__USER_ID = undefined;
+    const host = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      userRole: "admin",
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(host,),).toBe(true,);
+  });
+
+  test("allows a GM participant", () => {
+    globalThis.__USER_ID = "user-1";
+    const host = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: [],
+      _chatParticipants: [{ actor_id: "user-1", name: "Me", role_in_chat: "gm", },],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(host,),).toBe(true,);
+  });
+
+  test("denies a plain member and a group chat", () => {
+    globalThis.__USER_ID = "user-1";
+    const asMember = freshHost({
+      currentChat: { id: "chat-1", type: "direct", },
+      _owners: [],
+      _chatParticipants: [{ actor_id: "user-1", name: "Me", role_in_chat: "member", },],
+    },);
+
+    const asGroup = freshHost({
+      currentChat: { id: "chat-1", type: "group", },
+      _owners: ["user-1",],
+    },);
+
+    expect(convertMethods.canConvertChatToGroup.call(asMember,),).toBe(false,);
+    expect(convertMethods.canConvertChatToGroup.call(asGroup,),).toBe(false,);
+  });
+});
+
 describe("chatSettings.updateVnMode", () => {
   test("does not throw for the active chat", () => {
     const host = freshHost({
@@ -401,8 +560,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = "";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("DELETE",);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("sets the content language when a language is set", async () => {
@@ -410,9 +571,10 @@ describe("chatSettings.saveChatSettings", () => {
     host._chatSettingsName = "New name";
     host._chatContentLanguage = " fr ";
     await methods.saveChatSettings.call(host,);
-    const translate = calls.find((c,) => c.url.includes("/auto-translate",));
-    expect(translate?.method,).toBe("PATCH",);
-    expect(JSON.parse(translate?.body ?? "{}",) as Record<string, unknown>,).toEqual({ targetLang: "fr", },);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.contentLanguage,).toBe("fr",);
+    expect(calls.some((c,) => c.url.includes("/auto-translate",)),).toBe(false,);
   });
 
   test("applies the saved values to the in-memory chat and closes the modal", async () => {

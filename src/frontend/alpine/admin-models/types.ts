@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { ResolvedModelCapabilities, } from "../../../admin/model-capabilities-types";
 import type { ModelInfo, } from "../../../generation/providers/types";
 
 /** */
@@ -41,27 +42,19 @@ export interface PluginInfo {
   routeCount: number;
 }
 
+/** A plugin manifest present on disk but not registered yet. */
+export interface DiscoverInfo {
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  origin: string;
+}
+
 export type { ModelInfo, };
 
-/** */
-export interface ModelCapabilityEntry {
-  providerId: string;
-  modelId: string;
-  contextWindow: number | null;
-  maxOutput: number | null;
-  supportsTools: boolean;
-  supportsVision: boolean;
-  supportsThinking: boolean;
-  modalities: string[];
-  paramSize: string | null;
-  ownedBy: string | null;
-  isStale: boolean;
-  lastSeen: string;
-  userOverride: boolean;
-  notes: string | null;
-  /** Admin-authored native locale (rescan-protected). */
-  nativeLocale: string | null;
-}
+/** Effective capability entry as the admin models panel renders it. */
+export type ModelCapabilityEntry = ResolvedModelCapabilities;
 
 /** A flat, deduplicated fine-tune candidate row (provider × model). */
 export interface FineTuneCandidate {
@@ -88,6 +81,8 @@ export interface ModelsState {
   expandProvider: string;
   pluginList: PluginInfo[];
   loadingPlugins: boolean;
+  discoverList: DiscoverInfo[];
+  loadingDiscover: boolean;
   sdStatus: "running" | "stopped" | "unknown";
   sdPort: number;
   sdLatencyMs: number | null;
@@ -120,6 +115,9 @@ export interface ModelsState {
   loadSdStatus(): Promise<void>;
   loadPlugins(): Promise<void>;
   togglePlugin(name: string, enable: boolean,): Promise<void>;
+  loadDiscover(): Promise<void>;
+  installPlugin(name: string,): Promise<void>;
+  uninstallPlugin(name: string,): Promise<void>;
   loadSdConfig(): Promise<void>;
   saveSdConfig(): Promise<void>;
   loadModelCapabilities(): Promise<void>;

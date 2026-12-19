@@ -12,7 +12,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, } from "../test-utils/insert-helpers";
+import { insertActors, insertChats, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { actorMemoriesRoutes, } from "./actor-memories";
 
@@ -35,6 +35,8 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
   let actorId: string;
   const userId = uid();
   const chatId = uid();
+  const outsiderId = uid();
+  const foreignChatId = uid();
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
@@ -69,6 +71,19 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
       .execute();
 
     await insertChats(db, "Carry Chat", userId, { id: chatId, } as never,);
+    await db
+      .insertInto("users",)
+      .values({
+        id: outsiderId,
+        username: `u-${outsiderId}`,
+        display_name: "Other User",
+        role: "user",
+        status: "active",
+        settings: "{}",
+      },)
+      .execute();
+
+    await insertChats(db, "Foreign Chat", outsiderId, { id: foreignChatId, } as never,);
     for (const [id, content,] of [["mem-a", "alpha",], ["mem-b", "beta",], ["mem-c", "gamma",],] as const) {
       await db
         .insertInto("actor_memories",)
@@ -117,6 +132,33 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
     expect(copies[0]?.id,).not.toBe("mem-a",);
   });
 
+  // Regression: `carry` had no idempotence guard, so a double-click or retry
+  // stacked a second identical chat-scoped copy of the same memory — and each
+  // copy is injected verbatim into that chat's prompt. `carry-except` already
+  // deduped by content; `carry` now shares the guard.
+  test("carrying the same memory twice does not stack duplicate copies", async () => {
+    const carry = () =>
+      createApp(db, userId, "user",).handle(
+        new Request(`http://localhost/api/actors/${actorId}/memories/mem-a/carry`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ chatId, },),
+        },),
+      );
+
+    expect((await carry()).status,).toBe(200,);
+    expect((await carry()).status,).toBe(200,);
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .selectAll()
+      .where("source_chat_id", "=", chatId,)
+      .where("content", "=", "alpha",)
+      .execute();
+
+    expect(copies,).toHaveLength(1,);
+  });
+
   test("carry-except copies every memory except the excluded and already-carried ones", async () => {
     const res = await createApp(db, userId, "user",).handle(
       new Request(`http://localhost/api/actors/${actorId}/memories/carry-except`, {
@@ -139,6 +181,75 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
     expect(copies.map((c,) => c.content).sort((a, b,) => a.localeCompare(b,)),).toEqual(["alpha", "gamma",],);
   });
 
+  test("a failing insert mid-carry rolls the whole carry-except back", async () => {
+    const app = createApp(db, userId, "user",);
+    const actor = uid();
+    await insertActors(db, "Carry Fail Actor", {
+      id: actor,
+      user_id: userId,
+    } as never,);
+
+    const memA = uid();
+    const memB = uid();
+    for (const [id, content,] of [[memA, "carry-fail-a",], [memB, "carry-fail-b",],] as const) {
+      await db.insertInto("actor_memories",).values({
+        id,
+        actor_id: actor,
+        content,
+        source_chat_id: null,
+      } as never,).execute();
+    }
+
+    // Deterministic mid-loop failure: the second copy's generated id
+    // collides with a pre-seeded row, tripping the UNIQUE constraint after
+    // the first copy already inserted.
+    const secondCopyId = uid();
+    await db.insertInto("actor_memories",).values({
+      id: secondCopyId,
+      actor_id: actor,
+      content: "collision-seed",
+      source_chat_id: null,
+    } as never,).execute();
+
+    const realUuid = globalThis.crypto.randomUUID.bind(globalThis.crypto,);
+    let call = 0;
+    globalThis.crypto.randomUUID = (): `${string}-${string}-${string}-${string}-${string}` => {
+      call += 1;
+      return (call === 2 ? secondCopyId : realUuid()) as `${string}-${string}-${string}-${string}-${string}`;
+    };
+
+    try {
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${actor}/memories/carry-except`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ chatId, excludeId: uid(), },),
+        },),
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(500,);
+      // Rollback: neither copy survives, and the sources are untouched.
+      const copies = await db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actor,)
+        .where("source_chat_id", "=", chatId,)
+        .execute();
+
+      expect(copies,).toEqual([],);
+      const sources = await db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actor,)
+        .where("source_chat_id", "is", null,)
+        .execute();
+
+      expect(sources,).toHaveLength(3,);
+    } finally {
+      globalThis.crypto.randomUUID = realUuid;
+    }
+  });
+
   test("carry on behalf of a non-owner returns 404", async () => {
     const res = await createApp(db, uid(), "user",).handle(
       new Request(`http://localhost/api/actors/${actorId}/memories/mem-a/carry`, {
@@ -149,5 +260,73 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("carry endpoints deny a foreign private chat and write no copies", async () => {
+    const requests = [
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/mem-a/carry`,
+        body: { chatId: foreignChatId, },
+      },
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/carry-except`,
+        body: { chatId: foreignChatId, excludeId: "mem-b", },
+      },
+    ];
+
+    for (const request of requests) {
+      const res = await createApp(db, userId, "user",).handle(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(request.body,),
+        },),
+      );
+
+      expect([403, 404,],).toContain(res.status,);
+    }
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", foreignChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(0,);
+  });
+
+  test("carry endpoints return 4xx for an unknown chat id", async () => {
+    const unknownChatId = uid();
+    const requests = [
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/mem-a/carry`,
+        body: { chatId: unknownChatId, },
+      },
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/carry-except`,
+        body: { chatId: unknownChatId, excludeId: "mem-b", },
+      },
+    ];
+
+    for (const request of requests) {
+      const res = await createApp(db, userId, "user",).handle(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(request.body,),
+        },),
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(400,);
+      expect(res.status,).toBeLessThan(500,);
+    }
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", unknownChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(0,);
   });
 });

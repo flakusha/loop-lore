@@ -113,7 +113,8 @@ export async function record(
 }
 
 /**
- * @returns `true` when the events sink is enabled.
+ * @returns `true` when the events sink is enabled. Governs collection only;
+ * retention/deletion of previously collected events runs regardless.
  */
 export function isTelemetryEnabled(): boolean {
   return config.eventsEnabled;

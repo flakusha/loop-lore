@@ -37,7 +37,7 @@
       <button
         class="btn btn-ghost btn-cancel"
         @click="cancelGeneration()"
-        title="{{{ t("chat.cancelGeneration") }}}"
+        title='{{{ t("chat.cancelGeneration") }}}'
         data-testid="cancel-generation"
       >
         ⏹ {{{ t("common.cancel") }}}
@@ -46,6 +46,20 @@
   </div>
 
   <form x-ref="messageForm" @submit.prevent="sendMessage()" data-testid="message-form">
+    <div x-show="pendingMessage" class="pending-message-banner" data-testid="pending-message-banner">
+      <strong x-text="t('chat.pendingMessageTitle')"></strong>
+      <p class="pending-message-question" x-text="pendingMessage?.question" data-testid="pending-message-question"></p>
+      <input
+        type="text"
+        x-model="pendingMessageAnswer"
+        :placeholder="t('chat.pendingMessageAnswerPlaceholder')"
+        data-testid="pending-message-answer-input"
+        @keydown.enter.prevent="answerPendingMessage()"
+      />
+      <button type="button" @click="answerPendingMessage()" data-testid="pending-message-answer">{{{ t("chat.pendingMessageAnswer") }}}</button>
+      <button type="button" @click="editPendingMessage()" data-testid="pending-message-edit">{{{ t("common.edit") }}}</button>
+      <button type="button" @click="removePendingMessage()" data-testid="pending-message-remove">{{{ t("common.remove") }}}</button>
+    </div>
     <div x-show="impersonationActive && !isGenerating" class="impersonation-banner">
       🎭 {{{ t("chat.playingAs") }}} <strong x-text="currentCharacter?.display_name || currentCharacter?.name"></strong>
       —
@@ -76,8 +90,8 @@
       data-testid="battle-panel"
     ></div>
     <!-- Gate escape hatch: a hard send gate points at the skip control (epic-actor-turn-skip) -->
-    <div class="turn-skip-hint" x-show="_turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
-      <span x-text="_sendBlockedHint"></span>
+    <div class="turn-skip-hint" x-show="sendBlockedReason !== null && turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
+      <span x-text="sendGateHint"></span>
       <button
         type="button"
         class="turn-skip-hint-action"
@@ -163,7 +177,7 @@
         📎
         <input
           type="file"
-          accept="image/*, audio/*, video/*"
+          accept="image/*, audio/*, video/*, image/x-exr, image/openraster, model/gltf-binary, model/gltf+json, model/ply, model/splat, model/spz, model/obj, model/fbx, model/usd, model/stl, model/3mf, .glb, .gltf, .exr, .ora, .ply, .splat, .spz, .obj, .fbx, .usda, .usdc, .usdz, .usd, .stl, .3mf"
           multiple
           style="display: none"
           @change="handleAttach($event)"
@@ -436,8 +450,8 @@
       <button
         type="submit"
         class="btn btn-primary"
-        title="Send"
-        :disabled="!activeChat"
+        :title="sendGateHint || 'Send'"
+        :disabled="!activeChat || sendBlockedReason !== null"
         data-testid="send-button"
       >
         ➤

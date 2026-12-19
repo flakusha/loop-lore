@@ -8,6 +8,7 @@
  * generated assistant message.
  */
 import type { Kysely, } from "kysely";
+import { getConfigValue, } from "../../admin/config";
 import type { Config, } from "../../config/schema";
 import {
   ContentEncoding,
@@ -20,6 +21,7 @@ import {
 import type { DB, } from "../../db/schema";
 import { extractAndStore, } from "../../game-state";
 import { getLogger, } from "../../logger";
+import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import {
@@ -27,6 +29,7 @@ import {
   retryBounded,
 } from "../../utils/swipe-retry";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
+import type { InsertKind, PersistedLayerTrace, } from "../quality";
 import type { GenDeps, } from "./deps";
 
 import { storeNpcMovement, } from "./store-npc-movement";
@@ -61,6 +64,12 @@ export interface StoreMessageOpts {
   thinking: string | undefined;
   /** Raw provider finish reason (stop, length, error, cancelled). */
   finishReason: string;
+  /** Prompt preset/template name, when known (wave2 #1 provenance). */
+  presetName?: string;
+  /** Insert provenance; defaults to generated at this stamp caller. */
+  insertKind?: InsertKind;
+  /** Bounded per-assembly layer trace, when the assembly report is at hand. */
+  layerTrace?: PersistedLayerTrace;
   /** Generation duration in milliseconds. */
   latencyMs: number;
 }
@@ -105,13 +114,19 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
     dominantEmotion,
     thinking,
     finishReason,
+    presetName,
+    insertKind,
+    layerTrace,
     latencyMs,
   } = opts;
 
   // BUG-regex-transform-runs-at-store-time-not-render-time: transforms
   // moved to render-time (resolveMessageContent). Stored text is the raw
   // LLM output.
-  const storedText = content;
+  // The same `profanity_filter` flag that governs user text governs
+  // generated assistant text: off stores the raw LLM output, on censors it.
+  const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
+  const storedText = applyProfanityWritePolicy(profanityEnabled, content,).text;
 
   // ── Encryption ────────────────────────────────────────────────
   const smk = d.getSmk() ?? undefined;
@@ -166,6 +181,7 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
             role: MessageRole.Assistant,
             content: encResult.storedContent,
             key_id: encResult.keyId,
+            content_plaintext: storedText,
             content_type: MessageContentType.Text,
             content_format: MessageContentFormat.Markdown,
             content_encoding: ContentEncoding.Identity,
@@ -181,6 +197,9 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
             metadata: buildQualityMetadata({
               repetitionRate: repetitionRate(storedText,),
               finishReason,
+              insertKind: insertKind ?? "generated",
+              ...(presetName ? { presetName, } : {}),
+              ...(layerTrace ? { layerTrace, } : {}),
             },),
             status: MessageStatus.Confirmed,
             visibility: MessageVisibility.Visible,
@@ -200,13 +219,14 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
     return { swipeIndex: outcome.value ?? null, };
   },);
 
-  // The row carries no plaintext mirror: index blind tokens for the token
-  // tier (no-op unless ENABLE_TOKEN_INDEXING=1).
+  // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+  // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
   await indexMessageSearchTokens(database, {
     messageId,
     chatId,
     plaintext: storedText,
     keyId: encResult.keyId,
+    plaintextMirror: storedText,
   },);
 
   // Game-state extraction (FEAT-game-state-extraction-and-analysis-pipeline):
@@ -214,7 +234,22 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
   // ```game-state block. Strictly non-fatal — extraction failures must never
   // break message storage.
   try {
-    await extractAndStore({ database, chatId, messageId, content: storedText, },);
+    // Scope the snapshot to the chat's current location so the latest-row
+    // lookup stops leaking snapshots across location changes. One indexed
+    // PK read; a miss falls back to a legacy chat-wide row.
+    const chat = await database
+      .selectFrom("chats",)
+      .select("current_location_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    await extractAndStore({
+      database,
+      chatId,
+      messageId,
+      content: storedText,
+      locationId: chat?.current_location_id ?? null,
+    },);
   } catch (error) {
     getLogger().warn("game-state: extraction failed after message store", {
       chatId,

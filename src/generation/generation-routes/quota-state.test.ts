@@ -7,7 +7,13 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { bindSharedQuotaEngine, getQuotaEngine, } from "../quota-engine";
-import { handleBackupHashes, handleBackupRestore, handleQuotaOverride, handleQuotaState, } from "./quota-state";
+import {
+  handleBackupDelete,
+  handleBackupHashes,
+  handleBackupRestore,
+  handleQuotaOverride,
+  handleQuotaState,
+} from "./quota-state";
 
 let fixture: TestDb;
 
@@ -219,6 +225,64 @@ describe("handleBackupRestore", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+});
+
+describe("handleBackupDelete", () => {
+  async function seedDeletable(id: string, owner: string,): Promise<void> {
+    await fixture.db
+      .insertInto("backup_records",)
+      .values({ id, resource_type: "chat", owner_id: owner, content_hash: "h", payload: "{}", },)
+      .execute();
+  }
+
+  async function rowExists(id: string,): Promise<boolean> {
+    const row = await fixture.db.selectFrom("backup_records",).select("id",).where("id", "=", id,)
+      .executeTakeFirst();
+
+    return row !== undefined;
+  }
+
+  test("returns 401 without a userId", async () => {
+    const res = await handleBackupDelete("bd-1", fixture.db, undefined,);
+    expect(res.status,).toBe(401,);
+  });
+
+  test("owner deletes the stored backup object", async () => {
+    await seedDeletable("bd-owner", "bd-owner-id",);
+    const res = await handleBackupDelete("bd-owner", fixture.db, "bd-owner-id",);
+    expect(res.status,).toBe(200,);
+    expect(await rowExists("bd-owner",),).toBe(false,);
+  });
+
+  test("non-owner gets 403 and the object stays", async () => {
+    await seedDeletable("bd-denied", "bd-owner-id",);
+    const res = await handleBackupDelete("bd-denied", fixture.db, "bd-intruder",);
+    expect(res.status,).toBe(403,);
+    expect(await rowExists("bd-denied",),).toBe(true,);
+  });
+
+  test("unknown backup is 404", async () => {
+    const res = await handleBackupDelete("bd-nope", fixture.db, "bd-owner-id",);
+    expect(res.status,).toBe(404,);
+  });
+
+  test("a failed object delete is surfaced as 500 and leaves the row", async () => {
+    await seedDeletable("bd-blocked", "bd-owner-id",);
+    fixture.sqlite.exec(
+      "CREATE TRIGGER block_backup_delete BEFORE DELETE ON backup_records " +
+        "BEGIN SELECT RAISE(ABORT, 'simulated backup failure'); END;",
+    );
+
+    try {
+      const res = await handleBackupDelete("bd-blocked", fixture.db, "bd-owner-id",);
+      expect(res.status,).toBe(500,);
+      const body = await res.json() as { error?: string };
+      expect(body.error,).toBe("Backup delete failed",);
+      expect(await rowExists("bd-blocked",),).toBe(true,);
+    } finally {
+      fixture.sqlite.exec("DROP TRIGGER block_backup_delete;",);
+    }
   });
 });
 

@@ -17,12 +17,18 @@
  * reply, not the user's prompt).
  */
 import type { Kysely, } from "kysely";
-import { compactPromptHistory, } from "../../assistant/prompt-budget";
+import { resolveModelRole, } from "../../admin/model-roles";
+import { reconcileSectionsAfterCompaction, } from "../../assistant/prompt-budget";
+import type { CompressionMetadata, PromptSectionReport, } from "../../assistant/prompt/types";
+import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
+import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
-import { uid, } from "../../utils";
+import { asError, uid, } from "../../utils";
+import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
+import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenDeps, } from "./deps";
 
@@ -51,7 +57,7 @@ export interface PreparedGeneration {
     resolveApiKey: UserApiKeyResolver;
     provider: { capabilities: { streaming: boolean } };
   };
-  prompt: { messages: GenerationMessage[] };
+  prompt: { messages: GenerationMessage[]; sections?: PromptSectionReport[]; compression?: CompressionMetadata };
   /** Generation tracking (undefined for initial greeting). */
   tracking?: { attemptId: string; abortSignal: AbortSignal };
 }
@@ -77,7 +83,29 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
 
   const log = getLogger().child({ module: "auto-gen", },);
 
-  const resolved = await d.resolveProvider({ userId, config, db: database, },);
+  // Auto turns follow the same role chain as interactive turns (DB override
+  // > config role > ranking > server default). A resolution failure degrades
+  // to the old provider-default dispatch rather than aborting the reply.
+  let roleProvider: string | undefined;
+  let roleModel: string | undefined;
+  try {
+    const role = await resolveModelRole(ModelRole.Main, config, database,);
+    roleProvider = role.provider || undefined;
+    roleModel = role.model || undefined;
+  } catch (error) {
+    log.warn("model role resolution failed; using provider defaults", {
+      error: asError(error,).message,
+    },);
+  }
+
+  const resolved = await d.resolveProvider({
+    provider: roleProvider,
+    model: roleModel,
+    userId,
+    config,
+    db: database,
+  },);
+
   log.debug("provider resolved", { provider: resolved.resolvedProviderName, model: resolved.resolvedModel, },);
   const assembler = d.createPromptAssembler(database,);
 
@@ -111,7 +139,34 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   // Compact against the budget the assembler actually enforced, not the 32K
   // default: a model with a smaller context window would otherwise pass a
   // prompt the provider rejects straight through.
-  await compactPromptHistory(prompt.messages, prompt.tokenBudget,);
+  const beforeCompaction = [...prompt.messages,];
+  const compaction = await compactWithCheckpoint({
+    database,
+    messages: prompt.messages,
+    tokenBudget: prompt.tokenBudget,
+    branchId: (await activeBranchId(database, chatId,)) ?? undefined,
+    config,
+    requireShrink: true,
+  },);
+
+  if (compaction.compacted) {
+    prompt.messages = compaction.messages;
+    let compactedTokenCount = 0;
+    for (const message of prompt.messages) { compactedTokenCount += defaultTokenCount(message.content,); }
+    prompt.tokenCount = compactedTokenCount;
+    prompt.compression = {
+      droppedTokens: prompt.compression?.droppedTokens ?? 0,
+      droppedSections: prompt.compression?.droppedSections ?? [],
+      compacted: true,
+      compactedTokens: compaction.droppedTokens,
+      summary: compaction.summary,
+    };
+
+    if (prompt.sections) {
+      prompt.sections = reconcileSectionsAfterCompaction(beforeCompaction, prompt.sections, prompt.messages,);
+    }
+  }
+
   log.debug("prompt assembled", { messageCount: prompt.messages.length, },);
 
   // For initial greeting (no parentMessageId), skip generation tracking

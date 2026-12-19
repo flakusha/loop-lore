@@ -9,6 +9,7 @@
 // module owns no fetch for grouping; it reads `_worldChats` already loaded by
 // `loadWorldChannels()` on ChatState. `joinWorldByCode()` is the only fetch,
 // hitting POST /api/v1/world-invites/:code/join.
+import { safeResponseJson, } from "../../utils";
 import type { WorldChannelChat, } from "./chat-types";
 import { t, } from "./i18n";
 import type { ChatState, } from "./types";
@@ -52,12 +53,14 @@ export const worldChannels: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (!res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch("show-toast", { type: "error", message: body.error || t("toasts.couldNotJoinWorld",), },);
         return;
       }
 
-      const outcome = await res.json();
+      const outcome = await safeResponseJson(res,) as any;
+      if (outcome === null) { throw new Error("Malformed JSON response",); }
       this.worldJoinCode = "";
       this.$dispatch("show-toast", {
         type: "success",

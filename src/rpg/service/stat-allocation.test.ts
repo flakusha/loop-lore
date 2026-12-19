@@ -45,6 +45,51 @@ describe("stat allocation service", () => {
     );
   });
 
+  test("rejects writes when requires_stats is 0", async () => {
+    const noStatsWorld = await insertWorlds(db, userId, "No Stats World", {
+      requires_stats: 0,
+      stat_point_budget: 27,
+      stat_min: 8,
+      stat_max: 15,
+    },);
+
+    const noStatsActor = await insertActors(db, "No Stats Actor",);
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+
+    let caught: unknown;
+    try {
+      await putStatAllocation({ database: db, }, noStatsActor, noStatsWorld, stats, [], userId,);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(AllocationValidationError,);
+    expect((caught as AllocationValidationError).code,).toBe("stats_not_required",);
+    expect(await getStatAllocation({ database: db, }, noStatsActor,),).toBeNull();
+  });
+
+  test("leaves pre-existing allocations untouched when requires_stats flips to 0", async () => {
+    const flipWorld = await insertWorlds(db, userId, "Flip World", {
+      requires_stats: 1,
+      stat_point_budget: 27,
+      stat_min: 8,
+      stat_max: 15,
+    },);
+
+    const flipActor = await insertActors(db, "Flip Actor",);
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    await putStatAllocation({ database: db, }, flipActor, flipWorld, stats, [], userId,);
+    await db.updateTable("worlds",).set({ requires_stats: 0, },).where("id", "=", flipWorld,).execute();
+
+    await expect(putStatAllocation({ database: db, }, flipActor, flipWorld, stats, [], userId,),).rejects
+      .toBeInstanceOf(
+        AllocationValidationError,
+      );
+
+    const read = await getStatAllocation({ database: db, }, flipActor,);
+    expect(read?.stats,).toEqual(stats,);
+  });
+
   test("rejects unknown trait", async () => {
     const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
     await expect(putStatAllocation({ database: db, }, actorId, worldId, stats, ["nope",], userId,),).rejects.toThrow();

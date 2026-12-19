@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db";
 import { jsonStringifyOr, } from "../../../utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { getLog, rowToAchievement, } from "./helpers";
 import type {
   Achievement,
@@ -66,17 +67,20 @@ export async function getAchievement(db: Kysely<DB>, achievementId: string,): Pr
  * @param db
  * @param category
  * @param includeSecret
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<Achievement[]>}
  */
 export async function listAchievements(
   db: Kysely<DB>,
   category?: AchievementCategory,
   includeSecret = false,
+  opts?: ListWindowOpts,
 ): Promise<Achievement[]> {
   let query = (db as any)
     .selectFrom("achievements",)
     .orderBy("category", "asc",)
-    .orderBy("tier", "asc",);
+    .orderBy("tier", "asc",)
+    .orderBy("id", "asc",);
 
   if (category) {
     query = query.where("category", "=", category,);
@@ -86,7 +90,7 @@ export async function listAchievements(
     query = query.where("is_secret", "=", false,);
   }
 
-  const rows = await query.selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row: any,) => rowToAchievement(row,),);
 }
 

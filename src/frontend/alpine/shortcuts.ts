@@ -15,7 +15,7 @@
  * Alpine components (e.g. keynavHelp) subscribe to. Enabled only when
  * the `keynav` localStorage flag is set.
  */
-import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { log as rootLog, } from "./logger";
 
 export const log = rootLog.child({ module: "shortcuts", },);
@@ -168,7 +168,7 @@ export function setKeymapOverride(action: string, combo: string,): void {
       globalThis.localStorage?.setItem(KEYMAP_STORAGE_KEY, encoded.value,);
     }
   } catch (error) {
-    log.warn("keymap override persist failed", { err: (error as Error).message, },);
+    log.warn("keymap override persist failed", { err: asError(error,).message, },);
   }
 
   mergedCache = null;
@@ -179,7 +179,7 @@ export function resetKeymapOverrides(): void {
   try {
     globalThis.localStorage?.removeItem(KEYMAP_STORAGE_KEY,);
   } catch (error) {
-    log.warn("keymap override reset failed", { err: (error as Error).message, },);
+    log.warn("keymap override reset failed", { err: asError(error,).message, },);
   }
 
   mergedCache = null;
@@ -238,7 +238,7 @@ export function setKeyboardNavEnabled(enabled: boolean,): void {
       globalThis.localStorage?.removeItem(KEYNAV_FLAG,);
     }
   } catch (error) {
-    log.warn("keynav flag write failed", { err: (error as Error).message, },);
+    log.warn("keynav flag write failed", { err: asError(error,).message, },);
   }
 }
 

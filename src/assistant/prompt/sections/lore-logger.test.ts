@@ -11,7 +11,7 @@
 import { describe, expect, test, } from "bun:test";
 import { getLogger, setGlobalLogger, } from "../../../logger";
 import type { Logger, } from "../../../logger";
-import { logGroupAdmissions, loreLogger, } from "./lore-logger";
+import { logGroupAdmissions, logLoreScanTrace, loreLogger, } from "./lore-logger";
 
 /** One recorded debug call. */
 interface RecordedCall {
@@ -86,6 +86,37 @@ describe("logGroupAdmissions", () => {
   test("does nothing when no root logger is installed", () => {
     withRoot(undefined, () => {
       expect(() => logGroupAdmissions([{ group: "secrets", winner_id: "w-1", skipped_ids: [], },],)).not.toThrow();
+    },);
+  });
+});
+
+describe("logLoreScanTrace", () => {
+  test("logs scanned/fired counts and skips keyed by gate reason", () => {
+    const calls: RecordedCall[] = [];
+    withRoot(recordingLogger(calls,), () => {
+      logLoreScanTrace([
+        { entryId: "a", reason: "admitted", matched: 0, },
+        { entryId: "b", reason: "matched", matched: 2, },
+        { entryId: "c", reason: "no-match", matched: 0, },
+        { entryId: "d", reason: "no-match", matched: 0, },
+        { entryId: "e", reason: "cooldown", matched: 0, },
+      ],);
+    },);
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.message,).toBe("lore scan trace",);
+    expect(calls[0]?.meta,).toEqual({ scanned: 5, fired: 2, skipped: { "no-match": 2, cooldown: 1, }, },);
+  });
+
+  test("does nothing for an empty trace or a missing root logger", () => {
+    const calls: RecordedCall[] = [];
+    withRoot(recordingLogger(calls,), () => {
+      logLoreScanTrace([],);
+    },);
+
+    expect(calls,).toHaveLength(0,);
+    withRoot(undefined, () => {
+      expect(() => logLoreScanTrace([{ entryId: "a", reason: "admitted", matched: 0, },],)).not.toThrow();
     },);
   });
 });

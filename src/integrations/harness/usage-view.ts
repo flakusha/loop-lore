@@ -39,6 +39,14 @@ export interface HarnessProfileUsage {
   breakerCooldownRemainingMs: number;
   /** How many times the profile's breaker has opened (process-lifetime). */
   breakerTrips: number;
+  /** Configured daily token cap, or null when unlimited. */
+  tokensPerDayCap: number | null;
+  /** Tokens left in the day window, or null when unlimited. */
+  remainingTokensInDay: number | null;
+  /** Configured per-minute dispatch cap, or null when unlimited. */
+  rpmCap: number | null;
+  /** Dispatches left in the 60s window, or null when unlimited. */
+  remainingDispatches: number | null;
 }
 
 /**
@@ -66,6 +74,9 @@ export function harnessProfileUsage(runtime: HarnessRuntime,): HarnessProfileUsa
     const surface = runtime.registry.connection(name,)?.quotaSurface ??
       (cfg ? FLAVOR_QUOTA_SURFACES[cfg.harness ?? DEFAULT_HARNESS_FLAVOR] : "none");
 
+    const tokensCap = cfg?.limits?.tokensPerDay;
+    const rpmCap = cfg?.limits?.rpm;
+
     rows.push({
       profile: name,
       dispatchesInWindow: row?.dispatchesInWindow ?? 0,
@@ -75,6 +86,14 @@ export function harnessProfileUsage(runtime: HarnessRuntime,): HarnessProfileUsa
       breakerOpen: !runtime.breaker.allow(name,),
       breakerCooldownRemainingMs: runtime.breaker.cooldownRemainingMs(name,),
       breakerTrips: runtime.breaker.tripCount(name,),
+      tokensPerDayCap: tokensCap ?? null,
+      remainingTokensInDay: tokensCap === undefined
+        ? null
+        : Math.max(0, tokensCap - (row?.tokensInDay ?? 0),),
+      rpmCap: rpmCap ?? null,
+      remainingDispatches: rpmCap === undefined
+        ? null
+        : Math.max(0, rpmCap - (row?.dispatchesInWindow ?? 0),),
     },);
   }
 

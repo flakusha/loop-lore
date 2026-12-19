@@ -8,6 +8,7 @@ import {
   chatPolicy,
   defaultPolicy,
   generationPolicy,
+  intelPolicy,
   outboundFetchPolicy,
   policies,
   policyForRoute,
@@ -16,6 +17,15 @@ import {
 } from "./policies";
 
 describe("policy registry", () => {
+  test("mesh intel has a bounded peer budget registered by name", () => {
+    expect(intelPolicy.name,).toBe("mesh-intel",);
+    expect(intelPolicy.windowMs,).toBe(60_000,);
+    expect(intelPolicy.max,).toBeLessThan(defaultPolicy.max,);
+    expect(policies[intelPolicy.name],).toBe(intelPolicy,);
+    expect(policyForRoute("/api/mesh/intel/push",),).toBe(intelPolicy,);
+    expect(policyForRoute("/api/mesh/intel/pull",),).toBe(intelPolicy,);
+  });
+
   test("chat policy is sized for real UI volume, not generation volume", () => {
     expect(chatPolicy.name,).toBe("chat",);
     expect(chatPolicy.windowMs,).toBe(60_000,);
@@ -110,6 +120,14 @@ describe("policyForRoute", () => {
     expect(policyForRoute("/api/v1/comfyui-builder/runs/j9",),).toBe(defaultPolicy,);
     expect(policyForRoute("/api/chats/abc/story/state",),).toBe(defaultPolicy,);
     expect(policyForRoute("/api/proactive-messaging/config",),).toBe(defaultPolicy,);
+  });
+
+  test("matte generation resolves the generation policy (rate-policies-missing-for-matte-routes)", () => {
+    // POST /api/v1/assets/:id/matte is id-bearing — the suffix rule is the
+    // only way to pull its image-gen fan-out out of the 300/min default.
+    expect(policyForRoute("/api/v1/assets/a1/matte",),).toBe(generationPolicy,);
+    // The served matted image ends in /matted, not /matte: no false positive.
+    expect(policyForRoute("/api/v1/assets/a1/matted",),).toBe(defaultPolicy,);
   });
 
   test("auth prefix resolves the auth policy", () => {

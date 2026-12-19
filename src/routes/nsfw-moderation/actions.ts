@@ -17,7 +17,7 @@
 import { Elysia, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { errorMessage, jsonError, jsonResponse, } from "../http-utils";
 import { blockBody, modBody, requireModerationAction, unblockBody, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
@@ -37,6 +37,19 @@ function rejectBodyImpersonation(ctx: any,): Response | undefined {
   return;
 }
 
+async function runModerationAction(
+  ctx: any,
+  run: (auth: string, body: unknown,) => Promise<Response>,
+): Promise<Response> {
+  const auth = requireModerationAction(ctx,);
+  if (typeof auth !== "string") { return auth; }
+  try {
+    return await run(auth, ctx.body,);
+  } catch (error: unknown) {
+    return jsonError(errorMessage(error,), 400,);
+  }
+}
+
 /**
  * @param opts
  * @param prefix
@@ -50,70 +63,64 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       as: "scoped",
       beforeHandle: [rejectBodyImpersonation,],
     },)
-    .post(`${prefix}/nsfw/moderation/block`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, reason, } = ctx.body as { targetUserId: string; reason: string };
-        const block = await svc.blockUser(targetUserId, auth, reason,);
-        return jsonResponse({ ...SuccessResponse, data: block, },);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: blockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-    .post(`${prefix}/nsfw/moderation/unblock`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, } = ctx.body as { targetUserId: string };
-        await svc.unblockUser(targetUserId, auth, "",);
-        return jsonResponse(SuccessResponse,);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: unblockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-    .post(`${prefix}/nsfw/moderation/ban`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, reason, } = ctx.body as { targetUserId: string; reason: string };
-        const ban = await svc.banUser(targetUserId, auth, reason,);
-        return jsonResponse({ ...SuccessResponse, data: ban, },);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-    .post(`${prefix}/nsfw/moderation/unban`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, reason, } = ctx.body as { targetUserId: string; reason?: string };
-        await svc.unbanUser(targetUserId, auth, reason ?? "",);
-        return jsonResponse(SuccessResponse,);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-    .post(`${prefix}/nsfw/moderation/shadow`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, reason, } = ctx.body as { targetUserId: string; reason?: string };
-        const shadow = await svc.shadowUser(targetUserId, auth, reason ?? "",);
-        return jsonResponse({ ...SuccessResponse, data: shadow, },);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-    .post(`${prefix}/nsfw/moderation/unshadow`, async (ctx: any,) => {
-      const auth = requireModerationAction(ctx,);
-      if (typeof auth !== "string") { return auth; }
-      try {
-        const { targetUserId, reason, } = ctx.body as { targetUserId: string; reason?: string };
-        await svc.unshadowUser(targetUserId, auth, reason ?? "",);
-        return jsonResponse(SuccessResponse,);
-      } catch (error: unknown) {
-        return jsonError(error instanceof Error ? error.message : String(error,), 400,);
-      }
-    }, { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },);
+    .post(
+      `${prefix}/nsfw/moderation/block`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, reason, } = body as { targetUserId: string; reason: string };
+          const block = await svc.blockUser(targetUserId, auth, reason,);
+          return jsonResponse({ ...SuccessResponse, data: block, },);
+        },),
+      { body: blockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    )
+    .post(
+      `${prefix}/nsfw/moderation/unblock`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, } = body as { targetUserId: string };
+          await svc.unblockUser(targetUserId, auth, "",);
+          return jsonResponse(SuccessResponse,);
+        },),
+      { body: unblockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    )
+    .post(
+      `${prefix}/nsfw/moderation/ban`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, reason, } = body as { targetUserId: string; reason: string };
+          const ban = await svc.banUser(targetUserId, auth, reason,);
+          return jsonResponse({ ...SuccessResponse, data: ban, },);
+        },),
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    )
+    .post(
+      `${prefix}/nsfw/moderation/unban`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
+          await svc.unbanUser(targetUserId, auth, reason ?? "",);
+          return jsonResponse(SuccessResponse,);
+        },),
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    )
+    .post(
+      `${prefix}/nsfw/moderation/shadow`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
+          const shadow = await svc.shadowUser(targetUserId, auth, reason ?? "",);
+          return jsonResponse({ ...SuccessResponse, data: shadow, },);
+        },),
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    )
+    .post(
+      `${prefix}/nsfw/moderation/unshadow`,
+      (ctx: any,) =>
+        runModerationAction(ctx, async (auth, body,) => {
+          const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
+          await svc.unshadowUser(targetUserId, auth, reason ?? "",);
+          return jsonResponse(SuccessResponse,);
+        },),
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+    );
 }

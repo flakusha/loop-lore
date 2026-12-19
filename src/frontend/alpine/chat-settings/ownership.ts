@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { can, } from "../../../users/permissions";
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
@@ -92,7 +93,7 @@ export const ownershipActions: Partial<ChatState> & ThisType<ChatState> = {
         let message = `HTTP ${res.status}`;
         try {
           // API error envelope: { error, code, meta } (jsonError/jsonValidationError).
-          const body = (await res.json()) as { error?: string };
+          const body = (await safeResponseJson(res,)) as { error?: string } | null;
           if (body?.error) { message = body.error; }
         } catch { /* non-JSON error body — keep generic message */ }
 
@@ -100,7 +101,9 @@ export const ownershipActions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const json = (await res.json()) as {
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const json = parsed as {
         ok: boolean;
         newOwnerId: string;
         previousOwnerId: string;

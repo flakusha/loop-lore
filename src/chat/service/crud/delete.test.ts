@@ -26,7 +26,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
-import { deleteChat, } from "./delete";
+import { deleteChat, deleteChatRows, } from "./delete";
 
 describe("deleteChat cascade", () => {
   let db: Kysely<DB>;
@@ -156,6 +156,20 @@ describe("deleteChat cascade", () => {
     ).toBeUndefined();
   });
 
+  test("deleteChatRows removes the chat inside a caller-owned transaction", async () => {
+    await db.transaction().execute(async (trx,) => {
+      await deleteChatRows(trx, [chatId,],);
+    },);
+
+    expect(
+      await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),
+    ).toBeUndefined();
+
+    expect(
+      await db.selectFrom("chats",).select("id",).where("id", "=", otherChatId,).executeTakeFirst(),
+    ).not.toBeUndefined();
+  });
+
   test("mid-cascade failure rolls back every prior delete (atomicity)", async () => {
     // We force the `messages` step to throw by closing the chat row early so
     // the `where("chat_id", "=", chatId)` filter cascades on a state that
@@ -233,5 +247,127 @@ describe("deleteChat cascade", () => {
         .where("content", "=", "tx-msg",)
         .executeTakeFirst(),
     ).not.toBeUndefined();
+  });
+});
+
+describe("deleteChat — NO ACTION foreign-key children", () => {
+  let db: Kysely<DB>;
+  const ownerId: string = crypto.randomUUID();
+  const chatId: string = crypto.randomUUID();
+  const messageId: string = crypto.randomUUID();
+
+  beforeEach(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    await insertUsers(db, "owner", "Owner", { id: ownerId, } as never,);
+    await insertActors(db, "Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+    await insertChats(db, "FK Children", ownerId, { id: chatId, } as never,);
+    await insertMessages(db, chatId, ownerId, "user", "hi", { id: messageId, },);
+  },);
+
+  afterEach(async () => {
+    await db.destroy();
+  },);
+
+  test("deletes a chat that owns a conversation branch", async () => {
+    const branchId = crypto.randomUUID();
+    await db
+      .insertInto("chat_branches",)
+      .values({ id: branchId, chat_id: chatId, parent_message_id: messageId, name: "alt", } as never,)
+      .execute();
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),).toBeUndefined();
+    expect(await db.selectFrom("chat_branches",).select("id",).where("id", "=", branchId,).executeTakeFirst(),)
+      .toBeUndefined();
+  });
+
+  test("deletes a chat that owns game-state snapshots", async () => {
+    await db.insertInto("game_states",).values({ chat_id: chatId, message_id: messageId, state: "{}", } as never,)
+      .execute();
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("game_states",).select("id",).where("chat_id", "=", chatId,).execute(),).toHaveLength(
+      0,
+    );
+  });
+
+  test("deletes a chat that owns RPG interaction logs and questions", async () => {
+    await db
+      .insertInto("interaction_logs",)
+      .values({
+        chat_id: chatId,
+        actor_id: ownerId,
+        command: "roll",
+        category: "c",
+        skill: "s",
+        difficulty: 1,
+        outcome: "success",
+      } as never,)
+      .execute();
+
+    await db
+      .insertInto("rpg_questions",)
+      .values({
+        id: crypto.randomUUID(),
+        chat_id: chatId,
+        actor_id: ownerId,
+        type: "choice",
+        prompt: "p",
+        options: "[]",
+      } as never,)
+      .execute();
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("interaction_logs",).select("id",).where("chat_id", "=", chatId,).execute(),)
+      .toHaveLength(0,);
+
+    expect(await db.selectFrom("rpg_questions",).select("id",).where("chat_id", "=", chatId,).execute(),).toHaveLength(
+      0,
+    );
+  });
+
+  test("deletes a chat whose messages carry GM notes and message asset links", async () => {
+    const noteId = crypto.randomUUID();
+    await db
+      .insertInto("whitenotes",)
+      .values({
+        id: noteId,
+        chat_id: chatId,
+        type: "note",
+        content: "c",
+        created_at: new Date().toISOString(),
+        message_id: messageId,
+      } as never,)
+      .execute();
+
+    await insertAssets(db, ownerId, "stub.png", "image/png", "image", 1, "stub.png", { id: "asset-msg", },);
+    await insertAssetLinks(db, "asset-msg", "message", messageId,);
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("whitenotes",).select("id",).where("id", "=", noteId,).executeTakeFirst(),)
+      .toBeUndefined();
+
+    expect(
+      await db.selectFrom("asset_links",).select("asset_id",).where("entity_id", "=", messageId,).execute(),
+    ).toHaveLength(0,);
+  });
+
+  test("severs party lineage instead of failing on a child chat", async () => {
+    const childId = crypto.randomUUID();
+    await insertChats(db, "Child", ownerId, { id: childId, parent_chat_id: chatId, } as never,);
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),).toBeUndefined();
+    const child = await db.selectFrom("chats",).select(["id", "parent_chat_id",],).where("id", "=", childId,)
+      .executeTakeFirst();
+
+    expect(child?.id,).toBe(childId,);
+    expect(child?.parent_chat_id,).toBeNull();
   });
 });

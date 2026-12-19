@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 390
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
-import { safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { asError, safeFetch as _realFetch, } from "../../utils";
+import { getApiBase, resolveApiBase, } from "../../utils/api-base";
+import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import type { ChatHost, ChatMessage, } from "./types";
 
-export const API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
+/** Live binding: every TUI importer follows the base repointed after autostart. */
+// eslint-disable-next-line import/no-mutable-exports -- one live binding, no getter fan-out across modules
+export let API_BASE = getApiBase();
+
+/** Repoint every TUI importer after local autostart resolves. */
+export function setApiBase(base: string,): void {
+  API_BASE = base;
+}
 
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
@@ -39,84 +48,43 @@ export function setFetch(fn: typeof _realFetch,): void {
   _fetch = fn;
 }
 
+/**
+ * The JSON fetch seam, for modules split out of this file so a test's
+ * `setFetch` still reaches them.
+ * @param url - absolute request URL
+ * @param options - safeFetch request options
+ * @returns the parsed envelope or its failure arm
+ */
+export function fetchJson<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> {
+  return _fetch<T>(url, options,);
+}
+
 /** Attachment descriptor for a message send, mirroring `MessageCreateBody`. */
 export interface MessageAttachment {
   assetId: string;
 }
 
+/** Pull the stable reason out of an error envelope (any carrier). */
+export function failureReason(
+  payload: { code?: string; error?: string; data?: { reason?: string } },
+): string | undefined {
+  return payload.code ?? payload.data?.reason ??
+    (payload.error?.startsWith("NSFW access denied: ",) ? payload.error.slice(20,) : undefined);
+}
+
 /**
- * Send message via POST /api/chats/:id/messages.
- * Shows typing indicator, adds user message + assistant auto-reply.
- * @param host
- * @param text
- * @param attachments - optional asset ids the sent message carries
- * @returns {Promise<void>}
+ * Ask the server to cancel the active generation for `chatId`.
+ * Best effort: aborting the local POST/stream is the primary escape.
+ * @param chatId - chat whose in-flight generation should stop
+ * @param sessionToken - bearer token; omit to run anonymous
  */
-export async function handleSend(
-  host: ChatHost,
-  text: string,
-  attachments?: MessageAttachment[],
-): Promise<void> {
-  if (!host.chatId) {
-    host.showError("No active chat. Create or select a chat first.",);
-    return;
-  }
-
-  if (host.isSending) { return; }
-
-  host.isSending = true;
-  host.showTyping();
-
-  try {
-    const payload = attachments?.length
-      ? { content: text, role: "user", attachments, }
-      : { content: text, role: "user", };
-
-    const bodyResult = safeJsonStringify(payload,);
-    const result = await _fetch<{
-      id: string;
-      assistantMessage?: { id: string; content: string };
-    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(host.chatId,)}/messages`, {
-      method: "POST",
-      auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
-      body: bodyResult.ok ? bodyResult.value : "{}",
-      handle401: false,
-      // This POST blocks on a whole assistant generation server-side, so the
-      // shared 30s safeFetch default would abort turns the server completes.
-      timeout: host.sendTimeoutMs,
-    },);
-
-    host.hideTyping();
-
-    if (!result.ok) {
-      host.showError(result.error.message,);
-      return;
-    }
-
-    const data = result.data;
-
-    // Add user message
-    host.addMessage({ id: data.id, role: "user", content: text, },);
-
-    // Add assistant auto-reply if present. With an LLM configured the server
-    // returns 201 without it (reply arrives over SSE, which the TUI lacks) —
-    // refresh the transcript so the reply appears without a manual F5.
-    if (data.assistantMessage) {
-      host.addMessage({
-        id: data.assistantMessage.id,
-        role: "assistant",
-        content: data.assistantMessage.content,
-      },);
-    } else {
-      await loadMessages(host,);
-    }
-  } catch (error) {
-    host.hideTyping();
-    host.showError(`Network error: ${(error as Error).message}`,);
-  } finally {
-    host.isSending = false;
-    host.requestRender();
-  }
+export async function cancelGeneration(chatId: string, sessionToken?: string,): Promise<void> {
+  await _fetch<unknown>(`${resolveApiBase(API_BASE,)}/api/v1/generation/cancel`, {
+    method: "POST",
+    auth: sessionToken ? { sessionToken, } : undefined,
+    body: { chatId, },
+    handle401: false,
+  },).catch(() => undefined);
 }
 
 /** Rows per page. The widget renders one page — the newest one. */
@@ -144,7 +112,7 @@ async function fetchMessagesPage(
   options: { host: ChatHost; chatId: string; page: number },
 ): Promise<PageFetch> {
   const { host, chatId, page, } = options;
-  const url = `${API_BASE}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
+  const url = `${resolveApiBase(API_BASE,)}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
   const result = await _fetch<MessagesPage>(url, {
     auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
     handle401: false,
@@ -193,8 +161,9 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
-    const totalPages = first.page.pagination?.totalPages ?? 1;
+    const totalPages = Math.max(1, first.page.pagination?.totalPages ?? 1,);
     if (totalPages <= 1) {
+      host.paging = { page: 1, totalPages: 1, };
       host.setMessages(first.page.data ?? [],);
       return;
     }
@@ -206,12 +175,46 @@ export async function loadMessages(host: ChatHost,): Promise<void> {
       return;
     }
 
+    host.paging = { page: totalPages, totalPages, };
     host.setMessages(last.page.data ?? [],);
   } catch (error) {
     // `safeFetch` reports network failures as result objects, not throws, so a
     // stale fetch is already dropped by the checks above; this arm only guards
     // an unexpected throw from a host callback.
-    host.showError(`Network error loading messages: ${(error as Error).message}`,);
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
+  }
+}
+
+/**
+ * Load one older page above the transcript window.
+ *
+ * `loadMessages` leaves a paging cursor on the host; this reads the page
+ * before it and prepends its rows, so a long chat can be walked backwards
+ * without dropping the tail. The cursor moves before the request: a second
+ * scroll-up while this page is in flight must not fetch and prepend it twice.
+ * The widget deduplicates by message id, which also covers a retried page.
+ * @param host - the chat widget (for its chat id, token and paging cursor)
+ */
+export async function loadEarlierMessages(host: ChatHost,): Promise<void> {
+  const requestedChatId = host.chatId;
+  const paging = host.paging;
+  if (!requestedChatId || !paging || paging.page <= 1) { return; }
+  const chatId = encodeURIComponent(requestedChatId,);
+  const page = paging.page - 1;
+  paging.page = page;
+  try {
+    const fetched = await fetchMessagesPage({ host, chatId, page, },);
+    if (host.chatId !== requestedChatId) { return; }
+    if (!fetched.ok) {
+      paging.page = page + 1;
+      host.showError(fetched.message,);
+      return;
+    }
+
+    host.prependMessages?.(fetched.page.data ?? [],);
+  } catch (error) {
+    paging.page = page + 1;
+    host.showError(`Network error loading messages: ${asError(error,).message}`,);
   }
 }
 
@@ -231,7 +234,7 @@ export async function loadCommands(
 ): Promise<CommandListResult> {
   try {
     const query = chatId ? `?chatId=${encodeURIComponent(chatId,)}` : "";
-    const result = await _fetch<CommandsEnvelope>(`${API_BASE}/api/v1/commands${query}`, {
+    const result = await _fetch<CommandsEnvelope>(`${resolveApiBase(API_BASE,)}/api/v1/commands${query}`, {
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
@@ -278,7 +281,7 @@ export type UploadResult =
  */
 export async function generateImage(host: ChatHost, prompt: string,): Promise<ImageGenResult> {
   if (!host.chatId) {
-    return { ok: false, error: "No active chat. Create or select a chat first.", };
+    return { ok: false, error: "No active chat. Press F1 to pick one, or create a chat first.", };
   }
 
   const trimmed = prompt.trim();
@@ -288,7 +291,7 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
 
   try {
     const result = await _fetch<{ data: GeneratedAsset[] }>(
-      `${API_BASE}/api/v1/generation/image`,
+      `${resolveApiBase(API_BASE,)}/api/v1/generation/image`,
       {
         method: "POST",
         auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
@@ -309,7 +312,7 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
 
     return { ok: true, assets: result.data.data ?? [], };
   } catch (error) {
-    return { ok: false, error: `Network error generating image: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error generating image: ${asError(error,).message}`, };
   }
 }
 
@@ -323,7 +326,7 @@ async function readUploadFile(filePath: string,): Promise<{ ok: true; file: File
       file: new File([buf,], slash >= 0 ? filePath.slice(slash + 1,) : filePath,),
     };
   } catch (error) {
-    return { ok: false, error: `Cannot read ${filePath}: ${(error as Error).message}`, };
+    return { ok: false, error: `Cannot read ${filePath}: ${asError(error,).message}`, };
   }
 }
 
@@ -351,7 +354,7 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
   try {
     const form = new FormData();
     form.append("file", file,);
-    const result = await _fetch<{ id: string }>(`${API_BASE}/api/v1/assets`, {
+    const result = await _fetch<{ id: string }>(`${resolveApiBase(API_BASE,)}/api/v1/assets`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: form,
@@ -374,6 +377,6 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
 
     return { ok: true, assetId: result.data.id, };
   } catch (error) {
-    return { ok: false, error: `Network error uploading: ${(error as Error).message}`, };
+    return { ok: false, error: `Network error uploading: ${asError(error,).message}`, };
   }
 }

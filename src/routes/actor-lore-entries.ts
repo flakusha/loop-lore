@@ -8,9 +8,8 @@
  */
 
 import type { Elysia, } from "elysia";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
 import { createEntityRoutes, } from "./entity-routes";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import {
   rarityValue,
   revealConditionValue,
@@ -24,7 +23,7 @@ import {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function actorLoreEntriesRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function actorLoreEntriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return createEntityRoutes(
     {
       parentPrefix: "actors",

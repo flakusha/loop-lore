@@ -122,6 +122,9 @@ export function resolveRendering(
  * `GameMasterConfig` from `src/story/types.ts`. Story mode uses the richer
  * `GameMasterConfig` with LLM settings, human GM, escalation thresholds.
  */
+/** Turn priority level a GM assigns to a participant for the next round. */
+export type GmTurnPriority = "high" | "medium" | "low";
+
 /** Narrative guidance a human Game Master applies to a story chat. */
 export interface GmGuidance {
   /** Free-form narrative constraints for the next turn (in-character, topic, tone). */
@@ -131,7 +134,7 @@ export interface GmGuidance {
   /** Scene description broadcast to all participants. */
   sceneDescription?: string;
   /** Per-participant turn priority for the next round. */
-  turnPriority: Record<string, "high" | "medium" | "low">;
+  turnPriority: Record<string, GmTurnPriority>;
 }
 
 /** */

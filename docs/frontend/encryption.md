@@ -278,10 +278,10 @@ Actors manage keys at `/settings/keys`:
 | Server chat key derivation      | ✅ Built | `src/crypto/chat-keys.ts`        |
 | Server encrypt/decrypt          | ✅ Built | `src/crypto/pipeline.ts`         |
 | BYOK (API key at-rest)          | ✅ Built | `src/crypto/byok.ts`             |
-| Message route integration       | ✅ Wired | `src/routes/messages.ts`         |
+| Message route integration       | ✅ Wired | `src/routes/messages/`         |
 | Key management UI (settings)    | ✅ Built | `src/views/settings.html`        |
 | Key distribution (group)        | ✅ Built | `src/crypto/key-distribution.ts` |
-| Key rotation auto-trigger       | ✅ Built | `src/crypto/key-rotation.ts`     |
+| Key rotation auto-trigger       | ✅ Built | `src/crypto/key-rotation/`     |
 | Key revocation UI               | ✅ Built | `src/views/settings.html`        |
 | Anonymous mode                  | ✅ Built | `src/crypto/anonymous.ts`        |
 

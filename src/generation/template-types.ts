@@ -13,6 +13,7 @@ import type { ImageEditCategory, TemplateParameter, } from "../image-edit/types"
 import { safeJsonParse, } from "../utils";
 import { type ChainPayload, isChainPayloadShape, } from "./builder/chain-types";
 import type { ComfyUIWorkflow, } from "./providers/comfyui";
+import type { WorkflowBindingSpec, } from "./workflow-library/bindings";
 
 /** One ordered section of an LLM prompt template. */
 export interface LlmTemplateSection {
@@ -76,6 +77,8 @@ export interface WorkflowPayload {
   parameters: TemplateParameter[];
   /** Node class_types required; validated as a subset of installed nodes. */
   requiredNodes: string[];
+  /** Declarative parameter -> node input rules from api-bindings.json. */
+  bindings?: WorkflowBindingSpec;
   /** Declared LoRA slots; each must resolve to a real node in `body`. */
   loraSlots?: LoraSlot[];
 }
@@ -100,6 +103,10 @@ export interface PromptTemplateRow {
   payload: string;
   created_at: string;
   updated_at: string;
+  /** Operator license fence; null until recorded. */
+  license: string | null;
+  /** Params-review fence, SQLite integer 0/1. */
+  params_reviewed: number;
 }
 
 /** Template summary served to list endpoints (rows + presets). */
@@ -132,6 +139,7 @@ export function parseTemplatePayload(
 
   if (modality === "llm") {
     if (!Array.isArray(record.sections,)) { return null; }
+    if (!record.sections.every(isLlmTemplateSection,)) { return null; }
     return value as LlmTemplatePayload;
   }
 
@@ -154,6 +162,27 @@ export function parseTemplatePayload(
 
   if (typeof record.body !== "string") { return null; }
   return value as SimpleTemplatePayload;
+}
+
+/**
+ * Shape-check one LLM template section: `role` must be a known chat role,
+ * `enabled` boolean, `priority` a non-negative integer, and `identifier` /
+ * `content` strings. `identifier` itself is a free-form builder name (empty
+ * for a static section); an unknown name degrades to static rendering and is
+ * warned about at render, where the section registry is available.
+ * @param value - Candidate section from a parsed payload
+ * @returns `true` when the value is a well-formed section
+ */
+function isLlmTemplateSection(value: unknown,): value is LlmTemplateSection {
+  if (typeof value !== "object" || value === null) { return false; }
+  const section = value as Record<string, unknown>;
+  return typeof section.identifier === "string" &&
+    (section.role === "system" || section.role === "user" || section.role === "assistant") &&
+    typeof section.content === "string" &&
+    typeof section.enabled === "boolean" &&
+    typeof section.priority === "number" &&
+    Number.isInteger(section.priority,) &&
+    section.priority >= 0;
 }
 
 /**

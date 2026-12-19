@@ -6,8 +6,9 @@
  * (createRelationship, updateRelationship, deleteRelationship)
  */
 import { randomUUID, } from "node:crypto";
+import { withTransaction, } from "../../../db/transaction";
 import { jsonStringifyOr, } from "../../../utils";
-import { guardNotExists, withExplicitWorldScope, withTransaction, } from "../shared-service-utils";
+import { guardNotExists, withExplicitWorldScope, } from "../shared-service-utils";
 import { getRelationship, } from "./read";
 import type {
   CreateRelationshipOpts,

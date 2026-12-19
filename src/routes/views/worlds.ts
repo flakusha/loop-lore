@@ -7,9 +7,10 @@ import { listTimelineEntries, } from "../../story/timeline/world-timeline";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 import { requireWorldAccess, } from "../worlds/access";
 import { visibleWorldsTo, } from "./access";
+import { escapeJsonForScript, } from "./escape-html";
 import { escapeHtml, htmlResponse, } from "./layout";
 import { renderTimelineEvents, TIMELINE_EVENT_CAP, } from "./world-timeline-events";
-import { loadWorldListCards, renderWorldCard, } from "./worlds-list";
+import { loadWorldListCards, renderWorldCard, type WorldListRow, } from "./worlds-list";
 
 /**
  * @param raw
@@ -28,17 +29,32 @@ function parseFeaturesJson(raw: string | null,): string[] {
  * @param userRole
  * @returns the worlds list HTML fragment for this viewer
  */
-async function serveWorldsListDb(
+export async function loadWorldsListViewModel(
   database: Kysely<DB>,
   userId: string | null,
   userRole: string | null,
-): Promise<Response> {
+): Promise<WorldListRow[]> {
   let qb = database.selectFrom("worlds",).selectAll().orderBy("name", "asc",).limit(100,);
   // Every viewer arm filters (visibleWorldsTo): anonymous callers match
   // nothing, the guest tier sees public worlds only.
   qb = qb.where(visibleWorldsTo({ userId, userRole, },),);
 
   const worlds = await qb.execute();
+  return worlds.map((w,) => ({
+    id: w.id,
+    name: w.name,
+    description: w.description,
+    updated_at: w.updated_at,
+  }));
+}
+
+async function serveWorldsListDb(
+  database: Kysely<DB>,
+  userId: string | null,
+  userRole: string | null,
+  translate?: (key: string,) => string,
+): Promise<Response> {
+  const worlds = await loadWorldsListViewModel(database, userId, userRole,);
 
   if (worlds.length === 0) {
     return htmlResponse(`<div class="empty-state" style="padding: var(--space-12)">
@@ -49,7 +65,7 @@ async function serveWorldsListDb(
   }
 
   const items = (await loadWorldListCards(database, worlds,))
-    .map((card,) => renderWorldCard(card, Date.now(),))
+    .map((card,) => renderWorldCard(card, Date.now(), translate,))
     .join("",);
 
   return htmlResponse(items,);
@@ -65,6 +81,14 @@ async function serveWorldsListDb(
  *   (world_timeline_selections), unknown to the conventional `prime` branch.
  * @returns the world detail HTML fragment, empty-state when access is denied
  */
+export async function loadWorldDetailViewModel(
+  worldId: string,
+  database: Kysely<DB>,
+): Promise<any> {
+  const world = await database.selectFrom("worlds",).selectAll().where("id", "=", worldId,).executeTakeFirst();
+  return world ?? null;
+}
+
 async function serveWorldDetailContent(
   worldId: string,
   database: Kysely<DB>,
@@ -72,7 +96,7 @@ async function serveWorldDetailContent(
   userRole: string | null,
   timelineId?: string | null,
 ): Promise<Response> {
-  const world = await database.selectFrom("worlds",).selectAll().where("id", "=", worldId,).executeTakeFirst();
+  const world = await loadWorldDetailViewModel(worldId, database,);
 
   // Mirror the API: owner, admin, member, or public-visibility may view.
   // requireWorldAccess hides existence (World not found) from outsiders.
@@ -205,9 +229,9 @@ async function serveWorldDetailContent(
   );
 
   return htmlResponse(
-    `<div style="max-width:800px;margin:0 auto" x-data="worldDetail({ worldId: '${escapeHtml(worldId,)}', locations: ${
-      escapeHtml(locationsJson,)
-    }, templates: ${escapeHtml(templatesJson,)} })">
+    `<div style="max-width:800px;margin:0 auto" x-data="worldDetail({ worldId: ${
+      escapeHtml(escapeJsonForScript(jsonStringifyOr(worldId,),),)
+    }, locations: ${escapeHtml(locationsJson,)}, templates: ${escapeHtml(templatesJson,)} })">
       <div class="form-group" style="margin-bottom:var(--space-6)">
         <h2>${name}</h2>
         <p class="description">${desc}</p>
@@ -274,7 +298,9 @@ async function serveWorldDetailContent(
         </template>
       </div>
       <div style="display: flex; gap: var(--space-3); margin-top: var(--space-4)">
-        <a href="/quests?worldId=${worldId}" class="btn btn-primary btn-sm" style="text-decoration: none; display: inline-flex; align-items: center">
+        <a href="/quests?worldId=${
+      escapeHtml(encodeURIComponent(worldId,),)
+    }" class="btn btn-primary btn-sm" style="text-decoration: none; display: inline-flex; align-items: center">
           View Quests
         </a>
       </div>

@@ -504,6 +504,23 @@ describeOrSkip("chatSections panel + CRUD", () => {
       expect(ctx._sectionsLoading,).toBe(false,);
     });
 
+    test("ignores a stale response after switching chats mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const ctx = makeCtx({ _sections: [], _activeSectionId: "keep", },);
+      const pending = chatSections.loadSections!.call(ctx,);
+      ctx.activeChat = "chat-2";
+      resolveFetch(new Response(JSON.stringify({ data: rows, },), { status: 200, },),);
+      await pending;
+      expect(ctx._sections,).toEqual([],);
+      expect(ctx._activeSectionId,).toBe("keep",);
+      expect(ctx._sectionsLoading,).toBe(true,);
+    });
+
     test("keeps a still-valid active section id", async () => {
       fetchHandler = async () => new Response(JSON.stringify({ data: rows, },), { status: 200, },);
       const ctx = makeCtx({ _activeSectionId: "s2", },);

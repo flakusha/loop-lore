@@ -16,6 +16,13 @@
           "default": 3000,
           "description": "Server port (0 = random)"
         },
+        "httpsPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0,
+          "description": "HTTPS server port (0 = random). Env: SERVER_HTTPS_PORT. Never derived from server.port — port 0 boot must not bind privileged 443."
+        },
         "host": {
           "type": "string",
           "default": "localhost",
@@ -28,7 +35,7 @@
         },
         "publicOrigin": {
           "type": "string",
-          "description": "Public origin (scheme + host) when behind a TLS-terminating proxy. Used for self-referential URLs. Env: SERVER_PUBLIC_ORIGIN."
+          "description": "Public origin (scheme + host) when behind a TLS-terminating proxy. Used for self-referential URLs. Env: SERVER_PUBLIC_ORIGIN. REQUIRED when host is a wildcard address (0.0.0.0, ::): the instance then answers under names the config cannot enumerate, and the MCP transport's DNS-rebinding allowlist is derived from this origin (it answers 503 naming this knob when unset)."
         },
         "tls": {
           "type": "object",

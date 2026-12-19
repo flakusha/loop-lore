@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -29,7 +30,8 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
           this.impersonatingActorId = null;
           this.$dispatch?.("show-toast", { type: "info", message: t("toasts.impersonationEnded",), },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", {
             type: "error",
             message: err.error || t("toasts.failedEndImpersonation",),
@@ -52,7 +54,8 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
             },),
           },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", {
             type: "error",
             message: err.error || t("toasts.failedStartImpersonation",),
@@ -79,11 +82,15 @@ export const impersonation: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadImpersonationState() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       const participants = data.data || [];
       const me = participants.find(
         (p: { actor_id: string; display_name?: string },) =>

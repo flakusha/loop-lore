@@ -233,6 +233,15 @@ export interface CanonicalCharacter {
   lorebook?: LorebookData;
   assets?: CharacterAsset[];
   extensions?: CharacterExtensions;
+  /** Self-reported provenance when this character/card is shared. */
+  contentProvenance?: ContentProvenance;
+}
+
+/** Self-reported origin of shareable content; never derived from ratings. */
+export interface ContentProvenance {
+  author: string;
+  source: string;
+  note?: string;
 }
 
 // CharacterRecord lives in `./character-record.ts`; re-exported here.

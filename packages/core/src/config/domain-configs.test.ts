@@ -1,11 +1,13 @@
 // src/config/domain-configs.test.ts — Tests for domain-specific config file loading
 
-import { createLogger, } from "@/logger";
 import { beforeAll, describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
+import { createLogger, } from "../logger";
 import { loadConfig, } from "./load";
+import { loadDomainConfigs, } from "./load/domain";
+import { createConfigSchema, } from "./schema-class";
 
 const TEST_DIR = mkdtempSync(path.join(tmpdir(), "domain-configs-test-",),);
 
@@ -149,5 +151,26 @@ describe("Domain Config Loading", () => {
 
     // Cleanup
     rmSync(TEST_DIR, { recursive: true, },);
+  });
+
+  test("loads domain configs from the main repo root, worktree dir winning", () => {
+    const scratch = path.join(process.cwd(), ".tmp",);
+    mkdirSync(scratch, { recursive: true, },);
+    const mainDir = mkdtempSync(path.join(scratch, "domain-main-",),);
+    const worktreeDir = mkdtempSync(path.join(scratch, "domain-wt-",),);
+    mkdirSync(path.join(mainDir, "configs",), { recursive: true, },);
+    mkdirSync(path.join(worktreeDir, "configs",), { recursive: true, },);
+    writeFileSync(path.join(mainDir, "configs", "config.server.toml",), "[server]\nport = 4100\n",);
+    writeFileSync(path.join(mainDir, "configs", "config.database.toml",), '[db]\ntype = "sqlite"\n',);
+    writeFileSync(path.join(worktreeDir, "configs", "config.server.toml",), "[server]\nport = 4200\n",);
+
+    const merged = loadDomainConfigs(worktreeDir, createConfigSchema().defaults, undefined, mainDir,);
+    // The worktree dir wins for a domain it defines...
+    expect(merged.server.port,).toBe(4200,);
+    // ...while a main-root-only domain still applies.
+    expect(merged.db.type,).toBe("sqlite",);
+
+    rmSync(mainDir, { recursive: true, },);
+    rmSync(worktreeDir, { recursive: true, },);
   });
 });

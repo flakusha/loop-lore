@@ -8,7 +8,25 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { asError, } from "../../utils";
 import type { GenDeps, } from "./deps";
+
+/**
+ * Bounded telemetry buckets for a failed generation. The raw provider message
+ * never leaves the process: telemetry carries a coarse reason + error code
+ * (see the privacy contract in `telemetry/service.ts`).
+ * @param error - the failure
+ * @returns a coarse reason bucket and a short error code
+ */
+function failureBuckets(error: unknown,): { reason: string; code: string } {
+  const err = error instanceof Error ? error : new Error(String(error,),);
+  let reason = "error";
+  if (err.name === "AbortError" || err.message === "Request cancelled") { reason = "cancelled"; }
+  else if (err.message === "Request timed out") { reason = "timeout"; }
+
+  const rawCode = (err as NodeJS.ErrnoException).code ?? err.name;
+  return { reason, code: String(rawCode,).slice(0, 64,), };
+}
 
 /**
  * Handle generation pipeline errors (telemetry + buffer + logging).
@@ -34,20 +52,21 @@ export async function handleGenerationError(
 ) {
   if (attemptId) {
     try {
-      await d.failGeneration({ attemptId, error: error as Error, db: database, },);
+      await d.failGeneration({ attemptId, error: asError(error,), db: database, },);
     } catch (err) {
       getLogger().child({ module: "auto-gen", },).warn("failGeneration failed", { err, },);
     }
   }
 
   if (isTelemetryEnabled()) {
+    const { reason, code, } = failureBuckets(error,);
     void record(database, {
       eventType: "generation.failed",
       userId,
       chatId,
       data: {
-        error: (error as Error).message,
-        chatId,
+        reason,
+        code,
         ...(context?.model ? { model: context.model, } : {}),
         ...(context?.provider ? { provider: context.provider, } : {}),
       },
@@ -56,7 +75,7 @@ export async function handleGenerationError(
 
   try {
     const buf = d.getOrCreateBuffer(chatId,);
-    buf.signalError((error as Error).message,);
+    buf.signalError(asError(error,).message,);
     d.scheduleBufferCleanup(chatId,);
   } catch (err) {
     getLogger().child({ module: "auto-gen", },).warn("signalError failed", { err, },);

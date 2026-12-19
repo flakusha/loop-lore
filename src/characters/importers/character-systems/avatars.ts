@@ -35,7 +35,14 @@ export async function importAvatars(
   if (!data) { return; }
   const avatarService = new AvatarService(db,);
 
-  for (const avatar of data.avatars) {
+  // Parsed JSON is untrusted: a non-array section must not abort the import
+  // (TS casts make it look like an array).
+  const avatars = Array.isArray(data.avatars,) ? data.avatars : [];
+  if (data.avatars != null && !Array.isArray(data.avatars,)) {
+    result.errors.push("Skipped malformed avatars: expected a list.",);
+  }
+
+  for (const avatar of avatars) {
     try {
       await avatarService.createAvatar({
         actorId,

@@ -112,6 +112,8 @@ describe("station defs", () => {
       expect(all.map((d,) => d.name),).toEqual(["A Forge", "B Anvil",],);
       const anvils = await svc.listStationDefs(s.worldId, CraftingStationType.Anvil,);
       expect(anvils.map((d,) => d.name),).toEqual(["B Anvil",],);
+      const page = await svc.listStationDefs(s.worldId, undefined, { limit: 1, offset: 1, },);
+      expect(page.map((d,) => d.name),).toEqual(["B Anvil",],);
     } finally {
       await s.db.destroy();
     }
@@ -283,6 +285,11 @@ describe("station instances", () => {
 
       expect((await svc.listInstances(s.worldId,)).length,).toBe(2,);
       expect((await svc.listInstances(s.worldId, locA,)).map((i,) => i.id),).toEqual([first,],);
+      const firstPage = await svc.listInstances(s.worldId, undefined, { limit: 1, },);
+      const secondPage = await svc.listInstances(s.worldId, undefined, { limit: 1, offset: 1, },);
+      expect(firstPage,).toHaveLength(1,);
+      expect(secondPage,).toHaveLength(1,);
+      expect(secondPage[0]!.id,).not.toBe(firstPage[0]!.id,);
     } finally {
       await s.db.destroy();
     }

@@ -3,7 +3,7 @@
 
 /**
  * Harness exec log WIRE format: the snake_case shape written to
- * `.harness/executions.jsonl`, plus the two functions that translate between
+ * `<instance-dir>/harness/executions.jsonl`, plus the two functions that translate between
  * it and the camelCase `HarnessRunRecord`.
  *
  * Split from `types.ts` because read and write are two concerns: that file
@@ -141,6 +141,10 @@ interface HarnessRunWire {
   tier?: string | null;
   /** ACP session id reported by the harness, when any. */
   acp_session_id?: string | null;
+  /** Instance slug that recorded the run; absent on pre-attribution lines. */
+  instance_id?: string | null;
+  /** Canonical worktree ref of a worktree turn; absent on pre-provenance lines. */
+  worktree_ref?: string | null;
 }
 
 /**
@@ -174,6 +178,8 @@ export function serializeRun(record: HarnessRunRecord,): HarnessRunWire {
     profile: record.profile,
     tier: record.tier,
     acp_session_id: record.acpSessionId,
+    instance_id: record.instanceId,
+    worktree_ref: record.worktreeRef,
   };
 }
 
@@ -228,5 +234,7 @@ export function deserializeRun(line: string,): HarnessRunRecord | null {
     // "other": a hand-written tier must not leak into selector logic.
     tier: toTier(w.tier,),
     acpSessionId: typeof w.acp_session_id === "string" ? w.acp_session_id : null,
+    instanceId: typeof w.instance_id === "string" ? w.instance_id : null,
+    worktreeRef: typeof w.worktree_ref === "string" ? w.worktree_ref : null,
   };
 }

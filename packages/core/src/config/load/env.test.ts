@@ -7,6 +7,7 @@
 import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
+import { envJsonSchema, } from "../schema-class/env-schema";
 import { ENV_MAP, } from "./constants";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
 
@@ -69,6 +70,28 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
+  test("rejects a malformed numeric env value instead of coercing to 0", () => {
+    const restore = withEnv({ LL_TEST_PORT: "nope", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects a negative numeric env value", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
   test("coerces boolean strings for boolean-typed paths (last write wins)", () => {
     const restore = withEnv({ LL_TEST_A: "true", LL_TEST_B: "false", LL_TEST_C: "1", LL_TEST_D: "0", },);
     try {
@@ -85,11 +108,34 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
-  test("keeps unrecognized boolean strings as strings", () => {
-    const restore = withEnv({ LL_TEST_FLAG: "yes", },);
+  test("rejects a blank numeric env value instead of coercing to 0", () => {
+    const restore = withEnv({ LL_TEST_PORT: "", },);
     try {
-      const result = applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },);
-      expect(result.server.trustProxy as unknown as string,).toBe("yes",);
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects a negative numeric env value instead of clamping it", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects an unrecognized boolean env value", () => {
+    const restore = withEnv({ LL_TEST_FLAG: "maybe", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },)).toThrow(
+        /Cannot coerce/,
+      );
     } finally {
       restore();
     }
@@ -149,6 +195,54 @@ describe("applyEnvironmentOverrides", () => {
     } finally {
       restore();
     }
+  });
+
+  test("parses JSON-array env values for array-typed federation paths", () => {
+    const restore = withEnv({
+      FEDERATION_SEEDS: '["http://127.0.0.1:7001"]',
+      FEDERATION_PEERS: '[{"origin": "http://127.0.0.1:7001"}]',
+    },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+      expect(result.federation.peers,).toEqual([{ origin: "http://127.0.0.1:7001", },],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("parses comma-list env values for array-typed paths", () => {
+    const restore = withEnv({ FEDERATION_WORKLOADOFFLOAD_CLASSES: "image, chat", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.workloadOffload?.classes,).toEqual(["image", "chat",],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects malformed JSON for array-typed paths instead of setting a string", () => {
+    const restore = withEnv({ FEDERATION_SEEDS: '["http://a"', },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), ENV_MAP,)).toThrow(/Cannot coerce .* to array/,);
+    } finally {
+      restore();
+    }
+  });
+});
+
+// ── envJsonSchema flat-key types ────────────────────────────
+
+describe("envJsonSchema flat types", () => {
+  test("types array, number, boolean and string flat keys from schema defaults", () => {
+    const schema = envJsonSchema();
+    const props = schema.properties as Record<string, { type: unknown }>;
+    expect(props.FEDERATION_SEEDS?.type,).toEqual(["array", "string",],);
+    expect(props.FEDERATION_PEERS?.type,).toEqual(["array", "string",],);
+    expect(props.SERVER_PORT?.type,).toEqual(["number", "string",],);
+    expect(props.FEDERATION_ENABLED?.type,).toEqual(["boolean", "string",],);
+    expect(props.MESH_PSK?.type,).toBe("string",);
+    expect(schema.type,).toBe("object",);
   });
 });
 
@@ -251,6 +345,20 @@ describe("applyProviderEnvVars", () => {
     }
   });
 
+  test("repeated application stays idempotent (hot reload runs loadConfig again)", () => {
+    const restore = withEnv({ LLM_PROVIDER_BASE_URL: "http://localhost:1234/v1", },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      applyProviderEnvVars(config,);
+      const providers = config.generation.providers.openaiCompatible;
+      expect(providers.length,).toBe(1,);
+      expect(providers[0]?.baseUrl,).toBe("http://localhost:1234/v1",);
+    } finally {
+      restore();
+    }
+  });
+
   test("applies all LLM_PROVIDER_* env vars", () => {
     const restore = withEnv({
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
@@ -288,6 +396,23 @@ describe("applyProviderEnvVars", () => {
       LLM_PROVIDER_BASE_URL: "http://localhost/v1",
       LLM_PROVIDER_TIMEOUT: "not-a-number",
       LLM_PROVIDER_RETRIES: "NaN-ish",
+    },);
+
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.timeout,).toBe(30_000,);
+      expect(config.generation.providers.openaiCompatible[0]?.retries,).toBe(3,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("falls back for non-finite or negative TIMEOUT and RETRIES", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://localhost/v1",
+      LLM_PROVIDER_TIMEOUT: "Infinity",
+      LLM_PROVIDER_RETRIES: "-3",
     },);
 
     try {
@@ -450,5 +575,25 @@ describe("documented auth secret env names", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("JWT issuer env name", () => {
+  test("AUTH_JWT_ISSUER maps onto auth.jwtIssuer", () => {
+    expect(ENV_MAP.AUTH_JWT_ISSUER,).toBe("auth.jwtIssuer",);
+  });
+
+  test("setting AUTH_JWT_ISSUER yields the same effective AuthConfig value as the old env read", () => {
+    const restore = withEnv({ AUTH_JWT_ISSUER: "loop-lore", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.auth.jwtIssuer,).toBe("loop-lore",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("auth.jwtIssuer defaults to the legacy-mode empty string", () => {
+    expect(freshConfig().auth.jwtIssuer,).toBe("",);
   });
 });

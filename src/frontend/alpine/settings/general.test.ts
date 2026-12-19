@@ -11,6 +11,7 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { describeOrSkip, } from "../../../test-utils/isolate-only";
 import { t, } from "../i18n";
 import { general, } from "./general";
 
@@ -28,6 +29,7 @@ interface Consent {
 interface Host {
   theme: string;
   locale: string;
+  contentLocale: string;
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
@@ -55,9 +57,13 @@ interface Host {
   loadNsfwConsent(): Promise<void>;
   nsfwRestrictionText(): string;
   onNsfwBlurChange(): Promise<void>;
+  saveNsfwPrefs(patch: { nsfwEnabled?: boolean; maxRating?: string; nsfwBlurMedia?: boolean },): Promise<void>;
+  onNsfwEnabledChange(): Promise<void>;
+  onNsfwMaxRatingChange(): Promise<void>;
   saveGeneral(): Promise<void>;
   onLocaleChange(): Promise<void>;
   exportAllData(): Promise<void>;
+  importChats(event: Event,): Promise<void>;
   onConfirmDeleteInput(): void;
   deleteAllData(): Promise<void>;
 }
@@ -126,6 +132,7 @@ function installDocument(): void {
     },
     body: {
       append: (el: unknown,) => void appendedElements.push(el,),
+      classList: { toggle: (_name: string, _on: boolean,) => {}, },
     },
   };
 }
@@ -134,6 +141,7 @@ function freshHost(): Host {
   const host: Host = {
     theme: "default",
     locale: "en",
+    contentLocale: "",
     enterToSend: true,
     autoScroll: true,
     inlinePreview: true,
@@ -167,9 +175,13 @@ function freshHost(): Host {
     loadNsfwConsent: async () => {},
     nsfwRestrictionText: () => "",
     onNsfwBlurChange: async () => {},
+    saveNsfwPrefs: async () => {},
+    onNsfwEnabledChange: async () => {},
+    onNsfwMaxRatingChange: async () => {},
     saveGeneral: async () => {},
     onLocaleChange: async () => {},
     exportAllData: async () => {},
+    importChats: async () => {},
     onConfirmDeleteInput: () => {},
     deleteAllData: async () => {},
   };
@@ -238,7 +250,7 @@ afterEach(() => {
 
 describe("settings general init", () => {
   test("restores the six persisted preferences from localStorage", async () => {
-    storage.set("theme-reference", "no-icons",);
+    storage.set("theme-preference", "no-icons",);
     storage.set("locale", "fr",);
     storage.set("chat-enter-to-send", "0",);
     storage.set("chat-auto-scroll", "0",);
@@ -309,6 +321,33 @@ describe("settings general init", () => {
     expect(urls,).toContain("/api/v1/settings",);
     expect(host.pendingRestartLoads,).toBe(1,);
     expect(host.quotaStateLoads,).toBe(1,);
+  });
+
+  test("an account ignores device-local prefs in favour of server settings", async () => {
+    globalThis.__USER_ID = "user-1";
+    storage.set("theme-preference", "no-icons",);
+    storage.set("locale", "fr",);
+    storage.set("chat-enter-to-send", "0",);
+    handler = async (url: string,) => {
+      if (url === "/api/v1/settings") {
+        return Response.json({ theme: "dark", locale: "de", enterToSend: true, },);
+      }
+
+      return Response.json({},);
+    };
+
+    const host = freshHost();
+    host.loadLocales = async () => {};
+    host.loadProviders = async () => {};
+    host.loadNsfwConsent = async () => {};
+    host.loadPendingRestart = async () => {};
+    host.loadQuotaState = async () => {};
+
+    await host.init();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.locale,).toBe("de",);
+    expect(host.enterToSend,).toBe(true,);
   });
 });
 
@@ -413,6 +452,26 @@ describe("settings general loadSettings", () => {
 
     expect(host.loaded,).toBe(true,);
     expect(host.displayName,).toBe("",);
+  });
+
+  test("hydrates false and empty-string preferences from the account", async () => {
+    handler = async () =>
+      Response.json({
+        theme: "dark",
+        contentLocale: "",
+        enterToSend: false,
+        autoScroll: false,
+        inlinePreview: false,
+      },);
+
+    const host = freshHost();
+    await host.loadSettings();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.contentLocale,).toBe("",);
+    expect(host.enterToSend,).toBe(false,);
+    expect(host.autoScroll,).toBe(false,);
+    expect(host.inlinePreview,).toBe(false,);
   });
 });
 
@@ -598,9 +657,78 @@ describe("settings general onNsfwBlurChange", () => {
   });
 });
 
+// ── onNsfwEnabledChange / onNsfwMaxRatingChange ─────────────────────
+
+describe("settings general onNsfwEnabledChange", () => {
+  test("PUTs the enabled flag", async () => {
+    globalThis.__USER_ID = "user-1";
+    handler = async () => Response.json({ data: {}, },);
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: false,
+      maxRating: "",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwEnabledChange();
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.url,).toBe("/api/v1/nsfw/moderation/preferences/user-1",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ nsfwEnabled: false, },);
+  });
+});
+
+describe("settings general onNsfwMaxRatingChange", () => {
+  test("PUTs the selected rating", async () => {
+    globalThis.__USER_ID = "user-1";
+    handler = async () => Response.json({ data: {}, },);
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: true,
+      maxRating: "nsfw_moderate",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwMaxRatingChange();
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.url,).toBe("/api/v1/nsfw/moderation/preferences/user-1",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ maxRating: "nsfw_moderate", },);
+  });
+
+  test("never sends an empty rating", async () => {
+    globalThis.__USER_ID = "user-1";
+
+    const host = freshHost();
+    host.nsfwConsent = {
+      nsfwEnabled: true,
+      maxRating: "",
+      accessStatus: "clear",
+      shadowNsfw: false,
+      nsfwBlurMedia: false,
+      blockReason: null,
+    };
+
+    await host.onNsfwMaxRatingChange();
+
+    expect(calls,).toHaveLength(0,);
+  });
+});
+
 // ── nsfwRestrictionText ──────────────────────────────────────────────
 
-describe("settings general nsfwRestrictionText", () => {
+// ISOLATED-only (nsfwRestrictionText + exportAllData): these tests depend on
+// the ambient locale catalog and swap fetch/document per test; a shared-
+// process --concurrent run interleaves other files and breaks both.
+describeOrSkip("settings general nsfwRestrictionText", () => {
   test("is empty without a consent state", () => {
     const host = freshHost();
     expect(host.nsfwRestrictionText(),).toBe("",);
@@ -675,7 +803,7 @@ describe("settings general nsfwRestrictionText", () => {
 
     expect(host.nsfwRestrictionText(),).toBe("None",);
   });
-});
+},);
 
 // ── saveGeneral ──────────────────────────────────────────────────────
 
@@ -695,6 +823,7 @@ describe("settings general saveGeneral", () => {
       birthDate: "1990-01-02",
       theme: "no-icons",
       locale: "de",
+      contentLocale: "",
     },);
   });
 });
@@ -719,7 +848,7 @@ describe("settings general onLocaleChange", () => {
 
 // ── exportAllData ────────────────────────────────────────────────────
 
-describe("settings general exportAllData", () => {
+describeOrSkip("settings general exportAllData", () => {
   test("downloads the export archive and confirms with a toast", async () => {
     handler = async () => new Response("zip-bytes", { status: 200, },);
 
@@ -753,7 +882,52 @@ describe("settings general exportAllData", () => {
 
     expect(toasts[0],).toEqual({ type: "error", message: "Export failed", },);
   });
-});
+},);
+
+// ── importChats ─────────────────────────────────────────────────────
+
+describeOrSkip("settings general importChats", () => {
+  /** A fake file-input change event carrying one file. */
+  function fileEvent(name: string, text: string,) {
+    const input = { files: [{ name, text: async () => text, },], value: "selected", };
+    return { event: { target: input, } as unknown as Event, input, };
+  }
+
+  test("posts the file text and confirms with a toast", async () => {
+    handler = async () => Response.json({ chatId: "chat-1", },);
+    const host = freshHost();
+    const { event, input, } = fileEvent("chat.jsonl", "line-one",);
+
+    await host.importChats(event,);
+
+    expect(calls[0]?.url,).toBe("/api/v1/chats/import",);
+    expect(calls[0]?.opts?.method,).toBe("POST",);
+    expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ content: "line-one", filename: "chat.jsonl", },);
+    expect(input.value,).toBe("",);
+    expect(toasts[0],).toEqual({ type: "success", message: "Import complete", },);
+  });
+
+  test("surfaces the server's readable error", async () => {
+    handler = async () => Response.json({ error: "The file is empty.", }, { status: 400, },);
+    const host = freshHost();
+
+    await host.importChats(fileEvent("empty.json", "",).event,);
+
+    expect(toasts[0],).toEqual({ type: "error", message: "The file is empty.", },);
+  });
+
+  test("reports a transport failure", async () => {
+    handler = async () => {
+      throw new Error("offline",);
+    };
+
+    const host = freshHost();
+
+    await host.importChats(fileEvent("chat.json", "{}",).event,);
+
+    expect(toasts[0],).toEqual({ type: "error", message: "Import failed", },);
+  });
+},);
 
 // ── onConfirmDeleteInput ─────────────────────────────────────────────
 

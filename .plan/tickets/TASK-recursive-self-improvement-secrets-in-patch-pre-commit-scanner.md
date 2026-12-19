@@ -7,7 +7,8 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** Commit-gate wiring landed branch-local harness-lolo-commit-scan: POST /api/v1/agent/commit secret-scans + size-caps the worktree patch vs HEAD before commit-wt; unreadable patch fails closed (503). Latency AC still unmeasured.
 **Priority:** High
 **Effort:** Low
 **Type:** Feature Task / Security
@@ -24,10 +25,14 @@ Pre-commit hook scanning agent patches for secrets (`.credentials.env`, `*.pem`,
 
 ## Acceptance Criteria
 
-- [ ] Patch with AWS key, GitHub PAT, or PEM block rejected with file + line cited
-- [ ] Clean patches pass with <100ms added latency on 100KB diff
+- [x] Patch with AWS key, GitHub PAT, or PEM block rejected with file + line cited (`scanPatchForSecrets` `src/agent/api/secret-scan.ts:88`, cited via `formatHit` `scripts/secret-scan.ts`; scanner tests + CLI tests green)
+- [ ] Clean patches pass with <100ms added latency on 100KB diff (clean-patch pass covered by route tests `src/agent/api/commit.test.ts`; latency unmeasured)
 - [ ] No false positive on repo test fixtures (allowlist covers them)
-- [ ] Unit tests per pattern + adversarial cases (split-lines, base64-wrapped)
+- [x] Unit tests per pattern + adversarial cases (split-lines, base64-wrapped) (scanner `src/agent/api/secret-scan.test.ts` shipped; CLI `scripts/secret-scan.test.ts` 10 pass)
+
+## Status Notes
+
+Delivered shapes: the scanner module (`src/agent/api/secret-scan.ts`, patterns AWS/GitHub/PEM/credentials-path/entropy with two-line split detection and allowlist) already shipped on dev; this lane adds the standalone CLI residual — `scripts/secret-scan.ts` (file args or stdin, `--allowlist` path substrings, exit 1 on hits) with `scripts/secret-scan.test.ts` (10 pass ×3). Commit-gate wiring (harness-lolo-commit-scan): the commit route reads the worktree patch vs HEAD bounded (over-cap refuses, never truncates), scans via `scanPatchForSecrets`, and refuses 422 with file+line hits before pinned giwt runs; an unreadable patch is a 503 fail-closed. `maxPatchBytes` (default 1,000,000) and `secretScanAllowlist` are route opts; `readStagedDiff` is the test seam. Latency AC not measured here. Commit sha: see `.tmp/intercom/FIXED-rsi-secrets-cli-2026-11-29.md`.
 
 ## Files
 

@@ -86,6 +86,9 @@ export async function assembleBudgetSections(
       userId: userId ?? undefined,
       groupParticipantIds,
       task: "chat-reply",
+      // A stats GET must not write memory stats, cooldowns, audit rows or
+      // lore activation stamps (CM-advisor-side-effects).
+      readOnly: true,
     },);
 
     return {

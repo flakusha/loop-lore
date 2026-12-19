@@ -6,8 +6,11 @@
  * window stub + captured listeners, no real browser).
  */
 
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, describe, expect, it as bunIt, } from "bun:test";
 import { DEFAULT_KEYMAP, resetKeymapOverrides, } from "./shortcuts";
+
+// Serial: tests swap globalThis window/document/localStorage per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 const listeners = new Map<string, () => void>();
 const flags = new Map<string, string>();

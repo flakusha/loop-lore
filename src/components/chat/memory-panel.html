@@ -320,9 +320,7 @@
             <div x-show="entry.action === 'inject'" style="color: var(--text-secondary); font-size: 11px">
               <template x-if="entry.action === 'inject'">
                 <div>
-                  <span
-                    x-text="'Injected into prompt: ' + ((JSON.parse(entry.details || '{}').memoryIds || []).length) + ' memory(ies) across ' + (JSON.parse(entry.details || '{}').actorCount || 0) + ' actor(s)'"
-                  ></span>
+                  <span x-text="getInjectAuditSummary(entry)"></span>
                   <!--
                     BUG-memory-injection-reason-not-displayed-in-ui: list distinct extraction kinds backing this injection so the user can audit prompt-context origin.
                   -->

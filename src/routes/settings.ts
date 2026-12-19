@@ -12,6 +12,7 @@
  * Elysia plugin — uses auth guard for authentication (context.userId available).
  */
 
+import { isComfyUIModelName, } from "@loop-lore/core/config/schema/providers";
 import { Elysia, t, } from "elysia";
 import JSZip from "jszip";
 import type { Kysely, } from "kysely";
@@ -19,10 +20,27 @@ import { ActorType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createRateLimiter, } from "../middleware/rate-limit";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
-import { ErrorResponse, SettingsUpdateAllowedKeys, } from "../validation/schemas";
+import { ErrorResponse, settingsBodyRejection, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
 const exportLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
+
+/**
+ * Role-compatibility rule for ComfyUI model pins: the registry schema already
+ * enforces the record and field shapes, so this adds only the role-name check
+ * it cannot express.
+ * @param value - comfyUiModels map that passed the registry schema
+ */
+function hasIncompatibleComfyUIModelNames(value: Record<string, unknown>,): boolean {
+  return Object.values(value,).some((selection,) => {
+    const entry = selection as Record<string, unknown>;
+    if (entry.noVae === true && entry.vae !== undefined) { return true; }
+    return (["clip", "diffusion", "vae",] as const).some((role,) => {
+      const name = entry[role];
+      return typeof name === "string" && !isComfyUIModelName(role, name,);
+    },);
+  },);
+}
 
 /**
  * @param database
@@ -49,64 +67,24 @@ async function handleUpdateSettings(
   userId: string,
   body: Record<string, unknown>,
 ): Promise<Response> {
-  // Closed allowlist (BUG-patch-settings-endpoint-has-no-key-allowlist):
-  // TypeBox strips unknown keys when the body schema has
-  // `additionalProperties: false`, so the route layer must also reject
-  // keys outside the allowlist explicitly to surface them as 400 with a
-  // list of rejected keys. Without this, PATCH bodies could inject keys
-  // like `isAdmin` that would never match any schema field but would still
-  // be merged into the persisted blob.
-  const rejectedKeys = Object.keys(body,).filter(
-    (key,) => !(SettingsUpdateAllowedKeys as readonly string[]).includes(key,),
-  );
+  // Closed allowlist plus registry-derived value shape (BUG-patch-settings-
+  // endpoint-has-no-key-allowlist): unknown keys are surfaced as 400 with the
+  // rejected list instead of being merged, and known keys must satisfy the
+  // registry contract.
+  const rejection = settingsBodyRejection(body,);
+  if (rejection) { return rejection; }
 
-  if (rejectedKeys.length > 0) {
-    return Response.json(
-      {
-        error: "Unknown settings keys are not allowed",
-        code: "BAD_REQUEST",
-        details: { rejectedKeys, allowedKeys: [...SettingsUpdateAllowedKeys,], },
-        meta: { api_version: "1", },
-      },
-      { status: HttpStatus.BadRequest, },
-    );
-  }
-
-  // The account tier of the two-tier custom instructions (task
-  // TASK-two-tier-custom-instructions): the settings blob is otherwise
-  // free-form, so validate this key explicitly — string ≤ 5000 chars, or
-  // null to clear. The prompt section also defensively trims.
-  if ("customInstructions" in body) {
-    const ci = body.customInstructions;
-    if (ci !== null && (typeof ci !== "string" || ci.length > 5000)) {
-      return jsonError(
-        "customInstructions must be a string of at most 5000 characters (or null to clear)",
-        HttpStatus.BadRequest,
-        "validation_error" as never,
-      );
-    }
-  }
-
-  if ("backupEnabled" in body && typeof body.backupEnabled !== "boolean") {
+  // ComfyUI model pins are a trust-boundary value: the registry schema checks
+  // their shape, this rejects names that cannot exist in a role.
+  if (
+    "comfyUiModels" in body &&
+    hasIncompatibleComfyUIModelNames(body.comfyUiModels as Record<string, unknown>,)
+  ) {
     return jsonError(
-      "backupEnabled must be a boolean",
+      "comfyUiModels must map provider names to compatible model selections",
       HttpStatus.BadRequest,
       "validation_error" as never,
     );
-  }
-
-  if ("backupTypes" in body) {
-    const bt = body.backupTypes;
-    const ok = typeof bt === "object" && bt !== null && !Array.isArray(bt,) &&
-      Object.entries(bt,).every(([, v,],) => typeof v === "boolean");
-
-    if (!ok) {
-      return jsonError(
-        "backupTypes must be an object mapping backup type names to booleans",
-        HttpStatus.BadRequest,
-        "validation_error" as never,
-      );
-    }
   }
 
   const current = await database

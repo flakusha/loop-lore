@@ -5,6 +5,7 @@
 // Drives `/api/v1/actors/:actorId/licensing` (GET / POST / DELETE). Pairs with
 // `src/components/character/licensing-panel.html`. Domain model (types, labels,
 // dropdown options) lives in `./actor-licensing-model`.
+import { safeResponseJson, } from "../../utils";
 import {
   type ActorLicensingState,
   type CharacterLicensing,
@@ -67,6 +68,7 @@ export const actorLicensing: ActorLicensingState = {
     this.licenseLoading = true;
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing`,);
+      if (this._licActorId !== actorId) { return; }
       if (res.status === 404) {
         this.license = null;
         return;
@@ -77,7 +79,9 @@ export const actorLicensing: ActorLicensingState = {
         return;
       }
 
-      const row = (await res.json()) as CharacterLicensing;
+      const row = (await safeResponseJson(res,)) as CharacterLicensing;
+      if (this._licActorId !== actorId) { return; }
+      if (row === null) { throw new Error("Malformed JSON response",); }
       this.license = row;
       this.licenseForm = {
         license_type: row.license_type,
@@ -91,6 +95,7 @@ export const actorLicensing: ActorLicensingState = {
       this.licenseDirty = false;
     } catch (error) {
       // feFetch throws for non-2xx; a 404 is the documented "no license yet" empty state.
+      if (this._licActorId !== actorId) { return; }
       if ((error as { status?: number } | null)?.status === 404) {
         this.license = null;
         return;
@@ -99,7 +104,7 @@ export const actorLicensing: ActorLicensingState = {
       log.error("Failed to load licensing", error instanceof Error ? error : undefined, {},);
       this.licenseError = t("status.licensingLoadFailed",);
     } finally {
-      this.licenseLoading = false;
+      if (this._licActorId === actorId) { this.licenseLoading = false; }
     }
   },
 
@@ -108,13 +113,18 @@ export const actorLicensing: ActorLicensingState = {
     if (!actorId) { return; }
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing/history`,);
+      if (this._licActorId !== actorId) { return; }
       if (!res.ok) {
         this.licenseHistory = [];
         return;
       }
 
-      this.licenseHistory = (await res.json()) as LicenseHistoryEntry[];
+      const parsedJson: unknown = await safeResponseJson(res,);
+      if (this._licActorId !== actorId) { return; }
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      this.licenseHistory = parsedJson as LicenseHistoryEntry[];
     } catch (error) {
+      if (this._licActorId !== actorId) { return; }
       log.error("Failed to load license history", error instanceof Error ? error : undefined, {},);
       this.licenseHistory = [];
     }
@@ -146,7 +156,7 @@ export const actorLicensing: ActorLicensingState = {
       },);
 
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const errBody = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 

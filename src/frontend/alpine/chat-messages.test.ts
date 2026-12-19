@@ -1,8 +1,11 @@
 import "./i18n.test-helper";
-import { afterAll, afterEach, describe, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test as bunTest, } from "bun:test";
 import { chatMessages, } from "./chat-messages";
 import { chatReactionMethods, } from "./chat-reactions";
 import type { ChatState, Message, } from "./types";
+
+// Serial: tests swap globalThis fetch/document per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock global apiFetch (chat-messages uses bare `apiFetch` = globalThis.apiFetch) ──
 // htmx.ts assigns globalThis.apiFetch at import; mocking the `./htmx` module export
@@ -236,14 +239,14 @@ describe("chatMessages", () => {
 });
 
 describe("loadMessages stale-response guard", () => {
-  test("slow response for old chat does not overwrite switched-to chat state", async () => {
-    afterEach(() => {
-      // Deterministic teardown: this suite reassigns the file-global mock fetch;
-      // reset it so later suites never inherit a pending deferred handler.
-      fetchHandler = null;
-      fetchCalls = [];
-    },);
+  afterEach(() => {
+    // Deterministic teardown: this suite reassigns the file-global mock fetch;
+    // reset it so later suites never inherit a pending deferred handler.
+    fetchHandler = null;
+    fetchCalls = [];
+  },);
 
+  test("slow response for old chat does not overwrite switched-to chat state", async () => {
     const state = {
       activeChat: "chat-a" as string | null,
       messages: [] as Message[],
@@ -331,6 +334,35 @@ describe("chatMessages coverage", () => {
       expect(state.$refs.messageList!.scrollTop,).toBeGreaterThan(0,);
       // Pagination URL uses next page.
       expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/messages?page=2&pageSize=50",);
+    });
+
+    test("suppresses the scroll restore when preserveScroll is false", async () => {
+      const state = {
+        activeChat: "chat-1",
+        messages: [mockMessage("new-1",),],
+        currentPage: 1,
+        totalPages: 3,
+        hasMoreMessages: true,
+        loadingOlder: false,
+        $dispatch: () => {},
+        $refs: { messageList: { scrollHeight: 0, scrollTop: 0, } as any, },
+      } as unknown as ChatState;
+
+      Object.defineProperty(state.$refs.messageList, "scrollHeight", {
+        get() {
+          return state.messages.length * 100;
+        },
+        configurable: true,
+      },);
+
+      mockFetch(200, {
+        data: [mockMessage("old-1",), mockMessage("old-2",),],
+        pagination: { total: 3, page: 2, pageSize: 50, totalPages: 3, },
+      },);
+
+      await chatMessages.loadOlderMessages!.call(state as ChatState, { preserveScroll: false, },);
+      expect(state.messages,).toHaveLength(3,);
+      expect(state.$refs.messageList!.scrollTop,).toBe(0,);
     });
 
     test("no-ops when loadingOlder is already true", async () => {

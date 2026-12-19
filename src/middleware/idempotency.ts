@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 285
+// size-allow: 350
 
 /**
  * Global idempotency middleware for re-fired requests.
@@ -33,7 +33,12 @@
 import type { AsyncStore, } from "../async/store";
 import { getLogger, } from "../logger";
 import { ErrorCode, HttpStatus, jsonError, } from "../routes/http-utils";
-import { createMemoryBackend, type IdempotencyBackendApi, } from "./idempotency-memory";
+import {
+  createMemoryBackend,
+  IDEMPOTENCY_MAX_CACHED_BODY_BYTES,
+  type IdempotencyBackendApi,
+  type InMemoryEntry,
+} from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 import { filterReplayHeaders, makeKey, } from "./idempotency-utils";
 import { isValidRequestId, } from "./request-id";
@@ -59,7 +64,6 @@ function getLog() {
   }
 }
 
-/** Header that bypasses the idempotency cache when set to "1". */
 export const IDEMPOTENCY_BYPASS_HEADER = "x-idempotency-bypass";
 
 /** */
@@ -102,14 +106,36 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
     ? createTableBackend(cfg.ttlMs, requireAsyncStore(config, "table",),)
     : createMemoryBackend(cfg.ttlMs,);
 
+  /** Shared replay/conflict decision for sync and awaited lookups. */
+  const replayOrConflict = (entry: InMemoryEntry | null,): Response | undefined => {
+    if (entry?.inFlight) {
+      return jsonError({
+        message: "Re-fired request still in flight",
+        status: HttpStatus.Conflict,
+        code: ErrorCode.Conflict,
+      },);
+    }
+
+    if (entry && entry.completedAt !== null) {
+      // Replay verbatim: status + headers + body. Whitelist the headers we
+      // copy (skip Set-Cookie — a replay must NOT mint a new session).
+      return new Response(entry.body, {
+        status: entry.status,
+        headers: filterReplayHeaders(entry.headers,),
+      },);
+    }
+
+    return undefined;
+  };
+
   return {
     backend: cfg.backend,
     ttlMs: cfg.ttlMs,
     /**
      * @param {IdempotencyCtx} ctx
-     * @returns {Response | undefined}
+     * @returns {Response | undefined | Promise<Response | undefined>}
      */
-    beforeHandle(ctx: IdempotencyCtx,): Response | undefined {
+    beforeHandle(ctx: IdempotencyCtx,): Response | undefined | Promise<Response | undefined> {
       if (!cfg.enabled) { return undefined; } // disabled ⇒ pass-through
       if (cfg.bypassHeader && ctx.request.headers.get(IDEMPOTENCY_BYPASS_HEADER,) === "1") {
         return undefined; // client asked to bypass the cache
@@ -135,21 +161,18 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       const meta = { method, route, userId, };
       const key = makeKey(method, route, requestId, userId, resolvedPath,);
       const existing = backend.get(key,);
-      if (existing?.inFlight) {
-        return jsonError({
-          message: "Re-fired request still in flight",
-          status: HttpStatus.Conflict,
-          code: ErrorCode.Conflict,
-        },);
-      }
+      const immediate = replayOrConflict(existing,);
+      if (immediate || existing) { return immediate; }
 
-      if (existing && existing.completedAt !== null) {
-        // Replay verbatim: status + headers + body. Whitelist the headers we
-        // copy (skip Set-Cookie — a replay must NOT mint a new session).
-        const replayHeaders = filterReplayHeaders(existing.headers,);
-        return new Response(existing.body, {
-          status: existing.status,
-          headers: replayHeaders,
+      // A cold table cache may hold the response only in `request_results`.
+      // Await the hydrate so the first re-fire after a restart replays it
+      // instead of re-running the handler. Memory has no hydrate to wait for.
+      if (cfg.backend === "table") {
+        return backend.getAsync(key,).then((hydrated,) => {
+          const replayed = replayOrConflict(hydrated,);
+          if (replayed) { return replayed; }
+          backend.markInFlight(key, meta,);
+          return undefined;
         },);
       }
 
@@ -204,12 +227,55 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       // requests would 409 indefinitely. The `.catch` performs
       // `release()` so the slot is freed; the next request runs
       // instead of permanently hitting the in-flight conflict.
+      // Metadata-only capture for a body that must not be materialized: the
+      // replay map keeps status/headers so a retry still replays instead of
+      // re-executing, without holding the (possibly huge) body.
+      const recordOversized = (snapshot: Response,): void => {
+        const headers: Record<string, string> = {};
+        snapshot.headers.forEach((value, name,) => {
+          headers[name] = value;
+        },);
+
+        headers["x-idempotency-body"] = "omitted-oversized";
+        backend.recordResponse(key, meta, {
+          status: snapshot.status,
+          headers,
+          body: "",
+          startedAt: Date.now(),
+        },);
+
+        getLog()?.warn("idempotency.record_response.body_too_large", {
+          module: "idempotency",
+          methodRoute: redactKeyForLog(key,),
+        },);
+      };
+
       const snapshot = args.response.clone();
+      // A declared oversize never needs the body: reading it would
+      // materialize (and copy) the whole payload just to discard it.
+      const declaredLength = Number(snapshot.headers.get("content-length",) ?? "",);
+      if (Number.isFinite(declaredLength,) && declaredLength > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
+        recordOversized(snapshot,);
+        return;
+      }
+
       void snapshot.text().then((body,) => {
         const headers: Record<string, string> = {};
         snapshot.headers.forEach((value, name,) => {
           headers[name] = value;
         },);
+
+        // Oversized bodies are never cached in full: holding a multi-megabyte
+        // string forever in the replay map is the memory-growth vector. But a
+        // SUCCESSFUL mutating 2xx must keep its replay protection — release
+        // the slot and a client retry with the same key would re-execute the
+        // operation. Instead the status/headers are stored with the body
+        // omitted (the closest safe option to the SSE precedent's
+        // metadata-only capture); a retry replays the stored outcome.
+        if (Buffer.byteLength(body,) > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
+          recordOversized(snapshot,);
+          return;
+        }
 
         backend.recordResponse(key, meta, {
           status: snapshot.status,
@@ -302,7 +368,7 @@ export interface IdempotencyCtx {
 export interface IdempotencyBeforeHandle {
   readonly backend: IdempotencyBackend;
   readonly ttlMs: number;
-  beforeHandle(ctx: IdempotencyCtx,): Response | undefined;
+  beforeHandle(ctx: IdempotencyCtx,): Response | undefined | Promise<Response | undefined>;
   recordResponse(args: {
     method: string;
     route: string;
@@ -322,5 +388,6 @@ export interface IdempotencyBeforeHandle {
       resolvedPath?: string;
     },
   ): void;
+  /** Test seam: clear all in-flight + completed entries. */
   clear(): void;
 }

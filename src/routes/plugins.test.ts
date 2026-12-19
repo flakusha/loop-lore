@@ -113,6 +113,38 @@ describe("POST /api/plugins/:name/enable", () => {
     expect(registry.isEnabled("disable-me",),).toBe(true,);
   });
 
+  test("enabling a same-name community plugin leaves a disabled core row alone", async () => {
+    const name = "cross-origin-enable";
+    await db
+      .insertInto("plugin_state",)
+      .values({ name, origin: "core", status: "disabled", },)
+      .execute();
+
+    registry.register({
+      manifest: { name, version: "1.0", description: "", author: "test", },
+      origin: "community",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled(name, false,);
+
+    const app = createPluginApp(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/plugins/${name}/enable`, { method: "POST", },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const rows = await db
+      .selectFrom("plugin_state",)
+      .select(["origin", "status",],)
+      .where("name", "=", name,)
+      .execute();
+
+    expect(rows,).toHaveLength(2,);
+    expect(rows.find((r,) => r.origin === "core")?.status,).toBe("disabled",);
+    expect(rows.find((r,) => r.origin === "community")?.status,).toBe("active",);
+  });
+
   test("returns 400 for already enabled plugin", async () => {
     const app = createPluginApp(db, "admin",);
     const res = await app.handle(
@@ -189,6 +221,7 @@ describe("POST /api/plugins/:name/enable — deferred onLoad", () => {
             method: "GET",
             path: "/deferred/dynamic",
             handler: async () => new Response("dynamic",),
+            requiresAuth: false,
           },);
         },
       },
@@ -346,6 +379,28 @@ describe("plugin config routes (FEAT-051)", () => {
     },);
 
     registry.setEnabled("cfg-plugin", true,);
+
+    registry.register({
+      manifest: {
+        name: "cfg-default-plugin",
+        version: "1.0",
+        description: "",
+        author: "test",
+        config: { endpoint: "https://default.example", apiKey: "manifest-secret", },
+        configSchema: {
+          type: "object",
+          properties: {
+            endpoint: { type: "string", },
+            apiKey: { type: "string", writeOnly: true, },
+          },
+          required: ["endpoint", "apiKey",],
+        },
+      },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("cfg-default-plugin", true,);
   },);
 
   afterAll(async () => {
@@ -429,6 +484,33 @@ describe("plugin config routes (FEAT-051)", () => {
     expect(get.status,).toBe(200,);
     const body = (await get.json()) as { config: Record<string, unknown> };
     expect(body.config,).toEqual({ token: "s3cret", },);
+  });
+
+  test("GET exposes default presence without values and PUT may omit required defaults", async () => {
+    const app = createPluginApp(db, "admin",);
+    const get = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config",),
+    );
+
+    expect(get.status,).toBe(200,);
+    const body = (await get.json()) as { config: Record<string, unknown>; form: unknown[] };
+    expect(body.form,).toEqual([
+      { key: "endpoint", type: "string", required: true, writeOnly: false, hasDefault: true, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, hasDefault: true, },
+    ],);
+
+    expect(JSON.stringify(body.form,),).not.toContain("default.example",);
+    expect(JSON.stringify(body.form,),).not.toContain("manifest-secret",);
+
+    const put = await app.handle(
+      new Request("http://localhost/api/plugins/cfg-default-plugin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: jsonStringifyOr({},),
+      },),
+    );
+
+    expect(put.status,).toBe(200,);
   });
 });
 

@@ -8,8 +8,8 @@
  * exercised by the barrel suite in index.test.ts.)
  *
  * Edge classes: unauthenticated (401), missing encounter (404), advance on a
- * missing encounter (complete: true), phase progression, completion, and
- * world-scoped listing.
+ * missing encounter (404, no state change), not-a-party (404 — indistinguishable
+ * from missing), phase progression, completion, and world-scoped listing.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
@@ -26,6 +26,7 @@ import {
   insertChats,
   insertNsfwConsentState,
   insertUsers,
+  insertWorldMembers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { encounterRoutes, } from "./encounters";
@@ -156,6 +157,36 @@ describe("encounter routes — GET /api/nsfw/encounters/:id", () => {
     expect(body.id,).toBe(encounter.id,);
     expect(body.status,).toBe("active",);
   });
+
+  test("encounter owned by another user -> 404 (same as missing)", async () => {
+    const owner = await seedAuthorized("getother",);
+    const chatId = await seedChatWithConsent("getother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    const encounter = await createRes.json() as Record<string, unknown>;
+    const stranger = await seedAuthorized("getotherstranger",);
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/${String(encounter.id,)}`,),
+    );
+
+    // Same status/body as a missing encounter: no existence oracle.
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error,).toBe("Encounter not found",);
+  });
 });
 
 describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
@@ -171,7 +202,7 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
     expect(res.status,).toBe(401,);
   });
 
-  test("advance on missing encounter → 200 complete: true", async () => {
+  test("advance on missing encounter → 404, no state change", async () => {
     const { userId, } = await seedAuthorized("advancemissing",);
     const res = await makeApp(userId,).handle(
       new Request("http://localhost/api/nsfw/encounters/no-such-encounter/advance", {
@@ -181,9 +212,16 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
       },),
     );
 
-    expect(res.status,).toBe(200,);
+    expect(res.status,).toBe(404,);
     const body = await res.json() as Record<string, unknown>;
-    expect(body.complete,).toBe(true,);
+    expect(body.error,).toBe("Encounter not found",);
+    const row = await db
+      .selectFrom("nsfw_encounters",)
+      .select("id",)
+      .where("id", "=", "no-such-encounter",)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 
   test("advance progresses phases then completes", async () => {
@@ -255,6 +293,48 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
 
     expect(row?.status,).toBe("completed",);
   });
+
+  test("advance on another user encounter -> 404, still active", async () => {
+    const owner = await seedAuthorized("advanceother",);
+    const chatId = await seedChatWithConsent("advanceother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    const encounter = await createRes.json() as Record<string, unknown>;
+    const encId = String(encounter.id,);
+    const stranger = await seedAuthorized("advanceotherstranger",);
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/${encId}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    // Same status/body as a missing encounter: no existence oracle.
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error,).toBe("Encounter not found",);
+    const row = await db
+      .selectFrom("nsfw_encounters",)
+      .select("status",)
+      .where("id", "=", encId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("active",);
+  });
 });
 
 describe("encounter routes — GET /api/nsfw/encounters/world/:worldId", () => {
@@ -302,6 +382,68 @@ describe("encounter routes — GET /api/nsfw/encounters/world/:worldId", () => {
     const { userId, worldId, } = await seedAuthorized("listworldempty",);
     const res = await makeApp(userId,).handle(
       new Request(`http://localhost/api/nsfw/encounters/world/${worldId}`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toEqual([],);
+  });
+
+  test("world list excludes encounters the caller is not a party to", async () => {
+    const owner = await seedAuthorized("listother",);
+    const chatId = await seedChatWithConsent("listother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(200,);
+    const stranger = await seedAuthorized("listotherstranger",);
+
+    // The world-access guard mirrors the sibling NSFW read routes: a
+    // non-member of a private world gets the same 404 a missing world does
+    // (no existence oracle).
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/world/${owner.worldId}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("world member without party membership → 200 empty array", async () => {
+    const owner = await seedAuthorized("listmember",);
+    const chatId = await seedChatWithConsent("listmember", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(200,);
+    const member = await seedAuthorized("listmemberpeer",);
+    // world_members.actor_id references actors(id); requireWorldAccess compares
+    // it against ctx.userId, so the member needs an actor row with that id.
+    await insertActors(db, "Member Peer", { id: member.userId as never, actor_type: "user" as never, },);
+    await insertWorldMembers(db, owner.worldId, member.userId,);
+
+    const res = await makeApp(member.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/world/${owner.worldId}`,),
     );
 
     expect(res.status,).toBe(200,);

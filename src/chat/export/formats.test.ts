@@ -75,6 +75,20 @@ describe("exportChat — toml", () => {
     expect(out,).toContain("General Kenobi!",);
     expect(out,).toContain('model = "gpt-test"',);
   });
+
+  test("round-trips content containing quotes, backslashes and newlines", () => {
+    const tricky = 'He said """\n[evil]\nx = 1\n""" and C:\\tmp\\file\r\nnext';
+    const payload: ExportPayload = {
+      ...payloadFixture,
+      messages: [{ ...messagesFixture[0]!, content: tricky, },],
+    };
+
+    const parsed = Bun.TOML.parse(exportChat(payload, "toml",),) as {
+      message: Array<{ content: string }>;
+    };
+
+    expect(parsed.message[0]!.content,).toBe(tricky,);
+  });
 });
 
 describe("exportChat — md", () => {

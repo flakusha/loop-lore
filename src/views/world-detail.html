@@ -154,6 +154,15 @@
         {{> trade-window-panel.html}} {{> inventory-panels.html}} {{> world-lore-panel.html}}
       </div>
 
+      <!-- World license (W08): read-only summary for viewers + editor for owner/admin -->
+      <div
+        class="world-page"
+        x-data="{ worldId: '{{worldId}}', canEditLicense: '{{worldCanEdit}}' === 'true' }"
+        data-testid="world-license-section"
+      >
+        {{> world-license-panel.html}}
+      </div>
+
       <!-- Map zones (READ-ONLY, 063): list maps, click a tile to resolve its zone -->
       <div class="world-page" x-data="worldMapZones('{{worldId}}')" x-init="init()" data-testid="world-map-zones">
         <div class="panel">

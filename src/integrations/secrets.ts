@@ -34,6 +34,8 @@ const ENVELOPE_VERSION = "v1";
 /** Credential-bearing config keys, matched case-insensitively. */
 const SENSITIVE_KEYS: Record<string, true> = {
   accesstoken: true,
+  // BYO provider keys are stored as plaintext in users.settings (RA-09).
+  apikey: true,
   bottoken: true,
   imappass: true,
   password: true,
@@ -42,6 +44,11 @@ const SENSITIVE_KEYS: Record<string, true> = {
   smtppass: true,
   token: true,
 };
+
+/** Whether a config key names a credential; matches case-insensitively. */
+export function isSensitiveKey(key: string,): boolean {
+  return SENSITIVE_KEYS[key.toLowerCase()] === true;
+}
 
 /** Machine-readable failure kinds for the credential envelope. */
 export type SecretEnvelopeCode = "unavailable" | "malformed" | "tampered";

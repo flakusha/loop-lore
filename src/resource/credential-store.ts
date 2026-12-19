@@ -21,9 +21,7 @@ const WRAPPED_PREFIX = "wrapped:";
  * Hash a raw secret into a storable one-way reference. `wrapSecret` selects
  * the wrapped-envelope path (server-key wrapping via byok.ts); omit it for
  * the plain SHA-256 path.
- * @param secret - the raw credential (never persisted, never returned)
- * @param wrapSecret - optional server-side wrapping secret
- * @returns the storable reference
+ * @throws {Error} if secret or wrapSecret is empty
  */
 export async function storeCredential(secret: string, wrapSecret?: string,): Promise<string> {
   if (!secret) { throw new Error("secret must be non-empty",); }

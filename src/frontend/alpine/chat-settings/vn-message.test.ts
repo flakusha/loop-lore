@@ -66,4 +66,22 @@ describe("toVnMessage", () => {
     expect(out.content,).toBe("影の酒場で乾杯 🍶",);
     expect(out.name,).toBe("案内人",);
   });
+
+  test("carries a projected cast through to the renderer shape", () => {
+    const cast = [
+      { characterId: "actor-a", name: "Aria", avatarAssetId: "av-a", emotionVariants: { happy: "av-a-happy", }, },
+      { characterId: "actor-b", name: "Bao", avatarAssetId: "av-b", },
+    ];
+
+    const out = toVnMessage(msg({
+      actor_id: "actor-a",
+      actor_name: "Aria",
+      emotion: "happy",
+      cast,
+    },),);
+
+    expect(out.cast,).toEqual(cast,);
+    expect(out.speakerId,).toBe("actor-a",);
+    expect(out.emotion,).toBe("happy",);
+  });
 });

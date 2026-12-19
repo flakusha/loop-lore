@@ -6,8 +6,8 @@ description: >
   BUGs resolved", "audit tickets", "bookkeeping for bucket X", "tickets
   already fixed on dev", "clean up backlog". Covers the worktree-per-bucket
   pattern, the ticket Status swap + ## Resolution block injection, the
-  plan:sync race-condition workaround for parallel sessions, and the gate
-  discipline required before declaring any bucket "done".
+  plan:sync phantom-entry handling, and the gate discipline required before
+  declaring any bucket "done".
 version: 1.0.0
 author: loop-lore contributors
 license: Apache-2.0 OR MIT
@@ -229,19 +229,15 @@ git issue state <hash> --close --reason invalid \
   -m "Orphan from parallel-session .md race; ticket restored via direct commit"
 ```
 
-### Race-Condition Workaround for the plan:sync:fix Phantom-Spawn Bug
+### Historical note: plan:sync:fix Phantom-Spawn Bug (fixed)
 
-`giwt sync` (upstream `giwt/src/tickets/sync-index.ts`; formerly loop-lore's
-`scripts/sync-ticket-index.ts:252-271`, removed try-5) auto-creates a git issue when it
-encounters a phantom index entry (file missing). Closing the orphan causes
-`--fix` to spawn a NEW orphan with a different hash on the next run.
-
-**Tracked in:** `BUG-plan-sync-fix-mass-creates-orphan-git-issues-for-placeholder.md`
-(filed by parallel session 2026-09-03, issue `4bc4b34`).
-
-**Workaround:** avoid `plan:sync:fix` entirely until the underlying race is
-fixed. Hand-edit `index.json` via the `/tmp/append-*.mjs` pattern (single-use
-script, delete after commit) to register tickets.
+`BUG-plan-sync-fix-mass-creates-orphan-git-issues-for-placeholder.md` is Done
+(fixed in commit `4a1f56b8`): `--fix` used to auto-create a git issue for every
+phantom index entry (file missing), spawning a new orphan on each run. The
+auto-create branch is removed — placeholders now log
+`SKIPPED placeholder fix` and are left in place, while real hashes flow
+through the existing matching/creation path. `bun run plan:sync:fix`
+(`giwt sync --fix`) is safe to use; no hand-edit workaround needed.
 
 ### Gate-Discipline — Verifying "Done"
 
@@ -341,13 +337,12 @@ engram mem_session_summary --content "..."
 
 - `loop-lore-context` — repo overview, AGENTS.md, technology constraints.
 - `loop-lore-tasks` — implementation workflow for actual code fixes.
-- `sync-tickets` — the (currently-racy) `plan:sync` tooling; see the
-  workaround note above.
+- `sync-tickets` — the `plan:sync` tooling; see the phantom-entry note above.
 - `commit-message` — Conventional Commits formatting; uses `chore(plan)`
   scope for ticket-status bookkeeping.
-- `TASK-implement-reusable-bulk-ticket-resolution-helper.md` — future
-  proper implementation of the per-ticket Status swap (would replace the
-  manual `edit` step with a `bun run plan:resolve-tickets --apply` CLI).
+- `TASK-implement-reusable-bulk-ticket-resolution-helper.md` — closed (Done)
+  without shipping the proposed `plan:resolve-tickets` CLI; the manual `edit`
+  step remains current practice.
 - `BUG-plan-sync-fix-mass-creates-orphan-git-issues-for-placeholder.md` —
-  the race-condition defect in `giwt sync` (formerly `scripts/sync-ticket-index.ts:252-271`) that
-  this skill works around.
+  the fixed phantom-spawn defect (auto-create removed in `4a1f56b8`);
+  placeholders now log SKIPPED instead of spawning orphans.

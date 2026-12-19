@@ -187,6 +187,20 @@ describe("listPosts", () => {
     expect(page1[0]!.created_at >= page1[1]!.created_at,).toBeTrue();
   });
 
+  test("a negative or huge limit is clamped, not passed to SQL", async () => {
+    // SQLite treats a negative LIMIT as unbounded; NaN/negative values must
+    // never reach the query as-is.
+    for (let i = 0; i < 25; i++) {
+      await createPost(db, { author_id: "user-author", title: `L${String(i,)}`, body: "b", },);
+    }
+
+    const negative = await listPosts(db, { limit: -5, },);
+    expect(negative.length,).toBe(20,);
+
+    const huge = await listPosts(db, { limit: 100_000, },);
+    expect(huge.length,).toBe(25,);
+  });
+
   test("batch-fetches tags for listed posts", async () => {
     await createPost(db, {
       author_id: "user-author",

@@ -139,6 +139,17 @@ describeOrSkip("actorEmotionAvatars.isJobActive", () => {
   });
 },);
 
+describeOrSkip("actorEmotionAvatars.isJobRegenerable", () => {
+  test("is true only for failed/cancelled jobs", () => {
+    const ctx = baseCtx();
+    expect(ctx.isJobRegenerable(sampleJob({ status: "failed", },),),).toBe(true,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "cancelled", },),),).toBe(true,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "queued", },),),).toBe(false,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "running", },),),).toBe(false,);
+    expect(ctx.isJobRegenerable(sampleJob({ status: "completed", },),),).toBe(false,);
+  });
+},);
+
 describeOrSkip("actorEmotionAvatars.listJobs", () => {
   test("no-op without actor", async () => {
     const ctx = baseCtx();

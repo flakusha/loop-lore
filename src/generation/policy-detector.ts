@@ -12,6 +12,7 @@
  */
 
 import { getLogger, } from "../logger";
+import { asError, } from "../utils";
 import type { PolicyAnalysis, PolicyDetectionConfig, } from "./types";
 
 // ── Detector interface ────────────────────────────────────
@@ -52,6 +53,27 @@ export function registerPolicyDetector(detector: PolicyDetector,): void {
  */
 export function clearDetectors(): void {
   registeredDetectors.length = 0;
+}
+
+/**
+ * Swap in a private detector set and return a restore closure. `bun test`
+ * shares module state across files unless `--isolate`; tests that register
+ * straight into the process-global registry leaked stubs into sibling suites.
+ * Call the returned closure in `afterEach`.
+ * @param detectors - detectors scoped to one test
+ * @returns restore closure for the previous registry
+ */
+export function isolateDetectors(
+  detectors: readonly PolicyDetector[],
+): () => void {
+  const previous = registeredDetectors.slice();
+  registeredDetectors.length = 0;
+  registeredDetectors.push(...detectors,);
+
+  return () => {
+    registeredDetectors.length = 0;
+    registeredDetectors.push(...previous,);
+  };
 }
 
 // ── Null detector (no-op fallback) ────────────────────────
@@ -125,7 +147,7 @@ export async function detectPolicyMismatch(
     } catch (error) {
       getLogger()
         .child({ module: "policy-detector", },)
-        .warn(`${detector.name} failed: ${(error as Error).message}`,);
+        .warn(`${detector.name} failed: ${asError(error,).message}`,);
       // Detector failure is non-fatal — continue to next detector
     }
   }

@@ -8,7 +8,7 @@ import { Elysia, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import type { NsfwUserPrefs, } from "../../nsfw/moderation-service/types";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { jsonError, jsonResponse, } from "../http-utils";
+import { errorMessage, jsonError, jsonResponse, } from "../http-utils";
 import {
   log,
   requireOwnOrAdmin,
@@ -53,6 +53,14 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-preferences", },)
+      // Registered before the routes: Elysia 1.4 scopes onError to routes
+      // registered after it. Validation failures (e.g. an unknown maxRating)
+      // are client errors and answer 400 instead of the app-global 422.
+      .onError(({ code, set, },) => {
+        if (code !== "VALIDATION") { return; }
+        set.status = 400;
+        return jsonError("Invalid NSFW preferences", 400,);
+      },)
       .get(`${prefix}/nsfw/moderation/preferences/:userId`, async (ctx: any,) => {
         const auth = requireOwnOrAdmin(ctx, ctx.params.userId,);
         if (typeof auth !== "string") { return auth; }
@@ -60,7 +68,7 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
           const prefs = (await svc.getPreferences(ctx.params.userId,)) ?? defaultPrefs(ctx.params.userId,);
           return jsonResponse({ ...SuccessResponse, data: prefs, },);
         } catch (error: unknown) {
-          const msg = error instanceof Error ? error.message : String(error,);
+          const msg = errorMessage(error,);
           log().error("Failed to get NSFW preferences", error instanceof Error ? error : undefined,);
           return jsonError(msg, 500,);
         }
@@ -72,7 +80,7 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
           const prefs = await svc.updatePreferences(ctx.params.userId, ctx.body,);
           return jsonResponse({ ...SuccessResponse, data: prefs, },);
         } catch (error: unknown) {
-          const msg = error instanceof Error ? error.message : String(error,);
+          const msg = errorMessage(error,);
           return jsonError(msg, 500,);
         }
       }, { params: userIdParam, body: updatePrefsBody, response: { 200: SuccessResponse, 500: ErrorResponse, }, },)

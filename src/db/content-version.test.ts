@@ -154,6 +154,40 @@ describe("runBatchRefresh", () => {
     );
   }
 
+  function dbWithConcurrentWriter(onUpdate: () => void,): typeof db {
+    return {
+      selectFrom: (table: string,) => db.selectFrom(table,),
+      updateTable: (table: string,) => {
+        // Kysely builders are immutable: every chained call returns a new
+        // instance, so the proxy must follow `current` rather than pin the
+        // first builder.
+        let current = db.updateTable(table,);
+        let proxy: typeof current;
+        const handler: ProxyHandler<typeof current> = {
+          get(_target, prop,) {
+            if (prop === "executeTakeFirst" || prop === "execute") {
+              return async (...args: unknown[]) => {
+                onUpdate();
+                const run = Reflect.get(current, prop,) as (...a: unknown[]) => Promise<unknown>;
+                return await run.apply(current, args,);
+              };
+            }
+
+            const value = Reflect.get(current, prop,) as unknown;
+            if (typeof value !== "function") { return value; }
+            return (...args: unknown[]) => {
+              current = (value as (...a: unknown[]) => typeof current).apply(current, args,);
+              return proxy;
+            };
+          },
+        };
+
+        proxy = new Proxy({} as typeof current, handler,);
+        return proxy;
+      },
+    } as unknown as typeof db;
+  }
+
   test("returns zeros when the table has no registered projection", async () => {
     expect(await runBatchRefresh(db, TABLE,),).toEqual({ scanned: 0, updated: 0, skipped: 0, },);
   });
@@ -175,6 +209,32 @@ describe("runBatchRefresh", () => {
     // r3 (unknown projection) must never be written.
     const r3 = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = 'r3'`,).get() as { record_hash: string };
     expect(r3.record_hash,).toBe("",);
+
+    const refreshed = sqlite.query(`SELECT id, record_hash FROM ${TABLE} ORDER BY id`,).all() as {
+      id: string;
+      record_hash: string;
+    }[];
+
+    const byId = new Map(refreshed.map((row,) => [row.id, row.record_hash,]),);
+
+    expect(byId.get("r1",) ?? "",).toBe(
+      computeRowHash(asTableName(TABLE,), {
+        id: "r1",
+        content_version: 0,
+        body: "alpha",
+      },) ?? "",
+    );
+
+    expect(byId.get("r2",) ?? "",).toBe(
+      computeRowHash(asTableName(TABLE,), {
+        id: "r2",
+        content_version: 0,
+        body: "beta",
+      },) ?? "",
+    );
+
+    expect(byId.get("r1",),).not.toBe("stale",);
+    expect(byId.get("r2",),).not.toBe("stale",);
   });
 
   test("contentVersion filter only refreshes rows at that version", async () => {
@@ -186,5 +246,50 @@ describe("runBatchRefresh", () => {
     expect(result,).toEqual({ scanned: 1, updated: 1, skipped: 0, },);
     const f2 = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = 'f2'`,).get() as { record_hash: string };
     expect(f2.record_hash,).toBe("stale",);
+  });
+
+  test("keyset pagination visits every row exactly once when the set grows mid-scan", async () => {
+    registerContentVersion(TABLE, 0, ["body",],);
+    insertRow("r1", 0, "alpha", "stale",);
+    insertRow("r2", 0, "beta", "stale",);
+    insertRow("r3", 0, "gamma", "stale",);
+    insertRow("r4", 0, "delta", "stale",);
+
+    // A row inserted before the cursor shifts every OFFSET-based page, so the
+    // second page would re-read r2 and never reach r4.
+    let inserted = false;
+    const mutating = dbWithConcurrentWriter(() => {
+      if (inserted) { return; }
+      inserted = true;
+      insertRow("r0", 0, "zero", "stale",);
+    },);
+
+    const result = await runBatchRefresh(mutating, TABLE, { batchSize: 2, },);
+    expect(result,).toEqual({ scanned: 4, updated: 4, skipped: 0, },);
+
+    for (const id of ["r1", "r2", "r3", "r4",]) {
+      const row = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = ?`,).get(id,) as { record_hash: string };
+      expect(row.record_hash,).toBe(
+        computeRowHash(asTableName(TABLE,), {
+          id,
+          content_version: 0,
+          body: id === "r1" ? "alpha" : id === "r2" ? "beta" : id === "r3" ? "gamma" : "delta",
+        },) ?? "",
+      );
+    }
+  });
+
+  test("leaves a concurrent writer's record_hash untouched", async () => {
+    registerContentVersion(TABLE, 0, ["body",],);
+    insertRow("r1", 0, "alpha", "stale",);
+    const racing = dbWithConcurrentWriter(() => {
+      sqlite.run(`UPDATE ${TABLE} SET record_hash = 'fresh-writer' WHERE id = 'r1'`,);
+    },);
+
+    const result = await runBatchRefresh(racing, TABLE,);
+    expect(result,).toEqual({ scanned: 1, updated: 0, skipped: 0, },);
+
+    const r1 = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = 'r1'`,).get() as { record_hash: string };
+    expect(r1.record_hash,).toBe("fresh-writer",);
   });
 });

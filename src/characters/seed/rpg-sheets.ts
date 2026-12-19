@@ -119,7 +119,6 @@ async function seedTemplateProfessions(
         description: spec.description,
         bonusType: spec.bonusType,
         bonusValue: spec.bonusValue,
-        requirementLevel: spec.requirementLevel ?? prof.level ?? 1,
       },);
     }
   }

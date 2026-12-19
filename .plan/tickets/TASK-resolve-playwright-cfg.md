@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Type:** Feature Task / Test Infrastructure
@@ -26,9 +26,15 @@ Pick one direction and commit:
 
 ## Acceptance Criteria
 
-- [ ] Repo state matches chosen option (no config that the actual runner ignores)
-- [ ] Browser suite still runs and is green via the documented command
-- [ ] `test:e2e:browser` / CI `test-browser` step updated if command changed
+- [x] Repo state matches the chosen option (documentation-only config, explicitly labelled)
+- [x] Browser suite still runs via the documented `bun test` command (no command change)
+- [x] `test:e2e:browser` / CI `test-browser` steps unchanged (command unchanged)
+
+## Resolution (2026-12-03)
+
+**Chosen: documentation-only (repo truth), not Option A or B.** The config already declares itself documentation-only; the runner has always been `bun test` with a raw `chromium.launch()` in `tests/e2e/helpers/browser-server.ts`. Keeping it records the effective contract without a misleading live config. No `package.json` / CI command changes are needed.
+
+`@playwright/test` adoption is declined: the current runner already gives per-file process isolation, ephemeral ports and per-file DBs, and no observed browser failure is a runner defect. The live viewport is set in `browser-server.ts`; live concurrency is `BROWSER_JOBS=2` in `scripts/run-browser-tests.ts`. A decision comment recording all of this was added to `playwright.config.ts`. This closes the ticket alongside `TASK-e2e-browser-reliability-hardening`.
 
 ## Files
 
@@ -39,4 +45,4 @@ Pick one direction and commit:
 
 ## Note
 
-Default recommendation: **Option A** long-term (unlocks TASK-alpine-state-testing's web-first polling without hand-rolled helpers); **Option B** if quick cleanup is preferred. Decide with maintainers before big refactor.
+Superseded by the Resolution section above; the prior Option A/B recommendation is kept only as history.

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 280
 // ── Chat page (chat.html) — reactive state object builder ────
 import { chatActions, } from "../chat-actions";
@@ -17,6 +16,8 @@ import { chatEditing, } from "../chat-editing";
 import { chatFilters, } from "../chat-filters";
 import { chatGenerations, } from "../chat-generations";
 import { chatGroup, } from "../chat-group";
+import { chatHarnessStatus, } from "../chat-harness-status";
+import { chatInitImage, } from "../chat-init-image";
 import { chatInvites, } from "../chat-invites";
 import { chatKeynav, } from "../chat-keynav";
 import { chatKeys, } from "../chat-keys";
@@ -25,6 +26,7 @@ import { chatManagement, } from "../chat-management";
 import { chatMessages, } from "../chat-messages";
 import { chatPanels, } from "../chat-panels";
 import { chatParticipants, } from "../chat-participants";
+import { chatPendingMessage, } from "../chat-pending-message";
 import { chatPins, } from "../chat-pins";
 import { chatProactive, } from "../chat-proactive";
 import { chatPromptTemplate, } from "../chat-prompt-template";
@@ -51,9 +53,10 @@ import { chatLifecycle, } from "./lifecycle";
 import { chatMusicEmbed, } from "./music-embed";
 import { chatWorld, } from "./world";
 
+import "../chat-export"; // side-effect: registers window.exportChat
+import { messageBulk, } from "../chat-actions/message-bulk";
 import { schedulingActions, } from "../chat-actions/scheduling";
 import { chatBranchMerge, } from "../chat-branch-merge";
-import "../chat-export"; // side-effect: registers window.exportChat
 import { chatMusicLinks, } from "../chat-music-links";
 import { chatPartySplit, } from "../chat-party-split";
 import { chatStylePicker, } from "../chat-style-picker";
@@ -77,6 +80,7 @@ export function chatState() {
     ...chatQuickReplies,
     ...chatBattle,
     ...chatPanels,
+    ...chatHarnessStatus,
     ...chatProactive,
     ...creationWizard,
 
@@ -91,12 +95,13 @@ export function chatState() {
     ...messageSearch,
     ...chatMessages,
     ...chatGenerations,
+    ...chatPendingMessage,
     ...chatVariants,
     ...chatStylePicker,
+    ...chatInitImage,
     ...chatActivity,
     ...chatManagement,
     ...chatEditing,
-    ...attachValidateDraft(createComposerPreSend(),),
     ...chatActions,
     ...promptImproveActions,
     ...promptAnalyzeActions,
@@ -104,6 +109,7 @@ export function chatState() {
     ...turnSkipActions,
     ...schedulingActions,
     ...messageActions,
+    ...messageBulk,
     ...transitionPicker,
     ...chatMusicEmbed,
     ...chatPins,
@@ -128,6 +134,11 @@ export function chatState() {
   mergeReactiveSource(state, chatUtils,);
   mergeReactiveSource(state, chatSections,);
   mergeReactiveSource(state, chatSectionsNav,);
+  // Composer pre-send declares getters (sendBlockedReason, sendGateHint,
+  // turnSkipSuggested) — a plain spread evaluates them once at bootstrap
+  // (activeChat still null) and freezes a stale "no_active_chat", permanently
+  // disabling the send button (BUG-mobile-outbox-send-button-frozen-gate).
+  mergeReactiveSource(state, attachValidateDraft(createComposerPreSend(),),);
   // chatParticipants declares getters (isGroupChat, filteredAvailableActors) —
   // a plain spread would freeze them, so merge descriptor-preserving.
   mergeReactiveSource(state, chatParticipants,);
@@ -139,6 +150,10 @@ export function chatState() {
   // actorModelActions declares the _actorModelRows getter — a plain spread
   // (as in chatSettings) would freeze it to a static empty array.
   mergeReactiveSource(state, actorModelActions,);
+
+  // Object-valued slice fields spread by reference; claim per-instance copies
+  // so two chat components cannot share image-variant state.
+  (state as unknown as { initMediaVariants?: () => void }).initMediaVariants?.();
 
   return state as unknown as AlpineState<ChatState>;
 }

@@ -11,11 +11,46 @@
  * POST /api/v1/generation/audio.
  */
 
+import { t, } from "elysia";
+import { resolveAudioProfile, resolveTemplate, } from "../../generation/audio-prompt-templates";
 import { EXTERNAL_MUSIC_PATTERNS, } from "../../regex/music-urls";
-import { type CommandResult, registerCommand, } from "./registry";
+import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 import { resolveAudioCommandAvailability, } from "./sfx";
 
-registerCommand("music", (args,): CommandResult => {
+/**
+ * /music valves: structured music attributes. The dispatcher validates named
+ * args against this schema; the free text stays the mood/theme.
+ */
+const MUSIC_VALVES = t.Object({
+  genre: t.Optional(t.String({ description: "Music genre, e.g. fantasy orchestral", },),),
+  mood: t.Optional(t.String({ description: "Scene mood, e.g. epic battle", },),),
+  instrumentation: t.Optional(t.String({ description: "Instruments, e.g. drums, brass", },),),
+},);
+
+/**
+ * Shape a music prompt through the music profile template.
+ * The free text fills `mood` unless a mood valve overrides it; absent
+ * genre/instrumentation drop their sentence instead of rendering blanks.
+ * @param prompt - free text from the command line
+ * @param named - valve-resolved named args
+ * @returns the shaped prompt, or `prompt` when no valve was given
+ */
+function shapeMusicPrompt(prompt: string, named: CommandContext["namedArgs"],): string {
+  const text = (value: unknown,): string => typeof value === "string" ? value.trim() : "";
+  const genre = text(named?.genre,);
+  const instrumentation = text(named?.instrumentation,);
+  const mood = text(named?.mood,) || prompt;
+  if (!genre && !instrumentation && !text(named?.mood,)) { return prompt; }
+
+  // riffusion is the natural-language music family; JSON/SSML formats are
+  // provider-side concerns and irrelevant to the dispatched prompt string.
+  let { template, } = resolveAudioProfile("music", "balanced", { profileId: "riffusion", },);
+  if (!genre) { template = template.replace("Music: {{genre}}. ", "",); }
+  if (!instrumentation) { template = template.replace(" Instrumentation: {{instrumentation}}.", "",); }
+  return resolveTemplate(template, { genre, mood, instrumentation, },);
+}
+
+registerCommand("music", (args, ctx,): CommandResult => {
   const prompt = args.join(" ",).trim();
 
   if (!prompt) {
@@ -42,7 +77,7 @@ registerCommand("music", (args,): CommandResult => {
   // Delegate to frontend action dispatch — the route owns the generation.
   return {
     action: "generate-music",
-    actionPayload: { prompt, seconds: 30, },
+    actionPayload: { prompt: shapeMusicPrompt(prompt, ctx.namedArgs,), seconds: 30, },
     handled: true,
   };
-}, { available: resolveAudioCommandAvailability(), capabilities: ["write-asset", "network",], },);
+}, { available: resolveAudioCommandAvailability(), capabilities: ["write-asset", "network",], valves: MUSIC_VALVES, },);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import {
   actionDescription,
   actionLabel,
@@ -15,6 +15,20 @@ import {
   positionDescription,
   positionLabel,
 } from "./intimacy-types";
+
+// These suites assert the no-catalog fallback (raw keys); a shared-process
+// run may carry a loaded catalog from an earlier file, so pin it empty.
+const localeHost = globalThis as unknown as { __localeStrings?: unknown };
+let savedLocaleStrings: unknown;
+
+beforeEach(() => {
+  savedLocaleStrings = localeHost.__localeStrings;
+  localeHost.__localeStrings = {};
+},);
+
+afterEach(() => {
+  localeHost.__localeStrings = savedLocaleStrings;
+},);
 
 /** Fresh catalog-entry fixture (never the shared catalog object). */
 function actionFixture(): IntimacyActionView {

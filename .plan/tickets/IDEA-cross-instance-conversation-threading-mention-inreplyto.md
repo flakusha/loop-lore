@@ -70,3 +70,5 @@ on the blog-system FEAT.
 Reopen when the dependency chain closes: `FEAT-activitypub-federation` first, then
 `BUG-federation-identity-mapping-to-local-users-undefined`. The full chain is documented
 in `FEAT-activitypub-federation.md`.
+
+git issue: ff2fc17

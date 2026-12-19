@@ -11,12 +11,17 @@ export interface ChatMessageSearchState {
   _msgSearchIndex: number;
   _msgSearchLoading: boolean;
   _msgSearchDebounce: ReturnType<typeof setTimeout> | null;
+  /** Bumped per request; a stale response is dropped before it writes state. */
+  _msgSearchToken: number;
+  /** True when the bounded older-page loop stopped short of the match. */
+  _msgSearchNeedsOlder: boolean;
   toggleMessageSearch(): void;
   onMessageSearchInput(): void;
   runMessageSearch(): Promise<void>;
   applyMessageSearchHighlights(): void;
   applySearchMatchActive(): void;
-  scrollToSearchMatch(index: number,): void;
+  scrollToSearchMatch(index: number,): Promise<void>;
+  continueSearchLoadOlder(): void;
   nextMessageMatch(): void;
   prevMessageMatch(): void;
   onMessageSearchEnter(event: KeyboardEvent,): void;

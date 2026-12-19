@@ -9,6 +9,8 @@ export interface ChatMessage {
   role: string;
   content: string;
   actorName?: string;
+  /** Attachment descriptors echoed by the message API; rendered as a chip. */
+  attachments?: ReadonlyArray<{ assetId: string }>;
 }
 
 /** */
@@ -31,25 +33,51 @@ export interface ChatWidgetOptions {
   onRequestRender?: () => void;
 }
 
+/** Paging cursor of the transcript window loaded into the widget. */
+export interface ChatPaging {
+  /** Oldest loaded page number (1 = the chat's first page). */
+  page: number;
+  /** Total pages the server reported when the window was loaded. */
+  totalPages: number;
+}
+
 /**
  * Handle for the widget's runtime state + UI callbacks, threaded into the
  * dispatcher modules (display / api) instead of relying on `this`.
  */
+/** The in-flight send a host can abort and cancel by chat id. */
+export interface ActiveSend {
+  chatId: string;
+  abort(): void;
+}
+
 export interface ChatHost {
   /** Ask the host for a repaint (the shell routes this to the pi-tui renderer). */
   requestRender(): void;
   chatId: string | null;
   messages: ChatMessage[];
   isSending: boolean;
+  /** Register the active send abort hook, or clear it when the send settles. */
+  setActiveSend?(send: ActiveSend | null,): void;
   sessionToken: string | undefined;
   /** Send-message timeout in ms; covers one full assistant generation. */
   sendTimeoutMs: number;
   addMessage(message: ChatMessage,): void;
+  /** Paging cursor of the loaded transcript; set by the message loader. */
+  paging?: ChatPaging;
+  /** Prepend an older page above the transcript without dropping the tail. */
+  prependMessages?(messages: ChatMessage[],): void;
   /** Replace the rendered transcript; the list and its row counter are the
    * widget's to keep in step, so the dispatcher hands the page over whole. */
   setMessages(messages: ChatMessage[],): void;
   scrollToBottom(): void;
-  showTyping(): void;
+  /** Show the working placeholder; `cancelable` adds the Esc hint. */
+  showTyping(cancelable?: boolean,): void;
   hideTyping(): void;
+  /** Live generation row. Optional so bare test hosts keep working; the real
+   * widget replaces one row as tokens arrive instead of polling pages. */
+  setStreamContent?(content: string | null,): void;
+  /** One-line summary of a tool call the stream reported. */
+  addToolRow?(summary: string,): void;
   showError(message: string,): void;
 }

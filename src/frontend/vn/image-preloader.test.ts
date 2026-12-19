@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import {
   clearCache,
   createLoadingIndicator,
@@ -14,6 +14,9 @@ import {
   preloadSceneImages,
   type SceneImages,
 } from "./image-preloader";
+
+// Serial: tests swap globalThis Image/document + module cache per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Boundary stubs (extends the shared document from tests/setup-globals.ts) ──
 

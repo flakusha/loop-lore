@@ -7,10 +7,15 @@
  *   3. no match → no keyphrase injection
  * plus the config flag and per-message limit overrides.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { MessageRole, MessageStatus, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
-import { clearKeyphraseRecallCooldowns, recordKeyphraseRecall, } from "../../../memory/keyphrase-recall";
+import { recordAuditLog, } from "../../../memory/audit";
+import {
+  clearKeyphraseRecallCooldowns,
+  keyphraseRecallAllowed,
+  recordKeyphraseRecall,
+} from "../../../memory/keyphrase-recall";
 import type { MemoryEntry, } from "../../../memory/types";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import {
@@ -23,7 +28,16 @@ import {
 } from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
 import { memorySection, } from "./memories";
-import { applyKeyphraseRecalls, collectKeyphraseHits, type KeyphraseRecallCtx, } from "./memories-keyphrase";
+import {
+  applyKeyphraseRecalls,
+  collectKeyphraseHits,
+  type KeyphraseRecallCtx,
+  type KeyphraseSubmitCtx,
+  submitKeyphraseRecalls,
+} from "./memories-keyphrase";
+
+// Full test-DB setup per case trips the 5s default under parallel-check load; tolerance only.
+setDefaultTimeout(15000,);
 
 const KEY_PHRASE = "moonstone relic";
 const MARKER = "KEYPHRASE_JOURNAL_MARKER: the relic hums.";
@@ -209,6 +223,25 @@ describe("collectKeyphraseHits", () => {
       f.sqlite.close();
     }
   });
+
+  test("cooldown survives a restart by seeding from the audit log", async () => {
+    const f = await setup({ withMatchMessage: true, },);
+    try {
+      await recordAuditLog(f.ctx.db, [{
+        memoryId: "e1",
+        actorId: f.ctx.actor.id,
+        action: "inject",
+        details: { chatId: f.ctx.chat.id, keyphrase: true, keyphraseIds: ["e1",], },
+      },],);
+
+      // Simulate a fresh process: the in-memory ledger is empty, the DB row is not.
+      clearKeyphraseRecallCooldowns();
+
+      expect(await collectKeyphraseHits(f.ctx, [makeEntry("e1", [KEY_PHRASE,],),],),).toEqual([],);
+    } finally {
+      f.sqlite.close();
+    }
+  });
 });
 
 describe("applyKeyphraseRecalls", () => {
@@ -250,6 +283,40 @@ describe("applyKeyphraseRecalls", () => {
       // actor-b's memory under actor-a — the audit trail would misattribute it.
       expect(keyphraseRows.length,).toBe(2,);
       expect(keyphraseRows.map((row,) => row.actor_id).sort(),).toEqual(["actor-a", "actor-b",],);
+    } finally {
+      f.sqlite.close();
+    }
+  });
+
+  test("a forced hit dropped by submit leaves no cooldown or audit row", async () => {
+    const f = await setup({ withMatchMessage: false, },);
+    try {
+      const dropped = makeEntry("dropped", [KEY_PHRASE,],);
+      const kept = makeEntry("kept", [KEY_PHRASE,],);
+      const gateCtx: KeyphraseSubmitCtx = {
+        ...f.ctx,
+        injectables: {
+          submit: (entries,) => entries.filter((entry,) => entry.id !== dropped.id),
+        },
+      };
+
+      const merged = await submitKeyphraseRecalls(gateCtx, [], [dropped, kept,],);
+      expect(merged.map((m,) => m.id),).toEqual(["kept",],);
+
+      const rows = await f.ctx.db
+        .selectFrom("memory_audit_log",)
+        .select(["details",],)
+        .where("action", "=", "inject",)
+        .execute();
+
+      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      expect(keyphraseRows,).toHaveLength(1,);
+      expect(keyphraseRows[0]!.details,).toContain("kept",);
+      expect(keyphraseRows[0]!.details,).not.toContain("dropped",);
+
+      const now = Date.now();
+      expect(keyphraseRecallAllowed({ chatId: f.ctx.chat.id, memoryId: "dropped", now, },),).toBe(true,);
+      expect(keyphraseRecallAllowed({ chatId: f.ctx.chat.id, memoryId: "kept", now, },),).toBe(false,);
     } finally {
       f.sqlite.close();
     }

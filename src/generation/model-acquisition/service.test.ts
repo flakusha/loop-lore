@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Tests for the model-acquisition service and the direct HF downloader.
+ *
+ * Stubbed fetch + a temp models root: plan resolves the ComfyUI folder and
+ * file facts, start writes through a temp file, a SHA-256 mismatch and a
+ * cross-host redirect fail the job, cancel removes the partial file, unsafe
+ * repo paths are rejected, and the HF token never reaches a job view.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
+import { createHash, } from "node:crypto";
+import { mkdir, mkdtemp, readdir, rm, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+import type { Config, } from "../../config/schema";
+import type { DB, } from "../../db/schema";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { assertHfRepoPath, } from "./hf-source";
+import {
+  COMFYUI_MODELS_DIR_ENV,
+  createModelDownloadService,
+  HF_TOKEN_ENV,
+  type ModelDownloadJobView,
+  type ModelDownloadService,
+  resolveComfyUIDestination,
+} from "./service";
+
+const TOKEN = "hf_unit_test_secret_value";
+const REPO = "owner/model";
+const LIST_URL = `https://huggingface.co/api/models/${REPO}/tree/main?recursive=true`;
+const FILE_PATH = "model.safetensors";
+const FILE_URL = `https://huggingface.co/${REPO}/resolve/main/${FILE_PATH}`;
+const BYTES = new TextEncoder().encode("fake weights",);
+const SHA = createHash("sha256",).update(BYTES,).digest("hex",);
+
+/** @param value - JSON-able body @returns a JSON Response */
+function jsonResponse(value: unknown,): Response {
+  return new Response(JSON.stringify(value,), { headers: { "content-type": "application/json", }, },);
+}
+
+/** @param handlers - per-URL response factory @returns a fetch-shaped stub */
+function makeFetch(
+  handlers: Record<string, (init?: RequestInit,) => Response | Promise<Response>>,
+): typeof fetch {
+  const impl = async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const handler = handlers[url];
+    if (!handler) { return new Response("unexpected url", { status: 404, },); }
+    return await handler(init,);
+  };
+
+  return impl as unknown as typeof fetch;
+}
+
+/** @param path - existing file @returns its sha256 */
+async function shaOf(path: string,): Promise<string> {
+  const hash = createHash("sha256",);
+  for await (const chunk of Bun.file(path,).stream()) { hash.update(chunk,); }
+  return hash.digest("hex",);
+}
+
+/** @param service - the service @param id - job id @returns the terminal job view */
+async function waitForJob(service: ModelDownloadService, id: string,): Promise<ModelDownloadJobView> {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const result = await service.get(id,);
+    if (!result.ok) { throw new Error(result.error,); }
+    if (result.job.state !== "running") { return result.job; }
+    await Bun.sleep(5,);
+  }
+
+  throw new Error("job did not finish",);
+}
+
+/** @param tree - listing entries @returns the standard listing handler */
+function listing(tree: unknown[],) {
+  return () => jsonResponse(tree,);
+}
+
+/** @param init - fetch init carrying the abort signal @returns a stream that never ends on its own */
+function stalledStream(init?: RequestInit,): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller,) {
+      controller.enqueue(BYTES,);
+      const onAbort = () => {
+        try {
+          controller.error(new DOMException("Aborted", "AbortError",),);
+        } catch {
+          // Stream already closed; nothing to error.
+        }
+      };
+
+      if (init?.signal?.aborted) { onAbort(); }
+      else { init?.signal?.addEventListener("abort", onAbort, { once: true, },); }
+    },
+  },);
+
+  return new Response(stream,);
+}
+
+describe("model acquisition service", () => {
+  let db: Kysely<DB>;
+  let root: string;
+  // A config stub: the direct path reads nothing from it (honkbox is disabled in these tests).
+  const config = {} as Config;
+
+  beforeAll(async () => {
+    ({ db, } = await createTestDb());
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "model-acquisition-",),);
+    await mkdir(join(root, "checkpoints",), { recursive: true, },);
+  },);
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true, },);
+  },);
+
+  /** @param fetchImpl - transport stub @param token - HF token in the env */
+  function makeService(fetchImpl: typeof fetch, token: string | undefined = TOKEN,): ModelDownloadService {
+    return createModelDownloadService({
+      database: db,
+      config,
+      env: { [COMFYUI_MODELS_DIR_ENV]: root, ...(token !== undefined ? { [HF_TOKEN_ENV]: token, } : {}), },
+      fetchImpl,
+      honkbox: false,
+      idFactory: () => `job-${Math.random().toString(36,).slice(2,)}`,
+      now: () => Date.now(),
+    },);
+  }
+
+  test("plan resolves the role folder and the listed file facts", async () => {
+    const service = makeService(
+      makeFetch({
+        [LIST_URL]: listing([{
+          type: "file",
+          path: FILE_PATH,
+          size: BYTES.length,
+          lfs: { oid: SHA, size: BYTES.length, },
+        },],),
+      },),
+    );
+
+    const result = await service.plan({ repo: REPO, role: "checkpoint", },);
+
+    expect(result.ok,).toBe(true,);
+    if (!result.ok) { return; }
+    expect(result.plan.backend,).toBe("direct",);
+    expect(result.plan.folder,).toBe("checkpoints",);
+    expect(result.plan.directory,).toBe(join(root, "checkpoints",),);
+    expect(result.plan.files,).toEqual([{ path: FILE_PATH, sizeBytes: BYTES.length, sha256: SHA, existing: false, },],);
+    expect(result.plan.totalBytes,).toBe(BYTES.length,);
+    expect(result.plan.fit,).toBeNull();
+    expect(result.plan.fitsOnDisk,).toBe(true,);
+    expect(JSON.stringify(result.plan,),).not.toContain(TOKEN,);
+  });
+
+  test("start downloads into the folder and records progress", async () => {
+    const service = makeService(makeFetch({
+      [LIST_URL]: listing([{
+        type: "file",
+        path: FILE_PATH,
+        size: BYTES.length,
+        lfs: { oid: SHA, size: BYTES.length, },
+      },],),
+      [FILE_URL]: () => new Response(BYTES,),
+    },),);
+
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("done",);
+    expect(job.bytesDone,).toBe(BYTES.length,);
+    expect(await shaOf(join(root, "checkpoints", FILE_PATH,),),).toBe(SHA,);
+    expect((await readdir(join(root, "checkpoints",),)).some((name,) => name.includes(".part-",)),).toBe(false,);
+  });
+
+  test("a sha256 mismatch fails the job without leaving a file", async () => {
+    const wrong = "0".repeat(64,);
+    const service = makeService(makeFetch({
+      [LIST_URL]: listing([{
+        type: "file",
+        path: FILE_PATH,
+        size: BYTES.length,
+        lfs: { oid: wrong, size: BYTES.length, },
+      },],),
+      [FILE_URL]: () => new Response(BYTES,),
+    },),);
+
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("failed",);
+    expect(job.error,).toContain("sha256 mismatch",);
+    expect(job.error,).not.toContain(TOKEN,);
+    expect(JSON.stringify(job,),).not.toContain(TOKEN,);
+    expect(await readdir(join(root, "checkpoints",),),).toEqual([],);
+  });
+
+  test("cancel aborts the stream and removes the partial file", async () => {
+    const service = makeService(makeFetch({
+      [LIST_URL]: listing([{ type: "file", path: FILE_PATH, lfs: { oid: SHA, size: 1024, }, },],),
+      [FILE_URL]: (init,) => stalledStream(init,),
+    },),);
+
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+
+    let observed = started.job;
+    for (let attempt = 0; attempt < 200 && observed.bytesDone === 0; attempt++) {
+      await Bun.sleep(5,);
+      const polled = await service.get(started.job.id,);
+      if (polled.ok) { observed = polled.job; }
+    }
+
+    const cancelled = await service.cancel(started.job.id,);
+    expect(cancelled.ok,).toBe(true,);
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("cancelled",);
+    expect(await readdir(join(root, "checkpoints",),),).toEqual([],);
+  });
+
+  test("the token is sent to HuggingFace only, never to the CDN hop", async () => {
+    const cdnUrl = "https://cdn-lfs.huggingface.co/signed/file";
+    const base = makeFetch({
+      [LIST_URL]: listing([{
+        type: "file",
+        path: FILE_PATH,
+        size: BYTES.length,
+        lfs: { oid: SHA, size: BYTES.length, },
+      },],),
+      [FILE_URL]: () => new Response(null, { status: 302, headers: { location: cdnUrl, }, },),
+      [cdnUrl]: () => new Response(BYTES,),
+    },);
+
+    const seen: { host: string; auth: string | null }[] = [];
+    const recording: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit,): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        seen.push({ host: new URL(url,).hostname, auth: new Headers(init?.headers,).get("authorization",), },);
+        return await base(input, init,);
+      },
+      // Bun fetch type carries a preconnect method the stub never uses.
+      { preconnect: () => undefined, },
+    );
+
+    const service = makeService(recording,);
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("done",);
+
+    expect(seen[0],).toEqual({ host: "huggingface.co", auth: `Bearer ${TOKEN}`, },);
+    expect(seen.at(-1,),).toEqual({ host: "cdn-lfs.huggingface.co", auth: null, },);
+    expect(JSON.stringify(job,),).not.toContain(TOKEN,);
+  });
+
+  test("a redirect off HuggingFace fails the job", async () => {
+    const service = makeService(makeFetch({
+      [LIST_URL]: listing([{ type: "file", path: FILE_PATH, size: BYTES.length, },],),
+      [FILE_URL]: () => new Response(null, { status: 302, headers: { location: "https://evil.example/file", }, },),
+    },),);
+
+    const started = await service.start({ repo: REPO, role: "checkpoint", },);
+    expect(started.ok,).toBe(true,);
+    if (!started.ok) { return; }
+    const job = await waitForJob(service, started.job.id,);
+    expect(job.state,).toBe("failed",);
+    expect(job.error,).toContain("refusing non-HuggingFace host",);
+  });
+
+  test("traversal names are rejected at every layer", async () => {
+    expect(() => assertHfRepoPath("../escape",)).toThrow();
+    expect(() => assertHfRepoPath("a/../../b",)).toThrow();
+
+    const destination = await resolveComfyUIDestination({
+      modelsRoot: root,
+      role: "checkpoint",
+      folder: "../escape",
+    },);
+
+    expect(destination.ok,).toBe(false,);
+
+    const service = makeService(
+      makeFetch({ [LIST_URL]: listing([{ type: "file", path: "../../escape", size: 1, },],), },),
+    );
+
+    const planned = await service.plan({ repo: REPO, role: "checkpoint", },);
+    expect(planned.ok,).toBe(false,);
+    if (planned.ok) { return; }
+    expect(planned.error,).toContain("unsafe path",);
+
+    const badRepo = await service.plan({ repo: "owner/../model", role: "checkpoint", },);
+    expect(badRepo.ok,).toBe(false,);
+  });
+
+  test("an unset models root is a not-configured failure", async () => {
+    const service = createModelDownloadService({ database: db, config, env: {}, honkbox: false, },);
+    const result = await service.plan({ repo: REPO, role: "checkpoint", },);
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.code,).toBe("not-configured",);
+  });
+});

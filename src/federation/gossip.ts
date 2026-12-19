@@ -15,6 +15,7 @@
 // - Promotion of a `pending` peer to `trusted` requires an explicit config
 //   entry today; signature-based promotion is future work (actor-key infra).
 
+import { getAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, ServerConfig, } from "../config/schema";
 import { getLogger, type Logger, } from "../logger";
 import { type PeerEntry, PeerTable, } from "../transport/peer-table";
@@ -70,11 +71,31 @@ export interface GossipServiceOptions {
   pinVerify?: PeerPinVerifier;
 }
 
+/**
+ * Canonicalize a raw trust-override map. Config origins may be
+ * non-canonical (upper-case host, explicit default port) while table
+ * origins are canonical — key mismatch would silently bypass trust
+ * overrides, so keys are canonicalized at the seam; unusable keys drop.
+ * @param raw Raw trust overrides keyed by configured origin
+ * @returns Trust overrides keyed by canonical origin
+ */
+function canonicalTrustMap(
+  raw: Record<string, FederationPeerTrustConfig | undefined> | undefined,
+): Record<string, FederationPeerTrustConfig | undefined> {
+  const out: Record<string, FederationPeerTrustConfig | undefined> = {};
+  for (const [origin, trust,] of Object.entries(raw ?? {},)) {
+    const canonical = canonicalOrigin(origin,);
+    if (canonical !== null) { out[canonical] = trust; }
+  }
+
+  return out;
+}
+
 /** Mesh gossip driver: polls advertisements, feeds the peer table. */
 export class GossipService {
   private readonly table: PeerTable;
-  private readonly trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
-  private readonly selfOrigin: string;
+  private trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
+  private selfOrigin: string;
   private readonly fetchImpl: PeerFetch;
   private readonly maxPayloadPeers: number;
   private readonly maxTableSize: number;
@@ -97,20 +118,48 @@ export class GossipService {
       if (canonical !== null) { this.table.trustPeer(canonical,); }
     }
 
-    this.trustByOrigin = {};
-    // Config origins may be non-canonical (upper-case host, explicit default
-    // port) while table origins are canonical — key mismatch would silently
-    // bypass trust overrides, so canonicalize keys at the seam.
-    for (const [raw, trust,] of Object.entries(opts.trustByOrigin ?? {},)) {
-      const canonical = canonicalOrigin(raw,);
-      if (canonical !== null) { this.trustByOrigin[canonical] = trust; }
-    }
+    this.trustByOrigin = canonicalTrustMap(opts.trustByOrigin,);
 
     this.selfOrigin = opts.selfOrigin;
     this.maxPayloadPeers = opts.maxPayloadPeers ?? MAX_PAYLOAD_PEERS;
     this.maxTableSize = opts.maxTableSize ?? MAX_TABLE_SIZE;
     this.fetchImpl = opts.fetchImpl ?? fetchPeerAdvertisement;
     this.pinVerify = opts.pinVerify ?? createPeerPinVerifier({ ttlMs: opts.ttl, },);
+  }
+
+  /**
+   * Refresh the self origin when a later getGossipService call carries the
+   * origin resolved after the listeners bound (ephemeral-port boots): the
+   * singleton is constructed once, often before the advertised bind opens.
+   * @param selfOrigin
+   */
+  updateSelfOrigin(selfOrigin: string,): void {
+    if (this.selfOrigin !== selfOrigin) { this.selfOrigin = selfOrigin; }
+  }
+
+  /**
+   * Reconcile config-derived membership after a hot reload: newly added
+   * seeds are discovered, newly trusted origins promoted, and the TLS
+   * trust-override map is replaced wholesale (so removed pins stop
+   * applying immediately).
+   *
+   * ponytail: removed seeds/trusted origins leave their table rows until
+   * the TTL sweep evicts them — PeerTable has no remove; the hot-reload
+   * case that matters (additions) applies on the next poll.
+   * @param opts Fresh config-derived seeds/trusted/trust overrides
+   */
+  updateConfig(opts: Pick<GossipServiceOptions, "seeds" | "trusted" | "trustByOrigin">,): void {
+    for (const seed of opts.seeds) {
+      const origin = canonicalOrigin(seed,);
+      if (origin !== null) { this.table.discoverPeer(origin,); }
+    }
+
+    for (const origin of opts.trusted) {
+      const canonical = canonicalOrigin(origin,);
+      if (canonical !== null) { this.table.trustPeer(canonical,); }
+    }
+
+    this.trustByOrigin = canonicalTrustMap(opts.trustByOrigin,);
   }
 
   /** Start the table eviction sweep. Idempotent. */
@@ -234,13 +283,24 @@ export class GossipService {
 }
 
 /**
- * Public origin of this instance (proxy-aware).
+ * Public origin of this instance (proxy-aware). An explicitly configured
+ * `server.publicOrigin` always wins. Otherwise the ports the server actually
+ * bound (see `setAdvertisedBind`) are preferred over the configured
+ * defaults, so ephemeral binds advertise their real port: HTTPS uses the
+ * HTTPS listener port (`server.httpsPort` when configured), never the HTTP
+ * port. Without runtime bind info the config values are the last resort.
  * @param server
  * @returns {string}
  */
 export function publicOriginOf(server: ServerConfig,): string {
-  return server.publicOrigin ??
-    `${server.tls?.cert ? "https" : "http"}://${server.host}:${server.port}`;
+  if (server.publicOrigin !== undefined) { return server.publicOrigin; }
+  const bind = getAdvertisedBind();
+  const httpsPort = bind?.httpsPort ??
+    (server.httpsPort !== undefined && server.httpsPort !== 0 ? server.httpsPort : server.port);
+
+  return server.tls?.cert
+    ? `https://${server.host}:${httpsPort}`
+    : `http://${server.host}:${bind?.httpPort ?? server.port}`;
 }
 
 let singleton: GossipService | null = null;
@@ -268,6 +328,8 @@ export function getGossipService(opts: {
   ttl?: number;
 },): GossipService {
   singleton ??= new GossipService(opts,);
+  singleton.updateSelfOrigin(opts.selfOrigin,);
+  singleton.updateConfig(opts,);
   return singleton;
 }
 

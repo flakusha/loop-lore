@@ -135,7 +135,7 @@ When user triggers image gen from chat, LLM converts context to SD prompt per mo
 | Ideogram 4       | `json`    | JSON caption format           |
 | Qwen/Chroma      | `natural` | Long context, multilingual    |
 
-Templates in `src/generation/prompt-templates.ts`. Detail levels: `instant` (~160 tokens), `balanced` (~320), `detailed` (~600).
+Templates in `src/generation/prompt-templates/`. Detail levels: `instant` (~160 tokens), `balanced` (~320), `detailed` (~600).
 
 ## LoRA Integration
 

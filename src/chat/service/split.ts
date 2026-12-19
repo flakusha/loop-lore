@@ -90,7 +90,7 @@ export async function splitParty(
 
   const chat = await database
     .selectFrom("chats",)
-    .select(["id", "name", "created_by", "type", "mode", "gm_config", "world_id",],)
+    .select(["id", "name", "created_by", "type", "mode", "gm_config", "world_id", "encryption_level",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -112,34 +112,40 @@ export async function splitParty(
   const validation = await validateBranchSpecs(database, { worldId: chat.world_id, branches, chatId, },);
   if ("code" in validation) { return validation; }
 
-  const branchResults: { chatId: string; locationId: string; participantCount: number }[] = [];
-
-  for (const branch of branches) {
-    const result = await createBranchChat(
-      database,
-      chatId,
-      {
-        type: chat.type,
-        mode: chat.mode,
-        gm_config: chat.gm_config,
-        world_id: chat.world_id,
-      },
-      branch.name ?? "Unknown",
-      branch.locationId,
-      branch.actorIds,
-      actorId,
-    );
-
-    branchResults.push(result,);
-  }
-
   const allNames: string[] = Array.from(branches, b => b.name ?? "Unknown",);
 
-  await injectNarration(
-    database,
-    chatId,
-    `The party splits into separate groups: ${allNames.join(", ",)}.`,
-  );
+  // One transaction: a failure at branch k must not leave branches 1..k-1
+  // committed with no narration and no carriage record.
+  const branchResults = await database.transaction().execute(async (trx,) => {
+    const results: { chatId: string; locationId: string; participantCount: number }[] = [];
+    for (const branch of branches) {
+      results.push(
+        await createBranchChat(
+          trx,
+          chatId,
+          {
+            type: chat.type,
+            mode: chat.mode,
+            gm_config: chat.gm_config,
+            world_id: chat.world_id,
+            encryption_level: chat.encryption_level,
+          },
+          branch.name ?? "Unknown",
+          branch.locationId,
+          branch.actorIds,
+          actorId,
+        ),
+      );
+    }
+
+    await injectNarration(
+      trx,
+      chatId,
+      `The party splits into separate groups: ${allNames.join(", ",)}.`,
+    );
+
+    return results;
+  },);
 
   // Carriage record: party-scope evidence attached to the initiating
   // chat; branch destinations live in the payload. Best-effort — never
@@ -213,26 +219,35 @@ export async function reuniteChats(
     return { code: "forbidden", message: "Only the secondary chat owner can initiate a reunion", };
   }
 
-  const mergedCount = await copyMessagesToPrimary(database, primaryChatId, secondaryChatId,);
-  await mergeParticipantsIntoPrimary(database, primaryChatId, secondaryChatId,);
+  // One transaction for the merge: a failure after the copy must not leave
+  // a half-merged primary next to an active secondary.
+  const mergedCount = await database.transaction().execute(async (trx,) => {
+    const count = await copyMessagesToPrimary(trx, primaryChatId, secondaryChatId,);
+    await mergeParticipantsIntoPrimary(trx, primaryChatId, secondaryChatId,);
+    await injectNarration(
+      trx,
+      primaryChatId,
+      "The party reunites! The separate groups come back together.",
+    );
 
-  await injectNarration(
-    database,
-    primaryChatId,
-    "The party reunites! The separate groups come back together.",
-  );
-
-  await injectNarration(
-    database,
-    secondaryChatId,
-    "The party has reunited elsewhere. This branch is now archived.",
-  );
+    return count;
+  },);
 
   // BUG-reunite-narrates-archived: make the narration true — archive the
   // secondary so it leaves the active list and stops accepting messages.
   // Role is undefined (not the route's session role) because both chats'
-  // ownership was already verified above; no admin bypass is needed.
-  await archiveChat(database, secondaryChatId, actorId, undefined,);
+  // ownership was already verified above; no admin bypass is needed. The
+  // "archived" narration is posted only after the archive actually succeeds.
+  const archived = await archiveChat(database, secondaryChatId, actorId, undefined,);
+  if ("ok" in archived) {
+    await injectNarration(
+      database,
+      secondaryChatId,
+      "The party has reunited elsewhere. This branch is now archived.",
+    );
+  } else {
+    getLogger().child({ module: "chat.split", },).warn("reunion archive failed", { chatId: secondaryChatId, },);
+  }
 
   await emitPluginEvent(
     registry.getAllEventHandlers(),

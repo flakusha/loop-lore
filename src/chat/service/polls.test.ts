@@ -97,6 +97,50 @@ describe("createPoll", () => {
     expect(result.poll.options,).toEqual(["Yes", "No",],);
     expect(result.poll.multi,).toBe(false,);
     expect(result.poll.closed,).toBe(false,);
+
+    const row = await database
+      .selectFrom("message_polls",)
+      .selectAll()
+      .where("id", "=", result.poll.id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.message_id,).toBe(messageId,);
+    expect(row.question,).toBe("Push forward?",);
+    expect(JSON.parse(row.options,),).toEqual(["Yes", "No",],);
+    expect(row.multi,).toBe(0,);
+    expect(row.created_by,).toBe(OWNER,);
+    expect(row.closes_at,).toBeNull();
+
+    const votes = await database
+      .selectFrom("poll_votes",)
+      .selectAll()
+      .where("poll_id", "=", result.poll.id,)
+      .execute();
+
+    expect(votes,).toEqual([],);
+  });
+
+  it("treats closes_at in the past as closed and rejects votes", async () => {
+    const { messageId, } = await seedWorld();
+    const created = await createPoll({
+      database,
+      messageId,
+      userId: OWNER,
+      userRole: null,
+      question: "Expired?",
+      options: ["Yes", "No",],
+      multi: false,
+      closesAt: new Date(Date.now() - 60_000,).toISOString(),
+    },);
+
+    expect(created.ok,).toBe(true,);
+    if (!created.ok) { return; }
+    expect(created.poll.closed,).toBe(true,);
+
+    const vote = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },);
+    expect(vote.ok,).toBe(false,);
+    if (vote.ok) { return; }
+    expect(vote.error.code,).toBe("conflict",);
   });
 
   it("turns a concurrent create into a conflict Result instead of a raw error", async () => {
@@ -262,6 +306,97 @@ describe("votePoll", () => {
     expect(result.ok,).toBe(false,);
     if (result.ok) { return; }
     expect(result.error.code,).toBe("bad_request",);
+  });
+
+  // bun:sqlite is synchronous, so two interleaved votePoll calls serialize at
+  // the driver — true concurrency cannot be exercised deterministically here.
+  // These tests instead pin that the single-choice delete+insert runs inside
+  // ONE transaction (spy) and that the end state never exceeds one row per
+  // (poll, user).
+  describe("atomicity (single-choice)", () => {
+    function countTransactionCalls(): { calls: () => number; restore: () => void } {
+      const original = database.transaction.bind(database,);
+      let calls = 0;
+      const proxy = database as unknown as { transaction: typeof original };
+      proxy.transaction = (...args: Parameters<typeof original>) => {
+        calls++;
+        return original(...args,);
+      };
+
+      return {
+        calls: () => calls,
+        restore: () => {
+          proxy.transaction = original;
+        },
+      };
+    }
+
+    async function voterRowCount(pollId: string,): Promise<number> {
+      const rows = await database
+        .selectFrom("poll_votes",)
+        .selectAll()
+        .where("poll_id", "=", pollId,)
+        .where("user_id", "=", VOTER,)
+        .execute();
+
+      return rows.length;
+    }
+
+    it("runs the single-choice delete+insert inside one transaction", async () => {
+      const messageId = await seedOpenPoll(false,);
+      const spy = countTransactionCalls();
+      try {
+        const first = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },);
+        expect(first.ok,).toBe(true,);
+        expect(spy.calls(),).toBe(1,);
+
+        const second = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 1, },);
+        expect(second.ok,).toBe(true,);
+        expect(spy.calls(),).toBe(2,);
+      } finally {
+        spy.restore();
+      }
+    });
+
+    it("keeps the multi-choice path outside any transaction", async () => {
+      const messageId = await seedOpenPoll(true,);
+      const spy = countTransactionCalls();
+      try {
+        const result = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },);
+        expect(result.ok,).toBe(true,);
+        expect(spy.calls(),).toBe(0,);
+      } finally {
+        spy.restore();
+      }
+    });
+
+    it("leaves exactly one vote row for two concurrent same-option votes", async () => {
+      const messageId = await seedOpenPoll(false,);
+      const poll = await getMessagePoll({ database, messageId, userId: VOTER, userRole: null, },);
+      if (!poll.ok) { throw new Error("seed failed",); }
+
+      const base = { database, messageId, userId: VOTER, userRole: null, optionIdx: 0, } as const;
+      await Promise.all([votePoll(base,), votePoll(base,),],);
+
+      expect(await voterRowCount(poll.poll.id,),).toBe(1,);
+      const updated = await getMessagePoll({ database, messageId, userId: VOTER, userRole: null, },);
+      expect(updated.ok,).toBe(true,);
+      if (!updated.ok) { return; }
+      expect(updated.poll.tallies,).toEqual([{ optionIdx: 0, count: 1, },],);
+    });
+
+    it("leaves exactly one vote row for two concurrent different-option votes", async () => {
+      const messageId = await seedOpenPoll(false,);
+      const poll = await getMessagePoll({ database, messageId, userId: VOTER, userRole: null, },);
+      if (!poll.ok) { throw new Error("seed failed",); }
+
+      await Promise.all([
+        votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },),
+        votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 1, },),
+      ],);
+
+      expect(await voterRowCount(poll.poll.id,),).toBe(1,);
+    });
   });
 });
 

@@ -112,6 +112,22 @@ describe("chatPollMethods", () => {
       expect(state.messages[0]!.poll,).toBeUndefined();
     });
 
+    test("does not attach the previous chat's polls after switching mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const poll = mockPoll("msg-2",);
+      const state: PollState = { activeChat: "chat-1", messages: [mockMessage("msg-2",),], };
+      const pending = chatPollMethods.loadChatPolls!.call(state,);
+      state.activeChat = "chat-2";
+      resolveFetch(Response.json([poll,], { status: 200, },),);
+      await pending;
+      expect(state.messages[0]!.poll,).toBeUndefined();
+    });
+
     test("skips the fetch without an active chat", async () => {
       const state: PollState = { activeChat: null, messages: [], };
       await chatPollMethods.loadChatPolls!.call(state,);
@@ -123,6 +139,26 @@ describe("chatPollMethods", () => {
       const state: PollState = { activeChat: "chat-1", messages: [mockMessage("msg-1",),], };
       await chatPollMethods.loadChatPolls!.call(state,);
       expect(state.messages[0]!.poll,).toBeUndefined();
+    });
+
+    test("a stale polls response never attaches to the current chat messages", async () => {
+      const gate = Promise.withResolvers<void>();
+      fetchHandler = async () => {
+        await gate.promise;
+        return Response.json([mockPoll("msg-1",),], { status: 200, },);
+      };
+
+      const state: PollState = { activeChat: "chat-1", messages: [mockMessage("msg-1",),], };
+      const pending = chatPollMethods.loadChatPolls!.call(state,);
+      const bMsg = mockMessage("msg-1",);
+      state.activeChat = "chat-2";
+      state.messages = [bMsg,];
+
+      gate.resolve();
+      await pending;
+
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/polls",);
+      expect(bMsg.poll,).toBeUndefined();
     });
   });
 

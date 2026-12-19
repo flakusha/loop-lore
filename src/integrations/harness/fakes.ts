@@ -10,6 +10,7 @@ import {
   type HarnessAcpAdapter,
   HarnessAcpError,
   type HarnessAdapterFactory,
+  type HarnessEffortLevel,
   type HarnessQuotaSurface,
   type HarnessTurnResult,
   type HarnessUsageReport,
@@ -24,6 +25,8 @@ export interface FakeAdapterSpec {
   models: string[];
   /** Prompt calls reject with this kind when set. */
   failPrompt?: HarnessAcpError["kind"];
+  /** Prompt rejection carrying proven side effects (idempotency tests). */
+  sideEffectError?: HarnessAcpError;
   /** enumerateModels rejects when set (probe failure). */
   failProbe?: boolean;
   /** Models setModel() rejects with kind `model`. */
@@ -41,16 +44,20 @@ export interface FakeAdapterSpec {
 /** Calls made to one fake adapter (asserted by tests). */
 export interface FakeAdapterLog {
   setModels: string[];
+  /** Levels handed to setEffort. */
+  efforts: HarnessEffortLevel[];
   prompts: string[];
   /** Outcomes handed to respondPermission. */
   permissions: PermissionOutcome[];
   /** How many times cancel() was called. */
   cancels: number;
+  /** How many times close() was called. */
+  closes: number;
 }
 
 /** Build an adapter + its call log for one spec. */
 export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapter; log: FakeAdapterLog } {
-  const log: FakeAdapterLog = { setModels: [], prompts: [], permissions: [], cancels: 0, };
+  const log: FakeAdapterLog = { setModels: [], efforts: [], prompts: [], permissions: [], cancels: 0, closes: 0, };
   const adapter: HarnessAcpAdapter = {
     enumerateModels: () => {
       if (spec.failProbe) { return Promise.reject(new HarnessAcpError("spawn", "spawn boom",),); }
@@ -65,6 +72,10 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
       return Promise.resolve();
     },
     prompt: (prompt,) => {
+      if (spec.sideEffectError) {
+        return Promise.reject(spec.sideEffectError,);
+      }
+
       if (spec.failPrompt) {
         return Promise.reject(new HarnessAcpError(spec.failPrompt, `prompt ${spec.failPrompt} boom`,),);
       }
@@ -77,10 +88,14 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
         usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, },
         costUsd: null,
         acpSessionId: "fake-session",
-        transcript: { text, thinking: [], toolCalls: [], toolResults: [], },
+        transcript: { text, thinking: [], modes: [], toolCalls: [], toolResults: [], },
       };
 
       return Promise.resolve(result,);
+    },
+    setEffort: (level,) => {
+      log.efforts.push(level,);
+      return Promise.resolve();
     },
     cancel: () => {
       log.cancels += 1;
@@ -107,7 +122,13 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
 
       return answer;
     },
-    close: () => undefined,
+    close: () => {
+      log.closes += 1;
+    },
+    setMode: () => Promise.resolve({},),
+    listSessions: () => Promise.resolve([],),
+    resumeSession: () => Promise.resolve(),
+    loadSession: () => Promise.resolve({ text: "", thinking: [], modes: [], toolCalls: [], toolResults: [], },),
   };
 
   return { adapter, log, };

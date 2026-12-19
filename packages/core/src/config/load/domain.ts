@@ -16,30 +16,48 @@ import { deepMerge, parseFileContent, } from "./parse";
  * into the base config. Domain configs override the main config.
  * @param directory - The directory to search for domain configs
  * @param baseConfig - The base config to merge domain configs into
+ * @param configsDir - Explicit domain-config directory (per-instance); when
+ *   omitted, `<directory>/configs` is used with the mainRoot fallback below.
+ * @param mainRoot - Main checkout root to fall back to when running in a
+ *   worktree (ignored when an explicit configsDir is given, so a per-instance
+ *   config never leaks the main checkout domain configs)
  * @returns Merged config with domain overrides applied
  * @throws {Error} If a domain config file fails to parse.
  */
-export function loadDomainConfigs(directory: string, baseConfig: Config,): Config {
-  const configsDir = path.join(directory, "configs",);
+export function loadDomainConfigs(
+  directory: string,
+  baseConfig: Config,
+  configsDir?: string,
+  mainRoot?: string,
+): Config {
+  // Worktree dir merges last so its overrides win; the main checkout fills
+  // domains that only live there (configs/*.yaml are gitignored user files).
+  const dirs = configsDir
+    ? [configsDir,]
+    : mainRoot && mainRoot !== directory
+    ? [path.join(mainRoot, "configs",), path.join(directory, "configs",),]
+    : [path.join(directory, "configs",),];
   let config = baseConfig;
 
-  for (const domain of DOMAINS) {
-    for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
-      const domainFile = `config.${domain}${ext}`;
-      const domainPath = path.join(configsDir, domainFile,);
-      if (fs.existsSync(domainPath,)) {
-        try {
-          const content = fs.readFileSync(domainPath, "utf8",);
-          const parsed = parseFileContent(content, ext.slice(1,),);
-          validateDomainConfig(domain, parsed, domainPath,);
-          config = deepMerge(config, parsed,);
-        } catch (error) {
-          throw new Error(`Failed to parse domain config ${domainPath}: ${(error as Error).message}`, {
-            cause: error,
-          },);
-        }
+  for (const dir of dirs) {
+    for (const domain of DOMAINS) {
+      for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
+        const domainFile = `config.${domain}${ext}`;
+        const domainPath = path.join(dir, domainFile,);
+        if (fs.existsSync(domainPath,)) {
+          try {
+            const content = fs.readFileSync(domainPath, "utf8",);
+            const parsed = parseFileContent(content, ext.slice(1,),);
+            validateDomainConfig(domain, parsed, domainPath,);
+            config = deepMerge(config, parsed,);
+          } catch (error) {
+            throw new Error(`Failed to parse domain config ${domainPath}: ${(error as Error).message}`, {
+              cause: error,
+            },);
+          }
 
-        break; // First found wins per domain
+          break; // First found wins per domain
+        }
       }
     }
   }
@@ -64,11 +82,15 @@ function validateServerDomain(parsed: Record<string, unknown>, filePath: string,
 }
 
 /**
- * Validate the database domain: type + postgres url requirement.
+ * Validate the database domain: the declared type only.
+ *
+ * `db.url` is NOT required for `db.type=postgres`: this build has no Postgres
+ * runtime, so the configured type and URL are ignored (the runtime boots on
+ * SQLite) and the operator is told so by a loud warning, not by a boot abort.
  * @param parsed
  * @param filePath
  * @returns void
- * @throws {Error} If db.type is not sqlite/postgres or db.url is missing for postgres.
+ * @throws {Error} If db.type is not sqlite/postgres.
  */
 function validateDatabaseDomain(parsed: Record<string, unknown>, filePath: string,): void {
   const db = parsed.db as Record<string, unknown> | undefined;
@@ -77,10 +99,6 @@ function validateDatabaseDomain(parsed: Record<string, unknown>, filePath: strin
     throw new Error(
       `Invalid db.type in ${filePath}: "${db.type as unknown as string}". Must be "sqlite" or "postgres"`,
     );
-  }
-
-  if (db.type === "postgres" && !db.url) {
-    throw new Error(`db.url is required when db.type is 'postgres' in ${filePath}`,);
   }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { getLogger, } from "../logger";
@@ -20,23 +21,22 @@ export const chatSearch: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     try {
-      const res = await apiFetch(`/api/v1/chats/search?q=${encodeURIComponent(query,)}`,);
+      const res = await apiFetch(`/api/v1/search?q=${encodeURIComponent(query,)}&limit=50`,);
       if (!res.ok) {
         this._searchResults = [];
         return;
       }
 
-      const body = await res.json();
-      const data = Array.isArray(body,)
-        ? body
-        : (body as {
-          data?: { chatId: string; chatName: string; characterName: string; characterAvatar: string | null }[];
-        }).data ?? [];
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed as {
+        chats?: { chatId: string; chatName: string; characterName: string; characterAvatar: string | null }[];
+      };
 
-      this._searchResults = Array.from(data, (r,) => ({
-        chatId: r.chatId as string,
-        chatName: r.chatName as string,
-        characterName: r.characterName as string,
+      this._searchResults = Array.from(body.chats ?? [], (r,) => ({
+        chatId: r.chatId,
+        chatName: r.chatName,
+        characterName: r.characterName,
         characterAvatar: r.characterAvatar ?? null,
       }),);
     } catch (error) {
@@ -52,7 +52,8 @@ export const chatSearch: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/chats/joinable",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as any;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       const data = Array.isArray(body,)
         ? body
         : (body as {

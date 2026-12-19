@@ -35,20 +35,48 @@ function renderContainer(component: UIComponentDefinition,): string {
   }"${props}></div>`;
 }
 
+/** Degrade-to-stock notice emitted once per render when a plugin mount fails. */
+const PLUGIN_MOUNT_NOTICE =
+  `<div class="plugin-mount-notice" role="status">A plugin component failed to load and was skipped.</div>`;
+
 /**
  * Expand every `{{plugin:location}}` directive in `content`. TUI-only
  * components are never mounted into web views; locations without a
  * registered web component render nothing.
+ *
+ * Degrade-to-stock contract (wave2 #3, contract-only — the §4.10 sandbox
+ * host is deferred): a component that throws while mounting loses only its
+ * own surface, sibling mounts and the surrounding view render normally, and
+ * the user sees a single notice per render. Mount failure never propagates
+ * into view rendering and never touches chat data or routes.
  * @param content
  * @returns {string}
  */
 export function resolvePluginMounts(content: string,): string {
-  return content.replaceAll(
-    PLUGIN_MOUNT_RE,
-    (_match, location: string,) =>
-      getComponentsForMountPoint(registry.getAllUIComponents(), location,)
-        .filter((c,) => c.type !== "tui")
-        .map((c,) => renderContainer(c,))
-        .join("",),
-  );
+  let noticeEmitted = false;
+  const notice = (): string => {
+    if (noticeEmitted) { return ""; }
+    noticeEmitted = true;
+    return PLUGIN_MOUNT_NOTICE;
+  };
+
+  return content.replaceAll(PLUGIN_MOUNT_RE, (_match, location: string,) => {
+    let components: UIComponentDefinition[];
+    try {
+      components = getComponentsForMountPoint(registry.getAllUIComponents(), location,)
+        .filter((c,) => c.type !== "tui");
+    } catch {
+      return notice();
+    }
+
+    return components
+      .map((c,) => {
+        try {
+          return renderContainer(c,);
+        } catch {
+          return notice();
+        }
+      },)
+      .join("",);
+  },);
 }

@@ -16,14 +16,14 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { containsProfanity, filter, } from "./service";
 
 const RUNS = { numRuns: 200, seed: 20261024, };
 
 describe("profanity service — properties", () => {
-  test("filter removes every match the matcher detects", () => {
-    fc.assert(
+  test("filter removes every match the matcher detects", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         expect(containsProfanity(filter(x,),),).toBe(false,);
       },),
@@ -31,8 +31,8 @@ describe("profanity service — properties", () => {
     );
   });
 
-  test("filter is idempotent", () => {
-    fc.assert(
+  test("filter is idempotent", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         const once = filter(x,);
         expect(filter(once,),).toBe(once,);
@@ -41,8 +41,8 @@ describe("profanity service — properties", () => {
     );
   });
 
-  test("filter and containsProfanity never throw", () => {
-    fc.assert(
+  test("filter and containsProfanity never throw", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         expect(() => filter(x,)).not.toThrow();
         expect(() => containsProfanity(x,)).not.toThrow();

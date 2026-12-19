@@ -7,7 +7,6 @@
 
 import { describe, expect, it, } from "bun:test";
 import {
-  cardNumber,
   cardObject,
   cardOptionalText,
   cardText,
@@ -70,21 +69,5 @@ describe("cardTextList", () => {
     expect(cardTextList(undefined,),).toBeUndefined();
     expect(cardTextList("a,b",),).toBeUndefined();
     expect(cardTextList({ 0: "a", },),).toBeUndefined();
-  });
-});
-
-describe("cardNumber", () => {
-  it("passes through finite numbers", () => {
-    expect(cardNumber(3,),).toBe(3,);
-    expect(cardNumber(0,),).toBe(0,);
-    expect(cardNumber(-1.5,),).toBe(-1.5,);
-  });
-
-  it("yields undefined for non-numbers and non-finite numbers", () => {
-    expect(cardNumber("3",),).toBeUndefined();
-    expect(cardNumber(null,),).toBeUndefined();
-    expect(cardNumber(Number.NaN,),).toBeUndefined();
-    expect(cardNumber(Number.POSITIVE_INFINITY,),).toBeUndefined();
-    expect(cardNumber(Number.NEGATIVE_INFINITY,),).toBeUndefined();
   });
 });

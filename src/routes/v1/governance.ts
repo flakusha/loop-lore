@@ -7,16 +7,19 @@
  * governanceGuard: cross-cutting hooks applied to every v1 route —
  * per-user rate limiting (policy chosen by route prefix) and request
  * metrics (status + latency) feeding the Prometheus export.
- * governanceEndpoints: GET /rate-limit/status (self, any user) and
- * GET /metrics (Prometheus exposition, admin-only).
+ * governanceEndpoints: GET /rate-limit/status (self, any user),
+ * GET /metrics (Prometheus exposition, admin-only), and the reserved
+ * OpenAPI/task stubs (truthful 501).
  */
 import { Elysia, } from "elysia";
 import { governanceRateLimiter, } from "../../api-governance/rate-limiting/instance";
 import { policyForRoute, } from "../../api-governance/rate-limiting/policies";
 import { metrics, } from "../../api-governance/telemetry/collector";
+import { exportOtlp, } from "../../api-governance/telemetry/otlp";
 import { renderPrometheus, } from "../../api-governance/telemetry/prometheus";
 import { can, } from "../../users/permissions";
 import { ErrorCode, extractAuth, HttpStatus, jsonError, requireUserId, } from "../http-utils";
+import { governanceStubRoutes, } from "./governance-stubs";
 
 /**
  * Collapse id-like path segments so labels stay low-cardinality.
@@ -159,10 +162,13 @@ export function governanceEndpoints(prefix = "/api/v1",) {
             return jsonError("Admin access required", HttpStatus.Forbidden, ErrorCode.Forbidden,);
           }
 
+          void exportOtlp(metrics,).catch(() => undefined);
+
           return new Response(renderPrometheus(metrics,), {
             headers: { "content-type": "text/plain; version=0.0.4; charset=utf-8", },
           },);
         },
       )
+      .use(governanceStubRoutes(prefix,),)
   );
 }

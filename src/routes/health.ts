@@ -23,10 +23,9 @@
  */
 import { Elysia, } from "elysia";
 import { getHealthCache, hasUnhealthyProviders, } from "../admin/provider-health";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
 import { SuccessResponse, } from "../validation/schemas";
 import { jsonResponse, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 const startTime = Date.now();
 
@@ -37,7 +36,7 @@ const startTime = Date.now();
  * @param prefix - route prefix; defaults to the unversioned probe surface `/api`
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function healthRoutes(_opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function healthRoutes(_opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia().get(`${prefix}/health`, () => {
     const providers = getHealthCache();
     const degraded = hasUnhealthyProviders();
@@ -49,6 +48,7 @@ export function healthRoutes(_opts: { database: Db; config: Config }, prefix = "
       status: degraded ? "degraded" : "ok",
       uptime,
       timestamp,
+      nodeRole: _opts.config?.federation?.nodeRole ?? "instance",
       providers: providerList,
     },);
   }, {

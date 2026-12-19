@@ -6,17 +6,16 @@
  *
  * BYO API key management:
  *   GET    /api/user-api-keys           — list user's stored keys
+ *   GET    /api/user-api-keys/providers — list BYOK-eligible provider names
  *   POST   /api/user-api-keys           — store a new API key
  *   DELETE /api/user-api-keys/:provider — delete a stored key
  *
  * Elysia plugin — uses auth guard for authentication.
  */
 
-import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
+import { Elysia, t, } from "elysia";
 import type { Config, } from "../config/schema";
-import { encryptValue, } from "../crypto";
-import type { DB, } from "../db/schema";
+import { BYOK_KEY_VERSION, deriveUserKek, encryptVersioned, kekAad, } from "../crypto";
 import {
   listProviderInstances,
   listSdProviderInstances,
@@ -25,7 +24,21 @@ import {
 import { uid, } from "../utils";
 import { forbidden, notFound, } from "../validation/middleware";
 import { ApiKeyCreateBody, ErrorResponse, SuccessResponse, } from "../validation/schemas";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+
+/**
+ * The provider instance names the BYO key store accepts — the registry-backed
+ * instances plus the configured image (sd) and video instances. One source for
+ * the POST validation and the provider listing, so they cannot drift.
+ */
+function knownProviderNames(config: Config,): string[] {
+  return [
+    ...listProviderInstances(config,).map((instance,) => instance.name),
+    ...listSdProviderInstances(config,).map((instance,) => instance.name),
+    ...listVideoProviderInstances(config,).map((instance,) => instance.name),
+  ];
+}
 
 /**
  * @param root0
@@ -34,26 +47,24 @@ import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-util
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { "user-api-keys": { ...; }; }; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
-export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>; config: Config }, prefix = "/api",) {
+export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, prefix = "/api",) {
   const config = cfg;
   return new Elysia({ name: "api-keys", },)
-    .get(`${prefix}/user-api-keys`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+    .get(`${prefix}/user-api-keys`, (ctx,) =>
+      withUserAuth(ctx, async (userId,) => {
+        if (!config.byoKey.enabled) {
+          return forbidden("BYO API key feature is disabled",);
+        }
 
-      if (!config.byoKey.enabled) {
-        return forbidden("BYO API key feature is disabled",);
-      }
+        const keys = await database
+          .selectFrom("user_api_keys",)
+          .select(["provider_name", "created_at", "updated_at",],)
+          .where("user_id", "=", userId,)
+          .orderBy("provider_name", "asc",)
+          .execute();
 
-      const keys = await database
-        .selectFrom("user_api_keys",)
-        .select(["provider_name", "created_at", "updated_at",],)
-        .where("user_id", "=", userId,)
-        .orderBy("provider_name", "asc",)
-        .execute();
-
-      return jsonResponse(keys,);
-    }, {
+        return jsonResponse(keys,);
+      },), {
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
@@ -64,74 +75,97 @@ export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>
         tags: ["Admin", "API Keys",],
       },
     },)
-    .post(`${prefix}/user-api-keys`, async (ctx,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+    .get(`${prefix}/user-api-keys/providers`, (ctx,) =>
+      withUserAuth(ctx, async () => {
+        if (!config.byoKey.enabled) {
+          return forbidden("BYO API key feature is disabled",);
+        }
 
-      if (!config.byoKey.enabled) {
-        return forbidden("BYO API key feature is disabled",);
-      }
+        // The same union the POST route validates against, so a name the user
+        // can type is never one the server rejects.
+        const providers = [...new Set(knownProviderNames(config,),),].sort();
 
-      const { name: providerName, api_key: apiKey, } = ctx.body;
+        return jsonResponse({ providers, },);
+      },), {
+      response: {
+        200: t.Object({ providers: t.Array(t.String(),), },),
+        401: ErrorResponse,
+      },
+      detail: {
+        summary: "List BYOK-eligible provider names",
+        description: "Returns the sorted, de-duplicated provider instance names a BYO API key may be stored for.",
+        tags: ["Admin", "API Keys",],
+      },
+    },)
+    .post(`${prefix}/user-api-keys`, (ctx,) =>
+      withUserAuth(ctx, async (userId,) => {
+        if (!config.byoKey.enabled) {
+          return forbidden("BYO API key feature is disabled",);
+        }
 
-      const encryptionSecret = config.byoKey.encryptionKey;
-      if (!encryptionSecret) {
-        return jsonError({
-          message: (ctx as any).t?.("crypto.encryptionKeyMissing",) ??
-            "Server encryption key not configured — contact administrator",
-          status: HttpStatus.InternalServerError,
-        },);
-      }
+        const { name: providerName, api_key: apiKey, } = ctx.body;
 
-      // Validate the provider exists in config — every provider instance the
-      // registry can dispatch to, plus the configured image and video
-      // providers (generation.providers.sd / .video) so ComfyUI workflow
-      // engines are BYO-keyable (epic-byok-api-keys.md Known Gap).
-      const knownProviders = [
-        ...listProviderInstances(config,).map((instance,) => instance.name),
-        ...listSdProviderInstances(config,).map((instance,) => instance.name),
-        ...listVideoProviderInstances(config,).map((instance,) => instance.name),
-      ];
+        const encryptionSecret = config.byoKey.encryptionKey;
+        if (!encryptionSecret) {
+          return jsonError({
+            message: (ctx as any).t?.("crypto.encryptionKeyMissing",) ??
+              "Server encryption key not configured — contact administrator",
+            status: HttpStatus.InternalServerError,
+          },);
+        }
 
-      if (!knownProviders.includes(providerName,)) {
-        return jsonError({ message: `Unknown provider: ${providerName}`, status: HttpStatus.BadRequest, },);
-      }
+        // Validate the provider exists in config — every provider instance the
+        // registry can dispatch to, plus the configured image and video
+        // providers (generation.providers.sd / .video) so ComfyUI workflow
+        // engines are BYO-keyable (epic-byok-api-keys.md Known Gap).
+        const knownProviders = knownProviderNames(config,);
 
-      // Encrypt the key
-      let encrypted: string;
-      try {
-        encrypted = await encryptValue(apiKey, encryptionSecret,);
-      } catch {
-        return jsonError({
-          message: (ctx as any).t?.("crypto.keyEncryptFailed",) ?? "Failed to encrypt API key",
-          status: HttpStatus.InternalServerError,
-        },);
-      }
+        if (!knownProviders.includes(providerName,)) {
+          return jsonError({ message: `Unknown provider: ${providerName}`, status: HttpStatus.BadRequest, },);
+        }
 
-      // Atomic upsert
-      // (BUG-user-api-keys-non-unique-index-read-then-write-upsert-allows):
-      // the old read-then-write window let two concurrent POSTs both insert
-      // (dup rows, arbitrary executeTakeFirst reads) — and after the 078
-      // unique index, it turned the loser into a constraint crash. The
-      // conflict-target upsert makes the raced pair one insert + one update.
-      await database
-        .insertInto("user_api_keys",)
-        .values({
-          id: uid(),
-          user_id: userId,
-          provider_name: providerName,
-          api_key_encrypted: encrypted,
-        },)
-        .onConflict((oc,) =>
-          oc.columns(["user_id", "provider_name",],).doUpdateSet({
+        // Per-user KEK (v3): the row is sealed under a key derived from the
+        // master secret + userId, with userId:provider bound as AAD. Another
+        // user's KEK opens nothing, and a transplanted row fails auth.
+        // v1/v2 rows keep the legacy global-secret path in the resolver, so no
+        // migration pass is needed.
+        let encrypted: string;
+        try {
+          const userKek = await deriveUserKek(encryptionSecret, userId,);
+          encrypted = await encryptVersioned(apiKey, userKek, kekAad(userId, providerName,),);
+        } catch {
+          return jsonError({
+            message: (ctx as any).t?.("crypto.keyEncryptFailed",) ?? "Failed to encrypt API key",
+            status: HttpStatus.InternalServerError,
+          },);
+        }
+
+        // Atomic upsert
+        // (BUG-user-api-keys-non-unique-index-read-then-write-upsert-allows):
+        // the old read-then-write window let two concurrent POSTs both insert
+        // (dup rows, arbitrary executeTakeFirst reads) — and after the 078
+        // unique index, it turned the loser into a constraint crash. The
+        // conflict-target upsert makes the raced pair one insert + one update.
+        await database
+          .insertInto("user_api_keys",)
+          .values({
+            id: uid(),
+            user_id: userId,
+            provider_name: providerName,
             api_key_encrypted: encrypted,
-            updated_at: new Date().toISOString(),
+            key_version: BYOK_KEY_VERSION,
           },)
-        )
-        .execute();
+          .onConflict((oc,) =>
+            oc.columns(["user_id", "provider_name",],).doUpdateSet({
+              api_key_encrypted: encrypted,
+              key_version: BYOK_KEY_VERSION,
+              updated_at: new Date().toISOString(),
+            },)
+          )
+          .execute();
 
-      return jsonResponse({ ok: true, provider: providerName, },);
-    }, {
+        return jsonResponse({ ok: true, provider: providerName, },);
+      },), {
       body: ApiKeyCreateBody,
       response: {
         200: SuccessResponse,
@@ -144,27 +178,26 @@ export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>
         tags: ["Admin", "API Keys",],
       },
     },)
-    .delete(`${prefix}/user-api-keys/:provider`, async (ctx,) => {
-      const params = (ctx as any).params as { provider: string };
-      const provider = params.provider;
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+    .delete(`${prefix}/user-api-keys/:provider`, (ctx,) =>
+      withUserAuth(ctx, async (userId,) => {
+        const params = (ctx as any).params as { provider: string };
+        const provider = params.provider;
 
-      const existing = await database
-        .selectFrom("user_api_keys",)
-        .select("id",)
-        .where("user_id", "=", userId,)
-        .where("provider_name", "=", provider,)
-        .executeTakeFirst();
+        const existing = await database
+          .selectFrom("user_api_keys",)
+          .select("id",)
+          .where("user_id", "=", userId,)
+          .where("provider_name", "=", provider,)
+          .executeTakeFirst();
 
-      if (!existing) {
-        return notFound("Key not found",);
-      }
+        if (!existing) {
+          return notFound("Key not found",);
+        }
 
-      await database.deleteFrom("user_api_keys",).where("id", "=", existing.id,).execute();
+        await database.deleteFrom("user_api_keys",).where("id", "=", existing.id,).execute();
 
-      return new Response(null, { status: 204, },);
-    }, {
+        return new Response(null, { status: 204, },);
+      },), {
       response: {
         401: ErrorResponse,
       },

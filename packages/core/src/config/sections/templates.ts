@@ -6,7 +6,8 @@
 import type {
   DetailLevel,
   SdGenMode,
-} from "@/generation/prompt-templates";
+} from "../../../../../src/generation/prompt-templates";
+import type { CharacterLoadoutTemplate, CharacterOutfitTemplate, } from "./characters/types";
 import type { ClassifiersTemplateConfig, } from "./templates-classifiers";
 import type { WorkflowTemplateConfig, } from "./templates-workflow";
 
@@ -222,21 +223,11 @@ export interface CharacterTemplateConfig {
   }[];
 }
 
-/** Wardrobe outfit descriptor — mirrors CharacterOutfitTemplate in sections/characters/types.ts */
-export interface CharacterOutfit {
-  id: string;
-  name: string;
-  descriptor: string;
-  tags?: string[];
-}
+/** Wardrobe outfit descriptor — the canonical `CharacterOutfitTemplate`. */
+export type CharacterOutfit = CharacterOutfitTemplate;
 
-/** Loadout bridge entry — mirrors CharacterLoadoutTemplate in sections/characters/types.ts */
-export interface CharacterLoadout {
-  name: string;
-  slot: string;
-  item_match: string;
-  outfit: string;
-}
+/** Loadout bridge entry — the canonical `CharacterLoadoutTemplate`. */
+export type CharacterLoadout = CharacterLoadoutTemplate;
 
 // ── Defaults ────────────────────────────────────────────────
 

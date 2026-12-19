@@ -2,26 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Canonical HTML escaping for frontend string building.
- *
- * Escapes all five characters that can terminate a text node or a quoted
- * attribute value. Do NOT "simplify" this to a `div.textContent` /
- * `div.getHTML()` round-trip: per the HTML fragment serialization algorithm
- * that only encodes `&`, `<` and `>`, so `getHTML()` returns `"` and `'`
- * verbatim and a double quote in the input closes the surrounding attribute.
- * That was a live stored-XSS in the character gallery / edit forms.
- *
- * HTML escaping only — values interpolated into a URL path segment
- * additionally need `encodeURIComponent`.
- *
- * @param str - raw, untrusted string
- * @returns the string with `& < > " '` replaced by entities
+ * Frontend entry point for the canonical HTML escaper. The implementation is
+ * runtime-pure and lives in `../utils/html-escape`; re-exported here for the
+ * many frontend modules that already import this path.
  */
-export function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",)
-    .replaceAll("'", "&#39;",);
-}
+export { escapeHtml, } from "../utils/html-escape";

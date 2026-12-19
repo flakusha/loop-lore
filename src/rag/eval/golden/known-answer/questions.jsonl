@@ -1,0 +1,32 @@
+{"id":"q-01","query":"Who owns the Silver Kettle tavern?","expectedChunkIds":["chunk-tavern"],"tags":["tavern"]}
+{"id":"q-02","query":"When does the Silver Kettle close?","expectedChunkIds":["chunk-tavern"],"tags":["tavern"]}
+{"id":"q-03","query":"What does the Silver Kettle serve?","expectedChunkIds":["chunk-tavern"],"tags":["tavern"]}
+{"id":"q-04","query":"What race is Mira?","expectedChunkIds":["chunk-mira"],"tags":["tavern"]}
+{"id":"q-05","query":"How old is Mira?","expectedChunkIds":["chunk-mira"],"tags":["tavern"]}
+{"id":"q-06","query":"What does Mira keep for travelers?","expectedChunkIds":["chunk-mira"],"tags":["tavern"]}
+{"id":"q-07","query":"Where is the Whispering Wood?","expectedChunkIds":["chunk-forest"],"tags":["wilds"]}
+{"id":"q-08","query":"When do the Whispering Wood paths shift?","expectedChunkIds":["chunk-forest"],"tags":["wilds"]}
+{"id":"q-09","query":"What markers stay fixed in the Whispering Wood?","expectedChunkIds":["chunk-forest"],"tags":["wilds"]}
+{"id":"q-10","query":"Who leads the Red Hand bandits?","expectedChunkIds":["chunk-bandits"],"tags":["wilds"]}
+{"id":"q-11","query":"Where do the Red Hand bandits camp?","expectedChunkIds":["chunk-bandits"],"tags":["wilds"]}
+{"id":"q-12","query":"When does the Ash River flood?","expectedChunkIds":["chunk-river"],"tags":["town"]}
+{"id":"q-13","query":"When was the stone bridge rebuilt?","expectedChunkIds":["chunk-river"],"tags":["town"]}
+{"id":"q-14","query":"Who holds the key to the Ashford archive?","expectedChunkIds":["chunk-archive"],"tags":["town"]}
+{"id":"q-15","query":"What is the Ashford archive door made of?","expectedChunkIds":["chunk-archive"],"tags":["town"]}
+{"id":"q-16","query":"What do spells draw on?","expectedChunkIds":["chunk-magic"],"tags":["magic"]}
+{"id":"q-17","query":"What does casting in a dead zone cost?","expectedChunkIds":["chunk-magic"],"tags":["magic"]}
+{"id":"q-18","query":"What are the Adventurers' Guild ranks?","expectedChunkIds":["chunk-guild"],"tags":["guild"]}
+{"id":"q-19","query":"What is required for promotion to Gold?","expectedChunkIds":["chunk-guild"],"tags":["guild"]}
+{"id":"q-20","query":"When did the border war end?","expectedChunkIds":["chunk-war"],"tags":["history"]}
+{"id":"q-21","query":"Which treaty ended the border war?","expectedChunkIds":["chunk-war"],"tags":["history"]}
+{"id":"q-22","query":"What do veterans still receive?","expectedChunkIds":["chunk-war"],"tags":["history"]}
+{"id":"q-23","query":"When does the crypt ward break?","expectedChunkIds":["chunk-crypt"],"tags":["chapel"]}
+{"id":"q-24","query":"Where is the crypt?","expectedChunkIds":["chunk-crypt"],"tags":["chapel"]}
+{"id":"q-25","query":"How far is Grey Harbor?","expectedChunkIds":["chunk-harbor"],"tags":["travel"]}
+{"id":"q-26","query":"What is traded at Grey Harbor?","expectedChunkIds":["chunk-harbor"],"tags":["travel"]}
+{"id":"q-27","query":"What race is Kael?","expectedChunkIds":["chunk-kael"],"tags":["companions"]}
+{"id":"q-28","query":"Where is Kael's scar?","expectedChunkIds":["chunk-kael"],"tags":["companions"]}
+{"id":"q-29","query":"What is Kael's wolf named?","expectedChunkIds":["chunk-kael"],"tags":["companions"]}
+{"id":"q-30","query":"Who does Kael distrust?","expectedChunkIds":["chunk-kael"],"tags":["companions"]}
+{"id":"q-31","query":"When is honey harvested?","expectedChunkIds":["chunk-honey"],"tags":["town"]}
+{"id":"q-32","query":"What does Tomas bake?","expectedChunkIds":["chunk-honey"],"tags":["town"]}

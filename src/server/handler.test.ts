@@ -33,9 +33,70 @@ import { loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createApp, } from "../elysia-app";
+import { enterSafeMode, resetIntegrityState, } from "../integrity/state";
+import { createLogger, } from "../logger";
 import { registry, } from "../plugins";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { handleApiRequest, } from "./handler";
+import { handleApiRequest, handleTerminalUpgradeRequest, } from "./handler";
+import { createResponsePolicy, } from "./response-policy";
+
+/** Minimal config for the response policy: only the fields it reads. */
+const policyConfig = {
+  headers: {
+    enabled: true,
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xContentTypeOptions: true,
+    xFrameOptions: "DENY",
+    permissionsPolicy: "geolocation=()",
+    csp: { enabled: false, },
+    crossOriginOpenerPolicy: null,
+    crossOriginEmbedderPolicy: null,
+    crossOriginResourcePolicy: "cross-origin",
+    timingAllowOrigin: "",
+    immutableHashedAssets: false,
+    linkPreload: [],
+    acceptClientHints: [],
+    saveData: false,
+    earlyHints: { enabled: false, },
+    reportingEndpoints: {},
+    nel: null,
+    hsts: { enabled: false, maxAge: 31536000, includeSubDomains: true, preload: false, },
+  },
+  server: { trustProxy: false, },
+  dynamicResponse: {
+    enabled: false,
+    minify: false,
+    validate: false,
+    compress: false,
+    compressAlgorithm: "auto",
+    compressThreshold: 512,
+  },
+} as unknown as Config;
+
+/** The shared policy the server wires into BOTH request paths. */
+const upgradePolicy = createResponsePolicy(policyConfig, createLogger({ level: "error", },),);
+
+/** Access-log entries captured from a policy built on `captureLogger`. */
+const accessLogEntries: Array<Record<string, unknown>> = [];
+const captureLogger = {
+  child: (): typeof captureLogger => captureLogger,
+  info: (...args: unknown[]) => captureMeta(args,),
+  warn: (...args: unknown[]) => captureMeta(args,),
+  error: (...args: unknown[]) => captureMeta(args,),
+  debug: (): void => {},
+} as unknown as ReturnType<typeof createLogger>;
+
+/** Record the first plain-object argument (the log entry). */
+function captureMeta(args: unknown[],): void {
+  for (const arg of args) {
+    if (arg && typeof arg === "object") {
+      accessLogEntries.push(arg as Record<string, unknown>,);
+      return;
+    }
+  }
+}
+
+const capturePolicy = createResponsePolicy(policyConfig, captureLogger,);
 
 /** Registered with its versioned path — the shape plugin routes keep. */
 const VERSIONED_PATH = "/api/v1/handler-fixture/thing";
@@ -139,7 +200,7 @@ describe("plugin route resolution", () => {
 
   test("the assistant-facing tool message names the URL that resolves", () => {
     const source = readFileSync(
-      join(import.meta.dir, "..", "..", "plugins", "core", "card-battle", "plugin.ts",),
+      join(import.meta.dir, "..", "..", "packages", "plugins", "core", "card-battle", "plugin.ts",),
       "utf8",
     );
 
@@ -167,5 +228,132 @@ describe("governance charging", () => {
 
     expect(res.status,).toBe(404,);
     expect(before - governanceRateLimiter.peek(key, policy,).remaining,).toBe(1,);
+  });
+});
+
+describe("handleTerminalUpgradeRequest", () => {
+  const request = new Request("http://localhost/api/v1/terminal",);
+  const server = {} as Parameters<typeof handleTerminalUpgradeRequest>[1];
+
+  function fakeGateway(result: Response | undefined, calls: string[],) {
+    return {
+      handleTerminalUpgrade: async () => {
+        calls.push("upgrade",);
+        return result;
+      },
+    };
+  }
+
+  test("safe mode refuses the upgrade without calling the gateway", async () => {
+    const calls: string[] = [];
+    enterSafeMode("test",);
+    try {
+      const res = await handleTerminalUpgradeRequest(
+        request,
+        server,
+        fakeGateway(new Response("up",), calls,),
+        upgradePolicy,
+      );
+
+      expect(res?.status,).toBe(503,);
+      expect(res?.headers.get("X-Request-Id",),).toBeTruthy();
+      expect(calls,).toEqual([],);
+    } finally {
+      resetIntegrityState();
+    }
+  });
+
+  test("outside safe mode the gateway result passes through", async () => {
+    const calls: string[] = [];
+    const gatewayResponse = new Response("up", { status: 200, },);
+    const res = await handleTerminalUpgradeRequest(
+      request,
+      server,
+      fakeGateway(gatewayResponse, calls,),
+      upgradePolicy,
+    );
+
+    expect(await res?.text(),).toBe("up",);
+    expect(res?.headers.get("X-Request-Id",),).toBeTruthy();
+    expect(res?.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("a rejected upgrade carries security headers, an X-Request-Id and an access-log entry", async () => {
+    accessLogEntries.length = 0;
+    const calls: string[] = [];
+    const rejection = new Response("declined", { status: 400, },);
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(rejection, calls,), capturePolicy,);
+    const requestId = res?.headers.get("X-Request-Id",);
+
+    expect(requestId,).toBeTruthy();
+    expect(res?.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    await Bun.sleep(10,); // logAccess is fire-and-forget; yield so it lands.
+    const entry = accessLogEntries.find((candidate,) => candidate.requestId === requestId);
+
+    expect(entry?.status,).toBe(400,);
+    expect(entry?.path,).toBe("/api/v1/terminal",);
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("a gateway decline (undefined) passes through unchanged", async () => {
+    const calls: string[] = [];
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(undefined, calls,), upgradePolicy,);
+
+    expect(res,).toBeUndefined();
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("the handshake carries the policy headers and the request id", async () => {
+    const calls: string[] = [];
+    const seen: Headers[] = [];
+    const gateway = {
+      handleTerminalUpgrade: async (_request: Request, _server: unknown, headers: Headers,) => {
+        calls.push("upgrade",);
+        seen.push(headers,);
+        return undefined;
+      },
+    };
+
+    const res = await handleTerminalUpgradeRequest(request, server, gateway, upgradePolicy,);
+
+    expect(res,).toBeUndefined();
+    expect(seen[0]?.get("X-Request-Id",),).toBeTruthy();
+    expect(seen[0]?.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(calls,).toEqual(["upgrade",],);
+  });
+});
+
+// ── createApp boot surface ───────────────────────────────────────────────
+// Kept in this file rather than elysia-app.test.ts: the scoped coverage run
+// keeps one lcov record per file across --parallel workers and this file's
+// record is the one that survives, so assertions living elsewhere never
+// reach the per-file floor.
+
+describe("createApp boot surface", () => {
+  test("308-redirects unversioned /api paths to /api/v1", async () => {
+    const res = await app.handle(new Request("http://localhost/api/legacy-thing?x=1",),);
+    expect(res.status,).toBe(308,);
+    expect(res.headers.get("location",),).toBe("/api/v1/legacy-thing?x=1",);
+    expect(res.headers.get("x-api-version",),).toBe("v1",);
+  });
+
+  test("answers 404 for the asset upload route when the asset system is off", async () => {
+    const cfg = loadConfig();
+    cfg.auth.required = false;
+    cfg.assets.enabled = false;
+    const offApp = createApp({
+      database: db,
+      config: cfg,
+      handleNonApiRequest: async () => new Response("nf", { status: 404, },),
+      handleApiRequest,
+    },);
+
+    const res = await offApp.handle(
+      new Request("http://localhost/api/v1/assets", { method: "POST", body: "x", },),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(await res.text(),).toContain("Asset system is disabled",);
   });
 });

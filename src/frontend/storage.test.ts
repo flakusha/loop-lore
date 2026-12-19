@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, test, } from "bun:test";
-import { storageGet, storageRemove, storageSet, } from "./storage";
+import { readLocal, removeLocal, storageGet, storageRemove, storageSet, writeLocal, } from "./storage";
 
 type StorageGlobals = { localStorage?: Storage; sessionStorage?: Storage };
 
@@ -125,5 +125,46 @@ describe("safe storage helpers", () => {
 
     expect(storageGet("session", "k",),).toBeNull();
     expect(() => storageSet("session", "k", "v",)).not.toThrow();
+  });
+});
+
+describe("local storage wrappers", () => {
+  test("reads the stored value and falls back for a missing key", () => {
+    const mem = memoryStorage();
+    installStorage("localStorage", mem,);
+
+    expect(readLocal("absent", "fallback",),).toBe("fallback",);
+    writeLocal("k", "v",);
+    expect(mem.store.get("k",),).toBe("v",);
+    expect(readLocal("k", "fallback",),).toBe("v",);
+  });
+
+  test("a blocked read falls back and a failed write does not stop the next write", () => {
+    const mem = memoryStorage();
+    let firstWrite = true;
+    installStorage("localStorage", {
+      getItem: (key: string,) => mem.getItem(key,),
+      setItem: (key: string, value: string,) => {
+        if (firstWrite) {
+          firstWrite = false;
+          throw new Error("QuotaExceededError",);
+        }
+
+        mem.setItem(key, value,);
+      },
+      removeItem: (key: string,) => mem.removeItem(key,),
+    } as unknown as Storage,);
+
+    expect(() => writeLocal("k", "first",)).not.toThrow();
+    writeLocal("k", "second",);
+    expect(readLocal("k", "fallback",),).toBe("second",);
+  });
+
+  test("removeLocal on a missing key is a no-op", () => {
+    const mem = memoryStorage();
+    installStorage("localStorage", mem,);
+
+    expect(() => removeLocal("absent",)).not.toThrow();
+    expect(mem.store.has("absent",),).toBe(false,);
   });
 });

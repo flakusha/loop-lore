@@ -7,6 +7,7 @@
  * capture/restore, body-scroll lock, avatar centering via CSS transform.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { feFetch, } from "../fe-fetch";
 
 export interface PreviewAssetLike {
@@ -27,11 +28,23 @@ export interface PreviewAssetLike {
   caption?: string;
 }
 
+/** One owner-scoped perceptual-hash match from GET /api/v1/assets/:id/similar. */
+export interface SimilarAsset {
+  id: string;
+  phash: string;
+  distance: number;
+}
+
 export interface AssetPreviewModalState {
   isOpen: boolean;
   asset: PreviewAssetLike | null;
+  /** Similarity matches: null before a search, [] when none matched. */
+  similar: SimilarAsset[] | null;
+  similarLoading: boolean;
+  similarError: string | null;
   open(asset: PreviewAssetLike, trigger?: HTMLElement | null,): void;
   close(): void;
+  findSimilar(): Promise<void>;
   formatSize(bytes: number,): string;
 }
 
@@ -39,6 +52,14 @@ export interface AssetPreviewModalState {
 // single declarative handler instead of a parallel document listener.
 let restoreFocus: HTMLElement | null = null;
 let savedOverflow: string | null = null;
+
+// Monotonic id (omniSearch idiom): a slow earlier response must not open a
+// stale asset after the user has clicked another one.
+let previewSeq = 0;
+
+// Same monotonic idiom for the similar-assets search: opening or closing the
+// preview bumps it so a slow earlier response cannot write into a newer asset.
+let similarSeq = 0;
 
 /**
  * @param bytes
@@ -64,6 +85,11 @@ function openImpl(state: AssetPreviewModalState, asset: PreviewAssetLike, trigge
   restoreFocus = trigger ?? (document.activeElement as HTMLElement | null);
   state.asset = asset;
   state.isOpen = true;
+  // A new asset invalidates any in-flight similarity search and its results.
+  similarSeq++;
+  state.similar = null;
+  state.similarError = null;
+  state.similarLoading = false;
   // Mirror into the global preview state so the modal's copy/download/delete
   // actions (which read globalThis.__previewAsset) act on THIS asset.
   (globalThis as { __previewAsset?: unknown }).__previewAsset = asset;
@@ -91,6 +117,10 @@ function openImpl(state: AssetPreviewModalState, asset: PreviewAssetLike, trigge
 function closeImpl(state: AssetPreviewModalState,): void {
   state.isOpen = false;
   state.asset = null;
+  similarSeq++;
+  state.similar = null;
+  state.similarError = null;
+  state.similarLoading = false;
   if (savedOverflow !== null) {
     document.body.style.overflow = savedOverflow;
     savedOverflow = null;
@@ -111,6 +141,9 @@ export function assetPreviewModal(): AssetPreviewModalState {
   const state: AssetPreviewModalState = {
     isOpen: false,
     asset: null,
+    similar: null,
+    similarLoading: false,
+    similarError: null,
     formatSize,
     /**
      * @param {PreviewAssetLike} asset
@@ -126,6 +159,30 @@ export function assetPreviewModal(): AssetPreviewModalState {
     close() {
       closeImpl(this,);
     },
+    /**
+     * Fetch owner-scoped perceptual matches for the open asset.
+     * @returns {Promise<void>}
+     */
+    async findSimilar() {
+      const assetId = this.asset?.id;
+      if (!assetId) { return; }
+      const seq = ++similarSeq;
+      this.similar = null;
+      this.similarError = null;
+      this.similarLoading = true;
+      try {
+        const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/similar`,);
+        const parsed = await safeResponseJson(res,);
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        if (seq !== similarSeq) { return; }
+        this.similar = parsed as SimilarAsset[];
+      } catch {
+        if (seq !== similarSeq) { return; }
+        this.similarError = t("gallery.findSimilarFailed",);
+      } finally {
+        if (seq === similarSeq) { this.similarLoading = false; }
+      }
+    },
   };
 
   return state;
@@ -140,24 +197,34 @@ export function assetPreviewModal(): AssetPreviewModalState {
  * @returns {Promise<void>}
  */
 export async function openAssetPreviewById(id: string,): Promise<void> {
+  const seq = ++previewSeq;
   // Inline fetch — no delegation to the legacy #preview-modal global.
   // Doing both would render two stacked overlays, which the spec
   // explicitly rejects. We fetch the asset payload ourselves, set
   // the preview URL to /raw, and hand it to the Alpine modal state.
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const encodedId = encodeURIComponent(id,);
   let asset: PreviewAssetLike;
   try {
     // feFetch THROWS on non-OK (and on network failures) — surface
     // those as a toast instead of leaking an unhandled rejection
     // from the tile's click handler.
-    const res = await feFetch(`/api/v1/assets/${id}`,);
-    asset = (await res.json()) as PreviewAssetLike;
+    const res = await feFetch(`/api/v1/assets/${encodedId}`,);
+    const parsed = await safeResponseJson(res,);
+    if (parsed === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
+    asset = parsed as PreviewAssetLike;
   } catch {
+    if (seq !== previewSeq) { return; }
     showToast("error", t("gallery.previewFailed",),);
     return;
   }
 
-  asset.url = `/api/v1/assets/${id}/raw`;
+  if (seq !== previewSeq) { return; }
+
+  asset.url = `/api/v1/assets/${encodedId}/raw`;
   const modal = document.querySelector<HTMLElement>("#asset-preview-modal",);
   if (modal && typeof Alpine !== "undefined") {
     const state = Alpine.$data(modal,) as unknown as AssetPreviewModalState | undefined;

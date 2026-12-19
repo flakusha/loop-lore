@@ -14,6 +14,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getAllConfig, setConfig, } from "../admin/config";
+import { isSecretConfigKeyName, validateEditableConfigValue, } from "../admin/config-keys";
 import { buildConfigMenu, type ConfigMenuField, type ConfigMenuSection, } from "../config/sections/menu";
 import type { DB, } from "../db/schema";
 import { can, } from "../users/permissions";
@@ -83,7 +84,12 @@ function overlayPersistedValues(
     if (section.scope !== "admin") { continue; }
     for (const field of section.fields) {
       const stored = persisted.get(field.key,);
-      if (stored !== undefined) {
+      if (stored === undefined) { continue; }
+      // Persisted secret values are masked, never echoed; the key stays in
+      // the payload. Same placeholder as src/routes/admin/system-config.ts.
+      if (field.secret || isSecretConfigKeyName(field.key,)) {
+        field.default = "***REDACTED***";
+      } else {
         field.default = typedStoredValue(stored, field.type,);
       }
     }
@@ -169,6 +175,11 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
         }
 
         const coerced = coerceValue(body?.value, field.type,);
+
+        const invalid = validateEditableConfigValue(key, coerced,);
+        if (invalid !== null) {
+          return jsonError(invalid, HttpStatus.BadRequest, ErrorCode.BadRequest,);
+        }
 
         if (field.scope === "admin") {
           await setConfig(database, key, coerced, field.description,);

@@ -55,13 +55,6 @@ export const PROJECT_ROOT = path.resolve(import.meta.dir, "../../..",),
     REPORT_DIR_RELATIVE,
     `check-report-${RUN_ID}.json`,
   ),
-  // Invocation mode — the runner is mode-agnostic; the label only records
-  // how the check was invoked so fix/ci runs can't masquerade as plain ones.
-  MODE = (() => {
-    if (process.argv.includes("--ci",)) { return "ci"; }
-    if (process.argv.includes("--fix",)) { return "fix"; }
-    return "plain";
-  })(),
   // Parallelism for the heavy `bun test` gates: `--parallel=N` hands test
   // FILES to N worker processes (per-file fresh globals; `--isolate` stays
   // for the non-parallel path and is compatible). Without it, isolate runs
@@ -91,5 +84,17 @@ export const PROJECT_ROOT = path.resolve(import.meta.dir, "../../..",),
   // suites co-scheduled is the documented OOM shape). The chunk file sets
   // are disjoint, so pool concurrency only overlaps startup/drain of the
   // small chunks around the long unit chunk. Override with CHECK_TEST_POOL=N.
-  TEST_POOL = Math.max(1, Number.parseInt(process.env.CHECK_TEST_POOL ?? "2", 10,) || 2,),
-  IS_REPORT_LS = process.argv.includes("--report-ls",);
+  TEST_POOL = Math.max(1, Number.parseInt(process.env.CHECK_TEST_POOL ?? "2", 10,) || 2,);
+
+// Invocation mode — the runner is mode-agnostic; the label only records
+// how the check was invoked so fix/ci runs can't masquerade as plain ones.
+// check-parallel.mjs parses argv once and applies these before gate modules
+// load; importing this module never reads argv.
+export let MODE = "plain";
+let IS_REPORT_LS = false;
+
+/** Apply the entry point's argv-derived values. */
+export function configureConfig({ mode, isReportLs, },) {
+  MODE = mode;
+  IS_REPORT_LS = isReportLs;
+}

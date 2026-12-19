@@ -8,11 +8,10 @@
  */
 
 import type { Elysia, } from "elysia";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
 import { EquipState, } from "../db/enums";
 import { actorItemsGameplayRoutes, } from "./actor-items/service";
 import { createEntityRoutes, } from "./entity-routes";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -21,7 +20,7 @@ import { createEntityRoutes, } from "./entity-routes";
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function actorItemsRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function actorItemsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const crud = createEntityRoutes(
     {
       parentPrefix: "actors",

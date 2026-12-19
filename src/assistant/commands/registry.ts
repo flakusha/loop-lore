@@ -13,6 +13,8 @@ import type { TObject, } from "@sinclair/typebox";
 import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { ExternalToolScope, } from "../../harness/tool-scope";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
 import type { PipeEmit, } from "./pipe";
@@ -23,7 +25,18 @@ export interface CommandContext {
   /** Active chat summary — `worldId` is the chat's resolved world (not the chat type) */
   activeChat?: { id: string; mode?: string; type?: string; worldId?: string };
   currentCharacter?: { id: string; name: string; display_name?: string };
-  messages?: { id: string; role: string; content: string; created_at: string }[];
+  messages?: {
+    id: string;
+    role: string;
+    content: string;
+    created_at: string;
+  }[];
+  /**
+   * Compaction summary available at dispatch time — the latest valid summary
+   * checkpoint's text on the active branch, threaded by the slash-command
+   * dispatch. Drives `{{summary}}`; absent → renders empty.
+   */
+  summary?: string;
   /** The calling participant's role in the chat (from `chat_participants`). */
   roleInChat?: ChatParticipantRole;
   /**
@@ -46,6 +59,13 @@ export interface CommandContext {
    * permissions — fail closed.
    */
   userRole?: string | null;
+  /**
+   * Caller-supplied cwd/env scope for external tools. Unset on legacy callers;
+   * see `src/harness/tool-scope.ts` for the guard contract.
+   */
+  scope?: ExternalToolScope;
+  /** Server-issued repo scope from the request boundary; never from body/args. */
+  readonly principal?: RepoAccessPrincipal;
 }
 
 /** Result returned by a command handler */
@@ -57,6 +77,12 @@ export interface CommandResult {
   actionPayload?: Record<string, unknown>;
   /** Whether to prevent sending the message to the LLM */
   handled: boolean;
+  /**
+   * Set for handlers that display untrusted output (tool/file contents).
+   * Such rows stay visible in chat but are stored as `tool_result`, which the
+   * prompt history excludes, so they cannot be replayed as system instructions.
+   */
+  untrusted?: boolean;
   /**
    * What this command pipes into the next `|` stage's `{{pipe}}` macro.
    * Omitted = the system message pipes through (empty when none).

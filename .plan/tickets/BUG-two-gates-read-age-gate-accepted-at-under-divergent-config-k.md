@@ -33,3 +33,7 @@ The age gate feature was built in two stages: first the explicit `ageGate.*` end
 - [ ] A test covers: user with `age_gate_accepted_at` set passes both gates regardless of `nsfw.nsfwMinAge`; user without it is blocked by both
 
 **Resolved:** 2026-10-26 registry-driven close: git issue b5ecf3f (registry tip: 9d5477924 Konstantin Fedotov Close issue)
+
+## Amendment (2026-12-19, W6 — NS-nsfwminage-dead)
+
+Operator ruling 5a: `nsfwMinAge` has been removed (`src/nsfw/runtime-config.ts`, admin route/UI, env map, hot-apply, health panel); `ageGate.minimumAge` is the single age threshold. A deprecated never-read optional field remains on `NsfwSection` only so old config files still parse. Documented in `docs/spec/nsfw.md`; schema artifacts regenerated. Evidence: lane W3 note `FIXED-chat-core-fixes-1218-laneW3.md`.

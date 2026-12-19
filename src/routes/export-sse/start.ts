@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import crypto from "node:crypto";
 import { loadConfig, } from "../../config/load";
 import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
-import { jobs, processExport, pruneJobs, sseData, } from "./jobs";
+import { type ExportSseBody, jobs, processExport, sseData, storeExportJob, } from "./jobs";
 import type { ExportJob, HandlerOpts, } from "./types";
 
 /**
@@ -29,7 +29,10 @@ function log(): Logger | null {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
+export function startRoutes(
+  { database, processExport: runExport = processExport, pollMs = 100, }: HandlerOpts,
+  prefix = "/api",
+): Elysia {
   return new Elysia()
     // POST /api/export/progress — Start export and return SSE stream
     .post(`${prefix}/export/progress`, async (ctx: any,) => {
@@ -59,13 +62,12 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
         createdAt: new Date(),
       };
 
-      pruneJobs();
-      jobs.set(jobId, job,);
+      storeExportJob(job,);
 
       // Start processing in background
       void (async () => {
         try {
-          await processExport(jobId, ctx.request, database, userId,);
+          await runExport(jobId, (ctx.body ?? {}) as ExportSseBody, database, userId,);
         } catch (error) {
           log()?.error(
             "Export job failed",
@@ -89,7 +91,7 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
           // instead of throwing from a setInterval tick
           // (BUG-export-sse-start-throws-controller-is-already-closed-on-clie).
           let closed = false;
-          const interval = setInterval(poll, 100,);
+          const interval = setInterval(poll, pollMs,);
 
           function teardown(): void {
             closed = true;
@@ -172,6 +174,13 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
         },
       },);
     }, {
+      // t.Optional so an empty-body POST (old clients, curl one-liners)
+      // still validates and falls back to the characters+chats defaults.
+      body: t.Optional(t.Object({
+        include: t.Optional(t.Array(t.String({ maxLength: 32, },),),),
+        format: t.Optional(t.String({ maxLength: 16, },),),
+        chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
+      },),),
       response: {
         200: SuccessResponse,
         401: ErrorResponse,

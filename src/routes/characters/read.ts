@@ -2,13 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import type { ContentRating, } from "../../db/enums";
+import { canAccessNsfw, } from "../../middleware/nsfw-gate";
+import { isNsfwRating, } from "../../middleware/nsfw-gate/constants";
 import { can, } from "../../users/permissions";
 import {
   ActorIdParams,
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "../nsfw/shared";
 import type { HandlerOpts, } from "./types";
+import { readVoiceBinding, } from "./voice";
 
 /**
  * @param opts
@@ -17,6 +22,9 @@ import type { HandlerOpts, } from "./types";
  */
 export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
+  // Required config (see HandlerOpts); an absent NSFW section fails closed at
+  // the gate instead of falling back to "allow".
+  const nsfwConfig = opts.config;
 
   return new Elysia({ name: "characters-read", },)
     .get(
@@ -44,7 +52,27 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
-        return jsonResponse(actor,);
+        // NSFW rating gate (BUG-character-list-and-detail-expose-nsfw-rated-
+        // characters-to-ga): a non-owner caller who fails the NSFW gate gets
+        // exactly what the gated encounters detail route answers — 403
+        // 'NSFW access denied: <reason>'. Owners and admins are unchanged;
+        // only EXPLICIT nsfw_* ratings are gated.
+        const userId = ctx.userId as string | null;
+        if (
+          !isAdminOrSolo && actor.owner_id !== userId &&
+          actor.content_rating !== null &&
+          isNsfwRating(actor.content_rating as ContentRating,)
+        ) {
+          const gate = await canAccessNsfw(database, nsfwConfig, userId,);
+          if (!gate.allowed) {
+            return nsfwAccessErrorResponse(toNsfwRouteAccessFailure(gate.reason,),);
+          }
+        }
+
+        // Voice description + the linked audio sample travel together so a
+        // voice-clone consumer needs one lookup instead of three.
+        const voice = await readVoiceBinding({ database, actorId: ctx.params.actorId, },);
+        return jsonResponse({ ...actor, voice, },);
       },
       {
         params: ActorIdParams,

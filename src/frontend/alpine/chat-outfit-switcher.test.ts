@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./chat-outfit-switcher";
+
+// Serial: tests share the module-level chat/actor state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type SwitcherState = {
   chatId: string | null;

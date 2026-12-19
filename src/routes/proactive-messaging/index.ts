@@ -16,7 +16,7 @@ import { ProactiveMessagingService, } from "../../chat/proactive";
 import type { ProactiveConfigInput, } from "../../chat/proactive/types";
 import { checkChatAccess, } from "../../chat/service";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { Ctx, } from "./auth";
+import { requestAuth, } from "../http-utils/handler-context";
 import { authorizeProactiveTarget, } from "./auth";
 import { chatActorQuery, chatQuery, configBody, logErr, } from "./schemas";
 import type { ProactiveRouteOpts, } from "./schemas";
@@ -36,7 +36,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Get config for chat+actor ────────────────────────
     .get(`${R}/config`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         const config = await svc().getConfig(chatId, actorId,);
@@ -58,7 +58,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { chatId, } = ctx.query;
-      const access = await checkChatAccess(database, chatId, userId, (ctx as unknown as Ctx).userRole,);
+      const access = await checkChatAccess(database, chatId, userId, requestAuth(ctx,).userRole,);
       if (!access.ok) {
         return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
       }
@@ -81,7 +81,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Create/update config ──────────────────────────────
     .put(`${R}/config`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       const body = ctx.body as ProactiveConfigInput;
       try {
@@ -103,7 +103,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Check if should message now ───────────────────────
     .get(`${R}/check`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         const result = await svc().checkShouldMessage(chatId, actorId,);
@@ -123,7 +123,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Record message sent ───────────────────────────────
     .post(`${R}/record-sent`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         await svc().recordSent(chatId, actorId,);
@@ -143,7 +143,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Reset backoff (user responded) ────────────────────
     .post(`${R}/reset-backoff`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         await svc().resetBackoff(chatId, actorId,);
@@ -172,7 +172,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Increment backoff (user did not respond) ─────────────
     .post(`${R}/backoff`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         await svc().incrementBackoff(chatId, actorId,);
@@ -192,7 +192,7 @@ export function proactiveMessagingRoutes(opts: ProactiveRouteOpts, prefix = "/ap
     // ── Delete config ─────────────────────────────────────
     .delete(`${R}/config`, async (ctx,) => {
       const { chatId, actorId, } = ctx.query;
-      const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
+      const auth = await authorizeProactiveTarget(database, requestAuth(ctx,), chatId, actorId,);
       if (typeof auth !== "string") { return auth; }
       try {
         const deleted = await svc().deleteConfig(chatId, actorId,);

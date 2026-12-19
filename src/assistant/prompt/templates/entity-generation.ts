@@ -97,7 +97,7 @@ export function resolveEntityGenerationPrompt(
   const override = config?.templates?.llm?.entityGeneration?.[kind];
   if (override) {
     return override.includes("{description}",)
-      ? override.replace("{description}", description,)
+      ? override.replace("{description}", () => description,)
       : `${override} Description: ${description}`;
   }
 

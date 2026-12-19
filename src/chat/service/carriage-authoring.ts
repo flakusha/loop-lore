@@ -17,7 +17,7 @@ import type { DB, } from "../../db/schema";
 import type { GenerationMessage, } from "../../generation/gen-types-options";
 import { getLogger, } from "../../logger";
 import { resolveSystemPrompt, } from "../../prompts";
-import { safeJsonParse, } from "../../utils";
+import { asError, safeJsonParse, } from "../../utils";
 import { healCarriage, type HealingCancelReason, } from "../../utils/structured-output";
 import type { GmConfig, } from "../types/config";
 import { type CarriageRecord, listCarriage, recordCarriage, } from "./carriage";
@@ -156,7 +156,7 @@ export async function authorCarriageIfEnabled(
   } catch (error) {
     getLog().warn("Background carriage authoring failed", {
       chatId: opts.chatId,
-      error: (error as Error).message,
+      error: asError(error,).message,
     },);
   }
 }

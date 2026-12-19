@@ -38,7 +38,12 @@ export function removeRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
-        if (actor.owner_id !== userId && !can(ctx.userRole, "admin.character",)) {
+        const isOwner = actor.owner_id === userId;
+        const canDelete = isOwner
+          ? (can(ctx.userRole, "character.delete_own",) || can(ctx.userRole, "character.delete_any",))
+          : can(ctx.userRole, "character.delete_any",);
+
+        if (!canDelete) {
           return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 

@@ -43,3 +43,7 @@ export * from "./comfyui-builder";
 export * from "./branch-merges";
 export * from "./emotion-avatars";
 export * from "./image-edit";
+export * from "./comfyui-models";
+export * from "./generation";
+export * from "./character-sources";
+export * from "./character-updates";

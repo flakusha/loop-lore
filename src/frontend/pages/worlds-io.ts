@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── World import/export — separate module so pages/worlds.ts stays < 250 lines ──
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, safeJsonParse, } from "../alpine/json";
 import { eventTarget, refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
@@ -40,7 +41,9 @@ globalThis.importWorld = async function(event: Event,) {
     // feFetch THROWS on any non-2xx (it never hands back the Response), so
     // the API's own error message is unreachable here — surface the thrown
     // error instead of a blanket "Network error".
-    const data = (await res.json()) as { id: string; imported: Record<string, number> };
+    const parsed2 = await safeResponseJson(res,) as any;
+    if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+    const data = parsed2 as { id: string; imported: Record<string, number> };
     document.querySelector("#import-world-modal",)?.classList.remove("open",);
     let totalImported = 0;
     const counts = data.imported ?? {};

@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Frontend handlers for the audio actions: prompt-driven sound-effect and
- * music generation (both POST /api/v1/generation/audio) and the external
- * music link, which reuses the chat's music-links flow.
+ * Frontend handlers for the audio actions: prompt-driven sound-effect,
+ * music and voice-narration generation (all POST /api/v1/generation/audio)
+ * and the external music link, which reuses the chat's music-links flow.
  */
 
 import { t, } from "../i18n";
+import { mediaGenOptionsFrom, mergeMediaAudioOptions, } from "../media-gen-options";
 import type { ChatState, } from "../types";
 import { type DispatchCtx, dispatchGenerationAction, } from "./generation-helpers";
 
@@ -32,8 +33,27 @@ export const audioActionHandlers: Record<string, AudioActionHandler> = {
     await dispatchGenerationAction(
       ctx,
       "/api/v1/generation/audio",
-      { prompt: (payload?.prompt as string) ?? "", seconds: (payload?.seconds as number) ?? 30, chatId, },
+      mergeMediaAudioOptions(
+        { prompt: (payload?.prompt as string) ?? "", chatId, },
+        mediaGenOptionsFrom(ctx,) ?? {},
+        (payload?.seconds as number) ?? 30,
+      ),
       "Music generation",
+      chatId,
+    );
+  },
+
+  "generate-voice": async (ctx, payload, chatId,) => {
+    await dispatchGenerationAction(
+      ctx,
+      "/api/v1/generation/audio",
+      {
+        prompt: (payload?.text as string) ?? "",
+        subtype: "tts",
+        ...(typeof payload?.messageId === "string" ? { messageId: payload.messageId, } : {}),
+        chatId,
+      },
+      "Voice narration",
       chatId,
     );
   },

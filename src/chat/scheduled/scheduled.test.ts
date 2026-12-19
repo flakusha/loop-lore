@@ -13,10 +13,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:te
 import type { Kysely, } from "kysely";
 import { initAgeGate, } from "../../age-gate/controller";
 import type { Config, } from "../../config/schema";
+import { createConfigSchema, } from "../../config/schema-class";
 import { initSmk, } from "../../crypto";
 import { AgeGateMode, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -536,5 +538,76 @@ describe("dispatchDue — age-gate send-time enforcement", () => {
       .execute();
 
     expect(delivered.length,).toBe(1,);
+  });
+});
+
+describe("dispatchDue — NSFW consent send-time enforcement", () => {
+  let db: Kysely<DB>;
+  let userId: string;
+  let chatId: string;
+
+  beforeEach(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+
+    userId = uid();
+    await insertUsers(db, userId, "Scheduler", { id: userId as never, },);
+    await insertActors(db, "Scheduler Actor", { id: userId as never, actor_type: "user" as never, },);
+    chatId = uid();
+    await insertChats(db, "NSFW Chat", userId, { id: chatId as never, },);
+    // A character participant is what the chat-actors consent gate rates.
+    await insertActors(db, "Kai", {
+      id: "char-dispatch-nsfw",
+      actor_type: "character" as never,
+      agent_type: "ai" as never,
+      content_rating: "nsfw_mild",
+    } as never,);
+
+    await db.insertInto("chat_participants",).values({
+      chat_id: chatId,
+      actor_id: "char-dispatch-nsfw",
+      role_in_chat: "member",
+    },).execute();
+  },);
+
+  /** @param body */
+  async function park(body: string,): Promise<void> {
+    const result = await scheduleMessage(db, {
+      chatId,
+      authorId: userId,
+      body,
+      sendAt: new Date(Date.now() - 60_000,).toISOString(),
+    },);
+
+    if (!("ok" in result)) { throw new Error(`park failed: ${result.message}`,); }
+  }
+
+  async function deliveredCount(body: string,): Promise<number> {
+    const rows = await db
+      .selectFrom("messages",)
+      .select("id",)
+      .where("chat_id", "=", chatId,)
+      .where("content", "=", body,)
+      .execute();
+
+    return rows.length;
+  }
+
+  test("a due message is HELD while a participant character is NSFW-rated without consent", async () => {
+    const nsfwConfig = createConfigSchema().defaults as Config;
+    nsfwConfig.nsfw.allowNsfw = true;
+    nsfwConfig.nsfw.consentRequired = true;
+
+    await park("nsfw scheduled body",);
+    const summary = await dispatchDue(db, nsfwConfig,);
+
+    expect(summary.held,).toBe(1,);
+    expect(await deliveredCount("nsfw scheduled body",),).toBe(0,);
+
+    await recordNsfwConsent({ database: db, chatId, userId, action: "given", },);
+    const sent = await dispatchDue(db, nsfwConfig,);
+
+    expect(sent.sent,).toBe(1,);
+    expect(await deliveredCount("nsfw scheduled body",),).toBe(1,);
   });
 });

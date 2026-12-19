@@ -18,10 +18,25 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../chat/service";
 import { PlanItemKind, PlanItemState, PlanLinkRelation, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
-import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { asError, } from "../utils";
+import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+
+const PlanItemResponseSchema = t.Object({
+  id: t.String(),
+  owner_id: t.String(),
+  chat_id: t.Union([t.String(), t.Null(),],),
+  title: t.String(),
+  state: t.String(),
+  kind: t.String(),
+  position: t.Number(),
+  parent_id: t.Union([t.String(), t.Null(),],),
+  created_at: t.String(),
+  updated_at: t.String(),
+},);
 
 /**
  * @param opts
@@ -31,6 +46,16 @@ import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
  */
 export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   const service: PlanningService = createPlanningService(database,);
+
+  /** Plan item by id, scoped to its owner — the 404 guard shared by the by-id handlers. */
+  async function ownedPlan(ctx: { params: { id: string } }, userId: string,) {
+    const item = await service.get(ctx.params.id,);
+    if (!item || item.owner_id !== userId) {
+      return jsonError("Not found", 404,);
+    }
+
+    return item;
+  }
 
   return new Elysia({ name: "planning", },)
     .get(
@@ -42,22 +67,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         return jsonResponse(items,);
       },
       {
-        response: {
-          200: t.Array(
-            t.Object({
-              id: t.String(),
-              owner_id: t.String(),
-              chat_id: t.Union([t.String(), t.Null(),],),
-              title: t.String(),
-              state: t.String(),
-              kind: t.String(),
-              position: t.Number(),
-              parent_id: t.Union([t.String(), t.Null(),],),
-              created_at: t.String(),
-              updated_at: t.String(),
-            },),
-          ),
-        },
+        response: { 200: t.Array(PlanItemResponseSchema,), },
       },
     )
     .post(
@@ -68,6 +78,20 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         const body = ctx.body as Record<string, unknown>;
         if (!body.title || typeof body.title !== "string") {
           return jsonError("title is required", 400,);
+        }
+
+        // Validate a concrete chat reference before the insert — an unknown
+        // or inaccessible chat is a client error (400), not a foreign-key 500.
+        const chatId = typeof body.chat_id === "string" && body.chat_id.length > 0
+          ? body.chat_id
+          : null;
+
+        if (chatId && !chatId.startsWith("workflow:",)) {
+          const { userRole, } = extractAuth(ctx,);
+          const access = await checkChatAccess(database, chatId, userId, userRole,);
+          if (!access.ok) {
+            return jsonError("chat_id does not reference an accessible chat", 400,);
+          }
         }
 
         const item = await service.create({
@@ -96,28 +120,13 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const item = await service.get(ctx.params.id,);
-        if (!item || item.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const item = await ownedPlan(ctx, userId,);
+        if (item instanceof Response) { return item; }
 
         return jsonResponse(item,);
       },
       {
-        response: {
-          200: t.Object({
-            id: t.String(),
-            owner_id: t.String(),
-            chat_id: t.Union([t.String(), t.Null(),],),
-            title: t.String(),
-            state: t.String(),
-            kind: t.String(),
-            position: t.Number(),
-            parent_id: t.Union([t.String(), t.Null(),],),
-            created_at: t.String(),
-            updated_at: t.String(),
-          },),
-        },
+        response: { 200: PlanItemResponseSchema, },
       },
     )
     .patch(
@@ -125,10 +134,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const item = await service.update(ctx.params.id, {
@@ -155,10 +162,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         await service.delete(ctx.params.id,);
         return new Response(null, { status: 204, },);
@@ -169,10 +174,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const target = body.state as PlanItemState;
@@ -185,7 +188,7 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           if (!item) { return jsonError("Not found", 404,); }
           return jsonResponse(item,);
         } catch (err) {
-          return jsonError((err as Error).message, 409,);
+          return jsonError(asError(err,).message, 409,);
         }
       },
       { body: t.Object({ state: t.String(), },), },
@@ -195,10 +198,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
         const toId = body.to_id as string;
@@ -222,10 +223,8 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
       async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
-        const existing = await service.get(ctx.params.id,);
-        if (!existing || existing.owner_id !== userId) {
-          return jsonError("Not found", 404,);
-        }
+        const existing = await ownedPlan(ctx, userId,);
+        if (existing instanceof Response) { return existing; }
 
         const links = await service.listLinks(ctx.params.id,);
         return jsonResponse(links,);

@@ -19,6 +19,7 @@ import {
   loadRoles,
   rescanProviders,
   setFetch,
+  setServerReadyGate,
   testProviderConnection,
 } from "./models-api";
 
@@ -44,14 +45,17 @@ function fail<T,>(status: number,): Promise<FetchResult<T>> {
 }
 
 function stub<T,>(result: () => Promise<FetchResult<T>>,): void {
-  setFetch(<U,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<U>> => {
-    calls.push({ url, options: options ?? {}, },);
-    return result() as Promise<FetchResult<U>>;
-  },);
+  setFetch(
+    <U,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<U>> => {
+      calls.push({ url, options: options ?? {}, },);
+      return result() as Promise<FetchResult<U>>;
+    },
+  );
 }
 
 afterEach(() => {
   setFetch(realFetch,);
+  setServerReadyGate();
   calls.length = 0;
 },);
 
@@ -122,5 +126,22 @@ describe("models-api", () => {
   it("propagates a network failure as the error message", async () => {
     stub((): Promise<never> => Promise.reject(new Error("ECONNREFUSED",),));
     expect(await loadRoles(undefined,),).toEqual({ ok: false, error: "ECONNREFUSED", },);
+  });
+
+  it("waits for the readiness gate before issuing a call", async () => {
+    const gate = Promise.withResolvers<void>();
+    let fetches = 0;
+    setServerReadyGate(() => gate.promise);
+    stub(() => {
+      fetches += 1;
+      return ok({ providers: [], },);
+    },);
+
+    const pending = loadPublicProviders();
+    await Promise.resolve();
+    expect(fetches,).toBe(0,);
+    gate.resolve();
+    await pending;
+    expect(fetches,).toBe(1,);
   });
 });

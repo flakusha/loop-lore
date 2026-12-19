@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 260
+// size-allow: 274
 
+import { asError, } from "../../../utils";
 import { showToast, } from "../../ui";
 import { t, } from "../i18n";
 import {
@@ -17,6 +18,16 @@ import type { ProviderPayload, } from "./api";
 import { deriveProviderName, MODEL_ROLES, PROVIDER_PRESETS, } from "./presets";
 import type { ProviderDescriptor, } from "./presets";
 
+/** True when a base URL points at this machine (mirrors isLoopbackBaseUrl on the server). */
+function isLoopbackUrl(baseUrl: string,): boolean {
+  try {
+    const host = new URL(baseUrl,).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
 /** State of the two-screen provider connection wizard. */
 export interface ProviderWizardState {
   open: boolean;
@@ -26,8 +37,12 @@ export interface ProviderWizardState {
   label: string;
   baseUrl: string;
   model: string;
+  /** Which provider family the save materializes — set by the preset picker. */
+  kind: string;
   apiKey: string;
   setDefault: boolean;
+  /** Whether users may route their own BYO keys to this provider. */
+  allowUserApiKey: boolean;
   hasStoredKey: boolean;
   saving: boolean;
   error: string;
@@ -98,8 +113,10 @@ export function createProviderWizard(): ProviderWizardSlice {
     label: "",
     baseUrl: "",
     model: "",
+    kind: "openai-compatible",
     apiKey: "",
     setDefault: false,
+    allowUserApiKey: true,
     hasStoredKey: false,
     saving: false,
     error: "",
@@ -129,8 +146,10 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.label = "";
       this.wizard.baseUrl = "";
       this.wizard.model = "";
+      this.wizard.kind = "openai-compatible";
       this.wizard.apiKey = "";
       this.wizard.setDefault = false;
+      this.wizard.allowUserApiKey = true;
       this.wizard.hasStoredKey = false;
       this.wizard.error = "";
       this.wizard.savedName = "";
@@ -163,6 +182,9 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.label = preset.label;
       this.wizard.baseUrl = preset.baseUrl;
       this.wizard.model = preset.model;
+      this.wizard.kind = preset.kind;
+      // Local servers must never receive a user's BYO key.
+      this.wizard.allowUserApiKey = !isLoopbackUrl(preset.baseUrl,);
     },
 
     editProvider(this: ProviderWizardScope, name: string,): void {
@@ -174,8 +196,10 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.label = provider.label;
       this.wizard.baseUrl = provider.baseUrl;
       this.wizard.model = provider.model;
+      this.wizard.kind = provider.kind ?? preset?.kind ?? "openai-compatible";
       this.wizard.apiKey = "";
       this.wizard.hasStoredKey = provider.hasApiKey;
+      this.wizard.allowUserApiKey = provider.allowUserApiKey !== false;
       this.wizard.setDefault = false;
       this.wizard.error = "";
       this.wizard.step = 1;
@@ -195,7 +219,13 @@ export function createProviderWizard(): ProviderWizardSlice {
         baseUrl: this.wizard.baseUrl,
         model: this.wizard.model,
         setDefault: this.wizard.setDefault,
+        allowUserApiKey: this.wizard.allowUserApiKey,
       };
+
+      // The backend defaults an absent kind to openai-compatible — only the
+      // native families travel the wire, so the default payload shape is
+      // untouched.
+      if (this.wizard.kind !== "openai-compatible") { payload.kind = this.wizard.kind; }
 
       if (this.wizard.apiKey !== "") { payload.apiKey = this.wizard.apiKey; }
       this.wizard.saving = true;
@@ -211,7 +241,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadProviders();
       } catch (err) {
         const status = (err as { status?: number }).status;
-        this.wizard.error = (err as Error).message || t("toasts.failed",);
+        this.wizard.error = asError(err,).message || t("toasts.failed",);
         if (status !== 400) { showToast("error", t("toasts.networkError",),); }
       } finally {
         this.wizard.saving = false;
@@ -232,18 +262,26 @@ export function createProviderWizard(): ProviderWizardSlice {
         showToast("success", t("toasts.providerDeleted",),);
         await this.loadProviders();
       } catch (err) {
-        this.wizard.error = (err as Error).message || t("toasts.failed",);
+        this.wizard.error = asError(err,).message || t("toasts.failed",);
         showToast("error", this.wizard.error,);
       }
     },
 
     async loadProviders(this: ProviderWizardScope,): Promise<void> {
-      this.wizard.providers = await listSetupProviders();
+      try {
+        this.wizard.providers = await listSetupProviders();
+      } catch (err) {
+        this.wizard.error = asError(err,).message || t("toasts.networkError",);
+      }
     },
 
     async loadSetupState(this: ProviderWizardScope,): Promise<void> {
-      const checks = await fetchSetupChecks();
-      this.wizard.setupHints = (checks ?? []).filter((c,) => !c.ok).map((c,) => c.hint ?? c.id);
+      try {
+        const checks = await fetchSetupChecks();
+        this.wizard.setupHints = checks.filter((c,) => !c.ok).map((c,) => c.hint ?? c.id);
+      } catch (err) {
+        this.wizard.error = asError(err,).message || t("toasts.networkError",);
+      }
     },
 
     async testConnection(this: ProviderWizardScope,): Promise<void> {
@@ -266,7 +304,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadSetupState();
       } catch (err) {
         this.wizard.testStatus = "error";
-        this.wizard.testError = (err as Error).message || t("toasts.networkError",);
+        this.wizard.testError = asError(err,).message || t("toasts.networkError",);
       } finally {
         this.wizard.testing = false;
       }
@@ -282,7 +320,7 @@ export function createProviderWizard(): ProviderWizardSlice {
         await this.loadSetupState();
         showToast("success", t("toasts.roleUpdatedFor", { role: this.wizard.role, },),);
       } catch (err) {
-        showToast("error", (err as Error).message || t("toasts.networkError",),);
+        showToast("error", asError(err,).message || t("toasts.networkError",),);
       } finally {
         this.wizard.roleSaving = false;
       }

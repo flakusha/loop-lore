@@ -2,21 +2,38 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { MessageRole, } from "../../db/enums";
-import { safeJsonStringify, } from "../../utils";
+import { isRecord, safeJsonParse, safeJsonStringify, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { renderShortcodes, } from "../shortcode-emoji";
-import type { MessageData, } from "./types";
+// The canonical server-side helper (`Bun.escapeHTML` since the adoption).
+// Equivalent coverage to the old local copy — the apostrophe was already
+// encoded, only the entity spelling differs (`&#x27;` vs `&#039;`) — so the
+// duplicate table is gone.
+import { escapeHtml, } from "../views/escape-html";
+import type { ExportedAttachment, MessageData, } from "./types";
 
 /**
- * @param text
+ * Parse a stored `messages.attachments` JSON payload, keeping only entries
+ * that carry an asset id. Invalid or empty payloads yield an empty list.
+ * @param raw - stored JSON string
+ * @returns attachment metadata in stored order
  */
-function escapeHtml(text: string,): string {
-  return text
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",)
-    .replaceAll("'", "&#039;",);
+export function parseStoredAttachments(raw: string | null,): ExportedAttachment[] {
+  if (!raw) { return []; }
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok || !Array.isArray(parsed.value,)) { return []; }
+  const out: ExportedAttachment[] = [];
+  for (const entry of parsed.value) {
+    if (!isRecord(entry,) || typeof entry.assetId !== "string" || entry.assetId === "") { continue; }
+    out.push({
+      assetId: entry.assetId,
+      ...(typeof entry.order === "number" && Number.isFinite(entry.order,) ? { order: entry.order, } : {}),
+      ...(typeof entry.caption === "string" ? { caption: entry.caption, } : {}),
+      ...(typeof entry.label === "string" ? { label: entry.label, } : {}),
+    },);
+  }
+
+  return out;
 }
 
 /**
@@ -61,11 +78,12 @@ export function formatMarkdown(chat: { name: string; type: string; mode: string 
  * @param chat.type
  * @param chat.mode
  * @param chat.created_at
+ * @param chat.author_note
  * @param messages
  * @returns {string}
  */
 export function formatJson(
-  chat: { id: string; name: string; type: string; mode: string; created_at: string },
+  chat: { id: string; name: string; type: string; mode: string; created_at: string; author_note: string | null },
   messages: MessageData[],
 ): string {
   const sr = safeJsonStringify(
@@ -76,6 +94,7 @@ export function formatJson(
         type: chat.type,
         mode: chat.mode,
         created_at: chat.created_at,
+        author_note: chat.author_note,
       },
       messages: Array.from(messages, (m,) => ({
         id: m.id,
@@ -85,6 +104,7 @@ export function formatJson(
         created_at: m.created_at,
         model_id: m.model_id,
         token_count: m.token_count_total,
+        ...(m.attachments && m.attachments.length > 0 ? { attachments: m.attachments, } : {}),
       }),),
       exported_at: new Date().toISOString(),
     },
@@ -237,4 +257,30 @@ export function formatPlainText(
   }
 
   return lines.join("\n",);
+}
+
+/**
+ * JSON Lines export: one compact JSON object per message, each line
+ * newline-terminated. Line schema: `{ id, role, name, content, timestamp,
+ * status }` where `timestamp` is ISO 8601 and `status` is always
+ * `"confirmed"` because only confirmed, visible messages are exported.
+ * @param messages
+ * @returns {string}
+ */
+export function formatJsonl(messages: MessageData[],): string {
+  const lines: string[] = [];
+  for (const msg of messages) {
+    const line = safeJsonStringify({
+      id: msg.id,
+      role: msg.role,
+      name: msg.display_name ?? msg.role,
+      content: msg.content,
+      timestamp: sqliteUtcToIso(msg.created_at,),
+      status: "confirmed",
+    },);
+
+    if (line.ok) { lines.push(line.value,); }
+  }
+
+  return lines.length > 0 ? `${lines.join("\n",)}\n` : "";
 }

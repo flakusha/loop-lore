@@ -4,13 +4,14 @@
 // ── In-chat message search — highlight + keyboard navigation ──
 //
 // Adds a search toggle to the chat header (🔍). When opened, a search bar
-// queries the FTS-backed GET /api/v1/messages/search endpoint (scoped to the
+// queries the FTS-backed GET /api/v1/search endpoint (scoped to the
 // active chat), highlights matched message bubbles, shows an "N / M matches"
 // counter, and supports Enter/Shift+Enter plus ↑/↓ navigation. Escape closes
 // the bar and clears highlights.
 //
 // Message bubbles carry `data-message-id` (see components/chat/message-list.html);
 // highlights are applied by toggling CSS classes on those elements.
+import { safeResponseJson, } from "../../utils";
 import { callChatStateAction, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
@@ -20,6 +21,12 @@ const log = rootLog.child({ module: "message-search", },);
 
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 50;
+/**
+ * Bound on older pages loaded while navigating to an absent hit: 10 pages x
+ * 50 messages per explicit step. Past the bound the search bar offers
+ * "Load older and continue" instead of fetching unboundedly.
+ */
+export const SEARCH_NAV_MAX_OLDER_PAGES = 10;
 
 /**
  * Message search state + methods, spread into the chat page component
@@ -33,6 +40,9 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   _msgSearchIndex: 0,
   _msgSearchLoading: false,
   _msgSearchDebounce: null as ReturnType<typeof setTimeout> | null,
+  /** Bumped per request; a stale response is dropped before it writes state. */
+  _msgSearchToken: 0,
+  _msgSearchNeedsOlder: false,
 
   /**
    * @returns {void}
@@ -80,26 +90,34 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     this._msgSearchLoading = true;
+    const token = ++this._msgSearchToken;
     try {
-      const url = `/api/v1/messages/search?chatId=${encodeURIComponent(chatId,)}&q=${
+      const url = `/api/v1/search?chatId=${encodeURIComponent(chatId,)}&q=${
         encodeURIComponent(q,)
       }&limit=${SEARCH_LIMIT}`;
 
       const res = await apiFetch(url,);
+      // A newer query (or a chat switch) supersedes this response.
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
       if (!res.ok) {
         this._msgSearchMatches = [];
         this._msgSearchTotal = 0;
         return;
       }
 
-      const body = (await res.json()) as {
-        results?: { messageId: string }[];
-        total?: number;
+      const body = (await safeResponseJson(res,)) as {
+        messages?: { messageId: string }[];
       };
 
-      this._msgSearchMatches = Array.from(body.results ?? [], (r,) => r.messageId,);
-      this._msgSearchTotal = body.total ?? this._msgSearchMatches.length;
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      this._msgSearchMatches = Array.from(body.messages ?? [], (r,) => r.messageId,);
+      this._msgSearchTotal = this._msgSearchMatches.length;
       this._msgSearchIndex = 0;
+      this._msgSearchNeedsOlder = false;
       this.applyMessageSearchHighlights();
       this.scrollToSearchMatch(0,);
     } catch (error) {
@@ -120,6 +138,10 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     scope.querySelectorAll<HTMLElement>(".search-match-active",).forEach((el,) =>
       el.classList.remove("search-match-active",)
     );
+
+    // Clear the previous query's marks first, or bubbles that no longer match
+    // keep their .search-match class and the counter undercounts highlights.
+    scope.querySelectorAll<HTMLElement>(".search-match",).forEach((el,) => el.classList.remove("search-match",));
 
     const matches = this._msgSearchMatches;
     if (matches.length > 0) {
@@ -145,16 +167,61 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   },
 
   /**
+   * Scroll to match `index`. When the hit is absent from the rendered list,
+   * load older pages (bounded, scroll-restore suppressed) until it appears,
+   * then highlight + scroll after Alpine settles. Past the bound, flag
+   * `_msgSearchNeedsOlder` so the bar can offer an explicit continue.
    * @param {number} index
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  scrollToSearchMatch(index: number,) {
+  async scrollToSearchMatch(index: number,) {
     const id = this._msgSearchMatches[index];
     if (!id) { return; }
-    const el = this.$refs.messageList?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,) ??
-      document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,);
+    const findEl = () =>
+      this.$refs.messageList?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,) ??
+        (typeof document !== "undefined"
+          ? document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,)
+          : null);
 
-    el?.scrollIntoView({ behavior: "smooth", block: "center", },);
+    const el = findEl();
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center", },);
+      return;
+    }
+
+    const chatId = this.activeChat;
+    const token = this._msgSearchToken;
+    this._msgSearchNeedsOlder = false;
+    for (let page = 0; page < SEARCH_NAV_MAX_OLDER_PAGES; page++) {
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      if (this.hasMoreMessages === false || typeof this.loadOlderMessages !== "function") { return; }
+      await this.loadOlderMessages({ preserveScroll: false, },);
+      await new Promise<void>((resolve,) => {
+        if (this.$nextTick) { this.$nextTick(() => resolve()); }
+        else { resolve(); }
+      },);
+
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      const found = findEl();
+      if (found) {
+        this.applyMessageSearchHighlights();
+        found.scrollIntoView({ behavior: "smooth", block: "center", },);
+        return;
+      }
+
+      if ((this.hasMoreMessages as boolean | undefined) === false) { return; }
+    }
+
+    if (token === this._msgSearchToken && this.activeChat === chatId) { this._msgSearchNeedsOlder = true; }
+  },
+
+  /** Continue past the navigation bound toward the current match. */
+  /**
+   * @returns {void}
+   */
+  continueSearchLoadOlder() {
+    this._msgSearchNeedsOlder = false;
+    void this.scrollToSearchMatch(this._msgSearchIndex,);
   },
 
   /**
@@ -197,6 +264,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     this._msgSearchMatches = [];
     this._msgSearchTotal = 0;
     this._msgSearchIndex = 0;
+    this._msgSearchNeedsOlder = false;
     this.applyMessageSearchHighlights();
   },
 };

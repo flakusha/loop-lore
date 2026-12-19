@@ -36,7 +36,7 @@ import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-import { getLogger, } from "../../logger";
+import { log, } from "./log";
 
 /**
  * Read the app-level auth derive's role.
@@ -50,11 +50,6 @@ import { getLogger, } from "../../logger";
 function roleOf(ctx: unknown,): string | null {
   const role = (ctx as { userRole?: unknown }).userRole;
   return typeof role === "string" ? role : null;
-}
-
-/** */
-function log() {
-  return getLogger().child({ module: "plugins", },);
 }
 
 /**
@@ -200,7 +195,11 @@ export function pluginMgmtRoutes(
         // default. This also drops stored config overrides — cleanup, not
         // preservation.
         try {
-          await database.deleteFrom("plugin_state",).where("name", "=", name,).execute();
+          await database
+            .deleteFrom("plugin_state",)
+            .where("name", "=", name,)
+            .where("origin", "=", plugin.origin,)
+            .execute();
         } catch (error) {
           log().error({
             message: "Failed to delete plugin state row",

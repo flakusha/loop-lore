@@ -65,7 +65,7 @@ export interface ChatCoreState
   selectChat(chatId: string,): Promise<void>;
   loadChatKey(chatId: string, encryptionLevel?: string | null,): Promise<void>;
   loadMessages(): Promise<void>;
-  loadOlderMessages(): Promise<void>;
+  loadOlderMessages(opts?: { preserveScroll?: boolean },): Promise<void>;
   setupInfiniteScroll(): void;
   scrollToBottom(): void;
   setupScrollDetection(): void;
@@ -90,7 +90,8 @@ export interface ChatCoreState
   loadImpersonationState(): Promise<void>;
   loadChatParticipants(): Promise<void>;
   toggleImpersonation(): Promise<void>;
-  generateImageFromMessage(msgId: string,): Promise<void>;
+  /** Open the prompt editor, or send when an edited prompt is supplied. */
+  generateImageFromMessage(msgId: string, promptOverride?: string,): Promise<void>;
   captionMessage(msgId: string,): Promise<void>;
   forwardMessage(msgId: string,): Promise<void>;
   runMessageAiAction(

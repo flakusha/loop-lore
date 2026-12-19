@@ -7,6 +7,7 @@
  * Loaded lazily when the audit tab opens; supports cursor pagination and
  * per-action filtering against GET /api/v1/actors/:actorId/memories/audit.
  */
+import { safeResponseJson, } from "../../../utils";
 import type { AuditAction, AuditEntry, ChatState, } from "../types";
 import {
   AUDIT_ACTIONS,
@@ -56,6 +57,7 @@ export const memoryPanelAudit: Partial<ChatState> & ThisType<ChatState> = {
    */
   async loadAudit(action?: AuditAction | null,) {
     const filter = action === undefined ? this.memoryPanel.auditActionFilter : action;
+    const actorId = this._getCharacterActorId();
     if (action !== undefined) { this.memoryPanel.auditActionFilter = action; }
     this.memoryPanel.auditLoading = true;
     this.memoryPanel.auditError = null;
@@ -69,18 +71,22 @@ export const memoryPanelAudit: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const res = await globalThis.apiFetch(url,);
+      if (this._getCharacterActorId() !== actorId) { return; }
       if (!res.ok) { throw new Error(`audit fetch failed: ${res.status}`,); }
-      const page = (await res.json()) as { entries: AuditApiRow[]; nextCursor?: string | null };
+      const page = (await safeResponseJson(res,)) as { entries: AuditApiRow[]; nextCursor?: string | null };
+      if (this._getCharacterActorId() !== actorId) { return; }
+      if (page === null) { throw new Error("Malformed JSON response",); }
       this.memoryPanel.auditEntries = page.entries.map((r,) => toAuditEntry(r,));
       this.memoryPanel.auditCursor = page.nextCursor ?? null;
       this.memoryPanel.auditHasMore = !!page.nextCursor;
     } catch (err) {
+      if (this._getCharacterActorId() !== actorId) { return; }
       this.memoryPanel.auditError = err instanceof Error ? err.message : String(err,);
       this.memoryPanel.auditEntries = [];
       this.memoryPanel.auditCursor = null;
       this.memoryPanel.auditHasMore = false;
     } finally {
-      this.memoryPanel.auditLoading = false;
+      if (this._getCharacterActorId() === actorId) { this.memoryPanel.auditLoading = false; }
     }
   },
 
@@ -91,14 +97,18 @@ export const memoryPanelAudit: Partial<ChatState> & ThisType<ChatState> = {
    */
   async loadMoreAudit() {
     if (!this.memoryPanel.auditHasMore || this.memoryPanel.auditLoading) { return; }
+    const actorId = this._getCharacterActorId();
     this.memoryPanel.auditLoading = true;
     this.memoryPanel.auditError = null;
     try {
       const url = this._auditUrl(this.memoryPanel.auditCursor, this.memoryPanel.auditActionFilter,);
       if (!url) { return; }
       const res = await globalThis.apiFetch(url,);
+      if (this._getCharacterActorId() !== actorId) { return; }
       if (!res.ok) { throw new Error(`audit fetch failed: ${res.status}`,); }
-      const page = (await res.json()) as { entries: AuditApiRow[]; nextCursor?: string | null };
+      const page = (await safeResponseJson(res,)) as { entries: AuditApiRow[]; nextCursor?: string | null };
+      if (this._getCharacterActorId() !== actorId) { return; }
+      if (page === null) { throw new Error("Malformed JSON response",); }
       this.memoryPanel.auditEntries = [
         ...this.memoryPanel.auditEntries,
         ...page.entries.map((r,) => toAuditEntry(r,)),
@@ -107,9 +117,10 @@ export const memoryPanelAudit: Partial<ChatState> & ThisType<ChatState> = {
       this.memoryPanel.auditCursor = page.nextCursor ?? null;
       this.memoryPanel.auditHasMore = !!page.nextCursor;
     } catch (err) {
+      if (this._getCharacterActorId() !== actorId) { return; }
       this.memoryPanel.auditError = err instanceof Error ? err.message : String(err,);
     } finally {
-      this.memoryPanel.auditLoading = false;
+      if (this._getCharacterActorId() === actorId) { this.memoryPanel.auditLoading = false; }
     }
   },
 

@@ -22,6 +22,7 @@ import { ConcurrencyLimiter, } from "./concurrency-limiter";
 import { createInternalHandle, } from "./internal-handle";
 import type { InternalHandle, } from "./internal-handle";
 import { PriorityQueue, } from "./priority-queue";
+import { DEFAULT_RUN_TIMEOUT_MS, } from "./resource-manager-types";
 import type {
   QueueEntry,
   ResourceManagerOptions,
@@ -29,7 +30,7 @@ import type {
   ScheduleHandle,
 } from "./resource-manager-types";
 import { RunningHandles, } from "./running-handles";
-export { PriorityLevel, } from "./resource-manager-types";
+export { DEFAULT_RUN_TIMEOUT_MS, PriorityLevel, } from "./resource-manager-types";
 export type {
   Priority,
   PriorityLevel as PriorityLevelT,
@@ -45,6 +46,8 @@ export type {
 export class ResourceManager {
   private readonly defaultMax: number;
   private readonly providerMax: Record<string, number>;
+  /** Deadline for one provider run; a hung backend cannot pin the slot. */
+  private readonly runTimeoutMs: number;
   private readonly limiters = new Map<string, ConcurrencyLimiter>();
   private readonly queues = new Map<string, PriorityQueue<QueueEntry>>();
   /** Per-provider in-flight drain promise (idempotency guard). */
@@ -57,6 +60,7 @@ export class ResourceManager {
   constructor(opts: ResourceManagerOptions = {},) {
     this.defaultMax = opts.defaultMax ?? 4;
     this.providerMax = opts.providerMax ?? {};
+    this.runTimeoutMs = Math.max(1, opts.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS,);
   }
 
   /**
@@ -67,6 +71,15 @@ export class ResourceManager {
     let n = 0;
     for (const lim of this.limiters.values()) { n += lim.inUse; }
     return n;
+  }
+
+  /**
+   * Concurrency ceiling for one provider (the global max unless overridden).
+   * @param provider Provider key.
+   * @returns The ceiling used by that provider limiter.
+   */
+  capacityFor(provider: string,): number {
+    return this.providerMax[provider] ?? this.defaultMax;
   }
 
   /**
@@ -127,7 +140,7 @@ export class ResourceManager {
     this.running.cancelAll(provider, "forgotten provider",);
     this.queues.delete(provider,);
     this.limiters.delete(provider,);
-    this.drains.delete(provider,);
+    this.clearDrain(provider, this.drains.get(provider,),);
     this.running.drop(provider,);
   }
 
@@ -167,13 +180,27 @@ export class ResourceManager {
    */
   private kickDrain(provider: string,): void {
     if (this.drains.has(provider,)) { return; }
-    const p = this.drainQueue(provider,).finally(() => {
-      this.drains.delete(provider,);
-    },);
+    const drain = this.drainQueue(provider,);
+    this.drains.set(provider, drain,);
+    const clear = (): void => {
+      this.clearDrain(provider, drain,);
+    };
 
-    this.drains.set(provider, p,);
     // Drop any rejection from the background drain promise.
-    p.then(noop, noop,);
+    drain.then(clear, clear,);
+  }
+
+  /**
+   * Clear the drain guard for `provider` only while it still holds `drain`.
+   * A stale drain must never delete the guard of a newer drain: that would
+   * let a second drain run against the same provider queue.
+   * @param provider - provider key
+   * @param drain - the drain promise that owns the guard
+   */
+  private clearDrain(provider: string, drain: Promise<void> | undefined,): void {
+    if (drain !== undefined && this.drains.get(provider,) === drain) {
+      this.drains.delete(provider,);
+    }
   }
 
   /**
@@ -231,7 +258,7 @@ export class ResourceManager {
     try {
       if (!handle.isCancelled()) {
         try {
-          const value = await handle.req.run();
+          const value = await this.runBounded(handle,);
           if (!handle.isCancelled()) {
             handle.resolve(value,);
           }
@@ -244,6 +271,27 @@ export class ResourceManager {
       release();
       this.kickDrain(handle.req.provider,);
     }
+  }
+
+  /**
+   * Await one provider run under a deadline.
+   *
+   * ponytail: the deadline bounds the manager wait, not the backend — the
+   * provider call is not cancelled, so it may still occupy its slot after the
+   * timeout. Thread an AbortSignal into `ScheduledRequest.run` and honour it
+   * in the provider call to actually stop the work.
+   * @param handle - the running request
+   * @returns the provider result
+   */
+  private async runBounded<T,>(handle: InternalHandle<T>,): Promise<T> {
+    const signal = AbortSignal.timeout(this.runTimeoutMs,);
+    const timedOut = new Promise<never>((_, reject,) => {
+      signal.addEventListener("abort", () => {
+        reject(new Error(`provider run timed out after ${String(this.runTimeoutMs,)}ms`,),);
+      }, { once: true, },);
+    },);
+
+    return await Promise.race([handle.req.run(), timedOut,],);
   }
 }
 

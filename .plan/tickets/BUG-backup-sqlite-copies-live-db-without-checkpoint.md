@@ -97,3 +97,11 @@ already fixed. The ticket was left open past the fix.
 Evidence: `scripts/backup-sqlite.ts`
 
 - The backup path uses `VACUUM INTO`, which produces a consistent snapshot from a live WAL database instead of copying the files underneath it.
+
+## Resolution (2026-12-17)
+
+Strengthened the concurrent-write regression test in `scripts/backup-sqlite.test.ts`:
+it now interleaves `wal_checkpoint(TRUNCATE)` between writes (the ticket's
+deterministic failure case) while the `VACUUM INTO` snapshot is taken. The
+snapshot restores with its schema intact; a plain `copyFileSync` of the
+db / -wal / -shm pair loses the WAL-only schema there.

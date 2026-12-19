@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** High
 **Effort:** Large
 **Type:** Task
@@ -28,3 +28,11 @@ No regulation on generation routes: middleware/rate-limit.ts sliding window used
 +- [ ] Reject-fast default with structured error body; optional queue-hold mode per scope as config policy
 +- [ ] Provider backoff/circuit-breaker behavior unchanged (no double-throttling)
 +- [ ] Tests: concurrency cap enforced across scopes; rate limit returns 429 + headers; config defaults documented
+
+---
+
+## Resolution (2026-11-27, verified in worktree)
+
+All 6 AC boxes met: tiered concurrency semaphore (per-user/per-chat/global) over the cancellation-tracker registry; request-rate limits reusing createRateLimiter keyed per-user with per-IP fallback (429 + Retry-After via rateLimitHeaders); generation.limits config surface + env-map entries with no ad-hoc env vars; reject-fast default with structured error body and optional per-scope queue-hold; provider backoff/circuit-breaker unchanged; tests covering caps across scopes, 429 + headers, and documented config defaults.
+
+New suite src/generation/generation-limits.test.ts (22 tests). Route + limits suites 153/153; merged post-rebase run 234/234 including cascade tests. dprint, eslint, typecheck, and schemas:check all clean. Commit 6bab48044 rebased onto dev 1dc61365.

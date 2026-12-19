@@ -96,10 +96,25 @@ const log = rootLog.child({ module: "story-state", },);
 
       if (typeof doc?.addEventListener === "function" && !this._storyRefreshBound) {
         this._storyRefreshBound = true;
+        this._onRefresh = onRefresh;
         doc.addEventListener("chat-context-refresh", onRefresh,);
       }
 
       return this.refresh();
+    },
+
+    /**
+     * Alpine teardown hook: drop the chat-context-refresh listener so an
+     * htmx-swapped scope does not keep refreshing a dead component.
+     * @returns {void}
+     */
+    destroy(): void {
+      const handler = this._onRefresh;
+      if (handler) {
+        this._onRefresh = undefined;
+        this._storyRefreshBound = false;
+        globalThis.document?.removeEventListener("chat-context-refresh", handler,);
+      }
     },
 
     /**
@@ -111,10 +126,16 @@ const log = rootLog.child({ module: "story-state", },);
       // Chat switch: drop the previous world's stream before re-reading.
       if (this.chatId !== null && this.chatId !== chatId) { this.disconnectStoryStream(); }
       this.chatId = chatId;
+      // Sequence token: a re-entered refresh (chat switch mid-flight)
+      // replaces the token, and every loader drops its write when it sees a
+      // token other than the one it captured — no cross-chat state bleed.
+      const token = { chatId, };
+      this._refreshToken = token;
       this.loading = true;
       this.error = null;
       try {
         await this._loadChat();
+        if (this._refreshToken !== token) { return; }
         if (!this.isStoryMode) { return; }
         await Promise.allSettled([
           this._loadTurns(),
@@ -124,13 +145,15 @@ const log = rootLog.child({ module: "story-state", },);
           this.loadWorldStates(),
         ],);
 
+        if (this._refreshToken !== token) { return; }
+
         // Live path: the `story-state` event re-triggers this refresh.
         this.connectStoryStream();
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error,);
         log.warn("Story state load failed", { chatId, error, },);
       } finally {
-        this.loading = false;
+        if (this._refreshToken === token) { this.loading = false; }
       }
     },
 

@@ -98,6 +98,19 @@ describe("insertUnique", () => {
     );
 
     expect(second,).toBe("skipped",);
+
+    // The skipped insert did not touch the pre-existing row.
+    const row = await db
+      .selectFrom("users",)
+      .select(["id", "username", "display_name",],)
+      .where("id", "=", id1,)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({
+      id: id1,
+      username: `probe-${id1}`,
+      display_name: "Probe",
+    },);
   });
 
   test("returns 'inserted' for distinct usernames", async () => {
@@ -333,5 +346,36 @@ describe("upsertByUniqueWith", () => {
     expect(row?.display_name,).toBe("Frank",);
     // row_version should be the bumped value (0 + 1 = 1).
     expect(row?.row_version,).toBe(1,);
+  });
+
+  test("an id conflict reports updated, not inserted", async () => {
+    // The PK probe finds the conflicting row at values.id, so without the
+    // id-conflict guard this reports a fresh insert for an update.
+    const id = crypto.randomUUID();
+    await upsertByUnique(
+      db,
+      "users",
+      { id, username: `gina-${crypto.randomUUID()}`, display_name: "Gina", },
+      ["username",],
+    );
+
+    const verdict = await upsertByUniqueWith(
+      db,
+      "users",
+      { id, username: `gina-${crypto.randomUUID()}`, display_name: "Gina Two", },
+      ["id",],
+      { display_name: sql`excluded.display_name`, },
+    );
+
+    expect(verdict,).toBe("updated",);
+
+    // The update actually applied to the row.
+    const row = await db
+      .selectFrom("users",)
+      .select(["id", "display_name",],)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({ id, display_name: "Gina Two", },);
   });
 });

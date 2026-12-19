@@ -10,7 +10,10 @@
  * with the stub fetch before the globalThis handlers are exercised
  * (module-loading boundary).
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+
+// Serial: tests swap globalThis document/location per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type ProactiveField = {
   textContent: string;

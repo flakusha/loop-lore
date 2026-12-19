@@ -17,14 +17,8 @@ import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { harnessProfileUsage, } from "../../integrations/harness/usage-view";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-
-/** Error when the runtime (and with it the ledger) is not composed. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
+import { jsonError, jsonResponse, } from "../http-utils";
+import { NOT_COMPOSED, } from "./not-composed";
 
 /** One profile's usage windows and breaker state on the wire. */
 const HarnessUsageProfileSchema = t.Object({
@@ -36,6 +30,10 @@ const HarnessUsageProfileSchema = t.Object({
   breakerOpen: t.Boolean(),
   breakerCooldownRemainingMs: t.Number(),
   breakerTrips: t.Number(),
+  tokensPerDayCap: t.Union([t.Number(), t.Null(),],),
+  remainingTokensInDay: t.Union([t.Number(), t.Null(),],),
+  rpmCap: t.Union([t.Number(), t.Null(),],),
+  remainingDispatches: t.Union([t.Number(), t.Null(),],),
 },);
 
 /** `GET /api/v1/harness/usage` body. */

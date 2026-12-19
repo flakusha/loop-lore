@@ -7,13 +7,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>loop-lore</title>
+    <script type="application/ld+json" nonce="{{cspNonce}}">{{schemaOrgJsonLd}}</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- PWA app surface (TASK-pwa-cached-shell slice 1): manifest + theme color.
-         Manifest ships WITHOUT icons on purpose: the repo has no raster app
-         icons (img/icons are UI glyphs; favicon.svg is the only brand mark) and
-         SVG-only installability is not dependable (Chromium issue 40706719).
-         Ship proper 192px/512px PNGs before relying on the install prompt. -->
+         Raster 192px/512px app icons are generated from favicon.svg
+         (src/public/img/app-icon-*.png) so Chromium offers the install prompt;
+         iOS ignores manifest icons, hence the apple-touch-icon link. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/img/app-icon-180.png" />
     <meta name="theme-color" content="#151820" />
 
     <!-- Core resets - always loaded -->
@@ -88,7 +89,7 @@
       class="terminal-panel-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="{{{t("common.terminalTitle")}}}"
+      aria-label='{{{t("common.terminalTitle")}}}'
       data-testid="terminal-panel"
     >
       <div class="terminal-panel">
@@ -99,7 +100,7 @@
             type="button"
             class="btn-icon"
             x-on:click="closePanel()"
-            aria-label="{{{t("common.closeTerminal")}}}"
+            aria-label='{{{t("common.closeTerminal")}}}'
             data-testid="terminal-panel-close"
           >&times;</button>
         </header>
@@ -114,12 +115,12 @@
     <aside class="sidebar" id="layout-sidebar" data-testid="sidebar" aria-label="Main navigation">
       <div class="sidebar-header">
         <span class="logo">loop-lore</span>
-        <button class="btn-icon" x-on:click="window.closeSidebar()" title="{{{t("navigation.closeSidebar")}}}" aria-label="{{{t("navigation.closeSidebar")}}}">
+        <button class="btn-icon" x-on:click="window.closeSidebar()" title='{{{t("navigation.closeSidebar")}}}' aria-label='{{{t("navigation.closeSidebar")}}}'>
           &times;
         </button>
       </div>
 
-      <nav class="sidebar-nav" aria-label="{{{t("accessibility.navigation")}}}">
+      <nav class="sidebar-nav" aria-label='{{{t("accessibility.navigation")}}}'>
         <a
           class="nav-item"
           href="/views/search"
@@ -266,7 +267,7 @@
           <img
             class="avatar"
             src="/img/characters/default-avatar.svg"
-            alt="{{{t("accessibility.userAvatar")}}}"
+            alt='{{{t("accessibility.userAvatar")}}}'
             style="background: var(--bg-tertiary)"
             data-avatar="user"
           />
@@ -277,8 +278,8 @@
           <button
             class="btn-icon"
             x-on:click="logout()"
-            title="{{{t("navigation.logout")}}}"
-            aria-label="{{{t("navigation.logout")}}}"
+            title='{{{t("navigation.logout")}}}'
+            aria-label='{{{t("navigation.logout")}}}'
             data-testid="nav-logout"
           >
             ⏻
@@ -290,8 +291,8 @@
             hx-swap="innerHTML"
             hx-push-url="true"
             x-on:click="window.closeSidebar()"
-            title="{{{t("navigation.settings")}}}"
-            aria-label="{{{t("navigation.settings")}}}"
+            title='{{{t("navigation.settings")}}}'
+            aria-label='{{{t("navigation.settings")}}}'
             data-testid="nav-settings"
           >
             ⚙
@@ -306,8 +307,8 @@
               x-show="navEnabled"
               x-cloak
               x-on:click="toggle()"
-              title="{{{t("frontend.keynav.help.toggle")}}}"
-              aria-label="{{{t("frontend.keynav.help.toggle")}}}"
+              title='{{{t("frontend.keynav.help.toggle")}}}'
+              aria-label='{{{t("frontend.keynav.help.toggle")}}}'
               aria-haspopup="dialog"
               data-testid="keynav-help-button"
             >
@@ -319,7 +320,7 @@
               x-cloak
               role="dialog"
               aria-modal="true"
-              aria-label="{{{t("frontend.keynav.help.title")}}}"
+              aria-label='{{{t("frontend.keynav.help.title")}}}'
               aria-labelledby="keynav-help-title"
               x-on:click.self="close()"
               x-on:keydown.escape.window="close()"
@@ -332,7 +333,7 @@
                     type="button"
                     class="keynav-help-close"
                     x-on:click="close()"
-                    aria-label="{{{t("frontend.keynav.help.close")}}}"
+                    aria-label='{{{t("frontend.keynav.help.close")}}}'
                   >&#x2715;</button>
                 </header>
                 <table class="keynav-help-table" aria-labelledby="keynav-help-title">
@@ -523,11 +524,62 @@
       </style>
     </div>
 
+    <!-- Deferred PWA install action (W14): hidden until the browser fires
+         beforeinstallprompt; toggled by src/frontend/pwa/install-prompt.ts. -->
+    <div id="pwa-install-host" class="pwa-install" hidden data-testid="pwa-install-host">
+      <style>
+        .pwa-install {
+          position: fixed;
+          bottom: 1rem;
+          left: 1rem;
+          z-index: 1140;
+          display: flex;
+          align-items: center;
+          gap: 0.25rem;
+          padding: 0.25rem;
+          border: 1px solid var(--border-default, #444);
+          border-radius: 999px;
+          background: var(--bg-secondary, #1d222b);
+          color: var(--text-primary, #e5e7eb);
+        }
+        .pwa-install[hidden] { display: none; }
+        .pwa-install__button {
+          min-height: 44px;
+          padding: 0.35rem 0.85rem;
+          border: none;
+          border-radius: 999px;
+          background: var(--accent, #6cf);
+          color: #0b1220;
+          font-size: 0.9rem;
+          cursor: pointer;
+        }
+        .pwa-install__dismiss {
+          min-height: 44px;
+          min-width: 44px;
+          border: none;
+          background: transparent;
+          color: var(--text-secondary, #9ca3af);
+          font-size: 1.1rem;
+          cursor: pointer;
+        }
+      </style>
+      <button type="button" id="pwa-install-button" class="pwa-install__button" data-testid="pwa-install-button">
+        {{{t("pwa.install")}}}
+      </button>
+      <button
+        type="button"
+        id="pwa-install-dismiss"
+        class="pwa-install__dismiss"
+        aria-label='{{{t("pwa.dismiss")}}}'
+        data-testid="pwa-install-dismiss"
+      >×</button>
+    </div>
+
     <!-- Persistent notification bell: global, survives per-view htmx header swaps -->
     <div id="notification-bell-host" class="notification-bell" x-data="notificationsBell()">
       <style>
         .notification-bell { position: fixed; top: 0.7rem; right: 1rem; z-index: 1200; text-align: right; }
-        .notification-bell__btn { position: relative; background: var(--bg-tertiary, #2a2a35); border: 1px solid var(--border, #444); color: var(--fg, #eee); border-radius: 8px; padding: 0.4rem 0.6rem; cursor: pointer; font-size: 1.1rem; }
+        .notification-bell-btn { position: relative; background: var(--bg-tertiary, #2a2a35); border: 1px solid var(--border, #444); color: var(--fg, #eee); border-radius: 8px; padding: 0.4rem 0.6rem; cursor: pointer; font-size: 1.1rem; }
         .notification-bell__badge { position: absolute; top: -6px; right: -6px; background: #e0533d; color: #fff; border-radius: 999px; min-width: 18px; height: 18px; line-height: 18px; font-size: 0.7rem; padding: 0 4px; }
         .notification-bell__panel { position: fixed; top: 3.2rem; right: 1rem; width: 320px; max-height: 70vh; overflow: auto; background: var(--bg-secondary, #222); border: 1px solid var(--border, #444); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 1300; text-align: left; }
         .notification-bell__header { display: flex; justify-content: space-between; align-items: center; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--border, #444); }
@@ -544,11 +596,11 @@
            can never be clicked (BUG-notification-bell-covers-header-actions). */
         .main-header .actions { padding-right: 3.4rem; }
       </style>
-      <button type="button" class="notification-bell__btn" :aria-expanded="open.toString()" @click="toggle()" aria-label="Notifications">
+      <button type="button" class="notification-bell-btn" :aria-expanded="open.toString()" @click="toggle()" aria-label="Notifications">
         <span class="notification-bell__icon">🔔</span>
         <span class="notification-bell__badge" x-show="unreadCount > 0" x-text="unreadCount"></span>
       </button>
-      <div class="notification-bell__panel" x-show="open" x-cloak>
+      <div class="notification-bell__panel" x-show="open" x-cloak @click.outside="open = false" @keydown.escape.window="open = false">
         <div class="notification-bell__header">
           <span>Notifications</span>
           <button type="button" class="notification-bell__markall" @click="markAllRead()" x-show="unreadCount > 0">Mark all read</button>

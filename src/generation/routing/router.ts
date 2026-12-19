@@ -15,6 +15,10 @@
  * carry no cost/latency annotations: with nothing to score, every candidate
  * keeps its input order, which is the pre-routing behaviour.
  */
+import { getChildLogger, } from "../../logger";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+import { rankByCharacteristics, } from "./characteristics";
+import { QUALITY_PRIOR, } from "./quality";
 import type { GenerationRoutingConfig, ModelRoutingStrategy, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
 
@@ -34,6 +38,10 @@ export interface RoutableModel {
   contextWindow?: number;
   /** Max tokens the model can emit. Absent = unknown. */
   maxOutputTokens?: number;
+  /** Normalized board quality (0..1, higher is better). Absent = prior. */
+  quality?: number;
+  /** Cached input tokens from a previous call. Soft preference only. */
+  cachedInputTokens?: number;
 }
 
 /** Ordered route: first attempt, then the fallback chain. */
@@ -42,35 +50,126 @@ export interface RouteResult<T extends RoutableModel = RoutableModel,> {
   fallbacks: T[];
 }
 
+/** Per-call injections. The router never fetches a catalog itself. */
+export interface RouteOptions {
+  /** Injected shadow-grading catalog; absent means no advisory influence. */
+  catalog?: readonly GradingCharacteristicRow[];
+  /** Injected clock for catalog staleness; defaults to wall clock. */
+  now?: number;
+}
 /** Strategies, in declaration order. `capability-match` is the no-op default. */
 export const ROUTING_STRATEGIES: ModelRoutingStrategy[] = [
   "capability-match",
   "cheapest",
   "fastest",
+  "highest-quality",
   "round-robin",
 ];
+
+/** Last known cache residency per (provider, model), bounded to a small map. */
+const CACHE_HINT_CAP = 256;
+const cacheHints = new Map<string, number>();
+
+/**
+ * Remember a provider-side prompt-cache hit for a later route. Absent, zero
+ * and malformed counts stay neutral: they are not a preference against the
+ * provider.
+ * @param provider - provider instance name
+ * @param model - model id
+ * @param cachedInputTokens - cached input tokens from the completed call
+ */
+export function noteCachedInputTokens(
+  provider: string,
+  model: string,
+  cachedInputTokens: number | undefined,
+): void {
+  if (
+    typeof cachedInputTokens !== "number" || !Number.isFinite(cachedInputTokens,) ||
+    cachedInputTokens <= 0
+  ) { return; }
+
+  const key = `${provider}\u0000${model}`;
+  if (!cacheHints.has(key,) && cacheHints.size >= CACHE_HINT_CAP) { return; }
+  cacheHints.set(key, cachedInputTokens,);
+}
+
+/**
+ * The last known cache hit count, or undefined when nothing was observed.
+ * @param provider - provider instance name
+ * @param model - model id
+ * @returns cached input tokens, or undefined (never a fabricated zero)
+ */
+export function cachedInputTokensFor(provider: string, model: string,): number | undefined {
+  return cacheHints.get(`${provider}\u0000${model}`,);
+}
+
+/** Drop remembered hints. Test seam for isolated suites. */
+export function clearCachedInputTokens(): void {
+  cacheHints.clear();
+}
 
 /**
  * Rank candidates for one signal. `rrOffset` is a per-instance counter used
  * only by `round-robin`; every other strategy ignores it, so routing stays
  * deterministic for a fixed counter value.
  */
+function isKnownStrategy(strategy: string,): strategy is ModelRoutingStrategy {
+  return (ROUTING_STRATEGIES as readonly string[]).includes(strategy,);
+}
+
+/**
+ * Fail-closed normalization for a routing config: unknown strategies degrade
+ * to `capability-match`, the no-op default, with a warning — never a throw,
+ * never a silently-misrouted dispatch. The JSON-schema `strategy` field is a
+ * plain string (no enum), so a typo in hand-edited config reaches this
+ * constructor unchecked.
+ */
+function normalizeRoutingConfig(
+  config?: GenerationRoutingConfig,
+): GenerationRoutingConfig | undefined {
+  if (!config) { return undefined; }
+  const valid = isKnownStrategy(config.strategy,) &&
+    (config.rules ?? []).every((rule,) => isKnownStrategy(rule.strategy,));
+
+  if (valid) { return config; }
+  getChildLogger("model-router",)?.warn(
+    "Unknown model routing strategy; failing closed to capability-match",
+    { strategy: config.strategy, },
+  );
+
+  return {
+    ...config,
+    strategy: isKnownStrategy(config.strategy,) ? config.strategy : "capability-match",
+    rules: config.rules?.map((rule,) =>
+      isKnownStrategy(rule.strategy,) ? rule : { ...rule, strategy: "capability-match", }
+    ),
+  };
+}
+
 export class ModelRouter {
   private rrOffset = 0;
 
   /**
    * @param config - `config.generation.routing`; absent = capability-match with no rules.
+   * Unknown strategies fail closed to `capability-match` (with a warning).
    */
-  constructor(private readonly config?: GenerationRoutingConfig,) {}
+  constructor(private readonly config?: GenerationRoutingConfig,) {
+    this.config = normalizeRoutingConfig(config,);
+  }
 
   /**
    * Order candidates for a signal: `{ primary, fallbacks }`. Never throws —
    * an empty candidate set yields a null primary.
    * @param signal - classified work; a null signal means "no policy, keep input order".
    * @param candidates - models eligible to serve it, most-preferred first.
+   * @param options - injected catalog and clock for the advisory tie-break.
    * @returns Ordered primary + fallbacks.
    */
-  route<T extends RoutableModel,>(signal: TaskSignal | null, candidates: T[],): RouteResult<T> {
+  route<T extends RoutableModel,>(
+    signal: TaskSignal | null,
+    candidates: T[],
+    options: RouteOptions = {},
+  ): RouteResult<T> {
     if (!signal || candidates.length === 0) {
       return { primary: candidates[0] ?? null, fallbacks: candidates.slice(1,), };
     }
@@ -89,28 +188,50 @@ export class ModelRouter {
 
     if (eligible.length === 0) { return { primary: null, fallbacks: [], }; }
 
+    // Tier 6: advisory tie-break after every hard gate, before static policy.
+    // The catalog is injected; no DB or provider call happens in route().
+    const advisory = this.config?.characteristicTieBreak === true
+      ? rankByCharacteristics(eligible, {
+        rows: options.catalog ?? [],
+        now: options.now ?? Date.now(),
+        signal,
+        identity: (model,) => ({ provider: model.name, model: model.model, }),
+      },)
+      : undefined;
+
+    const pool = advisory?.order ?? eligible;
+
     const rule = this.config?.rules?.find((r,) => r.taskType === signal.taskType);
     const strategy = rule?.strategy ?? this.config?.strategy ?? "capability-match";
     let ordered: T[];
     if (strategy === "round-robin") {
-      const offset = this.rrOffset % eligible.length;
+      const offset = this.rrOffset % pool.length;
       // The cursor is the only state `route()` touches, so it advances here
       // and nowhere else: every other strategy must leave it alone.
       this.rrOffset++;
-      ordered = eligible.slice(offset,).concat(eligible.slice(0, offset,),);
+      ordered = pool.slice(offset,).concat(pool.slice(0, offset,),);
     } else {
-      ordered = eligible
+      ordered = pool
         .map((model, index,) => ({
           model,
           index,
+          advisoryScore: advisory?.scores.get(model,) ?? 0,
           // Unknown metadata sorts last among equals.
           score: strategy === "cheapest"
             ? model.costPer1kTokens ?? Number.POSITIVE_INFINITY
             : strategy === "fastest"
             ? model.avgLatencyMs ?? Number.POSITIVE_INFINITY
+            : strategy === "highest-quality"
+            ? -(model.quality ?? QUALITY_PRIOR)
             : 0,
         }))
-        .sort((a, b,) => a.score - b.score || a.index - b.index)
+        .sort((a, b,) => {
+          if (a.advisoryScore !== b.advisoryScore) { return b.advisoryScore - a.advisoryScore; }
+          if (a.score !== b.score) { return a.score - b.score; }
+          const aCache = a.model.cachedInputTokens ?? 0;
+          const bCache = b.model.cachedInputTokens ?? 0;
+          return bCache - aCache || a.index - b.index;
+        },)
         .map((entry,) => entry.model);
     }
 
@@ -129,7 +250,8 @@ export class ModelRouter {
 export function routingReorders(config?: GenerationRoutingConfig,): boolean {
   if (config === undefined) { return false; }
   return config.strategy !== "capability-match" ||
-    (config.rules?.length ?? 0) > 0 || config.fallbacks !== undefined;
+    (config.rules?.length ?? 0) > 0 || config.fallbacks !== undefined ||
+    config.characteristicTieBreak === true;
 }
 
 // The router every production dispatch shares, keyed on the routing config it

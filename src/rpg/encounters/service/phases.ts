@@ -74,9 +74,7 @@ async function applyOutcomes(
  * Advance an encounter to the next phase.
  *
  * Returns triggered outcomes if the encounter completes.
- * @param db
- * @param encounterId
- * @returns {Promise<AdvancePhaseResult>}
+ * @throws {Error} when a concurrent advance completed the encounter first
  */
 export async function advancePhase(
   db: Kysely<DB>,

@@ -26,6 +26,7 @@ const USER_KEY = "test-encryption-secret-hex";
 /** Valid 64-char hex secret — `isUsableEncryptionSecret` rejects anything else. */
 const HEX_KEY = "a".repeat(64,);
 const PLAINTEXT = "tavern song about dragons";
+const ORIGINAL_ENABLE_TOKEN_INDEXING = process.env.ENABLE_TOKEN_INDEXING;
 
 beforeAll(async () => {
   ({ db, sqlite, } = await createTestDb());
@@ -129,7 +130,8 @@ describe("search/token-store (indexMessageSearchTokens)", () => {
   },);
 
   afterEach(() => {
-    delete process.env.ENABLE_TOKEN_INDEXING;
+    if (ORIGINAL_ENABLE_TOKEN_INDEXING === undefined) { delete process.env.ENABLE_TOKEN_INDEXING; }
+    else { process.env.ENABLE_TOKEN_INDEXING = ORIGINAL_ENABLE_TOKEN_INDEXING; }
   },);
 
   async function tokenRowsFor(messageId: string,): Promise<{ term: string; scope: string }[]> {

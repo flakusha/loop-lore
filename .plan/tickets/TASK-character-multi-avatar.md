@@ -13,6 +13,7 @@
 **Effort:** High
 **Status:** Done
 **Supersedes:** TASK-emotions-avatar-edit-model.md
+**Caveats:** backward compatibility (NULL scope rows resolve exactly as today); data races (a partial unique index, not application code, prevents duplicate scoped rows); performance (bounded queries per message list).
 
 ## Summary
 
@@ -371,3 +372,11 @@ High — significant complexity in selection algorithm, config system, and integ
 ## Notes
 
 **Reconciliation (2026-09-02)**: Parent design for epic Wardrobe / Loadout Avatar Variants — selection algorithm v2 (TASK-selection-algorithm-v2-outfit-emotion) extends it with the outfit axis.
+
+
+## Related (2026-12-19)
+
+- `epic-avatar-media-and-scoped-variants.md` extends this design with world/location/persona row scope and animated media.
+- `TASK-avatar-scoped-resolution.md` (V8) and `TASK-variant-manager-world-scope-ui.md` (V10) are the implementing slices.
+- `epic-entity-image-select-generate.md` adds the shared picker/generator that feeds avatar rows.
+

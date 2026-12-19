@@ -5,15 +5,15 @@
  * loop-lore service worker (1.0.0 THEME 4, TASK-pwa-cached-shell slice 1).
  *
  * Cache-first ONLY for the public static shell allowlist; network-first with a
- * timeout-then-offline-page for /views HTML (never cached — responses are
+ * timeout-then-slow-server/offline-page for /views HTML (never cached — responses are
  * authenticated); /api and every other surface pass through untouched with
  * zero caching. Versioned purge on activate (old `loop-lore-shell-*` caches
  * deleted), skipWaiting + clients.claim so an updated shell takes over
  * immediately.
  *
  * Built unhashed to dist/public/sw.js by scripts/build-frontend.mjs — the
- * registration URL must be stable; content versioning lives in
- * SW_CACHE_VERSION (bump it when the precache list or shell semantics change).
+ * registration URL must be stable; SW_CACHE_VERSION is derived from the
+ * precached file contents at build time (see deriveSwCacheVersion).
  */
 import { OUTBOX_DRAIN_MESSAGE, } from "./outbox-store";
 import {
@@ -22,8 +22,11 @@ import {
   classifyRequest,
   isShellAssetPath,
   PRECACHE_URLS,
+  shouldServeOfflinePage,
+  slowServerResponse,
   strategyFor,
   VIEW_NETWORK_TIMEOUT_MS,
+  viewFailureKind,
 } from "./sw-strategy";
 
 // ── Minimal SW-scope typing (frontend tsconfig ships DOM lib only) ──
@@ -93,8 +96,10 @@ async function cacheFirst(request: Request, pathname: string,): Promise<Response
 }
 
 /**
- * Network-first for /views HTML: race the network against VIEW_NETWORK_TIMEOUT_MS;
- * on failure or timeout serve the cached public /offline.html page. The view
+ * Network-first for /views HTML: race the network against VIEW_NETWORK_TIMEOUT_MS.
+ * A timeout means the server was slow, not that the network is gone: serve a
+ * retryable 504 slow-server fallback, never the offline page. Only a genuine
+ * network failure serves the cached public /offline.html page. The view
  * response itself is NEVER written to the cache (authenticated content).
  *
  * Connectivity ping (slices 2-3): a successful network fetch shortly after a
@@ -112,7 +117,12 @@ async function notifyClientsToDrain(): Promise<void> {
 
 async function networkFirstOfflinePage(request: Request,): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), VIEW_NETWORK_TIMEOUT_MS,);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, VIEW_NETWORK_TIMEOUT_MS,);
+
   try {
     // eslint-disable-next-line no-restricted-syntax -- respondWith streams the live Response; safeFetch buffers and cannot replay it.
     const response = await fetch(request, { signal: controller.signal, },);
@@ -128,7 +138,28 @@ async function networkFirstOfflinePage(request: Request,): Promise<Response> {
 
     return response;
   } catch {
+    // A timeout is NOT a network failure: the network was up, the server was
+    // just slow. Retryable fallback, never the offline page.
+    if (viewFailureKind(timedOut,) === "slow-server") {
+      if (!shouldServeOfflinePage(request.mode,)) {
+        return new Response("Server too slow", {
+          status: 504,
+          headers: { "Content-Type": "text/plain", },
+        },);
+      }
+
+      return slowServerResponse(request.url,);
+    }
+
+    // Genuine network failure (fetch rejected / offline): offline fallback.
     lastOfflineFallbackAt = Date.now();
+    if (!shouldServeOfflinePage(request.mode,)) {
+      return new Response("Offline", {
+        status: 503,
+        headers: { "Content-Type": "text/plain", },
+      },);
+    }
+
     const cache = await caches.open(cacheName(),);
     const offline = await cache.match("/offline.html",);
     return offline ?? new Response("Offline", {

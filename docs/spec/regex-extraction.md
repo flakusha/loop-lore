@@ -29,7 +29,7 @@ coverage. Patterns are compiled once at module load and exported as constants.
 | `transitions.ts` | `MOVEMENT_VERBS`, `SCENE_CHANGE`, `TRANSITION_PHRASES`, `TEMPORAL_TRANSITION`, `CONTEXT_CUT` | Narrative transition detection |
 | `hallucination.ts` | `ITEM_INDICATORS`, `LOCATION_INDICATORS`, `WORLD_INDICATORS` | Hallucination guardrails |
 | `music-urls.ts` | `EXTERNAL_MUSIC_PATTERNS` | External music URL detection |
-| `html-sanitize.ts` | `HASH_INJECTION_LINK`, `HASH_INJECTION_SCRIPT`, `ON_EVENT_DOUBLE`, `ON_EVENT_SINGLE`, `SCRIPT_TAG` | Asset hash injection + sanitization |
+| `html-sanitize.ts` | `HASH_INJECTION_LINK`, `HASH_INJECTION_SCRIPT`, `ON_EVENT_DOUBLE`, `ON_EVENT_SINGLE`, `ON_EVENT_UNQUOTED`, `DANGEROUS_TAGS`, `sanitizeHtml`, `sanitizeFinalHtml`, `createStreamingSanitizer`, `stripScriptTags`, `stripUnsafeUrlAttributes` | Asset hash injection + sanitization |
 | `story-events.ts` | `COMBAT_*`, `ITEM_*`, `LOCATION_*`, `LORE_*`, `NPC_*`, `TIME_*` | Story-event extraction |
 | `template.ts` | `HTML_EXTENSION`, `I18N_DIRECTIVE`, `ICON_DIRECTIVE`, `INCLUDE_DIRECTIVE`, `TITLE_TAG` | Template directives |
 | `narrative.ts` | `ACTION_MARKER`, `DIALOGUE_QUOTES`, `FIRST_PERSON`, `PAST_VERBS`, `PRESENT_VERBS`, `PROPER_NOUN`, `PROPER_NOUN_ENTITY`, `SENTENCE_END` | Narrative-quality signals |
@@ -106,3 +106,35 @@ Instrumented production match sites:
 `memory-classification.ts` patterns have **no production consumer** (only
 re-exported via `regex/index.ts` and exercised by tests), so they are
 deliberately not instrumented.
+
+## 6. HTML Sanitizer Pipeline
+
+`html-sanitize.ts` (patterns and pipeline in `html-sanitize-core.ts`, streaming
+in `html-sanitize-streaming.ts`) is the single source of truth for the SSE
+bubble payload:
+
+- **Core pipeline** (`sanitizeHtml`): strips `<script>` spans (linear scan, no
+  backtracking), inline event handlers in all three quoting styles, dangerous
+  tags (paired and void), and `href`/`src`/`base` URL values that normalize to a
+  script-executing scheme. URL values are normalized the way the browser URL
+  parser sees them (numeric/named character references decoded, tab/CR/LF and
+  leading/trailing C0 controls removed, lower-cased); namespaced attributes
+  (`xlink:href`, `xml:base`) are checked with the same rules. The pass repeats
+  to a fixpoint because removing one fragment can reassemble another
+  (`<scr<style>ipt>`); the budget is derived from the input length and an
+  exhausted budget fails closed.
+- **Streaming hold** (`createStreamingSanitizer`): each call receives the FULL
+  accumulated HTML and returns the safe cumulative prefix. It holds from the
+  leftmost unclosed paired dangerous tag, and from an unterminated tag whose
+  pending URL-bearing or event-handler attribute could still grow into a
+  dangerous value. Quotes inside comments (`-->`) and inside CDATA,
+  processing instructions or declarations (bogus comments ending at `>` in
+  HTML) are content, not attribute delimiters. A quoted URL value is released
+  early once its normalized prefix can no longer become a script URL; a
+  trailing incomplete character reference always keeps it held.
+- **Final flush** (`sanitizeFinalHtml`): the core pipeline plus a cut at an
+  unterminated URL-bearing/event-handler tag. The stream is over, so the
+  incomplete construct is dropped rather than held - embedding it in the bubble
+  wrapper could otherwise let wrapper quotes or `>` terminate the tag and
+  produce a live attribute. Conservative: even provably-safe quoted URL
+  prefixes are dropped here.

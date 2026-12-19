@@ -60,7 +60,7 @@ describeOrSkip("actorEntitiesFactory", () => {
     };
 
     const state = actorEntitiesFactory("actor-1", "notes",);
-    await flush();
+    await state.load();
     expect(state._entKind,).toBe("notes",);
     expect(state._entActorId,).toBe("actor-1",);
     expect(state.rows.length,).toBe(1,);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 254
 
 /**
  * Chat message send logic — optimistic temp message, client-side encryption,
@@ -15,12 +16,15 @@
  */
 
 import { ErrorCode, } from "../../api/error-codes";
+import { safeResponseJson, } from "../../utils";
+import { type ApiError, decodeApiError, } from "../api/fetch-client";
 import { browserCompressThenEncrypt, browserRandomUUIDv7, } from "../browser";
 import { drainOutbox, isOffline, } from "../stores/connection";
 import { isVnDecisionPending, } from "../vn/pending-decision";
 import { requireActiveChat, } from "./chat-guards";
 import { keepFailedSendQueued, queueOfflineSend, } from "./chat-send-offline";
 import { interceptSlashSend, } from "./chat-slash";
+import { rememberComposerText, } from "./composer-history";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -31,12 +35,14 @@ const log = rootLog.child({ module: "chat", },);
 /** Counter prefix marker for optimistic temp ids; the full id embeds a UUIDv7. */
 const TEMP_PREFIX = "tmp-";
 
-/** Error envelope the API answers a rejected request with. */
-interface ApiErrorBody {
-  error?: string;
-  code?: string;
-  id?: string;
-  data?: { sceneIndex?: number };
+/**
+ * The scene a 409 VN-conflict body names, when it names one.
+ * @param details - the decoded error details payload
+ * @returns the scene index, or undefined when the body carries none
+ */
+function sceneIndexOf(details: unknown,): number | undefined {
+  const value = (details as { sceneIndex?: unknown } | null)?.sceneIndex;
+  return typeof value === "number" && Number.isInteger(value,) ? value : undefined;
 }
 
 /**
@@ -167,6 +173,10 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     input.value = "";
     this.autoResize(input,);
 
+    // Slash commands and the VN gate return above; a failed send still
+    // restores the input via restoreInput().
+    rememberComposerText(this, text,);
+
     const restoreInput = () => {
       // Only when the user has not started typing a new message meanwhile.
       if (input.value === "") {
@@ -180,7 +190,7 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     // One key per send, shared by header + body: the server's header cache
     // (10s window) and the DB unique index (migration 045) then coalesce the
     // same logical turn instead of minting independent keys per layer.
-    const idempotencyKey = crypto.randomUUID();
+    const idempotencyKey = browserRandomUUIDv7();
     // The exact serialized body of the LAST post attempt. The offline gate
     // enqueues these bytes so a drained replay is identical to the original
     // send (encryption included) and the intake idempotency coalesces it.
@@ -202,6 +212,7 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
           headers: { "Content-Type": "application/json", },
           body: serialized,
           idempotencyKey,
+          allowNon2xx: true,
         } as Parameters<typeof apiFetch>[1],
       );
     };
@@ -221,9 +232,11 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     this.isGenerating = true;
     try {
       let res = await postMessage();
-      let failure: ApiErrorBody | null = null;
+      let failure: ApiError | null = null;
       if (!res.ok) {
-        failure = await res.json() as ApiErrorBody;
+        const parsedJson: unknown = await safeResponseJson(res,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        failure = decodeApiError(parsedJson, res.status,) ?? null;
 
         // A stale chat key is recoverable ONCE: the chat key was rotated when
         // a participant left, so the cached key id is no longer live for this
@@ -232,11 +245,17 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
         // would store a message nobody can decrypt. A refetch that yields no
         // key is not retried: posting the plaintext would silently downgrade
         // the chat to an unencrypted send.
-        if (failure.code === ErrorCode.StaleChatKey && this._encryptionEnabled) {
+        if (failure?.error_code === ErrorCode.StaleChatKey && this._encryptionEnabled) {
           await this.loadChatKey(this.activeChat, this._activeChatEncryptionLevel,);
           if (this._encryptionEnabled && this._chatKey && this._keyId) {
             res = await postMessage();
-            failure = res.ok ? null : await res.json() as ApiErrorBody;
+            if (res.ok) {
+              failure = null;
+            } else {
+              const parsedFailure = await safeResponseJson(res,);
+              if (parsedFailure === null) { throw new Error("Malformed JSON response",); }
+              failure = decodeApiError(parsedFailure, res.status,) ?? null;
+            }
           }
         }
       }
@@ -244,7 +263,8 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
       if (res.ok) {
         this.pendingAssets = [];
         this.clearComposerDraft();
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         // A command response (`command` present) never starts a generation:
         // the server answers with the command's system message and, when the
         // command has one, an action — and creates no generation buffer for
@@ -285,13 +305,12 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
       } else {
         this.isGenerating = false;
         this._autoFired = false;
-        const err: ApiErrorBody = failure ?? {};
         // A 503 carrying a persisted id means the user message was stored
         // but the assistant reply failed — reconcile instead of duplicating.
-        if (err.id) {
-          this.messages = this.messages.map((m,) => m.id === tempId ? { ...m, id: err.id as string, } : m);
+        if (failure?.id) {
+          this.messages = this.messages.map((m,) => m.id === tempId ? { ...m, id: failure.id as string, } : m);
 
-          this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedSend",), },);
+          this.$dispatch?.("show-toast", { type: "error", message: failure.message || t("toasts.failedSend",), },);
           await this.loadMessages();
           return;
         }
@@ -307,15 +326,16 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
         // composer must not import the scene renderer (it would drag the whole
         // sprite/portrait/transition chain into the chat bundle for a code path
         // most chats never hit). Same seam the location handler already uses.
-        if (res.status === 409 && Number.isInteger(err.data?.sceneIndex,)) {
+        const sceneIndex = sceneIndexOf(failure?.details,);
+        if (res.status === 409 && sceneIndex !== undefined) {
           globalThis.dispatchEvent(
             new CustomEvent("vn:navigate-to-scene", {
-              detail: { sceneIndex: err.data?.sceneIndex as number, },
+              detail: { sceneIndex, },
             },),
           );
         }
 
-        this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedSend",), },);
+        this.$dispatch?.("show-toast", { type: "error", message: failure?.message || t("toasts.failedSend",), },);
         removeTempMessage(this, tempId,);
         restoreInput();
         this.flushComposerDraft();

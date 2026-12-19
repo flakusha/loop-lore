@@ -3,8 +3,8 @@
 
 # BUG: harness-f1-non-admin-providers-callers-swallow-403
 
-**Status:** Not Started
-**Blocker:** HELD — unlanded branch `harness-403-callers` (degraded-403 UI in `personas.ts`/`settings/general.ts` + shared `provider-list.ts`, 21 files). The admin-only contract stays decided (see the two Done BUGs in the ticket). Next: land the branch, then flip this ticket with the landing sha.
+**Status:** Done
+**Landing:** landed on dev in `43e1c3f6a` (degraded-403 UI for personas/settings general via shared `src/frontend/alpine/provider-list.ts`). Admin-only provider-list contract unchanged.
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-external-harness-acp
@@ -12,7 +12,7 @@
 
 **Summary:**
 
-Fix the two non-admin surfaces that call admin-gated `GET /api/v1/providers` and swallow 403: `src/frontend/personas.ts:50` and `src/frontend/settings/general.ts:118` call `GET /api/v1/providers` (`src/routes/admin/providers.ts:30-31`), which is admin-gated (`requirePermissionUserId(ctx, "admin.system")`) and documented public in a stale comment (`:29-30`, `:50`) — the contract decision already landed admin-only (see `BUG-admin-providers-list-vs-auth-conflict-needs-contract-decisio`, Done, and `BUG-admin-providers-list-endpoint-is-public`, Done: anonymous-401/non-admin-403 coverage exists). The callers were never updated: non-admin users get a silent 403 instead of a degraded-but-honest surface.
+Fix the two non-admin surfaces that call admin-gated `GET /api/v1/providers` and swallow 403: `src/frontend/alpine/personas.ts:50` and `src/frontend/alpine/settings/general.ts:118` call `GET /api/v1/providers` (`src/routes/admin/providers.ts:30-31`), which is admin-gated (`requirePermissionUserId(ctx, "admin.system")`) and documented public in a stale comment (`:29-30`, `:50`) — the contract decision already landed admin-only (see `BUG-admin-providers-list-vs-auth-conflict-needs-contract-decisio`, Done, and `BUG-admin-providers-list-endpoint-is-public`, Done: anonymous-401/non-admin-403 coverage exists). The callers were never updated: non-admin users get a silent 403 instead of a degraded-but-honest surface.
 
 **Context:**
 
@@ -33,6 +33,8 @@ Parity matrix blocking-adjacent finding F1: the gate is correct, the callers are
 
 **Acceptance Criteria:**
 
-- [ ] Both callers handle 403 with an explicit degraded state (no silent swallow).
-- [ ] Stale `public` comments on the route corrected (or a pointer to the ticket that owns them).
-- [ ] Non-admin test: 403 → degraded UI, no unhandled rejection.
+- [x] Both callers handle 403 with an explicit degraded state (no silent swallow). (`src/frontend/alpine/provider-list.ts` classifies 403 as `forbidden` with `common.providerListAdminOnly`; both callers use it.)
+- [x] Stale `public` comments on the route corrected (or a pointer to the ticket that owns them). (`src/routes/admin/providers.ts` is admin-gated / "Requires the admin.system permission"; no `public` comment remains.)
+- [x] Non-admin test: 403 → degraded UI, no unhandled rejection. (`src/frontend/alpine/provider-list.test.ts` "treats a 403 as the admin-only refusal, not a failure".)
+
+**Resolved:** 2026-11-20 registry-driven close: git issue aac1498 (registry tip: 89c736ba5 Konstantin Fedotov Auto-closed: appended .md marker marks BUG-HARNESS-F1-NON-ADMIN-PROVIDE)

@@ -10,6 +10,8 @@
  * branch action treats "did not throw" as success and funnels failures into
  * one `show-toast` error dispatch.
  */
+import { safeResponseJson, } from "../../utils";
+import { uiStore, } from "./chat-branch-merge-helpers";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { ChatBranchesState, ChatBranchRow, } from "./chat-types/branches-state";
 import { apiFetch, } from "./htmx";
@@ -22,16 +24,20 @@ interface BranchEnvelope<T,> {
   data?: T;
 }
 
-/**
- * `$store.ui` when Alpine is initialized; null during tests/SSR.
- * @returns the ui store or null
- */
-function uiStore(): Record<string, unknown> | null {
-  if (typeof Alpine === "undefined") { return null; }
+const BRANCH_PAGE_SIZE = 20;
+
+/** Dedupe by id, first occurrence wins (cursor pages may overlap). */
+function dedupeBranches(rows: ChatBranchRow[],): ChatBranchRow[] {
+  const seen = new Set<string>();
+  return rows.filter((r,) => (seen.has(r.id,) ? false : (seen.add(r.id,), true)));
+}
+
+/** Clear the panel-local merge selection (branch panel listens on window). */
+function resetBranchSelection() {
   try {
-    return Alpine.store("ui",) as Record<string, unknown>;
+    globalThis.dispatchEvent?.(new CustomEvent("branches-reset",),);
   } catch {
-    return null;
+    // No window event target (tests/SSR) — nothing to reset.
   }
 }
 
@@ -64,6 +70,7 @@ async function mutateBranch(
   }
 
   await state.loadBranches();
+  resetBranchSelection();
   // BUG-324a2c9: a branch switch changes WHICH message chain is displayed,
   // so the message list must be reloaded too (the branch list refresh above
   // only updates the dropdown).
@@ -78,22 +85,70 @@ export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {
     // slow A response overwrite B's state (out-of-order fetch race).
     const chatId = this.activeChat;
     if (!chatId) { return; }
+    const store = uiStore();
+    if (store && store.branchesChatId && store.branchesChatId !== chatId) {
+      store.branches = [];
+      store.branchesNextCursor = null;
+      store.branchesLoadingMore = false;
+      resetBranchSelection();
+    }
+
     try {
-      // The list route is keyset-paginated (default page 20). The dropdown and
-      // the panel render `$store.ui.branches` wholesale and have no paging
-      // affordance, so ask for the server max in one shot — a branch the user
-      // cannot see is a branch they cannot switch to.
-      // ponytail: hard ceiling at MAX_PAGE_SIZE (100) branches/chat; add cursor
-      // paging to the panel when a chat actually exceeds that.
-      const res = await apiFetch(`/api/v1/chats/${chatId}/branches?limit=100`,);
-      const body = await res.json() as BranchEnvelope<{ branches?: ChatBranchRow[] }>;
-      // Stale-response guard: the user switched chats while this fetch was in flight.
+      const res = await apiFetch(`/api/v1/chats/${chatId}/branches?limit=${BRANCH_PAGE_SIZE}`,);
+      const body = (await safeResponseJson(res,)) as
+        | (BranchEnvelope<{ branches?: ChatBranchRow[]; nextCursor?: string | null }>)
+        | null;
+
+      if (body === null) { throw new Error("Malformed JSON response",); }
       if (this.activeChat !== chatId) { return; }
-      const store = uiStore();
-      if (store) { store.branches = body.data?.branches ?? []; }
+      const s = uiStore();
+      if (s) {
+        s.branches = dedupeBranches(body.data?.branches ?? [],);
+        s.branchesNextCursor = body.data?.nextCursor ?? null;
+        s.branchesChatId = chatId;
+      }
     } catch {
       if (this.activeChat !== chatId) { return; }
       this.$dispatch?.("show-toast", { type: "error", message: t("branches.failedLoad",), },);
+    }
+  },
+
+  /** @returns {Promise<void>} */
+  async loadMoreBranches() {
+    const chatId = this.activeChat;
+    const store = uiStore();
+    if (!chatId || !store) { return; }
+    if (store.branchesChatId !== chatId) {
+      await this.loadBranches();
+      return;
+    }
+
+    const cursor = store.branchesNextCursor as string | null;
+    if (!cursor || store.branchesLoadingMore) { return; }
+    store.branchesLoadingMore = true;
+    try {
+      const res = await apiFetch(
+        `/api/v1/chats/${chatId}/branches?limit=${BRANCH_PAGE_SIZE}&cursor=${encodeURIComponent(cursor,)}`,
+      );
+
+      const body = (await safeResponseJson(res,)) as
+        | (BranchEnvelope<{ branches?: ChatBranchRow[]; nextCursor?: string | null }>)
+        | null;
+
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      if (this.activeChat !== chatId) { return; }
+      const s = uiStore();
+      if (s) {
+        const existing = (s.branches as ChatBranchRow[] | undefined) ?? [];
+        s.branches = dedupeBranches([...existing, ...(body.data?.branches ?? []),],);
+        s.branchesNextCursor = body.data?.nextCursor ?? null;
+      }
+    } catch {
+      if (this.activeChat !== chatId) { return; }
+      this.$dispatch?.("show-toast", { type: "error", message: t("branches.failedLoad",), },);
+    } finally {
+      const s = uiStore();
+      if (s && this.activeChat === chatId) { s.branchesLoadingMore = false; }
     }
   },
 
@@ -198,6 +253,10 @@ export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {
 const g = globalThis as Record<string, unknown>;
 g.loadBranches = async function() {
   await awaitChatStateAction("loadBranches",);
+};
+
+g.loadMoreBranches = async function() {
+  await awaitChatStateAction("loadMoreBranches",);
 };
 
 g.toggleBranches = function() {

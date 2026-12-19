@@ -63,13 +63,19 @@ let nextOpenAIEmbedding: number[] | null = null;
 /** Last JSON body received by the fake /v1/embeddings endpoint. */
 let lastOpenAIBody: { model?: string; input?: string } | undefined;
 
+/** Authorization header received by the fake /v1/embeddings endpoint. */
+let lastOpenAIAuth: string | null | undefined;
+
 /** Rerank response served next at /rerank (null → 500 error). */
-let nextRerank: { results: { index: number; relevance_score: number }[] } | null = null;
+let nextRerank:
+  | { results: { index: number; score?: unknown; relevance_score?: unknown }[] }
+  | null = null;
 
 /** Clear both captured-request bodies (helper keeps tsgo from narrowing the vars). */
 function resetEmbedBodies(): void {
   lastEmbedBody = undefined;
   lastOpenAIBody = undefined;
+  lastOpenAIAuth = undefined;
 }
 
 /** Last JSON body received by the fake /rerank endpoint. */
@@ -101,6 +107,7 @@ const server = Bun.serve({
     }
 
     if (pathname === "/v1/embeddings") {
+      lastOpenAIAuth = req.headers.get("authorization",);
       lastOpenAIBody = await req.json() as { model?: string; input?: string };
       if (nextOpenAIEmbedding === null) {
         return Response.json({ error: "no model loaded", }, { status: 500, },);
@@ -132,6 +139,9 @@ const ORIGINAL_ENV: Record<string, string | undefined> = {
   OLLAMA_EMBED_MODEL: process.env.OLLAMA_EMBED_MODEL,
   RERANK_BASE_URL: process.env.RERANK_BASE_URL,
   RERANK_MODEL: process.env.RERANK_MODEL,
+  E2E_EMBEDDINGS_KEY: process.env.E2E_EMBEDDINGS_KEY,
+  LEMONADE_API_KEY: process.env.LEMONADE_API_KEY,
+  BYOK_E2E_API_KEY: process.env.BYOK_E2E_API_KEY,
 };
 
 beforeAll(() => {
@@ -204,6 +214,56 @@ describe("embedText", () => {
     expect(lastEmbedBody,).toBeUndefined(); // ollama route not touched
   });
 
+  test("LEMONADE_API_KEY authorises the loopback openai embeddings transport", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("lemonade me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer lm-fake-key",);
+  });
+
+  test("no Authorization header reaches loopback embeddings when no key is set", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    delete process.env.BYOK_E2E_API_KEY;
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("anonymous me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
+  });
+
+  test("E2E_EMBEDDINGS_KEY wins over LEMONADE_API_KEY", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    process.env.E2E_EMBEDDINGS_KEY = "explicit-key";
+    process.env.LEMONADE_API_KEY = "lm-fake-key";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("explicit me",);
+
+    expect(lastOpenAIAuth,).toBe("Bearer explicit-key",);
+  });
+
+  test("a user BYOK key is never sent to loopback embeddings", async () => {
+    process.env.EMBEDDINGS_API = "openai";
+    delete process.env.E2E_EMBEDDINGS_KEY;
+    delete process.env.LEMONADE_API_KEY;
+    process.env.BYOK_E2E_API_KEY = "byo-secret";
+    nextOpenAIEmbedding = [3, 4,];
+    resetEmbedBodies();
+
+    await embedText("byo me",);
+
+    expect(lastOpenAIAuth,).toBeNull();
+  });
+
   test("default transport stays on the ollama /api/embed route", async () => {
     delete process.env.EMBEDDINGS_API;
     nextEmbeddings = [[3, 4,],];
@@ -248,6 +308,7 @@ describe("rankBySimilarity", () => {
 
     expect(matches.map((m: SemanticMatch,) => m.memoryId),).toEqual(["a", "c", "b",],);
     expect(matches[0]?.score,).toBeCloseTo(1, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(1, 5,);
     expect(matches[1]?.score,).toBeCloseTo(0.6, 5,);
     expect(matches[2]?.score,).toBeCloseTo(0, 5,);
   });
@@ -486,10 +547,70 @@ describe("semanticRecall", () => {
     // before the shortlist, so only the two surviving matches are reranked.
     expect(lastRerankBody?.documents,).toEqual(["blue text", "red text",],);
     expect(lastRerankBody?.top_n,).toBe(2,);
-    // Rerank order wins and carries rerank scores, not cosine scores.
+    // Rerank order wins; `score` is the rerank value while `cosineScore` keeps
+    // the cosine value the injection gate compares against its floor.
     expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],);
     expect(matches[0]?.score,).toBeCloseTo(0.99, 5,);
     expect(matches[1]?.score,).toBeCloseTo(0.42, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(0.6, 4,);
+    expect(matches[1]?.cosineScore,).toBeCloseTo(1, 4,);
+  });
+
+  test("a honkbox-shaped score field reorders the matches", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    const texts: [string, string,][] = [
+      ["rerank-1", "blue text",],
+      ["rerank-2", "red text",],
+    ];
+
+    for (const [id, content,] of texts) {
+      await db.updateTable("actor_memories",).set({ content, },).where("id", "=", id,).execute();
+    }
+
+    await storeEmbedding(db, "rerank-1", new Float32Array([0.6, 0.8,],), "m",);
+    await storeEmbedding(db, "rerank-2", new Float32Array([1, 0,],), "m",);
+    // honkbox sends `score`, not `relevance_score`.
+    nextRerank = { results: [{ index: 1, score: 0.99, }, { index: 0, score: 0.42, },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "rerank me", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],);
+    expect(matches[0]?.score,).toBeCloseTo(0.99, 5,);
+    expect(matches[1]?.score,).toBeCloseTo(0.42, 5,);
+  });
+
+  test("a garbage rerank score fails open to the cosine order", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    nextRerank = { results: [{ index: 0, score: "high", },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "garbage score", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-1", "rerank-2",],);
+    expect(matches[0]?.score,).toBeCloseTo(1, 4,);
+  });
+
+  test("tiny rerank scores never overwrite the preserved cosine values", async () => {
+    process.env.RERANK_MODEL = "bge-reranker-under-test";
+    nextEmbeddings = [[0.6, 0.8,],];
+    // Rerankers may emit tiny/negative relevance numbers that are meaningless
+    // on the cosine scale; the injection gate must still see the cosine values.
+    nextRerank = { results: [{ index: 1, relevance_score: 0.01, }, { index: 0, relevance_score: -2.5, },], };
+    rerankHits = 0;
+
+    const matches = await semanticRecall(db, ["rerank-1", "rerank-2",], "tiny rerank", 2, 0.3,);
+
+    expect(rerankHits,).toBe(1,);
+    expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-2", "rerank-1",],); // rerank order
+    expect(matches[0]?.score,).toBeCloseTo(0.01, 5,);
+    expect(matches[1]?.score,).toBeCloseTo(-2.5, 5,);
+    expect(matches[0]?.cosineScore,).toBeCloseTo(0.6, 4,);
+    expect(matches[1]?.cosineScore,).toBeCloseTo(1, 4,);
   });
 
   test("rerank failure fails open to the cosine order and scores", async () => {

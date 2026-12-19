@@ -19,6 +19,13 @@ export interface CommandMacroInput {
   ctx: CommandContext;
   /** Text emitted by the previous pipe stage; empty outside a pipe. */
   pipe?: string;
+  /**
+   * Compaction summary text (ContextCompactor `CompactResult.summary` or a
+   * valid summary checkpoint's text) when the caller has one; {{summary}}
+   * renders empty when absent (Pyre #6). The slash-command dispatch threads
+   * the latest valid checkpoint's summary via `ctx.summary`.
+   */
+  summary?: string;
 }
 
 /**
@@ -30,6 +37,7 @@ export interface CommandMacroInput {
  * - `{{chat}}` — active chat id
  * - `{{last}}` — last entry of `ctx.messages` (the dispatcher's most recent)
  * - `{{pipe}}` — previous pipe stage's emitted text ("" when absent)
+ * - `{{summary}}` — compaction summary text (empty when absent)
  * @param input - Context and pipe text
  * @returns a macro registry for `expandMacros`
  */
@@ -45,5 +53,6 @@ export function commandMacroRegistry(input: CommandMacroInput,): MacroRegistry {
       return messages[messages.length - 1]?.content ?? "";
     },
     pipe: () => pipe ?? "",
+    summary: () => input.summary ?? ctx.summary ?? "",
   };
 }

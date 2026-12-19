@@ -94,6 +94,43 @@ export const HARNESS_PROVIDER_TOS: Record<HarnessFlavor, HarnessProviderTosInfo>
     subscriptionBacked: false,
     noteKey: "harness.tos.note.openclaw",
   },
+  // Antigravity signs in with a Google account and Google collects
+  // interaction data (opt-out in settings); driving a signed-in account as a
+  // loop-lore provider is the same subscription-backed grayzone as codex, so
+  // it gates on acknowledgement like codex/claude-code.
+  antigravity: {
+    usageClasses: ["subscription-backed", "api",],
+    subscriptionBacked: true,
+    noteKey: "harness.tos.note.antigravity",
+  },
+  // [INFERENCE] No subscription tier is established for the five
+  // operator-requested flavors; until a profile proves otherwise they mirror
+  // omp/opencode/hermes: api + local, ungated. Credentials stay in the CLI.
+  "gemini-cli": {
+    usageClasses: ["api", "local",],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.gemini-cli",
+  },
+  cline: {
+    usageClasses: ["api", "local",],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.cline",
+  },
+  cursor: {
+    usageClasses: ["api", "local",],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.cursor",
+  },
+  goose: {
+    usageClasses: ["api", "local",],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.goose",
+  },
+  kiro: {
+    usageClasses: ["api", "local",],
+    subscriptionBacked: false,
+    noteKey: "harness.tos.note.kiro",
+  },
 };
 
 /**

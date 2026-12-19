@@ -72,12 +72,13 @@ export function fuzzyScore(query: string, haystack: string,): number {
 }
 
 /**
- * Normalize a raw FTS5 `bm25()` rank into the shared [0, 1] hit range.
- * `bm25()` returns negative values where lower is better; the negation is
- * therefore a non-negative rank where lower is better, mapped monotonically.
- * @param rank - negated bm25 value (≥ 0, lower is better)
- * @returns score in (0, 1], higher is better
+ * Normalize a negated FTS5 `bm25()` rank into the shared [0, 1] hit range.
+ * SQLite `bm25()` is negative with more negative = better, so callers negate
+ * it into a non-negative rank where higher is better and map it monotonically.
+ * @param rank - negated bm25 value (≥ 0, higher is better)
+ * @returns score in [0, 1), higher is better
  */
 export function bm25ToScore(rank: number,): number {
-  return 1 / (1 + Math.max(0, rank,));
+  const value = Math.max(0, rank,);
+  return value / (1 + value);
 }

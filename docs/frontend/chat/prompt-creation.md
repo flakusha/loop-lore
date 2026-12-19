@@ -6,11 +6,11 @@
 ## Status
 
 **Spec updated.** A `PromptAssembler` class now exists at `src/assistant/prompt-assembler.ts`.
-It is used by `src/generation/generate-route.ts` for server-side prompt assembly.
+It is used by `src/generation/generate-route/` for server-side prompt assembly.
 The generation module (`src/generation/`) is no longer a "control plane only" — it
 assembles prompts server-side before sending to the LLM provider.
 
-The story module (`src/story/game-master.ts`) also has a hardcoded prompt
+The story module (`src/story/game-master/`) also has a hardcoded prompt
 template for RPG turn-taking — see [Existing Prompt Construction](#existing-prompt-construction).
 
 ---
@@ -37,7 +37,7 @@ The result is a `GenerationMessage[]` array passed to the generation module.
 ## Existing Prompt Construction
 
 The only implemented prompt builder is the story GM in
-`src/story/game-master.ts` → `llmDecision()` (line 310):
+`src/story/game-master/` → `llmDecision()` (line 310):
 
 ```
 You are {actorName}.
@@ -86,7 +86,9 @@ priority. When token budget is exceeded, sections are dropped **last-to-first**:
 > `src/assistant/prompt/registry.ts` (`PROMPT_SECTIONS`); the table above is
 > the original design sketch and lags the implementation (e.g. output-style,
 > nsfw-policy, author-note, emotion-avatar, gm-notes, dynamic-context and
-> more were added after it).
+> more were added after it). For prompt-cache reuse, examples precede chat
+> history; the volatile `dynamicContext`, `recentEvents`, and
+> `interactionContext` sections follow history and precede `postHistory`.
 
 #### Two-tier custom instructions (implemented)
 
@@ -142,7 +144,7 @@ All fields nullable — missing fields omitted from output.
 - Fill up to `token_budget` characters, prioritizing highest-`priority` entries
 - Insert position: `before_char` or `after_char` (relative to actor header)
 
-**Tables** (planned — not yet in migrations):
+**Tables** (implemented — migrations 002/003):
 
 - `actor_lore_entries` — owned by actor, keyword-triggered
 - `world_lore_entries` — linked via `asset_links` to world, context-triggered
@@ -152,10 +154,10 @@ All fields nullable — missing fields omitted from output.
 - Retrieve actor memories ordered by `importance` descending
 - Truncate when adding would exceed remaining token budget
 - Each memory as a bullet: `- {memory_content}`
-- Memory types (planned): episodic, semantic, procedural
+- Memory types: episodic, semantic, procedural
 
-**Storage** (planned): memories as `assets` with `asset_type = 'memory'` and
-subtype label, linked to actors via `asset_links`. See `docs/memory-system.md`.
+**Storage**: `actor_memories` table (migration 003), with `memory_embeddings`
+for semantic recall and the hourly `memory.embed-backfill` cron. See `docs/memory-system.md`.
 
 #### 5. Post-History Instructions
 
@@ -207,23 +209,8 @@ Total token estimate calculated per section. When over budget, drop in order:
 System prompt, actor header, and chat history are **never dropped**.
 
 The final prompt must stay under the model's context limit. Per-model limits
-configured in `src/config` (planned — not yet implemented):
-
-```yaml
-generation:
-  providers:
-    openai:
-      models:
-        gpt-4o: { contextLimit: 128000 }
-        gpt-4o-mini: { contextLimit: 128000 }
-    anthropic:
-      models:
-        claude-sonnet-4: { contextLimit: 200000 }
-        claude-haiku: { contextLimit: 200000 }
-    local:
-      models:
-        llama-3.1-8b: { contextLimit: 8192 }
-```
+come from the provider/model catalog and the configurable prompt budgets
+(`packages/core/src/config/sections/prompt.ts`, section `prompt`).
 
 ---
 
@@ -259,8 +246,9 @@ Single string with section markers:
 ## Image Generation (SD) Integration
 
 Image generation uses a separate prompt pipeline, not the text prompt
-assembler. The SD integration (planned, see `docs/stable-diffusion-cpp.md`)
-composes image prompts from:
+assembler: `src/generation/prompt-templates/` shapes the prompt and
+`src/generation/image-gen-route.ts` dispatches it (backend notes in
+`docs/stable-diffusion-cpp.md`). It composes image prompts from:
 
 - **Character appearance**: extracted from `actors.description` +
   `actors.settings` (appearance fields)
@@ -290,28 +278,29 @@ The prompt assembler reads from these tables (all currently in migrations):
 
 | Table             | Fields used                                                                                                                                                             | Migration                                              |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `actors`          | `display_name`, `description`, `personality`, `scenario`, `system_prompt`, `mes_example`, `post_history_instructions`, `alternate_greetings`, `import_spec`, `settings` | `001_init.ts` (types only, some columns not yet in DB) |
+| `actors`          | `display_name`, `description`, `personality`, `scenario`, `system_prompt`, `mes_example`, `post_history_instructions`, `alternate_greetings`, `import_spec`, `settings` | `001_init.ts` + `003_actors.ts` |
 | `messages`        | `chat_id`, `actor_id`, `content`, `role`, `created_at`                                                                                                                  | `001_init.ts`                                          |
 | `chats`           | `mode`, `world_id`, `current_location_id`                                                                                                                               | `001_init.ts`                                          |
-| `worlds`          | `scan_depth`, `token_budget`                                                                                                                                            | `001_init.ts` (types only, columns not yet in DB)      |
+| `worlds`          | `scan_depth`, `token_budget`                                                                                                                                            | `002_worlds.ts`                                        |
 | `npc_states`      | `actor_id`, `world_id`, `health`, `mental_state`, `inventory`                                                                                                           | `001_init.ts`                                          |
 | `location_states` | `location_id`, `atmosphere`, `npcs_present`                                                                                                                             | `001_init.ts`                                          |
 | `quests`          | `name`, `status`, `progress`, `target`                                                                                                                                  | `001_init.ts`                                          |
 
-**Planned tables** (not yet in migrations):
+**Related tables** (in migrations 002/003):
 
 | Table                | Purpose                               |
 | -------------------- | ------------------------------------- |
 | `actor_lore_entries` | Actor-owned keyword-triggered lore    |
 | `world_lore_entries` | World-linked context-triggered lore   |
-| `actor_memories`     | Character memories (via asset system) |
+| `actor_memories`     | Character memories                    |
+| `memory_embeddings`  | Semantic recall vectors for memories  |
 
 ---
 
 ## Technical Implementation
 
-- **File**: `src/assistant/prompt-assembler.ts` (planned)
-- **Function**: `assemblePrompt(params: PromptParams): GenerationMessage[]`
+- **File**: `src/assistant/prompt-assembler.ts` (implemented: `class PromptAssembler`)
+- **Method**: `PromptAssembler.assemble(params)`
 - **Dependencies**:
   - `kysely` for DB queries (actors, messages, lore_entries, memories)
   - `src/db/enums` for enum values
@@ -326,36 +315,21 @@ The prompt assembler reads from these tables (all currently in migrations):
 
 ## Configuration
 
-**Planned config structure** (not yet in `src/config/schema.ts`):
+**Config structure** (`packages/core/src/config/sections/prompt.ts`, section `prompt`):
 
 ```yaml
-generation:
-  defaultContextLength: 8192
-  prompt:
-    historyLength: 8 # recent messages to include
-    memoryBudget: 1024 # tokens reserved for memories
-    loreBudget: 2048 # tokens reserved for lorebook entries
-    exampleBudget: 512 # tokens reserved for mes_example
-  providers:
-    openai:
-      apiKey: "${OPENAI_API_KEY}"
-      baseUrl: "https://api.openai.com/v1"
-      models:
-        gpt-4o: { contextLimit: 128000, maxOutput: 16384 }
-    anthropic:
-      apiKey: "${ANTHROPIC_API_KEY}"
-      models:
-        claude-sonnet-4: { contextLimit: 200000, maxOutput: 8192 }
-    local:
-      baseUrl: "http://localhost:11434"
-      models:
-        llama-3.1-8b: { contextLimit: 8192, maxOutput: 2048 }
-  sd:
-    enabled: false
-    baseUrl: "http://localhost:8080"
-    defaultSampler: "euler_a"
-    defaultSteps: 20
-    defaultCfgScale: 7.0
+prompt:
+  loreTokenBudget: 1024 # tokens reserved for the world-lore section
+  memoryTokenBudget: 1024 # tokens reserved for injected memories
+  recommendedContextTokens: 0 # 0 = follow the model window
+  loreMaxCandidates: 1000
+  loreMaxSteerings: 5
+  loreMaxConvergentEvents: 10
+  memoryFetchLimit: 50
+  memoryOtherParticipantLimit: 5
+  memorySemanticWindowMessages: 5
+  memorySemanticMinScore: 0.3
+  compactionModelRole: aux # aux (default) or general
 ```
 
 ---
@@ -383,4 +357,4 @@ generation:
 - `docs/frontend/chat/generation.md` — generation control flow, streaming, error handling
 - `docs/implementation.md` — tech stack overview
 - `src/generation/gen-types-options.ts` — `GenerationOptions`, `GenerationMessage` types
-- `src/story/game-master.ts` — existing RPG prompt construction (lines 310-364)
+- `src/story/game-master/` — existing RPG prompt construction (lines 310-364)

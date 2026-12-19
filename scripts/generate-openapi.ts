@@ -12,8 +12,8 @@
  * Mounts BOTH halves of the real app — `v1Routes` then `registerPlugins`. That
  * is NOT the order `src/elysia-app.ts` uses (which mounts `registerPlugins`
  * first), but the order does not affect the collected spec: both sequences
- * yield the same 600 paths / 807 operations, since registration order changes
- * no path or operation count. Barrel-only mounting silently omitted
+ * yield the same path and operation set, since registration order changes
+ * no routes. Barrel-only mounting silently omitted
  * every `registerPlugins` route still served under `/api/v1` —
  * `location-explorer` and `game-state` among them — so the spec described a
  * smaller API than the server exposes. `registerPlugins` reads
@@ -36,8 +36,10 @@ import { registerPlugins, } from "../src/app/register-plugins";
 import type { AsyncStore, } from "../src/async/store";
 import { loadConfig, } from "../src/config/load";
 import type { DB, } from "../src/db/schema";
+import { createLogger, } from "../src/logger";
 import { v1Routes, } from "../src/routes/v1/index";
 import { createTestDb, } from "../src/test-utils/create-test-db";
+import { safeResponseJson, } from "../src/utils";
 
 const OUT_PATH = new URL("../docs/reference/openapi.json", import.meta.url,);
 
@@ -57,6 +59,9 @@ function stubAsyncStore(): AsyncStore {
   };
 }
 
+// loadConfig() runs template expansion, which logs through getLogger();
+// the app route modules no longer initialize a root logger as a side effect.
+createLogger({ level: "error", },);
 const config = loadConfig();
 const asyncStore = stubAsyncStore();
 const { db, } = await createTestDb() as unknown as { db: Kysely<DB> };
@@ -70,7 +75,8 @@ try {
   if (!response.ok) {
     throw new Error(`spec endpoint returned ${response.status}`,);
   }
-  const spec = await response.json();
+  const spec = await safeResponseJson(response,) as any;
+  if (spec === null) { throw new Error("Malformed JSON response",); }
   await Bun.write(OUT_PATH, `${JSON.stringify(spec, null, 2,)}\n`,);
   const paths = Object.keys(spec.paths ?? {},).length;
   summary = `wrote docs/reference/openapi.json (${paths} paths)\n`;

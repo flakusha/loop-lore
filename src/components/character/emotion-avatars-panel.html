@@ -15,7 +15,8 @@
   x-init="setActorId(actorId,)"
   class="emotion-avatars-panel"
 >
-  <h3>Generate emotion avatars</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="refresh(); startPolling()">Generate emotion avatars</h3>
 
   <label>
     Base avatar id
@@ -99,7 +100,7 @@
   <p x-show="jobsLoading">Loading…</p>
   <p x-show="jobsError" x-text="jobsError" class="emotion-avatars-error"></p>
 
-  <table>
+  <table class="admin-table">
     <thead>
       <tr>
         <th>Job</th>
@@ -131,6 +132,15 @@
           <td>
             <button type="button" x-show="isJobActive(job)" @click="cancelJob(job.id)">
               Cancel
+            </button>
+            <button
+              type="button"
+              x-show="isJobRegenerable(job)"
+              :disabled="busy || !(job.emotions || []).length"
+              @click="regenerate(job.emotions)"
+              data-testid="emotion-avatars-regenerate-job"
+            >
+              {{{t("status.emotionAvatarsRegenerateEmotions")}}}
             </button>
           </td>
         </tr>

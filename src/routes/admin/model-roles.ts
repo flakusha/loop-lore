@@ -10,6 +10,7 @@ import {
   setModelRoleOverride,
   VALID_ROLES,
 } from "../../admin/model-roles";
+import { asError, } from "../../utils";
 import {
   AdminModelRoleOverrideBody,
   ErrorResponse,
@@ -42,7 +43,12 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         const resolved = await resolveAllModelRoles(opts.config, opts.database,);
         const overrides = await getModelRoleOverrides(opts.database,);
 
-        return jsonResponse({ roles: resolved, overrides, validRoles: VALID_ROLES, },);
+        return jsonResponse({
+          roles: resolved,
+          overrides,
+          validRoles: VALID_ROLES,
+          autorouteScenario: opts.config.generation?.autorouteScenario ?? null,
+        },);
       }, {
         response: {
           200: t.Object(
@@ -60,6 +66,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 ),
               ),
               validRoles: t.Array(t.String(),),
+              autorouteScenario: t.Union([t.String(), t.Null(),],),
             },
           ),
           403: ErrorResponse,
@@ -117,7 +124,7 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               return jsonResponse({ ok: true, },);
             } catch (error) {
               return jsonError({
-                message: (error as Error).message,
+                message: asError(error,).message,
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);

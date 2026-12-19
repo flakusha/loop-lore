@@ -45,6 +45,7 @@ function hit(role: string | null, path: string,): Promise<Response> {
 const LIVE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "zai/glm-4.6", capabilities: ["tools",], }, },
 };
 
@@ -111,6 +112,10 @@ describe("harnessUsageRoutes", () => {
         breakerOpen: boolean;
         breakerCooldownRemainingMs: number;
         breakerTrips: number;
+        tokensPerDayCap: number | null;
+        remainingTokensInDay: number | null;
+        rpmCap: number | null;
+        remainingDispatches: number | null;
       }>;
     };
 
@@ -124,8 +129,54 @@ describe("harnessUsageRoutes", () => {
         breakerOpen: false,
         breakerCooldownRemainingMs: 0,
         breakerTrips: 0,
+        tokensPerDayCap: null,
+        remainingTokensInDay: null,
+        rpmCap: null,
+        remainingDispatches: null,
       },
     ],);
+  });
+
+  it("derives remaining budget from configured caps minus recorded usage", () => {
+    const limited: AcpProfileConfig = {
+      ...LIVE,
+      limits: { rpm: 5, tokensPerDay: 250, },
+    };
+
+    const { factory, } = fakeFactory({ p: { models: ["zai/glm-4.6",], }, },);
+    initHarnessRuntime({ enabled: true, profiles: [limited,], }, factory,);
+    getHarnessRuntime()?.ledger.record("p", 100,);
+    getHarnessRuntime()?.ledger.record("p", 0,);
+    getHarnessRuntime()?.ledger.record("p", 0,);
+
+    const row = harnessProfileUsage(getHarnessRuntime()!,)[0]!;
+    expect(row.tokensPerDayCap,).toBe(250,);
+    expect(row.remainingTokensInDay,).toBe(150,);
+    expect(row.rpmCap,).toBe(5,);
+    expect(row.remainingDispatches,).toBe(2,);
+  });
+
+  it("an exhausted provider report reaches the ledger and the usage view", async () => {
+    const { factory, } = fakeFactory({
+      p: {
+        models: ["zai/glm-4.6",],
+        quotaSurface: "omp-ext",
+        usageReports: [{
+          providerId: "zai",
+          status: "exhausted",
+          remainingFraction: 0,
+          resetsAt: "2099-01-01T00:00:00.000Z",
+        },],
+      },
+    },);
+
+    initHarnessRuntime({ enabled: true, profiles: [LIVE,], }, factory,);
+    const runtime = getHarnessRuntime()!;
+    await runtime.selector.select({ taskType: "mechanical", needsCapabilities: [], },);
+
+    const row = harnessProfileUsage(runtime,)[0]!;
+    expect(row.quotaResetAt,).not.toBeNull();
+    expect(row.quotaResetAt!,).toBeGreaterThan(Date.now(),);
   });
 
   it("a live connection's quota surface wins; unprobed profiles fall back to their flavor's", async () => {

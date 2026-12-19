@@ -75,6 +75,29 @@ describe("listener-leak page-lifetime exemption", () => {
   });
 });
 
+describe("listener-leak explicit teardown exemptions", () => {
+  test("a signal option on the registration retires the listener", () => {
+    const out = report(
+      'function init(): void {\n  const c = new AbortController();\n  el.addEventListener("x", () => {}, { signal: c.signal, },);\n}\n',
+    );
+    expect(leakKeys(out,),).toEqual([],);
+  });
+
+  test("same-variable close pairing retires the listener", () => {
+    const out = report(
+      'function init(): void {\n  const source = open();\n  source.addEventListener("x", () => {},);\n  function destroy(): void { source.close(); }\n}\n',
+    );
+    expect(leakKeys(out,),).toEqual([],);
+  });
+
+  test("an unrelated close does NOT retire the listener", () => {
+    const out = report(
+      'function init(): void {\n  source.addEventListener("x", () => {},);\n  other.close();\n}\n',
+    );
+    expect(leakKeys(out,),).toEqual(["fixture.ts:2",],);
+  });
+});
+
 describe("argv surface", () => {
   test("a directory positional is honored (exits 0 when nothing is found)", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "banned-patterns-cli-",),);

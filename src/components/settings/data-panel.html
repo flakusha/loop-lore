@@ -1,0 +1,108 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<div x-show="activeTab === 'data'" class="settings-tab-content" data-testid="settings-data">
+  <div class="settings-section">
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" @click="exportAllData()" data-testid="export-all">
+        {{{t("settings.exportAll")}}}
+      </button>
+      <label class="btn btn-secondary" style="cursor: pointer" data-testid="import-chats">
+        {{{t("settings.importChats")}}}
+        <input
+          type="file"
+          accept=".json, .jsonl"
+          style="display: none"
+          @change="importChats($event)"
+          data-testid="import-chats-input"
+        />
+      </label>
+    </div>
+    <div class="settings-subsection" style="margin-top: var(--space-5)" data-testid="settings-export-progress">
+      {{> export/export-progress-panel.html }}
+    </div>
+    <div class="settings-section" style="margin-top: var(--space-5)">
+      <div class="section-title">{{{t("settings.nsfwConsent")}}}</div>
+      <p class="zone-description">{{{t("settings.nsfwConsentDescription")}}}</p>
+      <template x-if="nsfwConsent">
+        <div style="display: grid; grid-template-columns: 200px 1fr; gap: var(--space-2) var(--space-4); margin-top: var(--space-3)">
+          <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwStatus")}}}</div>
+          <div style="display: flex; align-items: center; gap: var(--space-2)">
+            <label class="toggle">
+              <input
+                type="checkbox"
+                x-model="nsfwConsent.nsfwEnabled"
+                @change="onNsfwEnabledChange()"
+                data-testid="nsfw-enabled-toggle"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+            <span
+              style="font-size: 13px"
+              x-text="nsfwConsent.nsfwEnabled ? t('settings.nsfwEnabled') : t('settings.nsfwDisabled')"
+            ></span>
+          </div>
+          <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwMaxRating")}}}</div>
+          <!-- Options mirror the NSFWContentRating enum; the preferences API enum-validates the value. -->
+          <select
+            class="form-input"
+            style="font-size: 13px"
+            x-model="nsfwConsent.maxRating"
+            @change="onNsfwMaxRatingChange()"
+            data-testid="nsfw-max-rating"
+          >
+            <option value="sfw">SFW</option>
+            <option value="nsfw_mild">NSFW mild</option>
+            <option value="nsfw_moderate">NSFW moderate</option>
+            <option value="nsfw_intense">NSFW intense</option>
+            <option value="nsfw_extreme">NSFW extreme</option>
+          </select>
+          <p class="zone-description">{{{t("settings.nsfwMaxRatingHint")}}}</p>
+          <div style="font-size: 13px; font-weight: 500">{{{t("settings.nsfwRestrictions")}}}</div>
+          <div style="font-size: 13px" x-text="nsfwRestrictionText()"></div>
+          <div class="form-group" style="grid-column: 1 / -1; margin-top: var(--space-2)">
+            <span class="form-label">{{{t("settings.nsfwBlurMedia")}}}</span>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                x-model="nsfwConsent.nsfwBlurMedia"
+                @change="onNsfwBlurChange()"
+                data-testid="nsfw-blur-toggle"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+            <p class="zone-description">{{{t("help.settings.nsfwBlurMedia")}}}</p>
+          </div>
+        </div>
+      </template>
+      <template x-if="!nsfwConsent">
+        <p class="zone-description" style="margin-top: var(--space-2)">
+          {{{t("settings.nsfwConsentUnavailable")}}}
+        </p>
+      </template>
+    </div>
+    <div class="danger-zone">
+      <div class="zone-title">{{{t("settings.dangerZone")}}}</div>
+      <p class="zone-description">
+        {{{t("settings.deleteAllDescription")}}}
+      </p>
+      <input
+        type="text"
+        class="form-input"
+        id="confirm-delete-input"
+        x-model="confirmDeleteText"
+        @input="onConfirmDeleteInput()"
+        x-bind:placeholder="t('settings.deleteAllPlaceholder')"
+      />
+      <button
+        type="button"
+        class="btn btn-danger"
+        id="delete-all-btn"
+        :disabled="confirmDeleteText !== 'DELETE'"
+        @click="deleteAllData()"
+        data-testid="delete-all"
+      >
+        {{{t("settings.deleteAll")}}}
+      </button>
+    </div>
+  </div>
+</div>

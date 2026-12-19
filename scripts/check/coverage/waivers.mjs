@@ -203,15 +203,52 @@ export const WAIVERS = {
     reason:
       "pre-existing debt surfaced by JSDoc-only documentation; 63.8 measured under diff-files (unchanged on dev); TASK-waive-seven-diff-scoped-coverage-floors-surfaced-by-jsdoc-on",
   },
-  // Gate pass: a one-line downloadUrl versioning (/api/export/download/ ->
-  // /api/v1/export/download/) pulled start.ts into the diff-scoped per-file
-  // floor, exposing pre-existing poll-loop debt (76.9 measured: 401 branch
-  // unreachable in solo-mode tests, bg-catch log, teardown/safeEnqueue
-  // early-returns, failed-event frame). Owning ticket:
-  // .plan/tickets/TASK-cover-export-sse-start-ts-poll-loop-branches.md
-  "routes:src/routes/export-sse/start.ts": {
-    floor: 76,
+  // Gate pass: the alternate-greeting-picker branch adds fully-tested pure
+  // helpers (filterActorsByKind, greetingOptions) plus FakeEl-tested
+  // updateGreetingPicker to selection.ts; the file's pre-existing DOM
+  // render/handler functions have no unit tests, so the diff-scoped
+  // per-file floor sees pre-existing debt (22.9 measured), not a
+  // regression. Owning ticket:
+  // .plan/tickets/TASK-cover-new-chat-selection-ts-dom-functions.md
+  "frontend:src/frontend/pages/new-chat/selection.ts": {
+    "floor": 20,
+    "reason": "pre-existing DOM render/handler debt (renderSelected/renderResults/bindSelectionHandlers); branch adds tested pure helpers; 22.9 measured under diff-files; TASK-cover-new-chat-selection-ts-dom-functions",
+  },
+  // Gate pass: the message-bulk-actions branch's Alpine selection/toolbar
+  // action (message-bulk.ts) needs a live DOM + Alpine runtime to exercise;
+  // the bulk routes underneath are covered at 98% by bulk.test.ts route
+  // tests. Dom-bound floor until Playwright DOM-coverage lands. Owning
+  // ticket: .plan/tickets/TASK-cover-message-bulk-ts-alpine-action.md
+  "frontend:src/frontend/alpine/chat-actions/message-bulk.ts": {
+    "floor": 25,
+    "reason": "Alpine selection/toolbar action needs live DOM + Alpine runtime (27.1 measured under diff-files); routes underneath at 98% via bulk.test.ts; TASK-cover-message-bulk-ts-alpine-action",
+  },
+  // Gate pass: doctor.ts is a process entry point (bun run doctor): argv
+  // parsing, JSON envelope, exit-code mapping and report printing are all
+  // covered via doctor.test.ts (injected checks); the remaining lines are
+  // the main() bootstrap (loadConfig/getDatabase/process.exit) and the
+  // import.meta.main guard, which only run in a real process, not under
+  // isolated unit tests. Entry-point category. Owning ticket:
+  // .plan/tickets/TASK-config-doctor-cli-alias-bun-run-doctor.md
+  "cli:src/cli/doctor.ts": {
+    floor: 60,
     reason:
-      "one-line downloadUrl versioning pulled file into diff-scoped floor; poll-loop/teardown branches need injection seam; 76.9 measured; TASK-cover-export-sse-start-ts-poll-loop-branches",
+      "process entry bootstrap (main/loadConfig/getDatabase/exit) runs only in a real process; pure logic covered via doctor.test.ts (63.0 measured under diff-files); TASK-config-doctor-cli-alias-bun-run-doctor",
+  },
+  // Gate pass: harness-next-1212 finalize surfaced both files via the
+  // TWO-dot diff against current dev, but the branch carries zero delta
+  // on either (`git diff dev...HEAD` touches only agent/api/commit.ts
+  // of the three floored files; branch was 39 behind dev). Pre-existing
+  // coverage debt floored by dev-side staleness, not a regression.
+  // Owning ticket: .plan/tickets/TASK-coverage-waivers-stale-diff-chat-panels-env-schema.md
+  "frontend:src/frontend/alpine/chat-panels.ts": {
+    floor: 20,
+    reason:
+      "DOM-bound Alpine panels (23.1 measured under diff-files); branch delta vs dev is zero (dev-side changes after branch point floored by two-dot diff); Playwright DOM-coverage pending; TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
+  },
+  "config:packages/core/src/config/schema-class/env-schema.ts": {
+    floor: 5,
+    reason:
+      "pre-existing debt surfaced by two-dot stale diff (branch delta vs dev is zero; 7.1 measured under diff-files, schema-class construction not imported by scoped env tests); TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
   },
 };

@@ -33,6 +33,7 @@ interface SearchState {
   run(): Promise<void>;
   openChat(chatId: string,): void;
   openAsset(assetId: string,): void;
+  openCharacter(characterId: string,): void;
 }
 
 function fresh(): SearchState {
@@ -71,13 +72,20 @@ const body = (): OmniSearchResults => ({
   chats: [{ chatId: "c1", chatName: "Tavern", },],
   messages: [{ messageId: "m1", chatId: "c1", snippet: "…the tavern…", },],
   assets: [{ assetId: "a1", filename: "map.png", matchScore: 0.9, },],
+  characters: [{ characterId: "ch1", name: "Barkeep", avatarAssetId: null, },],
 });
 
 describe("omniSearch pure helpers", () => {
-  test("total counts hits across the three surfaces", () => {
+  test("total counts hits across the four surfaces", () => {
     const s = fresh();
     s.results = body();
-    expect(s.total(),).toBe(3,);
+    expect(s.total(),).toBe(4,);
+  });
+
+  test("openCharacter assigns the character edit link", () => {
+    const s = fresh();
+    s.openCharacter("ch 1",);
+    expect(navCalls,).toEqual(["/character/ch%201/edit",],);
   });
 
   test("noResultsLabel interpolates the queried text", () => {
@@ -113,7 +121,7 @@ describe("omniSearch run", () => {
     expect(s.loading,).toBe(false,);
     expect(s.error,).toBe(false,);
     expect(s.queried,).toBe("",);
-    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], },);
+    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], characters: [], },);
   });
 
   test("a query fans out to /api/search and stores grouped results", async () => {
@@ -138,7 +146,7 @@ describe("omniSearch run", () => {
     expect(s.error,).toBe(true,);
     expect(s.loading,).toBe(false,);
     expect(s.queried,).toBe("",);
-    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], },);
+    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], characters: [], },);
   });
 
   test("a stale slow response never overwrites a newer one", async () => {
@@ -161,7 +169,7 @@ describe("omniSearch run", () => {
     releaseFirst!();
     await first;
     expect(s.queried,).toBe("a b",);
-    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], },);
+    expect(s.results,).toEqual({ chats: [], messages: [], assets: [], characters: [], },);
     expect(s.loading,).toBe(false,);
   });
 });

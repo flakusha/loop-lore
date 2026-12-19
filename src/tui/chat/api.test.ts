@@ -7,8 +7,9 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { handleSend, loadMessages, } from "./api";
-import type { ChatHost, ChatMessage, } from "./types";
+import { cancelGeneration, fetchJson, loadCommands, loadEarlierMessages, loadMessages, } from "./api";
+import { handleSend, } from "./send";
+import type { ActiveSend, ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
   url: string;
@@ -49,6 +50,8 @@ interface HostExtras {
   addedMessages: ChatMessage[];
   /** One entry per `setMessages` call: the pages the dispatcher handed the list. */
   rendered: ChatMessage[][];
+  /** Every page prepended above the transcript, one entry per call. */
+  prepended: ChatMessage[][];
 }
 
 /** Minimal ChatHost stub. Blessed types are cast via `as unknown as …`
@@ -59,6 +62,7 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
   const showErrorMessages: string[] = [];
   const addedMessages: ChatMessage[] = [];
   const rendered: ChatMessage[][] = [];
+  const prepended: ChatMessage[][] = [];
   const host: ChatHost & HostExtras = {
     requestRender: makeRequestRender(),
     chatId: "chat-1",
@@ -72,6 +76,9 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
     setMessages(messages: ChatMessage[],) {
       rendered.push(messages,);
     },
+    prependMessages(messages: ChatMessage[],) {
+      prepended.push(messages,);
+    },
     scrollToBottom() {/* no-op */},
     showTyping() {/* no-op */},
     hideTyping() {/* no-op */},
@@ -81,6 +88,7 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost & HostExtras {
     showErrorMessages,
     addedMessages,
     rendered,
+    prepended,
     ...overrides,
   };
 
@@ -174,7 +182,7 @@ describe("handleSend", () => {
     const host = makeHost({ chatId: null, },);
     setFetch(fetchMustNotBeCalled(),);
     await handleSend(host, "hello",);
-    expect(host.showErrorMessages,).toEqual(["No active chat. Create or select a chat first.",],);
+    expect(host.showErrorMessages,).toEqual(["No active chat. Press F1 to pick one, or create a chat first.",],);
   });
 
   it("returns without sending when isSending is already true", async () => {
@@ -253,6 +261,48 @@ describe("handleSend", () => {
     expect(host.addedMessages,).toEqual([],);
   });
 
+  it("shows a fixed VN choice label for a typed free-send 409 without echoing the body", async () => {
+    const secret = "hidden prompt text token=abc123";
+    stubFetchJson(409, {
+      error: secret,
+      code: "CONFLICT",
+      data: { reason: "pending_choice", decisionId: "c2", },
+    },);
+
+    const host = makeHost({ sessionToken: "tok", },);
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages,).toEqual(["VN choice pending",],);
+    expect(host.showErrorMessages[0],).not.toContain("CONFLICT",);
+    expect(host.showErrorMessages[0],).not.toContain(secret,);
+    expect(host.isSending,).toBe(false,);
+  });
+
+  it("shows a fixed VN question label for a string-body typed 409", async () => {
+    setFetch(async () =>
+      new Response(
+        JSON.stringify({
+          error: "hidden prompt token=abc123",
+          code: "CONFLICT",
+          data: { reason: "pending_question", },
+        },),
+        { status: 409, headers: { "Content-Type": "text/plain", }, },
+      )
+    );
+
+    const host = makeHost();
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages,).toEqual(["VN question pending",],);
+  });
+
+  it("keeps the generic conflict label for a 409 without a typed VN reason", async () => {
+    stubFetchJson(409, { error: "busy", code: "CONFLICT", data: { reason: "chat_paused", }, },);
+    const host = makeHost();
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages.length,).toBe(1,);
+    expect(host.showErrorMessages[0],).toContain("HTTP 409",);
+    expect(host.showErrorMessages[0],).toContain("CONFLICT",);
+  });
+
   it("routes a network throw to showError and resets isSending", async () => {
     setFetch(async () => {
       throw new Error("ECONNREFUSED",);
@@ -262,6 +312,71 @@ describe("handleSend", () => {
     await handleSend(host, "hi",);
     expect(host.showErrorMessages,).toEqual(["ECONNREFUSED",],);
     expect(host.isSending,).toBe(false,);
+  });
+
+  it("drops a send whose chat was switched while the POST was in flight", async () => {
+    const gate = Promise.withResolvers<Response>();
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      return gate.promise;
+    },);
+
+    const host = makeHost({ sessionToken: "tok", },);
+    const pending = handleSend(host, "old turn",);
+
+    // Let the POST start, then switch chats the way F1 does mid-generation.
+    await new Promise((resolve,) => setImmediate(resolve,));
+    host.chatId = "chat-2";
+    gate.resolve(
+      new Response(
+        JSON.stringify({
+          id: "msg-old",
+          assistantMessage: { id: "reply-old", content: "old chat reply", },
+        },),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json", },
+        },
+      ),
+    );
+
+    await pending;
+
+    expect(getCaptured().url,).toContain("/chats/chat-1/messages",);
+    expect(host.addedMessages,).toEqual([],);
+    expect(host.rendered,).toEqual([],);
+    expect(host.showErrorMessages,).toEqual([],);
+  });
+
+  it("registers an active send whose abort aborts the blocking POST", async () => {
+    const gate = Promise.withResolvers<Response>();
+    let signal: AbortSignal | undefined;
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      signal = init?.signal ?? undefined;
+      return gate.promise;
+    },);
+
+    const activeRef: { current: ActiveSend | null } = { current: null, };
+    const host = makeHost({
+      setActiveSend: (send,) => {
+        activeRef.current = send;
+      },
+    },);
+
+    const pending = handleSend(host, "long turn",);
+    await new Promise((resolve,) => setImmediate(resolve,));
+
+    expect(activeRef.current?.chatId,).toBe("chat-1",);
+    expect(signal?.aborted,).toBe(false,);
+    activeRef.current!.abort();
+    gate.reject(new Error("aborted",),);
+    await pending;
+
+    expect(signal?.aborted,).toBe(true,);
+    expect(host.isSending,).toBe(false,);
+    expect(host.showErrorMessages,).toEqual([],);
+    expect(host.addedMessages,).toEqual([],);
   });
 });
 
@@ -479,5 +594,128 @@ describe("loadMessages", () => {
     await loadMessages(host,);
     const captured = getCaptured();
     expect(captured.url,).toContain("abc%2Fdef",);
+  });
+});
+
+describe("loadEarlierMessages", () => {
+  it("does nothing without a paging cursor or an earlier page", async () => {
+    setFetch(fetchMustNotBeCalled(),);
+    await loadEarlierMessages(makeHost(),);
+    await loadEarlierMessages(makeHost({ paging: { page: 1, totalPages: 3, }, },),);
+    expect(allCaptured(),).toEqual([],);
+  });
+
+  // The defect this pins: the widget rendered the newest page only, so the
+  // rest of a long chat was unreachable. Scrolling up fetches page-1 and
+  // prepends it instead of replacing the window.
+  it("fetches the page above the loaded window and prepends it", async () => {
+    stubFetchJson(200, {
+      data: [{ id: "m1", role: "user", content: "older", }, { id: "m2", role: "assistant", content: "older reply", },],
+      pagination: { total: 250, page: 1, pageSize: 200, totalPages: 2, },
+    },);
+
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    await loadEarlierMessages(host,);
+
+    expect(getCaptured().url,).toBe("http://localhost:3000/api/v1/chats/chat-1/messages?page=1&pageSize=200",);
+    expect(host.prepended,).toEqual([[
+      { id: "m1", role: "user", content: "older", },
+      { id: "m2", role: "assistant", content: "older reply", },
+    ],],);
+
+    // The tail stays untouched: only prepend runs, never a setMessages swap.
+    expect(host.rendered,).toEqual([],);
+    expect(host.paging,).toEqual({ page: 1, totalPages: 2, },);
+  });
+
+  it("moves the cursor before the request so a second scroll-up is a no-op", async () => {
+    let release: () => void = () => {};
+    const landed = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      await landed;
+      return new Response(
+        JSON.stringify({ data: [], pagination: { total: 250, page: 1, pageSize: 200, totalPages: 2, }, },),
+        { status: 200, headers: { "Content-Type": "application/json", }, },
+      );
+    },);
+
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    const first = loadEarlierMessages(host,);
+    await loadEarlierMessages(host,);
+    release();
+    await first;
+
+    expect(allCaptured(),).toHaveLength(1,);
+  });
+
+  it("keeps the window and restores the cursor when the read fails", async () => {
+    stubFetchJson(500, { error: "boom", },);
+    const host = makeHost({ paging: { page: 2, totalPages: 2, }, },);
+    await loadEarlierMessages(host,);
+
+    expect(host.prepended,).toEqual([],);
+    expect(host.paging,).toEqual({ page: 2, totalPages: 2, },);
+    expect(host.showErrorMessages,).toEqual(["Failed to load messages (HTTP 500)",],);
+  });
+});
+
+describe("API base resolution", () => {
+  it("uses an env base set after module import", async () => {
+    const key = "LOOP_LORE_API_BASE_URL";
+    const original = process.env[key];
+    process.env[key] = "http://late.test";
+    try {
+      stubFetchJson(200, { data: [], },);
+      const result = await loadCommands(undefined, null,);
+      expect(result.ok,).toBe(true,);
+      expect(getCaptured().url,).toContain("http://late.test/",);
+    } finally {
+      if (original === undefined) { delete process.env[key]; }
+      else { process.env[key] = original; }
+    }
+  });
+});
+
+describe("cancelGeneration", () => {
+  it("posts the chat id and bearer token", async () => {
+    stubFetchJson(200, {},);
+    await cancelGeneration("chat-1", "tok",);
+
+    const captured = getCaptured();
+    expect(captured.url,).toContain("/api/v1/generation/cancel",);
+    expect(captured.method,).toBe("POST",);
+    expect(captured.headers["authorization"],).toBe("Bearer tok",);
+    expect(JSON.parse(captured.body,),).toEqual({ chatId: "chat-1", },);
+  });
+
+  it("swallows transport failures so the caller can leave the turn", async () => {
+    setFetch(async () => {
+      throw new Error("offline",);
+    },);
+
+    await expect(cancelGeneration("chat-1",),).resolves.toBeUndefined();
+  });
+});
+
+describe("fetchJson", () => {
+  it("routes through the fetch seam and returns the parsed envelope", async () => {
+    const requested: string[] = [];
+    setFetch(async (url: string | URL | Request,) => {
+      requested.push(String(url,),);
+      return new Response(JSON.stringify({ data: [1, 2,], },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    },);
+
+    const result = await fetchJson<{ data: number[] }>("http://localhost/api/v1/commands",);
+
+    expect(requested,).toEqual(["http://localhost/api/v1/commands",],);
+    expect(result.ok,).toBe(true,);
+    if (result.ok) { expect(result.data,).toEqual({ data: [1, 2,], },); }
   });
 });

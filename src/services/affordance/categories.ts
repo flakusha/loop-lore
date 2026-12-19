@@ -20,12 +20,3 @@ export const CATEGORIES = [
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];
-
-export const CATEGORY_DISPLAY: Record<Category, string> = {
-  weapon: "Weapon",
-  armor: "Armor",
-  consumable: "Consumable",
-  key: "Key / Key Item",
-  quest: "Quest Item",
-  tool: "Tool",
-};

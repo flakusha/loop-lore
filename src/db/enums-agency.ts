@@ -25,6 +25,3 @@ export const AgencyDimension = {
   Ludic: "ludic",
 } as const;
 export type AgencyDimension = (typeof AgencyDimension)[keyof typeof AgencyDimension];
-
-/** Stable iteration order for tests / dashboards. */
-export const AGENCY_DIMENSIONS: readonly AgencyDimension[] = Object.values(AgencyDimension,);

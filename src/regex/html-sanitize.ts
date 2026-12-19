@@ -27,7 +27,7 @@ export {
   stripScriptTags,
   stripUnsafeUrlAttributes,
 } from "./html-sanitize-core";
-export { createStreamingSanitizer, } from "./html-sanitize-streaming";
+export { createStreamingSanitizer, sanitizeFinalHtml, } from "./html-sanitize-streaming";
 
 /** Content hash injection pattern for <script src="..."> */
 export const HASH_INJECTION_SCRIPT = /(<script[^>]*\bsrc\s*=\s*"\/)([^"]+\.(?:js|css))("[^>]*><\/script>)/g;

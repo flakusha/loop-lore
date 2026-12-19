@@ -9,6 +9,7 @@
 //   POST /api/v1/lora/clear    — admin-only cache clear
 // `discover` and `clear` are gated `admin.system` server-side; non-admins
 // get 403s surfaced as an error string.
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -104,8 +105,17 @@ export const adminLora: AdminLoraState = {
         return;
       }
 
-      this.loraStatus = await statusRes.value.json() as LoraCacheStatus;
-      const list = await listRes.value.json() as { count?: number; models?: LoraModelView[] };
+      const status = await safeResponseJson(statusRes.value,) as LoraCacheStatus;
+      if (status === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      this.loraStatus = status;
+      const list = await safeResponseJson(listRes.value,) as { count?: number; models?: LoraModelView[] };
+      if (list === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.loraModels = Array.isArray(list.models,) ? list.models : [];
       this.loraCount = typeof list.count === "number" ? list.count : this.loraModels.length;
     } catch (error) {
@@ -133,7 +143,7 @@ export const adminLora: AdminLoraState = {
         },),
       },);
 
-      const body = await res.json().catch(() => ({}) as Record<string, unknown>) as {
+      const body = (await safeResponseJson(res,) ?? ({}) as Record<string, unknown>) as {
         ok?: boolean;
         models?: LoraModelView[];
         errors?: string[];

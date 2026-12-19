@@ -28,3 +28,13 @@ Acceptance: txt2img byte-identical (recorded-fixture test); img2img returns buff
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## Premise correction (2026-12-16, lane C)
+
+Status unchanged. Correction: the route-level contract has shipped —
+`src/generation/image-gen-route.ts:345-365` resolves an owned
+`initImage` asset and :512 passes it to the engine, covered by
+`image-gen-route.init-image.test.ts`. The engine leg remains genuine
+residual work: `src/generation/image-engine/sdcpp.ts` has no
+`initImage`/`init_image` handling (grep: no matches, verified this
+lane), so the sdcpp payload contract is not yet implemented.

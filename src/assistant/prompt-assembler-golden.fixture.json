@@ -1,0 +1,132 @@
+{
+  "tokenCount": 634,
+  "tokenBudget": 8000,
+  "sections": [
+    {
+      "name": "system",
+      "chars": 45,
+      "tokens": 12,
+      "dropped": false
+    },
+    {
+      "name": "taskClarification",
+      "chars": 258,
+      "tokens": 65,
+      "dropped": false
+    },
+    {
+      "name": "nsfwPolicy",
+      "chars": 1087,
+      "tokens": 272,
+      "dropped": false
+    },
+    {
+      "name": "actorHeader",
+      "chars": 160,
+      "tokens": 40,
+      "dropped": false
+    },
+    {
+      "name": "lore",
+      "chars": 84,
+      "tokens": 21,
+      "dropped": false
+    },
+    {
+      "name": "events",
+      "chars": 72,
+      "tokens": 18,
+      "dropped": false
+    },
+    {
+      "name": "gameState",
+      "chars": 718,
+      "tokens": 180,
+      "dropped": false
+    },
+    {
+      "name": "chatHistory",
+      "chars": 34,
+      "tokens": 9,
+      "dropped": false
+    },
+    {
+      "name": "chatHistory",
+      "chars": 30,
+      "tokens": 8,
+      "dropped": false
+    },
+    {
+      "name": "dynamicContext",
+      "chars": 35,
+      "tokens": 9,
+      "dropped": false
+    }
+  ],
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are Golden Hero, keeper of the dawn gate."
+    },
+    {
+      "role": "system",
+      "content": "<task>\n[Task] You are now performing: generate the next assistant reply in a roleplay chat. Chat context: mode=direct. Assistant persona: Golden Hero. Keep this task framing in mind for your output. Do not reference this instruction in your response.\n</task>"
+    },
+    {
+      "role": "system",
+      "content": "<nsfw_policy>\nContent rating policy. Content is rated on this scale, from mildest to most explicit:\n- sfw: safe for all audiences — no sexual content, mild violence, no profanity.\n- nsfw_mild: light innuendo, mild profanity, non-graphic romance.\n- nsfw_moderate: implied sexual content, moderate romantic/sexual tension.\n- nsfw_intense: explicit sexual content, graphic descriptions.\n- nsfw_extreme: extreme sexual or violent content, hard kink.\n\nRules:\n- Stay at or below the effective limit stated with this policy at all times.\n- Never escalate beyond the allowed level; fade to black at the boundary.\n- Respect the character's hard limits and the user's stated boundaries.\n- Keep in-character; do not break the fourth wall about this policy.\n\nResolved limit for this chat:\n- The chat itself sets no rating ceiling (it only toggles NSFW on or off).\n- Your effective limit is the lowest of the character's content rating and the user's saved maximum rating; it is enforced on your output after generation.\n- If you cannot tell which level applies, stay at the lower one.\n</nsfw_policy>"
+    },
+    {
+      "role": "system",
+      "content": "<actor_header>\nYou are Golden Hero.\nDescription: A keeper of the golden gate.\nPersonality: Patient and brave.\nScenario: The golden gate at dawn.\n</actor_header>"
+    },
+    {
+      "role": "system",
+      "content": "<lore>\nGolden gates are sealed at dawn.\n\nThe golden dragon hoards dawnlight.\n</lore>"
+    },
+    {
+      "role": "system",
+      "content": "<events>\n- [ambient] A gentle breeze rustles through the area.\n</events>"
+    },
+    {
+      "role": "system",
+      "content": "<game_state>\n# Game state emission\nWhenever the scene's spatial layout changes (things move, appear, disappear, or the grid itself changes), emit the CURRENT full layout in a fenced ```game-state JSON block:\n\n```game-state\n{\"grid\":{\"width\":10,\"height\":8},\"entities\":[{\"id\":\"pc\",\"name\":\"Aria\",\"kind\":\"pc\",\"x\":2,\"y\":3},{\"id\":\"gob1\",\"name\":\"Goblin\",\"kind\":\"enemy\",\"x\":7,\"y\":5}],\"items\":[{\"id\":\"key\",\"name\":\"Brass key\",\"x\":4,\"y\":1}],\"caption\":\"Goblin blocks the east corridor\"}\n```\n\nSchema: `grid` is `{width, height}`; `entities` is a list of `{id, name, kind, x, y}` where kind is one of `pc|npc|enemy|object`; `items` and `caption` are optional. Emit the block at most once per reply, as the last content.\n</game_state>"
+    },
+    {
+      "role": "user",
+      "content": "The dragon guards the golden gate."
+    },
+    {
+      "role": "assistant",
+      "content": "I step toward the golden gate."
+    },
+    {
+      "role": "user",
+      "content": "[Current date: <normalized>]"
+    }
+  ],
+  "compression": {
+    "totalTokens": 634,
+    "droppedTokens": 0,
+    "droppedSections": [],
+    "compacted": false,
+    "compactedTokens": 0
+  },
+  "loreTrace": [
+    {
+      "entryId": "golden-constant",
+      "reason": "admitted",
+      "matched": 0
+    },
+    {
+      "entryId": "golden-matched",
+      "reason": "matched",
+      "matched": 1
+    },
+    {
+      "entryId": "golden-nomatch",
+      "reason": "no-match",
+      "matched": 0
+    }
+  ]
+}

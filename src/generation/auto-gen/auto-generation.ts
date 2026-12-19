@@ -18,9 +18,10 @@ import type { DB, } from "../../db/schema";
 import { runImmersionGatePrecheck, } from "../../immersion";
 import { getLogger, } from "../../logger";
 import { parseAssistantTuning, } from "../assistant-tuning";
+import { layerTraceFromAssembly, } from "../quality";
 import { callLlm, } from "./call-llm";
 import { combineTrackingAbortSignal, } from "./cascade-pause-watcher";
-import { checkNsfwEligibility, runContentHooks, } from "./content-hooks";
+import { checkNsfwEligibility, } from "./content-hooks";
 import { checkAndPruneContext, } from "./context-pruning";
 import { createDefaultDeps, type GenDeps, } from "./deps";
 import { handleGenerationError, } from "./handle-generation-error";
@@ -205,7 +206,12 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
     // When the context window is critically full, prune low-value messages
     // before assembling the prompt. High-importance messages are promoted
     // to memory so their content survives removal.
-    await checkAndPruneContext(database, chatId, requestId,);
+    await checkAndPruneContext({
+      database,
+      chatId,
+      requestId,
+      recommendedContextTokens: config.prompt?.recommendedContextTokens,
+    },);
 
     const prepared = await prepareGeneration({
       d,
@@ -253,7 +259,7 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
       requestId,
     },);
 
-    const hooks = await runContentHooks({
+    const hooks = await d.runContentHooks({
       database,
       config,
       chatId,
@@ -278,6 +284,9 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
       dominantEmotion: hooks.dominantEmotion,
       thinking: llm.thinking,
       finishReason: llm.finishReason,
+      ...(prompt.sections?.length
+        ? { layerTrace: layerTraceFromAssembly(prompt.sections, prompt.compression,), }
+        : {}),
       latencyMs: Date.now() - startedAtMs,
     },);
 

@@ -133,6 +133,17 @@ export function setFetch(fn: typeof _realFetch,): void {
   _fetch = fn;
 }
 
+/** Resolve before each call so F6 cannot flash network errors at boot. */
+let readyGate: () => Promise<unknown> = async (): Promise<void> => undefined;
+
+/**
+ * Swap the readiness gate. Undefined restores the no-op default (tests).
+ * @param gate - bounded promise source, or undefined
+ */
+export function setServerReadyGate(gate?: () => Promise<unknown>,): void {
+  readyGate = gate ?? (async (): Promise<void> => undefined);
+}
+
 /** Shown verbatim when the session lacks `admin.system`. */
 export const ADMIN_ONLY = "admin only — this surface needs the admin.system permission";
 
@@ -177,6 +188,7 @@ async function call<T,>(
   options: CallOptions = {},
 ): Promise<ModelsFetchResult<T>> {
   try {
+    await readyGate();
     const result = await _fetch<T>(`${API_BASE}/api/v1${path}`, {
       method: options.method ?? "GET",
       auth: sessionToken ? { sessionToken, } : undefined,

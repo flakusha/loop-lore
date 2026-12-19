@@ -83,11 +83,14 @@ export async function importActor(opts: ImportActorOpts,): Promise<Response> {
       creator_notes: character.creator_notes ?? null,
       creator: character.creator ?? null,
       character_version: character.character_version ?? null,
+      source_host: opts.provenance?.host ?? null,
+      source_path: opts.provenance?.remoteId ?? null,
+      source_url: opts.provenance?.url ?? null,
       import_spec: format,
       data_source_format: opts.sourceFormat ?? format,
       data_raw: opts.rawSource ?? null,
       alternate_greetings: alternateGreetings,
-      settings: cardSettings(character,),
+      settings: cardSettings(character, opts.provenance,),
       row_version: 0,
     },)
     .execute();

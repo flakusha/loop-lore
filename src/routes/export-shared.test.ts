@@ -5,9 +5,11 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import JSZip from "jszip";
 import type { Kysely, } from "kysely";
+import { MessageRole, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { insertChats, insertMessages, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import {
   exportCharactersToZip,
@@ -17,6 +19,7 @@ import {
   exportStoryToZip,
   exportWorldsToZip,
 } from "./export-shared";
+import { exportMessageRowsQuery, } from "./export-shared/chats";
 
 describe("export-shared routines", () => {
   let db: Kysely<DB>;
@@ -169,6 +172,47 @@ describe("export-shared routines", () => {
       chat_type: "direct",
       chat_mode: "direct",
     },);
+  });
+
+  test("exportMessageRowsQuery selects export columns for one chat", async () => {
+    const chatId = await insertChats(db, "Rows chat", userId, { id: uid(), },);
+    const otherChatId = await insertChats(db, "Other chat", userId, { id: uid(), },);
+    const actorId = uid();
+    await insertCharacter(actorId, "Rows Actor",);
+    const attachments = JSON.stringify([{ assetId: "asset-1", order: 0, },],);
+    await insertMessages(db, chatId, actorId, MessageRole.User, "hello", {
+      attachments,
+      model_id: "model-x",
+      token_count_total: 7,
+    },);
+
+    await insertMessages(db, otherChatId, actorId, MessageRole.User, "other",);
+
+    const rows = await exportMessageRowsQuery(db, chatId,).execute();
+
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0],).toMatchObject({
+      chat_id: chatId,
+      content: "hello",
+      model_id: "model-x",
+      token_count_total: 7,
+      attachments,
+      display_name: "Rows Actor",
+    },);
+
+    expect(Object.keys(rows[0]!,).sort(),).toEqual([
+      "attachments",
+      "chat_id",
+      "content",
+      "content_encoding",
+      "created_at",
+      "display_name",
+      "id",
+      "key_id",
+      "model_id",
+      "role",
+      "token_count_total",
+    ],);
   });
 
   test("chat export carries the custom instructions story tier", async () => {

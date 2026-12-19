@@ -5,6 +5,7 @@
  * Tests for random events with participant/location/worldTime awareness.
  */
 import { describe, expect, test, } from "bun:test";
+import { deriveTickRng, } from "../autonomy/rng";
 import { generateRandomEvent, randomEventToEventRef, } from "./random-events";
 
 /**
@@ -134,6 +135,31 @@ describe("generateRandomEvent", () => {
     } finally {
       Math.random = origRandom;
     }
+  });
+});
+
+describe("generateRandomEvent — seeded replay", () => {
+  const run = (seed: number,) => {
+    return Array.from({ length: 6, }, (_, tickIndex,) => {
+      const event = generateRandomEvent({
+        currentLocation: { id: "loc1", name: "Goblin Caves", },
+        messageCount: 100,
+        messagesSinceLastEvent: 100,
+        participants: [{ displayName: "Alice", id: "p1", role: "ai", },],
+        rng: deriveTickRng({ seed, tickIndex, worldId: "world-1", },),
+        worldTime: { hour: 22, period: "night", },
+      },);
+
+      return `${event?.category}:${event?.content}`;
+    },);
+  };
+
+  test("one seed reproduces the same event sequence", () => {
+    expect(run(42,),).toEqual(run(42,),);
+  });
+
+  test("a different seed draws a different sequence", () => {
+    expect(run(42,),).not.toEqual(run(43,),);
   });
 });
 

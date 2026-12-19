@@ -6,7 +6,14 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { RateLimiter, } from "../middleware/rate-limit";
+import { clearSmk, } from "../test-utils/encryption";
 import { authPublicRoutes, createRegisterLimiter, } from "./auth";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 // ── Helpers ───────────────────────────────────────────────────
 

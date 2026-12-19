@@ -6,6 +6,7 @@
  * click-to-place editor on the preview image, wired to the sprite-context
  * transform endpoints with toast notification.
  */
+import { safeResponseJson, } from "../utils";
 import { jsonBody, } from "./alpine/json";
 import { mountAnchorEditor, } from "./asset-anchor";
 import { feFetch, } from "./fe-fetch";
@@ -37,7 +38,12 @@ export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string,): v
       try {
         const res = await feFetch(`/api/v1/assets/${id}/transform?context=sprite`,);
         if (!res.ok) { return null; }
-        return anchorFromTransform(await res.json(),);
+        const body = await safeResponseJson(res,);
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return anchorFromTransform(body as Parameters<typeof anchorFromTransform>[0],);
       } catch {
         return null;
       }

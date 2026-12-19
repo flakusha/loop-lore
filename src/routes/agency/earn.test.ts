@@ -91,4 +91,24 @@ describe("POST /api/v1/agency/earn — authz", () => {
     expect(data.world_id,).toBe("world-9",);
     expect(data.amount,).toBe(7,);
   });
+
+  // Regression: the catch-all echoed the raw driver message back to the
+  // caller (`earn failed: SQLITE_ERROR: no such table: …`), disclosing schema
+  // detail. An unexpected failure now logs the cause and answers a generic 500.
+  test("an unexpected failure answers a generic 500 without the driver message", async () => {
+    const exploding = new Proxy({}, {
+      get() {
+        throw new Error("SQLITE_ERROR: no such table: story_point_ledger",);
+      },
+    },) as unknown as Kysely<DB>;
+
+    const res = await postEarn(makeApp(exploding, "user-1",), { actor_id: "user-1", amount: 1, },);
+
+    expect(res.status,).toBe(500,);
+    const text = await res.text();
+    const body = JSON.parse(text,) as { error: string };
+
+    expect(body.error,).toBe("Internal server error",);
+    expect(text,).not.toContain("story_point_ledger",);
+  });
 });

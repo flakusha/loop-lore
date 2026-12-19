@@ -18,6 +18,7 @@ import {
   insertChats,
   insertMessages,
   insertUsers,
+  insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { batchArchiveChats, batchDeleteChats, batchExportChats, } from "./batch";
 
@@ -172,6 +173,50 @@ describe("batch chat operations", () => {
   });
 });
 
+describe("batchDeleteChats — 500-id chunk boundary", () => {
+  test("deletes >500 owned chats with a bounded query count", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const ownerId = crypto.randomUUID();
+      await insertUsers(db, `chunk-owner-${ownerId}`, "Chunk Owner", { id: ownerId, } as never,);
+      const ids = Array.from({ length: 501, }, () => crypto.randomUUID(),);
+      await db
+        .insertInto("chats",)
+        .values(ids.map((id,) => ({ id, name: "chunked", created_by: ownerId, })),)
+        .execute();
+
+      await db
+        .insertInto("chat_owners",)
+        .values(ids.map((id,) => ({ id: crypto.randomUUID(), chat_id: id, user_id: ownerId, })),)
+        .execute();
+
+      let queryCount = 0;
+      const counted = db.withPlugin({
+        transformQuery: (args,) => {
+          queryCount++;
+          return args.node;
+        },
+        transformResult: async (args,) => args.result,
+      },);
+
+      expect(await batchDeleteChats(counted, ids, ownerId,),).toBe(501,);
+      // One fixed statement set per 500-id chunk (the full FK-safe cascade),
+      // never one statement per chat.
+      expect(queryCount,).toBeLessThanOrEqual(60,);
+
+      const remaining = await db
+        .selectFrom("chats",)
+        .select("id",)
+        .where("id", "in", ids,)
+        .execute();
+
+      expect(remaining,).toEqual([],);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
 /**
  * @param db
  * @param chatId
@@ -201,3 +246,42 @@ async function countRows(
 
   return Number(row?.count ?? 0,);
 }
+
+describe("batchDeleteChats — FK-owned children", () => {
+  test("deletes owned chats that hold world-state snapshots and branches", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const ownerId = crypto.randomUUID();
+      const chatId = crypto.randomUUID();
+      const messageId = crypto.randomUUID();
+      const worldId = crypto.randomUUID();
+      await insertUsers(db, `fk-owner-${ownerId}`, "FK Owner", { id: ownerId, } as never,);
+      await insertActors(db, "FK Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+      await insertWorlds(db, ownerId, "fk-world", { id: worldId, } as never,);
+      await insertChats(db, "FK Chat", ownerId, { id: chatId, } as never,);
+      await insertMessages(db, chatId, ownerId, MessageRole.User, "fk msg", { id: messageId, },);
+      await db
+        .insertInto("world_states",)
+        .values({
+          id: crypto.randomUUID(),
+          world_id: worldId,
+          trigger_message_id: messageId,
+          snapshot: "{}",
+        } as never,)
+        .execute();
+
+      await db
+        .insertInto("chat_branches",)
+        .values({ id: crypto.randomUUID(), chat_id: chatId, parent_message_id: messageId, name: "alt", } as never,)
+        .execute();
+
+      expect(await batchDeleteChats(db, [chatId,], ownerId,),).toBe(1,);
+      expect(await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),).toBeUndefined();
+      expect(
+        await db.selectFrom("world_states",).select("id",).where("trigger_message_id", "=", messageId,).execute(),
+      ).toHaveLength(0,);
+    } finally {
+      sqlite.close();
+    }
+  });
+});

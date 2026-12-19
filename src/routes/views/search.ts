@@ -3,8 +3,8 @@
 import { type Kysely, sql, } from "kysely";
 import { ActorType, AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { escapeLike, } from "../../search/query";
 import { can, } from "../../users/permissions";
-import { escapeLike, } from "../message-search/helpers";
 import { type ViewsViewer, visibleCharactersTo, visibleWorldsTo, } from "./access";
 import { applyGalleryAssetFilters, galleryMediaContext, GRID_PAGE_SIZE, inheritedHiddenAssetIds, } from "./gallery";
 import { renderGalleryCards, renderGalleryEmptyState, } from "./gallery-cards";
@@ -44,7 +44,7 @@ export async function loadGallerySearchViewModel(
   qb = applyGalleryAssetFilters(qb, { actorId, isAdmin, entityType, entityId, tag, },);
 
   if (query) {
-    qb = qb.where("filename", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`filename like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (type !== "all" && Object.values(AssetType,).includes(type as AssetType,)) {
@@ -90,7 +90,8 @@ async function serveGallerySearch(
     return htmlResponse(renderGalleryEmptyState("search",),);
   }
 
-  return htmlResponse(renderGalleryCards(viewModel,),);
+  const action = params.get("select",) === "1" ? "pick" : "preview";
+  return htmlResponse(renderGalleryCards(viewModel, { action, },),);
 }
 
 /**
@@ -114,7 +115,7 @@ async function serveCharactersSearch(
     .where(visibleCharactersTo(viewer,),);
 
   if (query) {
-    qb = qb.where("display_name", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`display_name like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (sort === "newest") { qb = qb.orderBy("created_at", "desc",); }
@@ -155,6 +156,7 @@ async function serveCharactersSearch(
  * @param params
  * @param userId
  * @param userRole
+ * @param translate request translator for localized card labels
  * @returns the worlds visible to this user matching the query, as HTML
  */
 async function serveWorldsSearch(
@@ -162,6 +164,7 @@ async function serveWorldsSearch(
   params: URLSearchParams,
   userId: string | null,
   userRole: string | null,
+  translate?: (key: string,) => string,
 ): Promise<Response> {
   const query = params.get("q",)?.toLowerCase().trim() ?? "";
   const sort = params.get("sort",) ?? "name";
@@ -200,7 +203,7 @@ async function serveWorldsSearch(
   // the age. The search path used to render a bare card with a hardcoded
   // "0 chats" tag that was never a real count.
   const items = (await loadWorldListCards(database, worlds,))
-    .map((card,) => renderWorldCard(card, Date.now(),))
+    .map((card,) => renderWorldCard(card, Date.now(), translate,))
     .join("",);
 
   return htmlResponse(items,);

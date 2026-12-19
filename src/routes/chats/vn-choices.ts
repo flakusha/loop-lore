@@ -16,6 +16,7 @@ import { createCustomVnChoice, } from "../../chat/service/vn-choices-custom";
 import type { DB, } from "../../db/schema";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
+import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
 
 const tChatIdParams = t.Object({ id: t.String(), },);
@@ -132,13 +133,7 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
     },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({
@@ -174,13 +169,7 @@ function handleListVnChoices(database: Kysely<DB>,) {
     const result = await listVnChoices(database, { chatId, sceneIndex, },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({ choices: result.choices, },);
@@ -212,13 +201,7 @@ function handleSelectVnChoice(database: Kysely<DB>,) {
     const result = await selectVnChoice(database, { chatId, choiceId, actingUserId: userId, },);
 
     if ("code" in result) {
-      const status = result.code === "not_found"
-        ? HttpStatus.NotFound
-        : (result.code === "forbidden"
-          ? HttpStatus.Forbidden
-          : HttpStatus.BadRequest);
-
-      return jsonError(result.message, status, result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({

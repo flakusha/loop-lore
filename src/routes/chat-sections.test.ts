@@ -1,13 +1,14 @@
 /**
  * Tests for chat-sections routes — section CRUD + message assignment + reorder.
  */
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { MessageRole, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { clearSmk, } from "../test-utils/encryption";
 import {
   insertChats,
   insertLocations,
@@ -16,6 +17,12 @@ import {
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { chatSectionsRoutes, } from "./chat-sections";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 const USER_ROLE = "solo";
 

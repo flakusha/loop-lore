@@ -6,6 +6,7 @@
 // shipped character-availability routes). Pairs with
 // `src/components/character/availability-panel.html`. Mirrors the
 // actor-licensing plugin shape (setActorId / load / save / remove).
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -123,6 +124,7 @@ export const actorAvailability: ActorAvailabilityState = {
     this.availabilityLoading = true;
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/availability`,);
+      if (this._availActorId !== actorId) { return; }
       if (res.status === 404) {
         this.availability = null;
         return;
@@ -133,7 +135,9 @@ export const actorAvailability: ActorAvailabilityState = {
         return;
       }
 
-      const row = (await res.json()) as CharacterAvailability;
+      const row = (await safeResponseJson(res,)) as CharacterAvailability;
+      if (this._availActorId !== actorId) { return; }
+      if (row === null) { throw new Error("Malformed JSON response",); }
       this.availability = row;
       this.availabilityForm = {
         status: row.status,
@@ -146,6 +150,7 @@ export const actorAvailability: ActorAvailabilityState = {
       this.availabilityDirty = false;
     } catch (error) {
       // feFetch throws for non-2xx; a 404 is the documented "not set yet" empty state.
+      if (this._availActorId !== actorId) { return; }
       if ((error as { status?: number } | null)?.status === 404) {
         this.availability = null;
         return;
@@ -154,7 +159,7 @@ export const actorAvailability: ActorAvailabilityState = {
       log.error("Failed to load availability", error instanceof Error ? error : undefined, {},);
       this.availabilityError = t("status.availabilityLoadFailed",);
     } finally {
-      this.availabilityLoading = false;
+      if (this._availActorId === actorId) { this.availabilityLoading = false; }
     }
   },
 
@@ -184,7 +189,7 @@ export const actorAvailability: ActorAvailabilityState = {
       },);
 
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}) as Record<string, unknown>) as {
+        const errBody = (await safeResponseJson(res,) ?? ({}) as Record<string, unknown>) as {
           message?: string;
         };
 

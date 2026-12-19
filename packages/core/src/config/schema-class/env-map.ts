@@ -12,6 +12,7 @@ import { DB_DEFAULTS, } from "./db";
 import { DOCS_DEFAULTS, } from "./docs";
 import { DYNAMIC_RESPONSE_DEFAULTS, } from "./dynamic-response";
 import { ENCRYPTION_DEFAULTS, } from "./encryption";
+import { FEATURES_DEFAULTS, } from "./features";
 import { FEDERATION_DEFAULTS, } from "./federation";
 import { FRONTEND_DEFAULTS, } from "./frontend";
 import { GENERATION_DEFAULTS, } from "./generation";
@@ -20,12 +21,12 @@ import { HOOKS_DEFAULTS, } from "./hooks";
 import { IDEMPOTENCY_DEFAULTS, } from "./idempotency";
 import { INTEGRATIONS_DEFAULTS, } from "./integrations";
 import { LOGGING_DEFAULTS, } from "./logging";
+import { MCP_DEFAULTS, } from "./mcp";
 import { MESSAGES_DEFAULTS, } from "./messages";
 import { NSFW_DEFAULTS, } from "./nsfw";
 import { OBSERVABILITY_DEFAULTS, } from "./observability";
 import { PROMPT_DEFAULTS, } from "./prompt";
 import { SERVER_DEFAULTS, } from "./server";
-import { TRANSPORT_DEFAULTS, } from "./transport";
 import { TUI_DEFAULTS, } from "./tui";
 import { WEB_DEFAULTS, } from "./web";
 
@@ -47,8 +48,8 @@ export const envMap = (): EnvMap => {
     docs: DOCS_DEFAULTS,
     ageGate: AGE_GATE_DEFAULTS,
     auth: AUTH_DEFAULTS,
-    transport: TRANSPORT_DEFAULTS,
     messages: MESSAGES_DEFAULTS,
+    mcp: MCP_DEFAULTS,
     nsfw: NSFW_DEFAULTS,
     observability: OBSERVABILITY_DEFAULTS,
     hooks: HOOKS_DEFAULTS,
@@ -61,13 +62,14 @@ export const envMap = (): EnvMap => {
     frontend: FRONTEND_DEFAULTS,
     cron: CRON_DEFAULTS,
     federation: FEDERATION_DEFAULTS,
+    features: FEATURES_DEFAULTS,
     integrations: INTEGRATIONS_DEFAULTS,
     prompt: PROMPT_DEFAULTS,
     web: WEB_DEFAULTS,
   };
 
-  const add = (prefix: string, obj: Record<string, unknown>,) => {
-    for (const [key, val,] of Object.entries(obj,)) {
+  const add = (prefix: string, obj: object,) => {
+    for (const [key, val,] of Object.entries(obj as Record<string, unknown>,)) {
       const path = `${prefix}.${key}`;
       const envKey = path.replaceAll(".", "_",).toUpperCase();
       if (val && typeof val === "object" && !Array.isArray(val,)) {
@@ -87,8 +89,8 @@ export const envMap = (): EnvMap => {
   add("docs", s.docs,);
   add("ageGate", s.ageGate,);
   add("auth", s.auth,);
-  add("transport", s.transport,);
   add("messages", s.messages,);
+  add("mcp", s.mcp,);
   add("nsfw", s.nsfw,);
   add("observability", s.observability,);
   add("hooks", s.hooks,);
@@ -101,6 +103,7 @@ export const envMap = (): EnvMap => {
   add("frontend", s.frontend,);
   add("cron", s.cron,);
   add("federation", s.federation,);
+  add("features", s.features,);
   add("integrations", s.integrations,);
   add("prompt", s.prompt,);
   add("web", s.web,);
@@ -115,6 +118,7 @@ export const envMap = (): EnvMap => {
   map.ASSETS_UPLOAD_DIR = "assets.uploadDir";
   map.ASSETS_MAX_FILE_SIZE = "assets.maxFileSize";
   map.ASSETS_COMPRESSION = "assets.compression";
+  map.ASSETS_DOWNLOAD_NAMING = "assets.downloadNaming";
   map.ASSETS_SIGNED_URL_SECRET = "assets.signedUrlSecret";
   map.ASSETS_SIGNED_URL_EXPIRY_SECONDS = "assets.signedUrlExpirySeconds";
   map.ENABLE_ASSISTANT = "assistant.enabled";
@@ -128,6 +132,7 @@ export const envMap = (): EnvMap => {
   map.TLS_CERT = "server.tls.cert";
   map.TLS_KEY = "server.tls.key";
   map.SERVER_TRUST_PROXY = "server.trustProxy";
+  map.SERVER_HTTPS_PORT = "server.httpsPort";
   map.SERVER_PUBLIC_ORIGIN = "server.publicOrigin";
   map.MESH_PSK = "federation.meshPsk";
   map.AUTH_REQUIRED = "auth.required";
@@ -150,17 +155,7 @@ export const envMap = (): EnvMap => {
   // operator setting both spellings gets the documented one.
   map.AUTH_JWT_SECRET = "auth.jwtSecret";
   map.AUTH_CSRF_SECRET = "auth.csrfSecret";
-  map.TRANSPORT_DEFAULT_PROTOCOL = "transport.defaultProtocol";
-  map.TRANSPORT_ENABLE_WEBSOCKET = "transport.enableWebSocket";
-  map.TRANSPORT_ENABLE_WEBTRANSPORT = "transport.enableWebTransport";
-  map.TRANSPORT_ENABLE_H2 = "transport.enableH2";
-  map.TRANSPORT_ENABLE_H3 = "transport.enableH3";
-  map.TRANSPORT_COMPRESSION_ENABLED = "transport.compression.enabled";
-  map.TRANSPORT_COMPRESSION_DEFAULT = "transport.compression.default";
-  map.TRANSPORT_COMPRESSION_THRESHOLD = "transport.compression.threshold";
-  map.TRANSPORT_MAX_FRAME_SIZE = "transport.limits.maxFrameSize";
-  map.TRANSPORT_MAX_PAYLOAD = "transport.limits.maxPayload";
-  map.TRANSPORT_MAX_CONCURRENT_STREAMS = "transport.limits.maxConcurrentStreams";
+  map.AUTH_JWT_ISSUER = "auth.jwtIssuer";
   map.MESSAGE_AUTO_HIDE_INVALID = "messages.autoHideInvalid";
   map.MESSAGE_HIDE_CONFIRMATION = "messages.hideConfirmation";
   map.MESSAGE_MAX_LENGTH = "messages.maxLength";
@@ -168,10 +163,7 @@ export const envMap = (): EnvMap => {
   map.MESSAGE_GENERATION_TIMEOUT_MS = "messages.generationTimeoutMs";
   map.MESSAGE_IDEMPOTENCY_EXPIRY_HOURS = "messages.idempotencyExpiryHours";
   map.ALLOW_NSFW = "nsfw.allowNsfw";
-  map.NSFW_MIN_AGE = "nsfw.nsfwMinAge";
-  map.NSFW_DEFAULT_SCOPE = "nsfw.defaultNsfwScope";
   map.NSFW_CONSENT_REQUIRED = "nsfw.consentRequired";
-  map.NSFW_AUDIT_LOGGING = "nsfw.auditLogging";
   map.NSFW_USE_LLM_CLASSIFIER = "nsfw.useLlmClassifier";
   map.ENABLE_MOOD_HOOKS = "hooks.enableMoodHooks";
   map.ENABLE_EMOTION_HOOKS = "hooks.enableEmotionHooks";
@@ -183,6 +175,15 @@ export const envMap = (): EnvMap => {
   map.LLM_DEFAULT_PROVIDER = "generation.defaultProvider";
   map.LLM_MAX_CONCURRENT_GLOBAL = "generation.flowControl.maxConcurrentGlobal";
   map.LLM_MAX_CONCURRENT_PER_CHAT = "generation.flowControl.maxConcurrentPerChat";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_GLOBAL = "generation.limits.maxConcurrentGlobal";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_PER_CHAT = "generation.limits.maxConcurrentPerChat";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_PER_USER = "generation.limits.maxConcurrentPerUser";
+  map.GENERATION_LIMITS_REQUEST_WINDOW_MS = "generation.limits.requestRate.windowMs";
+  map.GENERATION_LIMITS_REQUEST_MAX = "generation.limits.requestRate.maxRequests";
+  map.GENERATION_LIMITS_QUEUE_TIMEOUT_MS = "generation.limits.queueTimeoutMs";
+  map.GENERATION_LIMITS_HOLD_GLOBAL = "generation.limits.queueHold.global";
+  map.GENERATION_LIMITS_HOLD_PER_CHAT = "generation.limits.queueHold.perChat";
+  map.GENERATION_LIMITS_HOLD_PER_USER = "generation.limits.queueHold.perUser";
   map.LLM_TRANSLATOR_PROVIDER = "generation.modelRoles.translator.provider";
   map.LLM_TRANSLATOR_MODEL = "generation.modelRoles.translator.model";
   map.BYO_KEY_ENABLED = "byoKey.enabled";
@@ -198,8 +199,9 @@ export const envMap = (): EnvMap => {
   map.TESTING_SD_PORT = "testing.sdPort";
   map.CRON_ENABLED = "cron.enabled";
   map.NSFW_PII_SECRET = "nsfw.piiSecret";
-  map.NSFW_FLAG_REPORTER_HASH_SECRET = "nsfw.reporterHashSecret";
+  // Legacy alias first: the primary variable must win when both are set.
   map.NSFW_MODERATION_HMAC_SECRET = "nsfw.reporterHashSecret";
+  map.NSFW_FLAG_REPORTER_HASH_SECRET = "nsfw.reporterHashSecret";
   map.TELEMETRY_PII_SECRET = "observability.telemetry.piiSecret";
 
   // Integrations: family-prefixed env names (spec integrations-architecture §8.2)

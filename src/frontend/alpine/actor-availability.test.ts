@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import {
   actorAvailability,
@@ -10,6 +10,9 @@ import {
   parseRestrictions,
 } from "./actor-availability";
 import type { CharacterAvailability, } from "./actor-availability";
+
+// Serial: tests share the module-level fetch log and form state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must override the real one set by htmx.ts at import) ──
 interface Call {
@@ -103,6 +106,29 @@ describeOrSkip("actorAvailability.loadAvailability", () => {
 
     expect(actorAvailability.availabilityError,).toBe("status.availabilityLoadFailed",);
     expect(actorAvailability.availability,).toBeNull();
+  });
+
+  test("stale A response does not clobber B after mid-flight switch", async () => {
+    let resolveA!: (res: Response,) => void;
+    let resolveB!: (res: Response,) => void;
+    fetchHandler = ((url: string,) =>
+      new Promise<Response>((resolve,) => {
+        if (url.includes("actor-1",)) { resolveA = resolve; }
+        else { resolveB = resolve; }
+      },)) as unknown as typeof fetchHandler;
+
+    actorAvailability.setActorId("actor-1",);
+    actorAvailability.setActorId("actor-2",);
+    resolveA(new Response("{}", { status: 404, },),);
+    await new Promise((r,) => setTimeout(r, 0,));
+    expect(actorAvailability.availabilityLoading,).toBe(true,);
+    expect(actorAvailability.availability,).toBeNull();
+    resolveB(Response.json({ ...ROW, actor_id: "actor-2", status: "unavailable", },),);
+    await new Promise((r,) => setTimeout(r, 0,));
+    expect(actorAvailability.availability?.actor_id,).toBe("actor-2",);
+    expect(actorAvailability.availabilityForm.status,).toBe("unavailable",);
+    expect(actorAvailability.availabilityLoading,).toBe(false,);
+    expect(actorAvailability.availabilityError,).toBe("",);
   });
 },);
 

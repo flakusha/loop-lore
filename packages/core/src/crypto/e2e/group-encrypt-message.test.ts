@@ -7,6 +7,7 @@ import {
   decryptGroupMessage,
   encryptGroupMessage,
   type GroupEncryptedPayload,
+  groupPayloadRecipients,
 } from "./group-encrypt-message";
 import { exportPublicJwk, generateKeyPair, } from "./key-pairs";
 import { unwrapSenderKey, wrapSenderKey, } from "./wrap-sender-key";
@@ -229,5 +230,56 @@ describe("group message encrypt + decrypt", () => {
         recipientStaticPriv: bob.kp.privateKey,
       },),
     ).toBe("second",);
+  });
+});
+
+describe("groupPayloadRecipients — recipient parsing edges", () => {
+  const payloadWith = (
+    perRecipient: GroupEncryptedPayload["per_recipient"],
+  ): GroupEncryptedPayload => ({
+    ciphertext: "",
+    nonce: "",
+    chainIndex: 0,
+    per_recipient: perRecipient,
+  });
+
+  test("empty per_recipient yields an empty list", () => {
+    expect(groupPayloadRecipients(payloadWith({},),),).toEqual([],);
+  });
+
+  test("returns every recipient id in wire order", () => {
+    const wrap = { wrappedKey: "x.y", senderEphPubJwk: { kty: "EC", }, };
+    expect(groupPayloadRecipients(payloadWith({
+      alice: wrap,
+      bob: wrap,
+      carol: wrap,
+    },),),).toEqual(["alice", "bob", "carol",],);
+  });
+
+  test("duplicate ids collapse to one key when building the wire payload", () => {
+    const wrap = { wrappedKey: "x.y", senderEphPubJwk: { kty: "EC", }, };
+    const perRecipient: GroupEncryptedPayload["per_recipient"] = {};
+    for (const id of ["bob", "alice", "bob",]) {
+      perRecipient[id] = wrap;
+    }
+
+    expect(groupPayloadRecipients(payloadWith(perRecipient,),),).toEqual([
+      "bob",
+      "alice",
+    ],);
+  });
+
+  test("preserves unicode / empty-string ids and ignores inherited keys", () => {
+    const wrap = { wrappedKey: "x.y", senderEphPubJwk: { kty: "EC", }, };
+    const perRecipient: GroupEncryptedPayload["per_recipient"] = Object.create({
+      inherited: wrap,
+    },) as GroupEncryptedPayload["per_recipient"];
+    perRecipient[""] = wrap;
+    perRecipient["演员-🙂"] = wrap;
+
+    expect(groupPayloadRecipients(payloadWith(perRecipient,),),).toEqual([
+      "",
+      "演员-🙂",
+    ],);
   });
 });

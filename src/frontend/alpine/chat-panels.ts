@@ -57,6 +57,7 @@ g2.openGmAssistantTab = function(tab: string,) {
     } else {
       store.gmAssistantTab = tab;
       store.showGmPanel = true;
+      if (tab === "assistant") { globalThis.dispatchEvent(new CustomEvent("assistant-tab-opened",),); }
     }
   } catch {
     /* store not ready */
@@ -69,10 +70,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
   _toggleCharacterInfoHandler: null as (() => void) | null,
   _toggleMemoryPanelHandler: null as (() => void) | null,
   _openChatSettingsHandler: null as (() => void) | null,
+  _assistantTabHandler: null as (() => void) | null,
   _panelClickHandler: null as ((e: MouseEvent,) => void) | null,
   _keydownHandler: null as ((e: KeyboardEvent,) => void) | null,
   _observer: null as MutationObserver | null,
-
   /**
    * @returns {void}
    */
@@ -113,6 +114,12 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
     };
 
     document.addEventListener("open-chat-settings", this._openChatSettingsHandler,);
+
+    this._assistantTabHandler = () => {
+      void (this as unknown as { loadHarnessAssistantStatus?: () => Promise<void> }).loadHarnessAssistantStatus?.();
+    };
+
+    document.addEventListener("assistant-tab-opened", this._assistantTabHandler,);
 
     this._panelClickHandler = (e: MouseEvent,) => {
       const target = e.target as HTMLElement;
@@ -191,6 +198,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
 
     if (this._openChatSettingsHandler) {
       document.removeEventListener("open-chat-settings", this._openChatSettingsHandler,);
+    }
+
+    if (this._assistantTabHandler) {
+      document.removeEventListener("assistant-tab-opened", this._assistantTabHandler,);
     }
 
     if (this._panelClickHandler) { document.removeEventListener("click", this._panelClickHandler, true,); }

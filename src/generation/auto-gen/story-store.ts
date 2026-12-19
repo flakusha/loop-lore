@@ -28,7 +28,7 @@ import type { Logger, } from "../../logger/types";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
-import { runContentHooks, } from "./content-hooks";
+import type { InsertKind, PersistedLayerTrace, } from "../quality";
 import type { GenDeps, } from "./deps";
 
 /** */
@@ -46,11 +46,17 @@ export interface StoryStoreOpts {
   completionTokens: number;
   /** Raw provider finish reason (stop, length, error, cancelled). */
   finishReason: string;
+  /** Prompt preset/template name, when known (wave2 #1 provenance). */
+  presetName?: string;
+  /** Insert provenance; defaults to generated at this stamp caller. */
+  insertKind?: InsertKind;
+  /** Bounded per-assembly layer trace, when the assembly report is at hand. */
+  layerTrace?: PersistedLayerTrace;
   /** Generation duration in milliseconds. */
   latencyMs: number;
   deps: Pick<
     GenDeps,
-    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest"
+    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest" | "runContentHooks"
   >;
   log: Logger;
 }
@@ -81,6 +87,9 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
     usedProviderName,
     completionTokens,
     finishReason,
+    presetName,
+    insertKind,
+    layerTrace,
     latencyMs,
     deps,
     log,
@@ -113,7 +122,7 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
   let dominantEmotion: string | null = null;
   let effectiveActorId = actorId;
   try {
-    const hooks = await runContentHooks({
+    const hooks = await deps.runContentHooks({
       database,
       config,
       chatId,
@@ -170,6 +179,7 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
       role: MessageRole.Assistant,
       content: storedContent,
       key_id: storedKeyId,
+      content_plaintext: response,
       content_type: MessageContentType.Text,
       content_format: MessageContentFormat.Markdown,
       content_encoding: contentEncoding,
@@ -182,6 +192,9 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
       metadata: buildQualityMetadata({
         repetitionRate: repetitionRate(response,),
         finishReason,
+        insertKind: insertKind ?? "generated",
+        ...(presetName ? { presetName, } : {}),
+        ...(layerTrace ? { layerTrace, } : {}),
       },),
       status: MessageStatus.Confirmed,
       visibility: MessageVisibility.Visible,
@@ -191,13 +204,14 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
     },)
     .execute();
 
-  // The row carries no plaintext mirror: index blind tokens for the token
-  // tier (no-op unless ENABLE_TOKEN_INDEXING=1).
+  // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+  // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
   await indexMessageSearchTokens(database, {
     messageId,
     chatId,
     plaintext: response,
     keyId: storedKeyId,
+    plaintextMirror: response,
   },);
 
   return { messageId, };

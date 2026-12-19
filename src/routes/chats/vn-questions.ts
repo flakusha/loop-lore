@@ -15,8 +15,9 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
+import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
 
 const tChatIdParams = t.Object({ id: t.String(), },);
@@ -25,17 +26,6 @@ const AnswerBodySchema = t.Object({
   optionId: t.Optional(t.String(),),
   freeText: t.Optional(t.String(),),
 },);
-
-/**
- * Map a service error code to its HTTP status (mirrors chats/vn-choices.ts).
- * @param code
- * @returns the HTTP status matching the service error code
- */
-function statusForCode(code: string,): HttpStatusCode {
-  if (code === "not_found") { return HttpStatus.NotFound; }
-  if (code === "forbidden") { return HttpStatus.Forbidden; }
-  return HttpStatus.BadRequest;
-}
 
 /**
  * @param opts
@@ -90,7 +80,7 @@ function handleListVnQuestions(database: Kysely<DB>,) {
     const result = await listVnQuestions(database, { chatId, sceneIndex, },);
 
     if ("code" in result) {
-      return jsonError(result.message, statusForCode(result.code,), result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({ questions: result.questions, },);
@@ -125,7 +115,7 @@ function handleAnswerVnQuestion(database: Kysely<DB>,) {
     const result = await answerVnQuestion(database, { chatId, questionId, optionId, freeText, actingUserId: userId, },);
 
     if ("code" in result) {
-      return jsonError(result.message, statusForCode(result.code,), result.code as never,);
+      return jsonError(result.message, statusFor(result.code,), result.code as never,);
     }
 
     return jsonResponse({

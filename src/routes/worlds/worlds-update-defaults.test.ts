@@ -112,4 +112,33 @@ describe("PUT /api/worlds/:worldId — omitted fields stay untouched", () => {
     expect(res.status,).toBe(422,);
     expect(await readKindVisibility(),).toEqual({ kind: "rpg", visibility: "private", },);
   });
+
+  /**
+   * @returns the stored prompt-budget ratio
+   */
+  async function readPromptBudgetRatio(): Promise<number> {
+    const row = await db
+      .selectFrom("worlds",)
+      .select("prompt_budget_ratio",)
+      .where("id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    return row.prompt_budget_ratio;
+  }
+
+  test("promptBudgetRatio is persisted for the world", async () => {
+    const res = await put({ promptBudgetRatio: 2.5, },);
+
+    expect(res.status,).toBe(200,);
+    expect(await readPromptBudgetRatio(),).toBe(2.5,);
+  });
+
+  test("an out-of-range promptBudgetRatio is rejected and leaves the column alone", async () => {
+    expect((await put({ promptBudgetRatio: 1.5, },)).status,).toBe(200,);
+
+    const res = await put({ promptBudgetRatio: 10, },);
+
+    expect(res.status,).toBe(422,);
+    expect(await readPromptBudgetRatio(),).toBe(1.5,);
+  });
 });

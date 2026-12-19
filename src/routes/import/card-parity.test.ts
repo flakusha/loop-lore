@@ -17,12 +17,19 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { exportRoutes, } from "../characters/export";
 import { handleImport, } from "./handle";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 describe("card import/export parity", () => {
   let db: Kysely<DB>;
@@ -85,7 +92,7 @@ describe("card import/export parity", () => {
 
     const app = new Elysia({ name: "card-parity-export", },)
       .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-      .use(exportRoutes({ database: db, },),) as unknown as Elysia;
+      .use(exportRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
 
     const exportRes = await app.handle(
       new Request(`http://localhost/api/actors/${actor.id}/export?format=ccv3`,),
@@ -140,7 +147,7 @@ describe("card import/export parity", () => {
     // The export must not invent the fields the card never had.
     const app = new Elysia({ name: "card-parity-export-bare", },)
       .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-      .use(exportRoutes({ database: db, },),) as unknown as Elysia;
+      .use(exportRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
 
     const exportRes = await app.handle(
       new Request(`http://localhost/api/actors/${actor.id}/export?format=ccv3`,),

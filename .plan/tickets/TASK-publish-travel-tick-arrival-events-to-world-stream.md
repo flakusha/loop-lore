@@ -10,14 +10,14 @@
 
 **Summary:**
 
-TravelTickEngine.tick (src/locations/travel-engine.ts:55, 2-min cron src/cron/jobs.ts:251) only mutates locations.travel_progress; arrivals are silent — world/stream is conditions-only, activity/stream is unseen-counts-only, travel/status is poll-only GET. Epic: epic-display-transitions (task 1). Research: .tmp/research/2d-canvas-3d-world/transitions.md section T2.1. Acceptance: arrivals (wrap on loop=1, pin on loop=0) published to the decided feed (extend world/stream vs new events/stream — task decides); game-canvas and travel/status reflect arrivals without new poll loops. Related: TASK-2d-world-review-world-scoped-snapshot-and-event-sse-feed (feed infra), FEAT-2d-world-view-only-canvas-map (consumer). Caveats: tick stays cheap (O(active transports)); no periodic DB writes beyond arrival events; SSE backpressure bounded; arrival payload carries actor/location/route only, no PII.
+2026-12-05 correction: the 2-min tick now persists `transport:arrived`/`transport:departed` to `world_event_log` with tick-keyed dedupe (`src/locations/travel-engine.ts:197-238`, cron `src/cron/jobs.ts:275-286`), and an admin-only read route exists (`src/routes/admin/world-events.ts:35-73`). Arrivals are **not** silent at DB level; they are silent to players. `world-stream.ts:128-167` carries conditions only, `story-states/stream.ts:4-48` carries count/watermark summaries, and game-canvas/travel-status never hear arrivals. Publish arrival deltas on an existing world/story SSE frame instead of adding a table or poll loop.
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+`src/rpg/world-discovery/events.ts:113` (`listWorldEvents`) already reads the event log; the cheapest leg is a delta publisher on the existing beat. Keep the conditions and story-state frame shapes unchanged for existing consumers.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] A world-page SSE client receives `transport:arrived` within one beat without adding a per-client polling loop.
+- [ ] Replayed ticks do not duplicate events; tick-keyed dedupe from `travel-engine.ts` remains authoritative.
+- [ ] Conditions/story-state frames keep their current shape; targeted stream and travel tests pass.

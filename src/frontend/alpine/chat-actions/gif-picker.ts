@@ -14,6 +14,7 @@
  * chat-actions/index.ts, merge `GifPickerState` into `ChatState`, add the
  * composer button + `gifPicker.*` locale keys (see ticket).
  */
+import { safeResponseJson, } from "../../../utils";
 import type { GifPickerState, GifResult, } from "../chat-types/gif-picker-state";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
@@ -26,6 +27,8 @@ const log = rootLog.child({ module: "gif-picker", },);
 
 /** Results requested per search — bounds provider quota and the DOM list. */
 const GIF_SEARCH_LIMIT = 12;
+/** Hard cap on downloaded GIF bytes before re-upload. */
+const MAX_GIF_BYTES = 8 * 1024 * 1024;
 
 type GifCtx = ChatState & GifPickerState;
 
@@ -88,7 +91,8 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
         return;
       }
 
-      const body = await res.json() as { data?: GifResult[] };
+      const body = await safeResponseJson(res,) as { data?: GifResult[] };
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._gifResults = Array.isArray(body.data,) ? body.data : [];
       this._gifActiveIndex = 0;
       log.info("GIF search", { query, resultCount: this._gifResults.length, },);
@@ -162,19 +166,31 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
     try {
       // safeFetch is text/JSON-only; the GIF binary re-upload needs Response.blob().
       // eslint-disable-next-line no-restricted-syntax
-      const downloaded = await fetch(result.url,);
+      const downloaded = await fetch(result.url, { signal: AbortSignal.timeout(10_000,), },);
       if (!downloaded.ok) {
         this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
         return;
       }
 
+      const contentLength = downloaded.headers.get("content-length",);
+      const bytes = contentLength === null ? NaN : Number(contentLength,);
+      if (Number.isFinite(bytes,) && bytes > MAX_GIF_BYTES) {
+        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+        return;
+      }
+
       const blob = await downloaded.blob();
+      if (blob.size > MAX_GIF_BYTES) {
+        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", new File([blob,], filename, { type: "image/gif", },),);
       formData.append("alt_text", result.title || filename,);
       const res = await apiFetch("/api/v1/assets", { method: "POST", body: formData, },);
       if (!res.ok) {
-        const err = await res.json().catch(() => null) as { error?: string } | null;
+        const err = (await safeResponseJson(res,) ?? null) as { error?: string } | null;
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err?.error ?? t("gifPicker.attachFailed", { filename, },),
@@ -183,7 +199,8 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
         return;
       }
 
-      const asset = await res.json() as { id: string };
+      const asset = await safeResponseJson(res,) as { id: string };
+      if (asset === null) { throw new Error("Malformed JSON response",); }
       this.pendingAssets = [...this.pendingAssets, { assetId: asset.id, filename, },];
       this._gifOpen = false;
       log.info("GIF attached", { assetId: asset.id, filename, },);

@@ -13,6 +13,8 @@ import { type Component, type Focusable, matchesKey, ScrollView, } from "../pi";
 export class TranscriptPane implements Component, Focusable {
   focused = false;
   readonly scroll: ScrollView;
+  /** Called when a scroll-up key is pressed while already at the first row. */
+  onReachTop?: () => void;
 
   /** */
   constructor() {
@@ -44,7 +46,8 @@ export class TranscriptPane implements Component, Focusable {
   handleInput(data: string,): void {
     const scroll = this.scroll;
     const offset = scroll.getScrollOffset();
-    if (matchesKey(data, "up",)) {
+    const up = matchesKey(data, "up",);
+    if (up) {
       scroll.setScrollOffset(offset - 1,);
     } else if (matchesKey(data, "down",)) {
       scroll.setScrollOffset(offset + 1,);
@@ -56,6 +59,11 @@ export class TranscriptPane implements Component, Focusable {
       scroll.scrollToTop();
     } else if (matchesKey(data, "end",)) {
       scroll.scrollToBottom();
+    }
+
+    // Already at the oldest loaded row: the caller can pull the page above it.
+    if (offset <= 0 && (up || matchesKey(data, "pageUp",) || matchesKey(data, "home",))) {
+      this.onReachTop?.();
     }
   }
 }

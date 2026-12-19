@@ -5,7 +5,7 @@
  * Logger types — LogEntry, Logger, Transport, support interfaces.
  */
 
-import type { LogLevel, } from "@/db/enums-config";
+import type { LogLevel, } from "../../../../src/db/enums-config";
 
 /** Numeric level values — higher = more severe */
 export const LogLevelNumeric: Record<LogLevel, number> = {
@@ -54,7 +54,7 @@ export interface Logger {
   error(message: string | Record<string, unknown>, error?: Error, meta?: Record<string, unknown>,): void;
   fatal(message: string | Record<string, unknown>, error?: Error, meta?: Record<string, unknown>,): void;
 
-  /** Create child logger with inherited bindings */
+  /** Create child logger with inherited bindings; shares the parent's queue and transports */
   child(bindings: LoggerBindings,): Logger;
 
   /** Add a transport at runtime (for DB transport after DB init) */
@@ -72,6 +72,8 @@ export interface Logger {
 /** */
 export interface LoggerBindings {
   module?: string;
+  /** Name of a spawned child process (e.g. auto-started llama.cpp). */
+  child?: string;
   requestId?: string;
   userId?: string;
   sessionId?: string;
@@ -154,4 +156,4 @@ export interface LoggerConfig {
 /** */
 export type LoggerFactory = (config?: Partial<LoggerConfig>,) => Logger;
 
-export { LogLevel, } from "@/db/enums-config";
+export { LogLevel, } from "../../../../src/db/enums-config";

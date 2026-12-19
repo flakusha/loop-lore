@@ -48,7 +48,7 @@ export type NsfwRouteAccessFailure =
  * `underage:17`) into the stable {@link NsfwRouteAccessFailure} union.
  * @param reason
  */
-function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
+export function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
   if (!reason) { return "predefined"; }
   if (reason.startsWith("underage:",)) { return "underage"; }
   return reason as NsfwRouteAccessFailure;
@@ -124,7 +124,9 @@ export async function requireNsfwRouteAccess(
  * allowed when it is owned by the caller (or admin/solo/tester via
  * `checkActorOwnership`) OR, when a `chatId` is supplied, it is a
  * participant in that chat. Prevents cross-user state mutation via
- * `targetActorId`/`targetId`/`participants` body fields.
+ * `targetActorId`/`targetId`/`participants` body fields. An empty
+ * targetActor is denied outright (deny-on-empty); callers with an
+ * optional target must guard emptiness themselves before calling.
  * @param database
  * @param targetActor
  * @param userId
@@ -139,7 +141,7 @@ export async function checkNsfwTargetAccess(
   userRole: string | null,
   chatId: string | null,
 ): Promise<boolean> {
-  if (!targetActor) { return true; }
+  if (!targetActor) { return false; }
   if (await checkActorOwnership(database, targetActor, userId, userRole,)) {
     return true;
   }

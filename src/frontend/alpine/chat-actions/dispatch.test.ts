@@ -12,6 +12,7 @@
  */
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
+import type { ImageGenOptions, } from "../image-gen-options";
 import { moodStateAvatars, } from "../mood/avatars";
 import { dispatch, } from "./dispatch";
 import { emotionAvatarActionHandlers, } from "./emotion-avatars";
@@ -34,6 +35,10 @@ if (ISOLATED) {
 interface DispatchCtx {
   toasts: Toast[];
   $dispatch?: (event: string, detail?: unknown,) => void;
+  _imageGenOptions?: Partial<ImageGenOptions>;
+  _initImage?: { assetId: string | null; filename: string; uploading: boolean; error: string };
+  initImageBody?: () => Record<string, unknown>;
+  clearInitImage?: () => void;
 }
 
 function buildCtx(overrides?: Partial<DispatchCtx>,): DispatchCtx {
@@ -267,5 +272,38 @@ describeOrSkip("dispatch: item-update (restored)", () => {
     );
 
     expect(ctx.toasts,).toEqual([{ type: "error", message: expect.any(String,), },],);
+  });
+},);
+
+describeOrSkip("dispatch: generate-image", () => {
+  test("merges the options sheet while keeping avatar and init-image fields", async () => {
+    const ctx = buildCtx({
+      _imageGenOptions: { steps: 20, n: 2, width: "", cfgScale: 6, },
+      _initImage: { assetId: "asset-9", filename: "seed.png", uploading: false, error: "", },
+      initImageBody: () => ({ init_image: "asset-9", workflow: "wf-1", }),
+      clearInitImage: () => {},
+    },);
+
+    handler = async () => Response.json({ data: [], },);
+
+    await dispatch.dispatchCommandAction!.call(
+      ctx as never,
+      "generate-image",
+      { prompt: "paint", bindActorAvatar: "actor-1", },
+      "chat-1",
+    );
+
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]!.url,).toBe("/api/v1/generation/image",);
+    expect(JSON.parse(calls[0]!.opts.body as string,),).toEqual({
+      prompt: "paint",
+      chatId: "chat-1",
+      bindActorAvatar: "actor-1",
+      init_image: "asset-9",
+      workflow: "wf-1",
+      steps: 20,
+      n: 2,
+      cfgScale: 6,
+    },);
   });
 },);

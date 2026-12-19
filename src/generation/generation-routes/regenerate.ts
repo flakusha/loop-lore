@@ -13,6 +13,11 @@ import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import {
+  enforceAgeGate,
+  enforceNsfwConsentForChatActors,
+  enforceNsfwConsentGate,
+} from "../../routes/messages/guards";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
 import { handleGenerate, } from "../generate-route";
@@ -83,7 +88,7 @@ function logDegradation(message: string,): void {
  */
 async function generateVariant(
   database: Kysely<DB>,
-  config: Config | undefined,
+  config: Config,
   chatId: string,
   parentId: string,
   variant: { variantMessageId: string; actorId: string; style: RegenStyle },
@@ -134,8 +139,9 @@ async function generateVariant(
 export async function handleRegenerate(
   body: unknown,
   database: Kysely<DB>,
-  auth?: { userId?: string | null; userRole?: string | null },
-  config?: Config,
+  auth: { userId?: string | null; userRole?: string | null } | undefined,
+  /** Required: the NSFW consent gate must not fall back to a fresh config load. */
+  config: Config,
 ): Promise<Response> {
   const db = database;
   const input = validateRegenerate(body,);
@@ -167,6 +173,41 @@ export async function handleRegenerate(
   if (typeof authUserId !== "string") { return authUserId; }
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  const ageRejection = await enforceAgeGate(db, authUserId,);
+  if (ageRejection) { return ageRejection; }
+
+  // Consent targets the regenerated character when the request names a
+  // message (the message author); otherwise — no message id, or the message
+  // row is gone — no single character is known, so the shared gate runs once
+  // per participating character instead of an arbitrary first participant.
+  const singleActor = input.messageId
+    ? (await db
+      .selectFrom("messages",)
+      .select("actor_id",)
+      .where("id", "=", input.messageId,)
+      .where("chat_id", "=", chatId,)
+      .executeTakeFirst())?.actor_id
+    : undefined;
+
+  const consentRejection = singleActor
+    ? await enforceNsfwConsentGate({
+      database: db,
+      config,
+      userId: authUserId,
+      chatId,
+      actorId: singleActor,
+      surface: "send",
+    },)
+    : await enforceNsfwConsentForChatActors({
+      database: db,
+      config,
+      userId: authUserId,
+      chatId,
+      surface: "send",
+    },);
+
+  if (consentRejection) { return consentRejection; }
 
   // Opt-in story-point spend: caller decides whether the reroll costs a point.
   const chargeErr = await chargeStoryPointsForChat(db, chatId, body, authUserId, "reroll",);

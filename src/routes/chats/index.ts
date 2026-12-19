@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 import { Elysia, } from "elysia";
 import { safeJsonParse, } from "../../utils";
 import { annotationRoutes, } from "./annotations";
@@ -13,12 +12,14 @@ import { entitySuggestionRoutes, } from "./entity-suggestions";
 import { extrasRoutes, } from "./extras";
 import { chatFilterRoutes, } from "./filters";
 import { generateEntityRoutes, } from "./generate-entity";
+import { chatImportRoutes, } from "./import";
 import { listRoutes, } from "./list";
 import { manageRoutes, } from "./manage";
 import { moderationRoutes, } from "./moderation";
 import { chatOwnerRoutes, } from "./owners";
 import { ownershipRoutes, } from "./ownership";
 import { participantRoutes, } from "./participants";
+import { savedSearchRoutes, } from "./saved-searches";
 import { sideChannelRoutes, } from "./side-channels";
 import { partySplitRoutes, } from "./split";
 import { templatesRoutes, } from "./templates";
@@ -49,7 +50,9 @@ export function chatsRoutes(opts: HandlerOpts, prefix = "/api",) {
       },)
       .use(listRoutes(opts, prefix,),)
       .use(chatFilterRoutes(opts, prefix,),)
+      .use(savedSearchRoutes(opts, prefix,),)
       .use(createRoutes(opts, prefix,),)
+      .use(chatImportRoutes(opts, prefix,),)
       .use(templatesRoutes(opts, prefix,),)
       .use(batchRoutes(opts, prefix,),)
       .use(autoTranslateRoutes(opts, prefix,),)

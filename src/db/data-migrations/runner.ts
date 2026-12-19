@@ -7,16 +7,18 @@ import type { DataMigration, } from "./types";
 
 /**
  * @param db
- * @param table
- * @param toVersion
- * @returns string
+ * @param migration
+ * @returns true when this exact (table, from, to) migration is recorded
  */
-async function isApplied(db: Kysely<DB>, table: string, toVersion: number,): Promise<boolean> {
+async function isApplied(db: Kysely<DB>, migration: DataMigration,): Promise<boolean> {
   const row = await db
     .selectFrom("data_migrations",)
     .select("table_name",)
-    .where("table_name", "=", table,)
-    .where("to_version", "=", toVersion,)
+    .where("table_name", "=", migration.table,)
+    // from_version is part of the identity: two migrations for one table can
+    // share a to_version (a re-versioning/split) and must not skip each other.
+    .where("from_version", "=", migration.fromVersion,)
+    .where("to_version", "=", migration.toVersion,)
     .executeTakeFirst();
 
   return row !== undefined;
@@ -77,7 +79,7 @@ export async function discoverMigrations(baseDir: string = __dirname,): Promise<
 
     const matched: string[] = [];
     for (const f of readdirSync(dirPath,)) {
-      if (f.startsWith("v",) && f.endsWith(".ts",)) { matched.push(f,); }
+      if (DATA_MIGRATION_FILE.test(f,) && f.endsWith(".ts",)) { matched.push(f,); }
     }
 
     const files = matched.toSorted(compareVersionNames,);
@@ -114,7 +116,7 @@ export async function applyDataMigration(
   migration: DataMigration,
 ): Promise<boolean> {
   return db.transaction().execute(async (trx,) => {
-    const alreadyDone = await isApplied(trx, migration.table, migration.toVersion,);
+    const alreadyDone = await isApplied(trx, migration,);
     if (alreadyDone) { return false; }
 
     await migration.up(trx,);

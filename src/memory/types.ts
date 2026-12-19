@@ -4,12 +4,14 @@
 /**
  * Memory system types.
  *
- * Three memory scopes: character (per-actor), assistant (per-user), world (per-world).
+ * Memory scopes: character (per-actor), assistant (per-user), world (per-world),
+ * party (party lineage), timeline, harness (harness session).
  * Each memory has content, type, confidence, importance, and optional metadata.
  */
 
 import type { Config, } from "../config/schema";
 import type { ExtractionKind, MemoryType, } from "../db/enums-story";
+import type { NSFWContentRating, } from "../schemas";
 
 /**
  * Memory scope determines ownership and injection target.
@@ -23,13 +25,17 @@ import type { ExtractionKind, MemoryType, } from "../db/enums-story";
  *   unrelated chats.
  * - `timeline`: timeline-shared — visible in every chat of the memory's
  *   timeline (`actor_memories.timeline_id`); never crosses timelines.
+ * - `harness`: harness-scoped — visible only in the same harness session/
+ *   instance. Denied by provisioning until a harness-session identifier is
+ *   threaded into `ProvisionContext` (S17).
  */
 export type MemoryScope =
   | "character"
   | "assistant"
   | "world"
   | "party"
-  | "timeline";
+  | "timeline"
+  | "harness";
 
 /** Memory privacy level — controls who can see this memory. */
 export type MemoryPrivacy = "public" | "shared" | "private" | "secret";
@@ -70,28 +76,7 @@ export interface MemoryEmotionImpact {
  * Extended injection privacy levels.
  * Maps to base MemoryPrivacy for provision pipeline compatibility.
  */
-export type InjectionPrivacyLevel =
-  | "absolute"
-  | "isolated"
-  | "localized"
-  | "contextual"
-  | "shared"
-  | "public"
-  | "private"
-  | "secret";
-
-/**
- * Shareability configuration for a memory.
- * Controls how likely a character is to reveal this memory in conversation.
- */
-export interface MemoryShareability {
-  /** Base probability of sharing (0-1). Modified by relationship/trust. */
-  shareProbability: number;
-  /** Characters this memory can ALWAYS be shared with (bypasses probability). */
-  trustedActorIds: string[];
-  /** Characters this memory can NEVER be shared with. */
-  blockedActorIds: string[];
-}
+export type { InjectionPrivacyLevel, } from "./injection/types";
 
 /** A single memory entry stored in the database. */
 export interface MemoryEntry {
@@ -114,6 +99,12 @@ export interface MemoryEntry {
    * timeline-agnostic — visible in every timeline (the explicit
    * cross-timeline sharing exception, epic-memory-propagation). */
   timelineId?: string;
+  /** World-state snapshot version the memory was formed at; legacy rows
+   * default to 0 and stay visible at every viewer version. */
+  worldVersion?: number;
+  /** Replay/swipe branch that formed the memory; undefined = branch-agnostic
+   * and visible from every branch. */
+  branchId?: string;
   /** How the memory was formed (single_response | burst | compaction | manual | carry_forward). */
   extractionKind?: ExtractionKind;
   /** Game-time bounds of the source span (timescape-aware decay, future use). */
@@ -126,6 +117,12 @@ export interface MemoryEntry {
   privacy: MemoryPrivacy;
   /** Shareability config — JSON-encoded, controls who this memory can be revealed to. */
   shareability: string | null;
+  /** NSFW rating of the chat this memory was formed in (stamped at extraction
+   * into the existing `actor_memories.context` JSON - no migration). Undefined
+   * for legacy rows, which stay injectable everywhere. */
+  sourceNsfwRating?: NSFWContentRating;
+  /** Whether that source chat had NSFW enabled at extraction time. */
+  sourceNsfwEnabled?: boolean;
   /** Structured emotion charge carried by this memory (TASK-memory-emotion-impact);
    * mirrors the JSON `actor_memories.emotion_impact` column. Undefined = none. */
   emotionImpact?: MemoryEmotionImpact;

@@ -8,7 +8,7 @@
  *
  * Decision table under test (post-306176c06 + 9d8c1905c: chatId == null uses
  * the ownership-only fallback; chatId set = participant/owner required):
- * - empty targetActor        → allowed (nothing to check)
+ * - empty targetActor        → REJECTED (deny-on-empty, regardless of role/chatId)
  * - caller owns the actor    → allowed
  * - admin role, any actor    → allowed (admin.character capability)
  * - non-owner, no chatId     → REJECTED (ownership-only fallback)
@@ -34,7 +34,7 @@ import {
   insertChats,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { checkNsfwTargetAccess, nsfwAccessErrorResponse, } from "./shared";
+import { checkNsfwTargetAccess, nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "./shared";
 
 let db: Kysely<DB>;
 
@@ -94,8 +94,14 @@ beforeAll(async () => {
 },);
 
 describe("checkNsfwTargetAccess", () => {
-  test("empty targetActor is allowed (no-op)", async () => {
-    expect(await checkNsfwTargetAccess(db, "", OTHER_ID, null, null,),).toBe(true,);
+  test("empty targetActor is denied (deny-on-empty)", async () => {
+    expect(await checkNsfwTargetAccess(db, "", OTHER_ID, null, null,),).toBe(false,);
+  });
+
+  test("empty targetActor is denied even for admin with chatId", async () => {
+    expect(
+      await checkNsfwTargetAccess(db, "", ADMIN_ID, "admin", CHAT_ID,),
+    ).toBe(false,);
   });
 
   test("caller-owned actor is allowed", async () => {
@@ -162,5 +168,21 @@ describe("nsfwAccessErrorResponse (export gap: consent mapping at the route laye
     expect(res.status,).toBe(403,);
     const body = await res.json() as Record<string, unknown>;
     expect(String(body.error ?? "",),).toContain("consent_revoked",);
+  });
+});
+
+describe("toNsfwRouteAccessFailure", () => {
+  test("maps dynamic underage reasons onto the stable union", () => {
+    expect(toNsfwRouteAccessFailure("underage:17",),).toBe("underage",);
+  });
+
+  test("absent reasons fall back to predefined", () => {
+    expect(toNsfwRouteAccessFailure(undefined,),).toBe("predefined",);
+    expect(toNsfwRouteAccessFailure("",),).toBe("predefined",);
+  });
+
+  test("known reasons pass through unchanged", () => {
+    expect(toNsfwRouteAccessFailure("consent_required",),).toBe("consent_required",);
+    expect(toNsfwRouteAccessFailure("blocked",),).toBe("blocked",);
   });
 });

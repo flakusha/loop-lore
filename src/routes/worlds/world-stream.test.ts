@@ -11,6 +11,8 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { emitWorldEvent, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertWorldConditions, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -20,7 +22,9 @@ import {
   CONDITIONS_KEEPALIVE_MS,
   CONDITIONS_POLL_INTERVAL_MS,
   FORECAST_DAYS,
+  loadArrivalDeltas,
   loadWorldConditions,
+  WORLD_ARRIVAL_EVENT,
   WorldConditionsStreamer,
   worldStreamRoutes,
 } from "./world-stream";
@@ -53,14 +57,19 @@ function parseFrames(chunk: string,): Array<{ event: string; data: string }> {
  * @param response
  * @param count
  */
-async function readFramesUntil(response: Response, count: number,): Promise<Array<{ event: string; data: string }>> {
+async function readFramesUntil(
+  response: Response,
+  count: number,
+  timeoutMs = 2_000,
+): Promise<Array<{ event: string; data: string }>> {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buf = "";
   const { promise: done, resolve: finish, } = Promise.withResolvers<void>();
+  const deadline = Date.now() + timeoutMs;
 
   const pump = (async () => {
-    while (true) {
+    while (Date.now() < deadline) {
       const { value, done: rd, } = await reader.read();
       if (rd) {
         finish();
@@ -75,9 +84,9 @@ async function readFramesUntil(response: Response, count: number,): Promise<Arra
     }
   })();
 
-  await done;
-  await pump.catch(() => {},);
+  await Promise.race([done, Bun.sleep(timeoutMs + 100,),],);
   await reader.cancel().catch(() => {},);
+  await pump.catch(() => {},);
   return parseFrames(buf,);
 }
 
@@ -161,6 +170,150 @@ describe("WorldConditionsStreamer", () => {
     expect(frames[0]?.event,).toBe("conditions",);
     const payload = JSON.parse(frames[0]?.data ?? "{}",) as { timeOfDay: string | null };
     expect(payload.timeOfDay,).toBe("night",);
+  });
+
+  test("carries a transport:arrived delta on the conditions beat", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Arrival World", { id: arrivalWorldId, } as never,);
+    const transportId = uid();
+    const appended = await emitWorldEvent(discoveryDb(db,), {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: transportId,
+      actorId: null,
+      tick: 7,
+      payload: { routeId: "route-1", stopId: "stop-1", coords: { x: 1, y: 2, z: 3, }, },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${transportId}:stop-1:7`,
+    },);
+
+    expect(appended,).toBe(true,);
+
+    const res = new WorldConditionsStreamer(db, arrivalWorldId, 25,).open();
+    const frames = await readFramesUntil(res, 2,);
+    expect(frames.map((frame,) => frame.event),).toEqual(["conditions", WORLD_ARRIVAL_EVENT,],);
+    const conditions = JSON.parse(frames[0]?.data ?? "{}",) as Record<string, unknown>;
+    expect(Object.keys(conditions,).sort(),).toEqual([
+      "day",
+      "forecast",
+      "season",
+      "temperature",
+      "timeOfDay",
+      "weather",
+    ],);
+
+    const delta = JSON.parse(frames[1]?.data ?? "{}",) as {
+      id: string;
+      subjectId: string;
+      tickIndex: number;
+      payload: string;
+    };
+
+    expect(delta.id,).toBeString();
+    expect(delta.subjectId,).toBe(transportId,);
+    expect(delta.tickIndex,).toBe(7,);
+    expect(JSON.parse(delta.payload,),).toMatchObject({ stopId: "stop-1", },);
+  });
+
+  test("replayed ticks do not duplicate arrival deltas", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Replay World", { id: arrivalWorldId, } as never,);
+    const transportId = uid();
+    const event = {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: transportId,
+      actorId: null,
+      tick: 9,
+      payload: { stopId: "stop-2", },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${transportId}:stop-2:9`,
+    };
+
+    expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(true,);
+    const seen = new Set<string>();
+    const first = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(first.deltas,).toHaveLength(1,);
+    expect(first.nextCursor,).toBe(9,);
+    for (const delta of first.deltas) { seen.add(delta.id,); }
+
+    expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(false,);
+    const repeat = await loadArrivalDeltas(db, arrivalWorldId, seen, first.nextCursor,);
+    expect(repeat.deltas,).toEqual([],);
+  });
+
+  test("arrivals beyond the first page are still emitted via the tick cursor", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Cursor World", { id: arrivalWorldId, } as never,);
+    const seen = new Set<string>();
+
+    // Fill the window with noise on older ticks so a plain page-1 read of
+    // arrivals would miss the newer arrival entirely.
+    for (let i = 0; i < 200; i++) {
+      const filler = uid();
+      await emitWorldEvent(discoveryDb(db,), {
+        worldId: arrivalWorldId,
+        eventType: "discovery:probe",
+        subjectId: filler,
+        actorId: null,
+        tick: i,
+        payload: {},
+        dedupeKey: `filler:${arrivalWorldId}:${i}`,
+      },);
+    }
+
+    const lateId = uid();
+    await emitWorldEvent(discoveryDb(db,), {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: lateId,
+      actorId: null,
+      tick: 500,
+      payload: { stopId: "late", },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${lateId}:late:500`,
+    },);
+
+    const { deltas, nextCursor, } = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(deltas,).toHaveLength(1,);
+    expect(deltas[0]?.subjectId,).toBe(lateId,);
+    expect(nextCursor,).toBe(500,);
+  });
+
+  test("250 arrivals on one tick do not wedge the cursor", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Overflow World", { id: arrivalWorldId, } as never,);
+    const seen = new Set<string>();
+    const subjectIds: string[] = [];
+
+    // One tick holding more rows than a full page: page 1 is full, and once
+    // every page-1 row is seen the cursor must still reach the remainder.
+    for (let i = 0; i < 250; i++) {
+      const subjectId = uid();
+      subjectIds.push(subjectId,);
+      await emitWorldEvent(discoveryDb(db,), {
+        worldId: arrivalWorldId,
+        eventType: WORLD_ARRIVAL_EVENT,
+        subjectId,
+        actorId: null,
+        tick: 42,
+        payload: { stopId: `s-${i}`, },
+        dedupeKey: `overflow:${arrivalWorldId}:${i}`,
+      },);
+    }
+
+    const first = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(first.deltas,).toHaveLength(200,);
+    expect(first.nextCursor,).toBe(42,);
+    for (const delta of first.deltas) { seen.add(delta.id,); }
+
+    const second = await loadArrivalDeltas(db, arrivalWorldId, seen, first.nextCursor,);
+    expect(second.deltas,).toHaveLength(50,);
+    expect(second.nextCursor,).toBe(42,);
+    const emitted = new Set([...first.deltas, ...second.deltas,].map((delta,) => delta.subjectId),);
+    expect(emitted,).toEqual(new Set(subjectIds,),);
+    for (const delta of second.deltas) { seen.add(delta.id,); }
+
+    const third = await loadArrivalDeltas(db, arrivalWorldId, seen, second.nextCursor,);
+    expect(third.deltas,).toEqual([],);
+    expect(third.nextCursor,).toBe(42,);
   });
 
   test("emits again only when conditions change", async () => {

@@ -18,7 +18,8 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { handleSend, setFetch, } from "./api";
+import { setFetch, } from "./api";
+import { handleSend, } from "./send";
 import type { ChatHost, ChatMessage, } from "./types";
 
 /** One recorded client call. */
@@ -61,15 +62,17 @@ function makeHost(overrides: Partial<ChatHost> = {},): ChatHost {
  * the double's return; the recorded call is what the tests assert on.
  */
 function stubClient(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    return Promise.resolve({
-      ok: true,
-      data: { id: "msg-1", assistantMessage: { id: "msg-2", content: "reply", }, } as T,
-      status: 200,
-      headers: new Headers(),
-    },);
-  },);
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      return Promise.resolve({
+        ok: true,
+        data: { id: "msg-1", assistantMessage: { id: "msg-2", content: "reply", }, } as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },
+  );
 }
 
 afterEach(() => {

@@ -1,10 +1,12 @@
 import { TypeCompiler, } from "@sinclair/typebox/compiler";
 import { describe, expect, test, } from "bun:test";
 import { Elysia, t, } from "elysia";
-import { ForbiddenError, NotFoundError, } from "../routes/http-utils";
+import { SmkMissingError, } from "../crypto/smk";
+import { BadRequestError, ErrorCode, ForbiddenError, NotFoundError, StaleChatKeyError, } from "../routes/http-utils";
 import { forbidden, notFound, onValidationError, unauthorized, } from "./middleware";
 import {
   ActorCreateBody,
+  ActorUpdateBody,
   AdminRoleUpdateBody,
   BatchIdsBody,
   ChatCreateBody,
@@ -91,7 +93,12 @@ describe("MessageCreateBody", () => {
         role: "user",
         contentType: "text",
         idempotencyKey: "key-123",
-        attachments: [{ assetId: "asset-1", order: 0, caption: "img", label: "attachment", },],
+        attachments: [{
+          assetId: "550e8400-e29b-41d4-a716-446655440000",
+          order: 0,
+          caption: "img",
+          label: "attachment",
+        },],
       },),
     ).toBe(true,);
   });
@@ -142,13 +149,35 @@ describe("ActorCreateBody", () => {
   test("rejects invalid actorType", () => {
     expect(C.Check({ displayName: "Alice", actorType: "invalid", },),).toBe(false,);
   });
+
+  test("accepts a systemPrompt at the 20 000-char cap", () => {
+    expect(C.Check({ displayName: "Alice", systemPrompt: "x".repeat(20_000,), },),).toBe(true,);
+  });
+
+  test("rejects a systemPrompt over the 20 000-char cap", () => {
+    expect(C.Check({ displayName: "Alice", systemPrompt: "x".repeat(20_001,), },),).toBe(false,);
+  });
+});
+
+describe("ActorUpdateBody", () => {
+  const C = compile(ActorUpdateBody,);
+
+  test("rejects a systemPrompt over the 20 000-char cap", () => {
+    expect(C.Check({ systemPrompt: "x".repeat(20_001,), },),).toBe(false,);
+  });
+
+  test("accepts a systemPrompt at the 20 000-char cap", () => {
+    expect(C.Check({ systemPrompt: "x".repeat(20_000,), },),).toBe(true,);
+  });
 });
 
 describe("BatchIdsBody", () => {
   const C = compile(BatchIdsBody,);
 
   test("accepts valid ids array", () => {
-    expect(C.Check({ ids: ["abc", "def",], },),).toBe(true,);
+    expect(
+      C.Check({ ids: ["550e8400-e29b-41d4-a716-446655440000", "6ba7b810-9dad-11d1-80b4-00c04fd430c8",], },),
+    ).toBe(true,);
   });
 
   test("rejects empty array", () => {
@@ -416,6 +445,74 @@ describe("onValidationError direct branches", () => {
     expect(set.status,).toBe(403,);
     expect(body.code,).toBe("FORBIDDEN",);
     expect(body.error,).toBe("nope",);
+  });
+
+  test("maps INVALID_COOKIE_SIGNATURE to 401 UNAUTHORIZED", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("INVALID_COOKIE_SIGNATURE", new Error("tampered",), set,);
+    expect(set.status,).toBe(401,);
+    expect(body.code,).toBe("UNAUTHORIZED",);
+  });
+
+  test("maps INVALID_FILE_TYPE to 400 BAD_REQUEST", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("INVALID_FILE_TYPE", new Error("bad file",), set,);
+    expect(set.status,).toBe(400,);
+    expect(body.error,).toBe("bad file",);
+    expect(body.code,).toBe(ErrorCode.BadRequest,);
+  });
+
+  test("maps a service-layer BadRequestError to 400", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("UNKNOWN", new BadRequestError("nope",), set,);
+    expect(set.status,).toBe(400,);
+    expect(body.code,).toBe(ErrorCode.BadRequest,);
+    expect(body.error,).toBe("nope",);
+  });
+
+  test("maps a StaleChatKeyError to 400 STALE_CHAT_KEY", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("UNKNOWN", new StaleChatKeyError("stale",), set,);
+    expect(set.status,).toBe(400,);
+    expect(body.code,).toBe(ErrorCode.StaleChatKey,);
+  });
+
+  test("maps an SmkMissingError to 503 SERVICE_UNAVAILABLE", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("UNKNOWN", new SmkMissingError(), set,);
+    expect(set.status,).toBe(503,);
+    expect(body.code,).toBe(ErrorCode.ServiceUnavailable,);
+  });
+
+  test("VALIDATION falls back to valueError details when the compiler throws", () => {
+    const set: { status?: number } = { status: undefined, };
+    const err = {
+      validator: {
+        Errors: () => {
+          throw new Error("boom",);
+        },
+      },
+      valueError: { path: "/name", message: "bad name", },
+    } as unknown as Error;
+
+    const body = onValidationError("VALIDATION", err, set,);
+    expect(set.status,).toBe(422,);
+    expect(body.details as unknown,).toEqual([{ field: "name", message: "bad name", },],);
+  });
+
+  test("VALIDATION falls back to the body message when the compiler throws without valueError", () => {
+    const set: { status?: number } = { status: undefined, };
+    const err = {
+      validator: {
+        Errors: () => {
+          throw new Error("boom",);
+        },
+      },
+      message: "nope",
+    } as unknown as Error;
+
+    const body = onValidationError("VALIDATION", err, set,);
+    expect(body.details as unknown,).toEqual([{ field: "body", message: "nope", },],);
   });
 
   test("500 branch carries api_version meta", () => {

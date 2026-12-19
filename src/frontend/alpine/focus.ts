@@ -9,6 +9,8 @@
  * @param container
  * @returns the first focusable element inside the container, or null if none found.
  */
+import { $, asHTMLElement, eventTarget, } from "../dom";
+
 export function getFirstFocusable(container: Element,): HTMLElement | null {
   const focusables = container.querySelectorAll<HTMLElement>(
     'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"], [role="link"]',
@@ -46,13 +48,16 @@ export function trapFocus(container: Element,): () => void {
     return () => {};
   }
 
-  const handleKeyDown = (e: KeyboardEvent,) => {
-    if (e.key !== "Tab") { return; }
+  const handleKeyDown = (e: Event,) => {
+    // Duck-type key/shiftKey: real KeyboardEvents carry them, and the fake
+    // DOM in unit tests (no KeyboardEvent global) fires plain objects.
+    const keyEvent = e as KeyboardEvent;
+    if (keyEvent.key !== "Tab") { return; }
 
-    const target = e.target as HTMLElement;
-    if (!container.contains(target,)) { return; }
+    const target = eventTarget(e,);
+    if (!target || !container.contains(target,)) { return; }
 
-    if (e.shiftKey) {
+    if (keyEvent.shiftKey) {
       // Shift + Tab: move backward
       if (target === first) {
         e.preventDefault();
@@ -67,10 +72,10 @@ export function trapFocus(container: Element,): () => void {
     }
   };
 
-  container.addEventListener("keydown", handleKeyDown as EventListener,);
+  container.addEventListener("keydown", handleKeyDown,);
 
   return () => {
-    container.removeEventListener("keydown", handleKeyDown as EventListener,);
+    container.removeEventListener("keydown", handleKeyDown,);
   };
 }
 
@@ -81,7 +86,7 @@ export function trapFocus(container: Element,): () => void {
  * @returns {void}
  */
 export function focusFirst(selector: string,): void {
-  const element = document.querySelector<HTMLElement>(selector,);
+  const element = $<HTMLElement>(selector,);
   if (element && typeof element.focus === "function") {
     element.focus();
   }
@@ -93,7 +98,7 @@ export function focusFirst(selector: string,): void {
  * @returns {void}
  */
 export function focusSkipToContent(): void {
-  const skipLink = document.querySelector<HTMLAnchorElement>(".skip-to-content",);
+  const skipLink = $<HTMLAnchorElement>(".skip-to-content",);
   if (skipLink) {
     skipLink.focus();
   }
@@ -105,10 +110,10 @@ export function focusSkipToContent(): void {
  * @returns {void}
  */
 export function focusMainContent(): void {
-  const main = document.querySelector<HTMLElement>('[role="main"], #app-root',);
+  const main = $<HTMLElement>('[role="main"], #app-root',);
   if (main) {
     main.setAttribute("tabindex", "-1",);
-    (main as HTMLElement).focus();
+    main.focus();
   }
 }
 
@@ -118,7 +123,7 @@ export function focusMainContent(): void {
  * @returns {void}
  */
 export function focusById(id: string,): void {
-  const element = document.querySelector<HTMLElement>(`#${id}`,);
+  const element = $<HTMLElement>(`#${id}`,);
   element?.focus();
 }
 
@@ -176,7 +181,7 @@ export class FocusPortal {
    * @param container
    */
   enter(container: Element,): void {
-    this.previousActiveElement = document.activeElement as HTMLElement | null;
+    this.previousActiveElement = asHTMLElement(document.activeElement,);
     const first = getFirstFocusable(container,);
     if (first) {
       first.focus();

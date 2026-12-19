@@ -46,11 +46,14 @@ export type ResolveModeResult =
 export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeResult> {
   const { d, database, config, chatId, parentMessageId, userId, chat, } = opts;
 
-  // Cascade re-entry: the next actor is pre-selected, so the story
-  // diversion must not fire again (it would recurse story-mode
-  // forever). Fall through to the normal single-reply path as that
-  // actor.
-  if (opts._cascadeActorId) {
+  // Cascade re-entry into a non-story chat: the next actor is pre-selected,
+  // so fall through to the normal single-reply path as that actor.
+  // A story chat re-runs story mode instead: each cascade depth is a fresh GM
+  // turn (the selected actor arrives via `_cascadeActorId`, which story mode
+  // forces through the GM), and story mode threads the depth back into the
+  // follow-up cascade call so `max_turns` keeps bounding the round instead of
+  // restarting at depth 0.
+  if (opts._cascadeActorId && chat?.mode !== "story") {
     return { handled: false, systemPromptOverride: undefined, };
   }
 
@@ -65,6 +68,8 @@ export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeRe
       gmConfig: chat?.gm_config ?? null,
       worldId: chat?.world_id ?? null,
       deps: d,
+      _cascadeActorId: opts._cascadeActorId,
+      _cascadeDepth: opts._cascadeDepth,
     },);
 
     return { handled: true, };
@@ -77,13 +82,25 @@ export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeRe
   // prompt's system message onto the config-driven GM prompt so the
   // character responds in a GM/narrator voice. Other roles fall through
   // to the normal assistant/character prompt.
-  const assistantRole = chat?.gm_config
-    ? jsonParseOr<{ assistantRole?: "off" | "helper" | "gm" | "moderator" }>(chat.gm_config, {},).assistantRole
+  return { handled: false, systemPromptOverride: resolveGmRoleSystemPrompt({ config, gmConfig: chat?.gm_config, },), };
+}
+
+/**
+ * Resolve the config-driven GM system prompt override for a chat whose
+ * `gm_config.assistantRole` is `"gm"`.
+ * @param opts
+ * @param opts.config - App config holding the `gm` prompt template.
+ * @param opts.gmConfig - Raw chat `gm_config` JSON.
+ * @returns The GM prompt, or `undefined` for non-`"gm"` / absent roles.
+ */
+export function resolveGmRoleSystemPrompt(
+  { config, gmConfig, }: { config: Config; gmConfig: string | null | undefined },
+): string | undefined {
+  const assistantRole = gmConfig
+    ? jsonParseOr<{ assistantRole?: "off" | "helper" | "gm" | "moderator" }>(gmConfig, {},).assistantRole
     : undefined;
 
-  const systemPromptOverride = assistantRole === "gm"
-    ? resolveSystemPrompt(config.templates.llm, "gm",)
+  return assistantRole === "gm"
+    ? resolveSystemPrompt(config.templates?.llm, "gm",)
     : undefined;
-
-  return { handled: false, systemPromptOverride, };
 }

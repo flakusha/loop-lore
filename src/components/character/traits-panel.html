@@ -11,7 +11,8 @@
   `actorTraitsFactory` Alpine plugin.
 -->
 <div x-data="actorTraitsFactory(actorId,)" x-init="setActorId(actorId,)" class="traits-panel">
-  <h3>Traits</h3>
+  <!-- Load trigger on this heading: mount tag is stripped when inlined; x-init here runs post-proxy. -->
+  <h3 x-init="loadTraits()">Traits</h3>
 
   <label>
     Search
@@ -20,7 +21,7 @@
 
   <label>
     Category
-    <select x-model="categoryFilter">
+    <select class="form-select" x-model="categoryFilter">
       <option value="">All</option>
       <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
         <option :value="cat" x-text="describeCategory(cat)"></option>
@@ -37,7 +38,7 @@
   <form @submit.prevent="save()">
     <label>
       Category
-      <select x-model="draft.category">
+      <select class="form-select" x-model="draft.category">
         <template x-for="cat in TRAIT_CATEGORIES" :key="cat">
           <option :value="cat" x-text="describeCategory(cat)"></option>
         </template>
@@ -60,7 +61,7 @@
   <p x-show="message" x-text="message" class="traits-message"></p>
   <p x-show="error" x-text="error" class="traits-error"></p>
 
-  <table>
+  <table class="admin-table">
     <thead>
       <tr>
         <th>Category</th>

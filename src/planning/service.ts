@@ -188,14 +188,35 @@ export function createPlanningService(database: Kysely<DB>,): PlanningService {
       return Number(result.numDeletedRows,) > 0;
     },
 
+    /**
+     * Create a plan link; a duplicate (same from/to/relation) resolves to the
+     * existing row instead of erroring.
+     * @param fromId - Source plan item id
+     * @param toId - Target plan item id
+     * @param relation - Link relation
+     * @returns The inserted or existing link row
+     * @throws When neither an insert nor an existing row is observable
+     */
     async addLink(fromId: string, toId: string, relation: PlanLinkRelation,): Promise<PlanLinkRow> {
       const now = new Date().toISOString();
-      const row = await database
+      // Idempotent: `onConflict doNothing` yields no returned row for a
+      // duplicate, so fall back to the existing link instead of throwing.
+      const inserted = await database
         .insertInto("plan_links",)
         .values({ from_id: fromId, to_id: toId, relation, created_at: now, },)
         .onConflict((oc,) => oc.doNothing())
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirst();
+
+      const row = inserted ?? await database
+        .selectFrom("plan_links",)
+        .selectAll()
+        .where("from_id", "=", fromId,)
+        .where("to_id", "=", toId,)
+        .where("relation", "=", relation,)
+        .executeTakeFirst();
+
+      if (!row) { throw new Error("plan link insert returned no row and no existing link",); }
 
       return {
         ...row,

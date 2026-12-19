@@ -54,7 +54,7 @@ Time format: `YYYY-MM-DDTHH:MM:SS.sss±HH:MM`, parseable by `new Date()`, compat
 | ------ | ----- |
 | `trace/debug/info/warn(message, meta?)` | `message` is `string` or `Record<string, unknown>` |
 | `error/fatal(message, error?, meta?)` | `error.stack ?? error.message` stored on `entry.error` |
-| `child(bindings)` | Child with inherited bindings + shared level box |
+| `child(bindings)` | Child with inherited bindings; shares the parent's queue + transports (console, JSONL, DB) and level box |
 | `addTransport(transport)` | Runtime add (e.g. `DBTransport` after DB init) |
 | `setBindings(partial)` | Merge bindings at runtime |
 | `setLevel(level)` | Retune this logger and its children, no restart |

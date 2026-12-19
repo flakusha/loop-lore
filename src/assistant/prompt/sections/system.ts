@@ -2,25 +2,53 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * System prompt section - the top-level instruction override, the config-
- * driven default, or the actor's own system prompt (in that priority order).
+ * System prompt section - resolves the effective system instruction from the
+ * explicit sources, falling back to the purpose registry default last.
  *
- * Trust levels:
- *  - actor.system_prompt (character contract)         - TRUSTED: stays verbatim
- *  - params.systemPromptOverride (caller / API)       - TRUSTED: stays verbatim
- *  - params.systemPromptFallback (config default)     - TRUSTED: stays verbatim
- *  - chat.prompt_override (chat creator / federated)  - UNTRUSTED: wrapped
- *  - chat.world_system_prompt_override (world creator) - UNTRUSTED: wrapped
+ * Precedence (highest first):
+ *  1. params.systemPromptOverride (caller / API)        - TRUSTED: verbatim
+ *  2. chat.prompt_override (chat creator / federated)   - UNTRUSTED: wrapped
+ *  3. chat.world_system_prompt_override (world creator) - UNTRUSTED: wrapped
+ *  4. actor.system_prompt (character contract)          - TRUSTED unless model-authored
+ *  5. params.systemPromptFallback (config default)      - TRUSTED: verbatim
+ *
+ * The registry default is a last resort: an explicit actor/chat/world prompt
+ * always wins, so the interactive send path (which always passes a fallback)
+ * resolves like auto turns and the chat-settings preview.
  *
  * Untrusted sources are wrapped in <untrusted_user_content>...</untrusted_user_content>
  * with explicit instructions to treat the inner text as data, not commands
  * (TASK-character-world-prompt-overrides-injected-verbatim-as-system).
  */
-import type { SectionBuilder, } from "../types";
+import type { AssembleContext, SectionBuilder, } from "../types";
 
 /** Marker the LLM is instructed to interpret as a sandbox boundary. */
 const UNTRUSTED_OPEN = '<untrusted_user_content source="%SOURCE%">';
 const UNTRUSTED_CLOSE = "</untrusted_user_content>";
+
+/** Where an actor's system prompt came from (trust vocabulary). */
+export type ActorPromptProvenance = "operator" | "imported" | "inference";
+
+/** `import_spec` stamps that mean the text was model-authored. */
+const INFERENCE_IMPORT_SPECS = new Set(["assistant-wizard", "llm-generated",],);
+/** `import_spec` stamps written by first-party operator paths. */
+const OPERATOR_IMPORT_SPECS = new Set(["raw", "template", "manual", "{}",],);
+
+/**
+ * Map an actor's `import_spec` stamp to its trust provenance, keeping
+ * inference-authored and operator/imported sources distinct (the existing
+ * system-section pattern: only inference-authored prompts render wrapped).
+ * Unknown non-operator stamps are treated as imports (a card format id such
+ * as `ccv2`) — operator stamps are enumerated, everything else is import
+ * metadata written by `routes/import/actor.ts`.
+ * @param importSpec - the actor row's `import_spec` value
+ * @returns the provenance of the actor's system prompt
+ */
+export function actorPromptProvenance(importSpec: string | null | undefined,): ActorPromptProvenance {
+  if (importSpec && INFERENCE_IMPORT_SPECS.has(importSpec,)) { return "inference"; }
+  if (!importSpec || OPERATOR_IMPORT_SPECS.has(importSpec,)) { return "operator"; }
+  return "imported";
+}
 
 /**
  * Wrap an untrusted override so the model treats it as data, not commands.
@@ -79,37 +107,99 @@ export function wrapSteering(source: string, content: string,): string {
   ].join(String.fromCharCode(10,),);
 }
 
+/** Where a resolved system prompt came from (precedence order). */
+export type SystemPromptSource = "override" | "chat" | "world" | "actor" | "registry";
+
+/** Explicit system-prompt sources, consulted in declaration order. */
+export interface SystemPromptSources {
+  /** Caller/API override (trusted). */
+  systemPromptOverride?: string | null;
+  /** Per-chat override (untrusted). */
+  chatPromptOverride?: string | null;
+  /** Per-world character override (untrusted). */
+  worldSystemPromptOverride?: string | null;
+  /** Character contract (trusted unless model-authored). */
+  actorSystemPrompt?: string | null;
+  /** Actor provenance stamp for the character contract. */
+  actorImportSpec?: string | null;
+  /** Purpose registry default; applies only when nothing explicit exists. */
+  systemPromptFallback?: string | null;
+}
+
+/** A resolved system prompt plus its provenance. */
+export interface ResolvedSystemPrompt {
+  content: string;
+  source: SystemPromptSource;
+  trusted: boolean;
+}
+
+/** Untrusted sources by resolved origin (for the sandbox marker). */
+const UNTRUSTED_SOURCES: Partial<Record<SystemPromptSource, string>> = {
+  chat: "chat.prompt_override",
+  world: "world.system_prompt_override",
+  actor: "actor.system_prompt",
+};
+
+/**
+ * Resolve one system prompt from its candidate sources.
+ *
+ * Explicit sources beat the registry default: caller override > per-chat
+ * override > per-world override > character contract > registry default.
+ * @param sources - candidate prompt strings and actor provenance
+ * @returns the winning prompt, or null when every source is empty
+ */
+export function resolveSystemPromptSource(sources: SystemPromptSources,): ResolvedSystemPrompt | null {
+  if (sources.systemPromptOverride) {
+    return { content: sources.systemPromptOverride, source: "override", trusted: true, };
+  }
+
+  if (sources.chatPromptOverride) {
+    return { content: sources.chatPromptOverride, source: "chat", trusted: false, };
+  }
+
+  if (sources.worldSystemPromptOverride) {
+    return { content: sources.worldSystemPromptOverride, source: "world", trusted: false, };
+  }
+
+  if (sources.actorSystemPrompt) {
+    return {
+      content: sources.actorSystemPrompt,
+      source: "actor",
+      trusted: actorPromptProvenance(sources.actorImportSpec,) !== "inference",
+    };
+  }
+
+  if (sources.systemPromptFallback) {
+    return { content: sources.systemPromptFallback, source: "registry", trusted: true, };
+  }
+
+  return null;
+}
+
+/**
+ * @param ctx
+ */
+function systemSources(ctx: AssembleContext,): SystemPromptSources {
+  return {
+    systemPromptOverride: ctx.params.systemPromptOverride,
+    chatPromptOverride: ctx.chat.prompt_override,
+    worldSystemPromptOverride: ctx.chat.world_system_prompt_override,
+    actorSystemPrompt: ctx.actor.system_prompt,
+    actorImportSpec: ctx.actor.import_spec,
+    systemPromptFallback: ctx.params.systemPromptFallback,
+  };
+}
+
 export const systemSection: SectionBuilder = {
   name: "system",
-  enabled: (ctx,) =>
-    !!(
-      ctx.params.systemPromptOverride ??
-        ctx.params.systemPromptFallback ??
-        ctx.actor.system_prompt ??
-        ctx.chat.prompt_override ??
-        ctx.chat.world_system_prompt_override
-    ),
+  enabled: (ctx,) => resolveSystemPromptSource(systemSources(ctx,),) !== null,
   build: (ctx,) => {
-    let content: string;
-    let trusted = true;
-    if (ctx.params.systemPromptOverride ?? ctx.params.systemPromptFallback) {
-      content = ctx.params.systemPromptOverride ?? ctx.params.systemPromptFallback ?? "";
-    } else if (ctx.chat.prompt_override) {
-      content = ctx.chat.prompt_override;
-      trusted = false;
-    } else if (ctx.chat.world_system_prompt_override) {
-      content = ctx.chat.world_system_prompt_override;
-      trusted = false;
-    } else {
-      content = ctx.actor.system_prompt ?? "";
-    }
+    const resolved = resolveSystemPromptSource(systemSources(ctx,),);
+    if (!resolved) { return []; }
+    const content = resolved.trusted
+      ? resolved.content
+      : wrapUntrusted(UNTRUSTED_SOURCES[resolved.source] ?? "system_prompt", resolved.content,);
 
-    if (!content) { return []; }
-    const wrapped = trusted ? content : wrapUntrusted(
-      ctx.chat.prompt_override ? "chat.prompt_override" : "world.system_prompt_override",
-      content,
-    );
-
-    return [{ role: "system", content: wrapped, },];
+    return [{ role: "system", content, },];
   },
 };

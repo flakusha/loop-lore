@@ -14,7 +14,11 @@
  * globalThis.fetch.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it as bunIt, mock, vi, } from "bun:test";
+import { log, } from "./logger";
+
+// Serial: tests swap globalThis fetch/document/fake timers per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 type Listener = (event: unknown,) => void;
 
@@ -50,6 +54,10 @@ class FakeElement {
   textContent = "";
   focused = false;
   clicked = false;
+  allChildren: FakeElement[] = [];
+  isCanvasRoot = false;
+  removed = false;
+  id = "";
   constructor(tag: string,) {
     this.tagName = tag.toUpperCase();
   }
@@ -59,9 +67,19 @@ class FakeElement {
   setAttribute(name: string, value: string,): void {
     this.attrs[name] = value;
   }
-  remove(): void {}
-  contains(_other: unknown,): boolean {
-    return false;
+  remove(): void {
+    this.removed = true;
+  }
+  matches(selector: string,): boolean {
+    return this.isCanvasRoot && selector === "[x-data='gameCanvas()']";
+  }
+  querySelectorAll(selector: string,): FakeElement[] {
+    return selector === "[x-data='gameCanvas()']"
+      ? this.allChildren.filter((el,) => el.isCanvasRoot)
+      : [];
+  }
+  contains(other: unknown,): boolean {
+    return [...this.children, ...this.allChildren,].some((el,) => el === other || el.contains(other,));
   }
   insertBefore(_node: FakeElement, _ref: FakeElement | null,): void {}
   focus(): void {
@@ -77,6 +95,7 @@ class FakeElement {
 }
 
 const elements = new Map<string, FakeElement>();
+const headerSlots: FakeElement[] = [];
 const docListeners = new Map<string, Set<Listener>>();
 const dispatched: { type: string; detail?: unknown }[] = [];
 
@@ -111,6 +130,7 @@ const fakeDocument = {
     return elements.get(selector,) ?? null;
   },
   querySelectorAll(selector: string,): FakeElement[] {
+    if (selector === "#header-slot") { return headerSlots.filter((el,) => !el.removed); }
     const el = elements.get(selector,);
     return el ? [el,] : [];
   },
@@ -187,8 +207,12 @@ async function importHtmx(tag: string,): Promise<HtmxModule> {
   return (await import(spec)) as HtmxModule;
 }
 
-/** Let queued logger output (100ms interval) reach the console spies. */
+/** Let queued logger output reach the console spies. The queue's 100ms timer
+ *  belongs to the root logger and was registered at import time, so the fake
+ *  timers installed by a test cannot advance it — flush the shared queue
+ *  directly instead. */
 async function flushLogQueue(): Promise<void> {
+  await log.flush();
   for (let i = 0; i < 10; i += 1) {
     await Promise.resolve();
   }
@@ -196,6 +220,7 @@ async function flushLogQueue(): Promise<void> {
 
 beforeEach(() => {
   elements.clear();
+  headerSlots.length = 0;
   docListeners.clear();
   globalListeners.clear();
   dispatched.length = 0;
@@ -417,6 +442,81 @@ describe("htmx:config:request", () => {
     const headers: Record<string, string> = {};
     fireDoc("htmx:config:request", { ctx: { request: { headers, }, }, },);
     expect("X-CSRF-Token" in headers,).toBe(false,);
+  });
+});
+
+// ── htmx:before:swap (canvas teardown) ────────────────────────────────
+
+describe("htmx:before:swap", () => {
+  it("destroys only departing canvas roots", async () => {
+    await importHtmx("swap-canvas",);
+    const canvasRoot = new FakeElement("div",);
+    canvasRoot.isCanvasRoot = true;
+    const unrelated = new FakeElement("div",);
+    const departing = new FakeElement("div",);
+    // querySelectorAll is selector-filtered in a real DOM: only canvas roots match.
+    departing.allChildren = [canvasRoot, unrelated,];
+    const canvasDestroy = mock(() => {},);
+    const unrelatedDestroy = mock(() => {},);
+    const savedAlpine = globalObj.Alpine;
+    globalObj.Alpine = {
+      store: () => ({}),
+      initTree: () => {},
+      $data: (el: unknown,) => el === canvasRoot ? { destroy: canvasDestroy, } : { destroy: unrelatedDestroy, },
+      destroy: (el: unknown,) => {
+        alpineCalls.push({ fn: "destroy", args: [el,], },);
+      },
+    };
+
+    fireDoc("htmx:before:swap", { elt: departing, },);
+
+    expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
+    expect(unrelatedDestroy,).toHaveBeenCalledTimes(0,);
+    expect(alpineCalls,).toEqual([{ fn: "destroy", args: [canvasRoot,], },],);
+    globalObj.Alpine = savedAlpine;
+  });
+
+  it("falls back to detail.target and ignores swaps without a target", async () => {
+    await importHtmx("swap-target",);
+    const canvasRoot = new FakeElement("div",);
+    canvasRoot.isCanvasRoot = true;
+    const canvasDestroy = mock(() => {},);
+    const savedAlpine = globalObj.Alpine;
+    globalObj.Alpine = {
+      store: () => ({}),
+      initTree: () => {},
+      $data: () => ({ destroy: canvasDestroy, }),
+      destroy: () => {},
+    };
+
+    fireDoc("htmx:before:swap", { target: canvasRoot, },);
+    expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
+
+    alpineCalls.length = 0;
+    fireDoc("htmx:before:swap", {},);
+    expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
+    expect(alpineCalls.length,).toBe(0,);
+    globalObj.Alpine = savedAlpine;
+  });
+
+  it("drops stale hoisted #header-slot on #app-root swap (FE-001)", async () => {
+    await importHtmx("swap-stale-header",);
+    const appRoot = new FakeElement("main",);
+    appRoot.id = "app-root";
+    const fresh = new FakeElement("header",);
+    const stale = new FakeElement("header",);
+    appRoot.children.push(fresh,);
+    headerSlots.push(stale, fresh,);
+    elements.set("#app-root", appRoot,);
+
+    fireDoc("htmx:before:swap", { target: appRoot, },);
+    expect(stale.removed,).toBe(true,);
+    expect(fresh.removed,).toBe(false,);
+
+    const stale2 = new FakeElement("header",);
+    headerSlots.push(stale2,);
+    fireDoc("htmx:before:swap", { target: new FakeElement("div",), },);
+    expect(stale2.removed,).toBe(false,);
   });
 });
 

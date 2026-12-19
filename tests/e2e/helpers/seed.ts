@@ -270,6 +270,10 @@ export async function seedWorld(db: Kysely<DB>,): Promise<void> {
       name: SEED.world.name,
       description: SEED.world.description,
       publication_status: PublicationStatus.Published,
+      // Stat allocation is refused (400 stats_not_required) on worlds with
+      // requires_stats=0; this world is the one the allocation flow targets.
+      // Budget bounds stay on the schema defaults (27 points, 8-15).
+      requires_stats: 1,
     },)
     .execute();
 }

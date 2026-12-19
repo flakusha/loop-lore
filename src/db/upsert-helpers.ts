@@ -152,6 +152,15 @@ export async function upsertByUniqueWith<
     return "updated";
   }
 
+  // When `id` itself is a conflict target the probe below cannot tell the
+  // paths apart: the row at values.id exists after BOTH a fresh insert and a
+  // conflict that updated that same row. Report "updated" conservatively so
+  // callers never run insert-only side effects for an update (same reasoning
+  // as insertUnique's id-conflict branch).
+  if (conflictColumns.map(String,).includes("id",)) {
+    return "updated";
+  }
+
   const exists = await sql<{ found: number }>`select 1 as found from ${sql.table(table,)} where ${
     sql.ref("id",)
   } = ${probeId}`.execute(db,);

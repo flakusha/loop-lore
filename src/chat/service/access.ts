@@ -70,6 +70,10 @@ export const GM_CONFIG_PRESENTATION_KEYS = [
   "responseLengthCustom",
   "outputStyle",
   "carriageEnabled",
+  // Per-chat assistant sampling override and content language: chat-level
+  // behavior, not key mechanics, so they stay editable once the chat is online.
+  "assistantTuning",
+  "contentLanguage",
 ] as const;
 
 /**

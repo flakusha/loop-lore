@@ -7,6 +7,7 @@
 // Eliminates duplicate field-mapping and lorebook-construction logic
 // across ccv2, ccv3, yaml, toml, and json-flat normalizers.
 
+import { asNumber, } from "../../utils";
 import type {
   CanonicalCharacter,
   CharacterOutfit,
@@ -46,15 +47,6 @@ export function cardOptionalText(value: unknown,): string | undefined {
 export function cardObject(value: unknown,): Record<string, unknown> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value,)) { return undefined; }
   return value as Record<string, unknown>;
-}
-
-/**
- * Narrow an untyped card field to a number.
- * @param value
- * @returns number | undefined
- */
-export function cardNumber(value: unknown,): number | undefined {
-  return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
 }
 
 /**
@@ -190,11 +182,11 @@ export function normalizeLorebookEntry(
     keys: cardTextList(entry.keys,) ?? [],
     content: cardText(entry.content,),
     enabled: typeof entry.enabled === "boolean" ? entry.enabled : true,
-    insertion_order: cardNumber(entry.insertion_order,) ?? 0,
+    insertion_order: asNumber(entry.insertion_order,) ?? 0,
     case_sensitive: entry.case_sensitive === true,
     name: cardText(entry.name,),
-    priority: cardNumber(entry.priority,) ?? 0,
-    id: cardNumber(entry.id,) ?? 0,
+    priority: asNumber(entry.priority,) ?? 0,
+    id: asNumber(entry.id,) ?? 0,
     comment: cardOptionalText(entry.comment,),
     selective: entry.selective === true,
     constant: entry.constant === true,
@@ -219,8 +211,8 @@ export function buildLorebook(
   return {
     name: cardOptionalText(characterBook.name,),
     description: cardOptionalText(characterBook.description,),
-    scan_depth: cardNumber(characterBook.scan_depth,),
-    token_budget: cardNumber(characterBook.token_budget,),
+    scan_depth: asNumber(characterBook.scan_depth,),
+    token_budget: asNumber(characterBook.token_budget,),
     recursive_scanning: typeof characterBook.recursive_scanning === "boolean"
       ? characterBook.recursive_scanning
       : undefined,

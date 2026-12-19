@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { seedDefaultActors, } from "../../db/seed";
 import { getLogger, } from "../../logger";
 import { seedHarnessModelCapabilities, } from "../../seeding";
+import { asError, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
@@ -176,7 +177,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               await seedDefaultActors(db, config,);
               await seedHarnessModelCapabilities(db,); // restore codex/* + claude/* enrichment rows
             } catch (error) {
-              log().error("Factory reset failed", error as Error,);
+              log().error("Factory reset failed", asError(error,),);
               return jsonError({
                 message: ctx.t?.("admin.factoryResetFailed",) ?? "Factory reset failed",
                 status: HttpStatus.InternalServerError,

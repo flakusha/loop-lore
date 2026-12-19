@@ -144,8 +144,15 @@ export class TravelRouteService {
     } as never,).execute();
   }
 
-  async detachTransport(locationId: string, _routeId?: string,): Promise<void> {
-    await this.db.updateTable("locations",).where("id", "=", locationId,).set({
+  async detachTransport(locationId: string, routeId?: string,): Promise<void> {
+    // Scoped detach: only clear when the location is actually on this route,
+    // so a route id from another context cannot clear an unrelated binding.
+    let query = this.db.updateTable("locations",).where("id", "=", locationId,);
+    if (routeId !== undefined) {
+      query = query.where("current_route_id", "=", routeId,);
+    }
+
+    await query.set({
       current_route_id: null,
       travel_progress: 0,
     } as never,).execute();

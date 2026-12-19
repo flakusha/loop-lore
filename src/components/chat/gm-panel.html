@@ -72,7 +72,7 @@
       <button
         class="btn btn-sm"
         :class="$store.ui.gmAssistantTab === 'assistant' ? 'btn-primary' : 'btn-ghost'"
-        @click="$store.ui.gmAssistantTab = 'assistant'"
+        @click="$store.ui.gmAssistantTab = 'assistant'; window.dispatchEvent(new CustomEvent('assistant-tab-opened'))"
         data-testid="gm-tab-assistant"
       >
         Assistant

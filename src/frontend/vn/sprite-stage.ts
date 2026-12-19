@@ -34,6 +34,8 @@ export interface SpriteRosterEntry {
   name: string;
   /** Base sprite asset id or URL. */
   avatarAssetId?: string;
+  /** Expression recorded by a `swap` directive; used when the scene has none. */
+  emotion?: string;
   /** Per-emotion sprite overrides; missing emotion falls back to base. */
   emotionVariants?: Record<string, string>;
   /** Hidden members stay registered but leave the stage. */
@@ -130,11 +132,12 @@ export function setSpriteVisibility(
  */
 export function resolveSpriteUrl(entry: SpriteRosterEntry, emotion?: string,): string | undefined {
   const variants = entry.emotionVariants;
+  const activeEmotion = emotion ?? entry.emotion;
   // Variant keys come from the emotion-avatar pipeline while scene emotions
   // arrive as lowercase hook values — compare case-insensitively so "Happy"
   // matches "happy"; anything unmatched falls back to the base sprite.
-  const variant = emotion && variants
-    ? Object.entries(variants,).find(([key,],) => key.toLowerCase() === emotion.toLowerCase())?.[1]
+  const variant = activeEmotion && variants
+    ? Object.entries(variants,).find(([key,],) => key.toLowerCase() === activeEmotion.toLowerCase())?.[1]
     : undefined;
 
   return getPortraitUrl(variant ?? entry.avatarAssetId,);
@@ -185,16 +188,18 @@ export function applyStageHighlight(el: HTMLElement, staged: StagedSprite,): voi
  * @returns {HTMLElement}
  */
 export function buildStageElement(staged: StagedSprite, emotion?: string,): HTMLElement {
+  const activeEmotion = emotion ?? staged.entry.emotion;
   const el = createPortraitElement({
     name: staged.entry.name,
-    avatarUrl: resolveSpriteUrl(staged.entry, emotion,),
+    avatarUrl: resolveSpriteUrl(staged.entry, activeEmotion,),
     position: "center",
   },);
 
   el.classList.add("vn-stage-sprite", `vn-slot-${staged.slot}`,);
   el.dataset["characterId"] = staged.entry.characterId;
-  const variant = emotion && staged.entry.emotionVariants
-    ? Object.entries(staged.entry.emotionVariants,).find(([key,],) => key.toLowerCase() === emotion.toLowerCase())?.[1]
+  const variant = activeEmotion && staged.entry.emotionVariants
+    ? Object.entries(staged.entry.emotionVariants,).find(([key,],) => key.toLowerCase() === activeEmotion.toLowerCase())
+      ?.[1]
     : undefined;
 
   const ref = variant ?? staged.entry.avatarAssetId;

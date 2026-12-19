@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 267
 
 /**
  * LLM prompt-template rendering (FEAT-065-LLM).
@@ -25,10 +26,12 @@ import {
   type LlmTemplateSection,
   parseTemplatePayload,
 } from "../../generation/template-types";
+import { getChildLogger, } from "../../logger";
 import { expandMacros, LEGACY_TEMPLATE_MACRO_OPTIONS, type MacroRegistry, } from "../macro/engine";
-import { dropOverBudgetSections, reorderPromptMessages, } from "../prompt-budget";
+import { dropOverBudgetSections, reorderPromptMessages, trimHistoryToBudget, } from "../prompt-budget";
 import { PROMPT_SECTIONS, } from "./registry";
-import type { AssembleContext, AssembledPrompt, PromptSectionReport, } from "./types";
+import { cacheBandForSection, } from "./types";
+import type { AssembleContext, AssembledPrompt, CompressionMetadata, PromptSectionReport, } from "./types";
 
 /** Ticket variable name → built-in section builder name. */
 const VARIABLE_ALIASES: Record<string, string> = {
@@ -40,6 +43,17 @@ const VARIABLE_ALIASES: Record<string, string> = {
   sceneSummary: "storyContext",
   systemPrompt: "system",
 };
+
+/**
+ * Every identifier a template section may link to: registered builder names
+ * plus the legacy variable aliases. An identifier outside this set renders as
+ * static content and is warned about.
+ */
+const KNOWN_SECTION_IDENTIFIERS = new Set([
+  ...PROMPT_SECTIONS.map((section,) => section.name),
+  ...Object.keys(VARIABLE_ALIASES,),
+  ...Object.values(VARIABLE_ALIASES,),
+],);
 
 /** Scalar variables available to static section content. */
 interface ScalarVars {
@@ -78,6 +92,19 @@ export async function assembleWithTemplate(
   return assembleFromTemplate(ctx, payload as LlmTemplatePayload,);
 }
 
+function cacheBandForTemplateSection(section: LlmTemplateSection,): GenerationMessage["cacheBand"] {
+  if (section.identifier) { return cacheBandForSection(section.identifier,); }
+  let band: GenerationMessage["cacheBand"] = "stable";
+  for (const [alias, builtinName,] of Object.entries(VARIABLE_ALIASES,)) {
+    if (!section.content.includes(`{{${alias}}}`,)) { continue; }
+    const builtinBand = cacheBandForSection(builtinName,);
+    if (builtinBand === "volatile") { return "volatile"; }
+    if (builtinBand === "conversation") { band = "conversation"; }
+  }
+
+  return band;
+}
+
 /**
  * Assemble the prompt from an LLM template payload.
  * @param ctx - Shared assembly context (actor/chat/params already resolved)
@@ -107,6 +134,13 @@ export async function assembleFromTemplate(
 
   for (const [i, section,] of active.entries()) {
     const name = section.identifier || `custom:${i}`;
+    if (section.identifier && !KNOWN_SECTION_IDENTIFIERS.has(section.identifier,)) {
+      getChildLogger("prompt-template",)?.warn(
+        "Unknown template section identifier; rendering static content",
+        { identifier: section.identifier, },
+      );
+    }
+
     let built: GenerationMessage[];
     if (section.identifier && builtin.has(section.identifier,)) {
       built = builtin.get(section.identifier,) ?? [];
@@ -127,7 +161,8 @@ export async function assembleFromTemplate(
         dropped: false,
       },);
 
-      messages.push(msg,);
+      const cacheBand = cacheBandForTemplateSection(section,);
+      messages.push({ ...msg, cacheBand, },);
       priorityByName.set(name, section.priority,);
     }
   }
@@ -137,21 +172,65 @@ export async function assembleFromTemplate(
     if (!s.dropped) { totalTokens += s.tokens; }
   }
 
-  if (totalTokens > ctx.tokenBudget) {
-    totalTokens = dropOverBudgetSections(
-      sections,
-      ctx.tokenBudget,
-      totalTokens,
-      (reportName,) => priorityByName.get(reportName,) ?? 0,
-    );
-  }
+  const drops = applyTemplateBudgetDrops(sections, ctx.tokenBudget, totalTokens, priorityByName,);
+  const trimmed = trimHistoryToBudget(messages, sections, drops.totalTokens, ctx.tokenBudget,);
+  const compression: CompressionMetadata = {
+    droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
+    droppedSections: [...drops.droppedSections, ...trimmed.droppedSections,],
+    compacted: false,
+    compactedTokens: 0,
+    ...(trimmed.totalTokens > ctx.tokenBudget
+      ? { overBudgetTokens: trimmed.totalTokens - ctx.tokenBudget, }
+      : {}),
+  };
 
   return {
     messages: reorderPromptMessages(messages, sections,),
     systemPrompt,
-    tokenCount: totalTokens,
+    tokenCount: trimmed.totalTokens,
     tokenBudget: ctx.tokenBudget,
     sections,
+    compression,
+    ...(ctx.injectables ? { injectables: ctx.injectables.report(), } : {}),
+    ...(ctx.loreTrace?.length ? { loreTrace: ctx.loreTrace, } : {}),
+  };
+}
+
+/**
+ * Drop over-budget sections using the template's per-section priority map
+ * and return the remaining token total plus drop accounting.
+ * @param sections - Section reports mutated in place when dropped
+ * @param tokenBudget - Maximum token budget
+ * @param totalTokens - Total tokens before drops
+ * @param priorityByName - Template priority map (higher drops first; 0 immune)
+ * @returns Remaining tokens and drop accounting
+ */
+function applyTemplateBudgetDrops(
+  sections: PromptSectionReport[],
+  tokenBudget: number,
+  totalTokens: number,
+  priorityByName: ReadonlyMap<string, number>,
+): { totalTokens: number; droppedTokens: number; droppedSections: string[] } {
+  const droppedSections: string[] = [];
+  if (totalTokens <= tokenBudget) {
+    return { totalTokens, droppedTokens: 0, droppedSections, };
+  }
+
+  const remaining = dropOverBudgetSections(
+    sections,
+    tokenBudget,
+    totalTokens,
+    (reportName,) => priorityByName.get(reportName,) ?? 0,
+  );
+
+  for (const s of sections) {
+    if (s.dropped) { droppedSections.push(s.name,); }
+  }
+
+  return {
+    totalTokens: remaining,
+    droppedTokens: totalTokens - remaining,
+    droppedSections,
   };
 }
 
@@ -191,7 +270,8 @@ function substituteVars(
   scalars: ScalarVars,
   builtin: Map<string, GenerationMessage[]>,
 ): string {
-  const registry: MacroRegistry = { ...scalars, };
+  // ponytail: summary stays empty until the prompt lane threads CompactResult.summary pre-substitution (compactor runs post-assembly in prepare-generation); duplicate-recap suppression deferred with it.
+  const registry: MacroRegistry = { ...scalars, summary: "", };
   for (const [alias, builtinName,] of Object.entries(VARIABLE_ALIASES,)) {
     const joined = (builtin.get(builtinName,) ?? [])
       .map((msg,) => msg.content).join("\n\n",);

@@ -8,8 +8,8 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
-**Status Note:** Built
+**Status:** Wontfix
+**Status Note:** Wontfix — operator-approved D2 2026-12-13: the 'Built' handlers were unwired no-op stubs; `epic-transport-expansion` closed and the handler tree deleted. Bun.serve owns the protocols.
 **Priority:** Medium
 **Effort:** High
 **Epic:** epic-transport-expansion

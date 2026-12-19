@@ -63,9 +63,8 @@ describe("GET /api/admin/nsfw", () => {
     const app = createNsfwApp(db, uid(), "admin",);
     const res = await app.handle(new Request("http://localhost/api/admin/nsfw",),);
     expect(res.status,).toBe(200,);
-    const body = (await res.json()) as { allowNsfw: boolean; nsfwMinAge: number };
+    const body = (await res.json()) as { allowNsfw: boolean };
     expect(body.allowNsfw,).toBe(true,);
-    expect(body.nsfwMinAge,).toBe(18,);
   });
 });
 
@@ -122,7 +121,7 @@ describe("PUT /api/admin/nsfw", () => {
       new Request("http://localhost/api/admin/nsfw", {
         method: "PUT",
         headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ allowNsfw: false, nsfwMinAge: 21, },),
+        body: JSON.stringify({ allowNsfw: false, },),
       },),
     );
 
@@ -132,26 +131,8 @@ describe("PUT /api/admin/nsfw", () => {
 
     // Verify the update
     const verifyRes = await app.handle(new Request("http://localhost/api/admin/nsfw",),);
-    const verifyConfig = (await verifyRes.json()) as { allowNsfw: boolean; nsfwMinAge: number };
+    const verifyConfig = (await verifyRes.json()) as { allowNsfw: boolean };
     expect(verifyConfig.allowNsfw,).toBe(false,);
-    expect(verifyConfig.nsfwMinAge,).toBe(21,);
-  });
-
-  test("clamps nsfwMinAge to valid range (13-25)", async () => {
-    const app = createNsfwApp(db, uid(), "admin",);
-    const res = await app.handle(
-      new Request("http://localhost/api/admin/nsfw", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ nsfwMinAge: 5, },),
-      },),
-    );
-
-    expect(res.status,).toBe(200,);
-
-    const verifyRes = await app.handle(new Request("http://localhost/api/admin/nsfw",),);
-    const verifyConfig = (await verifyRes.json()) as { nsfwMinAge: number };
-    expect(verifyConfig.nsfwMinAge,).toBe(13,); // clamped to min 13
   });
 });
 

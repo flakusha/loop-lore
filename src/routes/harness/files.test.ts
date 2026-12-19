@@ -17,6 +17,7 @@ import type { DB, } from "../../db/schema";
 import { setExecLogPath, } from "../../harness/exec-log";
 import * as realQuery from "../../harness/query";
 import type { HarnessRunRecord, } from "../../harness/types";
+import { setTurnWorktreeListerForTests, } from "../../integrations/harness/repo-access/principal-scope";
 import { harnessRunFiles, } from "./files";
 import { harnessRoutes, } from "./index";
 
@@ -81,7 +82,7 @@ function withRun(record: HarnessRunRecord | null,): void {
 
 /** Build the on-disk sandbox: one file, one dir, one escaping symlink. */
 function makeSandbox(): string {
-  const fixture = mkdtempSync(TMP_ROOT + "-",);
+  const fixture = mkdtempSync(resolve(TMP_ROOT,) + "-",);
   const root = join(fixture, "tree", BRANCH,);
   mkdirSync(join(root, "sub",), { recursive: true, },);
   writeFileSync(join(root, "a.txt",), "hello",);
@@ -94,10 +95,13 @@ function makeSandbox(): string {
 beforeEach(() => {
   mkdirSync(TMP_ROOT, { recursive: true, },);
   sandboxRoot = makeSandbox();
+  const worktree = join(sandboxRoot, "tree", BRANCH,);
+  setTurnWorktreeListerForTests(() => `worktree ${worktree}\nbranch refs/heads/${BRANCH}\n\n`, sandboxRoot,);
 },);
 
 afterEach(() => {
   rmSync(sandboxRoot, { recursive: true, force: true, },);
+  setTurnWorktreeListerForTests(null, sandboxRoot,);
   setExecLogPath(null,);
   // `mock.module` is permanent and process-global: a stub left installed would
   // poison every later file of a non-isolated run — this exact leak let this
@@ -152,6 +156,7 @@ describe("harnessRunFiles (unit)", () => {
       root: string;
       path: string;
       entries: Array<{ name: string; type: string; size: number }>;
+      truncated: boolean;
     };
 
     expect(out.root,).toEndWith(`tree/${BRANCH}`,);
@@ -161,12 +166,61 @@ describe("harnessRunFiles (unit)", () => {
     expect(out.entries[0]?.type,).toBe("dir",);
     expect(out.entries[1]?.size,).toBe(5,);
     expect(names,).not.toContain("escape.txt",);
+    expect(out.truncated,).toBe(false,);
+  });
+
+  it("caps a large listing at 512 entries and flags truncation", async () => {
+    const root = join(sandboxRoot, "tree", BRANCH,);
+    const big = join(root, "big",);
+    mkdirSync(big, { recursive: true, },);
+    const total = 700;
+    for (let i = 0; i < total; i++) {
+      writeFileSync(join(big, `f${String(i,).padStart(4, "0",)}.txt`,), "x",);
+    }
+
+    const started = performance.now();
+    const out = await files("big",) as {
+      path: string;
+      entries: Array<{ name: string; type: string }>;
+      truncated: boolean;
+    };
+
+    const elapsedMs = performance.now() - started;
+
+    expect(out.path,).toBe("big",);
+    expect(out.truncated,).toBe(true,);
+    expect(out.entries.length,).toBe(512,);
+    expect(out.entries.every((e,) => e.type === "file"),).toBe(true,);
+    const names = out.entries.map((e,) => e.name);
+    expect(names[0],).toBe("f0000.txt",);
+    expect(names[511],).toBe("f0511.txt",);
+    expect(names,).toEqual([...names,].sort((a, b,) => a.localeCompare(b,)),);
+    expect(names,).not.toContain("f0512.txt",);
+    // A full walk would stat every entry; the cap keeps this bounded.
+    expect(elapsedMs,).toBeLessThan(5000,);
   });
 
   it("lists a subdirectory", async () => {
     const out = await files("sub",) as { path: string; entries: Array<{ name: string }> };
     expect(out.path,).toBe("sub",);
     expect(out.entries.map((e,) => e.name),).toEqual(["inner.txt",],);
+  });
+
+  it("retries a Windows-style input as separators only when no literal path exists", async () => {
+    const root = join(sandboxRoot, "tree", BRANCH,);
+    mkdirSync(join(root, "win", "dir",), { recursive: true, },);
+    writeFileSync(join(root, "win", "dir", "leaf.txt",), "y",);
+    // A real directory whose NAME contains a backslash: the literal lookup
+    // must win over the separator retry.
+    mkdirSync(join(root, "we\\ird",), { recursive: true, },);
+    writeFileSync(join(root, "we\\ird", "literal.txt",), "z",);
+
+    const win = await files("win\\dir",) as { path: string; entries: Array<{ name: string }> };
+    expect(win.path,).toBe("win\\dir",);
+    expect(win.entries.map((e,) => e.name),).toEqual(["leaf.txt",],);
+
+    const literal = await files("we\\ird",) as { entries: Array<{ name: string }> };
+    expect(literal.entries.map((e,) => e.name),).toEqual(["literal.txt",],);
   });
 
   it("rejects `..` traversal and absolute paths", async () => {
@@ -208,6 +262,35 @@ describe("harnessRunFiles (unit)", () => {
     },);
 
     expect(out,).toEqual({ kind: "no-sandbox", },);
+  });
+
+  it("resolves the sandbox root from a validated worktreeRef", async () => {
+    const out = await harnessRunFiles({
+      runId: "run-1",
+      relPath: "",
+      repoRoot: sandboxRoot,
+      getRun: () =>
+        Promise.resolve({
+          ...RECORD,
+          branch: "boot-branch",
+          worktreeRef: BRANCH,
+        },),
+    },);
+
+    expect(out,).toMatchObject({ root: `tree/${BRANCH}`, path: "", },);
+  });
+
+  it("refuses invalid, traversal, and unlisted worktree refs", async () => {
+    for (const ref of ["../outside", "/etc", "tree/x", "ghost-branch", "..",]) {
+      const out = await harnessRunFiles({
+        runId: "run-1",
+        relPath: "",
+        repoRoot: sandboxRoot,
+        getRun: () => Promise.resolve({ ...RECORD, worktreeRef: ref, },),
+      },);
+
+      expect(out,).toEqual({ kind: "no-sandbox", },);
+    }
   });
 
   it("resolves the sandbox relative to the given repo root", async () => {

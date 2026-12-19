@@ -33,14 +33,18 @@ export const loaders = {
   async _loadChat(this: StoryStateComponent,): Promise<void> {
     const chatId = this.chatId;
     if (!chatId) { return; }
+    const token = this._refreshToken;
     const chat = await fetchChatDetail(chatId,);
-    if (!chat) { return; }
+    // A newer refresh (chat switch) supersedes this read.
+    if (!chat || this._refreshToken !== token) { return; }
     const gmConfig = jsonParseOr<{ storyMode?: boolean }>(chat.gm_config ?? "{}", {},);
     this.isStoryMode = chat.mode === "story" || gmConfig.storyMode === true;
     this._worldId = chat.world_id ?? null;
     this._locationId = chat.current_location_id ?? null;
     if (chat.world_id) {
-      this.worldName = await fetchWorldName(chat.world_id,);
+      const worldName = await fetchWorldName(chat.world_id,);
+      if (this._refreshToken !== token) { return; }
+      this.worldName = worldName;
     }
   },
 
@@ -50,7 +54,9 @@ export const loaders = {
    */
   async _loadTurns(this: StoryStateComponent,): Promise<void> {
     if (!this.chatId) { return; }
+    const token = this._refreshToken;
     const summary = summarizeTurns(await fetchStoryTurns(this.chatId,),);
+    if (this._refreshToken !== token) { return; }
     this.turnMeta = summary.turnMeta;
     this.turnNumber = summary.turnNumber;
     this.promptSent = summary.promptSent;
@@ -65,7 +71,10 @@ export const loaders = {
   async _loadQuests(this: StoryStateComponent,): Promise<void> {
     const worldId = this._worldId;
     if (!worldId) { return; }
-    this.quests = await fetchQuests(worldId,);
+    const token = this._refreshToken;
+    const quests = await fetchQuests(worldId,);
+    if (this._refreshToken !== token) { return; }
+    this.quests = quests;
   },
 
   /**
@@ -76,8 +85,10 @@ export const loaders = {
     const locationId = this._locationId;
     const worldId = this._worldId;
     if (!locationId) { return; }
+    const token = this._refreshToken;
     // Location state (time/weather/atmosphere) — best-effort, tolerate shape drift.
     const state = await fetchLocationState(locationId,);
+    if (this._refreshToken !== token) { return; }
     if (state) {
       this.worldState.timeOfDay = state.timeOfDay;
       this.worldState.weather = state.weather;
@@ -88,6 +99,7 @@ export const loaders = {
     // NPCs present at the current location.
     if (worldId) {
       const npcs = await fetchNpcsAt(worldId, locationId,);
+      if (this._refreshToken !== token) { return; }
       if (npcs) { this.worldState.npcs = npcs; }
     }
   },
@@ -99,8 +111,9 @@ export const loaders = {
   async _loadParticipants(this: StoryStateComponent,): Promise<void> {
     const chatId = this.chatId;
     if (!chatId) { return; }
+    const token = this._refreshToken;
     const participants = await fetchParticipants(chatId,);
-    if (!participants) { return; }
+    if (!participants || this._refreshToken !== token) { return; }
     const mapped = mapParticipants(participants,);
     this.actors = mapped.actors;
     this.nextActorName = mapped.nextActorName;

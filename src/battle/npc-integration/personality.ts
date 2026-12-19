@@ -42,7 +42,8 @@ export function wouldNPCSurrender(
   maxHealth: number,
   battleMemories: NPCBattleMemory[],
 ): { surrender: boolean; confidence: number } {
-  const healthPercent = (currentHealth / maxHealth) * 100;
+  // An absent max health must not poison the assessment with NaN.
+  const healthPercent = maxHealth > 0 ? (currentHealth / maxHealth) * 100 : 0;
 
   // High courage NPCs rarely surrender
   if (personality.courage > 80) {

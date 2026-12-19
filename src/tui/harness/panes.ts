@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+export type PaneFocus =
+  | "runs"
+  | "pending"
+  | "queue"
+  | "escalations"
+  | "models"
+  | "settings"
+  | "ledger"
+  | "reports"
+  | "tail"
+  | "files";
+
+export const PANE_ORDER: readonly PaneFocus[] = [
+  "runs",
+  "pending",
+  "queue",
+  "escalations",
+  "models",
+  "settings",
+  "ledger",
+  "reports",
+  "tail",
+  "files",
+];
+
+export const PANE_LABELS: Record<PaneFocus, string> = {
+  runs: "Runs",
+  pending: "Pending requests",
+  queue: "Turn queue",
+  escalations: "Escalations",
+  models: "Models",
+  settings: "Harness settings",
+  ledger: "Ledger",
+  reports: "Reports",
+  tail: "Tail",
+  files: "Sandbox files",
+};
+
+export const PANE_HINTS: Record<PaneFocus, string> = {
+  runs: "[Enter] detail  [f] files  [/] filters  [Tab] next  [Esc] close",
+  pending: "[a] approve  [d] deny  [Tab] next",
+  queue: "[n] enqueue  [x] cancel  [p] bump  [P] exact  [/] filter  [Tab]",
+  escalations: "[a] approve  [d] deny  [Tab] next",
+  models: "[Tab] next",
+  settings: "[e] enable  [space] ack  [s] save  [Tab] next",
+  ledger: "[Tab] next",
+  reports: "[Tab] next",
+  tail: "[Tab] next",
+  files: "[Enter] open  [Backspace] up  [Tab] next",
+};

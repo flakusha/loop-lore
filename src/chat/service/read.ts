@@ -5,15 +5,45 @@
  * Message read operations: access check, listing, variants.
  */
 import type { Kysely, } from "kysely";
-import { ChatVisibility, } from "../../db/enums";
+import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
+import { getModerationBlock, } from "./access";
 import { walkMessagePath, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
 import type {
   ListMessagesParams,
   ServiceError,
 } from "./types";
+
+/**
+ * Ban/block denial for a participant, or null when reading is allowed.
+ * Shared by the author shortcut and the public-chat branch so neither can
+ * bypass moderation.
+ * @param database
+ * @param chatId
+ * @param userId
+ * @returns The denial, or null.
+ */
+async function moderationDenial(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+): Promise<ServiceError | null> {
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (!participant) { return null; }
+
+  const block = await getModerationBlock(database, chatId, userId,);
+  if (block === "ban") { return { code: "forbidden", message: "User is banned", }; }
+  if (block === "block") { return { code: "forbidden", message: "User is blocked", }; }
+  return null;
+}
 
 /**
  * Check if a user can access a specific message.
@@ -49,20 +79,38 @@ export async function getMessageWithAccess(
     return { code: "not_found", message: "Message not found", };
   }
 
-  if (
-    can(userRole, "admin.chat",) ||
-    (userId !== null && await isChatOwner(database, message.chat_id, userId,)) ||
-    (userId !== null && message.actor_id === userId)
-  ) {
+  if (can(userRole, "admin.chat",) || (userId !== null && await isChatOwner(database, message.chat_id, userId,))) {
     return message;
   }
 
+  if (userId !== null) {
+    // A ban/block applies to the author too: being the sender is not a
+    // moderation bypass. The author shortcut then only covers visible rows.
+    const denial = await moderationDenial(database, message.chat_id, userId,);
+    if (denial) { return denial; }
+    // Hidden rows are not readable by their author either (CH-10): the author
+    // shortcut covers visible rows only; privileged branches above (admin,
+    // chat owner) keep moderation access.
+    if (message.actor_id === userId && message.visibility === MessageVisibility.Visible) {
+      return message;
+    }
+  }
+
   // Public-chat branch mirrors checkChatAccess: guests (null userId, guest
-  // role via `chat.join`) and authed strangers may read single messages.
+  // role via `chat.join`) and authed strangers may read single messages —
+  // but only VISIBLE ones. Moderator-hidden rows are private to the
+  // privileged branches above (BUG-moderator-hidden-message).
   if (
     chat.visibility === ChatVisibility.Public &&
-    (userId !== null || can(userRole, "chat.join",))
+    (userId !== null || can(userRole, "chat.join",)) &&
+    message.visibility === MessageVisibility.Visible
   ) {
+    // Banned/blocked participants must not get public-branch access.
+    if (userId !== null) {
+      const denial = await moderationDenial(database, message.chat_id, userId,);
+      if (denial) { return denial; }
+    }
+
     return message;
   }
 
@@ -79,8 +127,11 @@ export async function listMessages(
   database: Kysely<DB>,
   params: ListMessagesParams,
 ): Promise<{ data: Record<string, unknown>[]; total: number }> {
-  const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? 20;
+  const page = Number.isFinite(params.page,) ? Math.max(1, Math.floor(params.page ?? 1,),) : 1;
+  const pageSize = Number.isFinite(params.pageSize,)
+    ? Math.min(Math.max(1, Math.floor(params.pageSize ?? 20,),), 200,)
+    : 20;
+
   const offset = (page - 1) * pageSize;
 
   // BUG-324a2c9: with a conversation branch active (and no pinned parentId),

@@ -15,7 +15,8 @@ import { applyConfigWrite, classifyConfigPath, } from "../config/hot-apply";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
-import { SECRET_KEY_PATTERN, } from "./config-keys";
+import { asError, } from "../utils";
+import { isSecretConfigKeyName, validateEditableConfigValue, } from "./config-keys";
 import { openConfigValue, sealConfigValue, } from "./config-secrets";
 /** Child logger scoped to "system-config". */
 function log() {
@@ -32,6 +33,7 @@ export interface ConfigEntry {
 }
 export {
   decorateConfigEntry,
+  isSecretConfigKeyName,
   PER_CHAT_OVERRIDABLE_KEYS,
   REQUIRES_RESTART_KEYS,
   SECRET_KEY_PATTERN,
@@ -216,7 +218,7 @@ export async function seedDefaults(db: Kysely<DB>, config: Config,): Promise<voi
       try {
         await setConfig(db, d.key, d.value, d.description,);
       } catch (error) {
-        log().warn("Failed to seed config default", { key: d.key, error: (error as Error).message, },);
+        log().warn("Failed to seed config default", { key: d.key, error: asError(error,).message, },);
       }
     }
   }
@@ -271,8 +273,14 @@ export async function importConfigFromText(
       continue;
     }
 
-    if (SECRET_KEY_PATTERN.test(key,)) {
+    if (isSecretConfigKeyName(key,)) {
       results.push({ key, action: "skipped", },);
+      continue;
+    }
+
+    const validationError = validateEditableConfigValue(key, raw,);
+    if (validationError !== null) {
+      results.push({ key, action: "skipped", error: validationError, },);
       continue;
     }
 
@@ -281,7 +289,7 @@ export async function importConfigFromText(
       await setConfig(db, key, raw, existing?.description ?? undefined,);
       results.push({ key, action: existing ? "changed" : "added", },);
     } catch (error) {
-      results.push({ key, action: "conflict", error: (error as Error).message, },);
+      results.push({ key, action: "conflict", error: asError(error,).message, },);
     }
   }
 

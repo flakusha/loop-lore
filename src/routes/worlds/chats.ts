@@ -3,10 +3,11 @@
 
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
+import { can, } from "../../users/permissions";
 import { unauthorized, } from "../../validation/middleware";
-import { ErrorResponse, } from "../../validation/schemas";
-import { extractAuth, jsonResponse, } from "../http-utils";
+import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldAccess, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -53,6 +54,10 @@ async function handleListWorldChats(
         .where("actor_id", "=", userId,),
     );
 
+  if (!can(userRole, "admin.chat",)) {
+    query = query.where(chatsWithoutModerationBlock(userId,),);
+  }
+
   if (locationId) {
     query = query.where("chats.current_location_id", "=", locationId,);
   }
@@ -80,17 +85,15 @@ export function chatsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         params: t.Object({ worldId: t.String(), },),
         query: t.Optional(t.Object({ locationId: t.Optional(t.String(),), },),),
-        response: {
-          200: t.Object({ data: t.Array(t.Any(),), },),
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
+        ...routeSpec({
+          response: {
+            200: t.Object({ data: t.Array(t.Any(),), },),
+          },
           summary: "List world chats",
           description:
             "List chats in a world the user participates in, optionally filtered by location (world channel tree).",
           tags: ["Worlds", "Chats",],
-        },
+        },),
       },
     );
 }

@@ -155,3 +155,7 @@ nothing leaks between cases or into other suites.
 Two production behaviours were deliberately broken to confirm the spec bites:
 removing the partial-output guard fails the mid-stream case, and ignoring the
 concurrency ceiling fails the quota case.
+
+## Resolution
+
+Added `tests/e2e/two-instance-federation.test.ts`: two real HTTP servers with production CSRF, ephemeral ports and isolated XDG slugs prove health/migrations, distinct paths, an authenticated reserve and a full reserve->deliver round trip checked against the receiver DB.

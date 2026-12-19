@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { ChatListResponse, } from "../../../validation/schemas/responses";
+import { readLocal, } from "../../storage";
 import { destroyVnRenderer, } from "../../vn";
 import { DEFAULT_QUICK_EMOJIS, } from "../chat-utils/emoji";
 import { isNsfwBlurPrefOn, } from "../chat-utils/nsfw-blur";
+import { destroyGameCanvasRoots, } from "../game-canvas";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { log, } from "../logger";
@@ -36,6 +39,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     this._flagBusy = false;
     this._reactionPicker = { visible: false, messageId: "", x: 0, y: 0, };
     this._stylePicker = { visible: false, messageId: null, x: 0, y: 0, };
+    this._initImage = { assetId: null, filename: "", uploading: false, error: "", };
     this._reactionActiveIndex = 0;
     // Defensive defaults for the `$store.chat` payload — templates may read
     // `$store.chat.children` / `$store.chat.visibility` before initAlpineStores
@@ -64,7 +68,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
       uiStore.showMemoryPanel = false;
     }
 
-    const storedDetail = localStorage.getItem("chat-detail-level",);
+    const storedDetail = readLocal("chat-detail-level",);
     if (storedDetail === "Basic" || storedDetail === "Detailed") {
       this.detailLevel = storedDetail;
     }
@@ -160,11 +164,16 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     (this as { teardownTouchGestures?: () => void }).teardownTouchGestures?.();
     // Drop the chat-page keynav consumers — they must not survive the page.
     (this as { teardownKeynav?: () => void }).teardownKeynav?.();
+    // Alpine injects $el on the chat scope; fall back to the document root.
+    const chatThis = this as unknown as { $el?: HTMLElement };
+    destroyGameCanvasRoots(chatThis.$el ?? globalThis.document,);
     destroyVnRenderer();
 
     this._cleanupSSE?.();
     this.stopProactiveScheduler();
     this.stopSeenPolling();
+    this._seenPopoverController?.abort();
+    this._seenPopoverController = undefined;
 
     if (this._storageHandler) {
       removeEventListener("storage", this._storageHandler,);
@@ -203,7 +212,8 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/auth/me",);
       if (res.ok) {
-        const user = await res.json();
+        const user = await safeResponseJson(res,) as any;
+        if (user === null) { throw new Error("Malformed JSON response",); }
         this.userDisplayName = user.display_name || user.username || t("common.user",);
         this.userRole = user.role || "solo";
         // Sync role to UI store so cross-component consumers (e.g. command
@@ -226,7 +236,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const page = parseOr(ChatListResponse, await res.json(), EMPTY_CHAT_PAGE,);
+      const page = parseOr(ChatListResponse, await safeResponseJson(res,), EMPTY_CHAT_PAGE,);
       this.chats = page.data;
     } catch {
       this.$dispatch("show-toast", { type: "error", message: t("toasts.failedLoadChats",), },);

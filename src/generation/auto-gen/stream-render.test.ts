@@ -116,3 +116,48 @@ describe("renderStreamMessageWithSanitizer", () => {
     expect(includes(html, "thoughts",),).toBe(true,);
   });
 });
+
+describe("renderStreamMessage - final flush", () => {
+  // Each case ends mid-attribute: the quote (or unquoted value) never closes,
+  // so the standard pipeline cannot match the attribute. The final flush must
+  // drop the incomplete tag instead of letting the bubble wrapper terminate it.
+  const UNTERMINATED_DANGEROUS: readonly (readonly [string, string,])[] = [
+    ['<a href="javascript:alert(1)', "javascript",],
+    ["<a href='javascript:alert(1)", "javascript",],
+    ['<a href="java&#115;cript:alert(1)', "&#115;",],
+    ['<a href="javascript&#58;alert(1)', "javascript",],
+    ['<img src="vbscript:msgbox(1)', "vbscript",],
+    ['<base href="javascript:alert(1)', "javascript",],
+    ['<a xlink:href="javascript:alert(1)', "javascript",],
+    ['<a xml:base="javascript:alert(1)', "javascript",],
+    ["<a href=javascript:alert(1)", "javascript",],
+    ["<a href=java&#115", "href=",],
+    ['<div onclick="alert(1)', "onclick",],
+    ["<div onmouseover='alert(1)", "onmouseover",],
+  ];
+
+  test("drops an unterminated dangerous attribute instead of emitting it", () => {
+    for (const [tail, forbidden,] of UNTERMINATED_DANGEROUS) {
+      const html = renderStreamMessage("Bob", tail, "attempt", markedParse, { isFinal: true, },);
+      expect(includes(html, forbidden,), `tail=${tail}`,).toBe(false,);
+    }
+  });
+
+  test("keeps ordinary content before an unterminated dangerous attribute", () => {
+    const html = renderStreamMessage(
+      "Bob",
+      '<p>kept</p><a href="javascript:alert(1)',
+      "attempt",
+      markedParse,
+      { isFinal: true, },
+    );
+
+    expect(includes(html, "<p>kept</p>",),).toBe(true,);
+    expect(includes(html, "javascript",),).toBe(false,);
+  });
+
+  test("keeps incomplete markup with an inert attribute", () => {
+    const html = renderStreamMessage("Bob", '<span title="hello', "attempt", markedParse, { isFinal: true, },);
+    expect(includes(html, '<span title="hello',),).toBe(true,);
+  });
+});

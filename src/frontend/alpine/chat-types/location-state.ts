@@ -71,17 +71,31 @@ export interface ChatLocationState {
   }[];
   _backgroundsLoading: boolean;
   _backgroundsOpen: boolean;
+  _backgroundPrompt: string;
+  _backgroundGenerating: boolean;
   toggleBackgroundPanel(): void;
   loadBackground(): Promise<void>;
   loadBackgrounds(): Promise<void>;
   setBackground(backgroundId: string,): Promise<void>;
   removeBackground(): Promise<void>;
+  generateBackgroundFromPrompt(): Promise<void>;
+
+  /** Raw-asset URL for the current chat background, or null when unset. */
+  backgroundImageUrl(): string | null;
 
   // ── Chat Location (change / transfer / join at location) ─────
   _locations: {
     id: string;
     name: string;
     description: string | null;
+    kind?: string | null;
+  }[];
+  _locationStates: {
+    location_id: string;
+    atmosphere: string | null;
+    weather: string | null;
+    time_of_day: string | null;
+    description_override: string | null;
   }[];
   _locationsLoading: boolean;
   _locationOpen: boolean;
@@ -110,4 +124,5 @@ export interface ChatLocationState {
   transferChatLocation(): Promise<void>;
   _locationWorldId(): Promise<string | null>;
   _emitLocationChanged(): void;
+  readonly locationAmbience: { mood: string; accent: string; glow: string };
 }

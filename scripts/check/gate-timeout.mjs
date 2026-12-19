@@ -132,3 +132,45 @@ export async function runGateWithTimeout({ name, command, timeoutMs, cwd, },) {
     timedOut,
   };
 }
+
+// Per-gate budget overrides, keyed by gate name. Every gate NOT listed here
+// gets the default (DEFAULT_GATE_TIMEOUT_MS, itself overridable by
+// CHECK_GATE_TIMEOUT_MS). Only the genuinely slow gates are named: the browser
+// baseline drives Playwright over the whole surface, and the coverage gate runs
+// the suite under instrumentation. 15 min is already generous for the rest --
+// the light-gate chunk finishes in seconds.
+//
+// ponytail: these are wall-clock budgets, not measured quantiles. A host that
+// legitimately needs longer raises CHECK_GATE_TIMEOUT_MS once instead of
+// widening this table gate by gate.
+const GATE_TIMEOUT_MS = {
+  "coverage - per-module line %": 30 * 60 * 1000,
+  // The unit chunk IS the former mega gate's runtime (~97% of its test
+  // files); it inherits the same 30-minute budget. The other chunk gates
+  // measure 13-20s (e2e), 1s (plugins) and 35s (scripts) — the 15-minute
+  // default is generous headroom for a loaded host.
+  "tests - unit (src)": 30 * 60 * 1000,
+  "e2e - browser (baseline)": 45 * 60 * 1000,
+  "md - lint": 1200 * 1000,
+};
+
+/**
+ * Resolve a gate's wall-clock budget: explicit per-gate entry, else
+ * CHECK_GATE_TIMEOUT_MS, else the 15 min default. An invalid env value warns
+ * and falls back rather than failing the run over a typo.
+ */
+export function resolveGateTimeoutMs(name,) {
+  const perGate = Object.hasOwn(GATE_TIMEOUT_MS, name,) ? GATE_TIMEOUT_MS[name] : undefined;
+  if (perGate !== undefined) { return perGate; }
+  const raw = process.env.CHECK_GATE_TIMEOUT_MS;
+  if (raw === undefined) { return DEFAULT_GATE_TIMEOUT_MS; }
+  const parsed = Number.parseInt(raw, 10,);
+  if (!Number.isFinite(parsed,) || parsed < 1) {
+    console.error(
+      `warn: Invalid CHECK_GATE_TIMEOUT_MS value ${JSON.stringify(raw,)}; ` +
+        `using ${DEFAULT_GATE_TIMEOUT_MS}ms.`,
+    );
+    return DEFAULT_GATE_TIMEOUT_MS;
+  }
+  return parsed;
+}

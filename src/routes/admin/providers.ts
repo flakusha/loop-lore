@@ -3,9 +3,16 @@
 
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { getHealthCache, getProviderHealth, providerToSummary, scanAllProviders, } from "../../admin/provider-health";
+import {
+  getHealthCache,
+  getProviderHealth,
+  getWatchdogHealth,
+  providerToSummary,
+  scanAllProviders,
+} from "../../admin/provider-health";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { listProviders, } from "../../generation/providers/registry";
+import { buildProviderFallbackMap, listProviders, } from "../../generation/providers/registry";
 import type { ModelFit, } from "../../models/fit-lookup";
 import type { GlobalScore, } from "../../models/global-score";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -20,10 +27,11 @@ import {
 /**
  * @param opts
  * @param opts.database
+ * @param opts.config - when set, rescan diagnostics name the next configured provider as fallback
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { providers: { get: { ...; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
-export function providersRoutes(opts: { database?: Kysely<DB> } = {}, prefix = "/api",) {
+export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config } = {}, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-providers", },)
       // ── Provider list (admin-gated) ────────────────────────
@@ -52,11 +60,13 @@ export function providersRoutes(opts: { database?: Kysely<DB> } = {}, prefix = "
         },
       },)
       // ── Provider management ────────────────────────────────
-      .get(`${prefix}/admin/providers`, (ctx: any,) => {
+      .get(`${prefix}/admin/providers`, async (ctx: any,) => {
         const userId = requirePermissionUserId(ctx, "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const health = getHealthCache();
+        // Admin-only: never merged into the shared cache read by /api/health.
+        const watchdog = opts.database ? await getWatchdogHealth(opts.database,) : null;
         const providers = Array.from(listProviders(), (p,) => {
           const status = health.find((h,) => h.name === p.name);
           return {
@@ -71,10 +81,13 @@ export function providersRoutes(opts: { database?: Kysely<DB> } = {}, prefix = "
           };
         },);
 
-        return jsonResponse({ providers, },);
+        return jsonResponse({ providers, watchdog, },);
       }, {
         response: {
-          200: t.Object({ providers: t.Array(t.Any(),), },),
+          200: t.Object({
+            providers: t.Array(t.Any(),),
+            watchdog: t.Union([t.Any(), t.Null(),],),
+          },),
           403: ErrorResponse,
         },
       },)
@@ -132,7 +145,7 @@ export function providersRoutes(opts: { database?: Kysely<DB> } = {}, prefix = "
         const userId = requirePermissionUserId(ctx, "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
-        const results = await scanAllProviders(opts.database,);
+        const results = await scanAllProviders(opts.database, { fallbacks: buildProviderFallbackMap(opts.config,), },);
         return jsonResponse({
           providers: Array.from(results, (p,) => providerToSummary(p,),),
         },);

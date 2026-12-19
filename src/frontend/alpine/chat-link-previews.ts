@@ -8,6 +8,7 @@
  * `_linkPreviews` and render via x-text/:src only (never innerHTML).
  * Music links are excluded here — chat-music-links owns their rendering.
  */
+import { safeResponseJson, } from "../../utils";
 import type { ChatState, LinkPreviewState, Message, } from "./types";
 
 /** URL detection: first http(s) URL in message text. */
@@ -68,11 +69,13 @@ export const chatLinkPreviewMethods: Partial<ChatState> & ThisType<ChatState> = 
         return;
       }
 
-      const data = (await res.json()) as {
+      const data = (await safeResponseJson(res,)) as {
         title: string | null;
         description: string | null;
         imageUrl: string | null;
       };
+
+      if (data === null) { throw new Error("Malformed JSON response",); }
 
       this._linkPreviews[url] = { state: "ready", ...data, };
     } catch {

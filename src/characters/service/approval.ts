@@ -20,6 +20,7 @@ export interface PendingReview {
   owner_id: string | null;
   review_state: string;
   created_at: string;
+  avatar_asset_id: string | null;
 }
 
 export interface GetPendingReviewsOpts {
@@ -218,7 +219,7 @@ export async function getPendingReviews(opts: {
 
   const reviews = await database
     .selectFrom("actors",)
-    .select(["id", "display_name", "owner_id", "review_state", "created_at",],)
+    .select(["id", "display_name", "owner_id", "review_state", "created_at", "avatar_asset_id",],)
     .where("review_state", "=", ReviewState.PendingReview,)
     // The queue is the *character* approval queue: exclude user/narrator/
     // system actors, which share the actors table but are never reviewed.

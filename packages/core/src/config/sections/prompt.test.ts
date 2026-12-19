@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { createConfigSchema, envMap, jsonSchema, validate, } from "@/config/schema-class";
+import { describe, expect, test, } from "bun:test";
+import { createConfigSchema, envMap, jsonSchema, validate, } from "../schema-class";
 import {
   clampPromptBudget,
+  clampPromptCount,
   clampPromptRatio,
+  clampRecommendedContextTokens,
+  COMPACTION_MODEL_ROLES,
   effectivePromptBudget,
+  isCompactionModelRole,
   PROMPT_BUDGET_BOUNDS,
+  PROMPT_COUNT_MAX,
   PROMPT_DEFAULTS,
   PROMPT_RATIO_BOUNDS,
   PROMPT_RATIO_DEFAULT,
   PROMPT_TOKEN_CAP_DEFAULT,
   promptMeta,
   PromptSection,
-} from "@/config/sections/prompt";
-import { describe, expect, test, } from "bun:test";
+  RECOMMENDED_CONTEXT_AUTO,
+  RECOMMENDED_CONTEXT_BOUNDS,
+} from "./prompt";
 
 describe("PromptSection", () => {
   test("defaults keep the historical 1024-token caps", () => {
@@ -41,6 +48,40 @@ describe("PromptSection", () => {
     expect(clampPromptBudget(null,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(Number.NaN,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(256.9,),).toBe(256,);
+  });
+
+  test("clampPromptCount bounds counts and falls back on non-finite values", () => {
+    expect(PROMPT_COUNT_MAX,).toBe(100_000,);
+    expect(clampPromptCount(undefined, 7,),).toBe(7,);
+    expect(clampPromptCount(Number.NaN, 7,),).toBe(7,);
+    expect(clampPromptCount(-3, 7,),).toBe(0,);
+    expect(clampPromptCount(3.9, 7,),).toBe(3,);
+    expect(clampPromptCount(1_000_000, 7,),).toBe(PROMPT_COUNT_MAX,);
+    expect(clampPromptCount(50, 7, 10,),).toBe(10,);
+  });
+
+  test("compaction model roles are the known aux/general pair", () => {
+    expect(COMPACTION_MODEL_ROLES,).toEqual(["aux", "general",],);
+    expect(isCompactionModelRole("aux",),).toBe(true,);
+    expect(isCompactionModelRole("general",),).toBe(true,);
+    expect(isCompactionModelRole("main",),).toBe(false,);
+    expect(isCompactionModelRole(undefined,),).toBe(false,);
+  });
+});
+
+describe("recommendedContextTokens", () => {
+  test("defaults to auto so the registered model window wins", () => {
+    expect(PROMPT_DEFAULTS.recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(new PromptSection().recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+  });
+
+  test("clamps explicit desired windows and treats 0/non-finite as auto", () => {
+    expect(clampRecommendedContextTokens(4096,),).toBe(4096,);
+    expect(clampRecommendedContextTokens(10,),).toBe(RECOMMENDED_CONTEXT_BOUNDS.min,);
+    expect(clampRecommendedContextTokens(RECOMMENDED_CONTEXT_BOUNDS.max + 1,),).toBe(RECOMMENDED_CONTEXT_BOUNDS.max,);
+    expect(clampRecommendedContextTokens(0,),).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(clampRecommendedContextTokens(Number.NaN,),).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(clampRecommendedContextTokens(256.9,),).toBe(1024,);
   });
 });
 
@@ -98,9 +139,11 @@ describe("prompt config integration", () => {
     const config = createConfigSchema().defaults;
     expect(() => validate(config,)).not.toThrow();
     expect(config.prompt.loreTokenBudget,).toBe(1024,);
+    expect(config.prompt.recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
 
     expect(envMap().PROMPT_LORETOKENBUDGET,).toBe("prompt.loreTokenBudget",);
     expect(envMap().PROMPT_MEMORYTOKENBUDGET,).toBe("prompt.memoryTokenBudget",);
+    expect(envMap().PROMPT_RECOMMENDEDCONTEXTTOKENS,).toBe("prompt.recommendedContextTokens",);
 
     const schema = jsonSchema();
     expect(schema.properties,).toHaveProperty("prompt",);
@@ -115,11 +158,50 @@ describe("prompt config integration", () => {
     const brokenMemory = structuredClone(config,) as typeof config;
     brokenMemory.prompt.memoryTokenBudget = PROMPT_BUDGET_BOUNDS.max + 1;
     expect(() => validate(brokenMemory,)).toThrow(/prompt\.memoryTokenBudget/,);
+
+    const brokenWindow = structuredClone(config,) as typeof config;
+    brokenWindow.prompt.recommendedContextTokens = RECOMMENDED_CONTEXT_BOUNDS.min - 1;
+    expect(() => validate(brokenWindow,)).toThrow(/prompt\.recommendedContextTokens/,);
+
+    const hugeWindow = structuredClone(config,) as typeof config;
+    hugeWindow.prompt.recommendedContextTokens = RECOMMENDED_CONTEXT_BOUNDS.max + 1;
+    expect(() => validate(hugeWindow,)).toThrow(/prompt\.recommendedContextTokens/,);
   });
 
-  test("promptMeta documents both budgets", () => {
+  test("promptMeta documents the context window key", () => {
     expect(promptMeta.properties.loreTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.memoryTokenBudget.default,).toBe(1024,);
-    expect(promptMeta.required,).toEqual(["loreTokenBudget", "memoryTokenBudget",],);
+    expect(promptMeta.properties.recommendedContextTokens.default,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(promptMeta.required,).toEqual([
+      "loreTokenBudget",
+      "memoryTokenBudget",
+      "recommendedContextTokens",
+      "loreMaxCandidates",
+      "loreMaxSteerings",
+      "loreMaxConvergentEvents",
+      "memoryFetchLimit",
+      "memoryOtherParticipantLimit",
+      "memorySemanticWindowMessages",
+      "memorySemanticMinScore",
+      "compactionModelRole",
+    ],);
+  });
+
+  test("injected caps round-trip and reject nonsense values", () => {
+    const prompt = new PromptSection({
+      loreMaxCandidates: 42,
+      loreMaxSteerings: -1,
+      memoryFetchLimit: 7.9,
+      memorySemanticMinScore: 0.7,
+      compactionModelRole: "general",
+    },);
+    expect(prompt.loreMaxCandidates,).toBe(42,);
+    expect(prompt.loreMaxSteerings,).toBe(0,);
+    expect(prompt.memoryFetchLimit,).toBe(7,);
+    expect(prompt.memorySemanticMinScore,).toBe(0.7,);
+    expect(prompt.compactionModelRole,).toBe("general",);
+
+    const fallback = new PromptSection({ compactionModelRole: "nope" as never, },);
+    expect(fallback.compactionModelRole,).toBe(PROMPT_DEFAULTS.compactionModelRole,);
   });
 });

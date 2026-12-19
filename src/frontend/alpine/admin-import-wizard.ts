@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { asError, safeResponseJson, } from "../../utils";
 import { jsonBody, jsonParseOr, safeJsonStringify, } from "./json";
 
 /** One row of the import preview table. */
@@ -97,7 +98,7 @@ export function adminImportWizard(this: ImportWizardHost,) {
         this.importWizard.error = "";
         this.importWizard.step = 2;
       } catch (error) {
-        this.importWizard.error = (error as Error).message;
+        this.importWizard.error = asError(error,).message;
       }
     },
     /**
@@ -211,7 +212,17 @@ export function adminImportWizard(this: ImportWizardHost,) {
         },);
 
         if (res.ok) {
-          const body = await res.json() as { imported: number; changed: number; skipped: number; conflicts: number };
+          const body = await safeResponseJson(res,) as {
+            imported: number;
+            changed: number;
+            skipped: number;
+            conflicts: number;
+          };
+
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           showToast(
             "success",
             `Imported ${body.imported}, changed ${body.changed}, skipped ${body.skipped}, conflicts ${body.conflicts}`,
@@ -220,11 +231,15 @@ export function adminImportWizard(this: ImportWizardHost,) {
           this.importWizard.open = false;
           await this.loadSystemConfig();
         } else {
-          const err = await res.json() as { message?: string };
+          const err = await safeResponseJson(res,) as { message?: string };
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.importWizard.error = err.message || "Import failed";
         }
       } catch (error) {
-        this.importWizard.error = (error as Error).message;
+        this.importWizard.error = asError(error,).message;
       }
     },
     /**

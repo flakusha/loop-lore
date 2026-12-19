@@ -11,6 +11,38 @@ import { safeJsonStringify, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import { HttpStatus, jsonCreated, jsonError, jsonPaginated, jsonResponse, } from "../http-utils";
 
+function applyJsonFieldUpdates(
+  body: Record<string, unknown> | undefined,
+  updates: Record<string, unknown>,
+  fields: Record<string, string>,
+): void {
+  for (const [k, col,] of Object.entries(fields,)) {
+    if (body?.[k] == null) { continue; }
+    const r = safeJsonStringify(body[k],);
+    if (r.ok) { updates[col] = r.value; }
+  }
+}
+
+async function requireWorldOwnerAccess(
+  database: Kysely<DB>,
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+  message: string,
+): Promise<Response | null> {
+  const world = await database
+    .selectFrom("worlds",)
+    .select(["owner_id",],)
+    .where("id", "=", worldId,)
+    .executeTakeFirst();
+
+  if (!world || (!can(userRole, "admin.world",) && world.owner_id !== userId)) {
+    return jsonError({ message, status: HttpStatus.NotFound, },);
+  }
+
+  return null;
+}
+
 export async function handleNpcState(
   database: Kysely<DB>,
   method: string,
@@ -20,15 +52,8 @@ export async function handleNpcState(
   userRole: string | null,
   body?: Record<string, unknown>,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "NPC state not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "NPC state not found",);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   if (method === "GET") {
@@ -54,14 +79,7 @@ export async function handleNpcState(
     if (body?.[k] != null) { updates[col] = body[k]; }
   }
 
-  for (const [k, col,] of Object.entries(jsonFields,)) {
-    if (body?.[k] == null) {
-      continue;
-    }
-
-    const r = safeJsonStringify(body[k],);
-    if (r.ok) { updates[col] = r.value; }
-  }
+  applyJsonFieldUpdates(body, updates, jsonFields,);
 
   if (body?.locationId != null) { updates.location_id = body.locationId; }
   updates.updated_at = new Date().toISOString();
@@ -91,15 +109,8 @@ export async function handleNpcsAtLocation(
   userId: string | null,
   userRole: string | null,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "Location not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "Location not found",);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   const npcs = await state.getNpcsAtLocation(locationId,);
@@ -144,14 +155,7 @@ export async function handleLocationState(
     if (body?.[f] != null) { updates[f] = body[f]; }
   }
 
-  for (const [k, col,] of Object.entries(jsonFields,)) {
-    if (body?.[k] == null) {
-      continue;
-    }
-
-    const r = safeJsonStringify(body[k],);
-    if (r.ok) { updates[col] = r.value; }
-  }
+  applyJsonFieldUpdates(body, updates, jsonFields,);
 
   updates.updated_at = new Date().toISOString();
 
@@ -185,15 +189,8 @@ export async function handleWorldStates(
   pageSize: number,
   body?: Record<string, unknown>,
 ) {
-  const worldCheck = await database
-    .selectFrom("worlds",)
-    .select(["owner_id",],)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!worldCheck || (!can(userRole, "admin.world",) && worldCheck.owner_id !== userId)) {
-    return jsonError({ message: "World not found", status: HttpStatus.NotFound, },);
-  }
+  const denied = await requireWorldOwnerAccess(database, worldId, userId, userRole, "World not found",);
+  if (denied) { return denied; }
 
   const state = new WorldStateService(database,);
   if (method === "GET") {

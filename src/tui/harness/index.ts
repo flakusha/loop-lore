@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 260
+// size-allow: 760
 /**
  * TUI Harness View (pi-tui)
  *
@@ -11,18 +11,49 @@
  * business logic.
  *
  * A "Pending requests" block sits above the runs when the harness parked
- * permission asks: `a` approves the highlighted ask, `d` denies it, Tab moves
- * the Up/Down cursor between the two lists.
+ * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
+ * harness turns (`n` enqueues one, `x` cancels a queued one, `p` bumps a queued turn's\n * priority, `X` interrupts a running one). Tab cycles the Up/Down cursor
+ * through runs, pending asks, the turn queue, escalations, read-only models,
+ * the read-only admin settings view, the raw usage ledger and the selected
+ * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
-import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
+import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
-import { loadRunDetail, loadRuns, loadStats, type PendingPermission, type PermissionDecision, } from "./api";
-import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
-import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending";
+import { type Component, type Focusable, matchesKey, PiInput, } from "../pi";
+import {
+  type DiscoveredModel,
+  enqueueQueueTurn,
+  type HarnessQueueFilters,
+  type HarnessRunFilters,
+  type LedgerRow,
+  loadRunDetail,
+  loadRuns,
+  loadStats,
+  loadUsage,
+  type PendingEscalation,
+  type PendingPermission,
+  type PermissionDecision,
+  type QueuedTurn,
+  type SandboxFilesView,
+  saveSettings,
+  type SettingsView,
+} from "./api";
+import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+import { EnqueuePrompt, } from "./enqueue-prompt";
+import { PendingEscalations, } from "./escalations";
+import { formatFilterPairs, parseQueueFilters, parseRunFilters, } from "./filters";
+import { FILES_KEY, HarnessFiles, } from "./harness-files";
+import { HarnessLedger, } from "./harness-ledger";
+import { HarnessModels, } from "./harness-models";
+import { HarnessReports, } from "./harness-reports";
+import { HarnessSettings, } from "./harness-settings";
+import { HarnessTail, } from "./harness-tail";
+import { PANE_HINTS, PANE_LABELS, PANE_ORDER, type PaneFocus, } from "./panes";
+import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
+import { CANCEL_KEY, ENQUEUE_KEY, INTERRUPT_KEY, PRIORITY_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
@@ -30,13 +61,40 @@ export function createHarnessView(options: HarnessViewOptions = {},): HarnessVie
   return new HarnessView(options,);
 }
 
-export { decidePermission, loadPendingPermissions, loadRunDetail, loadRuns, loadStats, } from "./api";
+export {
+  cancelQueueTurn,
+  decideEscalation,
+  decidePermission,
+  loadEscalations,
+  loadLedger,
+  loadModels,
+  loadPendingPermissions,
+  loadQueue,
+  loadReports,
+  loadRunDetail,
+  loadRuns,
+  loadSandboxFiles,
+  loadSettings,
+  loadStats,
+  loadUsage,
+} from "./api";
 export { formatPendingPermission, } from "./display";
-export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
-export { APPROVE_KEY, DENY_KEY, } from "./pending";
+export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+export { FILES_KEY, } from "./harness-files";
+export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
+export {
+  CANCEL_KEY,
+  ENQUEUE_KEY,
+  formatQueueStatusLine,
+  groupQueuedTurnsByChat,
+  INTERRUPT_KEY,
+  PRIORITY_KEY,
+} from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+/** Inline prompts the overlay can open over the pane body. */
+type PromptMode = "run-filter" | "queue-filter" | "priority";
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -46,6 +104,8 @@ export interface HarnessViewOptions {
   onRequestRender?: () => void;
   /** Terminal row count source (the shell passes `tui.terminal.rows`). */
   getViewportRows?: () => number;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** */
@@ -53,19 +113,57 @@ export class HarnessView implements Component, Focusable {
   focused = false;
   private sessionToken: string | undefined;
   private rows: string[] = [];
-  /** Detail rows (already ANSI-converted, multi-line block). */
+  /** Detail rows (tagged markup, converted at render time). */
   private detailLines: string[] = [];
+  /** Unified usage rows (tagged markup), converted at render time. */
+  private usageLines: string[] = [];
   /** Rendered in place of the list when loading failed. */
   private failure: string | null = null;
   private runs: HarnessRunSummary[] = [];
   /** The parked permission asks, with the operator's approve/deny keys. */
   private readonly pending: PendingPermissions;
-  /** True while Up/Down drive the pending list instead of the runs. */
-  private pendingFocus = false;
+  /** Queued harness turns; only `queued` ones can be cancelled. */
+  private readonly queue: TurnQueue;
+  /** Inline enqueue form shared with the queue pane. */
+  private readonly enqueuePrompt = new EnqueuePrompt({
+    profiles: () => this.settings.getView()?.profiles ?? [],
+    sessionToken: () => this.sessionToken,
+    requestRender: () => this.requestRender(),
+    post: (payload,) => enqueueQueueTurn(payload, this.sessionToken,),
+    reloadQueue: () => this.queue.load(this.sessionToken, this.queueFilters,),
+  },); /** Stats block, loaded on every refresh whether or not runs exist. */
+  private statsLines: string[] = [];
+  /** Server-side run filters, editable from the runs pane. */
+  private runFilters: HarnessRunFilters = {};
+  /** Server-side queue filters, editable from the queue pane. */
+  private queueFilters: HarnessQueueFilters = {};
+  /** Inline prompt for filters or exact priority, when open. */
+  private promptMode: PromptMode | null = null;
+  private readonly promptInput = new PiInput();
+  private promptError: string | null = null;
+  /** Pending repo-access root-change requests. */
+  private readonly escalations: PendingEscalations;
+  /** Read-only harness model discovery rows. */
+  private readonly models: HarnessModels;
+  /** Read-only harness admin settings view. */
+  private readonly settings: HarnessSettings;
+  /** Raw usage ledger rows, in insertion order. */
+  private readonly ledger: HarnessLedger;
+  /** Read-only tooling failure reports. */
+  private readonly reports: HarnessReports;
+  /** Read-only live SSE tail. */
+  private readonly tail: HarnessTail;
+  /** Read-only one-level sandbox listing of the selected run. */
+  private readonly files: HarnessFiles;
+  /** Which list owns the Up/Down cursor. */
+  private focus: PaneFocus = "runs";
   private visibleFlag = false;
+  /** Bumped by every refresh so an older load cannot paint over a newer one. */
+  private refreshSeq = 0;
   private readonly menu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -77,7 +175,16 @@ export class HarnessView implements Component, Focusable {
     });
 
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
     this.pending = new PendingPermissions();
+    this.queue = new TurnQueue();
+    this.escalations = new PendingEscalations();
+    this.models = new HarnessModels();
+    this.settings = new HarnessSettings(() => this.requestRender());
+    this.ledger = new HarnessLedger();
+    this.reports = new HarnessReports(() => this.requestRender());
+    this.tail = new HarnessTail(() => this.requestRender());
+    this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -87,58 +194,348 @@ export class HarnessView implements Component, Focusable {
     },);
   }
 
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
+  /** @returns whether the inline enqueue prompt owns the keyboard */
+  isEnqueuePromptOpen(): boolean {
+    return this.enqueuePrompt.isOpen();
+  }
+
+  /**
+   * Keep Esc/`q` inside the prompt instead of letting the shell close the
+   * overlay; function keys still belong to the shell.
+   * @param _data - raw key data (only the open state matters)
+   * @returns true while a prompt is collecting input
+   */
+  capturesInput(_data: string,): boolean {
+    return this.visibleFlag && (this.enqueuePrompt.isOpen() || this.promptMode !== null);
+  }
+
   /** @param width */
   render(width: number,): readonly string[] {
+    this.ensureVisibleFocus();
     const viewport = Math.max(10, this.getViewportRows(),);
     const bodyHeight = Math.max(1, viewport - 3,);
     const listHeight = Math.max(3, Math.trunc(bodyHeight / 2,),);
-    this.menu.setHeight(listHeight - 2,); // minus the list's own frame
+    this.menu.setHeight(Math.max(1, listHeight - 2,),); // minus the list's own frame
 
-    const body: string[] = [];
     const inner = Math.max(0, width - 2,);
-    body.push(...this.pending.render(inner, this.pendingFocus,),);
+    const body: string[] = [
+      `{bold}${PANE_LABELS[this.focus]}{/bold}  {gray-fg}${PANE_HINTS[this.focus]}{/gray-fg}`,
+    ];
 
-    const pendingError = this.failure ? null : this.pending.loadError();
-    if (pendingError !== null) {
-      body.push(`{red-fg}Pending requests unavailable: ${escapeMarkup(pendingError,)}{/red-fg}`,);
-    }
-
-    if (this.failure) {
-      body.push(`{red-fg}${this.failure}{/red-fg}`,);
-    } else if (this.rows.length === 0) {
-      body.push(formatEmptyRuns(),);
-    } else {
-      // The run list is a plain menu block; an inner frame would force ANSI
-      // rows through a second border pass and invite width drift.
-      body.push(`{bold}Runs${this.pendingFocus ? "" : " ←"}{/bold}`, ...this.menu.render(inner,),);
-    }
-
-    for (const line of this.detailLines) {
-      body.push(truncateToWidth(line, inner,),);
-    }
-
+    const room = Math.max(0, bodyHeight - 1,);
+    body.push(...this.renderFocusedPane(inner,).slice(0, room,),);
     while (body.length < bodyHeight) { body.push("",); }
 
-    return renderFramed({ title: "Harness Runs", rows: body, width, color: "cyan", },);
+    return renderFramed({ title: "Harness Runs", rows: body.slice(0, bodyHeight,), width, color: "cyan", },);
+  }
+
+  /** @returns whether a pane has content (or an error) to show */
+  private paneVisible(pane: PaneFocus,): boolean {
+    switch (pane) {
+      case "runs":
+        return true;
+      case "pending":
+        return this.pending.hasItems() || (!this.failure && this.pending.loadError() !== null);
+      case "queue":
+        // The enqueue prompt is reachable here even while the queue is empty.
+        return true;
+      case "escalations":
+        return this.escalations.hasItems() || (!this.failure && this.escalations.loadError() !== null);
+      case "models":
+        return this.models.hasItems() || (!this.failure && this.models.loadError() !== null);
+      case "settings":
+        return this.settings.getView() !== null || (!this.failure && this.settings.loadError() !== null);
+      case "ledger":
+        return this.ledger.hasItems() || (!this.failure && this.ledger.loadError() !== null);
+      case "reports":
+        return this.reports.hasItems() || this.reports.hasFilters() ||
+          (!this.failure && this.reports.loadError() !== null);
+      case "tail":
+        return this.tail.hasContent();
+      case "files":
+        return this.files.hasView() || (!this.failure && this.files.loadError() !== null);
+    }
+  }
+
+  /** @returns the panes Tab may land on, in canonical order */
+  private visiblePanes(): PaneFocus[] {
+    return PANE_ORDER.filter((pane,) => this.paneVisible(pane,));
+  }
+
+  /** Keep focus on a pane that actually has something to show. */
+  private ensureVisibleFocus(): void {
+    if (this.paneVisible(this.focus,)) { return; }
+    this.focus = this.visiblePanes()[0] ?? "runs";
+  }
+
+  /** Render only the focused pane so the body can never overflow the frame. */
+  private renderFocusedPane(inner: number,): string[] {
+    const lines: string[] = [];
+    switch (this.focus) {
+      case "pending": {
+        lines.push(...this.pending.render(inner, true,),);
+        const err = this.failure ? null : this.pending.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Pending requests unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "queue": {
+        lines.push(...this.queue.render(inner, true,),);
+        const err = this.failure ? null : this.queue.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        if (!this.queue.hasItems() && !this.enqueuePrompt.isOpen()) {
+          lines.push(`{gray-fg}[${ENQUEUE_KEY}] enqueue a turn{/gray-fg}`,);
+        }
+
+        lines.push(...this.enqueuePrompt.render(inner,),);
+        if (this.promptMode === "queue-filter" || this.promptMode === "priority") {
+          lines.push(...this.renderPrompt(inner,),);
+        }
+
+        break;
+      }
+
+      case "escalations": {
+        lines.push(...this.escalations.render(inner, true,),);
+        const err = this.failure ? null : this.escalations.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Escalations unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "models": {
+        lines.push(...this.models.render(inner, true,),);
+        const err = this.failure ? null : this.models.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Models unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "settings": {
+        lines.push(...this.settings.render(inner, true,),);
+        const err = this.failure ? null : this.settings.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Settings unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        if (this.settings.getView() !== null) {
+          lines.push(
+            `{gray-fg}[e] enable [r] repo access [space] ack [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
+          );
+        }
+
+        break;
+      }
+
+      case "ledger": {
+        lines.push(...this.ledger.render(inner, true,),);
+        const err = this.failure ? null : this.ledger.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Ledger unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "reports": {
+        lines.push(...this.reports.render(inner, true,),);
+        const err = this.failure ? null : this.reports.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Reports unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "tail": {
+        lines.push(...this.tail.render(inner, true,),);
+        const err = this.failure ? null : this.tail.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Tail unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "files": {
+        lines.push(...this.files.render(inner, true,),);
+        const err = this.failure ? null : this.files.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Sandbox files unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "runs": {
+        if (this.failure) {
+          lines.push(`{red-fg}${this.failure}{/red-fg}`,);
+        } else if (this.rows.length === 0) {
+          lines.push(formatEmptyRuns(),);
+        } else {
+          // The run list is a plain menu block; an inner frame would force ANSI
+          // rows through a second border pass and invite width drift.
+          lines.push(`{bold}Runs ←{/bold}`, ...this.menu.render(inner,),);
+        }
+
+        lines.push(...this.detailLines, ...this.usageLines, ...this.statsLines,);
+        if (this.promptMode === "run-filter") { lines.push(...this.renderPrompt(inner,),); }
+        break;
+      }
+    }
+
+    return lines;
   }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
+    this.ensureVisibleFocus();
 
-    if (data === APPROVE_KEY || data === DENY_KEY) {
-      void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
-      return;
-    }
-
-    if (data === "\t" || matchesKey(data, "tab",)) {
-      this.pendingFocus = !this.pendingFocus;
+    if (this.enqueuePrompt.handleInput(data,)) {
       this.requestRender();
       return;
     }
 
-    if (this.pendingFocus && this.pending.hasItems()) {
-      this.pending.handleInput(data,);
+    if (this.promptMode !== null) {
+      if (matchesKey(data, "escape",)) {
+        this.promptMode = null;
+        this.promptError = null;
+      } else if (matchesKey(data, "enter",)) {
+        void this.commitPrompt();
+      } else {
+        this.promptInput.handleInput(data,);
+      }
+
+      this.requestRender();
+      return;
+    }
+
+    if (data === "\t" || matchesKey(data, "tab",)) {
+      const panes = this.visiblePanes();
+      const index = panes.indexOf(this.focus,);
+      this.focus = panes[index < 0 ? 0 : (index + 1) % panes.length] ?? "runs";
+      this.requestRender();
+      return;
+    }
+
+    if (this.focus === "pending") {
+      if (this.pending.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
+
+        this.pending.handleInput(data,);
+      }
+    } else if (this.focus === "queue") {
+      if (data === ENQUEUE_KEY) { this.enqueuePrompt.start(); }
+      else if (data === "/") { this.startPrompt("queue-filter",); }
+      else if (data === "P") { this.startPrompt("priority",); }
+      else if (this.queue.hasItems()) {
+        if (data === CANCEL_KEY) {
+          void this.cancelQueued();
+          return;
+        }
+
+        if (data === PRIORITY_KEY) {
+          void this.bumpQueuedPriority();
+          return;
+        }
+
+        if (data === INTERRUPT_KEY) {
+          void this.interruptQueued();
+          return;
+        }
+
+        this.queue.handleInput(data,);
+      }
+    } else if (this.focus === "escalations") {
+      if (this.escalations.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decideEscalation(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
+
+        this.escalations.handleInput(data,);
+      }
+    } else if (this.focus === "models") {
+      if (this.models.hasItems()) {
+        this.models.handleInput(data,);
+      }
+    } else if (this.focus === "settings") {
+      if (this.settings.awaitingSaveConfirm()) {
+        if (data === "y") {
+          this.settings.cancelSaveConfirm();
+          void this.saveHarnessSettings();
+        } else if (data === "n") {
+          this.settings.cancelSaveConfirm();
+          this.requestRender();
+        }
+
+        return;
+      }
+
+      if (data === "e") {
+        this.settings.toggleEnabled();
+        this.requestRender();
+        return;
+      }
+
+      if (data === " " || matchesKey(data, "enter",)) {
+        this.settings.toggleSelectedAck();
+        this.requestRender();
+        return;
+      }
+
+      if (data === "s") {
+        if (this.settings.beginSaveConfirm()) { this.requestRender(); }
+
+        return;
+      }
+
+      this.settings.handleInput(data,);
+    } else if (this.focus === "ledger") {
+      if (this.ledger.hasItems()) {
+        this.ledger.handleInput(data,);
+      }
+    } else if (this.focus === "reports") {
+      if (this.reports.hasItems() || this.reports.hasFilters()) {
+        this.reports.handleInput(data,);
+      }
+    } else if (this.focus === "tail") {
+      if (this.tail.hasItems()) {
+        this.tail.handleInput(data,);
+      }
+    } else if (this.focus === "files") {
+      if (this.files.hasView()) {
+        this.files.handleInput(data,);
+      }
+    } else if (this.focus === "runs") {
+      const run = this.runs[this.menu.getCursor()];
+      if (data === "/") {
+        this.startPrompt("run-filter",);
+      } else if (data === FILES_KEY && run !== undefined) {
+        void this.files.load(this.sessionToken, run.runId, "",);
+        this.focus = "files";
+      } else {
+        this.menu.handleInput(data,);
+      }
     } else {
       this.menu.handleInput(data,);
     }
@@ -155,6 +552,7 @@ export class HarnessView implements Component, Focusable {
   /** Hide the overlay. */
   hide(): void {
     this.visibleFlag = false;
+    this.tail.stop();
     this.requestRender();
   }
 
@@ -187,8 +585,49 @@ export class HarnessView implements Component, Focusable {
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
+    this.failure = LOCAL_SERVER_STARTING;
+    this.tail.stop();
+    this.requestRender();
+    await this.whenServerReady();
+    const seq = ++this.refreshSeq;
+    if (!this.visibleFlag) {
+      this.tail.stop();
+      return;
+    }
+
     await this.pending.load(this.sessionToken,);
-    const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.queue.load(this.sessionToken, this.queueFilters,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.escalations.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.models.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.settings.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.ledger.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.reports.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.tail.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) {
+      this.tail.stop();
+      return;
+    }
+
+    const usage = await loadUsage(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.usageLines = usage.ok ? formatUsage(usage.data.items ?? [],).split("\n",) : [];
+
+    const result = await loadRuns(RUN_LIMIT, this.sessionToken, this.runFilters,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];
       this.rows = [];
@@ -204,14 +643,16 @@ export class HarnessView implements Component, Focusable {
     this.menu.resetCursor();
     this.renderList();
 
+    // Stats are always served, so load them even when runs exist: the detail
+    // pane used to hide them behind an empty run list.
+    const stats = await loadStats(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.statsLines = stats.ok && stats.data ? formatStats(stats.data,).split("\n",) : [];
+
     if (this.runs.length > 0) {
-      void this.showDetail(0,);
+      void this.showDetail(0, seq,);
     } else {
-      const stats = await loadStats(this.sessionToken,);
-      if (stats.ok && stats.data) {
-        this.detailLines = tagsToAnsi(formatStats(stats.data,),).split("\n",);
-        this.requestRender();
-      }
+      this.requestRender();
     }
   }
 
@@ -223,6 +664,46 @@ export class HarnessView implements Component, Focusable {
   /** @returns the parked permission asks, oldest first */
   getPending(): readonly PendingPermission[] {
     return this.pending.getItems();
+  }
+
+  /** @returns the listed harness turns, newest first */
+  getQueue(): readonly QueuedTurn[] {
+    return this.queue.getItems();
+  }
+
+  /** @returns the pending repo-access requests, oldest first */
+  getEscalations(): readonly PendingEscalation[] {
+    return this.escalations.getItems();
+  }
+
+  /** @returns the discovered harness models, profiles in preference order */
+  getModels(): readonly DiscoveredModel[] {
+    return this.models.getItems();
+  }
+
+  /** @returns the read-only settings view, or null when unavailable */
+  getSettings(): SettingsView | null {
+    return this.settings.getView();
+  }
+
+  /** @returns the raw ledger rows, in insertion order */
+  getLedger(): readonly LedgerRow[] {
+    return this.ledger.getItems();
+  }
+
+  /** @returns the loaded tooling report rows */
+  getReports(): readonly import("./api").ReportRow[] {
+    return this.reports.getItems();
+  }
+
+  /** @returns buffered SSE tail lines */
+  getTail(): readonly string[] {
+    return this.tail.getItems();
+  }
+
+  /** @returns the selected run's current sandbox listing, or null */
+  getFilesView(): SandboxFilesView | null {
+    return this.files.getView();
   }
 
   /** @returns the highlighted row index */
@@ -242,6 +723,123 @@ export class HarnessView implements Component, Focusable {
     this.requestRender();
   }
 
+  /**
+   * Cancel the highlighted queued turn, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async cancelQueued(): Promise<void> {
+    await this.queue.cancel(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Bump the highlighted queued turn's priority, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async bumpQueuedPriority(): Promise<void> {
+    await this.queue.bumpPriority(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Interrupt the highlighted running turn, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async interruptQueued(): Promise<void> {
+    await this.queue.interrupt(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Approve or deny the highlighted escalation, then re-render.
+   * @param decision - `approve` or `deny`
+   * @throws never — a refusal lands on the escalation block's message
+   */
+  private async decideEscalation(decision: PermissionDecision,): Promise<void> {
+    if (!this.escalations.hasItems()) { return; }
+
+    await this.escalations.decide(decision, this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Save the settings draft (enabled / profile acknowledgements / the
+   * DANGEROUS repo-access switch, which is only sent when the operator
+   * changed it) via the admin settings endpoint.
+   * @throws never — failures land on the settings block's message
+   */
+  private async saveHarnessSettings(): Promise<void> {
+    if (this.settings.saving() || !this.settings.hasPendingChanges()) { return; }
+    this.settings.setSaving(true,);
+    this.settings.setSaveError(null,);
+    this.requestRender();
+
+    try {
+      const result = await saveSettings(this.settings.buildPatch(), this.sessionToken,);
+      if (result.ok) {
+        this.settings.markSaved(result.data,);
+      } else {
+        this.settings.setSaveError(result.error,);
+      }
+    } finally {
+      this.settings.setSaving(false,);
+      this.requestRender();
+    }
+  }
+
+  /** Open the inline filter/priority prompt pre-filled with the current value. */
+  private startPrompt(mode: PromptMode,): void {
+    this.promptMode = mode;
+    this.promptError = null;
+    if (mode === "run-filter") {
+      this.promptInput.setValue(formatFilterPairs({ ...this.runFilters, },),);
+      this.promptInput.prompt = "run filters key=value...: ";
+    } else if (mode === "queue-filter") {
+      this.promptInput.setValue(formatFilterPairs({ ...this.queueFilters, },),);
+      this.promptInput.prompt = "queue filters key=value...: ";
+    } else {
+      this.promptInput.setValue(String(this.queue.highlighted()?.priority ?? "",),);
+      this.promptInput.prompt = "exact priority: ";
+    }
+  }
+
+  /** Parse and apply the open prompt, then reload the affected list. */
+  private async commitPrompt(): Promise<void> {
+    const mode = this.promptMode;
+    const raw = this.promptInput.getValue().trim();
+    this.promptMode = null;
+    this.promptError = null;
+    try {
+      if (mode === "run-filter") {
+        this.runFilters = parseRunFilters(raw,);
+        await this.refresh();
+      } else if (mode === "queue-filter") {
+        this.queueFilters = parseQueueFilters(raw,);
+        await this.queue.load(this.sessionToken, this.queueFilters,);
+      } else if (mode === "priority") {
+        if (!/^-?\d+$/.test(raw,) || !Number.isSafeInteger(Number(raw,),)) {
+          throw new Error("priority must be a safe integer",);
+        }
+
+        await this.queue.setPriority(this.sessionToken, Number(raw,),);
+      }
+    } catch (error) {
+      this.promptError = error instanceof Error ? error.message : String(error,);
+    }
+
+    this.requestRender();
+  }
+
+  /** @param inner - inner frame width */
+  private renderPrompt(inner: number,): string[] {
+    const rows = ["", ...this.promptInput.render(Math.max(1, inner - 2,),),];
+    if (this.promptError !== null) {
+      rows.push(`{red-fg}${escapeMarkup(this.promptError,)}{/red-fg}`,);
+    }
+
+    return rows;
+  }
+
   private renderList(): void {
     if (this.runs.length === 0) {
       this.rows = [];
@@ -254,9 +852,11 @@ export class HarnessView implements Component, Focusable {
   /**
    * Load one run's detail into the bottom pane.
    * @param index - run row to load
+   * @param seq - refresh generation this detail belongs to
    * @throws never — failures land on the detail pane
    */
-  private async showDetail(index: number,): Promise<void> {
+  private async showDetail(index: number, seq = this.refreshSeq,): Promise<void> {
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (this.runs.length === 0) {
       this.detailLines = [];
       this.requestRender();
@@ -267,13 +867,14 @@ export class HarnessView implements Component, Focusable {
     if (!run) { return; }
 
     const result = await loadRunDetail(run.runId, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
-      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
+      this.detailLines = [`{red-fg}Failed to load detail: ${escapeMarkup(result.error,)}{/red-fg}`,];
       this.requestRender();
       return;
     }
 
-    this.detailLines = tagsToAnsi(formatRunDetail(result.data,),).split("\n",);
+    this.detailLines = formatRunDetail(result.data,).split("\n",);
     this.requestRender();
   }
 }

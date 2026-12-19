@@ -28,6 +28,7 @@ import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger/index";
 import type { Logger, } from "../logger/index";
+import { resolveSystemPrompt, } from "../prompts";
 import { forbiddenResponse, } from "../routes/http-utils";
 import type { GenerationMessage, } from "./gen-types-options";
 import { getProvider, resolveProvider, } from "./providers/registry";
@@ -145,8 +146,7 @@ export async function handleImageCaption(
       },)
       : undefined;
 
-    const systemPrompt =
-      "Generate a concise one-sentence description of this image. Focus on the main subject and visual elements.";
+    const systemPrompt = resolveSystemPrompt(config.templates?.llm, "caption",);
 
     const userPrompt =
       `Describe this image briefly for accessibility purposes. The image filename is "${asset.filename}".`;

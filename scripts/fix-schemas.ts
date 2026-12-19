@@ -6,12 +6,14 @@
 //
 // Writes:
 //   - schemas/loop-lore-config.schema.json
+//   - schemas/loop-lore-config.toml.schema.json
 //   - schemas/env-map.snapshot.json
 
 import { mkdirSync, writeFileSync, } from "node:fs";
 import { dirname, resolve, } from "node:path";
 import { fileURLToPath, } from "node:url";
 import { envJsonSchema, envMap, jsonSchema, } from "../src/config/schema-class";
+import { tomlSchema, } from "../src/config/toml-schema";
 import { safeJsonStringify, } from "../src/utils";
 
 const __dirname = dirname(fileURLToPath(import.meta.url,),);
@@ -36,3 +38,7 @@ console.log(`Wrote: ${envMapPath}`,);
 const envSchemaPath = resolve(schemasDir, "env.schema.json",);
 writeFileSync(envSchemaPath, toJson(envJsonSchema(),),);
 console.log(`Wrote: ${envSchemaPath}`,);
+
+const tomlSchemaPath = resolve(schemasDir, "loop-lore-config.toml.schema.json",);
+writeFileSync(tomlSchemaPath, toJson(tomlSchema(),),);
+console.log(`Wrote: ${tomlSchemaPath}`,);

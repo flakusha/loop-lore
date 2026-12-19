@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 283
+
 /**
  * World conditions SSE stream. Pushes the world's current conditions —
  * weather / time_of_day / season / temperature read from the world
@@ -21,7 +23,8 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { ErrorResponse, } from "../../validation/schemas";
+import { listWorldEvents, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
 import { ConditionsError, getConditions, } from "../../worlds/conditions";
 import {
   MINUTES_PER_DAY,
@@ -31,8 +34,8 @@ import {
   type Weather,
   weatherAt,
 } from "../../worlds/conditions-rules";
-import { extractAuth, } from "../http-utils";
-import { sseStream, } from "../sse-stream";
+import { extractAuth, routeSpec, } from "../http-utils";
+import { type SseSend, sseStream, } from "../sse-stream";
 import { requireWorldAccess, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -43,6 +46,69 @@ export const CONDITIONS_KEEPALIVE_MS = 8_000;
 
 /** How many world-days ahead the forecast reaches. */
 export const FORECAST_DAYS = 3;
+
+/** Arrival event type, published as its own SSE frame on the conditions beat. */
+export const WORLD_ARRIVAL_EVENT = "transport:arrived";
+
+/** One un-emitted arrival row from the world event log. */
+export interface WorldArrivalDelta {
+  readonly id: string;
+  readonly subjectId: string | null;
+  readonly tickIndex: number;
+  readonly payload: string;
+}
+
+const ARRIVAL_PAGE_SIZE = 200;
+
+/**
+ * Read arrival rows at/after the cursor tick not yet emitted. The tick
+ * cursor keeps arrivals past the first page reachable; the per-connection
+ * id set dedupes same-tick rows a cursor repeat re-reads.
+ * @param database
+ * @param worldId
+ * @param seen ids already sent on this connection
+ * @param cursorTick inclusive floor on tick_index
+ * @returns new deltas (newest first) and the advanced cursor
+ */
+export async function loadArrivalDeltas(
+  database: Kysely<DB>,
+  worldId: string,
+  seen: ReadonlySet<string>,
+  cursorTick: number,
+): Promise<{ deltas: WorldArrivalDelta[]; nextCursor: number }> {
+  // Forward progress: page 1 of a >ARRIVAL_PAGE_SIZE-row single tick can come
+  // back full with every row already seen (same-tick overflow). Stopping there
+  // would pin the cursor on that tick forever, so keep paging within the tick
+  // until an unseen row surfaces or the window ends. Remaining limitation: the
+  // cursor is still tick-granular — a tick that keeps growing re-scans its
+  // already-seen pages on every beat until the tick drains.
+  let page = 1;
+  for (;;) {
+    const { data, } = await listWorldEvents(discoveryDb(database,), {
+      worldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      minTick: cursorTick,
+      page,
+      pageSize: ARRIVAL_PAGE_SIZE,
+    },);
+
+    const nextCursor = data.reduce((max, row,) => Math.max(max, row.tick_index,), cursorTick,);
+    const deltas = data
+      .filter((row,) => !seen.has(row.id,))
+      .map((row,) => ({
+        id: row.id,
+        subjectId: row.subject_id,
+        tickIndex: row.tick_index,
+        payload: row.payload,
+      }));
+
+    if (deltas.length > 0 || data.length < ARRIVAL_PAGE_SIZE) {
+      return { deltas, nextCursor, };
+    }
+
+    page += 1;
+  }
+}
 
 /** One forecast day as pushed over SSE. */
 export interface WorldConditionsForecastEntry {
@@ -146,8 +212,11 @@ export class WorldConditionsStreamer {
    */
   open(): Response {
     let lastFingerprint = "";
+    const seenArrivals = new Set<string>();
+    // Ticks are non-negative; -1 makes the first beat read the whole window.
+    let arrivalCursor = -1;
 
-    return sseStream(async (send,) => {
+    const beat = async (send: SseSend,) => {
       // loadWorldConditions never rejects for query failures; a transient DB
       // error skips the beat silently and the client keeps its stale snapshot.
       try {
@@ -160,7 +229,27 @@ export class WorldConditionsStreamer {
       } catch {
         // transient DB error — skip this tick, keep stream alive
       }
-    }, {
+
+      // Same beat as conditions: no second timer, no per-client poll loop.
+      try {
+        const { deltas, nextCursor, } = await loadArrivalDeltas(
+          this.database,
+          this.worldId,
+          seenArrivals,
+          arrivalCursor,
+        );
+
+        arrivalCursor = nextCursor;
+        for (const arrival of deltas) {
+          seenArrivals.add(arrival.id,);
+          send(WORLD_ARRIVAL_EVENT, arrival,);
+        }
+      } catch {
+        // transient DB error — skip the arrival leg, keep stream alive
+      }
+    };
+
+    return sseStream(beat, {
       intervalMs: this.intervalMs,
       keepaliveMs: CONDITIONS_KEEPALIVE_MS,
     },);
@@ -184,14 +273,12 @@ export function worldStreamRoutes(opts: HandleOpts, prefix = "/api",) {
         if (accessErr) { return accessErr; }
         return new WorldConditionsStreamer(database, ctx.params.worldId as string,).open();
       },
-      {
-        response: { 200: t.Any(), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
-          summary: "World conditions stream",
-          description:
-            "SSE stream of the world's current conditions (time of day, weather, season, temperature, forecast). Emits a `conditions` event on connect and whenever conditions change.",
-          tags: ["Worlds",],
-        },
-      },
+      routeSpec({
+        response: { 200: t.Any(), },
+        summary: "World conditions stream",
+        description:
+          "SSE stream of the world's current conditions (time of day, weather, season, temperature, forecast). Emits a `conditions` event on connect and whenever conditions change.",
+        tags: ["Worlds",],
+      },),
     );
 }

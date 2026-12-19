@@ -101,6 +101,7 @@ frontends need:
 
 ## Related
 
+- `TASK-async-request-results-interrupted-by-restart-fail-at-boot.md` — boot sweep for the `request_results` store this epic owns
 - `src/server/handler.ts` — current request-id generation point.
 - `src/routes/messages/swipe-race-insert.ts` — existing per-row
   idempotency pattern (reused, not replaced).

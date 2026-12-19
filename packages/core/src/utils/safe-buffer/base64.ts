@@ -4,7 +4,7 @@
 /**
  * Safe base64 encode/decode with size limits.
  */
-import { DEFAULT_MAX_BASE64_LEN, DEFAULT_MAX_SIZE, } from "./constants";
+import { DEFAULT_MAX_BASE64_LEN, DEFAULT_MAX_SIZE, normalizeMaxSize, } from "./constants";
 import { type BufferResult, SafeBufferError, unwrapGuard, } from "./types";
 
 /** Alphabet accepted by a decode variant. */
@@ -52,7 +52,7 @@ function guardDecode(
 
   // A non-finite or non-positive cap is a caller bug, not a licence to decode
   // without a limit; fall back to the default rather than disabling the guard.
-  const limit = Number.isFinite(maxSize,) && maxSize > 0 ? maxSize : DEFAULT_MAX_SIZE;
+  const limit = normalizeMaxSize(maxSize,);
 
   // Work bound derived from the caller's cap, with the global ceiling as a hard
   // maximum. The post-decode size check stays the exact cap; this only stops
@@ -150,6 +150,7 @@ export function mustFromBase64Url(encoded: string, maxSize = DEFAULT_MAX_SIZE,):
  * @returns BufferResult with base64 string or error
  */
 export function safeToBase64(buffer: Buffer, maxSize = DEFAULT_MAX_SIZE,): BufferResult<string> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (buffer.length > maxSize) {
     return {
       ok: false,

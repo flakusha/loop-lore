@@ -16,6 +16,7 @@
 import type { Kysely, } from "kysely";
 import type { CraftingDiscipline, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import {
   createRecipe as createRecipeDispatch,
   deleteRecipe as deleteRecipeDispatch,
@@ -74,11 +75,13 @@ export class RecipesService {
    * @param opts
    * @param opts.discipline
    * @param opts.tier
+   * @param opts.limit - Optional page size cap.
+   * @param opts.offset - Optional row offset.
    * @returns the world's recipes with their materials, narrowed by any supplied filter
    */
   async listRecipes(
     worldId: string,
-    opts?: { discipline?: CraftingDiscipline; tier?: number },
+    opts?: { discipline?: CraftingDiscipline; tier?: number } & ListWindowOpts,
   ): Promise<RecipeWithMaterials[]> {
     return listRecipesDispatch(this.db, worldId, opts,);
   }

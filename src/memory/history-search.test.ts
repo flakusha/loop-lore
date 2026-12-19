@@ -10,6 +10,7 @@
  */
 import { beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import type { MemoryType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
@@ -159,7 +160,7 @@ describe("history-search", () => {
       .where("actor_id", "=", "actor-hs",)
       .executeTakeFirstOrThrow();
 
-    const full = await expandMemoryContext(db, row.id,);
+    const full = await expandMemoryContext(db, row.id, { maxTokens: PROMPT_DEFAULTS.memoryTokenBudget, },);
     expect(full?.messages,).toHaveLength(3,);
     expect(full?.truncated,).toBe(false,);
     const tight = await expandMemoryContext(db, row.id, { maxTokens: 8, },);

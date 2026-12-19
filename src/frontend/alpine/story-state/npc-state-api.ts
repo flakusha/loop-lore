@@ -8,6 +8,7 @@
  * caller uses it to confirm (or correct) the optimistic update.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import type { NpcStatePatch, NpcStateRow, } from "./types";
@@ -25,7 +26,9 @@ export async function fetchNpcState(
   try {
     const res = await apiFetch(`/api/v1/worlds/${worldId}/npc-states/${actorId}`,);
     if (!res.ok) { return null; }
-    return await res.json() as NpcStateRow;
+    const parsed = (await safeResponseJson(res,)) as (NpcStateRow) | null;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    return parsed;
   } catch {
     return null;
   }
@@ -51,7 +54,8 @@ export async function putNpcState(
     },);
 
     if (!res.ok) { return null; }
-    const body = await res.json() as { data?: NpcStateRow };
+    const body = (await safeResponseJson(res,)) as ({ data?: NpcStateRow }) | null;
+    if (body === null) { throw new Error("Malformed JSON response",); }
     return body.data ?? null;
   } catch {
     return null;

@@ -105,6 +105,19 @@ describe("chatStylePicker.openStylePicker", () => {
     expect(ctx._stylePicker.x,).toBe(128,); // bubble.left + 8
     expect(ctx._stylePicker.y,).toBe(306,); // bubble.bottom + 6
   });
+
+  test("clamps the picker inside a 360px phone viewport", () => {
+    g.window = { innerWidth: 360, innerHeight: 740, };
+    const ctx = buildCtx();
+    chatStylePicker.openStylePicker!.call(
+      ctx as never,
+      "m1",
+      openerEvent({ left: 350, top: 600, bottom: 630, width: 24, },),
+    );
+
+    // 260px is the picker's horizontal layout budget at every viewport tier.
+    expect(ctx._stylePicker.x + 260,).toBeLessThanOrEqual(g.window!.innerWidth,);
+  });
 });
 
 describe("chatStylePicker.closeStylePicker", () => {

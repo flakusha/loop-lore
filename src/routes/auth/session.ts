@@ -41,6 +41,16 @@ async function createSessionAndCookie(
   ip: string,
   t: TranslatorFn | undefined,
 ): Promise<Response> {
+  // Fail before any DB write: a server that cannot sign the token must not
+  // insert a session row (or evict an existing one) it can never hand out.
+  const jwtSecret = config.auth.jwtSecret;
+  if (!jwtSecret) {
+    return jsonError({
+      message: t?.("auth.jwtSecretMissing",) ?? "Server misconfigured: JWT secret not set",
+      status: HttpStatus.InternalServerError,
+    },);
+  }
+
   const userAgent = request.headers.get("User-Agent",);
   const sessionId = uid();
 
@@ -75,17 +85,10 @@ async function createSessionAndCookie(
     },)
     .execute();
 
-  const jwtSecret = config.auth.jwtSecret;
-  if (!jwtSecret) {
-    return jsonError({
-      message: t?.("auth.jwtSecretMissing",) ?? "Server misconfigured: JWT secret not set",
-      status: HttpStatus.InternalServerError,
-    },);
-  }
-
   const jwtExpiresIn = config.auth.jwtExpiresIn ?? 86_400;
   const token = await signJwt({
     secret: jwtSecret,
+    issuer: config.auth.jwtIssuer,
     userId,
     role,
     sessionId,

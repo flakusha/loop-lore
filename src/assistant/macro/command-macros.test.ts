@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { ContextCompactor, } from "../../generation/context-compactor";
+import type { GenerationMessage, } from "../../generation/gen-types-options";
 import type { CommandContext, } from "../commands/registry";
 import { commandMacroRegistry, } from "./command-macros";
 import { expandMacros, } from "./engine";
@@ -49,5 +51,32 @@ describe("commandMacroRegistry", () => {
   test("expands innermost-only so pipe text cannot inject macros", () => {
     const out = expandMacros("say {{pipe}}", commandMacroRegistry({ ctx: CTX, pipe: "{{char}}", },),);
     expect(out,).toBe("say {{char}}",);
+  });
+
+  test("renders the compactor summary bound via the summary input", async () => {
+    const compactor = new ContextCompactor({
+      keepLast: 2,
+      summarizer: () => "SUMMARY-TEXT",
+    },);
+
+    const messages: GenerationMessage[] = Array.from({ length: 4, }, (_, i,) => ({
+      role: "user",
+      content: `m${i} ${"x".repeat(400,)}`,
+    }),);
+
+    const compacted = await compactor.compact(messages, 10,);
+    expect(compacted.summary,).toBe("SUMMARY-TEXT",);
+
+    const out = expandMacros(
+      "recap: {{summary}}",
+      commandMacroRegistry({ ctx: CTX, summary: compacted.summary, },),
+    );
+
+    expect(out,).toBe("recap: SUMMARY-TEXT",);
+  });
+
+  test("summary macro is empty (not literal, no throw) when absent", () => {
+    const out = expandMacros("[{{summary}}]", commandMacroRegistry({ ctx: CTX, },),);
+    expect(out,).toBe("[]",);
   });
 });

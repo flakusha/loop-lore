@@ -3,9 +3,9 @@
 
 # TASK: F8 OIDC RP login with identity bindings
 
-**Summary:** (none captured)
-**Context:** (none captured)
-**Acceptance Criteria:** (none captured)
+**Summary:** OIDC RP assertion to verified binding, opt-in JIT/SCIM provisioning, claim→role mapping.
+**Context:** XG-09 stale-premise amendment, 2026-12-13 duplicate check; epic-auth-channel-provisioning.
+**Acceptance Criteria:** JIT/SCIM + claim→role + config/schema; IdP choice remains an operator decision.
 
 
 **Status:** Not Started
@@ -15,10 +15,16 @@
 
 ## Summary
 
-Optional OIDC relying-party assertion to verified binding table; no auto-provisioning; revocation handling. Part of epic Authentication Channel Provisioning.
+Optional OIDC relying-party assertion to verified binding table, with opt-in JIT/SCIM provisioning and claim→role mapping in `src/users/roles.ts` plus config/schema entries, and revocation handling. Part of epic Authentication Channel Provisioning. The old "no auto-provisioning" premise is dropped (XG-09, 2026-12-13).
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] OIDC RP assertion maps to a verified binding.
+- [ ] Opt-in JIT/SCIM provisioning with config flag (default off).
+- [ ] Claim→role mapping added in `src/users/roles.ts`.
+- [ ] Config/schema entries for IdP metadata and claim mapping.
+- [ ] Revocation handling.
+
+## Open Questions
+
+**Caveats:** IdP choice (OIDC vs SAML) stays an operator decision; not resolved by this amendment.

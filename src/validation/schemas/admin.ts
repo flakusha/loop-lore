@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
+// Cohesive admin schema barrel: one bounded schema per admin route; the
+// remote-model fields share the honkbox download contract.
 
 /**
  * Admin route validation schemas.
  */
 
 import { t, } from "elysia";
+import { ADMIN_NAME_PATTERN, } from "./name-pattern";
 import { OptionalId, } from "./primitives";
+
+export { ADMIN_NAME_PATTERN, };
 
 // ── Admin routes ───────────────────────────────────────────
 
 export const ADMIN_ROLES = ["admin", "user", "viewer",] as const;
+
 
 export const AdminRoleUpdateBody = t.Object({
   // Plain string + runtime check in the route: Elysia 1.4 compiles t.UnionEnum
@@ -40,14 +47,25 @@ export const AdminSystemConfigImportBody = t.Object({
  * explicit host approval; when omitted the base URL's own host is approved. Its
  * entries are bare hostnames — no scheme, path, port or userinfo.
  */
+/**
+ * Provider kinds the first-run wizard can materialize. Optional on the wire —
+ * absent means openai-compatible, the only kind the wizard wrote before.
+ * An unknown kind fails validation (400); it never silently defaults.
+ */
+export const ServerProviderKindSchema = t.Union(
+  [t.Literal("openai-compatible"), t.Literal("anthropic"), t.Literal("ollama-native"),],
+);
+
 export const AdminSetupProviderBody = t.Object({
-  name: t.String({ minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$", },),
+  name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, },),
   label: t.String({ minLength: 1, maxLength: 200, },),
   baseUrl: t.String({ minLength: 1, maxLength: 2048, },),
   model: t.String({ minLength: 1, maxLength: 200, },),
+  kind: t.Optional(ServerProviderKindSchema,),
   apiKey: t.Optional(t.String({ maxLength: 4096, },),),
   allowedHosts: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 253, },),),),
   setDefault: t.Optional(t.Boolean(),),
+  allowUserApiKey: t.Optional(t.Boolean(),),
 },);
 
 /** A stored provider instance — never carries key material. */
@@ -56,8 +74,11 @@ export const AdminServerProviderDescriptor = t.Object({
   label: t.String(),
   baseUrl: t.String(),
   model: t.String(),
+  kind: t.Optional(ServerProviderKindSchema,),
   allowedHosts: t.Array(t.String()),
   hasApiKey: t.Boolean(),
+  /** Whether the stored instance accepts user BYO API keys. */
+  allowUserApiKey: t.Optional(t.Boolean(),),
   /** Whether the instance is live in the provider registry. */
   state: t.Union([t.Literal("live"), t.Literal("error"),],),
   /** Why the instance is not live — present only in the error state. */
@@ -86,7 +107,7 @@ export const AdminSetupProviderResponse = t.Object({
  * sd.cpp generation defaults when omitted.
  */
 export const AdminSdCppSetupBody = t.Object({
-  name: t.String({ minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$", },),
+  name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, },),
   label: t.Optional(t.String({ minLength: 1, maxLength: 200, },),),
   baseUrl: t.String({ minLength: 1, maxLength: 2048, },),
   purpose: t.Optional(t.Union([t.Literal("generate"), t.Literal("edit"), t.Literal("both")],),),
@@ -143,6 +164,12 @@ export const AdminSdCppDiscoveryEntry = t.Object({
   /** Loaded-model state from the native runtime status. */
   state: t.Optional(t.String(),),
   models: t.Optional(t.Array(t.String(),),),
+  /** Cached llmfit verdicts for probed models (present only on a hit). */
+  modelFits: t.Optional(t.Array(t.Object({
+    id: t.String(),
+    fitLevel: t.Union([t.String(), t.Null()],),
+    bestQuant: t.Union([t.String(), t.Null()],),
+  },),),),
   serverError: t.Optional(t.String(),),
   /** Structured skip reason when unreachable. */
   reason: t.Optional(t.String(),),
@@ -167,7 +194,7 @@ export const AdminSdCppDiscoveryResponse = t.Object({
  * generation defaults when omitted.
  */
 export const AdminComfyUISetupBody = t.Object({
-  name: t.String({ minLength: 1, maxLength: 64, pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$", },),
+  name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, },),
   label: t.Optional(t.String({ minLength: 1, maxLength: 200, },),),
   baseUrl: t.String({ minLength: 1, maxLength: 2048, },),
   purpose: t.Optional(t.Union([t.Literal("generate"), t.Literal("edit"), t.Literal("both")],),),
@@ -215,8 +242,8 @@ export const AdminComfyUISetupResponse = t.Object({
 export const AdminComfyUIDiscoveryEntry = t.Object({
   name: t.String(),
   baseUrl: t.String(),
-  /** Where the candidate came from: config file or stored setup. */
-  source: t.Union([t.Literal("config"), t.Literal("stored")],),
+  /** Where the candidate came from: config file, stored setup, or the auto-started standalone instance. */
+  source: t.Union([t.Literal("config"), t.Literal("stored"), t.Literal("auto-start")],),
   /** Whether the generation failover path dispatches to this instance. */
   dispatching: t.Boolean(),
   reachable: t.Boolean(),
@@ -233,12 +260,54 @@ export const AdminComfyUIDiscoveryEntry = t.Object({
   reason: t.Optional(t.String(),),
   detail: t.Optional(t.String(),),
   httpStatus: t.Optional(t.Number(),),
+  /** Lifecycle state of the auto-started standalone instance (source="auto-start" only). */
+  autoStartState: t.Optional(t.Union([
+    t.Literal("starting"),
+    t.Literal("ready"),
+    t.Literal("failed"),
+    t.Literal("stopped"),
+  ],),),
+  /** Why the auto-start launch failed (source="auto-start" only). */
+  autoStartReason: t.Optional(t.String(),),
 },);
 
 /** Response body of GET /api/admin/sd-status/comfyui. */
 export const AdminComfyUIDiscoveryResponse = t.Object({
   probedAt: t.String(),
   providers: t.Array(AdminComfyUIDiscoveryEntry,),
+},);
+
+// ── Backup / llama-swap / setup-name boundaries ──────────
+
+/** Restore body: a bounded snapshot name plus an explicit destructive ack. */
+export const AdminDbBackupRestoreBody = t.Object({
+  name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, }),
+  confirmation: t.Literal("RESTORE"),
+},);
+
+export const AdminLlamaSwapConfigBody = t.Object({
+  autoStartEnabled: t.Optional(t.Boolean(),),
+  listenPort: t.Optional(t.Integer({ minimum: 1, maximum: 65_535, },),),
+  configPath: t.Optional(t.String({ minLength: 1, maxLength: 4096, pattern: "\\S", },),),
+},);
+
+export const AdminLlamaSwapStatusResponse = t.Object({
+  configured: t.Boolean(),
+  autoStartEnabled: t.Boolean(),
+  listenPort: t.Union([t.Integer(), t.Null()],),
+  configPath: t.Union([t.String(), t.Null()],),
+  running: t.Boolean(),
+  /** Warm model ids with cached llmfit verdicts (fit fields null on a miss). */
+  models: t.Optional(t.Array(t.Object({
+    id: t.String(),
+    fitLevel: t.Union([t.String(), t.Null()],),
+    bestQuant: t.Union([t.String(), t.Null()],),
+  },),),),
+},);
+
+/** Path parameter for both sd.cpp and ComfyUI setup deletes. */
+export const AdminSdSetupNameParams = t.Object({
+  name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, }),
 },);
 
 export const AdminModelRoleOverrideBody = t.Object({
@@ -252,4 +321,61 @@ export const AdminChatUpdateBody = t.Object({
   status: t.Optional(t.String(),),
   is_pinned: t.Optional(t.Union([t.Literal("pinned"), t.Literal("unpinned"), t.Literal("archived"),],),),
   world_id: OptionalId,
+},);
+
+// ── Honkbox model-catalog search + managed downloads (admin proxy) ──
+
+/** Query for GET /api/v1/admin/honkbox/model-catalog/search. */
+export const AdminHonkboxCatalogSearchQuery = t.Object({
+  q: t.String({ minLength: 1, maxLength: 256, }),
+  source: t.Optional(t.String({ minLength: 1, maxLength: 32, }),),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 50, }),),
+},);
+
+/**
+ * Body for POST /api/v1/admin/honkbox/downloads (honkbox `DownloadRequest`
+ * subset). Exactly one source form is enforced in the route: `repo`+`file`
+ * or `url`. `tokenEnv` is the NAME of a honkbox env var only — there is
+ * deliberately no raw-token field on this surface. The conventional names
+ * (HF_TOKEN, CIVITAI_TOKEN, GITHUB_TOKEN, MODELSCOPE_TOKEN, ZENODO_TOKEN) are
+ * listed as `HONKBOX_DOWNLOAD_TOKEN_ENVS` in
+ * `src/integrations/honkbox/downloads.ts`; their values live in honkbox's env
+ * file or process env (`generation.autoStart.honkbox.envFile`).
+ */
+export const AdminHonkboxDownloadCreateBody = t.Object({
+  repo: t.Optional(t.String({ minLength: 1, maxLength: 512, }),),
+  file: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+  url: t.Optional(t.String({ minLength: 1, maxLength: 4096, }),),
+  path: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+  kind: t.Union([
+    t.Literal("llm",),
+    t.Literal("sd",),
+    t.Literal("stt",),
+    t.Literal("tts",),
+    t.Literal("ocr",),
+    t.Literal("upscaler",),
+    t.Literal("asset",),
+  ],),
+  // The provider roster is server-advertised and grows dynamically; the
+  // download client gates it on the probed capabilities. Keep the request
+  // boundary bounded without freezing the roster in this schema.
+  provider: t.Optional(t.String({ minLength: 1, maxLength: 64, }),),
+  revision: t.Optional(t.String({ minLength: 1, maxLength: 128, }),),
+  expectedSha256: t.Optional(t.String({ pattern: "^[0-9a-f]{64}$", }),),
+  dryRun: t.Optional(t.Boolean(),),
+  resume: t.Optional(t.Boolean(),),
+  tokenEnv: t.Optional(t.String({ pattern: "^[A-Z_][A-Z0-9_]*$", maxLength: 128, }),),
+  allowPatterns: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 1024, },),),),
+  ignorePatterns: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 1024, },),),),
+  destinationRoot: t.Optional(t.String({ minLength: 1, maxLength: 1024, }),),
+},);
+
+/**
+ * Body for POST /api/v1/admin/honkbox/catalog/provenance/refresh (honkbox
+ * `ProvenanceRefreshRequest` subset). `slugs` selects registry entries;
+ * omitted means every catalog entry.
+ */
+export const AdminHonkboxProvenanceRefreshBody = t.Object({
+  slugs: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 512, },),),),
+  missingOnly: t.Optional(t.Boolean(),),
 },);

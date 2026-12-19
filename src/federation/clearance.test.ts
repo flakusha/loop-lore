@@ -19,7 +19,7 @@ import {
 } from "./clearance";
 import { upsertPeer, } from "./coordinator";
 import { createMeshEncryption, } from "./encryption";
-import { fanOutContent, } from "./fan-out";
+import { type FanOutContent, fanOutContent, } from "./fan-out";
 import type { PeerPost, } from "./peer-fetch";
 
 const B_ORIGIN = "https://b.example";
@@ -144,6 +144,7 @@ describe("fan-out clearance wiring", () => {
     const result = await fanOutContent(db, recordingPost(state,), "https://a.example", POLICY, encryption, {
       id: "fan-blocked",
       content: "secret chat content",
+      kind: "chat",
       chatId: "chat-nogate",
     },);
 
@@ -162,6 +163,7 @@ describe("fan-out clearance wiring", () => {
     const result = await fanOutContent(db, recordingPost(state,), "https://a.example", POLICY, encryption, {
       id: "fan-allowed",
       content: "consented chat content",
+      kind: "chat",
       chatId: "chat-gated",
     },);
 
@@ -169,7 +171,7 @@ describe("fan-out clearance wiring", () => {
     expect(state.reserves,).toHaveLength(1,);
   });
 
-  test("content without a chat id is not chat-gated", async () => {
+  test("explicit blob is not chat-gated", async () => {
     const { db, } = await createTestDb();
     await trustedPeer(db,);
     const state = { reserves: [], };
@@ -177,9 +179,99 @@ describe("fan-out clearance wiring", () => {
     const result = await fanOutContent(db, recordingPost(state,), "https://a.example", POLICY, encryption, {
       id: "fan-blob",
       content: "non-chat blob",
+      kind: "blob",
     },);
 
     expect(result.stored,).toEqual([B_ORIGIN,],);
     expect(state.reserves,).toHaveLength(1,);
   });
+
+  test("malformed chat is denied before reserve, push, or retry", async () => {
+    const { db, } = await createTestDb();
+    await trustedPeer(db,);
+    const calls: string[] = [];
+    const post = (async (url: string,) => {
+      calls.push(url,);
+      return { ok: true, status: 200, body: { verdict: "stored", }, };
+    }) as PeerPost;
+
+    // Simulate an untyped caller violating the compile-time contract.
+    const malformed = { id: "fan-malformed", content: "secret", kind: "chat", } as unknown as FanOutContent;
+
+    const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, malformed,);
+
+    expect(result.failed,).toHaveLength(1,);
+    expect(result.failed[0]?.error,).toContain("content clearance denied: chat-missing",);
+    expect(calls,).toEqual([],);
+
+    const rows = await db
+      .selectFrom("mesh_outbox",)
+      .select("id",)
+      .where("content_id", "=", "fan-malformed",)
+      .execute();
+
+    expect(rows,).toHaveLength(0,);
+  });
+
+  test("missing kind is denied before reserve, push, or retry", async () => {
+    const { db, } = await createTestDb();
+    await trustedPeer(db,);
+    const calls: string[] = [];
+    const post = (async (url: string,) => {
+      calls.push(url,);
+      return { ok: true, status: 200, body: { verdict: "stored", }, };
+    }) as PeerPost;
+
+    // Simulate an untyped caller omitting the discriminator entirely.
+    const malformed = { id: "fan-missing-kind", content: "secret", } as unknown as FanOutContent;
+
+    const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, malformed,);
+
+    expect(result.failed,).toHaveLength(1,);
+    expect(result.failed[0]?.error,).toContain("content clearance denied: kind-invalid",);
+    expect(calls,).toEqual([],);
+
+    const rows = await db
+      .selectFrom("mesh_outbox",)
+      .select("id",)
+      .where("content_id", "=", "fan-missing-kind",)
+      .execute();
+
+    expect(rows,).toHaveLength(0,);
+  });
+
+  for (
+    const [name, marker,] of [
+      ["contentType", { contentType: "chat", },],
+      ["chatId", { chatId: "chat-gated", },],
+      ["chatDerived", { chatDerived: true, },],
+    ] as const
+  ) {
+    test(`blob with ${name} chat marker is denied before reserve, push, or retry`, async () => {
+      const { db, } = await createTestDb();
+      await trustedPeer(db,);
+      const calls: string[] = [];
+      const post = (async (url: string,) => {
+        calls.push(url,);
+        return { ok: true, status: 200, body: { verdict: "stored", }, };
+      }) as PeerPost;
+
+      const id = `fan-blob-${name}`;
+      const malformed = { id, content: "secret", kind: "blob", ...marker, } as unknown as FanOutContent;
+
+      const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, malformed,);
+
+      expect(result.failed,).toHaveLength(1,);
+      expect(result.failed[0]?.error,).toContain("content clearance denied: blob-chat-markers",);
+      expect(calls,).toEqual([],);
+
+      const rows = await db
+        .selectFrom("mesh_outbox",)
+        .select("id",)
+        .where("content_id", "=", id,)
+        .execute();
+
+      expect(rows,).toHaveLength(0,);
+    });
+  }
 });

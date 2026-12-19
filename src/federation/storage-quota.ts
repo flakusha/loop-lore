@@ -20,6 +20,7 @@
 
 import type { Kysely, } from "kysely";
 import { access, } from "node:fs/promises";
+import { resolveUploadDir, } from "../assets/service/file-system";
 import { AssetType, StorageBudgetScope, StorageEvictionPolicy, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
@@ -130,10 +131,11 @@ export async function assertStorageWriteAllowed(opts: {
   incomingBytes: number;
   assetType: AssetType;
 },): Promise<void> {
+  const uploadDir = resolveUploadDir(opts.uploadDir,);
   const budgets = await budgetsForAssetType(opts.database, opts.assetType,);
   if (budgets.length === 0) { return; }
 
-  if (!(await storageRootReachable(opts.uploadDir,))) {
+  if (!(await storageRootReachable(uploadDir,))) {
     throw new StorageWriteRefusedError(
       "storage is unavailable: the asset directory is not reachable",
       {
@@ -146,7 +148,7 @@ export async function assertStorageWriteAllowed(opts: {
   }
 
   for (const budget of budgets) {
-    await enforceBudget({ ...opts, budget, },);
+    await enforceBudget({ ...opts, uploadDir, budget, },);
   }
 }
 

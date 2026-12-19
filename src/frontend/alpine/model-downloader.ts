@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
+// Cohesive browser downloader: resume, progress, storage guard and SHA-256
+// verification share one download lifecycle.
 
 /**
  * Browser model downloader — fetch with Range resume, progress, and SHA-256
@@ -34,6 +37,10 @@ export interface DownloadOpts {
   resumeFrom?: Uint8Array;
   signal?: AbortSignal;
   onProgress?: (progress: DownloadProgress,) => void;
+  /** Non-fatal advisory (e.g. low free space); refused downloads throw instead. */
+  onWarning?: (message: string,) => void;
+  /** Test seam (defaults to `navigator.storage`). */
+  storage?: StorageEstimateSource | null;
   /** Test seam (defaults to global fetch). */
   fetchImpl?: typeof fetch;
   /** Test seam (defaults to global crypto.subtle). */
@@ -58,6 +65,106 @@ export class DownloadIntegrityError extends Error {
   constructor(reason: string,) {
     super(`Download integrity check failed: ${reason}`,);
     this.name = "DownloadIntegrityError";
+  }
+}
+
+/** Minimal shape of `navigator.storage` used here (the DOM type is unavailable in backend builds). */
+export interface StorageEstimateSource {
+  estimate(): Promise<{ quota?: number; usage?: number }>;
+}
+
+/** Refuse unless free space covers the expected bytes times this margin. */
+export const STORAGE_SAFETY_MARGIN = 1.1;
+/** Warn when free space is below the expected bytes times this margin. */
+export const STORAGE_WARN_MARGIN = 1.25;
+
+/** Storage verdict: `insufficient` refuses, `warn` proceeds with an advisory, `ok` is quiet. */
+export type StorageSpaceCheck =
+  | { ok: true; level: "ok" | "warn"; availableBytes: number; requiredBytes: number }
+  | { ok: false; level: "insufficient"; availableBytes: number; requiredBytes: number };
+
+/** Free space cannot cover the download with the safety margin. */
+export class InsufficientStorageError extends Error {
+  readonly requiredBytes: number;
+  readonly availableBytes: number;
+  constructor(requiredBytes: number, availableBytes: number,) {
+    super(`Not enough storage for download: need ~${requiredBytes} bytes, ~${availableBytes} available`,);
+    this.name = "InsufficientStorageError";
+    this.requiredBytes = requiredBytes;
+    this.availableBytes = availableBytes;
+  }
+}
+
+/**
+ * Resolve the browser storage source, or null where the API is absent.
+ * @returns `navigator.storage` when it exposes `estimate`, else null.
+ */
+export function resolveStorageSource(): StorageEstimateSource | null {
+  if (!("navigator" in globalThis)) { return null; }
+  const nav: unknown = globalThis.navigator;
+  if (nav === null || typeof nav !== "object" || !("storage" in nav)) { return null; }
+  const storage = nav.storage;
+  if (storage === null || typeof storage !== "object" || !("estimate" in storage)) { return null; }
+  if (typeof storage.estimate !== "function") { return null; }
+  // Runtime-checked above; the cast only restores the erased method signature.
+  return storage as StorageEstimateSource;
+}
+
+/**
+ * Compare required bytes against the storage quota estimate.
+ * @param requiredBytes - Extra bytes the download needs (0/unknown skips the check).
+ * @param storage - Storage source; defaults to `navigator.storage`.
+ * @returns Verdict; always `ok` when the estimate API is absent or fails.
+ */
+export async function checkStorageSpace(
+  requiredBytes: number,
+  storage: StorageEstimateSource | null = resolveStorageSource(),
+): Promise<StorageSpaceCheck> {
+  const required = Number.isFinite(requiredBytes,) && requiredBytes > 0 ? requiredBytes : 0;
+  if (required === 0 || storage === null) {
+    return { ok: true, level: "ok", availableBytes: Number.POSITIVE_INFINITY, requiredBytes: required, };
+  }
+
+  let estimate: { quota?: number; usage?: number };
+  try {
+    estimate = await storage.estimate();
+  } catch {
+    return { ok: true, level: "ok", availableBytes: Number.POSITIVE_INFINITY, requiredBytes: required, };
+  }
+
+  const { quota, usage, } = estimate;
+  if (typeof quota !== "number" || !Number.isFinite(quota,)) {
+    return { ok: true, level: "ok", availableBytes: Number.POSITIVE_INFINITY, requiredBytes: required, };
+  }
+
+  const available = quota - (typeof usage === "number" && Number.isFinite(usage,) ? usage : 0);
+  if (available < required * STORAGE_SAFETY_MARGIN) {
+    return { ok: false, level: "insufficient", availableBytes: Math.max(0, available,), requiredBytes: required, };
+  }
+
+  if (available < required * STORAGE_WARN_MARGIN) {
+    return { ok: true, level: "warn", availableBytes: available, requiredBytes: required, };
+  }
+
+  return { ok: true, level: "ok", availableBytes: available, requiredBytes: required, };
+}
+
+/**
+ * Refuse or warn before a download when free space is tight.
+ * @param requiredBytes - Extra bytes needed (0/unknown is a no-op).
+ * @param storage - Explicit storage seam, or undefined for `navigator.storage`.
+ * @param onWarning - Advisory sink for the near-limit case.
+ * @throws {InsufficientStorageError} When free space is below the safety margin.
+ */
+export async function ensureStorageSpace(
+  requiredBytes: number,
+  storage?: StorageEstimateSource | null,
+  onWarning?: (message: string,) => void,
+): Promise<void> {
+  const space = await checkStorageSpace(requiredBytes, storage === undefined ? resolveStorageSource() : storage,);
+  if (!space.ok) { throw new InsufficientStorageError(space.requiredBytes, space.availableBytes,); }
+  if (space.level === "warn") {
+    onWarning?.(`Low storage: need ~${space.requiredBytes} bytes, ~${space.availableBytes} available`,);
   }
 }
 
@@ -100,11 +207,17 @@ export async function downloadModel(opts: DownloadOpts,): Promise<Uint8Array> {
     resumeFrom,
     signal,
     onProgress,
+    onWarning,
+    storage,
     fetchImpl = fetch,
     subtle,
   } = opts;
 
   const prefixLength = resumeFrom?.length ?? 0;
+  if (sizeBytes !== undefined) {
+    await ensureStorageSpace(Math.max(0, sizeBytes - prefixLength,), storage, onWarning,);
+  }
+
   const headers: Record<string, string> = {};
   if (prefixLength > 0) { headers.Range = `bytes=${prefixLength}-`; }
 

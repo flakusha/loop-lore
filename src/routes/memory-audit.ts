@@ -14,6 +14,7 @@
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../db";
 import { listAuditLog, type MemoryAuditAction, } from "../memory/audit";
+import { parseIntOr, } from "../utils/parse-number";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
@@ -91,7 +92,7 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
       };
 
       const action = AUDIT_ACTIONS.find((a,) => a === query.action);
-      const limit = query.limit ? Number.parseInt(query.limit, 10,) : undefined;
+      const limit = query.limit ? parseIntOr(query.limit, Number.NaN,) : undefined;
 
       const result = await listAuditLog(opts.database, parentId, {
         action,

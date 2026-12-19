@@ -14,20 +14,71 @@ import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 // mock.module leaks across files without --isolate; mocking a whole module
 // clobbers every other export it provides (e.g. safeJsonParse in ../utils),
 // breaking unrelated tests that import the same barrel/module.
+import * as realDelete from "../assets/service/delete";
 import * as realPersistGenerated from "../assets/service/persist-generated";
 import * as realAvatarService from "../characters/services/avatar-service";
 import * as realConfigLoad from "../config/load";
 import { createConfigSchema, } from "../config/schema-class";
 // (no realDb import: ../db/index is intentionally unstubbed; see NOTE above)
 import type { Kysely, } from "kysely";
-import type { TemplateModality, } from "../db/enums";
+import { randomUUID, } from "node:crypto";
+import {
+  AssetType,
+  CancelReason,
+  CancelSource,
+  GenerationStatus,
+  MessageRole,
+  type TemplateModality,
+} from "../db/enums";
 import type { DB, } from "../db/schema";
+import { initNsfwRuntimeConfig, resetNsfwRuntimeConfig, } from "../nsfw/runtime-config";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, } from "../test-utils/insert-helpers";
+import { insertActors, insertAssets, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
+import { cancelGeneration, } from "./cancellation-actions/cancel";
+import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
+import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import * as realHonkboxDispatch from "./honkbox-image-dispatch";
 import * as realImageEngine from "./image-engine";
 import type * as imageGenRoute from "./image-gen-route";
 
-// ── Mutable call-history containers (mutated in beforeEach, read in tests) ──────
+import * as realAuxRunner from "../aux-pipeline/runner";
+
+/** Selection the mocked resolver returns; undefined = no stored selection. */
+let resolvedWorkflowForTests: string | undefined;
+/** Resolver calls, for precedence assertions. */
+const workflowResolverCalls: Array<Record<string, unknown>> = [];
+/** Options handed to the failover engine, captured at the route boundary. */
+const failoverOptsCalls: Array<Record<string, unknown>> = [];
+/** Calls into the mocked honkbox dispatch seam. */
+const honkboxCalls: Array<Record<string, unknown>> = [];
+/** Target returned by the mocked honkbox capability gate. */
+let honkboxTargetForTests: Awaited<ReturnType<typeof realHonkboxDispatch.honkboxImageTarget>> | undefined;
+
+/** AUX call history for the drafting path (messages per call). */
+const auxCalls: { role: string; content: string }[][] = [];
+
+/** Result the mocked AUX caller returns; null = model unavailable. */
+let auxResultForTests: { content: string } | null = { content: "drafted prompt", };
+
+async function mockCallAux(
+  _task: unknown,
+  _config: unknown,
+  _db: unknown,
+  messages: { role: string; content: string }[],
+  _opts: unknown,
+) {
+  auxCalls.push(messages,);
+  return auxResultForTests
+    ? {
+      ...auxResultForTests,
+      model: "test-model",
+      provider: "test",
+      latencyMs: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+    }
+    : null;
+}
 
 const generateImagesCalls: Array<[unknown, Record<string, unknown>,]> = [];
 const persistGeneratedCalls: Array<{ links: Array<{ entityType: string; entityId: string; label: string }> }> = [];
@@ -48,6 +99,14 @@ async function mockBindGeneratedAvatar(_db: unknown, opts: { actorId: string; as
 
 /** When set, mockGenerateImages fails with this outcome (provider-error path). */
 let generateError: { ok: false; error: string; status: number } | null = null;
+/** Invoked inside the engine stub to cancel the chat mid-generation. */
+let generateCancel: (() => void) | null = null;
+/** Invoked inside the persist stub to cancel after the asset row exists. */
+let persistCancel: (() => void) | null = null;
+/** Invoked inside the honkbox dispatch stub to cancel after ingest. */
+let honkboxCancel: (() => void) | null = null;
+/** Asset ids the delete stub removed (post-persist discard cleanup). */
+const deletedAssetIds: string[] = [];
 
 // ── Mock implementations ───────────────────────────────────────────────────────
 
@@ -60,6 +119,7 @@ async function mockGenerateImages(
   opts: Record<string, unknown>,
 ) {
   generateImagesCalls.push([_sdConfig, opts,],);
+  generateCancel?.();
   if (generateError) { return generateError; }
   return {
     ok: true,
@@ -81,6 +141,7 @@ async function mockPersistGeneratedImages(
   opts: { links: Array<{ entityType: string; entityId: string; label: string }> },
 ) {
   persistGeneratedCalls.push({ links: opts.links, },);
+  persistCancel?.();
   return [{ asset: mockAsset, duplicate: false, },];
 }
 
@@ -130,46 +191,75 @@ const defaultConfig = {
 // `test:unit`) runs with `--isolate`, where each file gets its own module
 // registry and the mocks cannot leak.
 let handleImageGeneration: typeof imageGenRoute.handleImageGeneration;
+const realFailover = realImageEngine.generateImagesWithFailover;
 
 if (ISOLATED) {
   mock.module("../config/load", () => ({
     ...realConfigLoad,
-    // Merge test overrides over full schema defaults: a bare defaultConfig
-    // drops required sections (server, db, auth, byoKey, dynamicResponse)
-    // for every later file in the process (e2e server boot, handler
-    // policy wiring). Test behavior unchanged — assets/generation still
-    // come from defaultConfig.
     loadConfig: () => ({ ...structuredClone(createConfigSchema().defaults,), ...defaultConfig, }),
   }),);
 
   mock.module("./image-engine", () => ({
     ...realImageEngine,
     generateImages: mockGenerateImages,
+    generateImagesWithFailover: async (
+      ...args: Parameters<typeof realImageEngine.generateImagesWithFailover>
+    ) => {
+      failoverOptsCalls.push(args[2] as unknown as Record<string, unknown>,);
+      return realFailover(...args,);
+    },
   }),);
 
-  // Narrow mocks to the specific submodules the SUT imports. Mocking the
-  // whole `../assets/service` barrel would clobber
-  // detectAssetType/unlinkAsset/getAsset/etc.
   mock.module("../assets/service/persist-generated", () => ({
     ...realPersistGenerated,
     persistGeneratedImages: mockPersistGeneratedImages,
   }),);
 
-  // Avatar Dogfood slice 1: the binding op is mocked so the route tests
-  // exercise gating + plumbing; the op itself has its own real-DB suite
-  // (avatar-service/generated.test.ts).
+  mock.module("../assets/service/delete", () => ({
+    ...realDelete,
+    deleteAsset: async (opts: { assetId: string },) => {
+      deletedAssetIds.push(opts.assetId,);
+      return true;
+    },
+  }),);
+
   mock.module("../characters/services/avatar-service", () => ({
     ...realAvatarService,
     bindGeneratedActorAvatar: mockBindGeneratedAvatar,
   }),);
 
-  // No ../db/index stub (see NOTE above).
+  mock.module("./workflow-selection", () => ({
+    resolveWorkflowForUseCase: async (opts: Record<string, unknown>,) => {
+      workflowResolverCalls.push(opts,);
+      return resolvedWorkflowForTests;
+    },
+  }),);
 
-  // Dynamic import is required: mock.module must be registered BEFORE the
-  // SUT module is evaluated, which a static import cannot guarantee.
+  mock.module("./honkbox-image-dispatch", () => ({
+    ...realHonkboxDispatch,
+    honkboxImageTarget: async () => honkboxTargetForTests,
+    dispatchHonkboxImageJob: async (opts: Record<string, unknown>,) => {
+      honkboxCalls.push(opts,);
+      honkboxCancel?.();
+      return {
+        ok: true,
+        asset: mockAsset,
+        artifactId: "art-1",
+        sha256: "",
+        sizeBytes: 1,
+        annotations: [],
+        artifacts: [{ artifactId: "art-1", asset: mockAsset, sha256: "", sizeBytes: 1, },],
+      };
+    },
+  }),);
+
+  mock.module("../aux-pipeline/runner", () => ({
+    ...realAuxRunner,
+    callAux: mockCallAux,
+  }),);
+
   ({ handleImageGeneration, } = await import("./image-gen-route"));
 }
-// ── Helpers ─────────────────────────────────────────────────────────────────────
 
 /**
  * A freshly MIGRATED test database for the cases that pass no explicit handle.
@@ -179,7 +269,25 @@ if (ISOLATED) {
  */
 async function migratedDb(): Promise<Kysely<DB>> {
   const { db, } = await createTestDb();
+  // The handler's NSFW base gate denies unknown users (user_not_found);
+  // seed the shared test user as an age-gate-passing adult (access.test.ts
+  // pattern) so cases reach the behavior under test.
+  await insertUsers(db, "test-user", "Test User", {
+    id: "test-user" as never,
+    birth_date: "1990-01-01",
+    age_gate_accepted_at: "2026-01-01T00:00:00Z",
+  },);
+
   return db;
+}
+
+/** Seed an age-gate-passing user so the handler's NSFW base gate admits the call. */
+async function seedGateUser(db: Kysely<DB>, id: string,): Promise<void> {
+  await insertUsers(db, id, id, {
+    id: id as never,
+    birth_date: "1990-01-01",
+    age_gate_accepted_at: "2026-01-01T00:00:00Z",
+  },);
 }
 
 /**
@@ -293,10 +401,37 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
 
     expect(generateImagesCalls.length,).toBeGreaterThan(0,);
     const [, opts,] = generateImagesCalls[0]!;
-    expect(opts.lora,).toEqual(LORA_CONFIG,);
+    expect(opts.lora,).toEqual([LORA_CONFIG,],);
   });
 
-  // (3) Opt-in: ComfyUI backend selected + lora → passed through
+  it("normalizes a LoRA array and passes every entry through", async () => {
+    stubDiscoveryProbesHealthy();
+    const configs = [
+      { name: "first", strength: 0.5, backend: "sd-server", },
+      { name: "second", strength: 0.6, backend: "sd-server", },
+    ];
+
+    const body = makeBody({ prompt: "array lora prompt", lora: configs, },);
+    await handleImageGeneration(body, await migratedDb(), "test-user",);
+
+    expect(generateImagesCalls.length,).toBeGreaterThan(0,);
+    const [, opts,] = generateImagesCalls[0]!;
+    expect(opts.lora,).toEqual(configs,);
+  });
+
+  it("rejects an invalid LoRA strength with 400 before generation", async () => {
+    const body = makeBody({
+      prompt: "bad strength",
+      lora: [{ name: "char", strength: 2, backend: "sd-server", },],
+    },);
+
+    const res = await handleImageGeneration(body, await migratedDb(), "test-user",);
+
+    expect(res.status,).toBe(400,);
+    const json = await res.json() as { error: string };
+    expect(json.error,).toContain("strength must be between",);
+    expect(generateImagesCalls.length,).toBe(0,);
+  });
 
   it("passes lora config to generateImages when ComfyUI backend is selected", async () => {
     mock.module("../config/load", () => ({
@@ -345,18 +480,24 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
 
     expect(generateImagesCalls.length,).toBeGreaterThan(0,);
     const [, opts,] = generateImagesCalls[0]!;
-    expect((opts.lora as Record<string, unknown>).name,).toBe("style_lora",);
+    expect((opts.lora as { name: string }[])[0]?.name,).toBe("style_lora",);
   });
 
-  // (4) Missing prompt → HTTP 400
+  // (4) Missing or empty prompt → HTTP 400
 
-  it("returns HTTP 400 when prompt is missing", async () => {
-    const body = makeBody({ prompt: undefined, },);
-    const res = await handleImageGeneration(body, await migratedDb(), "test-user",);
+  it("returns HTTP 400 when prompt is missing or empty", async () => {
+    const db = await migratedDb();
+    try {
+      for (const prompt of [undefined, "",]) {
+        const res = await handleImageGeneration(makeBody({ prompt, },), db, "test-user",);
 
-    expect(res.status,).toBe(400,);
-    const json = await res.json() as { error: string };
-    expect(json.error,).toContain("prompt",);
+        expect(res.status,).toBe(400,);
+        const json = await res.json() as { error: string };
+        expect(json.error,).toContain("prompt",);
+      }
+    } finally {
+      await db.destroy();
+    }
   });
 
   // (5) No sd provider → HTTP 501
@@ -513,7 +654,24 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     expect(json.error,).toContain("Authentication",);
   });
 
-  // (9) Authorization: unknown chat → HTTP 403 (IDOR write guard)
+  it("returns HTTP 403 when the NSFW capability gate denies the principal", async () => {
+    const { db, } = await createTestDb();
+    initNsfwRuntimeConfig({ allowNsfw: false, consentRequired: true, useLlmClassifier: false, },);
+    try {
+      const res = await handleImageGeneration(
+        makeBody({ prompt: "any prompt", chatId: "no-such-chat", },),
+        db,
+        "test-user",
+      );
+
+      expect(res.status,).toBe(403,);
+      const json = await res.json() as { error: string };
+      expect(json.error,).toContain("NSFW access denied",);
+    } finally {
+      resetNsfwRuntimeConfig();
+      await db.destroy();
+    }
+  });
 
   it("returns HTTP 403 when the chat does not exist for this user", async () => {
     const { db, } = await createTestDb();
@@ -534,6 +692,7 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
 
   it("returns HTTP 404 when the prompt template is not found", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "test-user",);
     try {
       const res = await handleImageGeneration(
         makeBody({ prompt: "any prompt", templateId: "tpl-missing", },),
@@ -627,6 +786,16 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
       },).execute();
 
       await insertChats(db, "Linked chat", "test-user", { id: "chat-1", } as never,);
+      await insertActors(db, "Linked User", {
+        id: "linked-actor",
+        user_id: "test-user",
+        owner_id: "test-user",
+      } as never,);
+
+      await insertMessages(db, "chat-1", "linked-actor", MessageRole.Assistant, "hello", {
+        id: "msg-1",
+      },);
+
       const res = await handleImageGeneration(
         makeBody({ prompt: "linked", messageId: "msg-1", chatId: "chat-1", },),
         db,
@@ -652,7 +821,6 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
   });
 },);
 
-// ── /image ComfyUI-first opt-in routing (TASK-sd-cpp-provider) ──────────────
 describeOrSkip("handleImageGeneration — comfyUiFirst routing", () => {
   beforeEach(() => {
     generateImagesCalls.length = 0;
@@ -732,6 +900,45 @@ describeOrSkip("handleImageGeneration — comfyUiFirst routing", () => {
 
     expect(firstConfig.name,).toBe("test-sdcpp",);
   });
+
+  afterEach(() => {
+    // State restore for later suites: this file's mock.module registrations
+    // are process-global and cannot be unregistered, so the LAST loadConfig
+    // wins for everything that runs afterwards. Re-register the gate-free
+    // openai config (the state test (7) established before this describe
+    // existed) after each routing test.
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        generation: {
+          ...structuredClone(createConfigSchema().defaults,).generation,
+          providers: {
+            ...structuredClone(createConfigSchema().defaults,).generation.providers,
+            sd: [
+              {
+                name: "test-openai",
+                label: "Test OpenAI",
+                baseUrl: "http://127.0.0.1:8080/v1",
+                apiFamily: "openai",
+                purpose: "generate",
+                defaults: {
+                  width: 512,
+                  height: 512,
+                  steps: 20,
+                  cfgScale: 7,
+                  negativePrompt: "",
+                  sampler: "Euler",
+                },
+                timeout: 30_000,
+                generationTimeout: 120_000,
+              },
+            ],
+          },
+        },
+      }),
+    }),);
+  },);
 
   afterEach(() => {
     // State restore for later suites: this file's mock.module registrations
@@ -875,6 +1082,7 @@ describeOrSkip("handleImageGeneration — bindActorAvatar (Avatar Dogfood slice 
 
   it("answers 404 for a missing actor without generating", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "avatar-user",);
     try {
       const res = await handleImageGeneration(
         makeBody({ bindActorAvatar: "no-such-actor", },),
@@ -911,6 +1119,7 @@ describeOrSkip("handleImageGeneration — bindActorAvatar (Avatar Dogfood slice 
 
   it("does not bind (and reports avatarId null) without bindActorAvatar", async () => {
     const { db, } = await createTestDb();
+    await seedGateUser(db, "test-user",);
     try {
       const res = await handleImageGeneration(makeBody(), db, "test-user",);
 
@@ -919,6 +1128,476 @@ describeOrSkip("handleImageGeneration — bindActorAvatar (Avatar Dogfood slice 
       const json = await res.json() as { data: Array<{ avatarId: string | null }> };
       expect(json.data[0]?.avatarId,).toBeNull();
     } finally {
+      await db.destroy();
+    }
+  });
+},);
+
+describeOrSkip("handleImageGeneration — setAsChatBackground", () => {
+  beforeEach(() => {
+    generateImagesCalls.length = 0;
+    persistGeneratedCalls.length = 0;
+  },);
+
+  /** Seed a user + a chat owned by that user (passes checkChatAccess). */
+  async function seedBgChat(db: Kysely<DB>, userId: string, chatId: string,) {
+    await db.insertInto("users",).values({
+      id: userId,
+      username: userId,
+      display_name: "Bg User",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await insertChats(db, "BG Chat", userId, { id: chatId, },);
+  }
+
+  it("leaves default generation unchanged (no catalog row or assignment)", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await seedBgChat(db, "bg-user", "bg-chat-default",);
+      const res = await handleImageGeneration(
+        makeBody({ chatId: "bg-chat-default", },),
+        db,
+        "bg-user",
+      );
+
+      expect(res.status,).toBe(200,);
+      const backgrounds = await db.selectFrom("chat_backgrounds",).selectAll().execute();
+      const assignments = await db.selectFrom("chat_background_assignments",).selectAll().execute();
+      expect(backgrounds,).toHaveLength(0,);
+      expect(assignments,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("flag creates a static catalog row + assignment using the first asset", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await seedBgChat(db, "bg-user", "bg-chat-flag",);
+      // The mocked persist result is "asset-1"; asset_id has an FK to assets.
+      await insertAssets(
+        db,
+        "bg-user",
+        "generated-abc12345.png",
+        "image/png",
+        AssetType.Image,
+        1,
+        "/tmp/generated-abc12345.png",
+        {
+          id: "asset-1",
+        },
+      );
+
+      const res = await handleImageGeneration(
+        makeBody({ chatId: "bg-chat-flag", setAsChatBackground: true, },),
+        db,
+        "bg-user",
+      );
+
+      expect(res.status,).toBe(200,);
+      const bg = await db.selectFrom("chat_backgrounds",).selectAll().executeTakeFirst();
+      expect(bg,).toMatchObject({
+        name: "Generated image asset-1",
+        type: "static",
+        asset_id: "asset-1",
+      },);
+
+      const assignment = await db
+        .selectFrom("chat_background_assignments",)
+        .selectAll()
+        .where("chat_id", "=", "bg-chat-flag",)
+        .executeTakeFirst();
+
+      expect(assignment?.background_id,).toBe(bg!.id,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("flag without chatId is a no-op", async () => {
+    const { db, } = await createTestDb();
+    await seedGateUser(db, "bg-user",);
+    try {
+      const res = await handleImageGeneration(makeBody({ setAsChatBackground: true, },), db, "bg-user",);
+
+      expect(res.status,).toBe(200,);
+      const backgrounds = await db.selectFrom("chat_backgrounds",).selectAll().execute();
+      const assignments = await db.selectFrom("chat_background_assignments",).selectAll().execute();
+      expect(backgrounds,).toHaveLength(0,);
+      expect(assignments,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+},);
+
+describeOrSkip("handleImageGeneration — prompt length bound", () => {
+  it("400s a prompt of 2001 characters with the bound message", async () => {
+    const db = await migratedDb();
+    await seedGateUser(db, "prompt-bound-image-user",);
+    try {
+      const res = await handleImageGeneration(
+        { prompt: "x".repeat(2_001,), },
+        db,
+        "prompt-bound-image-user",
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe("prompt must be 1..2000 characters",);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("passes a 2000-character prompt past the bound", async () => {
+    const db = await migratedDb();
+    try {
+      // Malformed size is the next gate after the prompt bound: reaching it
+      // proves the 2000-character body was accepted by the bound check.
+      const res = await handleImageGeneration(
+        { prompt: "x".repeat(2_000,), size: "bogus", },
+        db,
+        "prompt-bound-image-user",
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe(`Invalid size "bogus": expected "WIDTHxHEIGHT"`,);
+    } finally {
+      await db.destroy();
+    }
+  });
+},);
+
+/**
+ * Seed the user + chat rows and register a cancellable active generation.
+ * @param db - test database
+ * @param ids - owning user and the chat the generation is bound to
+ * @returns cancel (fires the route's discard flag) and restore (test cleanup)
+ */
+async function beginCancelableGeneration(
+  db: Kysely<DB>,
+  { chatId, userId, }: { chatId: string; userId: string },
+) {
+  const attemptId = randomUUID();
+  const previousGen = activeGenerations.get(attemptId,);
+  const previousChat = chatToAttempt.get(chatId,);
+  // Only the fields cancelGeneration touches are needed; the cast keeps this
+  // route test independent of the full ActiveGeneration fixture.
+  const active = {
+    attemptId,
+    chatId,
+    status: GenerationStatus.Streaming,
+    abortController: new AbortController(),
+    repetitionDetector: { getBufferText: () => "", },
+    sideEffectJobs: undefined,
+    events: undefined,
+  } as unknown as ActiveGeneration;
+
+  await db.insertInto("users",).values({
+    id: userId,
+    username: userId,
+    display_name: "Discard User",
+    role: "solo",
+    status: "active",
+    settings: "{}",
+  },).execute();
+
+  await insertChats(db, "Discard Chat", userId, { id: chatId, },);
+  activeGenerations.set(attemptId, active,);
+  chatToAttempt.set(chatId, attemptId,);
+
+  return {
+    cancel: () =>
+      cancelGeneration({
+        attemptId,
+        reason: CancelReason.UserCancel,
+        source: CancelSource.User,
+        detail: "stop",
+      },),
+    restore: () => {
+      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
+      else { activeGenerations.set(attemptId, previousGen,); }
+
+      if (previousChat === undefined) { chatToAttempt.delete(chatId,); }
+      else { chatToAttempt.set(chatId, previousChat,); }
+    },
+  };
+}
+
+describeOrSkip("handleImageGeneration — discard on cancel", () => {
+  it("409s without persisting when the chat is cancelled mid-generation", async () => {
+    persistGeneratedCalls.length = 0;
+    stubDiscoveryProbesHealthy();
+    const chatId = randomUUID();
+    const userId = "discard-image-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+
+    try {
+      generateCancel = generation.cancel;
+
+      const res = await handleImageGeneration(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(await res.json(),).toEqual({ error: "Generation cancelled", status: 409, },);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      generateCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
+      await db.destroy();
+    }
+  });
+
+  it("deletes the persisted asset when the chat is cancelled after persistence", async () => {
+    persistGeneratedCalls.length = 0;
+    deletedAssetIds.length = 0;
+    stubDiscoveryProbesHealthy();
+    const chatId = randomUUID();
+    const userId = "discard-persist-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+    persistCancel = generation.cancel;
+
+    try {
+      const res = await handleImageGeneration(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(persistGeneratedCalls,).toHaveLength(1,);
+      expect(deletedAssetIds,).toEqual(["asset-1",],);
+    } finally {
+      persistCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
+      await db.destroy();
+    }
+  });
+},);
+
+// ── Stored workflow selection (useCase: image.generate) ─────────────────────────
+
+describeOrSkip("handleImageGeneration — workflow selection", () => {
+  beforeEach(() => {
+    generateImagesCalls.length = 0;
+    workflowResolverCalls.length = 0;
+    failoverOptsCalls.length = 0;
+    resolvedWorkflowForTests = undefined;
+  },);
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    resolvedWorkflowForTests = undefined;
+  },);
+
+  it("uses the resolved stored workflow when the body omits workflow", async () => {
+    stubDiscoveryProbesHealthy();
+    resolvedWorkflowForTests = "stored-image-wf";
+
+    const res = await handleImageGeneration(makeBody(), await migratedDb(), "test-user",);
+
+    expect(res.status,).toBe(200,);
+    expect(workflowResolverCalls,).toHaveLength(1,);
+    expect(workflowResolverCalls[0],).toMatchObject({
+      userId: "test-user",
+      useCase: "image.generate",
+      fallback: undefined,
+    },);
+
+    const opts = failoverOptsCalls[0]!;
+    expect(opts.workflow,).toBe("stored-image-wf",);
+  });
+
+  it("keeps an explicit body workflow and skips the resolver", async () => {
+    stubDiscoveryProbesHealthy();
+    resolvedWorkflowForTests = "stored-image-wf";
+
+    await handleImageGeneration(
+      makeBody({ workflow: "explicit-image-wf", },),
+      await migratedDb(),
+      "test-user",
+    );
+
+    expect(workflowResolverCalls,).toHaveLength(0,);
+    const opts = failoverOptsCalls[0]!;
+    expect(opts.workflow,).toBe("explicit-image-wf",);
+  });
+
+  it("passes the resolver result through when nothing is stored", async () => {
+    stubDiscoveryProbesHealthy();
+
+    await handleImageGeneration(makeBody(), await migratedDb(), "test-user",);
+
+    expect(workflowResolverCalls,).toHaveLength(1,);
+    const opts = failoverOptsCalls[0]!;
+    expect(opts.workflow,).toBeUndefined();
+  });
+},);
+
+describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
+  beforeEach(() => {
+    honkboxCalls.length = 0;
+    generateImagesCalls.length = 0;
+    failoverOptsCalls.length = 0;
+    persistGeneratedCalls.length = 0;
+    honkboxTargetForTests = {
+      endpoint: { baseUrl: "http://127.0.0.1:9010/v1", },
+      probe: { ok: true, supported: true, },
+    } as unknown as Awaited<ReturnType<typeof realHonkboxDispatch.honkboxImageTarget>>;
+  },);
+
+  afterEach(() => {
+    honkboxTargetForTests = undefined;
+    globalThis.fetch = originalFetch;
+  },);
+
+  it("uses one honkbox job when no local sd provider is configured", async () => {
+    // Earlier no-provider cases remock config/load process-globally; this
+    // test owns its own import with no local sd provider.
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        ...defaultConfig,
+        generation: { providers: { sd: [], }, },
+      }),
+    }),);
+
+    const { handleImageGeneration: handleHonkbox, } = await import("./image-gen-route");
+    const res = await handleHonkbox(makeBody(), await migratedDb(), "test-user",);
+
+    expect(res.status,).toBe(200,);
+    expect(generateImagesCalls,).toHaveLength(0,);
+    expect(honkboxCalls,).toHaveLength(1,);
+    expect(persistGeneratedCalls,).toHaveLength(0,);
+    const body = (await res.json()) as { data: Array<{ id: string }> };
+    expect(body.data[0]?.id,).toBe("asset-1",);
+  });
+
+  it("refuses a foreign messageId without chatId before any dispatch", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await db.insertInto("users",).values({
+        id: "foreign-user",
+        username: "foreign-user",
+        display_name: "Foreign User",
+        role: "solo",
+        status: "active",
+        settings: "{}",
+      },).execute();
+
+      await insertActors(db, "Foreign User", {
+        id: "foreign-actor",
+        user_id: "foreign-user",
+        owner_id: "foreign-user",
+      } as never,);
+
+      await insertChats(db, "Foreign chat", "foreign-user", { id: "foreign-chat", } as never,);
+      await insertMessages(db, "foreign-chat", "foreign-actor", MessageRole.Assistant, "private", {
+        id: "foreign-msg",
+      },);
+
+      const res = await handleImageGeneration(
+        makeBody({ messageId: "foreign-msg", },),
+        db,
+        "test-user",
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(400,);
+      expect(res.status,).toBeLessThan(500,);
+      expect(honkboxCalls,).toHaveLength(0,);
+      expect(generateImagesCalls,).toHaveLength(0,);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  beforeEach(() => {
+    auxCalls.length = 0;
+    auxResultForTests = { content: "drafted prompt", };
+    generateImagesCalls.length = 0;
+  },);
+
+  it("returns a drafted prompt for admission instead of generating", async () => {
+    const db = await migratedDb();
+    try {
+      const userId = await insertUsers(db, "draft-user", "Draft User",);
+      const charId = await insertActors(db, "Iria", { description: "an elf ranger", },);
+      const chatId = await insertChats(db, "Tavern", userId,);
+      const messageId = await insertMessages(db, chatId, charId, MessageRole.Assistant, "The door creaks open.", {
+        created_at: "2026-01-01T00:00:01Z",
+      },);
+
+      const res = await handleImageGeneration({ chatId, messageId, }, db, userId,);
+
+      expect(res.status,).toBe(200,);
+      const json = (await res.json()) as {
+        requiresConfirmation?: boolean;
+        draft?: { prompt?: string; mode?: string; detail?: string; profileId?: string };
+      };
+
+      expect(json.requiresConfirmation,).toBe(true,);
+      expect(json.draft?.prompt,).toBe("drafted prompt",);
+      expect(json.draft?.mode,).toBe("last",);
+      expect(json.draft?.detail,).toBe("balanced",);
+      expect(json.draft?.profileId,).toBeTruthy();
+      expect(generateImagesCalls,).toHaveLength(0,);
+      expect(auxCalls,).toHaveLength(1,);
+      expect(auxCalls[0]![0]!.role,).toBe("system",);
+      expect(auxCalls[0]![1]!.content,).toContain("The door creaks open.",);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("returns 422 without generating when the drafting model is unavailable", async () => {
+    auxResultForTests = null;
+    const db = await migratedDb();
+    try {
+      const userId = await insertUsers(db, "draft-user", "Draft User",);
+      const chatId = await insertChats(db, "Quiet room", userId,);
+
+      const res = await handleImageGeneration({ chatId, }, db, userId,);
+
+      expect(res.status,).toBe(422,);
+      const json = (await res.json()) as { error?: string };
+      expect(json.error,).toBe("image_prompt_draft_unavailable",);
+      expect(generateImagesCalls,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("deletes the ingested asset when the job is cancelled after ingest", async () => {
+    deletedAssetIds.length = 0;
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        ...defaultConfig,
+        generation: { providers: { sd: [], }, },
+      }),
+    }),);
+
+    const { handleImageGeneration: handleHonkbox, } = await import("./image-gen-route");
+    const chatId = randomUUID();
+    const userId = "discard-honkbox-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+    honkboxCancel = generation.cancel;
+
+    try {
+      const res = await handleHonkbox(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(honkboxCalls,).toHaveLength(1,);
+      expect(deletedAssetIds,).toEqual(["asset-1",],);
+    } finally {
+      honkboxCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
       await db.destroy();
     }
   });

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { ageGateConfig, initAgeGate, } from "@/age-gate/controller";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { ageGateConfig, initAgeGate, } from "../../../../src/age-gate/controller";
 import {
   configureAssistantQuota,
   enforceQuota,
   QuotaExceededError,
-} from "@/assistant/quota/engine";
-import { quotaStorageOptions, } from "@/assistant/quota/storage";
-import { createLogger, getLogger, type LogLevel, setGlobalLogger, } from "@/logger";
+} from "../../../../src/assistant/quota/engine";
+import { quotaStorageOptions, } from "../../../../src/assistant/quota/storage";
 import {
   getRuntimeNsfwConfig,
   initNsfwRuntimeConfig,
   resetNsfwRuntimeConfig,
-} from "@/nsfw/runtime-config";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+} from "../../../../src/nsfw/runtime-config";
+import { createLogger, getLogger, type LogLevel, setGlobalLogger, } from "../logger";
 import {
   applyConfigChange,
   applyConfigWrite,
@@ -182,13 +182,14 @@ describe("applyHotConfig", () => {
     expect(entries,).toContain(40,);
   });
 
-  test("applies ageGate.enabled live", () => {
+  test("applies only the changed ageGate file path", () => {
     const config = makeConfig();
     config.ageGate.enabled = true;
-    config.ageGate.minimumAge = 21;
     applyConfigChange("age-gate", config,);
-    expect(ageGateConfig.get().enabled,).toBe(true,);
-    expect(ageGateConfig.get().minimumAge,).toBe(21,);
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+    },);
   });
 
   test("applies nsfw.allowNsfw live", () => {
@@ -216,6 +217,32 @@ describe("applyConfigWrite", () => {
     const applied = applyConfigWrite("ageGate.enabled", "true",);
     expect(applied,).toBe(true,);
     expect(ageGateConfig.get().enabled,).toBe(true,);
+  });
+
+  test("system_config write of minimumAge keeps enabled=true", () => {
+    initAgeGate({ ...AGE_GATE_DEFAULTS, enabled: true, },);
+
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+      minimumAge: 21,
+    },);
+  });
+
+  test("an admin age-gate override survives a config-file reload", () => {
+    initAgeGate(makeConfig().ageGate,);
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+
+    const reloaded = makeConfig();
+    reloaded.ageGate.minimumAge = 21;
+    applyConfigChange("config", reloaded,);
+
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+      minimumAge: 21,
+    },);
   });
 
   test("coerces string value to the leaf type", () => {
@@ -256,5 +283,47 @@ describe("applyConfigWrite", () => {
 
     expect(getRuntimeNsfwConfig().allowNsfw,).toBe(false,);
     expect(change.changedPaths,).not.toContain("nsfw.allowNsfw",);
+  });
+
+  test("a second admin write still carries the first override in the emitted snapshot", () => {
+    initConfigHotApply(makeConfig(),);
+    const changes: ConfigChange[] = [];
+    const unsub = onConfigChange((change,) => {
+      changes.push(change,);
+    },);
+
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+
+    const last = changes.at(-1,);
+    expect(last?.config.ageGate.enabled,).toBe(true,);
+    expect(last?.config.ageGate.minimumAge,).toBe(21,);
+    unsub();
+  });
+
+  test("sequential writes: second wins, no lost update, live config after each", () => {
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+    expect(ageGateConfig.get().enabled,).toBe(true,);
+
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+    expect(ageGateConfig.get().minimumAge,).toBe(21,);
+    // The first write is not lost by the second.
+    expect(ageGateConfig.get().enabled,).toBe(true,);
+
+    // The same key twice: the later value wins.
+    expect(applyConfigWrite("ageGate.minimumAge", "18",),).toBe(true,);
+    expect(ageGateConfig.get().minimumAge,).toBe(18,);
+  });
+
+  test("a write after a config-file reload does not lose the earlier admin override", () => {
+    expect(applyConfigWrite("assistant.quotaWindowMs", "60000",),).toBe(true,);
+    expect(quotaStorageOptions().windowMs,).toBe(60_000,);
+
+    // The file watcher can fire between two admin writes; the persisted
+    // override is not superseded by it.
+    applyConfigChange("config", makeConfig(),);
+
+    expect(applyConfigWrite("assistant.quotaLimitPerWindow", "7",),).toBe(true,);
+    expect(quotaStorageOptions(),).toEqual({ windowMs: 60_000, limitPerWindow: 7, },);
   });
 });

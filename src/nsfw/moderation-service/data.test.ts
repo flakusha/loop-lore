@@ -16,7 +16,7 @@ import {
   insertModerationActions,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { deleteUserData, exportUserData, } from "./data";
+import { deleteUserData, EXPORT_FLAGS_MAX, exportUserData, } from "./data";
 import type { NsfwModerationServiceContext, } from "./types";
 
 let db: Kysely<DB>;
@@ -270,6 +270,28 @@ describe("exportUserData", () => {
     expect(row?.meta,).toContain("10.0.0.1",);
   });
 
+  test("a rejected leg is warned and degrades to null/[] instead of silently shrinking the bundle", async () => {
+    const ctx = makeCtx();
+    const failingCtx: NsfwModerationServiceContext = {
+      ...ctx,
+      getPreferences: mock(async () => {
+        throw new Error("prefs store unavailable",);
+      },),
+      getAuditLog: mock(async () => {
+        throw new Error("audit store unavailable",);
+      },),
+    };
+
+    const exported = await exportUserData({ thisL: failingCtx, userId: TARGET, exportedBy: ADMIN, },);
+
+    expect(exported.preferences,).toBeNull();
+    expect(exported.actions,).toEqual([],);
+    const warn = failingCtx.log.warn as ReturnType<typeof mock>;
+    expect(warn.mock.calls.length,).toBe(2,);
+    expect(String(warn.mock.calls[0],),).toContain("preferences",);
+    expect(String(warn.mock.calls[1],),).toContain("audit-log",);
+  });
+
   test("free-text fields (`reason`, `description`) are length-capped to a preview in the bundle", async () => {
     const ctx = makeCtx();
     const longReason = "X".repeat(500,);
@@ -320,9 +342,105 @@ describe("exportUserData", () => {
 
     expect(exported.flags.length,).toBeGreaterThan(0,);
     for (const flag of exported.flags) {
-      const desc = (flag as { description?: string }).description ?? "";
+      const desc = flag.description ?? "";
       expect(desc.length,).toBeLessThanOrEqual(201,);
       expect(desc.endsWith("…",),).toBe(true,);
     }
+  });
+
+  test("exportUserData honors limit/offset pagination for content_flags", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < 3; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-page-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
+    }
+
+    const page1 = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, limit: 2, offset: 0, },);
+    expect(page1.flags.length,).toBe(2,);
+
+    const page2 = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, limit: 2, offset: 2, },);
+    expect(page2.flags.length,).toBe(1,);
+  });
+
+  test("exports every flag when no limit is given (no silent GDPR truncation)", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < 101; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-all-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-all-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
+    }
+
+    const exported = await exportUserData({ thisL: ctx, userId: TARGET, exportedBy: ADMIN, },);
+    expect(exported.flags.length,).toBe(101,);
+  });
+
+  test("non-finite limit/offset fall back safely instead of binding NaN/Infinity", async () => {
+    const ctx = makeCtx();
+    await insertFlag(TARGET, "m-non-finite",);
+
+    const exported = await exportUserData({
+      thisL: ctx,
+      userId: TARGET,
+      exportedBy: ADMIN,
+      limit: Number.NaN,
+      offset: Number.POSITIVE_INFINITY,
+    },);
+
+    expect(exported.flags.length,).toBe(1,);
+  });
+
+  test("EXPORT_FLAGS_MAX caps an explicit export limit", async () => {
+    const ctx = makeCtx();
+    for (let i = 0; i < EXPORT_FLAGS_MAX + 1; i++) {
+      await db.insertInto("content_flags",).values({
+        id: `flag-capped-${i}`,
+        reporter_id: TARGET,
+        content_type: "message",
+        content_id: `m-capped-${i}`,
+        chat_id: null,
+        world_id: null,
+        flag_reason: "spam",
+        description: null,
+        status: "pending",
+        resolution: null,
+        resolved_by: null,
+        resolved_at: null,
+        created_at: new Date(Date.now() + i,).toISOString(),
+      },).execute();
+    }
+
+    const exported = await exportUserData({
+      thisL: ctx,
+      userId: TARGET,
+      exportedBy: ADMIN,
+      limit: EXPORT_FLAGS_MAX + 100,
+    },);
+
+    expect(exported.flags.length,).toBe(EXPORT_FLAGS_MAX,);
   });
 });

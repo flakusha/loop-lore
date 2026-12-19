@@ -20,6 +20,8 @@
 
 import type { VnCompositeStep, VnTemplate, } from "./template-engine";
 
+import { sleep, } from "../../../utils";
+
 /** One skipped step and why. */
 export interface CompositeSkip {
   index: number;
@@ -248,7 +250,7 @@ export async function executeCompositeSteps(opts: {
   apply: (step: VnCompositeStep,) => boolean;
   wait?: (ms: number,) => Promise<void>;
 },): Promise<CompositeRunResult> {
-  const wait = opts.wait ?? defaultWait;
+  const wait = opts.wait ?? sleep;
   const result: CompositeRunResult = { applied: 0, skipped: [], };
 
   for (const [index, step,] of opts.steps.entries()) {
@@ -269,11 +271,4 @@ export async function executeCompositeSteps(opts: {
   }
 
   return result;
-}
-
-/** Real-time wait used when no `wait` injector is supplied. */
-function defaultWait(ms: number,): Promise<void> {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms,);
-  return promise;
 }

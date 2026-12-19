@@ -13,7 +13,7 @@ import { SCENE_ID_ATTR, } from "../../scene/view-mode";
 import { destroyVnRenderer, getVnScenes, initVnRenderer, type VnMessage, } from "../../vn";
 import { renderQaReport, runQaCheck, type VnQaReport, } from "../../vn/qa-mode";
 import { jsonParseOr, } from "../json";
-import type { GmConfig, Message, } from "../types";
+import type { ChatState, GmConfig, Message, } from "../types";
 
 /**
  * Map a chat-page message to the VN renderer's message shape.
@@ -23,12 +23,28 @@ import type { GmConfig, Message, } from "../types";
 export function toVnMessage(m: Message,): VnMessage {
   const role = m.role as VnMessage["role"];
   const isVnRole = ["assistant", "user", "system",].includes(role,);
+  const resolvedRole: VnMessage["role"] = isVnRole ? role : "narration";
+  const displayName = m.actor_name ??
+    (resolvedRole === "user" ? "You" : resolvedRole === "system" ? "System" : "Character");
+
+  const speakerId = resolvedRole === "narration"
+    ? null
+    : (m.actor_id ?? (displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-",).replace(/^-+|-+$/g, "",) || resolvedRole));
+
+  const cast = m.cast ?? (speakerId === null
+    ? []
+    : [{ characterId: speakerId, name: displayName, avatarAssetId: m.avatar_asset_id, },]);
+
   return {
     id: m.id,
-    role: isVnRole ? role : "narration",
+    role: resolvedRole,
     name: m.actor_name,
     content: m.content,
     thinking: m.thinking,
+    avatar_asset_id: m.avatar_asset_id,
+    emotion: m.emotion,
+    speakerId,
+    cast,
     attachments: m.attachments as VnMessage["attachments"],
   };
 }
@@ -151,5 +167,21 @@ export const vnQaActions = {
     if (container && this._vnQaReport) {
       renderQaReport(this._vnQaReport, container,);
     }
+  },
+
+  /**
+   * (Re)render the active chat as a VN scene when VN mode is enabled, or tear
+   * the renderer down when it is disabled. Reads the chat's persisted
+   * gm_config so the renderer and the settings modal stay in sync.
+   */
+  updateVnMode(this: ChatState,) {
+    const chat = this.chats.find((c: { id: string; world_id?: string },) => c.id === this.activeChat);
+    syncVnRenderer(
+      this.messages,
+      chat?.gm_config,
+      this._vnEnabled,
+      this.activeChat ?? undefined,
+      { worldId: chat?.world_id, },
+    );
   },
 };

@@ -3,7 +3,7 @@
 
 # TASK: Image-edit run route — authz + error-shape regression cover
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-reference-conditioned-generation
@@ -73,24 +73,54 @@ owns it. Do not duplicate that fix here.
 
 ## Acceptance Criteria
 
-- [ ] Every claim in the Context above is re-verified against the code at HEAD and
-      any drift found is either fixed here or filed as its own ticket with a link
+- [x] Every claim in the Context above is re-verified against the code at HEAD and
+      any drift found is either fixed here or filed as its own ticket with a link (see Status Notes)
 - [ ] The authz invariants stay pinned. Four are already asserted at
       `src/image-edit/routes.coverage.test.ts:304-351` — 401 unauthenticated
       (`:305`), 403 foreign `chatId` (`:313`), 403 foreign `messageId` (`:326`),
       403 unknown `messageId` (`:339`) — and this ticket keeps them passing.
       A fifth, **403 unknown `chatId`**, is a NEW test this ticket must write: the
       `no chat oracle` case is covered for `messageId` but not for `chatId`, and an
-      unrecognized chat id must not fall through to a 500 or a run
-- [ ] The error-shape matrix for `POST /api/v1/image-edit/run` is complete and
+      unrecognized chat id must not fall through to a 500 or a run (already present
+      at HEAD in the authz describe — see Status Notes; envelope shape pinned here)
+- [x] The error-shape matrix for `POST /api/v1/image-edit/run` is complete and
       asserted — every status the handler can return, in the shared `jsonError` /
-      `jsonResponse` envelope, including the 401 and 403 paths
-- [ ] One explicit assertion that the response never references an asset id that
+      `jsonResponse` envelope, including the 401 and 403 paths (the hand-rolled
+      401 body without `code`/`meta` is pinned explicitly)
+- [x] One explicit assertion that the response never references an asset id that
       does not exist (the anti-dangling invariant `TASK-comfyui-first-class-mount-image-edit-routes-verify-asset-per.md`
       describes), since that ticket remains open
-- [ ] Stale `/api/*` doc comments in `src/image-edit/` are absent (grep-verified)
-      and a check exists so they cannot come back
-- [ ] The epic's Phase 0 authz and Phase 1 error-shape items are shown to be either
+- [x] Stale `/api/*` doc comments in `src/image-edit/` are absent (grep-verified)
+      and a check exists so they cannot come back (fs-walk guard test)
+- [x] The epic's Phase 0 authz and Phase 1 error-shape items are shown to be either
       already satisfied or newly satisfied here, with evidence — the checklist is
       **not** edited by this ticket
-- [ ] `bun run check` green
+- [ ] `bun run check` green (full run owned by the finalize; scoped gates
+      `lint - eslint,format - dprint,typecheck - backend,md - lint` green here)
+
+## Status Notes
+
+Re-verified at HEAD (branch `nc-imgedit-authz-matrix-2026-11-29`, base dev
+`e1eb1c91`). Implementation lives in `packages/assets/src/image-edit/`; the
+`src/image-edit/*` paths are re-export shims.
+
+| Claim | Where it holds now | Verdict |
+| --- | --- | --- |
+| `handleRun` takes `opts?: HandleRunAuth`, calls `authorizeRunLinkage` | `packages/assets/src/image-edit/routes.ts:146-161` | holds (line drift from `:74/:78`) |
+| 401 without `userId`; `checkChatAccess` on `chatId` + `messageId` | `packages/assets/src/image-edit/run-authz.ts:25-53` | holds verbatim |
+| Mount derives + forwards `userId`/`userRole` | `routes.ts:433-437` | holds (line drift) |
+| 401 unauth, 403 foreign chatId/messageId, 403 unknown messageId asserted | authz describe, coverage test | holds (line drift from `:304-351`) |
+| 403 unknown **chatId** is NEW here | already present at HEAD, authz describe | **drift — regression already shipped**; envelope shape pinned by this ticket |
+| 400/404/500 error-shape cover | run describe | holds (line drift from `:353-498`) |
+| Provider persists with `ownerId` + `linkAsset` | `providers/comfyui-provider.ts:260-287` | holds (line drift from `:166-197`) |
+| Ownership BUG Done, pinned by `comfyui-owner.test.ts` | file present, suite green | holds |
+| Stale `/api/image-edit` doc comments absent | grep over `packages/assets/src/image-edit/` empty | holds |
+
+Drift items (no new ticket warranted): the unknown-`chatId` 403 test the ticket
+filed to add already exists — only the record was stale; the 401 response
+hand-rolls `Response.json({ error, status })` without the shared `code`/`meta`
+envelope (left as-is, pinned by test).
+
+Scope notes: the falsy required-params gap in `handleRun` (owned by
+`TASK-comfyui-template-parameter-validation.md`) was NOT touched; the epic
+checklist was NOT edited.

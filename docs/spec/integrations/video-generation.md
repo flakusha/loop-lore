@@ -83,6 +83,34 @@ per-LLM-registry scan and video providers are not in that registry, so a
 health check here would always read "unknown". Render failure already
  surfaces per-candidate via engine failover (timeout → 504, failure → 502).
 
+## Owner-scoped job control and deferral
+
+Three POST routes share one owner check (`404` for foreign ids, never `403`):
+`/api/v1/generation/jobs/:id/cancel`, `/retry` and `/defer`. Cancel marks a
+pending job terminal (499), clears its async record and invokes the live IVSS
+run closure when one was registered. Retry of a terminal job resubmits its
+original inputs once; a repeated retry returns the same replacement id, and a
+running job refuses retry (409). Defer parks an unstarted job until
+`scheduledFor` — submit accepts the same field for wait-vs-delay — and stores
+the state in `request_results.progress` through `src/async/store.ts`, so no new
+column or migration is needed. Due jobs resume through the existing gate on the
+next status read or submit (lazy pump in `src/generation/video-jobs.ts`), with
+no background daemon. A running job cannot be deferred: no suspend/resume seam
+exists. The Web caller is `videoJobControls()` under `src/frontend/alpine/`.
+
+## Restart behaviour
+
+While a fragment render runs, the pipeline stamps the ComfyUI prompt id on
+the fragment row (`scenario_fragments.provider_job_id`). If the process
+dies mid-render, boot reconciliation (`src/generation/ivss/restart-reconcile.ts`)
+asks the configured ComfyUI backend whether that prompt finished: a finished
+render is adopted — its clip and latent are persisted and the fragment/scene
+are marked Completed/Ready — while a render that is still running, failed,
+unknown to the provider, unreachable (10s boot poll budget), or offloaded to
+honkbox (whose job id ComfyUI does not know) is failed with `restart_interrupted`
+and becomes re-runnable. Without a configured ComfyUI video provider every
+interrupted fragment is failed, exactly as before adoption existed.
+
 ## References
 
 - Gate: `src/generation/video-dispatch-gate.ts`

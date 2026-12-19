@@ -249,22 +249,22 @@ export class ProfessionsService {
 
   /**
    * Unlock a specialization for a profession.
+   *
+   * The unlock level is fixed server-side at 1 (the module has no
+   * specialization definition table to derive it from, and a caller-chosen
+   * requirement would defeat the level gate); duplicates of an active
+   * `(profession_id, name)` pair are rejected in the insert transaction.
    * @param professionId
    * @param input
    * @returns the stored specialization
-   * @throws {Error} When the profession does not exist, or the
-   *   requirement level exceeds the profession's level
+   * @throws {Error} When the profession does not exist, or an active
+   *   specialization with the same name already exists on it
    */
   async addSpecialization(professionId: string, input: AddSpecializationInput,): Promise<ProfessionSpecialization> {
     const row = await this.db.selectFrom("professions",).selectAll()
       .where("id", "=", professionId,).executeTakeFirst();
 
     if (!row) { throw new Error("Profession not found",); }
-
-    const requirementLevel = Math.max(1, Math.round(input.requirementLevel ?? 1,),);
-    if (requirementLevel > row.level) {
-      throw new Error(`Specialization requires level ${requirementLevel}, profession is level ${row.level}`,);
-    }
 
     const specRow = {
       id: uid(),
@@ -273,13 +273,26 @@ export class ProfessionsService {
       description: input.description ?? null,
       bonus_type: input.bonusType,
       bonus_value: input.bonusValue,
-      requirement_level: requirementLevel,
+      requirement_level: 1,
       requirement_specializations: "[]",
       is_active: 1,
       created_at: new Date().toISOString(),
     };
 
-    await this.db.insertInto("profession_specializations",).values(specRow,).execute();
+    await this.db.transaction().execute(async (trx,) => {
+      const dup = await trx.selectFrom("profession_specializations",).select("id",)
+        .where("profession_id", "=", professionId,)
+        .where("name", "=", input.name,)
+        .where("is_active", "=", 1,)
+        .executeTakeFirst();
+
+      if (dup) {
+        throw new Error(`Profession already has a specialization named "${input.name}"`,);
+      }
+
+      await trx.insertInto("profession_specializations",).values(specRow,).execute();
+    },);
+
     return rowToSpecialization(specRow,);
   }
 

@@ -20,6 +20,7 @@ import type { Kysely, } from "kysely";
 import type { NsfwEncounterType, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { assertNsfwConfigEnabled, } from "../../../nsfw/capability-gate";
+import type { ListWindowOpts, } from "../../shared/rpg-service-utils";
 import {
   createEncounter as createEncounterDispatch,
   deleteEncounter as deleteEncounterDispatch,
@@ -89,11 +90,13 @@ export class EncounterService {
    * @param opts
    * @param opts.completed
    * @param opts.type
+   * @param opts.limit - Optional page size cap.
+   * @param opts.offset - Optional row offset.
    * @returns the world's encounters, narrowed by any supplied filter
    */
   async listEncounters(
     worldId: string,
-    opts?: { completed?: boolean; type?: NsfwEncounterType },
+    opts?: { completed?: boolean; type?: NsfwEncounterType } & ListWindowOpts,
   ): Promise<NsfwEncounter[]> {
     return listEncountersDispatch(this.db, worldId, opts,);
   }

@@ -5,6 +5,7 @@
  * Palette + run half of the Builder tab: forward-load the ComfyUI node
  * palette, start a chain run, poll its job to a terminal state.
  */
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { BUILDER_PATH, log, } from "./shared";
 import type { ComfyuiBuilder, } from "./types";
@@ -38,9 +39,13 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
       },);
 
       if (res.ok) {
-        const data = await res.json() as {
+        const data = await safeResponseJson(res,) as {
           data?: Record<string, { display_name: string; category: string }>;
         };
+
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
 
         this.palette = data.data ?? {};
       } else {
@@ -64,13 +69,17 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
       },);
 
       if (!res.ok) {
-        const data = await res.json().catch(() => null) as { error?: string; message?: string } | null;
+        const data = await safeResponseJson(res,) as { error?: string; message?: string } | null;
         this.runState.status = "failed";
         this.runState.error = data?.error ?? data?.message ?? "Failed to start run";
         return;
       }
 
-      const data = await res.json() as { jobId?: string };
+      const data = await safeResponseJson(res,) as { jobId?: string };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.runState.jobId = data.jobId ?? "";
       await this.pollRun();
     } catch {
@@ -97,9 +106,15 @@ export const builderRunState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder>
           headers: { Accept: "application/json", },
         },);
 
-        const data = res.ok
-          ? await res.json() as { job?: RunJobBody }
-          : null;
+        let data: { job?: RunJobBody } | null = null;
+        if (res.ok) {
+          const body = await safeResponseJson(res,);
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          data = body as { job?: RunJobBody };
+        }
 
         if (this.runState.jobId !== jobId) { return; }
         const job = data?.job;

@@ -49,6 +49,18 @@ describe("blog comments", () => {
     expect(comment.status,).toBe("visible",);
     expect(comment.parent_comment_id,).toBeNull();
     expect(typeof comment.id,).toBe("string",);
+
+    const row = await db
+      .selectFrom("blog_comments",)
+      .selectAll()
+      .where("id", "=", comment.id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.post_id,).toBe("post-1",);
+    expect(row.author_id,).toBe("actor-commenter",);
+    expect(row.body,).toBe("First!",);
+    expect(row.status,).toBe("visible",);
+    expect(row.parent_comment_id,).toBeNull();
   });
 
   test("createComment with a parent links the reply", async () => {
@@ -66,6 +78,18 @@ describe("blog comments", () => {
     },);
 
     expect(reply.parent_comment_id,).toBe(parent.id,);
+
+    const row = await db
+      .selectFrom("blog_comments",)
+      .selectAll()
+      .where("id", "=", reply.id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.post_id,).toBe("post-1",);
+    expect(row.author_id,).toBe("actor-commenter",);
+    expect(row.body,).toBe("Reply",);
+    expect(row.parent_comment_id,).toBe(parent.id,);
+    expect(row.status,).toBe("visible",);
   });
 
   test("comment by another author notifies the post author by name", async () => {

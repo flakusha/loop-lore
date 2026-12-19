@@ -14,7 +14,11 @@
     data-search-url="/dynamic/gallery/search"
     data-target-id="asset-grid"
 -->
-<div x-data="filterBar()" data-testid="filter-bar" style="display: contents">
+<div
+  x-data="filterBar()"
+  x-bind:data-testid="$el.closest('[data-filter-testid]')?.dataset.filterTestid || 'filter-bar'"
+  style="display: contents"
+>
   <input
     class="form-input list-search"
     type="search"
@@ -41,7 +45,7 @@
     x-model="tagFilter"
     @change="triggerSearch()"
     x-show="$el.closest('[data-show-tag-filter]')?.dataset.showTagFilter === 'true'"
-    data-testid="asset-tag-filter"
+    x-bind:data-testid="$el.closest('[data-tag-testid]')?.dataset.tagTestid || 'asset-tag-filter'"
   >
     <option value="all">{{{t("filter.allTags")}}}</option>
     <template x-for="tag in tagOptions" :key="tag">

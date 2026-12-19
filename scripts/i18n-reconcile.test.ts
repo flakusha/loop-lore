@@ -46,7 +46,7 @@ describe("i18n-reconcile CLI", () => {
     expect(out,).toContain("locales complete",);
     // --ci exits 1 exactly when discrepancies remain; whether they remain is
     // repo state this suite must not pin, so both clean codes are accepted.
-    expect([0, 1,],).toContain(proc.exitCode,);
+    expect([0, 1,],).toContain(proc.exitCode ?? -1,);
   });
 
   test("an unknown option is rejected with exit 1", () => {

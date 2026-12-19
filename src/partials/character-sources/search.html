@@ -1,0 +1,293 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- Character source search: remote provider search + import -->
+<div x-data="characterSources()" x-init="init()" data-testid="character-source-search">
+  <header
+    id="header-slot"
+    class="main-header"
+    data-page="character-sources"
+    data-testid="character-source-search-header"
+  >
+    <button
+      class="hamburger"
+      x-on:click="window.toggleSidebar()"
+      data-testid="hamburger"
+      aria-label="{{{t('accessibility.toggleSidebar')}}}"
+    >
+      ☰
+    </button>
+    <h1 class="title">{{{t("characterSources.title")}}}</h1>
+    <div class="actions">
+      <button
+        class="btn btn-secondary"
+        hx-get="/views/characters"
+        hx-target="#app-root"
+        hx-swap="innerHTML"
+        hx-push-url="true"
+        data-testid="character-source-back"
+      >
+        {{{t("characters.title")}}}
+      </button>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <main class="main-content">
+      <div class="chat-area" style="overflow-y: auto">
+        <div class="list-toolbar" style="flex-wrap: wrap; gap: var(--space-2)">
+          <button
+            type="button"
+            class="btn"
+            :class="kind === 'characters' ? 'btn-primary' : ''"
+            x-on:click="kind = 'characters'; onKindChange()"
+            data-testid="character-source-kind-characters"
+          >
+            {{{t("characterSources.charactersKind")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            :class="kind === 'lorebooks' ? 'btn-primary' : ''"
+            x-on:click="kind = 'lorebooks'; onKindChange()"
+            data-testid="character-source-kind-lorebooks"
+          >
+            {{{t("characterSources.lorebooksKind")}}}
+          </button>
+          <label x-show="kind === 'lorebooks'">
+            <span>{{{t("characterSources.importToCharacter")}}}</span>
+            <select class="form-input" x-model="selectedActorId" data-testid="character-source-actor-select">
+              <template x-for="a in actorsList" :key="a.id">
+                <option :value="a.id" x-text="a.display_name || a.name || a.id"></option>
+              </template>
+            </select>
+          </label>
+        </div>
+
+        <div class="list-toolbar" style="flex-wrap: wrap; gap: var(--space-2)">
+          <label>
+            <span>{{{t("characterSources.provider")}}}</span>
+            <select
+              class="form-input"
+              x-model="providerId"
+              x-on:change="onProviderChange()"
+              :disabled="rateLimitSeconds > 0"
+              data-testid="character-source-provider"
+            >
+              <template x-for="p in providers" :key="p.id">
+                <option :value="p.id" :disabled="providerDisabled(p.id)" x-text="providerOptionLabel(p)"></option>
+              </template>
+            </select>
+          </label>
+          <span
+            x-for="p in providers"
+            :key="p.id + '-health'"
+            class="badge"
+            x-text="p.label + ': ' + healthLabel(p.health)"
+          ></span>
+          <input
+            type="search"
+            class="form-input"
+            x-model="q"
+            x-on:input="onFilterInput()"
+            :placeholder="t('characterSources.searchPlaceholder')"
+            :aria-label="t('characterSources.searchPlaceholder')"
+            :disabled="rateLimitSeconds > 0 || selectedProviderDisabled()"
+            style="flex: 1; min-width: 200px"
+            data-testid="character-source-query"
+          />
+          <button
+            class="btn btn-primary"
+            x-on:click="page = 1; search()"
+            :disabled="loading || rateLimitSeconds > 0 || selectedProviderDisabled()"
+            data-testid="character-source-search-button"
+          >
+            {{{t("characterSources.search")}}}
+          </button>
+        </div>
+
+        <div class="list-toolbar" style="flex-wrap: wrap; gap: var(--space-2)">
+          <input
+            type="text"
+            class="form-input"
+            x-model="tags"
+            x-on:input="onFilterInput()"
+            :placeholder="t('characterSources.tags')"
+            :aria-label="t('characterSources.tags')"
+            :disabled="rateLimitSeconds > 0 || selectedProviderDisabled()"
+            data-testid="character-source-tags"
+          />
+          <input
+            type="text"
+            class="form-input"
+            x-model="excludeTags"
+            x-on:input="onFilterInput()"
+            :placeholder="t('characterSources.excludeTags')"
+            :aria-label="t('characterSources.excludeTags')"
+            :disabled="rateLimitSeconds > 0 || selectedProviderDisabled()"
+            data-testid="character-source-exclude-tags"
+          />
+          <label>
+            <input
+              type="checkbox"
+              x-model="nsfw"
+              x-on:change="onFilterInput()"
+              :disabled="rateLimitSeconds > 0 || selectedProviderDisabled()"
+              data-testid="character-source-nsfw"
+            />
+            {{{t("characterSources.nsfw")}}}
+          </label>
+          <label>
+            {{{t("characterSources.sort")}}}
+            <select
+              class="form-input"
+              x-model="sort"
+              x-on:change="onFilterInput()"
+              :disabled="rateLimitSeconds > 0 || selectedProviderDisabled()"
+              data-testid="character-source-sort"
+            >
+              <option value="">{{{t("characterSources.sortDefault")}}}</option>
+              <option value="downloads">{{{t("characterSources.sortDownloads")}}}</option>
+              <option value="name">{{{t("characterSources.sortName")}}}</option>
+              <option value="updatedAt">{{{t("characterSources.sortUpdated")}}}</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="empty-state" x-show="selectedProviderDisabled()" data-testid="character-source-provider-hint">
+          <div
+            class="description"
+            x-text="providerHealth(providerId) === 'needs_key' ? t('characterSources.needsKey') : t('characterSources.providerUnavailable')"
+          >
+          </div>
+        </div>
+
+        <div class="empty-state" x-show="blocked" data-testid="character-source-blocked">
+          <span class="icon">⚠️</span>
+          <div class="description">{{{t("characterSources.sourceBlocked")}}}</div>
+        </div>
+
+        <div
+          class="empty-state"
+          x-show="rateLimitSeconds > 0"
+          data-testid="character-source-rate-limited"
+        >
+          <span class="icon">⌛</span>
+          <div class="description" x-text="t('characterSources.retryAfter', { seconds: rateLimitSeconds })"></div>
+        </div>
+
+        <div class="empty-state" x-show="error && !loading" data-testid="character-source-error">
+          <span class="icon">⚠️</span>
+          <div class="description">{{{t("characterSources.loadFailed")}}}</div>
+        </div>
+
+        <div x-show="loading" data-testid="character-source-loading">
+          <span class="spinner"></span>
+          <div class="description">{{{t("characterSources.loading")}}}</div>
+          <div class="character-grid" aria-hidden="true">
+            <template x-for="n in 8" :key="n">
+              <div class="skeleton-card" style="min-height: 160px; border-radius: 8px; background: var(--bg-secondary)">
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div
+          x-show="!loading && total > 0"
+          class="description"
+          data-testid="character-source-count"
+          x-text="t('characterSources.resultsCount', { count: total })"
+        >
+        </div>
+
+        <div class="character-grid" x-show="!loading" data-testid="character-source-results">
+          <template x-for="item in items" :key="item.provider + ':' + item.remoteId">
+            <article class="character-card" data-testid="character-source-card">
+              <div style="display: flex; gap: var(--space-2); align-items: flex-start">
+                <img
+                  x-show="item.thumbUrl && !item.avatarBroken"
+                  :src="item.thumbUrl"
+                  :alt="item.name"
+                  loading="lazy"
+                  style="width: 64px; height: 64px; border-radius: 8px; object-fit: cover"
+                  x-on:error="avatarError(item)"
+                />
+                <div
+                  x-show="!item.thumbUrl || item.avatarBroken"
+                  aria-hidden="true"
+                  style="width: 64px; height: 64px; border-radius: 8px; background: var(--bg-secondary); display: flex; align-items: center; justify-content: center; font-weight: 600"
+                  x-text="initials(item)"
+                >
+                </div>
+                <div style="min-width: 0">
+                  <div class="title" x-text="item.name"></div>
+                  <div class="description" x-show="item.creator" x-text="item.creator"></div>
+                  <span class="badge" x-show="item.nsfw">{{{t("characterSources.nsfwBadge")}}}</span>
+                </div>
+              </div>
+              <p class="description" x-show="item.description" x-text="item.description"></p>
+              <div x-show="item.tags && item.tags.length > 0">
+                <template x-for="tag in item.tags" :key="tag">
+                  <span class="badge" x-text="tag"></span>
+                </template>
+              </div>
+              <div class="description" x-show="item.downloads != null" x-text="downloadsLabel(item)"></div>
+              <button
+                class="btn btn-primary btn-sm"
+                x-show="!item.importState || item.importState === ''"
+                x-on:click="importItem(item)"
+                :disabled="item.importState === 'importing' || rateLimitSeconds > 0"
+                data-testid="character-source-import"
+              >
+                <span
+                  x-text="item.importState === 'importing' ? t('characterSources.importing') : t('characterSources.import')"
+                ></span>
+              </button>
+              <span class="badge" x-show="item.importState === 'imported'" data-testid="character-source-imported"
+              >{{{t("characterSources.imported")}}}</span>
+              <span
+                class="badge"
+                x-show="item.importState === 'already_imported'"
+                data-testid="character-source-already-imported"
+              >{{{t("characterSources.alreadyImported")}}}</span>
+            </article>
+          </template>
+        </div>
+
+        <div
+          class="empty-state"
+          x-show="!loading && hasSearched && items.length === 0 && !blocked && !error"
+          data-testid="character-source-empty"
+        >
+          <span class="icon">🔍</span>
+          <div class="description">{{{t("characterSources.noResults")}}}</div>
+        </div>
+
+        <div
+          class="list-toolbar"
+          x-show="total > 0"
+          style="justify-content: center; gap: var(--space-3)"
+          data-testid="character-source-pagination"
+        >
+          <button
+            class="btn btn-secondary btn-sm"
+            x-on:click="prevPage()"
+            :disabled="!canPrev()"
+            data-testid="character-source-prev"
+          >
+            {{{t("characterSources.previous")}}}
+          </button>
+          <span x-text="t('characterSources.pageInfo', { page: page, pages: totalPages() })"></span>
+          <button
+            class="btn btn-secondary btn-sm"
+            x-on:click="nextPage()"
+            :disabled="!canNext()"
+            data-testid="character-source-next"
+          >
+            {{{t("characterSources.next")}}}
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>

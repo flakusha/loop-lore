@@ -108,19 +108,22 @@ export async function getUnreadCount(db: Kysely<DB>, userId: string,): Promise<n
  * @param db
  * @param id
  * @param userId
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} whether a row was updated; false when the
+ * notification is missing or owned by another user.
  */
 export async function markNotificationRead(
   db: Kysely<DB>,
   id: string,
   userId: string,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const result = await db
     .updateTable("notifications",)
     .set({ read: NotificationStatus.Read, },)
     .where("id", "=", id,)
     .where("user_id", "=", userId,)
-    .execute();
+    .executeTakeFirst();
+
+  return Number(result?.numUpdatedRows ?? 0,) > 0;
 }
 
 /**
@@ -146,14 +149,20 @@ export async function markAllNotificationsRead(
  * @param db
  * @param id
  * @param userId
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} whether a row was deleted
  */
 export async function deleteNotification(
   db: Kysely<DB>,
   id: string,
   userId: string,
-): Promise<void> {
-  await db.deleteFrom("notifications",).where("id", "=", id,).where("user_id", "=", userId,).execute();
+): Promise<boolean> {
+  const result = await db
+    .deleteFrom("notifications",)
+    .where("id", "=", id,)
+    .where("user_id", "=", userId,)
+    .executeTakeFirst();
+
+  return Number(result?.numDeletedRows ?? 0,) > 0;
 }
 
 /**

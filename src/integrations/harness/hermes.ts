@@ -43,18 +43,15 @@
  * provider-tos.ts for the citation).
  */
 
-import { type HarnessAcpAdapter, type HarnessAdapterCommandOptions, } from "./adapter-types";
+import {
+  type HarnessAcpAdapter,
+  type HarnessAdapterCommandOptions,
+  type SessionModelStateShape,
+} from "./adapter-types";
 import { GenericAcpAdapter, type GenericAcpOptions, } from "./generic-acp";
 
 /** Unstable ACP method Hermes answers session model switches with (verified casing: snake method, camelCase params). */
 const SET_MODEL_METHOD = "session/set_session_model";
-
-/** The `models` session field as hermes' ACP adapter returns it. */
-interface SessionModelStateShape {
-  models?: {
-    availableModels?: Array<{ modelId?: unknown }> | null;
-  } | null;
-}
 
 /** The hermes adapter: `models` field + `session/set_session_model`, colon→slash ids, no quota. */
 export class HermesAcpAdapter extends GenericAcpAdapter {

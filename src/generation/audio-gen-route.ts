@@ -9,21 +9,16 @@
  * scoped to chats the caller may access (IDOR write).
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
-import { getDatabase, } from "../db/index";
+import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { forbiddenResponse, } from "../routes/http-utils";
-import { uid, } from "../utils";
+import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
+import { refuseIfStorageFull, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
-
-/** Max track length accepted per request. */
-const MAX_SECONDS = 300;
 
 interface AmbientGenBody {
   /** Scene tags (forest, night, rain, ...) — at least one required. */
@@ -57,28 +52,9 @@ export async function handleAmbientGeneration(
   userId?: string,
   userRole?: string | null,
 ): Promise<Response> {
-  if (!userId) {
-    return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
-  }
-
-  const req = body as AmbientGenBody;
-
-  const db = database ?? getDatabase();
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const ctx = await beginAudioRoute<AmbientGenBody>(body, database, userId, userRole,);
+  if (ctx instanceof Response) { return ctx; }
+  const { req, db, discard, } = ctx;
 
   const tags = (req.tags ?? []).filter((t,): t is string => typeof t === "string" && t.trim().length > 0);
   if (tags.length === 0 || tags.length > MAX_TAGS) {
@@ -89,9 +65,9 @@ export async function handleAmbientGeneration(
   }
 
   const durationSec = req.duration_sec ?? 30;
-  if (!Number.isFinite(durationSec,) || durationSec < 1 || durationSec > MAX_SECONDS) {
+  if (!Number.isFinite(durationSec,) || durationSec < 1 || durationSec > AUDIO_MAX_SECONDS) {
     return Response.json(
-      { error: `duration_sec must be 1..${MAX_SECONDS}`, status: 400, },
+      { error: `duration_sec must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
       { status: 400, },
     );
   }
@@ -103,6 +79,17 @@ export async function handleAmbientGeneration(
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
+
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(durationSec * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
 
   let outcome;
   try {
@@ -126,48 +113,18 @@ export async function handleAmbientGeneration(
     );
   }
 
-  const assetId = uid();
-  const filename = `ambient-${assetId.slice(0, 8,)}.wav`;
-  const { asset, } = await createAsset({
-    database: db,
-    input: {
-      ownerId: userId,
-      filename,
-      mimeType: outcome.mimeType,
-      assetType: "audio",
-      sizeBytes: outcome.buffer.length,
-      buffer: outcome.buffer,
-      altText: `Ambient scene audio: ${outcome.layers.map((l,) => l.tag).join(", ",)}`,
-      dedupe: false,
-    },
+  return persistGeneratedAudio({
+    db,
+    userId: ctx.userId,
     uploadDir: config.assets.uploadDir,
-  },);
-
-  if (req.messageId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "message", entityId: req.messageId, label: "ambient", },
-    },);
-  }
-
-  if (resolvedChatId) {
-    await linkAsset({
-      database: db,
-      assetId: asset.id,
-      link: { entityType: "chat", entityId: resolvedChatId, label: "ambient", },
-    },);
-  }
-
-  return Response.json({
-    data: {
-      id: asset.id,
-      url: `/api/v1/assets/${asset.id}/raw`,
-      filename: asset.filename,
-      mimeType: asset.mime_type,
-      seconds: outcome.seconds,
-      provider: outcome.providerId,
-      layers: outcome.layers,
-    },
+    filenamePrefix: "ambient",
+    mimeType: outcome.mimeType,
+    buffer: outcome.buffer,
+    altText: `Ambient scene audio: ${outcome.layers.map((l,) => l.tag).join(", ",)}`,
+    label: "ambient",
+    messageId: req.messageId,
+    resolvedChatId: ctx.resolvedChatId,
+    discard,
+    extra: { seconds: outcome.seconds, provider: outcome.providerId, layers: outcome.layers, },
   },);
 }

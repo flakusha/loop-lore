@@ -32,12 +32,10 @@ export interface IdempotencyMeta {
 }
 
 /**
- * Backend surface — uniform across `memory` and `table`. Methods are
- * synchronous; the table backend hydrates its cache via a fire-and-forget
- * `asyncStore.read()` on miss so subsequent same-key calls hit the fast
- * path. Cross-instance re-fires therefore replay on the **second** arrival
- * in this process, matching the existing test contract that two requests
- * racing in the same tick observe the in-memory fast path.
+ * Backend surface — uniform across `memory` and `table`. `get()` is the
+ * synchronous fast path; `getAsync()` resolves an in-flight table hydrate on
+ * a miss so the first re-fire after a restart can replay. The memory backend
+ * resolves its synchronous lookup directly.
  */
 export interface IdempotencyBackendApi {
   /**
@@ -46,6 +44,11 @@ export interface IdempotencyBackendApi {
    * @param key - composite cache key (method + route + user + requestId)
    */
   get(key: string,): InMemoryEntry | null;
+  /**
+   * Awaited lookup for beforeHandle. Memory resolves `get()` directly; the
+   * table backend waits for a hydrate before re-checking the cache.
+   */
+  getAsync(key: string,): Promise<InMemoryEntry | null>;
   /** Reserve an in-flight slot (returns the placeholder entry). */
   markInFlight(key: string, meta: IdempotencyMeta,): InMemoryEntry;
   /**
@@ -64,6 +67,44 @@ export interface IdempotencyBackendApi {
   clear(): void;
 }
 
+/** Hard cap on completed+in-flight entries per process-local fast path. */
+export const IDEMPOTENCY_CACHE_MAX_ENTRIES = 512;
+
+/** Bodies above this size are never cached (the slot is released instead). */
+export const IDEMPOTENCY_MAX_CACHED_BODY_BYTES = 1024 * 1024;
+
+/**
+ * Drop completed entries past their TTL, then evict the oldest completed
+ * entries while the cache is at/over the hard entry cap. In-flight entries
+ * are never swept or evicted — their slots are owned by live requests.
+ * Called at insert time so an idle key is bounded even if it is never read
+ * again.
+ * @param cache - process-local entry map
+ * @param ttlMs - TTL for completed entries in ms
+ */
+export function sweepCache(cache: Map<string, InMemoryEntry>, ttlMs: number,): void {
+  const now = Date.now();
+  for (const [key, entry,] of cache) {
+    if (entry.completedAt !== null && now - entry.completedAt > ttlMs) {
+      cache.delete(key,);
+    }
+  }
+
+  while (cache.size >= IDEMPOTENCY_CACHE_MAX_ENTRIES) {
+    let oldestKey: string | null = null;
+    let oldest = Number.POSITIVE_INFINITY;
+    for (const [key, entry,] of cache) {
+      if (!entry.inFlight && entry.completedAt !== null && entry.completedAt < oldest) {
+        oldest = entry.completedAt;
+        oldestKey = key;
+      }
+    }
+
+    if (oldestKey === null) { break; }
+    cache.delete(oldestKey,);
+  }
+}
+
 /**
  * Build a fresh memory backend bound to a TTL.
  * @param ttlMs - TTL for completed entries in ms.
@@ -72,27 +113,29 @@ export interface IdempotencyBackendApi {
 export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
   const cache = new Map<string, InMemoryEntry>();
 
-  return {
-    /**
-     * @param {unknown} key
-     * @returns {InMemoryEntry | null}
-     */
-    get(key,) {
-      const entry = cache.get(key,);
-      if (!entry) { return null; }
-      // TTL expiry: drop silently so the next call is treated as fresh.
-      if (entry.completedAt !== null && Date.now() - entry.completedAt > ttlMs) {
-        cache.delete(key,);
-        return null;
-      }
+  const get = (key: string,): InMemoryEntry | null => {
+    const entry = cache.get(key,);
+    if (!entry) { return null; }
+    // TTL expiry: drop silently so the next call is treated as fresh.
+    if (entry.completedAt !== null && Date.now() - entry.completedAt > ttlMs) {
+      cache.delete(key,);
+      return null;
+    }
 
-      return entry;
+    return entry;
+  };
+
+  return {
+    get,
+    async getAsync(key,) {
+      return get(key,);
     },
     /**
      * @param {unknown} key
      * @returns {InMemoryEntry}
      */
     markInFlight(key,) {
+      sweepCache(cache, ttlMs,);
       const entry: InMemoryEntry = {
         status: 0,
         headers: {},
@@ -112,6 +155,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
      * @returns {void}
      */
     recordResponse(key, _meta, args,) {
+      sweepCache(cache, ttlMs,);
       cache.set(key, {
         status: args.status,
         headers: args.headers,

@@ -6,9 +6,7 @@
 // Pin/unpin messages in a chat.
 // Pins are stored in the `chat_pins` table and displayed in a pinned bar.
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { checkChatAccess, isChatOwner, } from "../chat/service";
-import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { can, } from "../users/permissions";
 import { uid, } from "../utils";
@@ -16,11 +14,8 @@ import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 
 import { forbiddenResponse, requireUserId, } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 import { resolveMessageAccess, } from "./message-seen-helpers";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * @param opts

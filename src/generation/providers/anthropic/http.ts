@@ -7,7 +7,8 @@
 // Auth is a per-request `x-api-key` header (the apiKey is REQUIRED — validated
 // at config load). Tool use requires the `anthropic-beta: tools-2024-04-04` header.
 
-import { safeJsonStringify, } from "../../../utils";
+import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
+import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateResponse, } from "../types";
 import { ProviderError, } from "../types";
@@ -16,36 +17,6 @@ export { buildBody, buildMessages, mapToolDef, } from "./request";
 
 const API_VERSION = "2023-06-01";
 const TOOLS_BETA = "anthropic-beta: tools-2024-04-04";
-
-/**
- * @param signals
- * @returns {AbortSignal | undefined}
- */
-export function combineAbortSignals(...signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
-  const defined: AbortSignal[] = [];
-  for (const signal of signals) {
-    if (signal) { defined.push(signal,); }
-  }
-
-  if (defined.length === 0) { return undefined; }
-  const controller = new AbortController();
-  for (const signal of defined) {
-    if (signal.aborted) {
-      controller.abort(signal.reason,);
-      return controller.signal;
-    }
-
-    signal.addEventListener(
-      "abort",
-      () => {
-        controller.abort(signal.reason,);
-      },
-      { once: true, },
-    );
-  }
-
-  return controller.signal;
-}
 
 /**
  * Perform a request against the Anthropic Messages API.
@@ -91,12 +62,46 @@ export async function fetchRaw(
 
   try {
     const serializedBody = body ? safeJsonStringify(body,) : undefined;
-    return await fetch(url, {
+    const result = await safeFetch<Response>(url, {
       method: serializedBody ? "POST" : "GET",
       headers,
       body: serializedBody?.ok ? serializedBody.value : undefined,
       signal: combinedSignal,
+      stream: true,
+      includeErrorBody: true,
+      handle401: false,
     },);
+
+    if (result.ok) { return result.data; }
+    if (result.status === undefined) {
+      // Network failure or abort: fetch used to reject here. Preserve the
+      // throw (and the AbortError shape the retry policy classifies on).
+      // Restore the AbortError shape the retry policy classifies on: an
+      // aborted signal, safeFetch's own timeout, or an impl-thrown
+      // AbortError (surfaced as "Request aborted"). Anything else is a raw
+      // network failure and stays retryable.
+      const aborted = combinedSignal?.aborted ||
+        result.error.message === "Request aborted" ||
+        result.error.message.startsWith("Request timed out",);
+
+      if (aborted) { throw new DOMException("Aborted", "AbortError",); }
+      throw result.error;
+    }
+
+    // HTTP error status: rebuild the Response the callers map, with the
+    // provider's own error body round-tripped through safeFetch.
+    const bodyValue: unknown = "body" in result.error ? result.error.body : undefined;
+    const encoded = typeof bodyValue === "string" || bodyValue === undefined
+      ? undefined
+      : safeJsonStringify(bodyValue,);
+
+    const bodyText = typeof bodyValue === "string"
+      ? bodyValue
+      : encoded?.ok
+      ? encoded.value
+      : result.error.message;
+
+    return new Response(bodyText, { status: result.status, headers: result.headers, },);
   } finally {
     clearTimeout(timeoutId,);
   }
@@ -123,7 +128,15 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, url, body, signal, apiKey, toolCalling,);
-      if (response.ok) { return await response.json(); }
+      if (response.ok) {
+        const json = await safeResponseJson(response,);
+        if (json === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return json;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,
@@ -134,37 +147,14 @@ export async function fetchWithRetry(
 /**
  * Map a non-2xx response to the appropriate ProviderError subclass.
  * @param response - Failed HTTP response
- * @throws {Error}
- * @throws {Error}
- * @throws {Error}
- * @throws {Error}
+ * @throws {ProviderError} Always — this is the throw path
  * @returns {Promise<never>}
  */
-export async function handleErrorResponse(response: Response,): Promise<never> {
-  let message = `Anthropic request failed (${response.status})`;
-  try {
-    const body = (await response.json()) as { error?: { message?: string } };
-    if (body.error?.message) { message = body.error.message; }
-  } catch {
-    /* non-JSON body — use status message */
-  }
-
-  const status = response.status;
-  if (status === 401 || status === 403) {
-    throw new ProviderError(message, undefined, status, false,);
-  }
-
-  if (status === 429) {
-    const retryAfter = Number(response.headers.get("retry-after",) ?? "0",);
-    throw new ProviderError(message, undefined, status, true, retryAfter > 0 ? retryAfter : undefined,);
-  }
-
-  if (status >= 500) {
-    throw new ProviderError(message, undefined, status, true,);
-  }
-
-  throw new ProviderError(message, undefined, status, false,);
-}
+export const handleErrorResponse = makeHandleErrorResponse({
+  label: "Anthropic",
+  readMessage: (body,) => (body as { error?: { message?: string } }).error?.message,
+  clientStatuses: [401, 403,],
+},);
 
 /**
  * Map an Anthropic stop_reason to the shared finish-reason value.

@@ -7,6 +7,7 @@
  * anchor (face/center marker) sits at the slot baseline regardless of framing.
  * Missing anchor clears to the CSS default; fetch failures resolve to null.
  */
+import { clamp, safeResponseJson, } from "../../utils";
 
 /** Normalized face-anchor point in 0..1 image space. */
 export interface SpriteAnchor {
@@ -42,8 +43,7 @@ export function anchorFromTransform(row: SpriteTransformRow | null | undefined,)
  * @returns CSS object-position value.
  */
 export function anchorToObjectPosition(anchor: SpriteAnchor,): string {
-  const clamp = (v: number,): number => Math.min(1, Math.max(0, v,),);
-  return `${clamp(anchor.x,) * 100}% ${clamp(anchor.y,) * 100}%`;
+  return `${clamp(anchor.x, 0, 1,) * 100}% ${clamp(anchor.y, 0, 1,) * 100}%`;
 }
 
 /**
@@ -72,9 +72,14 @@ export function isAssetIdRef(ref: string | undefined,): ref is string {
  * @returns Transform row, or null when missing or unreachable.
  */
 async function fetchTransformRow(assetId: string,): Promise<SpriteTransformRow | null> {
-  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`,);
-  if (!res.ok) { return null; }
-  return (await res.json()) as SpriteTransformRow;
+  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`, {
+    signal: AbortSignal.timeout(5_000,),
+  },).catch(() => null);
+
+  if (!res?.ok) { return null; }
+  const parsedJson: unknown = await safeResponseJson(res,);
+  if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+  return parsedJson as SpriteTransformRow;
 }
 
 /**

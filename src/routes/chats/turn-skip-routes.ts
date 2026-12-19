@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
+import { checkChatAccess, } from "../../chat/service";
 import { recordTurnSkip, } from "../../chat/service/crud/turn-skip";
 import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
-import { getLogger, type Logger, } from "../../logger";
 import { createRateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
 import { ChatIdParams, TurnSkipBody, } from "../../validation/schemas";
 import {
@@ -13,15 +13,16 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import {
+  enforceAgeGate,
+  enforceNsfwConsentForChatActors,
+  enforceNsfwConsentGate,
+} from "../messages/guards";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
 /** Per-user + per-chat skip budget: 10 events / minute. */
 const turnSkipLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
-
-/** Logger bound to the chats module namespace. */
-function log(): Logger {
-  return getLogger().child({ module: "chats", },);
-}
 
 /**
  * Mount POST /api/chats/:id/turn-skip on a parent Elysia app.
@@ -58,6 +59,37 @@ export function turnSkipRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!limit.allowed) {
             return new Response(null, { status: HttpStatus.TooManyRequests, headers: rateLimitHeaders(limit,), },);
           }
+
+          const access = await checkChatAccess(database, id, userId, userRole,);
+          if (!access.ok) {
+            const status = access.error.code === "not_found" ? HttpStatus.NotFound : HttpStatus.Forbidden;
+            return jsonError(access.error.message, status, access.error.code as never,);
+          }
+
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
+
+          // A named actor (the caller picked a character) is gated directly;
+          // an unnamed skip generates for the chat, so consent runs once per
+          // participating character.
+          const consentRejection = body.actorId
+            ? await enforceNsfwConsentGate({
+              database,
+              config,
+              userId,
+              chatId: id,
+              actorId: body.actorId,
+              surface: "send",
+            },)
+            : await enforceNsfwConsentForChatActors({
+              database,
+              config,
+              userId,
+              chatId: id,
+              surface: "send",
+            },);
+
+          if (consentRejection) { return consentRejection; }
 
           const result = await recordTurnSkip(database, {
             chatId: id,

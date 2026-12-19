@@ -1,0 +1,133 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+<div
+  x-show="activeTab === 'api'"
+  class="settings-tab-content"
+  data-testid="settings-byok"
+  x-init="loadByokKeys(); loadByokProviderChoices()"
+  role="region"
+  aria-label="Provider API keys"
+>
+  <div class="settings-section">
+    <div class="section-title">{{{t("settings.apiKey")}}} (BYOK)</div>
+    <div class="section-description">
+      One secret per provider. Secrets are encrypted on the server and are never shown again.
+    </div>
+
+    <template x-if="byokError !== ''">
+      <div
+        style="padding: 10px 14px; margin-top: 8px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; font-size: 13px; color: #721c24"
+        role="alert"
+        data-testid="byok-error"
+      >
+        <strong x-text="byokError"></strong>
+      </div>
+    </template>
+    <template x-if="byokNotice !== ''">
+      <div
+        style="padding: 10px 14px; margin-top: 8px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; font-size: 13px; color: #6b5400"
+        role="status"
+        data-testid="byok-notice"
+      >
+        <strong x-text="byokNotice"></strong>
+      </div>
+    </template>
+
+    <div class="form-group">
+      <label class="form-label" for="byok-provider">{{{t("settings.provider")}}}</label>
+      <template x-if="byokProviderChoices.length > 0">
+        <select
+          class="form-select"
+          id="byok-provider"
+          data-testid="byok-provider"
+          x-model="byokProvider"
+        >
+          <option value="">{{{t("common.required")}}}</option>
+          <template x-for="name in byokProviderChoices" :key="name">
+            <option :value="name" x-text="name"></option>
+          </template>
+        </select>
+      </template>
+      <template x-if="byokProviderChoices.length === 0">
+        <input
+          type="text"
+          class="form-input"
+          id="byok-provider"
+          data-testid="byok-provider-text"
+          x-model="byokProvider"
+          x-bind:placeholder="t('settings.provider')"
+        />
+      </template>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="byok-secret">{{{t("settings.apiKey")}}}</label>
+      <input
+        type="password"
+        class="form-input"
+        id="byok-secret"
+        name="byok-secret"
+        data-testid="byok-secret"
+        x-model="byokSecret"
+        x-bind:placeholder="t('settings.enterApiKey')"
+        autocomplete="off"
+      />
+    </div>
+    <div class="form-actions">
+      <button
+        type="button"
+        class="btn btn-primary"
+        :disabled="byokSaving || byokLoading"
+        @click="saveByokKey()"
+        data-testid="byok-save"
+        x-text="byokProvider && byokKeys.some(function (k) { return k.provider_name === byokProvider; }) ? t('common.update') : t('common.add')"
+      >
+      </button>
+    </div>
+
+    <div class="section-title">{{{t("settings.keys")}}}</div>
+    <template x-if="byokLoading">
+      <div class="text-center py-4 text-gray-500" x-text="t('common.loading')"></div>
+    </template>
+    <template x-if="!byokLoading && byokKeys.length === 0">
+      <p class="text-gray-500 text-sm">No provider keys stored.</p>
+    </template>
+    <template x-for="key in byokKeys" :key="key.provider_name">
+      <div class="form-row" data-testid="byok-row">
+        <span x-text="key.provider_name"></span>
+        <span x-text="key.updated_at"></span>
+        <template x-if="byokPendingDelete !== key.provider_name">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            @click="requestByokDelete(key.provider_name)"
+            data-testid="byok-delete"
+            x-text="t('common.delete')"
+          >
+          </button>
+        </template>
+        <template x-if="byokPendingDelete === key.provider_name">
+          <span data-testid="byok-confirm">
+            <span x-text="t('common.confirm') + ' ' + t('common.delete') + ' ' + key.provider_name + '?'"></span>
+            <button
+              type="button"
+              class="btn btn-warning"
+              :disabled="byokSaving"
+              @click="deleteByokKey()"
+              data-testid="byok-confirm-delete"
+              x-text="t('common.delete')"
+            >
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="cancelByokDelete()"
+              data-testid="byok-cancel-delete"
+              x-text="t('common.cancel')"
+            >
+            </button>
+          </span>
+        </template>
+      </div>
+    </template>
+  </div>
+</div>

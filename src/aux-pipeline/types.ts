@@ -25,7 +25,11 @@ export type AuxTaskName =
   | "rag-ask"
   | "carriage"
   | "adapt"
-  | "immersion-audit";
+  | "immersion-audit"
+  | "image-prompt"
+  | "minimax-prompt"
+  | "battle-summary"
+  | "context-compaction";
 
 /** Per-call options for `callAux`. All optional — runner defaults apply. */
 export interface AuxCallOptions {

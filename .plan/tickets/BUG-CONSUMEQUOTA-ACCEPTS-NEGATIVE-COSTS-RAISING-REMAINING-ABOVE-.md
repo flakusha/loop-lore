@@ -3,7 +3,7 @@
 
 # BUG: consumeQuota accepts negative costs, raising remaining above the limit
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -25,3 +25,4 @@ src/assistant/quota/storage.ts (~line 92, memory backend): consumeQuota uses `ac
 Imported from git issue e63c04c.
 
 git issue: e63c04c
+**Resolution:** Already fixed on dev by landing 415c3864c.

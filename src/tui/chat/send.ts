@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * The TUI send lifecycle: POST one message, follow its generation stream and
+ * settle the transcript. Split from api.ts (the generic client surface) so
+ * each file keeps one concern.
+ */
+import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
+import { resolveApiBase, } from "../../utils/api-base";
+import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
+import type { MessageAttachment, } from "./api";
+import { handleCommandResponse, } from "./command-actions";
+import { openSendStream, } from "./stream";
+import type { ChatHost, } from "./types";
+
+/** Envelope fields a failure body can carry (also read by `failureReason`). */
+type FailureEnvelope = Parameters<typeof failureReason>[0];
+
+/** Surface a stable reason from a captured failure body. Typed VN 409s win. */
+function sendFailureMessage(error: Error, status?: number,): string {
+  const failure = error as Error & { body?: unknown };
+  const body = failure.body;
+  let envelope: FailureEnvelope | undefined;
+  if (typeof body === "string") {
+    envelope = jsonParseOr<FailureEnvelope>(body, {},);
+  } else if (body && typeof body === "object") {
+    envelope = body as FailureEnvelope;
+  }
+
+  const typed = envelope?.data?.reason;
+  if (status === 409 && (typed === "pending_choice" || typed === "pending_question")) {
+    return typed === "pending_choice" ? "VN choice pending" : "VN question pending";
+  }
+
+  const reason = envelope ? failureReason(envelope,) : undefined;
+  if (!reason && typeof body === "string" && body.startsWith("NSFW access denied: ",)) {
+    return error.message + ": " + body.slice(20,);
+  }
+
+  return reason ? error.message + ": " + reason : error.message;
+}
+
+/**
+ * Send message via POST /api/chats/:id/messages.
+ * Shows typing indicator, adds user message + assistant auto-reply.
+ * @param host
+ * @param text
+ * @param attachments - optional asset ids the sent message carries
+ * @returns {Promise<void>}
+ */
+export async function handleSend(
+  host: ChatHost,
+  text: string,
+  attachments?: MessageAttachment[],
+): Promise<void> {
+  if (!host.chatId) {
+    host.showError("No active chat. Press F1 to pick one, or create a chat first.",);
+    return;
+  }
+
+  if (host.isSending) { return; }
+
+  // F1 can switch chats mid-generation; pin every write below to this chat.
+  const chatId = host.chatId;
+
+  host.isSending = true;
+  host.showTyping(true,);
+
+  // The POST blocks until generation finishes, so subscribe first: the server
+  // replays its buffer plus live tokens over this same channel.
+  const stream = openSendStream(host,);
+  const postAbort = new AbortController();
+  let cancelled = false;
+  host.setActiveSend?.({
+    chatId,
+    abort: (): void => {
+      cancelled = true;
+      stream.close();
+      postAbort.abort();
+    },
+  },);
+
+  try {
+    const payload = attachments?.length
+      ? { content: text, role: "user", attachments, }
+      : { content: text, role: "user", };
+
+    const bodyResult = safeJsonStringify(payload,);
+    const result = await fetchJson<{
+      id?: string;
+      assistantMessage?: { id: string; content: string };
+      command?: string | null;
+      systemMessage?: string | null;
+      action?: string | null;
+      actionPayload?: Record<string, unknown> | null;
+    }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
+      method: "POST",
+      auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
+      body: bodyResult.ok ? bodyResult.value : "{}",
+      handle401: false,
+      // Consent/age 403s carry a stable reason in the body; safeFetch only
+      // attaches it to the error when the caller opts in.
+      includeErrorBody: true,
+      // This POST blocks on a whole assistant generation server-side, so the
+      // shared 30s safeFetch default would abort turns the server completes.
+      timeout: host.sendTimeoutMs,
+      signal: postAbort.signal,
+    },);
+
+    stream.close();
+    // The POST blocks on a full generation; a switch during that await must
+    // not append this turn's rows to the newly selected chat or reload it.
+    if (host.chatId !== chatId) { return; }
+    host.hideTyping();
+    host.setStreamContent?.(null,);
+    if (cancelled) { return; }
+
+    if (!result.ok) {
+      host.showError(sendFailureMessage(result.error, result.status,),);
+      return;
+    }
+
+    const data = result.data;
+
+    // Command responses carry no chat row: the TUI runs the action itself.
+    if (await handleCommandResponse(host, data,)) { return; }
+
+    if (!data.id) { return; }
+
+    // Add user message
+    host.addMessage({ id: data.id, role: "user", content: text, },);
+
+    // Add assistant auto-reply if present. Live tokens already arrived over
+    // SSE; without one, the transcript reload below is the polling fallback.
+    if (data.assistantMessage) {
+      host.addMessage({
+        id: data.assistantMessage.id,
+        role: "assistant",
+        content: data.assistantMessage.content,
+      },);
+    } else {
+      await loadMessages(host,);
+    }
+  } catch (error) {
+    stream.close();
+    host.setStreamContent?.(null,);
+    host.hideTyping();
+    if (cancelled) { return; }
+    if (host.chatId === chatId) {
+      host.showError(`Network error: ${asError(error,).message}`,);
+    }
+  } finally {
+    host.setActiveSend?.(null,);
+    host.isSending = false;
+    host.requestRender();
+  }
+}

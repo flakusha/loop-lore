@@ -19,7 +19,7 @@ import { authorizeChatExport, } from "./clearance";
 import { pushEnvelope, } from "./delivery";
 import type { ContentEnvelope, } from "./envelope";
 import { requestReservation, } from "./fan-out";
-import { type PeerPost, postPeerJson, } from "./peer-fetch";
+import { PEER_FETCH_TIMEOUT_MS, type PeerPost, postPeerJson, } from "./peer-fetch";
 
 /** Retire a row once this many drain failures accumulate. */
 export const OUTBOX_MAX_ATTEMPTS = 8;
@@ -172,7 +172,7 @@ async function runMeshOutboxPassInner(
   const baseBackoffMs = opts.baseBackoffMs ?? OUTBOX_BASE_BACKOFF_MS;
   const post: PeerPost = opts.postImpl ?? ((url: string, body: unknown,) => {
     const trust = opts.trustByOrigin?.[new URL(url,).origin];
-    return postPeerJson(url, body, trust,);
+    return postPeerJson(url, body, trust, PEER_FETCH_TIMEOUT_MS, opts.meshPsk,);
   });
 
   const due = await database

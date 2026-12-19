@@ -5,6 +5,7 @@
  * GM panel in-story entity handoff — scans narration for entity suggestions and
  * starts a creation chat. Spread into the gm panel Alpine scope.
  */
+import { safeResponseJson, } from "../../utils";
 import type { EntitySuggestion, } from "./gm-panel-types";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -34,7 +35,11 @@ export const gmPanelEntities = {
       },);
 
       if (res.ok) {
-        const data = await res.json() as { chatId?: string };
+        const data = await safeResponseJson(res,) as { chatId?: string };
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.entitySeed = "";
         if (typeof data.chatId === "string") {
           this.entityMessage = "Creation chat started.";
@@ -44,7 +49,7 @@ export const gmPanelEntities = {
           }
         }
       } else {
-        const data = await res.json().catch(() => ({}) as { error?: string });
+        const data = (await safeResponseJson(res,) ?? ({} as { error?: string })) as { error?: string };
         this.entityMessage = data.error ?? "Failed to start creation chat.";
       }
     } catch (error) {
@@ -60,7 +65,11 @@ export const gmPanelEntities = {
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/entity-suggestions`, {},);
       if (res.ok) {
-        const data = await res.json() as { items?: EntitySuggestion[] };
+        const data = await safeResponseJson(res,) as { items?: EntitySuggestion[] };
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.entitySuggestions = data.items ?? [];
       }
     } catch (error) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { healthPanelMethods, } from "./admin-health";
 import { adminImportWizard, } from "./admin-import-wizard";
 import { t, } from "./i18n";
@@ -62,7 +63,11 @@ export const adminSystem = {
     this.loadingSystemConfig = true;
     try {
       const res = await apiFetch("/api/v1/admin/system-config", { headers: { Accept: "application/json", }, },);
-      if (res.ok) { this.systemConfig = await res.json(); }
+      if (res.ok) {
+        const parsed = await safeResponseJson(res,) as any;
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        this.systemConfig = parsed;
+      }
     } catch {
       log.warn("Network error loading system config",);
     } finally {
@@ -84,7 +89,8 @@ export const adminSystem = {
         delete this.sysConfigDirty[key];
         await this.loadSystemConfig();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {
@@ -100,7 +106,8 @@ export const adminSystem = {
         this.confirmDeleteConfig = "";
         await this.loadSystemConfig();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {
@@ -114,7 +121,8 @@ export const adminSystem = {
       },);
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || t("toasts.failed",),);
         return;
       }
@@ -125,6 +133,40 @@ export const adminSystem = {
       a.href = url;
       const today = new Date().toISOString().slice(0, 10,);
       a.download = `system-config-${today}.${format}`;
+      document.body.appendChild(a,);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url,);
+    } catch {
+      showToast("error", t("toasts.networkError",),);
+    }
+  },
+
+  /**
+   * Download the merged file-plane + DB-plane effective config
+   * (GET /api/v1/admin/effective-config/export) as JSON. The server
+   * redacts secret-adjacent keys into `omitted`.
+   * @returns {Promise<void>}
+   */
+  async exportEffectiveConfig() {
+    try {
+      const res = await apiFetch("/api/v1/admin/effective-config/export", {
+        headers: { Accept: "application/json", },
+      },);
+
+      if (!res.ok) {
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
+        showToast("error", err.message || t("toasts.failed",),);
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob,);
+      const a = document.createElement("a",);
+      a.href = url;
+      const today = new Date().toISOString().slice(0, 10,);
+      a.download = `effective-config-${today}.json`;
       document.body.appendChild(a,);
       a.click();
       a.remove();
@@ -162,7 +204,8 @@ export const adminSystem = {
         if (action === "reset") { this.loadSystemConfig(); }
         if (action === "factory") { globalThis.location.assign("/",); }
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || t("toasts.failed",),);
       }
     } catch {

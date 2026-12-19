@@ -18,7 +18,7 @@ import {
 } from "../../rpg/service/stat-allocation.js";
 import { statCost, } from "../../rpg/stats/types.js";
 import { requireActorAccess, } from "../actor-auth.js";
-import { jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils.js";
+import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils.js";
 import { log, } from "./log.js";
 import { type HandlerOpts, StatBlockSchema, } from "./types.js";
 
@@ -101,8 +101,7 @@ export function statAllocationRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(allocation,);
         } catch (error) {
-          log().error("Failed to get stat allocation", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to get stat allocation", error,);
         }
       },
       {
@@ -140,18 +139,22 @@ export function statAllocationRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonResponse(allocation,);
         } catch (error) {
           if (error instanceof AllocationValidationError) {
-            return jsonError({ message: error.message, status: 422, data: { code: error.code, }, },);
+            return jsonError({
+              message: error.message,
+              status: error.code === "stats_not_required" ? 400 : 422,
+              data: { code: error.code, },
+            },);
           }
 
-          log().error("Failed to put stat allocation", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to put stat allocation", error,);
         }
       },
       {
         body: StatAllocationBody,
         detail: {
           summary: "Put stat allocation",
-          description: "Validate against world config + catalog, then upsert. 422 on rule violation.",
+          description:
+            "Validate against world config + catalog, then upsert. 400 when the world does not require stats, 422 on other rule violations.",
           tags: ["RPG", "Stats",],
         },
       },

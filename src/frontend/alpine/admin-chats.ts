@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminChatRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -32,7 +33,12 @@ export const adminChats = {
       if (this.chatTypeFilter) { url += `&type=${this.chatTypeFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminChatRow,), await res.json(), EMPTY_ADMIN_CHATS,);
+        const data = parseOr(
+          AdminPaginatedEnvelope(AdminChatRow,),
+          await safeResponseJson(res,),
+          EMPTY_ADMIN_CHATS,
+        );
+
         this.adminChats = data.data;
         this.chatTotal = data.total;
       }
@@ -67,7 +73,11 @@ export const adminChats = {
         await this.loadChats();
         await (this as any).loadOverview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {

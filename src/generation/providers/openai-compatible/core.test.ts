@@ -76,14 +76,25 @@ describe("completeDispatch", () => {
             message: { content: "Hello!", reasoning_content: "let me think", },
             finish_reason: "stop",
           },],
-          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, },
+          usage: {
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            total_tokens: 15,
+            prompt_tokens_details: { cached_tokens: 3, },
+          },
         },),
       async () => {
         const result = await completeDispatch(state, req(),);
         expect(result.content,).toBe("Hello!",);
         expect(result.thinking,).toBe("let me think",);
         expect(result.finishReason,).toBe("stop",);
-        expect(result.usage,).toEqual({ promptTokens: 10, completionTokens: 5, totalTokens: 15, },);
+        expect(result.usage,).toEqual({
+          promptTokens: 10,
+          completionTokens: 5,
+          totalTokens: 15,
+          cachedInputTokens: 3,
+        },);
+
         expect(result.toolCalls,).toBeUndefined();
       },
     );
@@ -178,7 +189,8 @@ describe("streamDispatch", () => {
     const lines = [
       'data: {"choices":[{"delta":{"content":"Hel"}}]}',
       'data: {"choices":[{"delta":{"content":"lo"}}]}',
-      'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}',
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+      'data: {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6,"prompt_tokens_details":{"cached_tokens":3}}}',
     ];
 
     await withMockFetch(
@@ -187,7 +199,12 @@ describe("streamDispatch", () => {
         const result = await streamDispatch(state, req(), handler,);
         expect(result.content,).toBe("Hello",);
         expect(result.finishReason,).toBe("stop",);
-        expect(result.usage,).toEqual({ promptTokens: 4, completionTokens: 2, totalTokens: 6, },);
+        expect(result.usage,).toEqual({
+          promptTokens: 4,
+          completionTokens: 2,
+          totalTokens: 6,
+          cachedInputTokens: 3,
+        },);
       },
     );
 
@@ -335,6 +352,21 @@ describe("streamDispatch", () => {
         } catch (error) {
           expect(error,).toBeInstanceOf(ProviderError,);
           expect((error as ProviderError).message,).toBe("No response body for streaming",);
+        }
+      },
+    );
+  });
+
+  test("throws when an unterminated SSE line exceeds the buffer cap", async () => {
+    await withMockFetch(
+      async () => new Response("x".repeat((1 << 20) + 1,), { headers: { "Content-Type": "text/event-stream", }, },),
+      async () => {
+        try {
+          await streamDispatch(state, req(), () => {},);
+          expect.unreachable();
+        } catch (error) {
+          expect(error,).toBeInstanceOf(ProviderError,);
+          expect((error as ProviderError).message,).toContain("without a newline",);
         }
       },
     );

@@ -15,11 +15,12 @@ import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { forbidden, notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
-  SettingsUpdateAllowedKeys,
+  settingsBodyRejection,
   SuccessResponse,
   UserIdParams,
   UserProfileUpdateBody,
 } from "../../validation/schemas";
+import { wouldRemoveLastAdmin, } from "../admin/users";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
 import type { UsersRoutesOpts, } from "./types";
 
@@ -85,12 +86,26 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           const updates: Record<string, unknown> = {};
           if (body.displayName !== undefined) { updates.display_name = body.displayName; }
           if (body.settings) {
+            if (typeof body.settings !== "object" || Array.isArray(body.settings,)) {
+              return jsonError({ message: "settings must be an object", status: HttpStatus.BadRequest, },);
+            }
+
+            // Whole-blob writes obey the same allowlist and value shapes.
+            const rejection = settingsBodyRejection(body.settings as Record<string, unknown>,);
+            if (rejection) { return rejection; }
+
             const settingsResult = safeJsonStringify(body.settings,);
             if (!settingsResult.ok) {
               return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
             }
 
             updates.settings = settingsResult.value;
+          }
+
+          // An empty patch would compile to `UPDATE users SET  WHERE …` —
+          // reject it instead of issuing invalid SQL.
+          if (Object.keys(updates,).length === 0) {
+            return jsonError({ message: "No fields to update", status: HttpStatus.BadRequest, },);
           }
 
           // Check target user exists
@@ -145,24 +160,10 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             return jsonError({ message: "User not found", status: HttpStatus.NotFound, },);
           }
 
-          // Closed allowlist, same one PATCH /api/settings enforces: without it
-          // the whole body is spread into another user's settings blob.
-          const rejectedKeys = Object.keys(body,).filter(
-            (key,) => !(SettingsUpdateAllowedKeys as readonly string[]).includes(key,),
-          );
-
-          if (rejectedKeys.length > 0) {
-            // Same envelope PATCH /api/settings returns for the same rejection.
-            return Response.json(
-              {
-                error: "Unknown settings keys are not allowed",
-                code: "BAD_REQUEST",
-                details: { rejectedKeys, allowedKeys: [...SettingsUpdateAllowedKeys,], },
-                meta: { api_version: "1", },
-              },
-              { status: HttpStatus.BadRequest, },
-            );
-          }
+          // Closed allowlist and value shapes, same as PATCH /api/settings:
+          // without it the whole body is spread into another user's settings.
+          const rejection = settingsBodyRejection(body,);
+          if (rejection) { return rejection; }
 
           const currentSettings = current.settings ? jsonParseOr(current.settings, {},) : {};
           const merged = { ...currentSettings, ...body, };
@@ -206,7 +207,21 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             return forbidden();
           }
 
-          await opts.database.deleteFrom("users",).where("id", "=", targetId,).execute();
+          // Keep the count guard and the delete in one transaction: SQLite
+          // serializes writers, so two concurrent deletes cannot both observe
+          // two admins and then both remove one.
+          const refused = await opts.database.transaction().execute(async (trx,) => {
+            if (await wouldRemoveLastAdmin(trx, targetId,)) { return true; }
+            await trx.deleteFrom("users",).where("id", "=", targetId,).execute();
+            return false;
+          },);
+
+          if (refused) {
+            return jsonError({
+              message: "Cannot delete the last admin account",
+              status: HttpStatus.BadRequest,
+            },);
+          }
 
           return jsonNoContent();
         },
@@ -214,6 +229,7 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           params: UserIdParams,
           response: {
             204: t.Void(),
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
           },

@@ -15,6 +15,7 @@ import type { ResponseLengthConfig, } from "../../chat/response-length";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { GenerationMessage, } from "../../generation/gen-types-options";
+import type { EmbedFn, } from "../../rag/ingest/types";
 
 /** */
 import type { AssembleRole, AssemblyInjectables, InjectableReport, } from "./carriage-isolation";
@@ -43,6 +44,14 @@ export interface PromptParams {
   includeLore?: boolean;
   /** Include example messages (default: false) */
   includeExamples?: boolean;
+  /**
+   * Opt-in reasoning return (wave2 #4): include truncated `thinking` for the
+   * last few assistant history rows. Default OFF — raw thinking is typically
+   * 2–5× answer length, so enabling it can multiply history cost with no
+   * proven continuity benefit. No caller sets this yet (section-level seam
+   * only); wiring a persisted chat preference is the follow-up.
+   */
+  includeThinking?: boolean;
   /** Current user's actor ID (for persona/impersonation) */
   userId?: string;
   /** Other participant actor IDs in a group chat (excludes self) */
@@ -88,6 +97,45 @@ export interface PromptParams {
    * `gm_config.assistantRole` ("gm" → "gm", else "player").
    */
   assembleRole?: AssembleRole;
+  /**
+   * Injectable RNG for probabilistic prompt gates (lore activation_chance /
+   * rarity). Threaded into `AssembleContext.randomFn`; omitted in production,
+   * where gates fall back to `Math.random`. Tests / goldens set it for
+   * deterministic assembly.
+   */
+  randomFn?: () => number;
+  /**
+   * Read-only assembly (budget advisor / debug stats): sections must not
+   * write access stats, cooldowns, audit rows or lore activation stamps.
+   * Default false - generation paths keep their side effects.
+   */
+  readOnly?: boolean;
+}
+
+/** Why one scanned lore entry did or did not fire in one assembly. */
+export type LoreScanReason =
+  | "admitted"
+  | "matched"
+  | "no-keys"
+  | "audience"
+  | "confidence-floor"
+  | "cooldown"
+  | "reveal-malformed"
+  | "reveal-unmet"
+  | "no-match"
+  | "activation-chance"
+  | "rarity"
+  | "group-excluded"
+  | "budget-dropped";
+
+/** One lorebook scan-trace entry: the final gate outcome for one lore row. */
+export interface LoreScanTraceEntry {
+  /** Lore row id (`actor_lore_entries` / `world_lore_entries`). */
+  entryId: string;
+  /** Why the entry fired, or the gate that stopped it. */
+  reason: LoreScanReason;
+  /** Keys matched by selective activation (0 for constant/non-selective). */
+  matched: number;
 }
 
 /** */
@@ -96,6 +144,33 @@ export interface PromptSectionReport {
   chars: number;
   tokens: number;
   dropped: boolean;
+}
+
+const VOLATILE_SECTIONS = new Set([
+  "internalTraits",
+  "actorGrowth",
+  "emotionAvatar",
+  "outfitContext",
+  "lore",
+  "memories",
+  "ragContext",
+  "events",
+  "storyContext",
+  "travelPrompts",
+  "gmNotes",
+  "carriage",
+  "gameState",
+  "turnSkipAbsence",
+  "dynamicContext",
+  "recentEvents",
+  "interactionContext",
+  "postHistory",
+],);
+
+/** Classify assembled sections by how often their bytes change. */
+export function cacheBandForSection(name: string,): GenerationMessage["cacheBand"] {
+  if (name === "chatHistory") { return "conversation"; }
+  return VOLATILE_SECTIONS.has(name,) ? "volatile" : "stable";
 }
 
 /**
@@ -112,6 +187,13 @@ export interface CompressionMetadata {
   compacted: boolean;
   /** Tokens carried by the messages the compactor summarized away. */
   compactedTokens: number;
+  /** Compaction summary text when `compacted` is true. */
+  summary?: string;
+  /**
+   * Tokens still above `tokenBudget` after drops and trimming (rank-0 sections
+   * that cannot be dropped); present only when positive.
+   */
+  overBudgetTokens?: number;
 }
 
 /** */
@@ -136,6 +218,12 @@ export interface AssembledPrompt {
    * view. Absent when the gate was inactive — the pre-feature baseline.
    */
   injectables?: InjectableReport;
+  /**
+   * Lore scan trace (Pyre §2.2): one final gate outcome per lore row the
+   * lore section scanned, in load order. Absent when no lore section ran
+   * or no lore rows were scanned.
+   */
+  loreTrace?: LoreScanTraceEntry[];
 }
 
 /** Minimal actor projection the section builders need. */
@@ -144,6 +232,8 @@ export interface AssembleActor {
   type?: string | null;
   display_name: string | null;
   system_prompt: string | null;
+  /** Import provenance; `assistant-wizard` text is model-authored, not trusted. */
+  import_spec?: string | null;
   description: string | null;
   personality: string | null;
   appearance?: string | null;
@@ -180,6 +270,8 @@ export interface AssembleChat {
    * overrides-injected-verbatim-as-system.
    */
   prompt_override?: string | null;
+  /** Per-chat Author's Note override (chats.author_note); beats the actor's post-history instructions. */
+  author_note?: string | null;
   /**
    * World-setup system prompt override applied to this actor in this
    * world (untrusted; set by the world creator). Tracked separately so
@@ -192,6 +284,11 @@ export interface AssembleChat {
   prompt_template_id?: string | null;
   /** Chat purpose (chats.purpose) — a "coordination" chat never feeds the LLM. */
   purpose?: string | null;
+  /**
+   * Per-chat context budget override (chats.context_max_tokens). Sits between
+   * an explicit per-request budget and the model registry window.
+   */
+  context_max_tokens?: number | null;
 }
 
 /** Shared inputs handed to every section builder. */
@@ -222,12 +319,23 @@ export interface AssembleContext {
   /** Account tier of the two-tier custom instructions (null when unset). */
   userCustomInstructions?: string | null;
   /**
-   * Injectable RNG for the probabilistic memory-injection filter, threaded
-   * from here into `InjectionContext.randomFn`. Omitted in production, where
-   * `injection/decide.ts` falls back to `Math.random`. Tests set it so a
-   * `memorySection` end-to-end run is deterministic instead of ~25-35% flaky.
+   * Injectable RNG for probabilistic gates: the memory-injection filter
+   * (threaded into `InjectionContext.randomFn`) and lore activation_chance /
+   * rarity rolls. Omitted in production, where gates fall back to
+   * `Math.random`. Tests set it so end-to-end runs are deterministic instead
+   * of flaky coin flips (see `memories-keyphrase.test.ts`).
    */
   randomFn?: () => number;
+  /**
+   * Injectable embedder for the RAG context section. Omitted in production
+   * (the shared provider runs); tests pass a deterministic vector source so
+   * retrieval is not network- or model-dependent.
+   */
+  ragEmbed?: EmbedFn;
+  /** Current turn number for injection cooldowns. Derived from the chat when omitted. */
+  turnNumber?: number;
+  /** memoryId → last injected turn. Derived from the audit log when omitted. */
+  injectionHistory?: ReadonlyMap<string, number>;
   /**
    * Single-assembly injection gate (epic-hidden-carriage-context). Present
    * only when the chat opted into the hidden carriage or an explicit
@@ -237,6 +345,12 @@ export interface AssembleContext {
    * render unfiltered (byte-identical pre-feature baseline).
    */
   injectables?: AssemblyInjectables;
+  /**
+   * Lore scan-trace sink: the assembler creates one array per assembly and
+   * the lore section pushes one entry per scanned row (final gate outcome).
+   * Direct section callers may pass their own array to capture the trace.
+   */
+  loreTrace?: LoreScanTraceEntry[];
 }
 
 /** Builds one prompt section's messages. */
@@ -251,6 +365,8 @@ export interface SectionBuilder {
 // Lower rank = kept longer when trimming
 export const PRIORITY = {
   system: 0,
+  /** Validation-subject instruction — empty unless a harness is configured. */
+  validationHarness: 0,
   taskClarification: 0,
   actorHeader: 0,
   authorNote: 0,
@@ -259,14 +375,19 @@ export const PRIORITY = {
   userPersona: 0,
   emotionAvatar: 0,
   outfitContext: 0,
+  gameState: 1,
   internalTraits: 1,
   /** Behavior-critical for both static and dynamic characters. */
   actorGrowth: 1,
   pluginAgentRole: 0,
+  /** Opt-in rtk/lean-ctx catalog — behavior-critical when enabled. */
+  externalTools: 0,
   /** Assistant personality voice block — behavior-critical when set. */
   assistantPersonality: 0,
   chatHistory: 0,
   storyContext: 1,
+  contextFiles: 2,
+  events: 2,
   travelPrompts: 0,
   gmNotes: 0,
   /** Hidden carriage TOML block — off (empty) unless the chat opted in. */
@@ -277,6 +398,7 @@ export const PRIORITY = {
   turnSkipAbsence: 0,
   lore: 2,
   memories: 3,
+  ragContext: 3,
   dynamicContext: 0,
   recentEvents: 0,
   interactionContext: 0,
@@ -287,6 +409,8 @@ export const PRIORITY = {
   nsfwContext: 0,
   "output-style": 2,
   customInstructions: 0,
+  outputLanguage: 0,
+  "author-note": 0,
 } as const;
 
 /** Losslessness tier of a prompt section (epic-chat-context-optimization). */
@@ -306,6 +430,7 @@ export type Losslessness = "lossless" | "lossy";
  */
 export const SECTION_LOSSLESSNESS = {
   system: "lossless",
+  validationHarness: "lossless",
   taskClarification: "lossless",
   actorHeader: "lossless",
   authorNote: "lossless",
@@ -314,18 +439,22 @@ export const SECTION_LOSSLESSNESS = {
   userPersona: "lossless",
   emotionAvatar: "lossless",
   outfitContext: "lossless",
+  gameState: "lossless",
   internalTraits: "lossless",
   actorGrowth: "lossless",
   pluginAgentRole: "lossless",
   assistantPersonality: "lossless",
   chatHistory: "lossless",
   storyContext: "lossless",
+  contextFiles: "lossy",
+  events: "lossy",
   travelPrompts: "lossless",
   gmNotes: "lossless",
   carriage: "lossless",
   turnSkipAbsence: "lossless",
   lore: "lossy",
   memories: "lossy",
+  ragContext: "lossy",
   dynamicContext: "lossless",
   recentEvents: "lossy",
   interactionContext: "lossless",
@@ -335,4 +464,7 @@ export const SECTION_LOSSLESSNESS = {
   nsfwContext: "lossless",
   "output-style": "lossless",
   customInstructions: "lossless",
+  externalTools: "lossless",
+  outputLanguage: "lossless",
+  "author-note": "lossless",
 } as const satisfies Record<keyof typeof PRIORITY, Losslessness>;

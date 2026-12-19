@@ -29,7 +29,6 @@ import {
   importPublicKey,
 } from "../../crypto/e2e/key-pairs";
 import { nextRatchetStep, } from "../../crypto/e2e/ratchet";
-import { loadOrCreateKeyPair, } from "./key-store";
 import { fetchRecipientPublicKey, } from "./recipient-pubkey";
 
 const IV_LENGTH = 12;
@@ -106,29 +105,6 @@ export async function encryptMessage(opts: EncryptMessageOpts,): Promise<Encrypt
     senderEphPub: ephemeralPubJwk,
     chainKey: toBase64(nextChainKey,),
   };
-}
-
-/**
- * Bootstrap a fresh chain key from the local actor's persisted key pair +
- * the recipient's persisted public key. The caller stores the returned
- * `chainKey` for use on the next call to `encryptMessage`.
- * @param senderActorId
- * @param recipientActorId
- * @throws {Error}
- * @returns {Promise<Uint8Array<ArrayBufferLike>>}
- */
-export async function bootstrapChainKey(senderActorId: string, recipientActorId: string,): Promise<Uint8Array> {
-  const { cryptoKeyPair, } = await loadOrCreateKeyPair({ actorId: senderActorId, },);
-  const recipientPub = await fetchRecipientPublicKey(recipientActorId,);
-  if (!recipientPub) {
-    throw new Error(`recipient ${recipientActorId} has no active E2E public key`,);
-  }
-
-  const recipientCryptoKey = await importPublicKey(recipientPub,);
-  return deriveSharedBytes({
-    privateKey: cryptoKeyPair.privateKey,
-    publicKey: recipientCryptoKey,
-  },);
 }
 
 // ── Helpers ──────────────────────────────────────────────

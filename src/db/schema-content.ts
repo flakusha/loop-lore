@@ -56,6 +56,10 @@ export interface Assets {
   content_version: Generated<number>;
   record_hash: Generated<string>;
   thumbnail_path: string | null;
+  license: string | null;
+  attribution: string | null;
+  phash: string | null;
+  archived_at: string | null;
 }
 
 // ── asset_tags ────────────────────────────────────────────

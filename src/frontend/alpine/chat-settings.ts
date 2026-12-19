@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
 import type { OutputStylePreset, } from "../../chat/output-style";
+import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
+import { convertActions, } from "./chat-settings/convert";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
 import { presentationGmConfig, } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
 import { ownershipActions, } from "./chat-settings/ownership";
 import { personaActions, } from "./chat-settings/persona";
-import { syncVnRenderer, vnQaActions, } from "./chat-settings/vn";
+import { vnQaActions, } from "./chat-settings/vn";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -21,10 +24,13 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   ...personaActions,
   ...vnQaActions,
   ...classifierTagsActions,
+  ...convertActions,
   _chatSettingsName: "",
   _chatSettingsMode: "story",
   _chatSettingsTurnStrategy: "round_robin",
   _chatSettingsThinkingVisibility: "hidden" as "hidden" | "collapsed" | "visible",
+  // chats.streaming writer: null in the DB means the server default (on).
+  _chatStreaming: true,
   _chatOnline: false,
   _selectedPersonaId: null as string | null,
   _impersonatingActorId: null as string | null,
@@ -84,6 +90,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       | "collapsed"
       | "visible";
 
+    this._chatStreaming = chat?.streaming !== 0;
+
     this._chatOnline = Array.isArray(this.messages,) && this.messages.some((m,) => m.status === "confirmed");
     this._groupPaused = this.isChatPaused(chat,);
     await this.loadChatParticipants();
@@ -133,31 +141,23 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
 
   /** Load chat participants for the human-GM actor selector. */
   async loadChatParticipants() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (res.ok) {
-        this._chatParticipants = await res.json() as { actor_id: string; name: string; display_name?: string }[];
+        const parsed = (await safeResponseJson(res,)) as
+          | ({ actor_id: string; name: string; display_name?: string }[])
+          | null;
+
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
+        this._chatParticipants = parsed;
       }
     } catch {
       /* ignore */
     }
-  },
-
-  /**
-   * (Re)render the active chat as a VN scene when VN mode is enabled, or tear
-   * the renderer down when it is disabled. Reads the chat's persisted
-   * gm_config so the renderer and the settings modal stay in sync.
-   */
-  updateVnMode() {
-    const chat = this.chats.find((c: { id: string; world_id?: string },) => c.id === this.activeChat);
-    syncVnRenderer(
-      this.messages,
-      chat?.gm_config,
-      this._vnEnabled,
-      this.activeChat ?? undefined,
-      { worldId: chat?.world_id, },
-    );
   },
 
   async saveChatSettings() {
@@ -197,11 +197,13 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         outputStylePreset: this._outputStylePreset,
         outputStyleIntensity: this._outputStyleIntensity,
         carriageEnabled: this._carriageEnabled,
+        contentLanguage: this._chatContentLanguage,
       }, this._actorModels,);
 
       const body: Record<string, unknown> = {
         name: this._chatSettingsName.trim(),
         isPaused: this._groupPaused,
+        streaming: this._chatStreaming,
         thinkingVisibility: this._chatSettingsThinkingVisibility,
         outputStylePreset: this._outputStylePreset,
         customInstructions: this._customInstructions.trim() || null,
@@ -226,27 +228,14 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedSaveSettings",), },);
         return;
       }
 
-      // DEPRECATED alias contract: the endpoint writes the unified
-      // gm_config.contentLanguage key (and clears the legacy story_state
-      // fallback) server-side.
-      const targetLang = this._chatContentLanguage.trim();
-      const translateRes = targetLang
-        ? await apiFetch(`/api/v1/chats/${this.activeChat}/auto-translate`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", },
-          body: jsonBody({ targetLang, },),
-        },)
-        : await apiFetch(`/api/v1/chats/${this.activeChat}/auto-translate`, { method: "DELETE", },);
-
-      if (!translateRes.ok) {
-        this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSaveAutoTranslate",), },);
-        return;
-      }
+      // Content language rides in gmConfig.contentLanguage (the unified key);
+      // the PUT handler retires the legacy story_state.autoTranslateLang alias.
 
       const chats = this.chats;
       const chat = chats.find((c,) => c.id === this.activeChat);

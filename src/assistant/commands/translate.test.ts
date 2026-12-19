@@ -56,6 +56,26 @@ describe("translate command", () => {
     expect(result.systemMessage,).not.toContain("LLM unavailable",);
   });
 
+  it("scans back to an earlier `to` when the last one is prose", async () => {
+    let captured: GenerateRequest | undefined;
+    const complete = async (req: GenerateRequest,): Promise<{ content: string }> => {
+      captured = req;
+      return { content: "Bonjour", };
+    };
+
+    await runTranslate(
+      ["text", "to", "french", "explained", "to", "beginners",],
+      { chatId: "c1", },
+      { complete, },
+    );
+
+    expect(captured?.messages[0]?.content,).toBe(
+      "Translate the following text into French. Output ONLY the translated text.",
+    );
+
+    expect(captured?.messages[1]?.content,).toBe("text",);
+  });
+
   it("uses the LLM output for the <lang> <text> form", async () => {
     let captured: GenerateRequest | undefined;
     const complete = async (req: GenerateRequest,): Promise<{ content: string }> => {

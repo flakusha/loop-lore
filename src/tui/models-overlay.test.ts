@@ -37,30 +37,32 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
 }
 
 function route(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    if (url.endsWith("/admin/model-roles",)) {
-      return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
-    }
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/admin/model-roles",)) {
+        return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
+      }
 
-    if (url.endsWith("/rescan",)) {
-      return ok({ providers: PROVIDERS, } as T,);
-    }
+      if (url.endsWith("/rescan",)) {
+        return ok({ providers: PROVIDERS, } as T,);
+      }
 
-    if (url.endsWith("/admin/providers",)) {
-      return ok({ providers: PROVIDERS, } as T,);
-    }
+      if (url.endsWith("/admin/providers",)) {
+        return ok({ providers: PROVIDERS, } as T,);
+      }
 
-    if (url.includes("/models",)) {
-      return ok({ name: "openai", label: "OpenAI", models: [{ id: "gpt-x", }, { id: "mini", },], } as T,);
-    }
+      if (url.includes("/models",)) {
+        return ok({ name: "openai", label: "OpenAI", models: [{ id: "gpt-x", }, { id: "mini", },], } as T,);
+      }
 
-    if (url.endsWith("/test-connection",)) {
-      return ok({ ok: true, status: "reachable", latencyMs: 12, } as T,);
-    }
+      if (url.endsWith("/test-connection",)) {
+        return ok({ ok: true, status: "reachable", latencyMs: 12, } as T,);
+      }
 
-    return ok(true as T,);
-  },);
+      return ok(true as T,);
+    },
+  );
 }
 
 afterEach(() => {
@@ -171,9 +173,42 @@ describe("ModelsOverlay", () => {
     expect(stripRows(overlay.render(70,),).join("\n",),).toContain("press p on a provider row",);
   });
 
+  it("keeps the level's key hints after a status message", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("p",); // wrong level: status message, not a footer replacement
+    await tick();
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("press p on a provider row",);
+    expect(rows,).toContain("c: clear override",);
+  });
+
+  it("keeps the level hints after a successful write", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("c",);
+    await tick(2,);
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("main override cleared",);
+    expect(rows,).toContain("c: clear override",);
+    expect(rows,).toContain("Esc: close",);
+  });
+
   it("a failed load renders the error in place of the rows", async () => {
-    setFetch(<T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
-      Promise.resolve({ ok: false, error: new Error("admin only",), status: 403, headers: new Headers(), },)
+    setFetch(
+      <T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+        Promise.resolve({
+          ok: false,
+          error: new Error("admin only",),
+          status: 403,
+          headers: new Headers(),
+        },),
     );
 
     const overlay = build();
@@ -199,5 +234,164 @@ describe("ModelsOverlay", () => {
     overlay.handleInput("c",);
     await tick();
     expect(calls,).toEqual([],);
+  });
+
+  it("a stale roles response loses to the newer one after hide + reopen", async () => {
+    const queue: Promise<FetchResult<unknown>>[] = [];
+    setFetch(
+      <T,>(url: string,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/admin/model-roles",)) {
+          const next = queue.shift();
+          return (next ?? ok(true,)) as Promise<FetchResult<T>>;
+        }
+
+        return ok(true as T,);
+      },
+    );
+
+    const slow = Promise.withResolvers<FetchResult<unknown>>();
+    const fast = Promise.withResolvers<FetchResult<unknown>>();
+    queue.push(slow.promise, fast.promise,);
+
+    const overlay = build();
+    overlay.show(); // consumes the slow response
+    overlay.hide();
+    overlay.show(); // consumes the fast response
+    slow.resolve(
+      ok({
+        roles: [{ role: "main", provider: "old", model: "stale", source: "db", },],
+        overrides: {},
+        validRoles: ["main",],
+      },),
+    );
+
+    fast.resolve(
+      ok({
+        roles: [{ role: "aux", provider: "new", model: "fresh", source: "db", },],
+        overrides: {},
+        validRoles: ["aux",],
+      },),
+    );
+
+    await tick(3,);
+
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("fresh",);
+    expect(rows,).not.toContain("stale",);
+  });
+
+  it("a slow roles refresh resolving after drilling does not clobber provider rows", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    const slow = Promise.withResolvers<FetchResult<unknown>>();
+    setFetch(
+      <T,>(url: string,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/admin/model-roles",)) {
+          return slow.promise as Promise<FetchResult<T>>;
+        }
+
+        if (url.endsWith("/admin/providers",)) {
+          return ok({ providers: PROVIDERS, } as T,);
+        }
+
+        return ok(true as T,);
+      },
+    );
+
+    void overlay.refresh(); // slow roles load in flight at the roles level
+    overlay.handleInput("\r",); // drill to providers before it lands
+    await tick(2,);
+    slow.resolve(
+      ok({
+        roles: [{ role: "main", provider: "stale", model: "stale", source: "db", },],
+        overrides: {},
+        validRoles: ["main",],
+      },),
+    );
+
+    await tick(2,);
+
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("healthy",);
+    expect(rows,).not.toContain("stale",);
+  });
+
+  it("a commit resolving after hide does not rewrite rows or status", async () => {
+    const assign = Promise.withResolvers<FetchResult<unknown>>();
+    setFetch(
+      <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (options?.method === "PUT") {
+          return assign.promise as Promise<FetchResult<T>>;
+        }
+
+        if (url.endsWith("/admin/model-roles",)) {
+          return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
+        }
+
+        if (url.endsWith("/admin/providers",)) {
+          return ok({ providers: PROVIDERS, } as T,);
+        }
+
+        if (url.includes("/models",)) {
+          return ok({ name: "openai", label: "OpenAI", models: [{ id: "gpt-x", }, { id: "mini", },], } as T,);
+        }
+
+        return ok(true as T,);
+      },
+    );
+
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    overlay.handleInput("\r",); // providers
+    await tick(2,);
+    overlay.handleInput("\r",); // models
+    await tick(2,);
+    overlay.handleInput("\r",); // assign, response still in flight
+    overlay.hide();
+
+    assign.resolve(ok(true,),);
+    await tick(3,);
+
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("mini",); // model rows untouched
+    expect(rows,).not.toContain("main -> openai / gpt-x",);
+  });
+
+  it("a ping resolving after hide does not write the verdict", async () => {
+    const ping = Promise.withResolvers<FetchResult<unknown>>();
+    setFetch(
+      <T,>(url: string,): Promise<FetchResult<T>> => {
+        if (url.endsWith("/test-connection",)) {
+          return ping.promise as Promise<FetchResult<T>>;
+        }
+
+        if (url.endsWith("/admin/model-roles",)) {
+          return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
+        }
+
+        if (url.endsWith("/admin/providers",)) {
+          return ok({ providers: PROVIDERS, } as T,);
+        }
+
+        return ok(true as T,);
+      },
+    );
+
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+    overlay.handleInput("\r",); // providers
+    await tick(2,);
+    overlay.handleInput("p",);
+    overlay.hide();
+
+    ping.resolve(ok({ ok: true, status: "reachable", latencyMs: 12, },),);
+    await tick(2,);
+
+    expect(stripRows(overlay.render(70,),).join("\n",),).not.toContain("reachable 12ms",);
   });
 });

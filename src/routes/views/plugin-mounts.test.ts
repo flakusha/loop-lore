@@ -121,3 +121,46 @@ describe("resolvePluginMounts", () => {
     expect(resolvePluginMounts("x{{plugin:nope.here}}y",),).toBe("xy",);
   });
 });
+
+describe("resolvePluginMounts — degrade-to-stock (wave2 #3)", () => {
+  beforeAll(() => {
+    registry.register({
+      manifest: { name: "degrade-plugin", version: "1.0", description: "", author: "test", },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    const bad = (name: string,) => {
+      const def = { type: "web" as const, name, location: "degrade.zone", };
+      Object.defineProperty(def, "props", {
+        get() {
+          throw new Error("mount exploded",);
+        },
+      },);
+
+      return def;
+    };
+
+    registry.addUIComponents("degrade-plugin", [
+      bad("bad-1",),
+      { type: "web", name: "good-1", location: "degrade.zone", },
+      bad("bad-2",),
+    ],);
+  },);
+
+  afterAll(() => {
+    registry.unregisterAll();
+  },);
+
+  test("throwing mount loses only its surface; siblings render; exactly one notice", () => {
+    const out = resolvePluginMounts("A{{plugin:degrade.zone}}B{{plugin:degrade.zone}}C",);
+
+    expect(out,).toContain('data-plugin-component="good-1"',);
+    expect(out,).not.toContain("bad-1",);
+    expect(out,).not.toContain("bad-2",);
+    expect(out.startsWith("A",),).toBe(true,);
+    expect(out.endsWith("C",),).toBe(true,);
+    expect(out.split("plugin-mount-notice",).length - 1,).toBe(1,);
+    expect(out,).toContain("failed to load and was skipped",);
+  });
+});

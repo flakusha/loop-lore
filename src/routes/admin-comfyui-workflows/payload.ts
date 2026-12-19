@@ -15,7 +15,7 @@
  */
 import type { ComfyUIWorkflow, } from "../../generation/providers/comfyui";
 import { isValidWorkflow, } from "../../generation/workflow-loader/workflow-validation";
-import { jsonStringifyOr, } from "../../utils";
+import { isRecord, jsonStringifyOr, } from "../../utils";
 
 /** Library metadata an operator may attach to an uploaded graph. */
 export interface WorkflowMetaInput {
@@ -24,6 +24,7 @@ export interface WorkflowMetaInput {
   requiredNodes?: unknown;
   loraSlots?: unknown;
   expectedOutputKind?: unknown;
+  bindings?: unknown;
 }
 
 /** A saved UI-format workflow, as `ingestWorkflow` consumes it. */
@@ -36,9 +37,8 @@ export interface UiFormatUpload {
 /** Wrapper keys a graph may arrive under, in precedence order. */
 const GRAPH_KEYS = ["workflow", "body", "graph", "payload",] as const;
 
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
-}
+/** Object-valued metadata keys that are not graph nodes in a bare upload. */
+const META_OBJECT_KEYS: ReadonlySet<string> = new Set(["bindings",],);
 
 /**
  * The graph a request body carried, or null when it carried none.
@@ -57,7 +57,8 @@ export function uploadedGraph(body: unknown,): ComfyUIWorkflow | null {
   }
 
   const bare = Object.fromEntries(
-    Object.entries(body,).filter(([, value,],) =>
+    Object.entries(body,).filter(([key, value,],) =>
+      !META_OBJECT_KEYS.has(key,) &&
       typeof value === "object" && value !== null && !Array.isArray(value,)
     ),
   );
@@ -78,6 +79,7 @@ export function readMeta(body: unknown,): WorkflowMetaInput {
     requiredNodes: body.requiredNodes,
     loraSlots: body.loraSlots,
     expectedOutputKind: body.expectedOutputKind,
+    bindings: body.bindings,
   };
 }
 
@@ -129,6 +131,7 @@ export function buildWorkflowPayload(
   };
 
   if (Array.isArray(meta.loraSlots,)) { payload.loraSlots = meta.loraSlots; }
+  if (meta.bindings !== undefined) { payload.bindings = meta.bindings; }
   return payload;
 }
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 271
+// Measured 271 code lines (2026-12-19): bounded candidate loading and the reserved foreshadowing budget share one walk.
 
 /**
  * Lore section — actor and world lore entries. Constant and non-selective
@@ -44,6 +46,8 @@
  *
  * Included entries are ordered by `priority` (high first) then insertion order.
  */
+import { estimateTokens, } from "../../../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../../../config/sections/prompt";
 import { selectWithinBudget, } from "../../../memory/budget";
 import { getConvergentEvents, } from "../../../story/timeline/convergence";
 import { listPendingSteerings, } from "../../../story/timeline/event-steering";
@@ -58,10 +62,10 @@ import {
 import { wrapSection, } from "../../xml-utils";
 import { resolveSectionBudget, } from "../budgets";
 import { recentConversation, } from "../keywords";
-import type { SectionBuilder, } from "../types";
+import type { LoreScanReason, LoreScanTraceEntry, SectionBuilder, } from "../types";
 import {
   admitExclusiveGroups,
-  clampScanDepth,
+  effectiveScanDepth,
   isCooldownExpired,
   matchSelectiveKeys,
   MAX_SCAN_DEPTH,
@@ -69,17 +73,16 @@ import {
 } from "./lore-activation";
 import { isLoreDisputed, passesConfidenceFloor, } from "./lore-lifecycle-gate";
 import { loadLore, } from "./lore-load";
-import { logGroupAdmissions, } from "./lore-logger";
+import { logGroupAdmissions, logLoreScanTrace, } from "./lore-logger";
+import { prefilterLoreEntries, } from "./lore-prefilter";
 import type { LoreRow, } from "./lore-types";
 
-/** Per-entry gate outcome: admitted, and how many keys the entry matched. */
+/** Per-entry gate outcome: admitted, how many keys matched, and why. */
 interface EntryAdmission {
   admitted: boolean;
   matched: number;
+  reason: LoreScanReason;
 }
-
-/** Gate outcome for an entry that did not pass the per-entry gates. */
-const rejected: EntryAdmission = { admitted: false, matched: 0, };
 
 export const loreSection: SectionBuilder = {
   name: "lore",
@@ -105,7 +108,7 @@ export const loreSection: SectionBuilder = {
     if (needsScan) {
       let deepest = 1;
       for (const entry of allEntries) {
-        deepest = Math.max(deepest, clampScanDepth(entry.scan_depth,),);
+        deepest = Math.max(deepest, effectiveScanDepth(entry.scan_depth, loaded.scanDepth,),);
       }
 
       maxDepth = Math.min(deepest, MAX_SCAN_DEPTH,);
@@ -129,23 +132,36 @@ export const loreSection: SectionBuilder = {
       return words;
     };
 
+    // FTS prefilter (AC3): drop entries whose plain-key activation cannot fire
+    // for this window before any regex compile or window slice. The window is
+    // the full scan (a superset of each entry's scan-depth slice) and the
+    // activation gate below stays the final authority - the prefilter only
+    // narrows, never decides.
+    const ftsCandidates = await prefilterLoreEntries(ctx.db, allEntries, windowWords(recentMessages.join("\n",),),);
+
     // Final stochastic gates shared by every activation path: ambient
     // activation_chance, then rarity-weighted selection (epic-lore-knowledge).
-    const admitStochastically = (entry: LoreRow,): boolean =>
-      passesActivationChance(entry.activation_chance,) &&
-      passesRarityWeight(entry.rarity,);
+    // Returns the stochastic gate that blocked the entry, or null to admit.
+    // Order preserved: rarity is only rolled when activation_chance passes.
+    const stochasticBlock = (entry: LoreRow,): LoreScanReason | null => {
+      if (!passesActivationChance(entry.activation_chance, ctx.randomFn,)) { return "activation-chance"; }
+      if (!passesRarityWeight(entry.rarity, ctx.randomFn,)) { return "rarity"; }
+      return null;
+    };
+
+    const reject = (reason: LoreScanReason,): EntryAdmission => ({ admitted: false, matched: 0, reason, });
 
     const isRelevant = (entry: LoreRow,): EntryAdmission => {
       // Audience gate first — forbidden lore is never considered for activation.
       if (!isLoreVisibleTo({ audienceScope: parseLoreScope(entry.audience_scope,), }, identityWithLocation,)) {
-        return rejected;
+        return reject("audience",);
       }
 
       // Lifecycle confidence floor (TASK-world-lore-lifecycle-confidence-decay-distortion).
-      if (!passesConfidenceFloor(entry, loaded.lifecycleConfig,)) { return rejected; }
+      if (!passesConfidenceFloor(entry, loaded.lifecycleConfig,)) { return reject("confidence-floor",); }
       // Check cooldown second
       if (!isCooldownExpired(entry.last_activated, entry.cooldown_seconds,)) {
-        return rejected;
+        return reject("cooldown",);
       }
 
       // Secret-lore reveal gate (084/epic-lore-knowledge): entries with a
@@ -154,38 +170,47 @@ export const loreSection: SectionBuilder = {
       // fail closed — the entry is never revealed by accident.
       if (hasRevealCondition(entry.reveal_condition,)) {
         const revealWindow = recentMessages
-          .slice(0, clampScanDepth(entry.scan_depth,),)
+          .slice(0, effectiveScanDepth(entry.scan_depth, loaded.scanDepth,),)
           .join("\n",);
 
         const condition = parseRevealCondition(entry.reveal_condition,);
-        if (condition === null) { return rejected; }
+        if (condition === null) { return reject("reveal-malformed",); }
         const met = revealConditionMet(condition, {
           words: windowWords(revealWindow,),
           timelineEventTypes: loaded.timelineEvents.eventTypes,
           timelineEventText: loaded.timelineEvents.descriptionText,
         },);
 
-        if (!met) { return rejected; }
+        if (!met) { return reject("reveal-unmet",); }
       }
 
       if (entry.constant || !entry.selective) {
-        return { admitted: admitStochastically(entry,), matched: 0, };
+        const block = stochasticBlock(entry,);
+        return block ? reject(block,) : { admitted: true, matched: 0, reason: "admitted", };
       }
 
       // Selective: build the per-entry scan window (first `scanDepth` messages).
-      const depth = clampScanDepth(entry.scan_depth,);
+      const depth = effectiveScanDepth(entry.scan_depth, loaded.scanDepth,);
       const window = recentMessages.slice(0, depth,).join("\n",);
       const words = windowWords(window,);
 
       const match = matchSelectiveKeys(entry, words, window,);
-      if (!match.active) { return rejected; }
-      return { admitted: admitStochastically(entry,), matched: match.matched, };
+      if (!match.active) { return reject("no-match",); }
+      const block = stochasticBlock(entry,);
+      return block ? reject(block,) : { admitted: true, matched: match.matched, reason: match.reason, };
     };
 
     const admittedEntries: LoreRow[] = [];
     const matchedKeys = new Map<LoreRow, number>();
+    const trace: LoreScanTraceEntry[] = [];
     for (const entry of allEntries) {
+      if (!ftsCandidates.has(entry.id,)) {
+        trace.push({ entryId: entry.id, reason: "no-match", matched: 0, },);
+        continue;
+      }
+
       const outcome = isRelevant(entry,);
+      trace.push({ entryId: entry.id, reason: outcome.reason, matched: outcome.matched, },);
       if (!outcome.admitted) { continue; }
       admittedEntries.push(entry,);
       matchedKeys.set(entry, outcome.matched,);
@@ -195,7 +220,7 @@ export const loreSection: SectionBuilder = {
     // a group are mutually exclusive — exactly one of them fires per turn.
     // Winner: most matched keys, then priority, then insertion order.
     // ponytail: one shallow row copy per admitted row to carry the matched-key count, so the admission pass stays
-    // independent of the DB row type - revisit when a world's lorebook exceeds ~1000 rows (the load query has no LIMIT).
+    // independent of the DB row type - the load query is capped at prompt.loreMaxCandidates, keeping the copy bounded.
     const groupAdmission = admitExclusiveGroups(
       admittedEntries.map((entry,) => ({
         ...entry,
@@ -204,11 +229,32 @@ export const loreSection: SectionBuilder = {
     );
 
     logGroupAdmissions(groupAdmission.decisions,);
-    const relevantEntries: LoreRow[] = groupAdmission.admitted;
+    // Final-outcome reclassification: group losers fired the per-entry gates
+    // but were excluded by the exclusive group pass.
+    const groupAdmittedIds = new Set(groupAdmission.admitted.map((e,) => e.id),);
+    for (const t of trace) {
+      if (
+        (t.reason === "admitted" || t.reason === "matched" || t.reason === "no-keys") &&
+        !groupAdmittedIds.has(t.entryId,)
+      ) {
+        t.reason = "group-excluded";
+      }
+    }
 
-    // Priority weighting — high-priority entries sort before low-priority ones;
-    // ties keep stable insertion order (position asc from the query).
-    relevantEntries.sort((a, b,) => b.priority - a.priority);
+    const relevantEntries: (LoreRow & { matched_keys: number })[] = groupAdmission.admitted;
+
+    // Budget ordering (TASK-context-budget-lore-prune-order): high-priority
+    // entries compete for the budget first; ties break by matched-key
+    // relevance (the count selective activation already computed), then keep
+    // stable insertion order (position asc from the query — Array#sort is
+    // stable, and selectWithinBudget's own importance sort is stable too, so
+    // this order decides which entries survive the cap).
+    relevantEntries.sort(
+      (a, b,) =>
+        b.priority - a.priority ||
+        b.matched_keys - a.matched_keys ||
+        a.insertion_order - b.insertion_order,
+    );
 
     // Token-budget cap (TASK-ctx-lore-budget): the lore section was
     // historically never budgeted — a large lorebook could dominate the whole
@@ -218,6 +264,51 @@ export const loreSection: SectionBuilder = {
     // theme-4 AC5; scale-then-clamp keeps the global ceiling) — via the
     // shared budget selector: constant entries are pinned (never dropped),
     // the rest compete by priority in the section's existing order.
+    // The imported lorebook envelope (worlds.token_budget) caps the configured
+    // section budget; it never raises it, so global defaults stay the ceiling.
+    // Timeline foreshadowing + cross-story convergence (epic-timeline-system
+    // lore-injection AC). Gathered BEFORE the budget pass so their tokens are
+    // reserved inside the section budget (CM-lore-budget-overflow): lore
+    // entries can never crowd the timeline lines out of the configured cap.
+    // Pending steerings inject as audience-scoped foreshadowing on the chat's
+    // branch; convergent world events surface sibling stories' consequences
+    // while the caller's own story is excluded by getConvergentEvents.
+    // Audience filtering reuses the lore gate; bracket sentinels survive the
+    // wrapSection escape pass like [disputed].
+    const promptCfg = ctx.config?.prompt;
+    const timelineLines: string[] = [];
+    if (chat.world_id) {
+      const pending = await listPendingSteerings({
+        db: ctx.db,
+        worldId: chat.world_id,
+        timelineId: chat.timeline_id ?? undefined,
+        limit: promptCfg?.loreMaxSteerings ?? PROMPT_DEFAULTS.loreMaxSteerings,
+      },);
+
+      const visibleSteerings = pending.filter((row,) =>
+        isLoreVisibleTo({ audienceScope: parseLoreScope(row.audience_scope,), }, identityWithLocation,)
+      );
+
+      const convergent = await getConvergentEvents({
+        db: ctx.db,
+        worldId: chat.world_id,
+        excludeStoryId: chat.id,
+        limit: promptCfg?.loreMaxConvergentEvents ?? PROMPT_DEFAULTS.loreMaxConvergentEvents,
+      },);
+
+      for (const row of visibleSteerings) { timelineLines.push(`[foreshadowing] ${row.description}`,); }
+      for (const row of convergent) { timelineLines.push(`[sibling story] ${row.description}`,); }
+    }
+
+    const timelineTokens = timelineLines.reduce((sum, line,) => sum + estimateTokens(line,), 0,);
+
+    const sectionBudget = await resolveSectionBudget(ctx, "lore",);
+    const envelopeBudget = loaded.tokenBudget;
+    const maxTokens = envelopeBudget && envelopeBudget > 0 ? Math.min(sectionBudget, envelopeBudget,) : sectionBudget;
+    // Reserve the timeline lines' tokens so total lore text stays within the
+    // budget; entries get whatever is left. Pinned constants may still exceed
+    // it by design - they are never dropped.
+    const entryBudget = Math.max(0, maxTokens - timelineTokens,);
     const budgeted = selectWithinBudget(
       Array.from(relevantEntries, (entry,) => ({
         entry,
@@ -226,8 +317,22 @@ export const loreSection: SectionBuilder = {
         importance: entry.priority,
         pinned: Boolean(entry.constant,),
       }),),
-      { maxTokens: await resolveSectionBudget(ctx, "lore",), },
+      { maxTokens: entryBudget, },
     ).map((m,) => m.entry);
+
+    // Final-outcome reclassification + surfacing: budget losers, then hand
+    // the finished trace to the assembly sink (if any) and the debug log.
+    const budgetedIds = new Set(budgeted.map((e,) => e.id),);
+    for (const t of trace) {
+      if (
+        (t.reason === "admitted" || t.reason === "matched" || t.reason === "no-keys") && !budgetedIds.has(t.entryId,)
+      ) {
+        t.reason = "budget-dropped";
+      }
+    }
+
+    if (ctx.loreTrace) { ctx.loreTrace.push(...trace,); }
+    logLoreScanTrace(trace,);
 
     relevantEntries.length = 0;
     relevantEntries.push(...budgeted,);
@@ -246,7 +351,8 @@ export const loreSection: SectionBuilder = {
     // Errors are swallowed: cooldown / verification tracking are
     // non-critical and must never fail prompt assembly.
     const now = new Date().toISOString();
-    for (const entry of relevantEntries) {
+    // Read-only assembly (budget advisor) must not stamp activation.
+    for (const entry of ctx.params.readOnly ? [] : relevantEntries) {
       if (entry.cooldown_seconds <= 0) { continue; }
       // Try actor_lore_entries first
       const actorResult = await ctx.db
@@ -291,38 +397,7 @@ export const loreSection: SectionBuilder = {
       parts.push(lines.join("\n\n",),);
     }
 
-    // Timeline foreshadowing + cross-story convergence (epic-timeline-system
-    // lore-injection AC). Pending steerings inject as audience-scoped
-    // foreshadowing on the chat's branch; convergent world events surface
-    // sibling stories' consequences while the caller's own story is excluded
-    // by getConvergentEvents. Audience filtering reuses the lore gate;
-    // bracket sentinels survive the wrapSection escape pass like [disputed].
-    if (chat.world_id) {
-      const pending = await listPendingSteerings({
-        db: ctx.db,
-        worldId: chat.world_id,
-        timelineId: chat.timeline_id ?? undefined,
-        limit: MAX_PROMPT_STEERINGS,
-      },);
-
-      const visibleSteerings = pending.filter((row,) =>
-        isLoreVisibleTo({ audienceScope: parseLoreScope(row.audience_scope,), }, identityWithLocation,)
-      );
-
-      const convergent = await getConvergentEvents({
-        db: ctx.db,
-        worldId: chat.world_id,
-        excludeStoryId: chat.id,
-        limit: MAX_CONVERGENT_EVENTS,
-      },);
-
-      const timelineLines = [
-        ...Array.from(visibleSteerings, (row,) => `[foreshadowing] ${row.description}`,),
-        ...Array.from(convergent, (row,) => `[sibling story] ${row.description}`,),
-      ];
-
-      if (timelineLines.length > 0) { parts.push(timelineLines.join("\n",),); }
-    }
+    if (timelineLines.length > 0) { parts.push(timelineLines.join("\n",),); }
 
     const loreText = parts.join("\n\n",);
     return loreText ? [{ role: "system", content: wrapSection("lore", loreText,), },] : [];
@@ -330,10 +405,10 @@ export const loreSection: SectionBuilder = {
 };
 
 /** Cap on pending steerings injected as foreshadowing per prompt. */
-export const MAX_PROMPT_STEERINGS = 5;
+export const MAX_PROMPT_STEERINGS = PROMPT_DEFAULTS.loreMaxSteerings;
 
 /** Cap on sibling-story convergent events injected per prompt. */
-export const MAX_CONVERGENT_EVENTS = 10;
+export const MAX_CONVERGENT_EVENTS = PROMPT_DEFAULTS.loreMaxConvergentEvents;
 
 /**
  * Default token budget for the admitted lore section (TASK-ctx-lore-budget).

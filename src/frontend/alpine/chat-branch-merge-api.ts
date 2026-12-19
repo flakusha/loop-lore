@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import {
   type MergeEnvelope,
   mergeErrorMessage,
@@ -45,7 +46,11 @@ export async function initiateMergeApi(
       return null;
     }
 
-    const body = await res.json() as MergeEnvelope<{ mergeId?: string }>;
+    const body = await safeResponseJson(res,) as MergeEnvelope<{ mergeId?: string }>;
+    if (body === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     const mergeId = body.data?.mergeId;
 
     if (!mergeId) {
@@ -90,7 +95,11 @@ export async function loadPreviewApi(
       return null;
     }
 
-    const body = await res.json() as MergeEnvelope<MergePreviewResult>;
+    const body = await safeResponseJson(res,) as MergeEnvelope<MergePreviewResult>;
+    if (body === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return body.data ?? null;
   } catch {
     state.$dispatch?.("show-toast", { type: "error", message: t("branches.mergeFailedPreview",), },);
@@ -143,7 +152,11 @@ export async function confirmMergeApi(
       return null;
     }
 
-    const result = await res.json() as MergeEnvelope<MergeConfirmResult>;
+    const result = await safeResponseJson(res,) as MergeEnvelope<MergeConfirmResult>;
+    if (result === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return result.data ?? null;
   } catch {
     state.$dispatch?.("show-toast", { type: "error", message: t("branches.mergeFailedConfirm",), },);
@@ -181,7 +194,11 @@ export async function continueFromMergeApi(
       return null;
     }
 
-    const result = await res.json() as MergeEnvelope<MergeContinueResult>;
+    const result = await safeResponseJson(res,) as MergeEnvelope<MergeContinueResult>;
+    if (result === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return result.data ?? null;
   } catch {
     state.$dispatch?.("show-toast", { type: "error", message: t("branches.mergeFailedContinue",), },);

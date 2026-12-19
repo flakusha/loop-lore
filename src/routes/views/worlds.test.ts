@@ -3,16 +3,22 @@
  */
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
+  insertActors,
   insertChats,
   insertChatSetupTemplates,
   insertLocations,
   insertUsers,
+  insertWorldLicenses,
+  insertWorldMembers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import { worldLicenseRoutes, } from "../worlds/world-license-routes";
 import { serveWorldDetail, } from "./view-serving";
 import { serveWorldDetailContent, serveWorldsListDb, } from "./worlds";
 
@@ -25,12 +31,36 @@ describe("views/worlds", () => {
     await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
     await insertUsers(db, "admin", "Admin", { id: "admin" as never, },);
     await insertUsers(db, "other", "Other", { id: "other" as never, },);
+    await insertUsers(db, "member", "Member", { id: "member" as never, },);
+    // world_members.actor_id references actors(id), not users(id).
+    await insertActors(db, "Member", { id: "member" as never, user_id: "member" as never, },);
   },);
 
   afterAll(async () => {
     await db.destroy();
     sqlite.close();
   },);
+
+  /** Mount the license routes for one viewer, matching the shell test below. */
+  function licenseRequest(
+    userId: string | null,
+    userRole: string | null,
+    method: string,
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<Response> {
+    const app = new Elysia()
+      .derive({ as: "scoped", }, () => ({ userId, userRole, }),)
+      .use(worldLicenseRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+
+    return app.handle(
+      new Request(`http://localhost${path}`, {
+        method,
+        headers: body === undefined ? undefined : { "content-type": "application/json", },
+        body: body === undefined ? undefined : JSON.stringify(body,),
+      },),
+    );
+  }
 
   describe("serveWorldsListDb", () => {
     test("returns empty state when no worlds exist", async () => {
@@ -64,6 +94,25 @@ describe("views/worlds", () => {
       const html = await (await serveWorldsListDb(db, "owner", "user",)).text();
       expect(html,).toContain("&lt;b&gt;X&lt;/b&gt;",);
       expect(html,).toContain("&lt;script&gt;s&lt;/script&gt;",);
+    });
+
+    test("localizes license summaries through the passed translator", async () => {
+      await insertWorlds(db, "owner", "Localized", { id: "w-l10n" as never, },);
+      await insertWorldLicenses(db, "w-l10n", {
+        spdx_or_custom: "spdx",
+        spdx_id: "MIT",
+        allowed_use: JSON.stringify(["view",],),
+      },);
+
+      const translate = (
+        key: string,
+      ) => ({ "worlds.license.kindSpdx": "Identifiant SPDX", "worlds.license.useFlags.view": "Lecture", }[
+        key
+      ] ?? key);
+
+      const html = await (await serveWorldsListDb(db, "owner", "user", translate,)).text();
+      expect(html,).toContain("⚖ Identifiant SPDX MIT",);
+      expect(html,).toContain("✓ Lecture",);
     });
   });
 
@@ -118,6 +167,21 @@ describe("views/worlds", () => {
       expect(html,).toContain("combat",);
       expect(html,).toContain("loot",);
     });
+
+    test("a quote + tag worldId cannot break out of the x-data attribute", async () => {
+      const payload = `';"</script><img src=x onerror=alert(1)>`;
+      await insertWorlds(db, "owner", "Payload World", { id: payload as never, },);
+
+      const html = await (await serveWorldDetailContent(payload, db, "owner", "user",)).text();
+
+      // The id is a JSON string value now: its double quotes are HTML-entity
+      // encoded for the attribute and its angles are JSON unicode escapes.
+      expect(html,).toContain('x-data="worldDetail({ worldId: &quot;',);
+      expect(html,).not.toContain("worldId: '",);
+      expect(html,).not.toContain("</script>",);
+      expect(html,).not.toContain("<img src=x",);
+      expect(html,).toContain("\\u003c/script\\u003e",);
+    });
   });
 
   describe("serveWorldDetail (view-serving.ts substitution)", () => {
@@ -131,7 +195,157 @@ describe("views/worlds", () => {
       // replace() used to leave the rest as literal placeholders. replaceAll
       // must substitute them all.
       expect(html,).not.toContain("{{worldId}}",);
+      expect(html,).not.toContain("{{worldCanEdit}}",);
       expect(html,).toContain("w-sub",);
+    });
+
+    test("renders canEditLicense only for world owners or admins", async () => {
+      await insertWorlds(db, "owner", "Gate World", { id: "w-gate" as never, },);
+
+      const ownerHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "owner",
+        null,
+        null,
+        undefined,
+        "user",
+      ))!.text();
+
+      expect(ownerHtml,).toContain("canEditLicense: 'true' === 'true'",);
+
+      const adminHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "admin",
+        null,
+        null,
+        undefined,
+        "admin",
+      ))!.text();
+
+      expect(adminHtml,).toContain("canEditLicense: 'true' === 'true'",);
+
+      // An outsider cannot even see the shell, so no capability leaks.
+      const viewerRes = await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "other",
+        null,
+        null,
+        undefined,
+        "user",
+      );
+
+      expect(await viewerRes!.text(),).toContain("World not found",);
+
+      const noRoleHtml = await (await serveWorldDetail(
+        "w-gate",
+        db,
+        false,
+        "owner",
+        null,
+        null,
+        undefined,
+        null,
+      ))!.text();
+
+      expect(noRoleHtml,).toContain("canEditLicense: 'false' === 'true'",);
+    });
+
+    test("license controls match what the license routes allow the viewer", async () => {
+      await insertWorlds(db, "owner", "License Gate", { id: "w-lic" as never, },);
+      await insertWorldLicenses(db, "w-lic", {
+        spdx_or_custom: "spdx",
+        spdx_id: "MIT",
+        allowed_use: JSON.stringify(["view",],),
+      },);
+
+      await insertWorldMembers(db, "w-lic", "member",);
+
+      // controls null = the viewer may not even read the world.
+      const sessions = [
+        { userId: "owner", userRole: "user", controls: true, },
+        { userId: "owner", userRole: null, controls: false, },
+        { userId: "admin", userRole: "admin", controls: true, },
+        { userId: "member", userRole: "user", controls: false, },
+        { userId: "other", userRole: "user", controls: null, },
+        { userId: null, userRole: null, controls: null, },
+      ];
+
+      for (const { userId, userRole, controls, } of sessions) {
+        const shell = await serveWorldDetail(
+          "w-lic",
+          db,
+          false,
+          userId,
+          null,
+          null,
+          undefined,
+          userRole,
+        );
+
+        const html = await shell!.text();
+
+        if (controls === null) {
+          expect(html,).toContain("World not found",);
+          expect(html,).not.toContain("canEditLicense",);
+        } else {
+          expect(html,).toContain(`canEditLicense: '${controls}' === 'true'`,);
+        }
+
+        const get = await licenseRequest(userId, userRole, "GET", "/api/worlds/w-lic/license",);
+        expect(get.status,).toBe(controls === null ? 404 : 200,);
+
+        const put = await licenseRequest(userId, userRole, "PUT", "/api/worlds/w-lic/license", {
+          spdxId: "MIT",
+        },);
+
+        expect(put.status,).toBe(controls === true ? 200 : 403,);
+      }
+    });
+
+    test("a public world renders for an authenticated non-owner without controls", async () => {
+      await insertWorlds(db, "owner", "Public World", {
+        id: "w-public" as never,
+        visibility: "public" as never,
+      },);
+
+      const res = await serveWorldDetail(
+        "w-public",
+        db,
+        false,
+        "other",
+        null,
+        null,
+        undefined,
+        "user",
+      );
+
+      expect(await res!.text(),).toContain("canEditLicense: 'false' === 'true'",);
+    });
+
+    test("escapes a quote + tag worldId in every view placeholder", async () => {
+      const payload = `w2';"</script><img src=y onerror=alert(2)>`;
+      await insertWorlds(db, "owner", "Payload World 2", { id: payload as never, },);
+
+      const res = await serveWorldDetail(payload, db, false, "owner", null, null,);
+      expect(res,).not.toBeNull();
+      const html = await res!.text();
+      const line = html.split("\n",).find((l,) => l.includes("worldTimelineBar(",)) ?? "";
+
+      // The layout has legitimate <script> tags, so scope the assertion to the
+      // worldId-bearing attribute. Entities decode before Alpine evals the
+      // expression: the quote must be a JS unicode escape, not `&#39;`.
+      expect(line,).toContain("\\u0027",);
+      expect(line,).toContain("&quot;",);
+      expect(line,).toContain("&lt;/script&gt;",);
+      expect(line,).not.toContain("</script>",);
+      expect(line,).not.toContain("<img src=y",);
+      expect(line,).not.toContain("&#39;",);
     });
   });
 });

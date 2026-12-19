@@ -11,6 +11,7 @@
 <div
   class="modal-overlay"
   x-show="$store.ui.showPartySplit"
+  :class="{ open: $store.ui.showPartySplit }"
   @click.self="window.closePartySplit()"
   @keydown.escape.window="window.closePartySplit()"
   x-cloak

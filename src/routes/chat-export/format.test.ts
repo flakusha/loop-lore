@@ -2,7 +2,14 @@
  * Tests for chat-export formatting functions (markdown/json/html/plaintext).
  */
 import { describe, expect, test, } from "bun:test";
-import { formatHtml, formatJson, formatMarkdown, formatPlainText, } from "./format";
+import {
+  formatHtml,
+  formatJson,
+  formatJsonl,
+  formatMarkdown,
+  formatPlainText,
+  parseStoredAttachments,
+} from "./format";
 import type { MessageData, } from "./types";
 
 /**
@@ -68,22 +75,49 @@ describe("formatMarkdown", () => {
 });
 
 describe("formatJson", () => {
-  const chatJson = { id: "c1", name: "N", type: "type", mode: "mode", created_at: "t", } as const;
+  const chatJson = {
+    id: "c1",
+    name: "N",
+    type: "type",
+    mode: "mode",
+    created_at: "t",
+    author_note: "Keep it terse",
+  } as const;
 
   test("serializes chat and message fields", () => {
     const out = formatJson(chatJson, [msg({ content: "hi", role: "user", model_id: "model-x", },),],);
     const parsed = JSON.parse(out,) as {
-      chat: { id: string; name: string };
+      chat: { id: string; name: string; author_note: string | null };
       messages: { role: string; author: string | null; model_id: string | null; token_count: number | null }[];
       exported_at: string;
     };
 
     expect(parsed.chat.id,).toBe("c1",);
+    expect(parsed.chat.author_note,).toBe("Keep it terse",);
     expect(parsed.messages[0]!.role,).toBe("user",);
     expect(parsed.messages[0]!.author,).toBe("Alice",);
     expect(parsed.messages[0]!.model_id,).toBe("model-x",);
     expect(parsed.messages[0]!.token_count,).toBe(42,);
     expect(parsed.exported_at,).toBeDefined();
+  });
+
+  test("carries attachments in the JSON export only", () => {
+    const attachments = [{ assetId: "a1", order: 0, caption: "cap", label: "image", },];
+    const messages = [msg({ content: "hi", attachments, },),];
+
+    const parsed = JSON.parse(formatJson(chatJson, messages,),) as { messages: { attachments?: unknown }[] };
+    expect(parsed.messages[0]!.attachments,).toEqual(attachments,);
+
+    for (
+      const out of [
+        formatMarkdown(chatJson, messages,),
+        formatHtml(chatJson, messages,),
+        formatPlainText(chatJson, messages,),
+        formatJsonl(messages,),
+      ]
+    ) {
+      expect(out,).not.toContain("a1",);
+    }
   });
 
   test("pretty-prints with 2-space indent", () => {
@@ -103,6 +137,23 @@ describe("formatJson", () => {
     } finally {
       JSON.stringify = realStringify;
     }
+  });
+});
+
+describe("parseStoredAttachments", () => {
+  test("drops invalid JSON, non-array payloads and entries without an asset id", () => {
+    expect(parseStoredAttachments(null,),).toEqual([],);
+    expect(parseStoredAttachments("not json",),).toEqual([],);
+    expect(parseStoredAttachments("{}",),).toEqual([],);
+    expect(parseStoredAttachments(JSON.stringify([{ order: 1, },],),),).toEqual([],);
+  });
+
+  test("keeps asset ids and their optional metadata", () => {
+    const raw = JSON.stringify([{ assetId: "a1", order: 2, caption: "cap", label: "image", }, { assetId: "a2", },],);
+    expect(parseStoredAttachments(raw,),).toEqual([
+      { assetId: "a1", order: 2, caption: "cap", label: "image", },
+      { assetId: "a2", },
+    ],);
   });
 });
 
@@ -152,5 +203,36 @@ describe("formatPlainText", () => {
   test("emits ISO per-message timestamps", () => {
     const out = formatPlainText(chat, [msg({ content: "payload", created_at: "2026-09-15 10:00:00", },),],);
     expect(out,).toContain("2026-09-15T10:00:00.000Z",);
+  });
+});
+
+describe("formatJsonl", () => {
+  test("emits one newline-terminated JSON object per message", () => {
+    const out = formatJsonl([
+      msg({ content: "hello", role: "user", },),
+      msg({ content: "hi there", id: "m2", },),
+    ],);
+
+    expect(out.endsWith("\n",),).toBe(true,);
+    const lines = out.trimEnd().split("\n",);
+    expect(lines,).toHaveLength(2,);
+    expect(JSON.parse(lines[0]!,),).toEqual({
+      id: "m1",
+      role: "user",
+      name: "Alice",
+      content: "hello",
+      timestamp: "2026-01-01T00:00:00.000Z",
+      status: "confirmed",
+    },);
+  });
+
+  test("returns an empty body for an empty chat", () => {
+    expect(formatJsonl([],),).toBe("",);
+  });
+
+  test("keeps multi-line content on one line", () => {
+    const lines = formatJsonl([msg({ content: "first\nsecond", },),],).trimEnd().split("\n",);
+    expect(lines,).toHaveLength(1,);
+    expect(lines[0]!,).toContain('"content":"first\\nsecond"',);
   });
 });

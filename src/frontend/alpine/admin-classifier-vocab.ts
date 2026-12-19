@@ -14,7 +14,7 @@ import {
   MAX_TAG_LENGTH,
   MAX_VOCABULARY_TAGS,
 } from "../../aux-pipeline/class-tag-vocab-constants";
-import { jsonStringifyOr, } from "../../utils";
+import { asError, jsonStringifyOr, } from "../../utils";
 import { showToast, } from "../ui";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -69,7 +69,7 @@ export function classifierVocabValidationError(tags: string[],): string {
     }
 
     if (seen.has(tag,)) {
-      return t("admin.classifierVocab.errorDuplicate",).replace("{tag}", tag,);
+      return t("admin.classifierVocab.errorDuplicate",).replace("{tag}", () => tag,);
     }
 
     seen.add(tag,);
@@ -119,7 +119,7 @@ export const adminClassifierVocab = {
     } catch (err) {
       const status = (err as { status?: number }).status;
       if (status === 400) {
-        this.classifierVocabError = (err as Error).message || t("toasts.failed",);
+        this.classifierVocabError = asError(err,).message || t("toasts.failed",);
       } else {
         this.classifierVocabError = "";
         showToast("error", t("toasts.networkError",),);

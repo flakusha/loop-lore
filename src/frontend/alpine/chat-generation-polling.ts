@@ -13,6 +13,8 @@ import type {
   ChatState,
 } from "./types";
 
+import { t, } from "./i18n";
+
 import {
   apiFetch,
 } from "./htmx";
@@ -24,6 +26,18 @@ import {
 import {
   trackTelemetry,
 } from "./telemetry";
+
+import { safeResponseJson, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Chat generation polling logic — recovery status poll and preferred-mode send.
+ *
+ * Extracted from chat-generations.ts; methods are merged into the
+ * chatGenerations object at call time, so `this` still resolves to the
+ * full ChatState.
+ */
 
 const log = rootLog.child({ module: "chat", },);
 
@@ -39,8 +53,16 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
 
     try {
       const response = await apiFetch(`/api/v1/generation/status/${chatId}`,);
+      // The user may have switched chats while this poll was in flight;
+      // never write another chat's generation state into the new chat.
+      if (this.activeChat !== chatId) { return; }
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
+
+      // Stale-response guard: generation state is shared across chats, so a
+      // poll that lands after the user switched must not write the new chat.
+      if (this.activeChat !== chatId) { return; }
 
       const hadActiveAttempt = !!this.activeAttemptId;
 
@@ -62,11 +84,24 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
         const detail = this.generationDetail;
 
         if (detail) {
-          const elapsed = detail.elapsedMs ? ` (${Math.round(Number(detail.elapsedMs,) / 1000,)}s)` : "";
+          const elapsed = detail.elapsedMs
+            ? t("status.generationElapsed", {
+              seconds: Math.round(Number(detail.elapsedMs,) / 1000,),
+            },)
+            : "";
 
-          const chars = detail.charsReceived ? ` · ${detail.charsReceived} chars` : "";
+          const chars = detail.charsReceived
+            ? t("status.generationChars", {
+              count: detail.charsReceived,
+            },)
+            : "";
 
-          this.generationLabel = `Generating${elapsed}${chars}`;
+          this.generationLabel = t("status.generatingProgress", {
+            elapsed,
+            chars,
+          },);
+        } else {
+          this.generationLabel = t("status.characterResponding",);
         }
       } else if (hadActiveAttempt) {
         trackTelemetry("generation.completed", {
@@ -79,11 +114,15 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
 
         this.generationDetail = null;
 
+        this.generationLabel = t("status.characterResponding",);
+
         await this.loadMessages();
       } else if (!this.isGenerating) {
         this.activeAttemptId = null;
 
         this.generationDetail = null;
+
+        this.generationLabel = t("status.characterResponding",);
       }
     } catch (error) {
       // Recovery poll is best-effort; surface the reason instead of swallowing it.
@@ -93,6 +132,7 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
       },);
     }
   },
+
   /**
    * @param {string} chatId
    * @param {() => void} onDone
@@ -107,10 +147,16 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
       return;
     }
 
+    const isStale = () => this.activeChat !== chatId;
+
     const end = Date.now() + 30_000;
 
     do {
+      if (isStale()) { return; }
+
       await this.checkGenerationStatus(chatId,);
+
+      if (isStale()) { return; }
 
       if (!this.isGenerating || Date.now() >= end) {
         break;
@@ -120,6 +166,8 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
         setTimeout(resolve, 1000,);
       },);
     } while (Date.now() < end);
+
+    if (isStale()) { return; }
 
     await this.loadMessages();
 

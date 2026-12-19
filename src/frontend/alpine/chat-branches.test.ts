@@ -40,7 +40,14 @@ function mockFetch(status: number, body: unknown = {},) {
 }
 
 // Alpine store stub — branches reads/writes $store.ui outside the browser.
-const uiStore: Record<string, unknown> = { branches: [], showBranchMenu: false, };
+const uiStore: Record<string, unknown> = {
+  branches: [],
+  showBranchMenu: false,
+  branchesNextCursor: null,
+  branchesLoadingMore: false,
+  branchesChatId: null,
+};
+
 const realAlpine = (globalThis as Record<string, unknown>).Alpine;
 (globalThis as Record<string, unknown>).Alpine = {
   store: (name: string,) => (name === "ui" ? uiStore : {}),
@@ -96,6 +103,9 @@ afterEach(() => {
   globalThis.prompt = originalPrompt;
   uiStore.branches = [];
   uiStore.showBranchMenu = false;
+  uiStore.branchesNextCursor = null;
+  uiStore.branchesLoadingMore = false;
+  uiStore.branchesChatId = null;
 },);
 
 const BRANCH = {
@@ -116,7 +126,7 @@ describeOrSkip("chatBranches — loadBranches", () => {
     // limit=100 is load-bearing: the list route defaults to a 20-row page and
     // the dropdown/panel render the array wholesale, so the default would
     // silently hide branches past the 20th.
-    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=100",);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
     expect(uiStore.branches,).toEqual([BRANCH,],);
   });
 
@@ -124,6 +134,147 @@ describeOrSkip("chatBranches — loadBranches", () => {
     mockFetch(200, { data: {}, },);
     await chatBranches.loadBranches!.call(buildCtx(),);
     expect(uiStore.branches,).toEqual([],);
+  });
+
+  test("retains nextCursor from the first page", async () => {
+    mockFetch(200, { data: { branches: [BRANCH,], nextCursor: "cur-1", }, },);
+    await chatBranches.loadBranches!.call(buildCtx(),);
+    expect(uiStore.branchesNextCursor,).toBe("cur-1",);
+    expect(uiStore.branchesChatId,).toBe("chat-1",);
+  });
+
+  test("a chat change resets the retained page before loading", async () => {
+    uiStore.branches = [{ ...BRANCH, id: "old", },];
+    uiStore.branchesNextCursor = "stale";
+    uiStore.branchesChatId = "chat-0";
+    mockFetch(200, { data: { branches: [BRANCH,], nextCursor: null, }, },);
+    await chatBranches.loadBranches!.call(buildCtx(),);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
+    expect(uiStore.branches,).toEqual([BRANCH,],);
+    expect(uiStore.branchesNextCursor,).toBeNull();
+    expect(uiStore.branchesChatId,).toBe("chat-1",);
+  });
+
+  test("loadMoreBranches appends the cursor page and dedupes by id", async () => {
+    const second = { ...BRANCH, id: "b2", name: "Branch 2", };
+    uiStore.branches = [BRANCH,];
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = "cur-1";
+    mockFetch(200, { data: { branches: [BRANCH, second,], nextCursor: null, }, },);
+    await chatBranches.loadMoreBranches!.call(buildCtx(),);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20&cursor=cur-1",);
+    expect(uiStore.branches,).toEqual([BRANCH, second,],);
+    expect(uiStore.branchesNextCursor,).toBeNull();
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+  });
+
+  test("loadMoreBranches no-ops when there is no next cursor", async () => {
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = null;
+    await chatBranches.loadMoreBranches!.call(buildCtx(),);
+    expect(fetchCalls,).toEqual([],);
+  });
+
+  test("switching chat mid-loadMore clears branchesLoadingMore and Load-more works in the new chat", async () => {
+    const bBranch = { ...BRANCH, id: "b9", chatId: "chat-2", };
+    const bSecond = { ...BRANCH, id: "b10", chatId: "chat-2", name: "Branch 10", };
+    uiStore.branches = [BRANCH,];
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = "cur-1";
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    fetchHandler = (url,) => {
+      if (url === "/api/v1/chats/chat-1/branches?limit=20&cursor=cur-1") {
+        const res = Response.json({ data: { branches: [], nextCursor: null, }, }, { status: 200, },);
+        res.json = async () => {
+          await gate;
+          return { data: { branches: [{ ...BRANCH, id: "stale", },], nextCursor: null, }, };
+        };
+
+        return res;
+      }
+
+      if (url === "/api/v1/chats/chat-2/branches?limit=20") {
+        return Response.json({ data: { branches: [bBranch,], nextCursor: "cur-b", }, }, { status: 200, },);
+      }
+
+      if (url === "/api/v1/chats/chat-2/branches?limit=20&cursor=cur-b") {
+        return Response.json({ data: { branches: [bSecond,], nextCursor: null, }, }, { status: 200, },);
+      }
+
+      return Response.json({ data: {}, }, { status: 200, },);
+    };
+
+    const ctx = buildCtx({ activeChat: "chat-1", },);
+    const pending = chatBranches.loadMoreBranches!.call(ctx,);
+    expect(uiStore.branchesLoadingMore,).toBe(true,);
+    // User switches to chat B before A's page resolves; loadBranches(B)
+    // is the chat-change path and must clear the stuck flag.
+    ctx.activeChat = "chat-2";
+    await chatBranches.loadBranches!.call(ctx,);
+    expect(uiStore.branchesChatId,).toBe("chat-2",);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    release();
+    await pending;
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    await chatBranches.loadMoreBranches!.call(ctx,);
+    expect(fetchCalls.some((c,) => c.url === "/api/v1/chats/chat-2/branches?limit=20&cursor=cur-b"),).toBe(true,);
+    expect(uiStore.branches,).toEqual([bBranch, bSecond,],);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+  });
+
+  test("chat switch mid-loadMore clears branchesLoadingMore so Load-more works in the new chat", async () => {
+    uiStore.branches = [BRANCH,];
+    uiStore.branchesChatId = "chat-1";
+    uiStore.branchesNextCursor = "cur-1";
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const bFirst = { ...BRANCH, id: "c2b1", chatId: "chat-2", };
+    const bSecond = { ...BRANCH, id: "c2b2", chatId: "chat-2", };
+
+    // safeResponseJson reads text(), so gate the body there.
+    fetchHandler = (url,) => {
+      if (url.includes("chat-1",) && url.includes("cursor=",)) {
+        const res = new Response("{}", { status: 200, },);
+
+        res.text = async () => {
+          await gate;
+
+          return JSON.stringify({ data: { branches: [{ ...BRANCH, id: "late", },], nextCursor: null, }, },);
+        };
+
+        return res;
+      }
+
+      if (url.includes("chat-2",) && url.includes("cursor=",)) {
+        return Response.json({ data: { branches: [bSecond,], nextCursor: null, }, }, { status: 200, },);
+      }
+
+      return Response.json({ data: { branches: [bFirst,], nextCursor: "cur-2", }, }, { status: 200, },);
+    };
+
+    const ctx = buildCtx({ activeChat: "chat-1", },);
+    const pending = chatBranches.loadMoreBranches!.call(ctx,);
+    ctx.activeChat = "chat-2";
+    await chatBranches.loadBranches!.call(ctx,);
+    release();
+    await pending;
+
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
+    expect(uiStore.branchesChatId,).toBe("chat-2",);
+
+    await chatBranches.loadMoreBranches!.call(ctx,);
+
+    expect(fetchCalls.at(-1,)?.url,).toBe("/api/v1/chats/chat-2/branches?limit=20&cursor=cur-2",);
+    expect(uiStore.branches,).toEqual([bFirst, bSecond,],);
+    expect(uiStore.branchesLoadingMore,).toBe(false,);
   });
 
   test("no-ops without an active chat", async () => {
@@ -175,7 +326,7 @@ describeOrSkip("chatBranches — loadBranches", () => {
     ctx.activeChat = "chat-2";
     release();
     await pending;
-    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=100",);
+    expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
     expect(uiStore.branches,).toEqual([bBranch,],);
   });
 
@@ -224,7 +375,7 @@ describeOrSkip("chatBranches — forkFromMessage", () => {
       name: "Alt path",
     },);
 
-    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=100",);
+    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
     expect(toasts.some((t,) => t.type === "success"),).toBe(true,);
   });
 
@@ -333,7 +484,7 @@ describeOrSkip("chatBranches — deleteBranch", () => {
     await chatBranches.deleteBranch!.call(buildCtx({ toasts, },), "b1",);
     expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches/b1",);
     expect(fetchCalls[0]?.args.method,).toBe("DELETE",);
-    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=100",);
+    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
     expect(toasts.some((t,) => t.type === "success"),).toBe(true,);
   });
 
@@ -358,7 +509,7 @@ describeOrSkip("chatBranches — mergeBranch", () => {
     await chatBranches.mergeBranch!.call(buildCtx({ toasts, },), "b1",);
     expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/branches/b1/merge",);
     expect(fetchCalls[0]?.args.method,).toBe("POST",);
-    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=100",);
+    expect(fetchCalls[1]?.url,).toBe("/api/v1/chats/chat-1/branches?limit=20",);
     expect(toasts.some((t,) => t.type === "success"),).toBe(true,);
   });
 
@@ -420,6 +571,7 @@ describeOrSkip("branch header globals", () => {
     for (
       const name of [
         "loadBranches",
+        "loadMoreBranches",
         "forkFromMessage",
         "switchBranch",
         "deleteBranch",

@@ -20,9 +20,10 @@ import {
   type PeerInstanceKind,
   type PeerWorkloadClass,
 } from "../../db/enums";
+import { logEntryEnvelope, } from "../../db/log-entries";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { safeJsonStringify, uid, } from "../../utils";
+import { safeJsonStringify, } from "../../utils";
 import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
 
 /** Logger tag for every line this surface emits. */
@@ -49,6 +50,22 @@ export function badOriginResponse(): Response {
     status: HttpStatus.BadRequest,
     code: ErrorCode.BadRequest,
   },);
+}
+
+/**
+ * Decode an origin supplied as a path parameter. Elysia decodes `%3A` but
+ * leaves `%2F` reserved, so an `encodeURIComponent`-ed origin arrives as
+ * `https:%2F%2Fhost`; a 400 is owed on malformed escapes, never a 500.
+ * @param raw - the route path parameter
+ * @returns the decoded origin, or null when it is not a decodable string
+ */
+export function decodeOriginParam(raw: unknown,): string | null {
+  if (typeof raw !== "string") { return null; }
+  try {
+    return decodeURIComponent(raw,);
+  } catch {
+    return null;
+  }
 }
 
 /** Narrow a submitted workload class against the closed enum. */
@@ -112,10 +129,7 @@ export async function auditFederationChange(options: {
     await options.database
       .insertInto("log_entries",)
       .values({
-        id: uid(),
-        level: 30,
-        timestamp: Date.now() / 1000,
-        time: new Date().toISOString(),
+        ...logEntryEnvelope(30,),
         message: options.message,
         module: "admin-federation",
         user_id: options.actorId,

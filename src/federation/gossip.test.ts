@@ -6,7 +6,8 @@
  *
  * Clock and fetch are injected — no real timers, no network.
  */
-import { beforeAll, describe, expect, test, } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
+import { resetAdvertisedBindForTests, setAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { createLogger, } from "../logger";
 import {
@@ -69,19 +70,38 @@ function stubFetch(
 }
 
 describe("publicOriginOf", () => {
+  afterEach(() => {
+    resetAdvertisedBindForTests();
+  },);
+
   test("explicit publicOrigin wins", () => {
     const server = { host: "localhost", port: 3000, publicOrigin: "https://lore.example.com", };
     expect(publicOriginOf(server,),).toBe("https://lore.example.com",);
   });
 
-  test("https heuristic when a cert is configured", () => {
-    const server = { host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, };
-    expect(publicOriginOf(server,),).toBe("https://localhost:3000",);
+  test("https uses httpsPort when configured", () => {
+    const server = { host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, };
+    expect(publicOriginOf(server,),).toBe("https://localhost:3443",);
   });
 
   test("http fallback otherwise", () => {
     const server = { host: "localhost", port: 3000, };
     expect(publicOriginOf(server,),).toBe("http://localhost:3000",);
+  });
+
+  test("advertised bind ports win over the configured defaults", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(publicOriginOf({ host: "localhost", port: 3000, },),).toBe("http://localhost:41000",);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
+  });
+
+  test("advertised bind feeds the https port when httpsPort is unset", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
   });
 });
 
@@ -266,6 +286,27 @@ describe("GossipService — pollOnce", () => {
     expect(calls[0]?.trust,).toBe(trust,);
     svc.stop();
   });
+
+  test("updateConfig replaces trust overrides so the next poll uses the new pins", async () => {
+    const c = clock();
+    const calls: { url: string; trust: FederationPeerTrustConfig | undefined }[] = [];
+    const { fetchImpl, } = stubFetch({ "https://peer.example.com": { body: {}, }, }, calls,);
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com",],
+      trusted: [],
+      trustByOrigin: { "https://peer.example.com": { caBundle: "OLD-PEM", }, },
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+    },);
+
+    const replacement = { caBundle: "NEW-PEM", };
+    svc.updateConfig({ seeds: [], trusted: [], trustByOrigin: { "https://peer.example.com": replacement, }, },);
+
+    await svc.pollOnce();
+    expect(calls[0]?.trust,).toBe(replacement,);
+    svc.stop();
+  });
 });
 
 describe("gossip singleton", () => {
@@ -281,13 +322,21 @@ describe("gossip singleton", () => {
 
     const b = getGossipService({
       seeds: ["https://b.example.com",],
-      trusted: [],
+      trusted: ["https://c.example.com",],
       trustByOrigin: {},
       selfOrigin: "http://localhost:3000",
     },);
 
     expect(a,).toBe(b,);
-    expect(getGossipOrigins(),).toEqual(["https://a.example.com",],);
+    // Hot-reload reconcile: the second call's seeds/trusted join the table
+    // instead of being ignored behind the first-opts singleton.
+    expect(getGossipOrigins(),).toEqual([
+      "https://a.example.com",
+      "https://b.example.com",
+      "https://c.example.com",
+    ],);
+
+    expect(a.getPeer("https://c.example.com",)?.state,).toBe("trusted",);
     resetGossipService();
     expect(getGossipOrigins(),).toEqual([],);
   });

@@ -122,6 +122,17 @@ describe("POST /api/analytics/comparisons", () => {
     expect(body.preference,).toBe("better",);
     expect(body.confidence,).toBeCloseTo(0.85,);
     expect(typeof body.created_at,).toBe("string",);
+
+    const row = await db
+      .selectFrom("model_comparisons",)
+      .selectAll()
+      .where("id", "=", body.id as string,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.message_id,).toBe(ownedMessageId,);
+    expect(row.reference_model,).toBe("gpt-4",);
+    expect(row.preference,).toBe("better",);
+    expect(row.confidence,).toBeCloseTo(0.85,);
   });
 
   test("rejects invalid preference", async () => {
@@ -253,6 +264,29 @@ describe("GET /api/analytics/comparisons", () => {
     expect(res.status,).toBe(200,);
     const body = (await res.json()) as { comparisons: unknown[] };
     expect(body.comparisons.length,).toBe(0,);
+  });
+
+  test("fractional limit is floored instead of 500ing", async () => {
+    const app = createApp(db, seededUserId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/analytics/comparisons?limit=2.5",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { comparisons: unknown[] };
+    expect(body.comparisons.length,).toBe(2,);
+  });
+
+  test("fractional comparisons limit/offset are floored", async () => {
+    const app = createApp(db, seededUserId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/comparisons?limit=2.5&offset=-1",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { limit: number; offset: number };
+    expect(body.limit,).toBe(2,);
+    expect(body.offset,).toBe(0,);
   });
 });
 

@@ -6,6 +6,7 @@ import type { FederationConfig, } from "../schema";
 
 export const FEDERATION_DEFAULTS = {
   enabled: false,
+  nodeRole: "instance",
   seeds: [],
   peers: [],
   meshPsk: "",

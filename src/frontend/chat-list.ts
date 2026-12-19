@@ -5,13 +5,15 @@
  * Chat list page — loads world names for the filter dropdown.
  * Extracted from src/views/chat-list.html inline script.
  */
+import { safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     const res = await feFetch("/api/v1/worlds?pageSize=200",);
     if (!res.ok) { return; }
-    const body = await res.json();
+    const body = await safeResponseJson(res,) as any;
+    if (body === null) { throw new Error("Malformed JSON response",); }
     const worlds = body.data ?? [];
     const sel = document.querySelector("#chat-world-filter",);
     if (!sel?.tagName || !Array.isArray(worlds,)) { return; }

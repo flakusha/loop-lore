@@ -5,9 +5,10 @@
  * Shared chat-branch route helpers (FEAT-045 / FEAT-046).
  *
  * Param schemas, the `branchRoute` handler wrapper, and the service-error →
- * HTTP status mapping, shared by `branches.ts` (fork/switch/list) and
- * `branch-crud.ts` (detail/rename/delete/merge) so both halves of the branch
- * surface speak the same shapes.
+ * HTTP status mapping, shared by `branches.ts` (fork/switch/list),
+ * `branch-crud.ts` (detail/rename/delete/merge) and the VN card routes
+ * (`vn-choices.ts`, `vn-questions.ts`) so every chat surface speaks the same
+ * shapes.
  */
 import { type Context, t, } from "elysia";
 import type { ServiceError, } from "../../chat/service/types";

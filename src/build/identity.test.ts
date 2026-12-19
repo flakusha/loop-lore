@@ -103,6 +103,16 @@ describe("computeBuildIdentity — determinism", () => {
     expect(fresh,).not.toBe(a,);
     expect(fresh.buildHash,).toBe(a.buildHash,);
   });
+
+  test("concurrent first calls share one computation (same object)", async () => {
+    seedProject();
+    const [a, b,] = await Promise.all([
+      computeBuildIdentity({ projectRoot: tempDir, },),
+      computeBuildIdentity({ projectRoot: tempDir, },),
+    ],);
+
+    expect(b,).toBe(a,);
+  });
 });
 
 describe("computeBuildIdentity — sensitivity", () => {
@@ -207,12 +217,12 @@ describe("buildIdRoutes — public endpoint", () => {
 });
 
 describe("buildIdRoutes — admin endpoint", () => {
-  test("GET /api/admin/build-id returns 401/403 without auth context", async () => {
+  test("GET /api/admin/build-id returns 401 without auth context", async () => {
     seedProject();
     // No derive shim — requireUserId sees no userId and returns 401.
     const app = new Elysia().use(buildIdRoutes({ projectRoot: tempDir, },),);
     const res = await app.handle(new Request("http://localhost/api/admin/build-id",),);
-    expect(res.status,).toBeGreaterThanOrEqual(400,);
+    expect(res.status,).toBe(401,);
   });
 
   test("GET /api/admin/build-id returns full breakdown for admin user", async () => {

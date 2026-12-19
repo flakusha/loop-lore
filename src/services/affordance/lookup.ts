@@ -145,6 +145,4 @@ export function evaluate(
   return guard(caps, item, ctx,);
 }
 
-/** Stable iteration order for test loops. */
-export const CATEGORY_VALUES: readonly Category[] = CATEGORIES;
 export { VERB_VALUES, };

@@ -35,9 +35,9 @@ import {
   type BattleItemView,
   BattleStatus,
   type BattleWithRoster,
-  buildBattleSummary,
   endBattle,
   getActiveBattle,
+  getBattle,
   listUsableBattleItems,
   startBattle,
 } from "../../rpg/service/battles";
@@ -50,6 +50,7 @@ import {
   formatBattle,
   formatRosterNames,
   loadBattleEnvironment,
+  loadBattlePanelPayload,
   resolveBattleRoster,
   serializeBattle,
 } from "./battle-utils";
@@ -152,12 +153,19 @@ registerCommand("battle", async (args, ctx,): Promise<CommandResult> => {
       endedAt: new Date().toISOString(),
     };
 
-    // TODO(D4-B): LLM prose summary of battle.log. TODO(D4-C): expandable card + VN result overlay.
-    const summary = buildBattleSummary(abandoned, null,);
+    // D4-B: prose is additive and bounded; D4-C (VN result overlay) stays
+    // deferred. The deterministic card payload is authoritative.
+    const ended = (await getBattle({ database: db, }, active.id,)) ?? abandoned;
+    const panel = await loadBattlePanelPayload(db, ended, { config: ctx.config, userId, },);
+    const summaryLines = (panel.summary ?? { lines: [], }).lines;
+    const systemMessage = panel.summary?.prose
+      ? [...summaryLines, "", panel.summary.prose,].join("\n",)
+      : summaryLines.join("\n",);
+
     return {
-      systemMessage: summary.lines.join("\n",),
+      systemMessage,
       action: "battle-ended",
-      actionPayload: { battleId: active.id, },
+      actionPayload: { battleId: active.id, ...panel, },
       handled: true,
     };
   }

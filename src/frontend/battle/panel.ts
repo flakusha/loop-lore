@@ -32,6 +32,7 @@ import {
 import { t, } from "../alpine/i18n";
 import { fetchAttackRollPreview, } from "./api.js";
 import { renderBattleLog, } from "./battle-log.js";
+import { renderBattleEndCard, } from "./end-card.js";
 import { buildFocusTargets, handlePanelKey, type PanelFocusDeps, rebuildFocus, } from "./panel-focus.js";
 import {
   announceBattle,
@@ -56,6 +57,7 @@ export {
   type BattleItemView,
   type BattleLogEntryView,
   type BattleRollView,
+  type BattleSummaryView,
   type BattleView,
   type EnvironmentalEffect,
 } from "./commands.js";
@@ -219,6 +221,10 @@ function render(): void {
   };
 
   overlay.append(renderHeader(deps.battle,),);
+  if (deps.battle.summary) {
+    overlay.append(renderBattleEndCard(deps.battle.summary,),);
+  }
+
   // The turn-order strip is only meaningful while the battle is running.
   if (deps.battle.status === "active") {
     overlay.append(renderTurnOrder(deps.battle,),);

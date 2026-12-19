@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft-07/schema#",
   "$id": "loop-lore-config.integrations.schema.json",
   "title": "Loop Lore Integrations Config",
   "description": "Domain-specific configuration for integrations",
@@ -8,34 +8,102 @@
     "integrations": {
       "type": "object",
       "description": "External integrations (email, Matrix, XMPP, Telegram, Discord, IRC, Nostr)",
+      "sensitive": [
+        "email.imapPass",
+        "email.smtpPass",
+        "matrix.accessToken",
+        "xmpp.password",
+        "telegram.botToken",
+        "discord.botToken",
+        "gifs.apiKey",
+        "irc.password"
+      ],
       "properties": {
         "enabled": {
           "type": "boolean",
           "default": false,
           "description": "Master switch. No adapter loads unless this is true."
         },
+        "inbound": {
+          "type": "object",
+          "description": "Inbound MCP/ACP agentic servers (external tools drive loop-lore). Deny-by-default: disabled and principal-less until explicitly configured.",
+          "properties": {
+            "mcpEnabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "acpEnabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "principalUserId": {
+              "type": "string",
+              "default": ""
+            },
+            "principalScope": {
+              "type": "string",
+              "default": "read"
+            },
+            "proxyBind": {
+              "type": "string",
+              "default": "127.0.0.1",
+              "description": "Loopback bind for the stdio-proxy listener. Non-loopback is refused; remote bind is a future ticket."
+            }
+          },
+          "required": [
+            "mcpEnabled",
+            "acpEnabled",
+            "principalUserId",
+            "principalScope",
+            "proxyBind"
+          ]
+        },
         "email": {
           "type": "object",
           "description": "Email (IMAP/SMTP) integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
-            "imapHost": { "type": "string", "default": "" },
-            "imapPort": { "type": "integer", "default": 993 },
-            "imapUser": { "type": "string", "default": "" },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "imapHost": {
+              "type": "string",
+              "default": ""
+            },
+            "imapPort": {
+              "type": "integer",
+              "default": 993
+            },
+            "imapUser": {
+              "type": "string",
+              "default": ""
+            },
             "imapPass": {
               "type": "string",
               "default": "",
               "description": "IMAP password. Env-only: EMAIL_IMAP_PASS. SECRET — never log or echo."
             },
-            "smtpHost": { "type": "string", "default": "" },
-            "smtpPort": { "type": "integer", "default": 587 },
-            "smtpUser": { "type": "string", "default": "" },
+            "smtpHost": {
+              "type": "string",
+              "default": ""
+            },
+            "smtpPort": {
+              "type": "integer",
+              "default": 587
+            },
+            "smtpUser": {
+              "type": "string",
+              "default": ""
+            },
             "smtpPass": {
               "type": "string",
               "default": "",
               "description": "SMTP password. Env-only: EMAIL_SMTP_PASS. SECRET — never log or echo."
             },
-            "pgpEnabled": { "type": "boolean", "default": false }
+            "pgpEnabled": {
+              "type": "boolean",
+              "default": false
+            }
           },
           "required": [
             "enabled",
@@ -54,56 +122,92 @@
           "type": "object",
           "description": "Matrix integration (client or appservice). Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
-            "homeserver": { "type": "string", "default": "" },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "homeserver": {
+              "type": "string",
+              "default": ""
+            },
             "accessToken": {
               "type": "string",
               "default": "",
               "description": "Matrix access token. Env-only: MATRIX_ACCESS_TOKEN. SECRET — never log or echo."
             },
-            "appservice": { "type": "boolean", "default": false }
+            "appservice": {
+              "type": "boolean",
+              "default": false
+            }
           },
-          "required": ["enabled", "homeserver", "accessToken", "appservice"]
+          "required": [
+            "enabled",
+            "homeserver",
+            "accessToken",
+            "appservice"
+          ]
         },
         "xmpp": {
           "type": "object",
           "description": "XMPP integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
-            "jid": { "type": "string", "default": "" },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "jid": {
+              "type": "string",
+              "default": ""
+            },
             "password": {
               "type": "string",
               "default": "",
               "description": "XMPP password. Env-only: XMPP_PASSWORD. SECRET — never log or echo."
             }
           },
-          "required": ["enabled", "jid", "password"]
+          "required": [
+            "enabled",
+            "jid",
+            "password"
+          ]
         },
         "telegram": {
           "type": "object",
           "description": "Telegram bot integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
             "botToken": {
               "type": "string",
               "default": "",
               "description": "Telegram bot token. Env-only: TELEGRAM_BOT_TOKEN. SECRET — never log or echo."
             }
           },
-          "required": ["enabled", "botToken"]
+          "required": [
+            "enabled",
+            "botToken"
+          ]
         },
         "discord": {
           "type": "object",
           "description": "Discord bot integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
             "botToken": {
               "type": "string",
               "default": "",
               "description": "Discord bot token. Env-only: DISCORD_BOT_TOKEN. SECRET — never log or echo."
             }
           },
-          "required": ["enabled", "botToken"]
+          "required": [
+            "enabled",
+            "botToken"
+          ]
         },
         "gifs": {
           "type": "object",
@@ -115,51 +219,73 @@
               "description": "Tenor API key. Env-only: TENOR_API_KEY. SECRET — never log or echo."
             }
           },
-          "required": ["apiKey"]
+          "required": [
+            "apiKey"
+          ]
         },
         "irc": {
           "type": "object",
           "description": "IRC integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
-            "server": { "type": "string", "default": "" },
-            "nick": { "type": "string", "default": "" },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "server": {
+              "type": "string",
+              "default": ""
+            },
+            "nick": {
+              "type": "string",
+              "default": ""
+            },
             "password": {
               "type": "string",
               "default": "",
               "description": "Optional SASL password. Env-only: IRC_PASSWORD. SECRET — never log or echo."
             }
           },
-          "required": ["enabled", "server", "nick", "password"]
+          "required": [
+            "enabled",
+            "server",
+            "nick",
+            "password"
+          ]
         },
         "nostr": {
           "type": "object",
           "description": "Nostr integration. Opt-in; disabled by default.",
           "properties": {
-            "enabled": { "type": "boolean", "default": false },
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
             "relayUrls": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "default": []
             }
           },
-          "required": ["enabled", "relayUrls"]
+          "required": [
+            "enabled",
+            "relayUrls"
+          ]
         }
       },
       "required": [
         "enabled",
+        "inbound",
         "email",
         "matrix",
         "xmpp",
         "telegram",
         "discord",
-        "gifs",
         "irc",
         "nostr"
       ]
     }
   },
-  "required": [
-    "integrations"
-  ]
+  "required": []
 }

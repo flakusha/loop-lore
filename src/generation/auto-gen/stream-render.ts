@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { sanitizeHtml, } from "../../regex/html-sanitize";
+import { sanitizeFinalHtml, sanitizeHtml, } from "../../regex/html-sanitize";
+// KEPT local on purpose (Bun.escapeHTML adoption, TASK-adopt-bun-escapehtml):
+// the canonical helper lives in src/routes/views/escape-html.ts, and a
+// generation-layer module importing from routes/ would invert the layering.
+// The 5-character table (incl. the apostrophe) is the canonical equivalent.
 function escapeHtml(str: string,): string {
   return str
     .replaceAll("&", "&amp;",)
@@ -63,7 +67,7 @@ export function renderStreamMessageWithSanitizer(
 
   const thinkingBlock = opts?.thinking
     ? `<details class="thinking-block"><summary>Thinking process</summary><div class="thinking-content">${
-      sanitizeHtml(markedParse(opts.thinking,),)
+      sanitizeFinalHtml(markedParse(opts.thinking,),)
     }</div></details>`
     : "";
 
@@ -96,13 +100,13 @@ export function renderStreamMessage(
 ): string {
   const safeName = escapeHtml(actorName,);
   const rendered = markedParse(content,);
-  const safeContent = sanitizeHtml(rendered,);
+  const safeContent = sanitizeFinalHtml(rendered,);
   const streamingAttr = opts?.isFinal ? "" : ' data-streaming="true"';
   const msgId = opts?.messageId ?? attemptId;
 
   const thinkingBlock = opts?.thinking
     ? `<details class="thinking-block"><summary>Thinking process</summary><div class="thinking-content">${
-      sanitizeHtml(markedParse(opts.thinking,),)
+      sanitizeFinalHtml(markedParse(opts.thinking,),)
     }</div></details>`
     : "";
 

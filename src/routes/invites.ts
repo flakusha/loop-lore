@@ -14,9 +14,11 @@
  * If the chat is encrypted (standard), encryption keys are distributed to the
  * new participant (mirroring the existing POST /api/chats/:id/participants flow).
  *
+ * The route shape is shared with world invites in `./invite-routes`.
+ *
  * See .plan/tickets/TASK-invite-code-generation.md and .plan/tickets/TASK-join-flow-mechanics.md.
  */
-import { Elysia, t, } from "elysia";
+import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import {
   createInvite,
@@ -37,23 +39,43 @@ import {
   InviteSchema,
   SuccessResponse,
 } from "../validation/schemas";
-import {
-  HttpStatus,
-  jsonCreated,
-  jsonError,
-  jsonNoContent,
-  jsonResponse,
-  notFoundResponse as notFound,
-  requireUserId,
-} from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
+import { inviteRoutes, } from "./invite-routes";
 
 /** */
 function log(): Logger {
   return getLogger().child({ module: "invites", },);
 }
 
-interface HandlerOpts {
-  database: Kysely<DB>;
+/**
+ * Distribute encryption keys when the joined chat is encrypted (non-fatal).
+ * @param database
+ * @param chatId
+ * @param userId
+ */
+async function distributeKeysIfEncrypted(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+): Promise<void> {
+  const chat = await database
+    .selectFrom("chats",)
+    .select("encryption_level",)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  if (chat?.encryption_level === "standard") {
+    try {
+      const { distributeKeysOnJoin, } = await import("../crypto/key-distribution");
+      await distributeKeysOnJoin(database, chatId, userId,);
+    } catch (keyError) {
+      log().warn("Failed to distribute keys on invite join (non-fatal)", {
+        chatId,
+        participantId: userId,
+        error: String(keyError,),
+      },);
+    }
+  }
 }
 
 /**
@@ -82,139 +104,60 @@ async function checkInviteAccess(
 /**
  * @param opts
  * @param prefix
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { invites: { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
+ * @returns Elysia plugin with the chat invite endpoints
  */
 export function invitesRoutes(opts: HandlerOpts, prefix = "/api",) {
-  const { database, } = opts;
+  return inviteRoutes({
+    cfg: {
+      pluginName: "invites",
+      logModule: "invites",
+      label: "chat",
+      notFoundMessage: "Chat not found",
+      targetPath: `${prefix}/chats/:id/invites`,
+      revokePath: `${prefix}/chats/:id/invites/:inviteId`,
+      joinPath: `${prefix}/invites/:code/join`,
+      targetId: (params,) => (params as { id: string }).id,
+      hasAccess: checkInviteAccess,
+      joinPermission: "chat.join",
+      joinIdKey: "chatId",
+      createBody: InviteCreateBody,
+      create: async ({ database, targetId: chatId, userId, body, },) => {
+        const result = await createInvite(database, {
+          chatId,
+          createdBy: userId,
+          expiresAt: body.expiresAt ?? null,
+          maxUses: body.maxUses ?? null,
+        },);
 
-  return (
-    new Elysia({ name: "invites", },)
-      // ── Create ─────────────────────────────────────────────
-      .post(
-        `${prefix}/chats/:id/invites`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const chatId = (ctx.params as { id: string }).id;
-
-          if (!(await checkInviteAccess(database, chatId, userId, userRole,))) {
-            return notFound("Chat not found",);
-          }
-
-          const body = ctx.body as { expiresAt?: string | null; maxUses?: number | null };
-          const result = await createInvite(database, {
-            chatId,
-            createdBy: userId,
-            expiresAt: body.expiresAt ?? null,
-            maxUses: body.maxUses ?? null,
-          },);
-
-          if (!result.ok) {
-            return jsonError({ message: result.error.message, status: HttpStatus.BadRequest, },);
-          }
-
-          log().info("Created chat invite", { chatId, inviteId: result.value.id, },);
-          return jsonCreated(result.value,);
-        },
-        {
-          params: InviteChatParams,
-          body: InviteCreateBody,
-          response: { 201: InviteSchema, 401: ErrorResponse, 404: ErrorResponse, },
-        },
-      )
-      // ── List ───────────────────────────────────────────────
-      .get(
-        `${prefix}/chats/:id/invites`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const chatId = (ctx.params as { id: string }).id;
-
-          if (!(await checkInviteAccess(database, chatId, userId, userRole,))) {
-            return notFound("Chat not found",);
-          }
-
-          const invites = await listInvites(database, chatId,);
-          return jsonResponse({ data: invites, },);
-        },
-        { params: InviteChatParams, response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, }, },
-      )
-      // ── Revoke ─────────────────────────────────────────────
-      .delete(
-        `${prefix}/chats/:id/invites/:inviteId`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
-          const { id: chatId, inviteId, } = ctx.params as { id: string; inviteId: string };
-
-          if (!(await checkInviteAccess(database, chatId, userId, userRole,))) {
-            return notFound("Chat not found",);
-          }
-
-          const result = await revokeInvite(database, chatId, inviteId,);
-          if (!result.ok) {
-            return jsonError({ message: result.error.message, status: HttpStatus.NotFound, },);
-          }
-
-          log().info("Revoked chat invite", { chatId, inviteId, },);
-          return jsonNoContent();
-        },
-        { params: InviteParams, response: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, }, },
-      )
-      // ── Join ───────────────────────────────────────────────
-      .post(
-        `${prefix}/invites/:code/join`,
-        async (ctx: any,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const code = (ctx.params as { code: string }).code;
-
-          const outcome = await redeemInvite(database, { code, actorId: userId, },);
-          if (!outcome.ok) {
-            const status = outcome.error.code === "not_found" || outcome.error.code === "revoked"
-              ? HttpStatus.NotFound
-              : (outcome.error.code === "expired" || outcome.error.code === "used_up"
-                ? HttpStatus.Gone
-                : HttpStatus.BadRequest);
-
-            return jsonError({ message: outcome.error.message, status, },);
-          }
-
-          // Distribute encryption keys if the chat is encrypted (non-fatal).
-          const chat = await database
-            .selectFrom("chats",)
-            .select("encryption_level",)
-            .where("id", "=", outcome.chatId,)
-            .executeTakeFirst();
-
-          if (chat?.encryption_level === "standard") {
-            try {
-              const { distributeKeysOnJoin, } = await import("../crypto/key-distribution");
-              await distributeKeysOnJoin(database, outcome.chatId, userId,);
-            } catch (keyError) {
-              log().warn("Failed to distribute keys on invite join (non-fatal)", {
-                chatId: outcome.chatId,
-                participantId: userId,
-                error: String(keyError,),
-              },);
-            }
-          }
-
-          log().info("User joined chat via invite", {
-            chatId: outcome.chatId,
-            userId,
-            alreadyMember: outcome.alreadyMember,
-          },);
-
-          return jsonResponse({ chatId: outcome.chatId, alreadyMember: outcome.alreadyMember, },);
-        },
-        {
-          params: InviteJoinParams,
-          response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 410: ErrorResponse, },
-        },
-      )
-  );
+        return result.ok ? { ok: true, value: result.value, } : { ok: false, error: result.error, };
+      },
+      list: (database, chatId,) => listInvites(database, chatId,),
+      revoke: async ({ database, targetId: chatId, inviteId, },) => {
+        const result = await revokeInvite(database, chatId, inviteId,);
+        return result.ok ? { ok: true, } : { ok: false, error: result.error, };
+      },
+      redeem: async ({ database, code, userId, },) => {
+        const outcome = await redeemInvite(database, { code, actorId: userId, },);
+        return outcome.ok
+          ? { ok: true, targetId: outcome.chatId, alreadyMember: outcome.alreadyMember, }
+          : { ok: false, error: outcome.error, };
+      },
+      onJoined: distributeKeysIfEncrypted,
+      createParams: InviteChatParams,
+      listParams: InviteChatParams,
+      revokeParams: InviteParams,
+      joinParams: InviteJoinParams,
+      createResponse: { 201: InviteSchema, 401: ErrorResponse, 404: ErrorResponse, },
+      listResponse: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      revokeResponse: { 204: t.Void(), 401: ErrorResponse, 404: ErrorResponse, },
+      joinResponse: {
+        200: SuccessResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+        410: ErrorResponse,
+      },
+    },
+    opts,
+  },);
 }

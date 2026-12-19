@@ -2,8 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
+import { escapeLike, } from "../../search/query";
 import { ErrorResponse, PaginationQuery, WorldIdParams, } from "../../validation/schemas";
-import { AdminPaginatedEnvelope, AdminWorldRow, } from "../../validation/schemas/responses";
+import {
+  AdminPaginatedEnvelope,
+  AdminWorldDetail,
+  AdminWorldRow,
+} from "../../validation/schemas/responses";
 import {
   ErrorCode,
   HttpStatus,
@@ -45,9 +51,9 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
-              countQuery = countQuery.where("name", "like", like,);
-              listQuery = listQuery.where("name", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+              listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
             }
 
             const countResult = await countQuery.executeTakeFirst();
@@ -96,7 +102,7 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           },);
         },
-        { params: WorldIdParams, response: { 200: t.Any(), 403: ErrorResponse, 404: ErrorResponse, }, },
+        { params: WorldIdParams, response: { 200: AdminWorldDetail, 403: ErrorResponse, 404: ErrorResponse, }, },
       )
       .delete(
         `${prefix}/admin/worlds/:id`,

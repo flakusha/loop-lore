@@ -3,6 +3,7 @@
 
 // ── Admin Review tab (admin.html) — content flag review queue ──
 
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "./json";
 
 interface FlagRow {
@@ -51,13 +52,16 @@ export const adminReview = {
       ],);
 
       if (queueRes.status === "fulfilled" && queueRes.value.ok) {
-        const d = await queueRes.value.json();
+        const d = await safeResponseJson(queueRes.value,) as any;
+        if (d === null) { throw new Error("Malformed JSON response",); }
         this.reviewFlags = d.data?.flags || [];
         this.reviewTotal = d.data?.total || 0;
       }
 
       if (statsRes.status === "fulfilled" && statsRes.value.ok) {
-        this.reviewStats = await statsRes.value.json();
+        const parsedJson: unknown = await safeResponseJson(statsRes.value,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        this.reviewStats = parsedJson as any;
       }
     } catch {
       /* ignore */
@@ -87,7 +91,8 @@ export const adminReview = {
         this.reviewResolution[flagId] = "";
         this.loadReview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || "Failed to resolve flag",);
       }
     } catch {

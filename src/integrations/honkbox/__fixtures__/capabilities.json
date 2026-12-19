@@ -1,0 +1,82 @@
+{
+  "api_version": "v1",
+  "server": { "name": "honkbox", "version": "0.9.4" },
+  "features": {
+    "vision": { "built": true, "models": 3 },
+    "controlnet": { "available": true, "models": 2 },
+    "lora": true,
+    "video": true,
+    "decisions": true,
+    "audio_cpp": { "built": true, "stt_families": ["qwen3_asr"], "tts_families": ["kokoro"] },
+    "jobs": true,
+    "events": true,
+    "vad": true,
+    "experimental_ash_sd": false,
+    "blender": true,
+    "openscad": true,
+    "artifact_delivery": true,
+    "rerank": true,
+    "python_sidecar": false,
+    "texture_postprocess": true,
+    "fizgig": false,
+    "residency_control": false,
+    "realtime": { "sse": true, "websocket": true, "webtransport": false, "binary_frames": false, "datagrams": false },
+    "moe_cache": false,
+    "kv_quant": ["f16"],
+    "spec_decoding": { "enabled": false, "max_draft": 0, "modes": [] },
+    "vae_clip": false,
+    "rag": false
+  },
+  "formats": {
+    "read": ["png", "jpeg", "webp"],
+    "write": [{ "format": "png", "compression": false }, { "format": "jpeg", "compression": true }],
+    "limits": {
+      "output_compression": { "min": 0, "max": 100, "applies_to": "jpeg" },
+      "body_bytes": 20971520
+    }
+  },
+  "auth": { "mode": "bearer" },
+  "queue": {
+    "gpu_slots": 2,
+    "queue_wait_secs": 45,
+    "retry_after_secs": 2,
+    "kinds": [
+      { "kind": "sd", "queue_cap": 8, "ttl_secs": 120 },
+      { "kind": "video", "queue_cap": 2, "ttl_secs": 300 }
+    ]
+  },
+  "image_ops": { "ops": ["resize", "crop"], "matting_available": true },
+  "tools": {
+    "tool_choice_honored": ["auto", "none"],
+    "tool_choice_clamped": ["required"],
+    "tool_choice_named_function_clamped": true,
+    "parallel_tool_calls": false
+  },
+  "recognition": { "barcode": true, "ocr": true },
+  "external_tools": {
+    "tools": [{
+      "id": "blender",
+      "version": "4.3",
+      "capabilities": ["mesh", "render"],
+      "devices": ["gpu"],
+      "available": true
+    }]
+  },
+  "storage": { "data_dir_present": true },
+  "nsfw": { "available": true, "policy": "tag", "model_version": "nsfw-v2", "threshold": 0.7 },
+  "mesh": { "enabled": true, "upstreams": [], "models": [], "last_observation_ms": 0, "stale": false },
+  "signed_urls": { "enabled": true, "ttl_secs": 300 },
+  "scopes": { "enabled": true, "scopes": ["HONKBOX_READ_KEY", "HONKBOX_WRITE_KEY"] },
+  "licenses": {
+    "rows": [{
+      "license": "CC-BY-4.0",
+      "license_url": "https://example.test/license",
+      "territory": "global",
+      "commercial_terms": "attribution",
+      "gated": false,
+      "attribution_text": "honkbox fixture"
+    }]
+  },
+  "openapi": "/v1/openapi.json",
+  "models": "/v1/models"
+}

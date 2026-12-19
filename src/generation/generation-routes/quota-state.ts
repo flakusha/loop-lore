@@ -10,6 +10,8 @@
 // `admin.settings` gate on the admin-template surface.
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { getLogger, } from "../../logger";
+import { deleteBackupForOwner, } from "../../resource/backup-records";
 import { restoreBackupForOwner, } from "../../resource/external-storage";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
 import { can, } from "../../users/permissions";
@@ -261,4 +263,55 @@ export async function handleBackupRestore(
   }
 
   return jsonResponse({ ok: true, reason: result.reason, },);
+}
+
+/** Best-effort failure log: the global logger is absent in unit-test scope. */
+function logDeleteFailure(backupId: string, error: unknown,): void {
+  try {
+    getLogger().child({ module: "generation.quota-state", },).error(
+      "backup delete failed",
+      undefined,
+      { backupId, error: error instanceof Error ? error.message : String(error,), },
+    );
+  } catch { /* logger not initialized */ }
+}
+
+/**
+ * DELETE /api/v1/settings/backups/:id
+ *
+ * Owner-scoped delete of one stored backup object. The payload lives in the
+ * server `backup_records` row, so deleting the row deletes the object; a
+ * failure is surfaced as 500 with the row left in place, never a silent
+ * success. Non-owners get 403 (same no-leak shape as restore), unknown ids 404.
+ * @param backupId
+ * @param database
+ * @param userId
+ * @returns {Promise<Response>}
+ */
+export async function handleBackupDelete(
+  backupId: string,
+  database: Kysely<DB>,
+  userId?: string,
+): Promise<Response> {
+  const authUserId = requireUserId({ userId, },);
+  if (typeof authUserId !== "string") { return authUserId; }
+
+  try {
+    const result = await deleteBackupForOwner(database, authUserId, backupId,);
+    if (!result.deleted && result.reason === "not owner") {
+      return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
+    }
+
+    if (!result.deleted) {
+      return jsonError({ message: result.reason, status: HttpStatus.NotFound, },);
+    }
+
+    return jsonResponse({ ok: true, deleted: backupId, },);
+  } catch (error) {
+    logDeleteFailure(backupId, error,);
+    return jsonError({
+      message: "Backup delete failed",
+      status: HttpStatus.InternalServerError,
+    },);
+  }
 }

@@ -69,6 +69,39 @@ export interface BaseProviderOptions<S extends BaseProviderState,> {
   buildState?: (base: BaseProviderState,) => S;
 }
 
+const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Resolve the effective API key: `apiKeyEnv` (env value, fail-closed when
+ * the named var is malformed/missing/empty) wins over inline `apiKey`.
+ * Error messages name the variable only — never its value.
+ * @param config provider instance config
+ * @throws {ProviderError} when `apiKeyEnv` is malformed or the named env var is unset/empty.
+ */
+function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
+  if (!config.apiKeyEnv) { return config.apiKey; }
+  if (!ENV_VAR_NAME.test(config.apiKeyEnv,)) {
+    throw new ProviderError(
+      `Invalid apiKeyEnv name for provider ${config.name}: ${config.apiKeyEnv}`,
+      undefined,
+      400,
+      false,
+    );
+  }
+
+  const value = process.env[config.apiKeyEnv];
+  if (!value) {
+    throw new ProviderError(
+      `apiKeyEnv ${config.apiKeyEnv} for provider ${config.name} is not set (or empty) in the process environment`,
+      undefined,
+      400,
+      false,
+    );
+  }
+
+  return value;
+}
+
 /**
  * Subclass entry point. Usage:
  *
@@ -117,7 +150,7 @@ export abstract class BaseProvider<S extends BaseProviderState = BaseProviderSta
 
     const base: BaseProviderState = {
       baseUrl,
-      apiKey: config.apiKey,
+      apiKey: resolveApiKey(config,),
       defaultModel: config.model,
       timeout: config.timeout,
       retries: config.retries,

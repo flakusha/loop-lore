@@ -27,7 +27,7 @@
  * @module regex/html-sanitize-streaming
  */
 
-import { sanitizeHtml, } from "./html-sanitize-core";
+import { normalizeUrlValue, sanitizeHtml, } from "./html-sanitize-core";
 
 /**
  * Names of paired dangerous HTML tags whose contents could execute or
@@ -157,6 +157,149 @@ function findEarliestUnclosedDangerousOpen(html: string, fromIndex: number,): nu
   return open.size === 0 ? lower.length : leftmostOpen;
 }
 
+/** Attribute name whose value the browser parses as a URL, including the
+ *  namespaced forms (`xlink:href`, `xml:base`). Anchored, so `data-href` is
+ *  not a URL attribute. */
+const URL_ATTR_NAME = /^(?:[\w.-]+:)?(?:href|src|base)$/i;
+
+/** Attribute name the browser parses as an inline event handler. */
+const EVENT_HANDLER_NAME = /^(?:[\w.-]+:)?on\w+$/i;
+
+/** URL schemes that execute script when navigated. */
+const DANGEROUS_SCHEMES = ["javascript:", "vbscript:",] as const;
+
+/**
+ * Whether a partially received attribute value can never become a
+ * script-executing URL, no matter what the rest of the value is.
+ *
+ * The browser evaluates the value as it stands, so a prefix is safe when
+ * its normalized form neither is nor extends into a dangerous scheme:
+ * later characters only append. A trailing character reference without its
+ * `;` is not provable yet - it can still decode to a scheme character or to
+ * a character the URL parser strips (`&Tab;`), moving the scheme start.
+ * @param raw Attribute value received so far (quotes excluded).
+ * @returns `true` when no continuation can make the value a script URL.
+ */
+function isProvablySafeUrlPrefix(raw: string,): boolean {
+  const lastAmp = raw.lastIndexOf("&",);
+  if (lastAmp !== -1 && raw.indexOf(";", lastAmp,) === -1) { return false; }
+  const normalized = normalizeUrlValue(raw,);
+  return normalized !== "" &&
+    !DANGEROUS_SCHEMES.some((scheme,) => scheme.startsWith(normalized,) || normalized.startsWith(scheme,));
+}
+
+/** Lexical state of the markup the scanner is inside. A comment closes on
+ *  `-->`; a bogus comment (`<!...`/`<?...`: CDATA, processing instructions,
+ *  DOCTYPE) closes on `>` in HTML. */
+type TagScanMode = "tag" | "comment" | "bogus";
+
+/**
+ * Start index of the leftmost tag that is still unterminated at end-of-input
+ * and whose pending attribute could grow into a dangerous value, or
+ * `html.length` when no such tag is pending.
+ *
+ * An unterminated tag has no `>` outside a quoted value (a comment closes on
+ * `-->`, a bogus comment on `>`). A pending attribute is unsafe while a quoted value is open
+ * on a URL-bearing (`href`/`src`/`base`, namespaced forms included) or
+ * event-handler attribute, or while an unquoted URL-bearing value is in
+ * progress. Inert pending attributes (e.g. `title="…`) are released so
+ * ordinary prose like `x < y` keeps flowing; the caller's final render
+ * flushes anything still held.
+ * @param html Sanitized accumulated HTML.
+ * @param releaseSafeUrlPrefix Release a quoted URL value once it is
+ *   provably safe (see {@link isProvablySafeUrlPrefix}) instead of waiting
+ *   for its closing quote. The final flush passes `false`, dropping every
+ *   unterminated URL-bearing tag.
+ * @returns Index of the pending tag's `<`, or `html.length`.
+ */
+function findEarliestUnsafePartialTag(html: string, releaseSafeUrlPrefix: boolean,): number {
+  let tagStart = -1;
+  let mode: TagScanMode = "tag";
+  let quote = "";
+  let quoteValueStart = 0;
+  let pendingName = "";
+  let attrStart = 0;
+  let equalsName = "";
+  let valueStarted = false;
+
+  for (let i = 0; i < html.length; i++) {
+    const c = html.charAt(i,);
+
+    if (tagStart === -1) {
+      if (c === "<") {
+        tagStart = i;
+        mode = html.startsWith("<!--", i,)
+          ? "comment"
+          : html.startsWith("<!", i,) || html.startsWith("<?", i,)
+          ? "bogus"
+          : "tag";
+
+        quote = "";
+        pendingName = "";
+        attrStart = i + 1;
+        equalsName = "";
+        valueStarted = false;
+      }
+
+      continue;
+    }
+
+    if (mode === "comment") {
+      // A comment closes on `-->`; `>` and quotes inside it are content.
+      if (c === ">" && html[i - 1] === "-" && html[i - 2] === "-") { tagStart = -1; }
+      continue;
+    }
+
+    if (mode === "bogus") {
+      // `<!...` / `<?...` (CDATA, processing instructions, DOCTYPE) is a
+      // bogus comment in HTML: it ends at `>`, and quotes inside it are
+      // content, never attribute delimiters.
+      if (c === ">") { tagStart = -1; }
+      continue;
+    }
+
+    if (quote !== "") {
+      if (c === quote) {
+        quote = "";
+        attrStart = i + 1;
+        equalsName = "";
+        valueStarted = false;
+      }
+
+      continue;
+    }
+
+    if (c === ">") {
+      tagStart = -1;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      quoteValueStart = i + 1;
+      pendingName = valueStarted ? equalsName : html.slice(attrStart, i,).trim();
+    } else if (c === "=") {
+      equalsName = html.slice(attrStart, i,).trim();
+      attrStart = i + 1;
+      valueStarted = true;
+    } else if (/\s/.test(c,)) {
+      attrStart = i + 1;
+    }
+  }
+
+  // An unterminated comment or bogus comment at end-of-input is inert.
+  if (tagStart === -1 || mode !== "tag") { return html.length; }
+  let pending = pendingName;
+  if (quote === "") { pending = valueStarted ? equalsName : ""; }
+  if (EVENT_HANDLER_NAME.test(pending,)) { return tagStart; }
+  if (!URL_ATTR_NAME.test(pending,)) { return html.length; }
+  // A quoted URL value is held only while it could still become a script
+  // URL; a provably-safe prefix is released instead of waiting for the
+  // closing quote.
+  if (quote !== "" && releaseSafeUrlPrefix && isProvablySafeUrlPrefix(html.slice(quoteValueStart,),)) {
+    return html.length;
+  }
+
+  return tagStart;
+}
+
 /**
  * Build a stateful HTML sanitizer that buffers across input chunks.
  *
@@ -179,8 +322,36 @@ export function createStreamingSanitizer(): (accumulated: string,) => string {
       emittedEnd = 0;
     }
 
-    const heldFrom = findEarliestUnclosedDangerousOpen(sanitized, emittedEnd,);
+    // Hold at the leftmost of: an unclosed dangerous tag, or an
+    // unterminated tag whose pending attribute could still become a
+    // dangerous value. The partial-tag scan starts at 0 so it knows when
+    // `emittedEnd` sits inside a tag; it may therefore rewind, which the
+    // caller's bubble replacement tolerates.
+    const heldFrom = Math.min(
+      findEarliestUnclosedDangerousOpen(sanitized, emittedEnd,),
+      findEarliestUnsafePartialTag(sanitized, true,),
+    );
+
     emittedEnd = heldFrom;
     return sanitized.slice(0, heldFrom,);
   };
+}
+
+/**
+ * Sanitize the final, complete bubble content.
+ *
+ * Like {@link sanitizeHtml}, but also drops an unterminated trailing tag
+ * whose pending URL-bearing or event-handler attribute could otherwise be
+ * completed by the surrounding markup once the content is embedded in the
+ * bubble wrapper (e.g. `<img src=x onerror=alert(1)` followed by the
+ * wrapper's `>`). The stream is over, so the incomplete construct is
+ * discarded instead of held. Conservative by design: even a provably-safe
+ * quoted URL prefix is dropped here, since an unterminated tag would
+ * otherwise swallow the wrapper markup.
+ * @param html Complete accumulated HTML.
+ * @returns Sanitized HTML safe to embed in the bubble.
+ */
+export function sanitizeFinalHtml(html: string,): string {
+  const sanitized = sanitizeHtml(html,);
+  return sanitized.slice(0, findEarliestUnsafePartialTag(sanitized, false,),);
 }

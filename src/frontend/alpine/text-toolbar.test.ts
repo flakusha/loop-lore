@@ -24,6 +24,8 @@ const originalQuerySelector = globals.document.querySelector;
 interface FakeTextarea {
   value: string;
   style: Record<string, string>;
+  selectionStart?: number;
+  selectionEnd?: number;
   dispatchEvent: (event: Event,) => boolean;
 }
 
@@ -68,11 +70,21 @@ function mount(target = "#tt-test",) {
 }
 
 describe("textToolbar", () => {
-  test("enhance replaces the value and bumps undoDepth", async () => {
+  test("enhance previews: value untouched until accept applies it", async () => {
     const toolbar = mount();
     await toolbar.enhance("wording",);
 
+    expect(toolbar.confirmOpen,).toBe(true,);
+    expect(toolbar.confirmKind,).toBe("enhance",);
+    expect(toolbar.pendingBefore,).toBe("rough draft",);
+    expect(toolbar.pendingAfter,).toBe("polished",);
+    expect(textarea.value,).toBe("rough draft",);
+    expect(toolbar.undoDepth,).toBe(0,);
+
+    toolbar.acceptConfirm();
+
     expect(textarea.value,).toBe("polished",);
+    expect(toolbar.confirmOpen,).toBe(false,);
     expect(toolbar.undoDepth,).toBe(1,);
     // x-model surfaces only sync on a real input event.
     expect(inputEvents,).toEqual(["input",],);
@@ -82,13 +94,91 @@ describe("textToolbar", () => {
     },);
   });
 
-  test("undo restores the previous value", async () => {
+  test("reject leaves the field byte-identical and pushes no undo", async () => {
     const toolbar = mount();
     await toolbar.enhance("wording",);
+    toolbar.rejectConfirm();
+
+    expect(textarea.value,).toBe("rough draft",);
+    expect(toolbar.confirmOpen,).toBe(false,);
+    expect(toolbar.pendingAfter,).toBe("",);
+    expect(toolbar.undoDepth,).toBe(0,);
+    expect(inputEvents,).toEqual([],);
+  });
+
+  test("undo after accept restores the pre-preview value", async () => {
+    const toolbar = mount();
+    await toolbar.enhance("wording",);
+    toolbar.acceptConfirm();
     toolbar.undo();
 
     expect(textarea.value,).toBe("rough draft",);
     expect(toolbar.undoDepth,).toBe(0,);
+  });
+
+  test("selection-scoped enhance splices only the selected range", async () => {
+    textarea.value = "hello rough world";
+    textarea.selectionStart = 6;
+    textarea.selectionEnd = 11;
+    const toolbar = mount();
+    await toolbar.enhance("wording",);
+
+    expect(toolbar.pendingBefore,).toBe("hello rough world",);
+    toolbar.acceptConfirm();
+    expect(textarea.value,).toBe("hello polished world",);
+  });
+
+  test("stale selection after field shrinks: accept is a no-op", async () => {
+    textarea.value = "hello rough world";
+    textarea.selectionStart = 6;
+    textarea.selectionEnd = 11;
+    const toolbar = mount();
+    await toolbar.enhance("wording",);
+    textarea.value = "hi";
+    toolbar.acceptConfirm();
+    expect(textarea.value,).toBe("hi",);
+    expect(toolbar.confirmOpen,).toBe(false,);
+    expect(toolbar.undoDepth,).toBe(0,);
+    expect(inputEvents,).toEqual([],);
+  });
+
+  test("review renders a profile without touching the field", async () => {
+    globals.apiFetch = () =>
+      Promise.resolve(Response.json({
+        data: {
+          analysis: {
+            intent: "narration",
+            clarity: 0.4,
+            issues: ["vague opening",],
+            suggestions: ["name the setting",],
+            confidence: 0.9,
+          },
+        },
+      },),);
+
+    const toolbar = mount();
+    await toolbar.review();
+
+    expect(toolbar.confirmOpen,).toBe(true,);
+    expect(toolbar.confirmKind,).toBe("review",);
+    expect(toolbar.reviewProfile?.issues,).toEqual(["vague opening",],);
+    expect(toolbar.reviewProfile?.suggestions,).toEqual(["name the setting",],);
+    expect(textarea.value,).toBe("rough draft",);
+
+    toolbar.closeConfirm();
+    expect(toolbar.confirmOpen,).toBe(false,);
+    expect(toolbar.reviewProfile,).toBeNull();
+  });
+
+  test("enhance failure surfaces in the modal, field untouched", async () => {
+    globals.apiFetch = () => Promise.resolve(Response.json({ message: "boom", }, { status: 500, },),);
+    const toolbar = mount();
+    await toolbar.enhance("wording",);
+
+    expect(toolbar.confirmOpen,).toBe(true,);
+    expect(toolbar.confirmError,).toBe("boom",);
+    expect(toolbar.pendingAfter,).toBe("",);
+    expect(textarea.value,).toBe("rough draft",);
   });
 
   test("togglePreview snapshots the current text as html", () => {
@@ -122,5 +212,15 @@ describe("text-toolbar template — the markdown preview is bound", () => {
   test("the template binds the html the toolbar computes", () => {
     expect(html,).toContain('x-html="previewHtml"',);
     expect(html,).toContain('x-show="showPreview',);
+  });
+
+  test("the confirm modal pairs x-show with the open class and wires rows", () => {
+    expect(html,).toContain('x-show="confirmOpen"',);
+    expect(html,).toContain(':class="{ open: confirmOpen }"',);
+    expect(html,).toContain("@keydown.escape.window",);
+    expect(html,).toContain("text-toolbar-confirm-accept",);
+    expect(html,).toContain("text-toolbar-confirm-reject",);
+    expect(html,).toContain("text-toolbar-review",);
+    expect(html,).toContain("review()",);
   });
 });

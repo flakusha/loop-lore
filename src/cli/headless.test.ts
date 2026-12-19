@@ -20,11 +20,13 @@ import {
   headlessCharacterImport,
   headlessChatCreate,
   headlessChatHistory,
+  headlessChatList,
   headlessChatSend,
   headlessGenerate,
   headlessGenerateStream,
   resetHeadlessCsrf,
   setHeadlessFetch,
+  transportError,
 } from "./headless";
 
 interface Call {
@@ -149,6 +151,17 @@ describe("headless chat", () => {
     expect(get?.url,).toContain("pageSize=5",);
   });
 
+  it("lists chats with paging", async () => {
+    stubFetch(jsonHandler({ data: [], total: 0, },),);
+    const res = await headlessChatList("session-tok", 3, 10,);
+    expect(res,).toEqual({ ok: true, data: { data: [], total: 0, }, },);
+
+    const get = calls.find((c,) => c.url.includes("page=3",));
+    expect(get?.url,).toContain("/api/v1/chats?",);
+    expect(get?.url,).toContain("pageSize=10",);
+    expect(get?.headers.get("Authorization",),).toBe("Bearer session-tok",);
+  });
+
   it("returns the server error body", async () => {
     stubFetch((url,) =>
       url.endsWith("/api/v1/auth/me",)
@@ -185,7 +198,7 @@ describe("headless chat", () => {
     );
 
     const res = await headlessChatCreate("x", undefined,);
-    expect(res,).toEqual({ ok: false, error: "offline", },);
+    expect(res,).toEqual({ ok: false, error: "offline — run bun run doctor", },);
   });
 });
 
@@ -317,5 +330,29 @@ describe("headless characters", () => {
     const post = postTo("/api/v1/actors/import",);
     expect(post?.method,).toBe("POST",);
     expect((post?.body as FormData).get("file",),).toBeTruthy();
+  });
+});
+
+describe("API base resolution", () => {
+  it("resolves env at call time rather than at import time", async () => {
+    const key = "LOOP_LORE_API_BASE_URL";
+    const original = process.env[key];
+    process.env[key] = "http://late.test";
+    try {
+      stubFetch(jsonHandler({ id: "id-1", },),);
+      const res = await headlessChatCreate("x", undefined,);
+      expect(res.ok,).toBe(true,);
+      expect(calls.every((call,) => call.url.startsWith("http://late.test/",)),).toBe(true,);
+    } finally {
+      if (original === undefined) { delete process.env[key]; }
+      else { process.env[key] = original; }
+    }
+  });
+});
+
+describe("transportError", () => {
+  it("appends the doctor hint to transport failures", () => {
+    expect(transportError(new Error("fetch failed",),),).toBe("fetch failed — run bun run doctor",);
+    expect(transportError("boom",),).toBe("boom — run bun run doctor",);
   });
 });

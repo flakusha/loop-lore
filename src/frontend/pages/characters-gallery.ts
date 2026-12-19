@@ -5,13 +5,44 @@
  * Character detail-modal gallery tab (epic-character-growth).
  *
  * Split from ./characters.ts to stay under the size gate. Loads the
- * character's linked gallery assets (avatars) and re-exports
- * `loadCharacterGallery` so `unlinkCharacterAsset` keeps refreshing the
- * same tab after an unlink.
+ * character's linked gallery assets (avatars) and owns the unlink control
+ * (DELETE the asset link, then refresh the same tab).
  */
 
+import { safeResponseJson, } from "../../utils";
+import { $, eventTarget, } from "../dom";
 import { feFetch, } from "../fe-fetch";
-import { escapeHtml, } from "./shared";
+import { escapeHtml, } from "../html-escape";
+import { showToast, t, } from "../ui";
+
+/** Gallery containers already wired with the delegated unlink listener. */
+const wiredContainers = new WeakSet<HTMLElement>();
+
+/**
+ * Unlink an asset from the character, then refresh the gallery tab.
+ * @param btn - the unlink button (carries the actor + asset ids)
+ */
+export async function unlinkCharacterAsset(btn: HTMLElement,): Promise<void> {
+  const actorId = btn.dataset.actorId;
+  const assetId = btn.dataset.assetId;
+  const modal = btn.closest<HTMLElement>("#character-detail-modal",);
+  if (!actorId || !assetId || !modal) { return; }
+  try {
+    const res = await feFetch(
+      `/api/v1/actors/${encodeURIComponent(actorId,)}/assets/${encodeURIComponent(assetId,)}`,
+      { method: "DELETE", },
+    );
+
+    if (res.ok) {
+      showToast("success", t("toasts.assetUnlinked",),);
+      await loadCharacterGallery(modal, actorId,);
+    } else {
+      showToast("error", t("toasts.failedUnlinkAsset",),);
+    }
+  } catch {
+    showToast("error", t("toasts.failedUnlinkAsset",),);
+  }
+}
 
 /**
  * Load the character's linked gallery assets (avatars) into the modal's Gallery tab.
@@ -19,25 +50,43 @@ import { escapeHtml, } from "./shared";
  * @param id
  */
 export async function loadCharacterGallery(modal: HTMLElement, id: string,): Promise<void> {
-  const container = modal.querySelector<HTMLElement>("[data-field='gallery']",);
+  const container = $<HTMLElement>("[data-field='gallery']", modal,);
 
   if (!container) { return; }
+  // The gallery markup is injected as a string, so the unlink control is
+  // wired here (delegated on the container) - it must not depend on a
+  // global being present.
+  if (!wiredContainers.has(container,)) {
+    wiredContainers.add(container,);
+    container.addEventListener("click", (event: Event,) => {
+      const target = eventTarget(event,);
+      if (!target) { return; }
+      const button = target.closest<HTMLElement>("[data-action='unlink-asset']",);
+      if (button) {
+        void unlinkCharacterAsset(button,);
+      }
+    },);
+  }
+
   try {
-    const resp = await feFetch(`/api/v1/actors/${id}/avatars`,);
-    const avatars = await resp.json() as Array<{ id: string; assetId: string; label: string }>;
+    const resp = await feFetch(`/api/v1/actors/${encodeURIComponent(id,)}/avatars`,);
+    const avatars = (await safeResponseJson(resp,)) as (Array<{ id: string; assetId: string; label: string }>) | null;
+    if (avatars === null) { throw new Error("Malformed JSON response",); }
 
     if (!Array.isArray(avatars,) || avatars.length === 0) {
+      // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
       container.innerHTML = "<div data-field='gallery-empty'>No linked assets.</div>";
 
       return;
     }
 
+    // eslint-disable-next-line no-restricted-syntax -- av.assetId, av.label and id escapeHtml-d; rest is static gallery markup
     container.innerHTML = Array.from(
       avatars,
       (av,) =>
         `<div class="avatar-gallery-item" style="display:flex;flex-direction:column;align-items:center;gap:var(--space-1)">
       <div style="width:56px;height:56px;border-radius:var(--radius-sm);overflow:hidden;background:var(--bg-tertiary);border:1px solid var(--border-default)">
-        <img src="/api/v1/assets/${escapeHtml(av.assetId,)}/thumb" alt="${
+        <img src="/api/v1/assets/${escapeHtml(encodeURIComponent(av.assetId,),)}/thumb" alt="${
           escapeHtml(av.label || "avatar",)
         }" style="width:100%;height:100%;object-fit:cover" />
       </div>
@@ -46,12 +95,15 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
         }</span>
       <button class="btn btn-ghost btn-sm" data-action="unlink-asset" data-asset-id="${
           escapeHtml(av.assetId,)
-        }" data-actor-id="${
-          escapeHtml(id,)
-        }" x-on:click="window.unlinkCharacterAsset($el)" title="Unlink from character">\u2715 Unlink</button>
+        }" data-actor-id="${escapeHtml(id,)}" title="Unlink from character">\u2715 Unlink</button>
     </div>`,
     ).join("",);
+
+    // The Unlink buttons carry Alpine `x-on:click` bindings — hydrate the
+    // freshly-rendered subtree (same idiom as characters.ts ensureModal).
+    if (globalThis.Alpine) { globalThis.Alpine.initTree(container,); }
   } catch {
+    // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='gallery-empty'>Failed to load gallery.</div>";
   }
 }

@@ -10,6 +10,7 @@ import {
   buildGapRows,
   buildModelRows,
   buildRunRows,
+  buildRunsQuery,
   buildStatCards,
   filterHarnessRuns,
   formatDuration,
@@ -23,6 +24,19 @@ import { parseOr, } from "./validation";
 
 /** A row as `toSummary()` actually serves it for a run with no git context. */
 const NO_GIT_RUN = { ...RUN, runId: "run-no-git", branch: null, gitSha: null, pid: null, };
+
+describe("buildRunsQuery", () => {
+  test("empty exact filters are omitted, not sent blank", () => {
+    expect(buildRunsQuery("", "", 50,),).toBe("?limit=50",);
+    expect(buildRunsQuery("", "", 50, { model: "  ", profile: "", },),).toBe("?limit=50",);
+  });
+
+  test("exact model/profile are trimmed, encoded and ANDed with the selects", () => {
+    expect(buildRunsQuery("harnessCode", "error", 50, { model: " gpt-5 mini ", profile: "omp/main", },),).toBe(
+      "?limit=50&taskType=harnessCode&result=error&model=gpt-5+mini&profile=omp%2Fmain",
+    );
+  });
+});
 
 describe("filterHarnessRuns", () => {
   const rows = buildRunRows([
@@ -258,5 +272,23 @@ describe("absent provenance renders as a dash, never the word null", () => {
 
     expect(view.pid,).toBe("4242",);
     expect(view.branch,).toBe("feat/x",);
+  });
+});
+
+describe("instance attribution", () => {
+  /** A sentinel that can never equal a decoded row: `decoded === REJECTED` is
+   * proof the payload was refused. */
+  const REJECTED = Symbol("rejected",);
+
+  test("the summary schema accepts a null instance id", () => {
+    const decoded = parseOr(HarnessRunSummarySchema, { ...RUN, instanceId: null, }, REJECTED as never,);
+
+    expect(decoded,).not.toBe(REJECTED,);
+    expect(decoded,).toMatchObject({ instanceId: null, },);
+  });
+
+  test("the runs table shows the instance slug, and a dash when there is none", () => {
+    expect(buildRunRows([RUN,],)[0]?.instanceId,).toBe("alpha",);
+    expect(buildRunRows([{ ...RUN, instanceId: null, },],)[0]?.instanceId,).toBe("—",);
   });
 });

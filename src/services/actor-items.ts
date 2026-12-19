@@ -177,30 +177,45 @@ export class ActorItemsService {
       if (denial) { throw new AffordanceDeniedError(denial,); }
     }
 
-    // Reject a second item in the same slot (allow multiple accessories
-    // via a per-item accessory flag? No — keep one-per-slot for now).
-    const conflict = await this.db
-      .selectFrom("actor_items",)
-      .select("id",)
-      .where("actor_id", "=", actorId,)
-      .where("equipped", "=", EquipState.Equipped,)
-      .where("id", "!=", itemId,)
-      .where("item_type", "=", item.item_type,)
-      .executeTakeFirst();
+    // Conflict-check + update inside one transaction, re-checked on the
+    // tx snapshot: two concurrent equips for the same slot cannot both
+    // observe "no conflict" (BH3-02). Slot = mapped EquipSlot, not raw
+    // category: several categories share the "accessory" slot.
+    await this.db.transaction().execute(async (txDb,) => {
+      const fresh = await txDb
+        .selectFrom("actor_items",)
+        .selectAll()
+        .where("actor_id", "=", actorId,)
+        .where("id", "=", itemId,)
+        .executeTakeFirst();
 
-    if (conflict) { throw new SlotConflictError(slot,); }
+      if (!fresh) { throw new ItemNotFoundError(itemId,); }
 
-    const wasEquipped = item.equipped === EquipState.Equipped;
+      const equippedTypes = await txDb
+        .selectFrom("actor_items",)
+        .select("item_type",)
+        .where("actor_id", "=", actorId,)
+        .where("equipped", "=", EquipState.Equipped,)
+        .where("id", "!=", itemId,)
+        .execute();
 
-    await this.db
-      .updateTable("actor_items",)
-      .set({ equipped: EquipState.Equipped, },)
-      .where("id", "=", itemId,)
-      .execute();
+      const conflict = equippedTypes.some(
+        (row,) => slotForCategory(row.item_type,) === slot,
+      );
 
-    if (!wasEquipped) {
-      await triggerItemOutfitChange(this.db, actorId, itemId,);
-    }
+      if (conflict) { throw new SlotConflictError(slot,); }
+
+      const wasEquipped = fresh.equipped === EquipState.Equipped;
+      await txDb
+        .updateTable("actor_items",)
+        .set({ equipped: EquipState.Equipped, },)
+        .where("id", "=", itemId,)
+        .execute();
+
+      if (!wasEquipped) {
+        await triggerItemOutfitChange(txDb, actorId, itemId,);
+      }
+    },);
 
     return { ok: true, itemId, };
   }

@@ -3,7 +3,8 @@
 
 import { Elysia, } from "elysia";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import {
   log,
   nsfwAccessErrorResponse,
@@ -30,11 +31,21 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Read scope mirrors the mutation guard: the location's world
+            // decides who may see its NSFW config.
+            const location = await database
+              .selectFrom("locations",)
+              .select("world_id",)
+              .where("id", "=", ctx.params.locationId,)
+              .executeTakeFirst();
+
+            if (!location) { return jsonError("Location not found", 404,); }
+            const worldErr = await requireWorldAccess(database, location.world_id, userId, ctx.userRole ?? null,);
+            if (worldErr) { return worldErr; }
             const configObj = await locationService.getConfig(ctx.params.locationId,);
             return jsonResponse(configObj,);
           } catch (error) {
-            log().error("Failed to get location config", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get location config", error,);
           }
         },
       )
@@ -46,6 +57,17 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Mutation guard: only the owner (or admin via capability) of the
+            // world this location belongs to may rewrite its NSFW config.
+            const location = await database
+              .selectFrom("locations",)
+              .select("world_id",)
+              .where("id", "=", ctx.params.locationId,)
+              .executeTakeFirst();
+
+            if (!location) { return jsonError("Location not found", 404,); }
+            const worldErr = await requireWorldOwner(database, location.world_id, userId, ctx.userRole ?? null,);
+            if (worldErr) { return worldErr; }
             const body = ctx.body as Record<string, unknown>;
             const success = await locationService.updateConfig(
               ctx.params.locationId,
@@ -54,8 +76,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse({ success, },);
           } catch (error) {
-            log().error("Failed to update location config", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to update location config", error,);
           }
         },
       )

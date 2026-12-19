@@ -29,6 +29,74 @@ import {
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
+const worldParams = t.Object({ worldId: t.String(), },);
+const timelineParams = t.Object({ worldId: t.String(), timelineId: t.String(), },);
+const timelineCols = ["id", "world_id", "name", "description", "is_prime", "created_at",] as const;
+
+/**
+ * @param database
+ * @param ctx
+ * @param worldId
+ * @param owner - owner-gated mutation vs plain world access
+ * @returns the auth, or the error Response to send back
+ */
+async function timelineGate(
+  database: HandleOpts["database"],
+  ctx: unknown,
+  worldId: string,
+  owner: boolean,
+): Promise<{ userId: string; userRole: string | null } | Response> {
+  const auth = extractAuth(ctx,);
+  if (!auth.userId) { return unauthorizedResponse(); }
+  const err = owner
+    ? await requireWorldOwner(database, worldId, auth.userId, auth.userRole,)
+    : await requireWorldAccess(database, worldId, auth.userId, auth.userRole,);
+
+  return err ?? { userId: auth.userId, userRole: auth.userRole, };
+}
+
+/**
+ * @param opts
+ * @returns the timeline id when it exists in this world
+ */
+async function timelineIdInWorld(
+  { database, timelineId, worldId, }: {
+    database: HandleOpts["database"];
+    timelineId: string;
+    worldId: string;
+  },
+) {
+  return await database
+    .selectFrom("world_timelines",)
+    .select(["id",],)
+    .where("id", "=", timelineId,)
+    .where("world_id", "=", worldId,)
+    .executeTakeFirst();
+}
+
+/**
+ * @param opts
+ * @returns the full timeline row
+ */
+async function timelineRow(
+  { database, timelineId, worldId, }: {
+    database: HandleOpts["database"];
+    timelineId: string;
+    worldId?: string;
+  },
+) {
+  let query = database
+    .selectFrom("world_timelines",)
+    .select(timelineCols,)
+    .where("id", "=", timelineId,);
+
+  if (worldId !== undefined) {
+    query = query.where("world_id", "=", worldId,);
+  }
+
+  return await query.executeTakeFirst();
+}
+
 /**
  * @param opts
  * @param prefix
@@ -44,10 +112,8 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
         `${prefix}/worlds/:worldId/timelines`,
         async (ctx,) => {
           const { worldId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
-          const worldErr = await requireWorldAccess(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (worldErr) { return worldErr; }
+          const auth = await timelineGate(database, ctx, worldId, false,);
+          if (auth instanceof Response) { return auth; }
 
           // One query: timeline rows plus a correlated event-count subquery.
           // The prime branch counts events tagged with the conventional
@@ -55,12 +121,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
           const timelines = await database
             .selectFrom("world_timelines",)
             .select((eb,) => [
-              "id",
-              "world_id",
-              "name",
-              "description",
-              "is_prime",
-              "created_at",
+              ...timelineCols,
               eb
                 .selectFrom("world_timeline_events",)
                 .select((sub,) => sub.fn.countAll<string>().as("event_count",))
@@ -90,17 +151,15 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
 
           return jsonCreated({ data, },);
         },
-        { params: t.Object({ worldId: t.String(), },), },
+        { params: worldParams, },
       )
       // POST /worlds/:worldId/timelines — create a new timeline branch
       .post(
         `${prefix}/worlds/:worldId/timelines`,
         async (ctx,) => {
           const { worldId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
-          const ownerErr = await requireWorldOwner(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (ownerErr) { return ownerErr; }
+          const auth = await timelineGate(database, ctx, worldId, true,);
+          if (auth instanceof Response) { return auth; }
           const body = ctx.body as { name: string; description?: string };
 
           const id = crypto.randomUUID();
@@ -116,16 +175,12 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
             },)
             .execute();
 
-          const row = await database
-            .selectFrom("world_timelines",)
-            .select(["id", "world_id", "name", "description", "is_prime", "created_at",],)
-            .where("id", "=", id,)
-            .executeTakeFirst();
+          const row = await timelineRow({ database, timelineId: id, },);
 
           return jsonCreated({ data: row, },);
         },
         {
-          params: t.Object({ worldId: t.String(), },),
+          params: worldParams,
           body: t.Object({
             name: t.String({ minLength: 1, maxLength: 200, },),
             description: t.Optional(t.String({ maxLength: 1000, },),),
@@ -137,23 +192,16 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
         `${prefix}/worlds/:worldId/timelines/:timelineId`,
         async (ctx,) => {
           const { worldId, timelineId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
-          const worldErr = await requireWorldAccess(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (worldErr) { return worldErr; }
+          const auth = await timelineGate(database, ctx, worldId, false,);
+          if (auth instanceof Response) { return auth; }
 
-          const row = await database
-            .selectFrom("world_timelines",)
-            .select(["id", "world_id", "name", "description", "is_prime", "created_at",],)
-            .where("id", "=", timelineId,)
-            .where("world_id", "=", worldId,)
-            .executeTakeFirst();
+          const row = await timelineRow({ database, timelineId, worldId, },);
 
           if (!row) { return notFound("Timeline not found",); }
           return jsonCreated({ data: row, },);
         },
         {
-          params: t.Object({ worldId: t.String(), timelineId: t.String(), },),
+          params: timelineParams,
         },
       )
       // DELETE /worlds/:worldId/timelines/:timelineId — delete a non-prime timeline
@@ -161,10 +209,8 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
         `${prefix}/worlds/:worldId/timelines/:timelineId`,
         async (ctx,) => {
           const { worldId, timelineId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
-          const err = await requireWorldOwner(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (err) { return err; }
+          const auth = await timelineGate(database, ctx, worldId, true,);
+          if (auth instanceof Response) { return auth; }
 
           const row = await database
             .selectFrom("world_timelines",)
@@ -186,7 +232,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
           return new Response(null, { status: 204, },);
         },
         {
-          params: t.Object({ worldId: t.String(), timelineId: t.String(), },),
+          params: timelineParams,
         },
       )
       // PUT /worlds/:worldId/timelines/:timelineId — update a timeline branch
@@ -194,10 +240,8 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
         `${prefix}/worlds/:worldId/timelines/:timelineId`,
         async (ctx,) => {
           const { worldId, timelineId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
-          const err = await requireWorldOwner(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (err) { return err; }
+          const auth = await timelineGate(database, ctx, worldId, true,);
+          if (auth instanceof Response) { return auth; }
           const body = ctx.body as { name?: string; description?: string };
 
           // A body with no mutable fields would read as success while
@@ -206,12 +250,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
             return badRequestResponse("Provide at least one of name or description",);
           }
 
-          const existing = await database
-            .selectFrom("world_timelines",)
-            .select(["id",],)
-            .where("id", "=", timelineId,)
-            .where("world_id", "=", worldId,)
-            .executeTakeFirst();
+          const existing = await timelineIdInWorld({ database, timelineId, worldId, },);
 
           if (!existing) { return notFound("Timeline not found",); }
 
@@ -225,16 +264,12 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
             .where("world_id", "=", worldId,)
             .execute();
 
-          const updated = await database
-            .selectFrom("world_timelines",)
-            .select(["id", "world_id", "name", "description", "is_prime", "created_at",],)
-            .where("id", "=", timelineId,)
-            .executeTakeFirst();
+          const updated = await timelineRow({ database, timelineId, },);
 
           return jsonResponse({ data: updated, },);
         },
         {
-          params: t.Object({ worldId: t.String(), timelineId: t.String(), },),
+          params: timelineParams,
           body: t.Object({
             name: t.Optional(t.String({ minLength: 1, maxLength: 200, },),),
             description: t.Optional(t.String({ maxLength: 1000, },),),
@@ -247,21 +282,14 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
         `${prefix}/worlds/:worldId/timelines/:timelineId/select`,
         async (ctx,) => {
           const { worldId, timelineId, } = ctx.params;
-          const auth = extractAuth(ctx,);
-          if (!auth.userId) { return unauthorizedResponse(); }
+          const auth = await timelineGate(database, ctx, worldId, false,);
+          if (auth instanceof Response) { return auth; }
           // A selection is the CALLER's view preference (one row per user per
           // world, TASK-timeline-selection-api), not a world mutation —
           // requireWorldAccess here, unlike the owner-gated create/update/
           // delete. Only the caller's own row is ever written.
-          const worldErr = await requireWorldAccess(database, worldId, auth.userId, auth.userRole ?? null,);
-          if (worldErr) { return worldErr; }
 
-          const branch = await database
-            .selectFrom("world_timelines",)
-            .select(["id",],)
-            .where("id", "=", timelineId,)
-            .where("world_id", "=", worldId,)
-            .executeTakeFirst();
+          const branch = await timelineIdInWorld({ database, timelineId, worldId, },);
 
           if (!branch) { return notFound("Timeline not found",); }
 
@@ -284,7 +312,7 @@ export function timelinesRoutes(opts: HandleOpts, prefix = "/api",) {
           return jsonResponse({ data: { worldId, timelineId, }, },);
         },
         {
-          params: t.Object({ worldId: t.String(), timelineId: t.String(), },),
+          params: timelineParams,
         },
       )
   );

@@ -1,0 +1,69 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!--
+  Shared Asset Picker (S1)
+  ------------------------
+  Selection counterpart to asset-preview-modal.html: same overlay
+  accessibility contract (ESC/backdrop close, focus capture/restore, body
+  scroll lock), but the grid runs the gallery search in "pick" mode and each
+  card dispatches `asset-picked` with its id/filename/type/thumb instead of
+  opening the preview.
+
+  The grid is loaded imperatively by openAssetPicker() (asset-picker.ts) so
+  the accept/entity filters can seed the first request; the embedded filter
+  bar then keeps the same endpoint for later searches.
+-->
+<div
+  id="asset-picker-modal"
+  class="modal-overlay"
+  x-data="assetPicker()"
+  x-show="isOpen"
+  x-cloak
+  :class="{ open: isOpen }"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="asset-picker-title"
+  @keydown.escape.window="close()"
+  @click.self="close()"
+  data-testid="asset-picker-modal"
+>
+  <div class="modal" style="max-width: min(960px, 94vw); max-height: 92vh">
+    <div class="modal-header">
+      <span class="title" id="asset-picker-title" x-text="title"></span>
+      <button
+        class="btn-icon"
+        type="button"
+        @click="close()"
+        x-bind:aria-label="t('common.close')"
+        data-testid="asset-picker-close"
+      >
+        &times;
+      </button>
+    </div>
+    <div class="modal-body" style="padding: var(--space-4)">
+      <div
+        id="asset-picker-filter"
+        class="list-toolbar"
+        data-search-url="/dynamic/gallery/search?select=1"
+        data-filter-testid="asset-picker-filter-bar"
+        data-tag-testid="asset-picker-tag-filter"
+        data-target-id="asset-picker-grid"
+        data-show-type-filter="true"
+        data-show-tag-filter="true"
+        data-search-placeholder="Search assets…"
+        data-search-label="Search assets"
+        style="display: contents"
+      >
+        {{> filter-bar.html}}
+      </div>
+      <div
+        id="asset-picker-grid"
+        class="asset-grid"
+        data-testid="asset-picker-grid"
+        @asset-picked="select($event.detail)"
+      >
+      </div>
+    </div>
+  </div>
+</div>

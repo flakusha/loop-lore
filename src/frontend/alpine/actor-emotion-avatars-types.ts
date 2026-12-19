@@ -93,4 +93,6 @@ export interface ActorEmotionAvatarsState {
   _connectActiveJobStreams(): void;
   /** True when the job has not reached a terminal state. */
   isJobActive(job: EmotionAvatarJob,): boolean;
+  /** True when a failed/cancelled job can be regenerated from its emotion set. */
+  isJobRegenerable(job: EmotionAvatarJob,): boolean;
 }

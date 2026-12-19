@@ -8,9 +8,10 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
-import { MessageContentType, MessageRole, } from "../../db/enums";
+import { ChatVisibility, MessageContentType, MessageRole, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -310,6 +311,221 @@ describe("readRoutes coverage", () => {
     const app = makeApp(db, owner, "user",);
     const res = await app.handle(
       new Request(`http://localhost/api/messages/${uid()}/variant?variantIndex=0`,),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  // BUG-get-messages-id-variants-toctou: singular selector must re-authorize
+  // the parent's CURRENT chat, same as the /variants list endpoint.
+  test("variant endpoints deny when parent was moved to an unreadable chat", async () => {
+    const ownChat = uid();
+    const foreignChat = uid();
+    await insertChats(db, "Own Chat", owner, { id: ownChat, } as never,);
+    await insertChats(db, "Foreign Chat", stranger, { id: foreignChat, visibility: "private", } as never,);
+
+    const p = uid();
+    // Parent authored by stranger so the caller (owner) cannot pass the
+    // author shortcut when the parent is re-authorized after the move.
+    await insertMessages(db, ownChat, stranger, MessageRole.User, "parent", { id: p, swipe_index: 0, } as never,);
+    const sA = uid();
+    const sB = uid();
+    await insertMessages(
+      db,
+      ownChat,
+      owner,
+      MessageRole.Assistant,
+      "a",
+      { id: sA, parent_id: p, swipe_index: 1, } as never,
+    );
+
+    await insertMessages(
+      db,
+      ownChat,
+      owner,
+      MessageRole.Assistant,
+      "b",
+      { id: sB, parent_id: p, swipe_index: 2, } as never,
+    );
+
+    const app = makeApp(db, owner, "user",);
+    expect((await app.handle(new Request(`http://localhost/api/messages/${sA}/variants`,),)).status,).toBe(200,);
+    expect((await app.handle(new Request(`http://localhost/api/messages/${sA}/variant?variantIndex=0`,),)).status,)
+      .toBe(200,);
+
+    // Move parent to a chat the caller cannot read.
+    await db.updateTable("messages",).set({ chat_id: foreignChat, },).where("id", "=", p,).execute();
+
+    const list = await app.handle(new Request(`http://localhost/api/messages/${sA}/variants`,),);
+    expect(list.status,).toBe(404,);
+    const single = await app.handle(new Request(`http://localhost/api/messages/${sA}/variant?variantIndex=0`,),);
+    expect(single.status,).toBe(404,);
+  });
+
+  test("assistant messages carry the board ranking rendered in the bubble badge", async () => {
+    const rankedModel = uid();
+    await recordRanking(db, {
+      scope: "global",
+      scopeKey: "",
+      subjectKey: `hf:org/${rankedModel}`,
+      metric: "quality_score",
+      value: 42.5,
+      unit: "score",
+      basis: "imported",
+      source: "ugi",
+      observedAt: "2025-09-06T00:00:00.000Z",
+    },);
+
+    const rankedId = uid();
+    await insertMessages(db, chatId, owner, MessageRole.Assistant, "ranked", {
+      id: rankedId,
+      model_id: rankedModel,
+      provider: "test",
+    } as never,);
+
+    const app = makeApp(db, owner, "user",);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${chatId}/messages`,),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      data: { id: string; globalScore?: { value: number; source: string } | null }[];
+    };
+
+    expect(body.data.find((m,) => m.id === rankedId)?.globalScore,).toMatchObject({
+      value: 42.5,
+      source: "ugi",
+    },);
+  });
+});
+
+/**
+ * BUG-moderator-hidden-message: public-chat direct/variant reads must not
+ * surface moderator-hidden rows, while owner/admin/author keep direct access.
+ */
+describe("readRoutes hidden-message visibility", () => {
+  let db: Kysely<DB>;
+  const owner = uid();
+  const author = uid();
+  const stranger = uid();
+  let chatId: string;
+  let hiddenId: string;
+  let parentId: string;
+  let swipeA: string;
+  let swipeB: string;
+  let hiddenSwipe: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    for (const [id, name,] of [[owner, "Owner",], [author, "Author",], [stranger, "Stranger",],] as const) {
+      await seedUser(db, id, name,);
+    }
+
+    chatId = uid();
+    await insertChats(db, "Public Read Chat", owner, { id: chatId, visibility: ChatVisibility.Public, } as never,);
+
+    hiddenId = uid();
+    await insertMessages(db, chatId, author, MessageRole.Assistant, "moderator-hidden", {
+      id: hiddenId,
+      visibility: MessageVisibility.HiddenByModerator,
+    } as never,);
+
+    parentId = uid();
+    await insertMessages(db, chatId, author, MessageRole.User, "parent", {
+      id: parentId,
+      swipe_index: 0,
+    } as never,);
+
+    swipeA = uid();
+    swipeB = uid();
+    hiddenSwipe = uid();
+    await insertMessages(db, chatId, author, MessageRole.Assistant, "swipe one", {
+      id: swipeA,
+      parent_id: parentId,
+      swipe_index: 1,
+    } as never,);
+
+    await insertMessages(db, chatId, author, MessageRole.Assistant, "swipe two", {
+      id: swipeB,
+      parent_id: parentId,
+      swipe_index: 2,
+    } as never,);
+
+    await insertMessages(db, chatId, author, MessageRole.Assistant, "hidden swipe", {
+      id: hiddenSwipe,
+      parent_id: parentId,
+      swipe_index: 3,
+      visibility: MessageVisibility.HiddenByModerator,
+    } as never,);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  test("hidden message by id is 404 for a stranger and the author but readable by owner/admin", async () => {
+    const denied = await makeApp(db, stranger, "user",).handle(
+      new Request(`http://localhost/api/messages/${hiddenId}`,),
+    );
+
+    expect(denied.status,).toBe(404,);
+    expect(await denied.text(),).not.toContain("moderator-hidden",);
+
+    // CH-10: a hidden row is not readable by its own author either.
+    const authorDenied = await makeApp(db, author, "user",).handle(
+      new Request(`http://localhost/api/messages/${hiddenId}`,),
+    );
+
+    expect(authorDenied.status,).toBe(404,);
+    expect(await authorDenied.text(),).not.toContain("moderator-hidden",);
+
+    for (const [id, role,] of [[owner, "user",], [stranger, "admin",],] as const) {
+      const res = await makeApp(db, id, role,).handle(
+        new Request(`http://localhost/api/messages/${hiddenId}`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(((await res.json()) as { id: string }).id,).toBe(hiddenId,);
+    }
+  });
+
+  test("visible messages stay readable by strangers in a public chat", async () => {
+    const res = await makeApp(db, stranger, "user",).handle(
+      new Request(`http://localhost/api/messages/${parentId}`,),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("variants endpoint omits hidden siblings", async () => {
+    const res = await makeApp(db, stranger, "user",).handle(
+      new Request(`http://localhost/api/messages/${swipeA}/variants`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const ids = ((await res.json()) as { id: string }[]).map((m,) => m.id);
+    expect(ids,).toContain(swipeA,);
+    expect(ids,).toContain(swipeB,);
+    expect(ids,).not.toContain(hiddenSwipe,);
+  });
+
+  test("variant select cannot reach a hidden sibling", async () => {
+    const app = makeApp(db, stranger, "user",);
+    const hidden = await app.handle(
+      new Request(`http://localhost/api/messages/${swipeA}/variant?variantIndex=2`,),
+    );
+
+    expect(hidden.status,).toBe(400,);
+    const visible = await app.handle(
+      new Request(`http://localhost/api/messages/${swipeA}/variant?variantIndex=0`,),
+    );
+
+    expect(visible.status,).toBe(200,);
+    expect(((await visible.json()) as { id: string }).id,).toBe(swipeA,);
+  });
+
+  test("direct read of a hidden variant id is 404 for a stranger", async () => {
+    const res = await makeApp(db, stranger, "user",).handle(
+      new Request(`http://localhost/api/messages/${hiddenSwipe}/variants`,),
     );
 
     expect(res.status,).toBe(404,);

@@ -8,6 +8,7 @@
  * Manages shadow notes, whitenotes, turn order, and quest state.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { gmPanelEntities, } from "./gm-panel-entities";
 import type { ShadowNote, Whiteneote, } from "./gm-panel-types";
 import { apiFetch, } from "./htmx";
@@ -64,7 +65,8 @@ export interface GmPanel {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/shadow-notes`, {},);
         if (res.ok) {
-          const data = await res.json() as { items?: ShadowNote[] };
+          const data = await safeResponseJson(res,) as { items?: ShadowNote[] };
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.shadowNotes = data.items ?? [];
         }
       } catch (error) {
@@ -76,7 +78,8 @@ export interface GmPanel {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/whitenotes`, {},);
         if (res.ok) {
-          const data = await res.json() as { items?: Whiteneote[] };
+          const data = await safeResponseJson(res,) as { items?: Whiteneote[] };
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.whitenotes = data.items ?? [];
         }
       } catch (error) {

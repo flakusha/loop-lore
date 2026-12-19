@@ -70,7 +70,7 @@ export async function checkAllLiveliness(host: ServerExternalHost,): Promise<voi
  * Probe a single instance — returns true if responsive
  * @param instance
  */
-async function probeInstance(instance: ServerInstance,): Promise<boolean> {
+export async function probeInstance(instance: ServerInstance,): Promise<boolean> {
   try {
     if (instance.type === "llama-cpp") {
       const result = await safeFetch<string>(`http://127.0.0.1:${instance.port}/health`, {
@@ -90,6 +90,18 @@ async function probeInstance(instance: ServerInstance,): Promise<boolean> {
 
       // Non-2xx (404/500) surfaces as ok:false with no body — dead.
       return result.ok && result.data === "OK";
+    }
+
+    // honkbox serves a UI fallback on `/` for any path, so that 200 says
+    // nothing about the API; its auth-exempt readiness endpoint is `/health`.
+    if (instance.type === "honkbox") {
+      const health = await safeFetch<string>(`http://127.0.0.1:${instance.port}/health`, {
+        timeout: 5_000,
+        parseJson: false,
+      },);
+
+      const body = health.ok ? health.data.trim() : "";
+      return health.ok && (body === "OK" || /"status"\s*:\s*"ok"/u.test(body,));
     }
 
     // sd-cpp: any TCP response = alive

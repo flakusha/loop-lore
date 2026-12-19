@@ -19,10 +19,12 @@
 import type { TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 
+import * as routes_admin_honkboxStatusCapabilities from "@/routes/admin/honkbox-status-capabilities";
+import * as routes_admin_honkboxStatusLive from "@/routes/admin/honkbox-status-live";
 import * as routes_assetTags_helpers from "@/routes/asset-tags/helpers";
 import * as routes_blog_comments from "@/routes/blog/comments";
 import * as routes_blog_follows from "@/routes/blog/follows";
@@ -32,7 +34,7 @@ import * as routes_characterEmotions_actor from "@/routes/character-emotions/act
 import * as routes_characterEmotions_definitions from "@/routes/character-emotions/definitions";
 import * as routes_characterGrowth_helpers from "@/routes/character-growth/helpers";
 import * as routes_chatBackgrounds_shared from "@/routes/chat-backgrounds/shared";
-import * as routes_chatSearch_types from "@/routes/chat-search/types";
+import * as routes_chatMembership_types from "@/routes/chat-membership/types";
 import * as routes_chatSections_types from "@/routes/chat-sections/types";
 import * as routes_chats_branchShared from "@/routes/chats/branch-shared";
 import * as routes_crafting_recipesSchemas from "@/routes/crafting/recipes-schemas";
@@ -71,15 +73,20 @@ import * as validation_auth from "@/validation/schemas/auth";
 import * as validation_blog from "@/validation/schemas/blog";
 import * as validation_branchMerges from "@/validation/schemas/branch-merges";
 import * as validation_characterRelations from "@/validation/schemas/character-relations";
+import * as validation_characterSources from "@/validation/schemas/character-sources";
 import * as validation_characterSystems from "@/validation/schemas/character-systems";
+import * as validation_characterUpdates from "@/validation/schemas/character-updates";
 import * as validation_chat from "@/validation/schemas/chat";
 import * as validation_comfyuiBuilder from "@/validation/schemas/comfyui-builder";
+import * as validation_comfyuiModels from "@/validation/schemas/comfyui-models";
 import * as validation_emotionAvatars from "@/validation/schemas/emotion-avatars";
 import * as validation_entities from "@/validation/schemas/entities";
+import * as validation_generation from "@/validation/schemas/generation";
 import * as validation_imageEdit from "@/validation/schemas/image-edit";
 import * as validation_invites from "@/validation/schemas/invites";
 import * as validation_lore from "@/validation/schemas/lore";
 import * as validation_messages from "@/validation/schemas/messages";
+import * as validation_modelDownload from "@/validation/schemas/model-download";
 import * as validation_musicLinks from "@/validation/schemas/music-links";
 import * as validation_notifications from "@/validation/schemas/notifications";
 import * as validation_nsfw from "@/validation/schemas/nsfw";
@@ -104,16 +111,16 @@ import * as validation_worlds from "@/validation/schemas/worlds";
 const FC_RUNS = { numRuns: 100, seed: 20260101, };
 
 /** Every generated value must satisfy its own schema. */
-function checkAllValid(schema: TSchema,): void {
-  fc.assert(
+async function checkAllValid(schema: TSchema,): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema,), (v,) => Value.Check(schema, v,) === true,),
     FC_RUNS,
   );
 }
 
 /** JSON.stringify must be lossless — no dropped keys, no coerced values. */
-function checkJsonRoundTrip(schema: TSchema,): void {
-  fc.assert(
+async function checkJsonRoundTrip(schema: TSchema,): Promise<void> {
+  await fc.assert(
     fc.property(schemaToArbitrary(schema,), (v,) => {
       const round: unknown = JSON.parse(JSON.stringify(v,),);
       expect(round,).toEqual(v,);
@@ -123,2805 +130,3319 @@ function checkJsonRoundTrip(schema: TSchema,): void {
 }
 
 describe("AbilityNameSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.AbilityNameSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.AbilityNameSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.AbilityNameSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.AbilityNameSchema,));
 });
 
 describe("AbilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.AbilitySchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.AbilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.AbilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.AbilitySchema,));
 });
 
 describe("achievementBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_achievementsSchemas.achievementBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_achievementsSchemas.achievementBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.achievementBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.achievementBody,));
 });
 
 describe("ActionBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.ActionBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.ActionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.ActionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.ActionBody,));
 });
 
 describe("ActionSchema [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ActionSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ActionSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ActionSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ActionSchema,));
 });
 
 describe("ActionSchema [validation/responses-interaction]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesInteraction.ActionSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesInteraction.ActionSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesInteraction.ActionSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesInteraction.ActionSchema,));
 });
 
 describe("ActionVerb [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ActionVerb,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ActionVerb,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ActionVerb,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ActionVerb,));
 });
 
 describe("ActionVerb [validation/responses-interaction]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesInteraction.ActionVerb,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesInteraction.ActionVerb,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesInteraction.ActionVerb,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesInteraction.ActionVerb,));
 });
 
 describe("ActivityEntry", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ActivityEntry,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ActivityEntry,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ActivityEntry,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ActivityEntry,));
 });
 
 describe("ActivitySnapshot", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ActivitySnapshot,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ActivitySnapshot,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ActivitySnapshot,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ActivitySnapshot,));
 });
 
 describe("ActorCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_actors.ActorCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_actors.ActorCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_actors.ActorCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ActorCreateBody,));
 });
 
 describe("ActorEmotionParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.ActorEmotionParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.ActorEmotionParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.ActorEmotionParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.ActorEmotionParams,));
 });
 
 describe("ActorEmotionsListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_characterEmotions_actor.ActorEmotionsListResponse,));
+  test("accepts generated values", async () =>
+    checkAllValid(routes_characterEmotions_actor.ActorEmotionsListResponse,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_characterEmotions_actor.ActorEmotionsListResponse,));
 });
 
 describe("ActorIdAssetIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.ActorIdAssetIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.ActorIdAssetIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.ActorIdAssetIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.ActorIdAssetIdParams,));
 });
 
 describe("ActorIdAvatarIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.ActorIdAvatarIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.ActorIdAvatarIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.ActorIdAvatarIdParams,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.ActorIdAvatarIdParams,));
 });
 
 describe("ActorIdAvatarParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.ActorIdAvatarParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.ActorIdAvatarParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.ActorIdAvatarParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.ActorIdAvatarParams,));
 });
 
 describe("actorIdParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.actorIdParams,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.actorIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.actorIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_professionsSchemas.actorIdParams,));
 });
 
 describe("ActorIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_actors.ActorIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_actors.ActorIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_actors.ActorIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ActorIdParams,));
 });
 
 describe("actorIdQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.actorIdQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.actorIdQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.actorIdQuery,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.actorIdQuery,));
 });
 
 describe("actorParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.actorParams,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.actorParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.actorParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.actorParams,));
 });
 
 describe("actorSkillsQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.actorSkillsQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.actorSkillsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.actorSkillsQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.actorSkillsQuery,));
 });
 
 describe("ActorsQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_actors.ActorsQuery,));
+  test("accepts generated values", async () => checkAllValid(validation_actors.ActorsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_actors.ActorsQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ActorsQuery,));
 });
 
 describe("ActorTargetParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.ActorTargetParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.ActorTargetParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.ActorTargetParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterRelations.ActorTargetParams,));
 });
 
 describe("ActorTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ActorTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ActorTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ActorTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ActorTypeSchema,));
 });
 
 describe("ActorUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_actors.ActorUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_actors.ActorUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_actors.ActorUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ActorUpdateBody,));
 });
 
 describe("ActorVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ActorVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ActorVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ActorVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ActorVisibilitySchema,));
 });
 
 describe("AddAssetTagBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AddAssetTagBody,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AddAssetTagBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AddAssetTagBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AddAssetTagBody,));
 });
 
 describe("AddEntryBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.AddEntryBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.AddEntryBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.AddEntryBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.AddEntryBody,));
 });
 
 describe("AdminAuditRow [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminAuditRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminAuditRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminAuditRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminAuditRow,));
 });
 
 describe("AdminAuditRow [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminAuditRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminAuditRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminAuditRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminAuditRow,));
+});
+
+describe("AdminBackupRecord [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminBackupRecord,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminBackupRecord,));
+});
+
+describe("AdminBackupRecord [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminBackupRecord,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminBackupRecord,));
+});
+
+describe("AdminBackupVerifyResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminBackupVerifyResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminBackupVerifyResponse,));
+});
+
+describe("AdminBackupVerifyResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminBackupVerifyResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminBackupVerifyResponse,));
+});
+
+describe("AdminBackupWriteResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminBackupWriteResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminBackupWriteResponse,));
+});
+
+describe("AdminBackupWriteResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminBackupWriteResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminBackupWriteResponse,));
+});
+
+describe("AdminChatDetail [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminChatDetail,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminChatDetail,));
+});
+
+describe("AdminChatDetail [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminChatDetail,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminChatDetail,));
 });
 
 describe("AdminChatRow [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminChatRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminChatRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminChatRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminChatRow,));
 });
 
 describe("AdminChatRow [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminChatRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminChatRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminChatRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminChatRow,));
 });
 
 describe("AdminChatUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminChatUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminChatUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminChatUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminChatUpdateBody,));
 });
 
 describe("AdminComfyUIDiscoveryEntry", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminComfyUIDiscoveryEntry,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminComfyUIDiscoveryEntry,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminComfyUIDiscoveryEntry,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminComfyUIDiscoveryEntry,));
 });
 
 describe("AdminComfyUIDiscoveryResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminComfyUIDiscoveryResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminComfyUIDiscoveryResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminComfyUIDiscoveryResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminComfyUIDiscoveryResponse,));
 });
 
 describe("AdminComfyUISetupBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminComfyUISetupBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminComfyUISetupBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupBody,));
 });
 
 describe("AdminComfyUISetupDescriptor", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminComfyUISetupDescriptor,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminComfyUISetupDescriptor,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupDescriptor,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupDescriptor,));
 });
 
 describe("AdminComfyUISetupResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminComfyUISetupResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminComfyUISetupResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminComfyUISetupResponse,));
+});
+
+describe("AdminDbBackupRestoreBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminDbBackupRestoreBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminDbBackupRestoreBody,));
 });
 
 describe("AdminFederationBudget", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationBudget,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationBudget,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesFederation.AdminFederationBudget,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationBudget,));
 });
 
 describe("AdminFederationBudgetBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminFederation.AdminFederationBudgetBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminFederation.AdminFederationBudgetBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminFederation.AdminFederationBudgetBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminFederation.AdminFederationBudgetBody,));
 });
 
 describe("AdminFederationClassCell", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationClassCell,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationClassCell,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(validation_responsesFederation.AdminFederationClassCell,));
 });
 
 describe("AdminFederationMatrix", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationMatrix,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationMatrix,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesFederation.AdminFederationMatrix,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationMatrix,));
 });
 
 describe("AdminFederationMatrixBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminFederation.AdminFederationMatrixBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminFederation.AdminFederationMatrixBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminFederation.AdminFederationMatrixBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminFederation.AdminFederationMatrixBody,));
 });
 
 describe("AdminFederationPeer", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationPeer,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationPeer,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesFederation.AdminFederationPeer,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationPeer,));
 });
 
 describe("AdminFederationPeerBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminFederation.AdminFederationPeerBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminFederation.AdminFederationPeerBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminFederation.AdminFederationPeerBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminFederation.AdminFederationPeerBody,));
 });
 
 describe("AdminFederationPeerSave", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationPeerSave,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationPeerSave,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesFederation.AdminFederationPeerSave,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationPeerSave,));
 });
 
 describe("AdminFederationQuotaUsage", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationQuotaUsage,));
+  test("accepts generated values", async () =>
+    checkAllValid(validation_responsesFederation.AdminFederationQuotaUsage,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(validation_responsesFederation.AdminFederationQuotaUsage,));
 });
 
 describe("AdminFederationUsage", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesFederation.AdminFederationUsage,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationUsage,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesFederation.AdminFederationUsage,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationUsage,));
 });
 
 describe("AdminFederationWorkloadBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminFederation.AdminFederationWorkloadBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminFederation.AdminFederationWorkloadBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminFederation.AdminFederationWorkloadBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminFederation.AdminFederationWorkloadBody,));
+});
+
+describe("AdminHonkboxCatalogSearchQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminHonkboxCatalogSearchQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminHonkboxCatalogSearchQuery,));
+});
+
+describe("AdminHonkboxDownloadCreateBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminHonkboxDownloadCreateBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminHonkboxDownloadCreateBody,));
+});
+
+describe("AdminHonkboxProvenanceRefreshBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminHonkboxProvenanceRefreshBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_admin.AdminHonkboxProvenanceRefreshBody,));
+});
+
+describe("AdminInferenceAddResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminInferenceAddResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminInferenceAddResponse,));
+});
+
+describe("AdminInferenceAddResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminInferenceAddResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminInferenceAddResponse,));
+});
+
+describe("AdminInferenceListResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminInferenceListResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminInferenceListResponse,));
+});
+
+describe("AdminInferenceListResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminInferenceListResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminInferenceListResponse,));
+});
+
+describe("AdminInferenceProbeResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminInferenceProbeResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminInferenceProbeResponse,));
+});
+
+describe("AdminInferenceProbeResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminInferenceProbeResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminInferenceProbeResponse,));
+});
+
+describe("AdminInferenceResource [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminInferenceResource,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminInferenceResource,));
+});
+
+describe("AdminInferenceResource [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminInferenceResource,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminInferenceResource,));
+});
+
+describe("AdminLlamaSwapConfigBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminLlamaSwapConfigBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminLlamaSwapConfigBody,));
+});
+
+describe("AdminLlamaSwapStatusResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminLlamaSwapStatusResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminLlamaSwapStatusResponse,));
+});
+
+describe("AdminModelDownloadJobResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadJobResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadJobResponse,));
+});
+
+describe("AdminModelDownloadJobsResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadJobsResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadJobsResponse,));
+});
+
+describe("AdminModelDownloadPlanBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadPlanBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadPlanBody,));
+});
+
+describe("AdminModelDownloadPlanResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadPlanResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadPlanResponse,));
+});
+
+describe("AdminModelDownloadStartBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_modelDownload.AdminModelDownloadStartBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_modelDownload.AdminModelDownloadStartBody,));
 });
 
 describe("AdminModelRoleOverrideBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminModelRoleOverrideBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminModelRoleOverrideBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminModelRoleOverrideBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminModelRoleOverrideBody,));
 });
 
 describe("AdminOverrideCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AdminOverrideCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AdminOverrideCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AdminOverrideCreateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.AdminOverrideCreateBody,));
+});
+
+describe("AdminResourceQuota [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminResourceQuota,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminResourceQuota,));
+});
+
+describe("AdminResourceQuota [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminResourceQuota,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminResourceQuota,));
 });
 
 describe("AdminRoleUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminRoleUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminRoleUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminRoleUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminRoleUpdateBody,));
 });
 
 describe("AdminSdCppDiscoveryEntry", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSdCppDiscoveryEntry,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdCppDiscoveryEntry,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSdCppDiscoveryEntry,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdCppDiscoveryEntry,));
 });
 
 describe("AdminSdCppDiscoveryResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSdCppDiscoveryResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdCppDiscoveryResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSdCppDiscoveryResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdCppDiscoveryResponse,));
 });
 
 describe("AdminSdCppSetupBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSdCppSetupBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdCppSetupBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupBody,));
 });
 
 describe("AdminSdCppSetupDescriptor", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSdCppSetupDescriptor,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdCppSetupDescriptor,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupDescriptor,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupDescriptor,));
 });
 
 describe("AdminSdCppSetupResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSdCppSetupResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdCppSetupResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdCppSetupResponse,));
+});
+
+describe("AdminSdSetupNameParams", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSdSetupNameParams,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSdSetupNameParams,));
 });
 
 describe("AdminServerProviderDescriptor", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminServerProviderDescriptor,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminServerProviderDescriptor,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminServerProviderDescriptor,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminServerProviderDescriptor,));
 });
 
 describe("AdminSetupProviderBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSetupProviderBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSetupProviderBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSetupProviderBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSetupProviderBody,));
 });
 
 describe("AdminSetupProviderResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSetupProviderResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSetupProviderResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSetupProviderResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSetupProviderResponse,));
 });
 
 describe("AdminSetupProvidersResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSetupProvidersResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSetupProvidersResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSetupProvidersResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSetupProvidersResponse,));
+});
+
+describe("AdminStorageAddResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminStorageAddResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminStorageAddResponse,));
+});
+
+describe("AdminStorageAddResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminStorageAddResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminStorageAddResponse,));
+});
+
+describe("AdminStorageListResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminStorageListResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminStorageListResponse,));
+});
+
+describe("AdminStorageListResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminStorageListResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminStorageListResponse,));
+});
+
+describe("AdminStorageProbeResponse [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminStorageProbeResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminStorageProbeResponse,));
+});
+
+describe("AdminStorageProbeResponse [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminStorageProbeResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminStorageProbeResponse,));
+});
+
+describe("AdminStorageResource [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminStorageResource,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminStorageResource,));
+});
+
+describe("AdminStorageResource [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminStorageResource,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminStorageResource,));
 });
 
 describe("AdminSystemConfigBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSystemConfigBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSystemConfigBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSystemConfigBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSystemConfigBody,));
 });
 
 describe("AdminSystemConfigImportBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_admin.AdminSystemConfigImportBody,));
+  test("accepts generated values", async () => checkAllValid(validation_admin.AdminSystemConfigImportBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_admin.AdminSystemConfigImportBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.AdminSystemConfigImportBody,));
 });
 
 describe("AdminTemplateCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminTemplates.AdminTemplateCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminTemplates.AdminTemplateCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminTemplates.AdminTemplateCreateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminTemplates.AdminTemplateCreateBody,));
 });
 
 describe("AdminTemplateListResponse [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminTemplateListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminTemplateListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminTemplateListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminTemplateListResponse,));
 });
 
 describe("AdminTemplateListResponse [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminTemplateListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminTemplateListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminTemplateListResponse,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesAdmin.AdminTemplateListResponse,));
 });
 
 describe("AdminTemplateProfile [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminTemplateProfile,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminTemplateProfile,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminTemplateProfile,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminTemplateProfile,));
 });
 
 describe("AdminTemplateProfile [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminTemplateProfile,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminTemplateProfile,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminTemplateProfile,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminTemplateProfile,));
 });
 
 describe("AdminTemplateUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_adminTemplates.AdminTemplateUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_adminTemplates.AdminTemplateUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_adminTemplates.AdminTemplateUpdateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_adminTemplates.AdminTemplateUpdateBody,));
 });
 
 describe("AdminUserRow [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminUserRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminUserRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminUserRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminUserRow,));
 });
 
 describe("AdminUserRow [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminUserRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminUserRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminUserRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminUserRow,));
+});
+
+describe("AdminWorldDetail [validation/responses]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminWorldDetail,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminWorldDetail,));
+});
+
+describe("AdminWorldDetail [validation/responses-admin]", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminWorldDetail,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminWorldDetail,));
 });
 
 describe("AdminWorldEventRow [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminWorldEventRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminWorldEventRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminWorldEventRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminWorldEventRow,));
 });
 
 describe("AdminWorldEventRow [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminWorldEventRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminWorldEventRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminWorldEventRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminWorldEventRow,));
 });
 
 describe("AdminWorldRow [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.AdminWorldRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.AdminWorldRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.AdminWorldRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.AdminWorldRow,));
 });
 
 describe("AdminWorldRow [validation/responses-admin]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesAdmin.AdminWorldRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesAdmin.AdminWorldRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesAdmin.AdminWorldRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesAdmin.AdminWorldRow,));
 });
 
 describe("AdvantageModeSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.AdvantageModeSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.AdvantageModeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.AdvantageModeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.AdvantageModeSchema,));
 });
 
 describe("AdvantageSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.AdvantageSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.AdvantageSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.AdvantageSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.AdvantageSchema,));
 });
 
 describe("AgentTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.AgentTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.AgentTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.AgentTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.AgentTypeSchema,));
 });
 
 describe("answerQuestionBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_questionsSchemas.answerQuestionBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_questionsSchemas.answerQuestionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_questionsSchemas.answerQuestionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_questionsSchemas.answerQuestionBody,));
 });
 
 describe("ApiKeyCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_apiKeys.ApiKeyCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_apiKeys.ApiKeyCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_apiKeys.ApiKeyCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_apiKeys.ApiKeyCreateBody,));
 });
 
 describe("appealIdParam", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_appeals.appealIdParam,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_appeals.appealIdParam,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_appeals.appealIdParam,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_appeals.appealIdParam,));
+});
+
+describe("AssetArchiveBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetArchiveBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetArchiveBody,));
+});
+
+describe("AssetArchiveResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetArchiveResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetArchiveResponse,));
 });
 
 describe("AssetBatchDeleteResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assets.AssetBatchDeleteResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetBatchDeleteResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assets.AssetBatchDeleteResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetBatchDeleteResponse,));
 });
 
 describe("AssetBatchIdsBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_assets.AssetBatchIdsBody,));
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetBatchIdsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assets.AssetBatchIdsBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetBatchIdsBody,));
+});
+
+describe("AssetDownloadAllBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetDownloadAllBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetDownloadAllBody,));
 });
 
 describe("AssetIdParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_assetTags_helpers.AssetIdParams,));
+  test("accepts generated values", async () => checkAllValid(routes_assetTags_helpers.AssetIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_assetTags_helpers.AssetIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_assetTags_helpers.AssetIdParams,));
 });
 
-describe("AssetSearchQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_assets.AssetSearchQuery,));
+describe("AssetLifecycleSweepBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetLifecycleSweepBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assets.AssetSearchQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetLifecycleSweepBody,));
 });
 
-describe("AssetSearchResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assets.AssetSearchResponse,));
+describe("AssetLifecycleSweepResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetLifecycleSweepResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assets.AssetSearchResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetLifecycleSweepResponse,));
 });
 
-describe("AssetSearchResult", () => {
-  test("accepts generated values", () => checkAllValid(validation_assets.AssetSearchResult,));
+describe("AssetPreferencesBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetPreferencesBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assets.AssetSearchResult,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetPreferencesBody,));
+});
+
+describe("AssetPreferencesResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetPreferencesResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetPreferencesResponse,));
+});
+
+describe("AssetQuotaEvictBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_assets.AssetQuotaEvictBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assets.AssetQuotaEvictBody,));
 });
 
 describe("AssetTagListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AssetTagListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AssetTagListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AssetTagListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AssetTagListResponse,));
 });
 
 describe("AssetTagRecordSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AssetTagRecordSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AssetTagRecordSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AssetTagRecordSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AssetTagRecordSchema,));
 });
 
 describe("AssetTagResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AssetTagResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AssetTagResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AssetTagResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AssetTagResponse,));
 });
 
 describe("AssetTagScopeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AssetTagScopeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AssetTagScopeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AssetTagScopeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AssetTagScopeSchema,));
 });
 
 describe("AssetTagSourceSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.AssetTagSourceSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.AssetTagSourceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.AssetTagSourceSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.AssetTagSourceSchema,));
 });
 
 describe("AssetTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.AssetTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.AssetTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.AssetTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.AssetTypeSchema,));
 });
 
 describe("AssetVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.AssetVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.AssetVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.AssetVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.AssetVisibilitySchema,));
 });
 
 describe("AttackBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.AttackBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.AttackBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.AttackBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.AttackBody,));
 });
 
 describe("auditQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.auditQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.auditQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.auditQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.auditQuery,));
 });
 
 describe("AvailabilityBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.AvailabilityBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.AvailabilityBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.AvailabilityBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterRelations.AvailabilityBody,));
 });
 
 describe("AvatarConfigBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AvatarConfigBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AvatarConfigBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AvatarConfigBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.AvatarConfigBody,));
 });
 
 describe("AvatarCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AvatarCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AvatarCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AvatarCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.AvatarCreateBody,));
 });
 
 describe("AvatarResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AvatarResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AvatarResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AvatarResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.AvatarResponse,));
 });
 
 describe("AvatarSelectBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AvatarSelectBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AvatarSelectBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AvatarSelectBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.AvatarSelectBody,));
 });
 
 describe("AvatarUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.AvatarUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.AvatarUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.AvatarUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.AvatarUpdateBody,));
 });
 
 describe("AwardBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.AwardBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.AwardBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.AwardBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.AwardBody,));
 });
 
 describe("BatchIdsBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.BatchIdsBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.BatchIdsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.BatchIdsBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.BatchIdsBody,));
 });
 
 describe("blockBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.blockBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.blockBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.blockBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.blockBody,));
 });
 
 describe("BlogCommentCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogCommentCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogCommentCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogCommentCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogCommentCreateBody,));
 });
 
 describe("BlogCommentListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_blog_comments.BlogCommentListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_blog_comments.BlogCommentListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_blog_comments.BlogCommentListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_blog_comments.BlogCommentListResponse,));
 });
 
 describe("BlogCommentResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogCommentResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogCommentResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogCommentResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogCommentResponse,));
 });
 
 describe("BlogFollowersListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_blog_follows.BlogFollowersListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_blog_follows.BlogFollowersListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_blog_follows.BlogFollowersListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_blog_follows.BlogFollowersListResponse,));
 });
 
 describe("BlogPostCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogPostCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogPostCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogPostCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogPostCreateBody,));
 });
 
 describe("BlogPostListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_blog_posts.BlogPostListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_blog_posts.BlogPostListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_blog_posts.BlogPostListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_blog_posts.BlogPostListResponse,));
 });
 
 describe("BlogPostResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogPostResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogPostResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogPostResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogPostResponse,));
 });
 
 describe("BlogPostStatusBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogPostStatusBody,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogPostStatusBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogPostStatusBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogPostStatusBody,));
 });
 
 describe("BlogPostUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_blog.BlogPostUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_blog.BlogPostUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_blog.BlogPostUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_blog.BlogPostUpdateBody,));
 });
 
 describe("BlogRagSourcesListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_blog_rag.BlogRagSourcesListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_blog_rag.BlogRagSourcesListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_blog_rag.BlogRagSourcesListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_blog_rag.BlogRagSourcesListResponse,));
 });
 
 describe("BranchListQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_chats_branchShared.BranchListQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_chats_branchShared.BranchListQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chats_branchShared.BranchListQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chats_branchShared.BranchListQuery,));
 });
 
 describe("BranchMergeConfirmBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.BranchMergeConfirmBody,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.BranchMergeConfirmBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.BranchMergeConfirmBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.BranchMergeConfirmBody,));
 });
 
 describe("BranchMergeContinueBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.BranchMergeContinueBody,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.BranchMergeContinueBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.BranchMergeContinueBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.BranchMergeContinueBody,));
 });
 
 describe("BranchMergeInitiateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.BranchMergeInitiateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.BranchMergeInitiateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.BranchMergeInitiateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.BranchMergeInitiateBody,));
 });
 
 describe("BranchMergeParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.BranchMergeParams,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.BranchMergeParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.BranchMergeParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.BranchMergeParams,));
 });
 
 describe("BranchMergePreviewBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.BranchMergePreviewBody,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.BranchMergePreviewBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.BranchMergePreviewBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.BranchMergePreviewBody,));
 });
 
 describe("BranchName", () => {
-  test("accepts generated values", () => checkAllValid(routes_chats_branchShared.BranchName,));
+  test("accepts generated values", async () => checkAllValid(routes_chats_branchShared.BranchName,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chats_branchShared.BranchName,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chats_branchShared.BranchName,));
 });
 
 describe("BranchParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_chats_branchShared.BranchParams,));
+  test("accepts generated values", async () => checkAllValid(routes_chats_branchShared.BranchParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chats_branchShared.BranchParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chats_branchShared.BranchParams,));
 });
 
 describe("categoryParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.categoryParams,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.categoryParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.categoryParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.categoryParams,));
 });
 
 describe("ChainCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_comfyuiBuilder.ChainCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiBuilder.ChainCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainCreateBody,));
 });
 
 describe("ChainRunBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_comfyuiBuilder.ChainRunBody,));
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiBuilder.ChainRunBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainRunBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainRunBody,));
 });
 
 describe("ChainStepSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_comfyuiBuilder.ChainStepSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiBuilder.ChainStepSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainStepSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainStepSchema,));
 });
 
 describe("ChainUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_comfyuiBuilder.ChainUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiBuilder.ChainUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiBuilder.ChainUpdateBody,));
 });
 
 describe("CharacterEmotionBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.CharacterEmotionBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.CharacterEmotionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.CharacterEmotionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.CharacterEmotionBody,));
+});
+
+describe("CharacterSourceProviderParams", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(validation_characterSources.CharacterSourceProviderParams,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSources.CharacterSourceProviderParams,));
+});
+
+describe("CharacterSourceSearchQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.CharacterSourceSearchQuery,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSources.CharacterSourceSearchQuery,));
+});
+
+describe("CharacterSourceSummary", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.CharacterSourceSummary,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSources.CharacterSourceSummary,));
 });
 
 describe("CharacterSystemsExportBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.CharacterSystemsExportBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.CharacterSystemsExportBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.CharacterSystemsExportBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.CharacterSystemsExportBody,));
 });
 
 describe("CharacterSystemsImportUrlBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.CharacterSystemsImportUrlBody,));
+  test("accepts generated values", async () =>
+    checkAllValid(validation_characterSystems.CharacterSystemsImportUrlBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(validation_characterSystems.CharacterSystemsImportUrlBody,));
 });
 
 describe("chatActorQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_proactiveMessaging_schemas.chatActorQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_proactiveMessaging_schemas.chatActorQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.chatActorQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.chatActorQuery,));
 });
 
 describe("ChatAutoTranslateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatAutoTranslateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatAutoTranslateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatAutoTranslateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatAutoTranslateBody,));
 });
 
 describe("ChatBackgroundCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatBackgrounds_shared.ChatBackgroundCreateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_chatBackgrounds_shared.ChatBackgroundCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatBackgrounds_shared.ChatBackgroundCreateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_chatBackgrounds_shared.ChatBackgroundCreateBody,));
 });
 
 describe("ChatBackgroundListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatBackgroundListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatBackgroundListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatBackgroundListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatBackgroundListResponse,));
 });
 
 describe("ChatBackgroundRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatBackgroundRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatBackgroundRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatBackgroundRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatBackgroundRow,));
 });
 
 describe("ChatCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatCreateBody,));
 });
 
 describe("ChatHistoryCarrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatHistoryCarrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatHistoryCarrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatHistoryCarrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ChatHistoryCarrySchema,));
 });
 
 describe("ChatIdParams [validation/chat]", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatIdParams,));
 });
 
 describe("ChatIdParams [validation/music-links]", () => {
-  test("accepts generated values", () => checkAllValid(validation_musicLinks.ChatIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_musicLinks.ChatIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_musicLinks.ChatIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_musicLinks.ChatIdParams,));
 });
 
 describe("ChatImpersonateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatImpersonateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatImpersonateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatImpersonateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatImpersonateBody,));
 });
 
 describe("ChatListFiltersBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatListFiltersBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatListFiltersBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatListFiltersBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatListFiltersBody,));
 });
 
 describe("ChatListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatListResponse,));
 });
 
 describe("ChatLocationListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatLocationListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatLocationListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatLocationListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatLocationListResponse,));
 });
 
 describe("ChatLocationRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatLocationRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatLocationRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatLocationRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatLocationRow,));
 });
 
 describe("ChatLocationUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatLocationUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatLocationUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatLocationUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatLocationUpdateBody,));
 });
 
 describe("ChatMarkReadBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatMarkReadBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatMarkReadBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatMarkReadBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatMarkReadBody,));
 });
 
 describe("ChatMigrateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatMigrateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatMigrateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatMigrateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatMigrateBody,));
 });
 
 describe("ChatMigrateCarrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatMigrateCarrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatMigrateCarrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatMigrateCarrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatMigrateCarrySchema,));
 });
 
 describe("ChatModeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatModeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatModeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatModeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ChatModeSchema,));
 });
 
 describe("ChatOutfitOverrideBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.ChatOutfitOverrideBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.ChatOutfitOverrideBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.ChatOutfitOverrideBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.ChatOutfitOverrideBody,));
 });
 
 describe("ChatOwnerAddBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatOwnerAddBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatOwnerAddBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatOwnerAddBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatOwnerAddBody,));
 });
 
 describe("ChatOwnerParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatOwnerParams,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatOwnerParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatOwnerParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatOwnerParams,));
 });
 
 describe("ChatOwnerRemoveQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatOwnerRemoveQuery,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatOwnerRemoveQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatOwnerRemoveQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatOwnerRemoveQuery,));
 });
 
 describe("ChatParticipantParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatParticipantParams,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatParticipantParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatParticipantParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatParticipantParams,));
 });
 
 describe("ChatParticipantRoleSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatParticipantRoleSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatParticipantRoleSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatParticipantRoleSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ChatParticipantRoleSchema,));
 });
 
 describe("ChatParticipantUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatParticipantUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatParticipantUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatParticipantUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatParticipantUpdateBody,));
 });
 
 describe("ChatPersonaUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatPersonaUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatPersonaUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatPersonaUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatPersonaUpdateBody,));
 });
 
 describe("chatQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_proactiveMessaging_schemas.chatQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_proactiveMessaging_schemas.chatQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.chatQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.chatQuery,));
 });
 
 describe("ChatRenameBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatRenameBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatRenameBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatRenameBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatRenameBody,));
 });
 
 describe("ChatRenderingOverrideSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatRenderingOverrideSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatRenderingOverrideSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatRenderingOverrideSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_primitives.ChatRenderingOverrideSchema,));
 });
 
 describe("ChatRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatRow,));
-});
-
-describe("ChatSearchQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSearch_types.ChatSearchQuery,));
-
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSearch_types.ChatSearchQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatRow,));
 });
 
 describe("ChatSectionCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.ChatSectionCreateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.ChatSectionCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionCreateBody,));
 });
 
 describe("ChatSectionListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatSectionListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatSectionListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatSectionListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatSectionListResponse,));
 });
 
 describe("ChatSectionReorderBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.ChatSectionReorderBody,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.ChatSectionReorderBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionReorderBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionReorderBody,));
 });
 
 describe("ChatSectionRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ChatSectionRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ChatSectionRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ChatSectionRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ChatSectionRow,));
 });
 
 describe("ChatSectionUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.ChatSectionUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.ChatSectionUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.ChatSectionUpdateBody,));
 });
 
 describe("ChatSetupTemplateCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatSetupTemplateCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatSetupTemplateCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateCreateBody,));
 });
 
 describe("ChatSetupTemplateSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatSetupTemplateSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatSetupTemplateSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateSchema,));
 });
 
 describe("ChatSetupTemplateUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatSetupTemplateUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatSetupTemplateUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatSetupTemplateUpdateBody,));
 });
 
 describe("ChatTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ChatTypeSchema,));
 });
 
 describe("ChatUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ChatUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ChatUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ChatUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ChatUpdateBody,));
 });
 
 describe("ChatVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ChatVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ChatVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ChatVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ChatVisibilitySchema,));
 });
 
 describe("checkPrerequisitesBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.checkPrerequisitesBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.checkPrerequisitesBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.checkPrerequisitesBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.checkPrerequisitesBody,));
 });
 
 describe("ClassifierTagsUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.ClassifierTagsUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.ClassifierTagsUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.ClassifierTagsUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.ClassifierTagsUpdateBody,));
 });
 
 describe("CombatantSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.CombatantSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.CombatantSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.CombatantSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.CombatantSchema,));
+});
+
+describe("ComfyUIModelQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiModels.ComfyUIModelQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiModels.ComfyUIModelQuery,));
+});
+
+describe("ComfyUIModelSelectionSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiModels.ComfyUIModelSelectionSchema,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_comfyuiModels.ComfyUIModelSelectionSchema,));
+});
+
+describe("ComfyUIModelsResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiModels.ComfyUIModelsResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiModels.ComfyUIModelsResponse,));
 });
 
 describe("completePlaythroughBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.completePlaythroughBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_replayabilitySchemas.completePlaythroughBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_rpg_replayabilitySchemas.completePlaythroughBody,));
 });
 
 describe("configBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_proactiveMessaging_schemas.configBody,));
+  test("accepts generated values", async () => checkAllValid(routes_proactiveMessaging_schemas.configBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.configBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_proactiveMessaging_schemas.configBody,));
 });
 
 describe("ContentEncodingSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ContentEncodingSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ContentEncodingSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ContentEncodingSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ContentEncodingSchema,));
 });
 
 describe("ContentRatingSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ContentRatingSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ContentRatingSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ContentRatingSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ContentRatingSchema,));
 });
 
 describe("createProfessionBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.createProfessionBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.createProfessionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.createProfessionBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_professionsSchemas.createProfessionBody,));
 });
 
 describe("createQuestionBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_questionsSchemas.createQuestionBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_questionsSchemas.createQuestionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_questionsSchemas.createQuestionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_questionsSchemas.createQuestionBody,));
 });
 
 describe("CreateTableBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.CreateTableBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.CreateTableBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.CreateTableBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.CreateTableBody,));
 });
 
 describe("DamageBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.DamageBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.DamageBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageBody,));
 });
 
 describe("DamageModifierSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.DamageModifierSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.DamageModifierSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageModifierSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageModifierSchema,));
 });
 
 describe("DamageResistanceSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.DamageResistanceSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.DamageResistanceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageResistanceSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageResistanceSchema,));
 });
 
 describe("DamageTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.DamageTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.DamageTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.DamageTypeSchema,));
 });
 
 describe("DiceAdvantageBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.DiceAdvantageBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.DiceAdvantageBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.DiceAdvantageBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.DiceAdvantageBody,));
 });
 
 describe("DiceNotationBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.DiceNotationBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.DiceNotationBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.DiceNotationBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.DiceNotationBody,));
 });
 
 describe("DiceRollBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.DiceRollBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.DiceRollBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.DiceRollBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.DiceRollBody,));
 });
 
 describe("DiceSidesSchema [routes/rpg/combat-schemas]", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.DiceSidesSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.DiceSidesSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.DiceSidesSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.DiceSidesSchema,));
 });
 
 describe("DiceSidesSchema [routes/rpg/types]", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.DiceSidesSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.DiceSidesSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.DiceSidesSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.DiceSidesSchema,));
 });
 
 describe("DismissTagPropositionBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.DismissTagPropositionBody,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.DismissTagPropositionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.DismissTagPropositionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.DismissTagPropositionBody,));
 });
 
 describe("DisplayName", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.DisplayName,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.DisplayName,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.DisplayName,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.DisplayName,));
 });
 
 describe("EmotionAvatarActorParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_emotionAvatars.EmotionAvatarActorParams,));
+  test("accepts generated values", async () => checkAllValid(validation_emotionAvatars.EmotionAvatarActorParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_emotionAvatars.EmotionAvatarActorParams,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_emotionAvatars.EmotionAvatarActorParams,));
 });
 
 describe("EmotionDefinitionCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.EmotionDefinitionCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.EmotionDefinitionCreateBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(validation_characterSystems.EmotionDefinitionCreateBody,));
 });
 
 describe("EmotionDefinitionListResponse", () => {
-  test("accepts generated values", () =>
+  test("accepts generated values", async () =>
     checkAllValid(routes_characterEmotions_definitions.EmotionDefinitionListResponse,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_characterEmotions_definitions.EmotionDefinitionListResponse,));
 });
 
 describe("EncryptionLevelSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.EncryptionLevelSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.EncryptionLevelSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.EncryptionLevelSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.EncryptionLevelSchema,));
 });
 
 describe("EntityCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_entities.EntityCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_entities.EntityCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_entities.EntityCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_entities.EntityCreateBody,));
 });
 
 describe("EntityReviewStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_entities.EntityReviewStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_entities.EntityReviewStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_entities.EntityReviewStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_entities.EntityReviewStatusSchema,));
 });
 
 describe("EntityScopeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_entities.EntityScopeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_entities.EntityScopeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_entities.EntityScopeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_entities.EntityScopeSchema,));
 });
 
 describe("EntityScopeUpdateSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_entities.EntityScopeUpdateSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_entities.EntityScopeUpdateSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_entities.EntityScopeUpdateSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_entities.EntityScopeUpdateSchema,));
 });
 
 describe("EntityUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_entities.EntityUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_entities.EntityUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_entities.EntityUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_entities.EntityUpdateBody,));
 });
 
 describe("ErrorBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ErrorBody,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ErrorBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ErrorBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ErrorBody,));
 });
 
 describe("ErrorEvent", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.ErrorEvent,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.ErrorEvent,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.ErrorEvent,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.ErrorEvent,));
 });
 
 describe("ErrorResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ErrorResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ErrorResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ErrorResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ErrorResponse,));
 });
 
 describe("executeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_trade_shared.executeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_trade_shared.executeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_trade_shared.executeBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_trade_shared.executeBody,));
 });
 
 describe("executeResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_trade_shared.executeResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_trade_shared.executeResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_trade_shared.executeResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_trade_shared.executeResponse,));
 });
 
 describe("flagBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.flagBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.flagBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.flagBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.flagBody,));
 });
 
 describe("flagQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.flagQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.flagQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.flagQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.flagQuery,));
 });
 
 describe("GameStateAnalysisSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.GameStateAnalysisSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.GameStateAnalysisSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.GameStateAnalysisSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.GameStateAnalysisSchema,));
 });
 
 describe("GameStateEntitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.GameStateEntitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.GameStateEntitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.GameStateEntitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.GameStateEntitySchema,));
 });
 
 describe("GameStateItemSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.GameStateItemSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.GameStateItemSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.GameStateItemSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.GameStateItemSchema,));
 });
 
 describe("GameStateMovementSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.GameStateMovementSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.GameStateMovementSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.GameStateMovementSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.GameStateMovementSchema,));
 });
 
 describe("GameStateSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.GameStateSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.GameStateSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.GameStateSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.GameStateSchema,));
 });
 
 describe("GenerateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.GenerateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.GenerateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.GenerateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.GenerateBody,));
 });
 
 describe("GenerationStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.GenerationStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.GenerationStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.GenerationStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.GenerationStatusSchema,));
 });
 
 describe("GmConfigSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.GmConfigSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.GmConfigSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.GmConfigSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.GmConfigSchema,));
 });
 
 describe("GmGuidanceSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.GmGuidanceSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.GmGuidanceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.GmGuidanceSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.GmGuidanceSchema,));
 });
 
 describe("GmGuidanceUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.GmGuidanceUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.GmGuidanceUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.GmGuidanceUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.GmGuidanceUpdateBody,));
 });
 
 describe("GmTurnPrioritySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.GmTurnPrioritySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.GmTurnPrioritySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.GmTurnPrioritySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.GmTurnPrioritySchema,));
 });
 
 describe("GraphValidateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_comfyuiBuilder.GraphValidateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_comfyuiBuilder.GraphValidateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_comfyuiBuilder.GraphValidateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_comfyuiBuilder.GraphValidateBody,));
 });
 
 describe("HealBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.HealBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.HealBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.HealBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.HealBody,));
+});
+
+describe("HonkboxCapabilitiesResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(routes_admin_honkboxStatusCapabilities.HonkboxCapabilitiesResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusCapabilities.HonkboxCapabilitiesResponse,));
+});
+
+describe("HonkboxLiveMemoryResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveMemoryResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveMemoryResponse,));
+});
+
+describe("HonkboxLiveQueueResponse", () => {
+  test("accepts generated values", async () => checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveQueueResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveQueueResponse,));
+});
+
+describe("HonkboxLiveWarningsResponse", () => {
+  test("accepts generated values", async () =>
+    checkAllValid(routes_admin_honkboxStatusLive.HonkboxLiveWarningsResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusLive.HonkboxLiveWarningsResponse,));
 });
 
 describe("Id", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.Id,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.Id,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.Id,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.Id,));
 });
 
 describe("idParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.idParams,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.idParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.idParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.idParams,));
 });
 
 describe("ImageEditRunBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_imageEdit.ImageEditRunBody,));
+  test("accepts generated values", async () => checkAllValid(validation_imageEdit.ImageEditRunBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_imageEdit.ImageEditRunBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_imageEdit.ImageEditRunBody,));
+});
+
+describe("ImportLorebookBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.ImportLorebookBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSources.ImportLorebookBody,));
+});
+
+describe("ImportRemoteBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.ImportRemoteBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSources.ImportRemoteBody,));
+});
+
+describe("ImportUrlBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.ImportUrlBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSources.ImportUrlBody,));
 });
 
 describe("InitCombatantBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.InitCombatantBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.InitCombatantBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.InitCombatantBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.InitCombatantBody,));
 });
 
 describe("InitiativeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.InitiativeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.InitiativeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.InitiativeBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.InitiativeBody,));
 });
 
 describe("InviteChatParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.InviteChatParams,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.InviteChatParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.InviteChatParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.InviteChatParams,));
 });
 
 describe("InviteCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.InviteCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.InviteCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.InviteCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.InviteCreateBody,));
 });
 
 describe("InviteJoinParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.InviteJoinParams,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.InviteJoinParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.InviteJoinParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.InviteJoinParams,));
 });
 
 describe("InviteParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.InviteParams,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.InviteParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.InviteParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.InviteParams,));
 });
 
 describe("InviteSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.InviteSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.InviteSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.InviteSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.InviteSchema,));
+});
+
+describe("IssueChallengeBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_auth.IssueChallengeBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.IssueChallengeBody,));
 });
 
 describe("ItemCategorySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ItemCategorySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ItemCategorySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ItemCategorySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ItemCategorySchema,));
 });
 
 describe("ItemRaritySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ItemRaritySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ItemRaritySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ItemRaritySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ItemRaritySchema,));
 });
 
 describe("JoinableQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSearch_types.JoinableQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_chatMembership_types.JoinableQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSearch_types.JoinableQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatMembership_types.JoinableQuery,));
 });
 
 describe("LevelBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.LevelBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.LevelBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.LevelBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.LevelBody,));
 });
 
 describe("LicensingBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.LicensingBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.LicensingBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.LicensingBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterRelations.LicensingBody,));
 });
 
 describe("listAchievementsQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_achievementsSchemas.listAchievementsQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_achievementsSchemas.listAchievementsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.listAchievementsQuery,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_achievementsSchemas.listAchievementsQuery,));
 });
 
 describe("listLogQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_characterGrowth_helpers.listLogQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_characterGrowth_helpers.listLogQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_characterGrowth_helpers.listLogQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_characterGrowth_helpers.listLogQuery,));
 });
 
 describe("listResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_crafting_recipesSchemas.listResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_crafting_recipesSchemas.listResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_crafting_recipesSchemas.listResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_crafting_recipesSchemas.listResponse,));
 });
 
 describe("LlmTemplateSectionSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.LlmTemplateSectionSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.LlmTemplateSectionSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.LlmTemplateSectionSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.LlmTemplateSectionSchema,));
 });
 
 describe("LocationOutfitBindingsBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.LocationOutfitBindingsBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.LocationOutfitBindingsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.LocationOutfitBindingsBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.LocationOutfitBindingsBody,));
 });
 
 describe("LocationStateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.LocationStateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.LocationStateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.LocationStateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.LocationStateBody,));
 });
 
 describe("locationTraitBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.locationTraitBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.locationTraitBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.locationTraitBody,));
 });
 
 describe("LocationTraitCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.LocationTraitCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.LocationTraitCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.LocationTraitCreateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.LocationTraitCreateBody,));
 });
 
 describe("LocationTraitUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.LocationTraitUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.LocationTraitUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.LocationTraitUpdateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.LocationTraitUpdateBody,));
 });
 
 describe("LoginBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_auth.LoginBody,));
+  test("accepts generated values", async () => checkAllValid(validation_auth.LoginBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.LoginBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.LoginBody,));
 });
 
 describe("LootEntrySchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.LootEntrySchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.LootEntrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.LootEntrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.LootEntrySchema,));
 });
 
 describe("LoreEntrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_lore.LoreEntrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_lore.LoreEntrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_lore.LoreEntrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_lore.LoreEntrySchema,));
 });
 
 describe("LorePositionSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.LorePositionSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.LorePositionSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.LorePositionSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.LorePositionSchema,));
 });
 
 describe("LoreScopeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_lore.LoreScopeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_lore.LoreScopeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_lore.LoreScopeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_lore.LoreScopeSchema,));
 });
 
 describe("LoreSubjectBaseSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_lore.LoreSubjectBaseSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_lore.LoreSubjectBaseSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_lore.LoreSubjectBaseSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_lore.LoreSubjectBaseSchema,));
 });
 
 describe("LoreSubjectKindSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_lore.LoreSubjectKindSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_lore.LoreSubjectKindSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_lore.LoreSubjectKindSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_lore.LoreSubjectKindSchema,));
 });
 
 describe("LoreSubjectSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_lore.LoreSubjectSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_lore.LoreSubjectSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_lore.LoreSubjectSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_lore.LoreSubjectSchema,));
 });
 
 describe("MemoryCarrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MemoryCarrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MemoryCarrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MemoryCarrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MemoryCarrySchema,));
 });
 
 describe("MemoryTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MemoryTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MemoryTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MemoryTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MemoryTypeSchema,));
 });
 
 describe("MergeConflictChoiceSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.MergeConflictChoiceSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.MergeConflictChoiceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.MergeConflictChoiceSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_branchMerges.MergeConflictChoiceSchema,));
 });
 
 describe("MergeContentEntrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.MergeContentEntrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.MergeContentEntrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.MergeContentEntrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.MergeContentEntrySchema,));
 });
 
 describe("MergeModeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.MergeModeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.MergeModeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.MergeModeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.MergeModeSchema,));
 });
 
 describe("MergeSourceTipSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_branchMerges.MergeSourceTipSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_branchMerges.MergeSourceTipSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_branchMerges.MergeSourceTipSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_branchMerges.MergeSourceTipSchema,));
 });
 
 describe("MessageAiActionBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageAiActionBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageAiActionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageAiActionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageAiActionBody,));
 });
 
 describe("MessageAttachment", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.MessageAttachment,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.MessageAttachment,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.MessageAttachment,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.MessageAttachment,));
 });
 
 describe("MessageAttachmentSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageAttachmentSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageAttachmentSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageAttachmentSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageAttachmentSchema,));
 });
 
 describe("MessageContentTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MessageContentTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MessageContentTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MessageContentTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MessageContentTypeSchema,));
 });
 
 describe("MessageCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageCreateBody,));
 });
 
 describe("MessageForwardBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageForwardBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageForwardBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageForwardBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageForwardBody,));
 });
 
 describe("MessageIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageIdParams,));
+});
+
+describe("MessageListItemSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageListItemSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageListItemSchema,));
 });
 
 describe("MessageListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.MessageListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.MessageListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.MessageListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.MessageListResponse,));
 });
 
 describe("MessageRoleSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MessageRoleSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MessageRoleSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MessageRoleSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MessageRoleSchema,));
 });
 
 describe("MessageRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.MessageRow,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.MessageRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.MessageRow,));
-});
-
-describe("MessageSearchQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageSearchQuery,));
-
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageSearchQuery,));
-});
-
-describe("MessageSearchResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageSearchResponse,));
-
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageSearchResponse,));
-});
-
-describe("MessageSearchResult", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageSearchResult,));
-
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageSearchResult,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.MessageRow,));
 });
 
 describe("MessageSectionAssignBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.MessageSectionAssignBody,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.MessageSectionAssignBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.MessageSectionAssignBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_chatSections_types.MessageSectionAssignBody,));
 });
 
 describe("MessageSectionAssignResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.MessageSectionAssignResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.MessageSectionAssignResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.MessageSectionAssignResponse,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_chatSections_types.MessageSectionAssignResponse,));
 });
 
 describe("MessagesQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessagesQuery,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessagesQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessagesQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessagesQuery,));
 });
 
 describe("MessageStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MessageStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MessageStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MessageStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MessageStatusSchema,));
 });
 
 describe("MessageStatusUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageStatusUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageStatusUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageStatusUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageStatusUpdateBody,));
 });
 
 describe("MessageTranslationBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageTranslationBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageTranslationBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageTranslationBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageTranslationBody,));
 });
 
 describe("MessageTranslationLocaleParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageTranslationLocaleParams,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageTranslationLocaleParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageTranslationLocaleParams,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_messages.MessageTranslationLocaleParams,));
+});
+
+describe("MessageVariantItemSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageVariantItemSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageVariantItemSchema,));
 });
 
 describe("MessageVariantQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageVariantQuery,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageVariantQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageVariantQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageVariantQuery,));
 });
 
 describe("MessageVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.MessageVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.MessageVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.MessageVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.MessageVisibilitySchema,));
 });
 
 describe("MessageVisibilityUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MessageVisibilityUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MessageVisibilityUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MessageVisibilityUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MessageVisibilityUpdateBody,));
 });
 
 describe("modBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.modBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.modBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.modBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.modBody,));
 });
 
 describe("MoodCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.MoodCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.MoodCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.MoodCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.MoodCreateBody,));
 });
 
 describe("MoodDeltaBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.MoodDeltaBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.MoodDeltaBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.MoodDeltaBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.MoodDeltaBody,));
 });
 
 describe("MoodEventBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.MoodEventBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.MoodEventBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.MoodEventBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.MoodEventBody,));
 });
 
 describe("MoodStateResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.MoodStateResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.MoodStateResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.MoodStateResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.MoodStateResponse,));
 });
 
 describe("MoodUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.MoodUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.MoodUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.MoodUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.MoodUpdateBody,));
 });
 
 describe("moveBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_npcNavigationSchemas.moveBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_npcNavigationSchemas.moveBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.moveBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.moveBody,));
 });
 
 describe("MusicLinkCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_musicLinks.MusicLinkCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_musicLinks.MusicLinkCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_musicLinks.MusicLinkCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_musicLinks.MusicLinkCreateBody,));
 });
 
 describe("MusicLinkIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_musicLinks.MusicLinkIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_musicLinks.MusicLinkIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_musicLinks.MusicLinkIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_musicLinks.MusicLinkIdParams,));
 });
 
 describe("MusicLinkMessageSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_messages.MusicLinkMessageSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_messages.MusicLinkMessageSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_messages.MusicLinkMessageSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_messages.MusicLinkMessageSchema,));
 });
 
 describe("MusicLinkResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_musicLinks.MusicLinkResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_musicLinks.MusicLinkResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_musicLinks.MusicLinkResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_musicLinks.MusicLinkResponse,));
 });
 
 describe("MusicServiceSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_musicLinks.MusicServiceSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_musicLinks.MusicServiceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_musicLinks.MusicServiceSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_musicLinks.MusicServiceSchema,));
 });
 
 describe("Name", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.Name,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.Name,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.Name,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.Name,));
+});
+
+describe("NearbyQuery", () => {
+  test("accepts generated values", async () => checkAllValid(routes_chatMembership_types.NearbyQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatMembership_types.NearbyQuery,));
 });
 
 describe("newGamePlusBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.newGamePlusBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_replayabilitySchemas.newGamePlusBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.newGamePlusBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.newGamePlusBody,));
 });
 
 describe("NextBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.NextBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.NextBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.NextBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.NextBody,));
 });
 
 describe("NoteCategorySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.NoteCategorySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.NoteCategorySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.NoteCategorySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.NoteCategorySchema,));
 });
 
 describe("NoteIdParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_gmNotes_schemas.NoteIdParams,));
+  test("accepts generated values", async () => checkAllValid(routes_gmNotes_schemas.NoteIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_gmNotes_schemas.NoteIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_gmNotes_schemas.NoteIdParams,));
 });
 
 describe("NotificationListItem", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.NotificationListItem,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.NotificationListItem,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.NotificationListItem,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.NotificationListItem,));
 });
 
 describe("NotificationPreferencesBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_notifications.NotificationPreferencesBody,));
+  test("accepts generated values", async () => checkAllValid(validation_notifications.NotificationPreferencesBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_notifications.NotificationPreferencesBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_notifications.NotificationPreferencesBody,));
 });
 
 describe("NotificationsEvent", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.NotificationsEvent,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.NotificationsEvent,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.NotificationsEvent,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.NotificationsEvent,));
 });
 
 describe("NotificationsRefresh", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.NotificationsRefresh,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.NotificationsRefresh,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.NotificationsRefresh,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.NotificationsRefresh,));
 });
 
 describe("NpcStateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.NpcStateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.NpcStateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.NpcStateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.NpcStateBody,));
 });
 
 describe("NsfwConsentBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_nsfw.NsfwConsentBody,));
+  test("accepts generated values", async () => checkAllValid(validation_nsfw.NsfwConsentBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_nsfw.NsfwConsentBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_nsfw.NsfwConsentBody,));
 });
 
 describe("NsfwEncounterCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_nsfw.NsfwEncounterCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_nsfw.NsfwEncounterCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_nsfw.NsfwEncounterCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_nsfw.NsfwEncounterCreateBody,));
 });
 
 describe("NsfwIntimacyActionBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_nsfw.NsfwIntimacyActionBody,));
+  test("accepts generated values", async () => checkAllValid(validation_nsfw.NsfwIntimacyActionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_nsfw.NsfwIntimacyActionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_nsfw.NsfwIntimacyActionBody,));
 });
 
 describe("NsfwSeductionAttemptBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_nsfw.NsfwSeductionAttemptBody,));
+  test("accepts generated values", async () => checkAllValid(validation_nsfw.NsfwSeductionAttemptBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_nsfw.NsfwSeductionAttemptBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_nsfw.NsfwSeductionAttemptBody,));
 });
 
 describe("NullableChatRenderingOverrideSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.NullableChatRenderingOverrideSchema,));
+  test("accepts generated values", async () =>
+    checkAllValid(validation_primitives.NullableChatRenderingOverrideSchema,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(validation_primitives.NullableChatRenderingOverrideSchema,));
 });
 
 describe("NullableId", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.NullableId,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.NullableId,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.NullableId,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.NullableId,));
 });
 
 describe("NullableStringSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.NullableStringSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.NullableStringSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.NullableStringSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.NullableStringSchema,));
 });
 
 describe("OmniAssetHit", () => {
-  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniAssetHit,));
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniAssetHit,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniAssetHit,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniAssetHit,));
+});
+
+describe("OmniCharacterHit", () => {
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniCharacterHit,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniCharacterHit,));
 });
 
 describe("OmniChatHit", () => {
-  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniChatHit,));
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniChatHit,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniChatHit,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniChatHit,));
 });
 
 describe("OmniMessageHit", () => {
-  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniMessageHit,));
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniMessageHit,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniMessageHit,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniMessageHit,));
 });
 
 describe("OmniSearchQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniSearchQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSearchQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchQuery,));
 });
 
 describe("OmniSearchResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_omniSearch_types.OmniSearchResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSearchResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchResponse,));
 });
 
 describe("OptionalId", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.OptionalId,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.OptionalId,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.OptionalId,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.OptionalId,));
 });
 
 describe("OptionalNullableString [routes/chat-backgrounds/shared]", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatBackgrounds_shared.OptionalNullableString,));
+  test("accepts generated values", async () => checkAllValid(routes_chatBackgrounds_shared.OptionalNullableString,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatBackgrounds_shared.OptionalNullableString,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_chatBackgrounds_shared.OptionalNullableString,));
 });
 
 describe("OptionalNullableString [routes/chat-sections/types]", () => {
-  test("accepts generated values", () => checkAllValid(routes_chatSections_types.OptionalNullableString,));
+  test("accepts generated values", async () => checkAllValid(routes_chatSections_types.OptionalNullableString,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatSections_types.OptionalNullableString,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chatSections_types.OptionalNullableString,));
 });
 
 describe("OutfitGenerateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.OutfitGenerateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.OutfitGenerateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.OutfitGenerateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.OutfitGenerateBody,));
 });
 
 describe("OutfitGenerateSingleBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.OutfitGenerateSingleBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.OutfitGenerateSingleBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.OutfitGenerateSingleBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.OutfitGenerateSingleBody,));
 });
 
 describe("OutfitResolveBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.OutfitResolveBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.OutfitResolveBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.OutfitResolveBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.OutfitResolveBody,));
 });
 
 describe("OutputStylePresetSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.OutputStylePresetSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.OutputStylePresetSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.OutputStylePresetSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.OutputStylePresetSchema,));
 });
 
 describe("PaginationQuery", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.PaginationQuery,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.PaginationQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.PaginationQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.PaginationQuery,));
 });
 
 describe("PairBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_worlds_factionRoutesShared.PairBody,));
+  test("accepts generated values", async () => checkAllValid(routes_worlds_factionRoutesShared.PairBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_worlds_factionRoutesShared.PairBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_worlds_factionRoutesShared.PairBody,));
 });
 
 describe("patternBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_npcNavigationSchemas.patternBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_npcNavigationSchemas.patternBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.patternBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.patternBody,));
 });
 
 describe("patternConfigSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_npcNavigationSchemas.patternConfigSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_npcNavigationSchemas.patternConfigSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.patternConfigSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.patternConfigSchema,));
 });
 
 describe("PersistBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.PersistBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.PersistBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.PersistBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.PersistBody,));
 });
 
 describe("PinnedStateSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.PinnedStateSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.PinnedStateSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.PinnedStateSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.PinnedStateSchema,));
 });
 
 describe("playthroughBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.playthroughBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_replayabilitySchemas.playthroughBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.playthroughBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.playthroughBody,));
 });
 
 describe("playthroughsQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.playthroughsQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_replayabilitySchemas.playthroughsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.playthroughsQuery,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_replayabilitySchemas.playthroughsQuery,));
 });
 
 describe("professionIdParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.professionIdParams,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.professionIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionIdParams,));
 });
 
 describe("professionSpecializeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.professionSpecializeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.professionSpecializeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionSpecializeBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_professionsSchemas.professionSpecializeBody,));
 });
 
 describe("professionsQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.professionsQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.professionsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionsQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionsQuery,));
 });
 
 describe("professionXpBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_professionsSchemas.professionXpBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.professionXpBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionXpBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_professionsSchemas.professionXpBody,));
 });
 
 describe("progressBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_achievementsSchemas.progressBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_achievementsSchemas.progressBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.progressBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.progressBody,));
+});
+
+describe("PromptImproveBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_generation.PromptImproveBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_generation.PromptImproveBody,));
+});
+
+describe("PromptImproveLevelSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_generation.PromptImproveLevelSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_generation.PromptImproveLevelSchema,));
+});
+
+describe("PromptSectionsQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_chat.PromptSectionsQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.PromptSectionsQuery,));
 });
 
 describe("QuestCategorySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.QuestCategorySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.QuestCategorySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.QuestCategorySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.QuestCategorySchema,));
 });
 
 describe("QuestCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_story.QuestCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_story.QuestCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_story.QuestCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_story.QuestCreateBody,));
 });
 
 describe("QuestProgressBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_quests.QuestProgressBody,));
+  test("accepts generated values", async () => checkAllValid(validation_quests.QuestProgressBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_quests.QuestProgressBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestProgressBody,));
 });
 
 describe("QuestProgressListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_quests_progress.QuestProgressListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_quests_progress.QuestProgressListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_quests_progress.QuestProgressListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_quests_progress.QuestProgressListResponse,));
 });
 
 describe("QuestResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_quests.QuestResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_quests.QuestResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_quests.QuestResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestResponse,));
 });
 
 describe("QuestStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.QuestStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.QuestStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.QuestStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.QuestStatusSchema,));
 });
 
 describe("QuestTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.QuestTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.QuestTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.QuestTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.QuestTypeSchema,));
 });
 
 describe("QuestUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_quests.QuestUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_quests.QuestUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_quests.QuestUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_quests.QuestUpdateBody,));
 });
 
 describe("QuickReplyTriggerSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.QuickReplyTriggerSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.QuickReplyTriggerSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.QuickReplyTriggerSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.QuickReplyTriggerSchema,));
 });
 
 describe("RaritySchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_xpLootSchemas.RaritySchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_xpLootSchemas.RaritySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.RaritySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.RaritySchema,));
 });
 
 describe("recipeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_crafting_recipesSchemas.recipeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_crafting_recipesSchemas.recipeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeBody,));
 });
 
 describe("recipeMaterialSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_crafting_recipesSchemas.recipeMaterialSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_crafting_recipesSchemas.recipeMaterialSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeMaterialSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeMaterialSchema,));
 });
 
 describe("recipeResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_crafting_recipesSchemas.recipeResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_crafting_recipesSchemas.recipeResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_crafting_recipesSchemas.recipeResponse,));
 });
 
 describe("recordSecretBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.recordSecretBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_replayabilitySchemas.recordSecretBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.recordSecretBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_replayabilitySchemas.recordSecretBody,));
 });
 
 describe("RegenerateEmotionAvatarsBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_emotionAvatars.RegenerateEmotionAvatarsBody,));
+  test("accepts generated values", async () => checkAllValid(validation_emotionAvatars.RegenerateEmotionAvatarsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_emotionAvatars.RegenerateEmotionAvatarsBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_emotionAvatars.RegenerateEmotionAvatarsBody,));
 });
 
 describe("RelationshipCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.RelationshipCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.RelationshipCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.RelationshipCreateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterRelations.RelationshipCreateBody,));
 });
 
 describe("RelationshipEventBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.RelationshipEventBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.RelationshipEventBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.RelationshipEventBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterRelations.RelationshipEventBody,));
 });
 
 describe("RelationshipResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.RelationshipResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.RelationshipResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.RelationshipResponse,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterRelations.RelationshipResponse,));
 });
 
 describe("RelationshipUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterRelations.RelationshipUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterRelations.RelationshipUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterRelations.RelationshipUpdateBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterRelations.RelationshipUpdateBody,));
 });
 
 describe("RemoveAssetTagBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.RemoveAssetTagBody,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.RemoveAssetTagBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.RemoveAssetTagBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.RemoveAssetTagBody,));
 });
 
 describe("RenameAssetTagBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.RenameAssetTagBody,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.RenameAssetTagBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.RenameAssetTagBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.RenameAssetTagBody,));
 });
 
 describe("resolveFlagBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.resolveFlagBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.resolveFlagBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.resolveFlagBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.resolveFlagBody,));
 });
 
 describe("resultSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_harness_querySchema.resultSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_harness_querySchema.resultSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_harness_querySchema.resultSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_harness_querySchema.resultSchema,));
 });
 
 describe("RevealBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_gmNotes_schemas.RevealBody,));
+  test("accepts generated values", async () => checkAllValid(routes_gmNotes_schemas.RevealBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_gmNotes_schemas.RevealBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_gmNotes_schemas.RevealBody,));
 });
 
 describe("reviewAppealBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_appeals.reviewAppealBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_appeals.reviewAppealBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_appeals.reviewAppealBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_appeals.reviewAppealBody,));
 });
 
 describe("ReviewDecisionBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_actors.ReviewDecisionBody,));
+  test("accepts generated values", async () => checkAllValid(validation_actors.ReviewDecisionBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_actors.ReviewDecisionBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_actors.ReviewDecisionBody,));
 });
 
 describe("runIdParams", () => {
-  test("accepts generated values", () => checkAllValid(routes_harness_querySchema.runIdParams,));
+  test("accepts generated values", async () => checkAllValid(routes_harness_querySchema.runIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_harness_querySchema.runIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_harness_querySchema.runIdParams,));
 });
 
 describe("SaveBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.SaveBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.SaveBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.SaveBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.SaveBody,));
+});
+
+describe("ServerProviderKindSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.ServerProviderKindSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.ServerProviderKindSchema,));
 });
 
 describe("SettingsUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_settings.SettingsUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_settings.SettingsUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_settings.SettingsUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_settings.SettingsUpdateBody,));
 });
 
 describe("ShadowNoteBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_gmNotes_schemas.ShadowNoteBody,));
+  test("accepts generated values", async () => checkAllValid(routes_gmNotes_schemas.ShadowNoteBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_gmNotes_schemas.ShadowNoteBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_gmNotes_schemas.ShadowNoteBody,));
 });
 
 describe("skillBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.skillBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.skillBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.skillBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.skillBody,));
 });
 
 describe("skillsQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.skillsQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.skillsQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.skillsQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.skillsQuery,));
+});
+
+describe("SourceCharacter", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.SourceCharacter,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSources.SourceCharacter,));
+});
+
+describe("SourceSearchResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterSources.SourceSearchResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSources.SourceSearchResponse,));
+});
+
+describe("SourceUpdateApplyBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterUpdates.SourceUpdateApplyBody,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterUpdates.SourceUpdateApplyBody,));
+});
+
+describe("SourceUpdateApplyResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterUpdates.SourceUpdateApplyResponse,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterUpdates.SourceUpdateApplyResponse,));
+});
+
+describe("SourceUpdateDiffEntry", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterUpdates.SourceUpdateDiffEntry,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterUpdates.SourceUpdateDiffEntry,));
+});
+
+describe("SourceUpdateResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_characterUpdates.SourceUpdateResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterUpdates.SourceUpdateResponse,));
 });
 
 describe("specializeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.specializeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.specializeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.specializeBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.specializeBody,));
 });
 
 describe("StatBlockSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.StatBlockSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.StatBlockSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.StatBlockSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.StatBlockSchema,));
 });
 
 describe("stateQuery", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_npcNavigationSchemas.stateQuery,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_npcNavigationSchemas.stateQuery,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.stateQuery,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.stateQuery,));
 });
 
 describe("StatsBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.StatsBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.StatsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.StatsBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.StatsBody,));
 });
 
 describe("StatsCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.StatsCreateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.StatsCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.StatsCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.StatsCreateBody,));
 });
 
 describe("StatsGenerateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.StatsGenerateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.StatsGenerateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.StatsGenerateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.StatsGenerateBody,));
 });
 
 describe("StatsUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_types.StatsUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_types.StatsUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_types.StatsUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_types.StatsUpdateBody,));
 });
 
 describe("StatusBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_combatSchemas.StatusBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_combatSchemas.StatusBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.StatusBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_combatSchemas.StatusBody,));
 });
 
 describe("StorageBackendSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.StorageBackendSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.StorageBackendSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.StorageBackendSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.StorageBackendSchema,));
 });
 
 describe("StorageContentBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_worlds_storageRouteSupport.StorageContentBody,));
+  test("accepts generated values", async () => checkAllValid(routes_worlds_storageRouteSupport.StorageContentBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageContentBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageContentBody,));
 });
 
 describe("StorageSummary", () => {
-  test("accepts generated values", () => checkAllValid(routes_worlds_storageRouteSupport.StorageSummary,));
+  test("accepts generated values", async () => checkAllValid(routes_worlds_storageRouteSupport.StorageSummary,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageSummary,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageSummary,));
 });
 
 describe("StorageUsageBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_worlds_storageRouteSupport.StorageUsageBody,));
+  test("accepts generated values", async () => checkAllValid(routes_worlds_storageRouteSupport.StorageUsageBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageUsageBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_worlds_storageRouteSupport.StorageUsageBody,));
 });
 
 describe("StoryItemDefinitionListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_storyItems_definitions.StoryItemDefinitionListResponse,));
+  test("accepts generated values", async () =>
+    checkAllValid(routes_storyItems_definitions.StoryItemDefinitionListResponse,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_storyItems_definitions.StoryItemDefinitionListResponse,));
 });
 
 describe("StoryItemInstanceBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_storyItems.StoryItemInstanceBody,));
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemInstanceBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_storyItems.StoryItemInstanceBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.StoryItemInstanceBody,));
 });
 
 describe("StoryItemInstanceByItemListResponse", () => {
-  test("accepts generated values", () =>
+  test("accepts generated values", async () =>
     checkAllValid(routes_storyItems_instances.StoryItemInstanceByItemListResponse,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_storyItems_instances.StoryItemInstanceByItemListResponse,));
 });
 
 describe("StoryItemInstanceListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_storyItems_instances.StoryItemInstanceListResponse,));
+  test("accepts generated values", async () =>
+    checkAllValid(routes_storyItems_instances.StoryItemInstanceListResponse,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_storyItems_instances.StoryItemInstanceListResponse,));
 });
 
 describe("StoryItemResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_storyItems.StoryItemResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.StoryItemResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_storyItems.StoryItemResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.StoryItemResponse,));
 });
 
 describe("StoryTurnCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_story.StoryTurnCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_story.StoryTurnCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_story.StoryTurnCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_story.StoryTurnCreateBody,));
 });
 
 describe("submitAppealBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_appeals.submitAppealBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_appeals.submitAppealBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_appeals.submitAppealBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_appeals.submitAppealBody,));
 });
 
 describe("SuccessResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.SuccessResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.SuccessResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.SuccessResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.SuccessResponse,));
 });
 
 describe("TagAutocompleteResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.TagAutocompleteResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.TagAutocompleteResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.TagAutocompleteResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.TagAutocompleteResponse,));
 });
 
 describe("TagPropositionListResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.TagPropositionListResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.TagPropositionListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.TagPropositionListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.TagPropositionListResponse,));
 });
 
 describe("TagPropositionSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_assetTags.TagPropositionSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_assetTags.TagPropositionSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_assetTags.TagPropositionSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_assetTags.TagPropositionSchema,));
 });
 
 describe("TagProvenanceSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.TagProvenanceSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.TagProvenanceSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.TagProvenanceSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.TagProvenanceSchema,));
 });
 
 describe("TargetRefSchema [validation/responses]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.TargetRefSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.TargetRefSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.TargetRefSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.TargetRefSchema,));
 });
 
 describe("TargetRefSchema [validation/responses-interaction]", () => {
-  test("accepts generated values", () => checkAllValid(validation_responsesInteraction.TargetRefSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_responsesInteraction.TargetRefSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responsesInteraction.TargetRefSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responsesInteraction.TargetRefSchema,));
 });
 
 describe("taskTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_harness_querySchema.taskTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_harness_querySchema.taskTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_harness_querySchema.taskTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_harness_querySchema.taskTypeSchema,));
 });
 
 describe("TelemetryAnalyticsErrorsRow", () => {
-  test("accepts generated values", () => checkAllValid(validation_telemetry.TelemetryAnalyticsErrorsRow,));
+  test("accepts generated values", async () => checkAllValid(validation_telemetry.TelemetryAnalyticsErrorsRow,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_telemetry.TelemetryAnalyticsErrorsRow,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_telemetry.TelemetryAnalyticsErrorsRow,));
 });
 
 describe("TelemetryEventBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_telemetry.TelemetryEventBody,));
+  test("accepts generated values", async () => checkAllValid(validation_telemetry.TelemetryEventBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_telemetry.TelemetryEventBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_telemetry.TelemetryEventBody,));
 });
 
 describe("TemplateApplyBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateApplyBody,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateApplyBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateApplyBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateApplyBody,));
 });
 
 describe("TemplateCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateCreateBody,));
 });
 
 describe("TemplateDetailLevelSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateDetailLevelSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateDetailLevelSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateDetailLevelSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateDetailLevelSchema,));
 });
 
 describe("TemplateImportBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateImportBody,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateImportBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateImportBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateImportBody,));
 });
 
 describe("TemplateImportResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateImportResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateImportResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateImportResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateImportResponse,));
 });
 
 describe("TemplateModalitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateModalitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateModalitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateModalitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateModalitySchema,));
 });
 
 describe("TemplateSummaryResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateSummaryResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateSummaryResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateSummaryResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateSummaryResponse,));
 });
 
 describe("TemplateUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_templates.TemplateUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_templates.TemplateUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_templates.TemplateUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_templates.TemplateUpdateBody,));
 });
 
 describe("ThinkingVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.ThinkingVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.ThinkingVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ThinkingVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.ThinkingVisibilitySchema,));
+});
+
+describe("TotpConfirmBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_auth.TotpConfirmBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.TotpConfirmBody,));
+});
+
+describe("TotpEnrollBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_auth.TotpEnrollBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.TotpEnrollBody,));
+});
+
+describe("TotpVerifyBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_auth.TotpVerifyBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.TotpVerifyBody,));
 });
 
 describe("tradeLineSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_trade_shared.tradeLineSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_trade_shared.tradeLineSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_trade_shared.tradeLineSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_trade_shared.tradeLineSchema,));
 });
 
 describe("TraitCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.TraitCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.TraitCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.TraitCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.TraitCreateBody,));
 });
 
 describe("TraitResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.TraitResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.TraitResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.TraitResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.TraitResponse,));
 });
 
 describe("TraitUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.TraitUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.TraitUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.TraitUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.TraitUpdateBody,));
 });
 
 describe("TransferBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_worlds_storageRouteSupport.TransferBody,));
+  test("accepts generated values", async () => checkAllValid(routes_worlds_storageRouteSupport.TransferBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.TransferBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_worlds_storageRouteSupport.TransferBody,));
 });
 
 describe("TranslationMapSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_responses.TranslationMapSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_responses.TranslationMapSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_responses.TranslationMapSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_responses.TranslationMapSchema,));
 });
 
 describe("TurnSkipBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_chat.TurnSkipBody,));
+  test("accepts generated values", async () => checkAllValid(validation_chat.TurnSkipBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_chat.TurnSkipBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_chat.TurnSkipBody,));
 });
 
 describe("TurnStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.TurnStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.TurnStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.TurnStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.TurnStatusSchema,));
 });
 
 describe("TurnStrategySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.TurnStrategySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.TurnStrategySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.TurnStrategySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.TurnStrategySchema,));
 });
 
 describe("TurnTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.TurnTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.TurnTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.TurnTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.TurnTypeSchema,));
 });
 
 describe("unblockBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.unblockBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.unblockBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.unblockBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.unblockBody,));
 });
 
 describe("updateAchievementBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_achievementsSchemas.updateAchievementBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_achievementsSchemas.updateAchievementBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_achievementsSchemas.updateAchievementBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_achievementsSchemas.updateAchievementBody,));
 });
 
 describe("updateLocationTraitBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.updateLocationTraitBody,));
+  test("accepts generated values", async () =>
+    checkAllValid(routes_rpg_worldLocationTraitsSchemas.updateLocationTraitBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.updateLocationTraitBody,));
 });
 
 describe("updatePrefsBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.updatePrefsBody,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.updatePrefsBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.updatePrefsBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.updatePrefsBody,));
 });
 
 describe("updateRecipeBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_crafting_recipesSchemas.updateRecipeBody,));
+  test("accepts generated values", async () => checkAllValid(routes_crafting_recipesSchemas.updateRecipeBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_crafting_recipesSchemas.updateRecipeBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_crafting_recipesSchemas.updateRecipeBody,));
 });
 
 describe("updateSkillBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.updateSkillBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.updateSkillBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.updateSkillBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.updateSkillBody,));
 });
 
 describe("updateStateBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_npcNavigationSchemas.updateStateBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_npcNavigationSchemas.updateStateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.updateStateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_npcNavigationSchemas.updateStateBody,));
 });
 
 describe("updateWorldTraitBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.updateWorldTraitBody,));
+  test("accepts generated values", async () =>
+    checkAllValid(routes_rpg_worldLocationTraitsSchemas.updateWorldTraitBody,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.updateWorldTraitBody,));
 });
 
 describe("upsertArcBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_characterGrowth_helpers.upsertArcBody,));
+  test("accepts generated values", async () => checkAllValid(routes_characterGrowth_helpers.upsertArcBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_characterGrowth_helpers.upsertArcBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_characterGrowth_helpers.upsertArcBody,));
 });
 
 describe("userIdParam", () => {
-  test("accepts generated values", () => checkAllValid(routes_nsfwModeration_shared.userIdParam,));
+  test("accepts generated values", async () => checkAllValid(routes_nsfwModeration_shared.userIdParam,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_nsfwModeration_shared.userIdParam,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_nsfwModeration_shared.userIdParam,));
 });
 
 describe("UserIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_users.UserIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_users.UserIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_users.UserIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_users.UserIdParams,));
 });
 
 describe("UserProfileUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_users.UserProfileUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_users.UserProfileUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_users.UserProfileUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_users.UserProfileUpdateBody,));
 });
 
 describe("UserRoleSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.UserRoleSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.UserRoleSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.UserRoleSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.UserRoleSchema,));
 });
 
 describe("UserStatusSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.UserStatusSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.UserStatusSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.UserStatusSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.UserStatusSchema,));
 });
 
 describe("VerifyFactorBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_auth.VerifyFactorBody,));
+  test("accepts generated values", async () => checkAllValid(validation_auth.VerifyFactorBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.VerifyFactorBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_auth.VerifyFactorBody,));
 });
 
 describe("WardrobeActorParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeActorParams,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeActorParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeActorParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeActorParams,));
 });
 
 describe("WardrobeBindBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeBindBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeBindBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeBindBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeBindBody,));
 });
 
 describe("WardrobeBindingParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeBindingParams,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeBindingParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeBindingParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeBindingParams,));
 });
 
 describe("WardrobeChatParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeChatParams,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeChatParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeChatParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeChatParams,));
 });
 
 describe("WardrobeItemCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeItemCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeItemCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemCreateBody,));
 });
 
 describe("WardrobeItemParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeItemParams,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeItemParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemParams,));
 });
 
 describe("WardrobeItemUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_wardrobe.WardrobeItemUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_wardrobe.WardrobeItemUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_wardrobe.WardrobeItemUpdateBody,));
 });
 
 describe("WebhookPayloadSchema", () => {
-  test("accepts generated values", () => checkAllValid(routes_v1_integrationsSurface.WebhookPayloadSchema,));
+  test("accepts generated values", async () => checkAllValid(routes_v1_integrationsSurface.WebhookPayloadSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_v1_integrationsSurface.WebhookPayloadSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_v1_integrationsSurface.WebhookPayloadSchema,));
 });
 
 describe("WhiteneoteBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_gmNotes_schemas.WhiteneoteBody,));
+  test("accepts generated values", async () => checkAllValid(routes_gmNotes_schemas.WhiteneoteBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_gmNotes_schemas.WhiteneoteBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_gmNotes_schemas.WhiteneoteBody,));
 });
 
 describe("WorldActorParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.WorldActorParams,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.WorldActorParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.WorldActorParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.WorldActorParams,));
 });
 
 describe("WorldAvatarConfigBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.WorldAvatarConfigBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.WorldAvatarConfigBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.WorldAvatarConfigBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_characterSystems.WorldAvatarConfigBody,));
 });
 
 describe("WorldCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worlds.WorldCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worlds.WorldCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worlds.WorldCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worlds.WorldCreateBody,));
 });
 
 describe("WorldEventTypeSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.WorldEventTypeSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.WorldEventTypeSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.WorldEventTypeSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.WorldEventTypeSchema,));
 });
 
 describe("WorldIdParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_worlds.WorldIdParams,));
+  test("accepts generated values", async () => checkAllValid(validation_worlds.WorldIdParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worlds.WorldIdParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worlds.WorldIdParams,));
 });
 
 describe("WorldInviteParams", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.WorldInviteParams,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.WorldInviteParams,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.WorldInviteParams,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.WorldInviteParams,));
 });
 
 describe("WorldInviteSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_invites.WorldInviteSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_invites.WorldInviteSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_invites.WorldInviteSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_invites.WorldInviteSchema,));
 });
 
 describe("WorldKindSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.WorldKindSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.WorldKindSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.WorldKindSchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.WorldKindSchema,));
 });
 
 describe("WorldQuestListResponse", () => {
-  test("accepts generated values", () => checkAllValid(routes_quests_world.WorldQuestListResponse,));
+  test("accepts generated values", async () => checkAllValid(routes_quests_world.WorldQuestListResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_quests_world.WorldQuestListResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_quests_world.WorldQuestListResponse,));
 });
 
 describe("WorldSetupInventoryItemSchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldSetup.WorldSetupInventoryItemSchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldSetup.WorldSetupInventoryItemSchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldSetup.WorldSetupInventoryItemSchema,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_worldSetup.WorldSetupInventoryItemSchema,));
 });
 
 describe("WorldSetupLoreEntrySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldSetup.WorldSetupLoreEntrySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_worldSetup.WorldSetupLoreEntrySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldSetup.WorldSetupLoreEntrySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldSetup.WorldSetupLoreEntrySchema,));
 });
 
 describe("WorldSetupResolvedResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldSetup.WorldSetupResolvedResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_worldSetup.WorldSetupResolvedResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldSetup.WorldSetupResolvedResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldSetup.WorldSetupResolvedResponse,));
 });
 
 describe("WorldSetupResponse", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldSetup.WorldSetupResponse,));
+  test("accepts generated values", async () => checkAllValid(validation_worldSetup.WorldSetupResponse,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldSetup.WorldSetupResponse,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldSetup.WorldSetupResponse,));
 });
 
 describe("WorldSetupUpsertBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldSetup.WorldSetupUpsertBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worldSetup.WorldSetupUpsertBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldSetup.WorldSetupUpsertBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldSetup.WorldSetupUpsertBody,));
 });
 
 describe("WorldStateCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worldState.WorldStateCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worldState.WorldStateCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worldState.WorldStateCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worldState.WorldStateCreateBody,));
 });
 
 describe("worldTraitBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.worldTraitBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_worldLocationTraitsSchemas.worldTraitBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.worldTraitBody,));
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.worldTraitBody,));
 });
 
 describe("WorldTraitCategorySchema", () => {
-  test("accepts generated values", () =>
+  test("accepts generated values", async () =>
     checkAllValid(routes_rpg_worldLocationTraitsSchemas.WorldTraitCategorySchema,));
 
-  test("survives a JSON round-trip", () =>
+  test("survives a JSON round-trip", async () =>
     checkJsonRoundTrip(routes_rpg_worldLocationTraitsSchemas.WorldTraitCategorySchema,));
 });
 
 describe("WorldTraitCreateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_characterSystems.WorldTraitCreateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_characterSystems.WorldTraitCreateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_characterSystems.WorldTraitCreateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_characterSystems.WorldTraitCreateBody,));
 });
 
 describe("WorldUpdateBody", () => {
-  test("accepts generated values", () => checkAllValid(validation_worlds.WorldUpdateBody,));
+  test("accepts generated values", async () => checkAllValid(validation_worlds.WorldUpdateBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_worlds.WorldUpdateBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_worlds.WorldUpdateBody,));
 });
 
 describe("WorldVisibilitySchema", () => {
-  test("accepts generated values", () => checkAllValid(validation_primitives.WorldVisibilitySchema,));
+  test("accepts generated values", async () => checkAllValid(validation_primitives.WorldVisibilitySchema,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.WorldVisibilitySchema,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.WorldVisibilitySchema,));
 });
 
 describe("xpBody", () => {
-  test("accepts generated values", () => checkAllValid(routes_rpg_skillsSchemas.xpBody,));
+  test("accepts generated values", async () => checkAllValid(routes_rpg_skillsSchemas.xpBody,));
 
-  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 464 schemas discovered across 569 module(s).
+// 536 schemas discovered across 652 module(s).

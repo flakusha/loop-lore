@@ -13,6 +13,7 @@
  * modal shows distinct copy for that case. The server enforces the 3-owner
  * cap, duplicates, and authority — the UI only pre-disables at the cap.
  */
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -57,26 +58,32 @@ export const ownersActions: Partial<ChatState> & ThisType<ChatState> = {
    * Called when the chat settings modal opens.
    */
   async loadChatOwners() {
+    const chatId = this.activeChat;
     this._owners = [];
     this._ownersError = "";
-    if (!this.activeChat) { return; }
+    if (!chatId) { return; }
     this._ownersLoading = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/owners`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/owners`,);
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       if (res.ok) {
-        const data = await res.json() as { owners?: string[] };
+        const data = await safeResponseJson(res,) as { owners?: string[] };
+        if (data === null) { throw new Error("Malformed JSON response",); }
+        if (this.activeChat !== chatId) { return; }
         this._owners = data.owners ?? [];
       } else {
         this._ownersError = `HTTP ${res.status}`;
       }
     } catch (err) {
+      if (this.activeChat !== chatId) { return; }
       this._ownersError = err instanceof Error ? err.message : String(err,);
       log.warn("failed to load chat owners", {
-        chatId: this.activeChat,
+        chatId,
         error: this._ownersError,
       },);
     } finally {
-      this._ownersLoading = false;
+      if (this.activeChat === chatId) { this._ownersLoading = false; }
     }
   },
 
@@ -149,11 +156,13 @@ export const ownersActions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const json = (await res.json()) as {
+      const json = (await safeResponseJson(res,)) as {
         ok: boolean;
         userId: string;
         owners: string[];
       };
+
+      if (json === null) { throw new Error("Malformed JSON response",); }
 
       log.info("co-owner added", {
         chatId: this.activeChat,
@@ -219,11 +228,13 @@ export const ownersActions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const json = (await res.json()) as {
+      const json = (await safeResponseJson(res,)) as {
         ok: boolean;
         userId: string;
         owners: string[];
       };
+
+      if (json === null) { throw new Error("Malformed JSON response",); }
 
       log.info("owner removed", {
         chatId: this.activeChat,
@@ -255,7 +266,8 @@ export const ownersActions: Partial<ChatState> & ThisType<ChatState> = {
 async function errorMessage(res: Response,): Promise<string> {
   let message = `HTTP ${res.status}`;
   try {
-    const body = (await res.json()) as { error?: string };
+    const body = (await safeResponseJson(res,)) as { error?: string };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     if (body?.error) { message = body.error; }
   } catch { /* non-JSON error body — keep generic message */ }
 

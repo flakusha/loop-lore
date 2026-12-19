@@ -35,6 +35,7 @@ describe("/modify", () => {
     chatId: "chat-1",
     db,
     userId: ownerId,
+    userRole: "user",
     activeChat: { id: "chat-1", worldId, },
     ...overrides,
   });
@@ -109,6 +110,24 @@ describe("/modify", () => {
 
     expect(row.description,).toBe("A ranger",);
     expect(row.personality,).toBe("wry",);
+  });
+
+  test("can revise a character system prompt", async () => {
+    const result = await runModifyGeneration(
+      ["character", actorId, "make her voice clipped",],
+      ctx(),
+      modelSays({
+        name: "Rin",
+        description: "A ranger",
+        personality: "wry",
+        systemPrompt: "You are Rin, a ranger. Speak in clipped sentences.",
+      },),
+    );
+
+    expect(result.action,).toBe("modify-entity",);
+    expect((result.actionPayload?.updates as Record<string, unknown>).systemPrompt,).toBe(
+      "You are Rin, a ranger. Speak in clipped sentences.",
+    );
   });
 
   test("sends the current entity and the request to the model", async () => {

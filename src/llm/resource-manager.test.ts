@@ -10,6 +10,16 @@ function makeExec(value: string, delay = 5,): () => Promise<string> {
   return () => sleep(delay,).then(() => value);
 }
 
+/**
+ * The drain guard is private state; the invariant under test is that a stale
+ * drain never clears the guard of a newer drain for the same provider.
+ * @param mgr - the manager under test
+ * @returns the live drain guards by provider
+ */
+function drainGuards(mgr: ResourceManager,): Map<string, Promise<void>> {
+  return (mgr as unknown as { drains: Map<string, Promise<void>> }).drains;
+}
+
 describe("ResourceManager", () => {
   test("runs a single request end-to-end", async () => {
     const mgr = new ResourceManager({ defaultMax: 2, },);
@@ -226,6 +236,84 @@ describe("ResourceManager", () => {
     expect(await handle.result,).toBe("after",);
   });
 
+  test("stale drain does not delete the replacement drain guard", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const oldReady = Promise.withResolvers<void>();
+    const oldRun = Promise.withResolvers<string>();
+
+    // Hold the sole permit so old2 parks in the acquire() of the first drain.
+    const old = mgr.submit({
+      id: "old",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => {
+        oldReady.resolve();
+        return oldRun.promise;
+      },
+    },);
+
+    const old2 = mgr.submit({
+      id: "old2",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("old2",),
+    },);
+
+    await oldReady.promise;
+
+    mgr.forgetProvider("p",);
+    await expect(old.result,).rejects.toThrow(/forgotten/,);
+    await expect(old2.result,).rejects.toThrow(/forgotten/,);
+
+    const freshReady = Promise.withResolvers<void>();
+    const freshRun = Promise.withResolvers<string>();
+    const fresh = mgr.submit({
+      id: "fresh",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => {
+        freshReady.resolve();
+        return freshRun.promise;
+      },
+    },);
+
+    const queued = mgr.submit({
+      id: "queued",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("queued",),
+    },);
+
+    await freshReady.promise;
+
+    // White-box: the private drain guard has no public accessor.
+    const drains: Map<string, Promise<void>> = Reflect.get(mgr, "drains",);
+    const replacement = drains.get("p",);
+    expect(replacement,).toBeDefined();
+
+    // Stale drain settles now; its finally must leave the newer guard alone.
+    oldRun.resolve("old",);
+    await sleep(0,);
+    expect(drains.get("p",),).toBe(replacement,);
+
+    // A later submit reuses the one live drain instead of starting a second.
+    const extra = mgr.submit({
+      id: "extra",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("extra",),
+    },);
+
+    expect(drains.get("p",),).toBe(replacement,);
+
+    freshRun.resolve("fresh",);
+    expect(await Promise.all([fresh.result, queued.result, extra.result,],),).toEqual([
+      "fresh",
+      "queued",
+      "extra",
+    ],);
+  });
+
   test("forgetProvider cancels in-flight requests too", async () => {
     const mgr = new ResourceManager({ defaultMax: 1, },);
     const handle = mgr.submit({
@@ -257,5 +345,91 @@ describe("ResourceManager", () => {
     expect(mgr.cancel("in-flight", "stop",),).toBe(true,);
     await expect(handle.result,).rejects.toThrow(/stop/,);
     expect(mgr.cancel("in-flight",),).toBe(false,);
+  });
+
+  test("a stale drain does not clear the guard of a newer drain", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    let settleFirst!: () => void;
+    const firstDone = new Promise<void>((resolve,) => {
+      settleFirst = resolve;
+    },);
+
+    const first = mgr.submit<string>({
+      id: "first",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => firstDone.then(() => "first"),
+    },);
+
+    const queued = mgr.submit<string>({
+      id: "queued",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: async () => "queued",
+    },);
+
+    await sleep(5,);
+    // The first drain is parked on the limiter, so it is still alive when the
+    // provider is forgotten and a second drain is installed.
+    mgr.forgetProvider("p",);
+    await expect(first.result,).rejects.toThrow(/forgotten/,);
+    await expect(queued.result,).rejects.toThrow(/forgotten/,);
+
+    const holder = mgr.submit<string>({
+      id: "holder",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => new Promise<string>(() => undefined),
+    },);
+
+    const waiter = mgr.submit<string>({
+      id: "waiter",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: async () => "waiter",
+    },);
+
+    await sleep(5,);
+    const guard = drainGuards(mgr,).get("p",);
+    expect(guard,).toBeDefined();
+
+    // The stale drain settles now; it must not clear the newer guard.
+    settleFirst();
+    await sleep(10,);
+    expect(drainGuards(mgr,).get("p",),).toBe(guard,);
+    void holder;
+    void waiter;
+  });
+
+  test("a hung provider run is bounded and the slot is reclaimed", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, runTimeoutMs: 20, },);
+    let finish!: () => void;
+    const hung = new Promise<string>((resolve,) => {
+      finish = () => {
+        resolve("late",);
+      };
+    },);
+
+    const handle = mgr.submit<string>({
+      id: "hung",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => hung,
+    },);
+
+    await expect(handle.result,).rejects.toThrow(/timed out/,);
+
+    // The slot was reclaimed: the next request for the same provider runs.
+    const next = mgr.submit<string>({
+      id: "next",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: async () => "ok",
+    },);
+
+    expect(await next.result,).toBe("ok",);
+
+    // Let the abandoned run settle so the test leaves nothing pending.
+    finish();
   });
 });

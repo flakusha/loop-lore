@@ -21,7 +21,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../test-utils/insert-helpers";
-import { createFaction, } from "./factions";
+import { createFaction, FactionError, } from "./factions";
 import { adjustFactionStanding, getFactionStanding, getKarma, recordKarmaEvent, } from "./karma";
 import { KarmaTier, StandingTier, } from "./karma-tiers";
 
@@ -37,7 +37,28 @@ afterEach(async () => {
   await db.destroy();
 },);
 
+/** Fire `fn` twice concurrently - both calls must observe the same pre-state. */
+function twice<T,>(fn: () => Promise<T>,): Promise<[T, T,]> {
+  return Promise.all([fn(), fn(),],);
+}
+
 describe("karma ledger", () => {
+  test("concurrent first touches create exactly one zeroed profile", async () => {
+    await insertActors(db, "Racer", { id: "actor-race", },);
+
+    const [first, second,] = await twice(() => getKarma(db, "w1", "actor-race",));
+
+    expect(first.overall,).toBe(0,);
+    expect(second.overall,).toBe(0,);
+    const rows = await db
+      .selectFrom("karma_profiles",)
+      .select("id",)
+      .where("actor_id", "=", "actor-race",)
+      .execute();
+
+    expect(rows.length,).toBe(1,);
+  });
+
   test("events accumulate into overall AND into the named category", async () => {
     const first = await recordKarmaEvent({
       db,
@@ -97,10 +118,9 @@ describe("karma ledger", () => {
     // clobbers the first, so 10 + 10 would leave 10 instead of 20.
     await getKarma(db, "w1", "actor-concurrent",);
 
-    await Promise.all([
-      recordKarmaEvent({ db, worldId: "w1", actorId: "actor-concurrent", category: "honor", delta: 10, },),
-      recordKarmaEvent({ db, worldId: "w1", actorId: "actor-concurrent", category: "honor", delta: 10, },),
-    ],);
+    await twice(() =>
+      recordKarmaEvent({ db, worldId: "w1", actorId: "actor-concurrent", category: "honor", delta: 10, },)
+    );
 
     const final = await getKarma(db, "w1", "actor-concurrent",);
     expect(final.overall,).toBe(20,);
@@ -163,6 +183,18 @@ describe("faction standing", () => {
     expect(rows[0]?.standing,).toBe(15,);
   });
 
+  test("standing cannot be recorded for a faction from another world", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreign = await createFaction({ db, worldId: "w2", name: "River Compact", },);
+
+    await expect(
+      adjustFactionStanding({ db, worldId: "w1", actorId: "actor-x", factionId: foreign.id, delta: 5, },),
+    ).rejects.toBeInstanceOf(FactionError,);
+
+    const rows = await db.selectFrom("faction_standing",).selectAll().execute();
+    expect(rows.length,).toBe(0,);
+  });
+
   test("concurrent adjustments fold both deltas, not just the last", async () => {
     // Seed a KNOWN row first, so the concurrent pair is the only thing that can
     // move the value. The bug: both concurrent calls read the same `standing`,
@@ -171,10 +203,9 @@ describe("faction standing", () => {
     const faction = await createFaction({ db, worldId: "w1", name: "Concurrent Faction", },);
     await adjustFactionStanding({ db, worldId: "w1", actorId: "actor-concurrent", factionId: faction.id, delta: 0, },);
 
-    await Promise.all([
-      adjustFactionStanding({ db, worldId: "w1", actorId: "actor-concurrent", factionId: faction.id, delta: 10, },),
-      adjustFactionStanding({ db, worldId: "w1", actorId: "actor-concurrent", factionId: faction.id, delta: 10, },),
-    ],);
+    await twice(() =>
+      adjustFactionStanding({ db, worldId: "w1", actorId: "actor-concurrent", factionId: faction.id, delta: 10, },)
+    );
 
     const final = await getFactionStanding({ db, worldId: "w1", actorId: "actor-concurrent", factionId: faction.id, },);
     expect(final.standing,).toBe(20,);

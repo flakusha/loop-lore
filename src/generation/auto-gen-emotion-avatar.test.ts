@@ -47,7 +47,7 @@ function makeConfig(): Record<string, unknown> {
       enableNsfwHooks: false,
       enableModerationHooks: false,
     },
-    nsfw: { allowNsfw: false, nsfwMinAge: 0, defaultNsfwScope: "chat", consentRequired: true, auditLogging: true, },
+    nsfw: { allowNsfw: false, nsfwMinAge: 0, consentRequired: true, },
   };
 }
 

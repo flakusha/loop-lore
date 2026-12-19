@@ -13,7 +13,7 @@
   class="right-panel"
   :style="{ display: $store?.ui?.showBackgroundPanel ? 'flex' : 'none' }"
   x-cloak
-  :aria-label="t('Background')"
+  :aria-label="t('chat.background')"
   data-testid="background-panel"
 >
   <button
@@ -75,6 +75,27 @@
       </template>
       <div x-show="_backgrounds.length === 0" style="font-size: 12px; color: var(--text-secondary)">
         No backgrounds in the catalog yet.
+      </div>
+    </div>
+    <!-- Generate a backdrop with the configured image engine -->
+    <div class="form-label">Generate backdrop (ComfyUI/image engine)</div>
+    <div style="display: grid; gap: var(--space-2); margin-bottom: var(--space-3)">
+      <textarea
+        class="form-input form-textarea"
+        rows="2"
+        x-model="_backgroundPrompt"
+        placeholder="Describe the background..."
+      ></textarea>
+      <button
+        type="button"
+        class="btn btn-primary btn-xs"
+        :disabled="_backgroundGenerating"
+        @click="generateBackgroundFromPrompt()"
+      >
+        Generate
+      </button>
+      <div x-show="_backgroundGenerating" style="font-size: 12px; color: var(--text-secondary)">
+        Generating...
       </div>
     </div>
     <button type="button" class="btn btn-secondary btn-xs" @click="loadBackgrounds()">Refresh</button>

@@ -59,9 +59,7 @@ async function classifyFixture(fixture: EvalFixture, env: EvalEnv,): Promise<str
         nsfwConfig: {
           allowNsfw: true,
           nsfwMinAge: 18,
-          defaultNsfwScope: "chat",
           consentRequired: true,
-          auditLogging: false,
           useLlmClassifier: true,
         },
         db,

@@ -10,7 +10,7 @@
  * coercion/validation/grouping rules are unit-testable without a DOM.
  */
 import type { ConfigMenuField, ConfigMenuSection, } from "../../config/sections/menu";
-import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -144,7 +144,8 @@ export function createConfigMenuState(opts: { fetch?: ApiFetchFn } = {},) {
     async init() {
       try {
         const res = await request("/api/v1/config-menu", { headers: { Accept: "application/json", }, },);
-        const data = await res.json() as { role: "admin" | "user"; sections: ConfigMenuSection[] };
+        const data = await safeResponseJson(res,) as { role: "admin" | "user"; sections: ConfigMenuSection[] };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.role = data.role;
         this.sections = data.sections ?? [];
         this.groups = groupSections(this.sections,);

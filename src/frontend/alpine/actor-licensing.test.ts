@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import {
   actorLicensing,
@@ -12,6 +12,9 @@ import {
   type CharacterLicensing,
   LICENSE_TYPES,
 } from "./actor-licensing-model";
+
+// Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must precede importing ./actor-licensing) ──
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
@@ -47,14 +50,9 @@ const baseCtx = (): ActorLicensingState & Record<string, unknown> => {
   return state;
 };
 
-/** Drive the microtask queue. */
+/** Drain pending microtasks (a body read is several awaits deep). */
 const flush = async (): Promise<void> => {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  queueMicrotask(() => {
-    resolve();
-  },);
-
-  await promise;
+  await new Promise<void>((resolve,) => setImmediate(resolve,));
 };
 
 afterEach(() => {
@@ -137,6 +135,33 @@ describeOrSkip("actorLicensing.loadLicensing", () => {
     ctx.setActorId("actor-1",);
     await flush();
     expect(ctx.licenseError,).toBeTruthy();
+  });
+
+  test("stale A response does not clobber B after mid-flight switch", async () => {
+    let resolveA!: (res: Response,) => void;
+    let resolveB!: (res: Response,) => void;
+    handler = async (url,) => {
+      if (url.includes("/licensing/history",)) { return Response.json([],); }
+      return new Promise<Response>((resolve,) => {
+        if (url.includes("actor-1",)) { resolveA = resolve; }
+        else { resolveB = resolve; }
+      },);
+    };
+
+    const ctx = baseCtx();
+    ctx.setActorId("actor-1",);
+    ctx.setActorId("actor-2",);
+    resolveA(new Response("{}", { status: 404, },),);
+    await flush();
+    expect(ctx.licenseLoading,).toBe(true,);
+    expect(ctx.license,).toBeNull();
+    resolveB(Response.json({ ...sampleLicensing, id: "lic-2", actor_id: "actor-2", license_type: "proprietary", },),);
+    await flush();
+    expect(ctx.license?.id,).toBe("lic-2",);
+    expect(ctx.licenseForm.license_type,).toBe("proprietary",);
+    expect(ctx.licenseLoading,).toBe(false,);
+    expect(ctx.licenseError,).toBe("",);
+    expect(ctx.licenseDirty,).toBe(false,);
   });
 },);
 

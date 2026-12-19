@@ -7,10 +7,10 @@
  * Table backend for the idempotency middleware — replays completed responses
  * from `request_results` after a process restart or from a sibling instance.
  *
- * In-memory fast path holds the in-flight slot + recent completed entries, so
- * the beforeHandle hot path never awaits the DB; persistence is fire-and-forget
- * via `asyncStore`, and a miss triggers a background `asyncStore.read()`
- * hydrate visible on the next call.
+ * In-memory fast path holds the in-flight slot + recent completed entries;
+ * persistence is fire-and-forget via `asyncStore`, and a cold-cache miss
+ * awaits the coalesced `asyncStore.read()` hydrate so the first re-fire
+ * after a restart replays the persisted row (AB-4).
  *
  * Rows are keyed by the full cache key (`METHOD route userId requestId`), not
  * by raw X-Request-Id, so `GET /api/requests/:id/status` addresses a disjoint
@@ -21,7 +21,7 @@
 import type { AsyncStore, RequestResultRow, } from "../async/store";
 import { getLogger, } from "../logger";
 import { parseExpiryMs, } from "../utils/date";
-import type { IdempotencyBackendApi, InMemoryEntry, } from "./idempotency-memory";
+import { type IdempotencyBackendApi, type InMemoryEntry, sweepCache, } from "./idempotency-memory";
 
 /**
  * Bare `getLogger()` (not `.child()`), re-fetched per call so test transports
@@ -64,8 +64,9 @@ function rowToEntry(row: RequestResultRow,): InMemoryEntry {
  * Build a table backend. `asyncStore` must target the same `request_results` table.
  * @param ttlMs
  * @param asyncStore
- * @returns a backend whose local cache is the fast path and whose misses hydrate
- *   from `request_results` in the background
+
+ * @returns a backend whose local cache is the fast path; `getAsync()` resolves
+ *   the background hydrate from `request_results` on a miss
  */
 export function createTableBackend(ttlMs: number, asyncStore: AsyncStore,): IdempotencyBackendApi {
   // Process-local fast path. Hydrated lazily from the table on first miss.
@@ -88,27 +89,44 @@ export function createTableBackend(ttlMs: number, asyncStore: AsyncStore,): Idem
     return entry;
   };
 
-  return {
-    get(key,) {
-      const cached = cache.get(key,);
-      if (cached) { return liveEntry(key, cached,); }
-      // Fast-path miss — kick off a background DB read to hydrate the cache
-      // Coalesce concurrent hydrates for the same key. If a hydrate is
-      // already in flight, share its promise — additional callers do NOT
-      // trigger a second DB read.
-      let pending = inflightHydrates.get(key,);
-      if (!pending) {
-        pending = hydrateFromTable(key, asyncStore, cache, ttlMs,);
-        inflightHydrates.set(key, pending,);
-        // Clear the slot once the read settles so a subsequent miss
-        // (e.g. after a process restart cleared the local cache) issues
-        // a fresh read.
-        pending.finally(() => inflightHydrates.delete(key,));
-      }
+  /** Synchronous fast path; a miss starts or joins the background hydrate. */
+  const get = (key: string,): InMemoryEntry | null => {
+    const cached = cache.get(key,);
+    if (cached) { return liveEntry(key, cached,); }
+    // Fast-path miss — kick off a background DB read to hydrate the cache.
+    // Coalesce concurrent hydrates for the same key. If a hydrate is
+    // already in flight, share its promise — additional callers do NOT
+    // trigger a second DB read.
+    let pending = inflightHydrates.get(key,);
+    if (!pending) {
+      pending = hydrateFromTable(key, asyncStore, cache, ttlMs,);
+      inflightHydrates.set(key, pending,);
+      // Clear the slot once the read settles so a subsequent miss
+      // issues a fresh read.
+      pending.finally(() => inflightHydrates.delete(key,));
+    }
 
-      return null;
+    return null;
+  };
+
+  return {
+    get,
+    /**
+     * Resolve the hydrate on a cache miss so the FIRST re-fire after a
+     * restart replays the completed response instead of re-running the
+     * handler. Hydrate failures are already swallowed inside the helper.
+     */
+    async getAsync(key,) {
+      const cached = get(key,);
+      if (cached) { return cached; }
+      const pending = inflightHydrates.get(key,);
+      if (!pending) { return null; }
+      await pending;
+      const hydrated = cache.get(key,);
+      return hydrated ? liveEntry(key, hydrated,) : null;
     },
     markInFlight(key, meta,) {
+      sweepCache(cache, ttlMs,);
       // Reserve the slot locally so concurrent same-process re-fires see the
       // in-flight marker immediately (no DB round-trip).
       const entry: InMemoryEntry = {
@@ -135,6 +153,7 @@ export function createTableBackend(ttlMs: number, asyncStore: AsyncStore,): Idem
     recordResponse(key, meta, args,) {
       // Update the local fast path first so same-process re-fires replay
       // immediately without a DB round-trip.
+      sweepCache(cache, ttlMs,);
       cache.set(key, {
         status: args.status,
         headers: args.headers,
@@ -204,6 +223,7 @@ async function hydrateFromTable(
       ) { return; }
 
       cache.set(key, entry,);
+      sweepCache(cache, ttlMs,);
     }
   } catch (error) {
     // Background hydration failures are logged at warn so observability

@@ -30,6 +30,22 @@
           "default": true,
           "description": "Compress uploaded assets"
         },
+        "perceptualHash": {
+          "type": "boolean",
+          "default": false,
+          "description": "Compute an opt-in dHash for image assets. A similarity signal only: never used for dedup or row collapsing"
+        },
+        "downloadNaming": {
+          "type": "string",
+          "enum": [
+            "raw",
+            "datetime",
+            "hash",
+            "datetime-hash"
+          ],
+          "default": "raw",
+          "description": "Download filename scheme (user asset_user_preferences.download_naming overrides it): raw app-storage name, datetime and/or content-hash prefix"
+        },
         "signedUrlSecret": {
           "type": "string",
           "default": "",
@@ -40,13 +56,43 @@
           "minimum": 1,
           "default": 900,
           "description": "Signed-URL lifetime in seconds (default: 900 = 15 min)"
+        },
+        "lifecycle": {
+          "type": "object",
+          "description": "Asset retention: archive-aware orphan prune and bounded quota eviction",
+          "properties": {
+            "orphanGraceDays": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 7,
+              "description": "Age before an unreferenced asset is prunable"
+            },
+            "quotaBytes": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 10737418240,
+              "description": "Asset storage byte cap; oldest eligible assets evicted above it (0 = uncapped)"
+            },
+            "evictionMaxPerRun": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100,
+              "description": "Upper bound on assets evicted by one sweep"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": true,
+              "description": "Default for quota eviction requests that omit dryRun: report candidates without deleting"
+            }
+          }
         }
       },
       "required": [
         "enabled",
         "uploadDir",
         "maxFileSize",
-        "compression"
+        "compression",
+        "perceptualHash"
       ]
     }
   },

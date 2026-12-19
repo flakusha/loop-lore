@@ -43,7 +43,9 @@ declare global {
     };
   };
 
-  var apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+  var apiFetch: (url: string, options?: RequestInit & { allowNon2xx?: boolean },) => Promise<Response>;
+  var safeResponseJson: (response: Response,) => Promise<unknown>;
+  var setupStateOk: typeof import("./alpine/setup-banner").setupStateOk;
 
   /* ── UI helpers (src/frontend/ui.ts) ────────────────────────── */
 
@@ -73,8 +75,11 @@ declare global {
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
   var updateAvatarFocusPreview: () => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
+  var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
+  var pickCharacterAvatar: () => void;
   var clearAvatar: () => void;
-  var filterAssets: () => void;
+  var clearVoiceSample: () => void;
+  // (filterAssets removed — gallery search now server-driven)
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;
   var copyAssetUrl: typeof import("./asset-preview").copyAssetUrl;
   var downloadAsset: typeof import("./asset-preview").downloadAsset;

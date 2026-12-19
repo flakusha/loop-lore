@@ -84,6 +84,14 @@ export interface PromptTemplateInfo {
   override: string | null;
   /** True when an override is currently active for this chat. */
   usingOverride: boolean;
+  /** Bound LLM prompt template id (null = default resolution). */
+  promptTemplateId: string | null;
+  /** Per-chat Author's Note override (null = use the actor default). */
+  authorNoteOverride: string | null;
+  /** Actor fallback for the Author's Note (post-history instructions). */
+  authorNoteDefault: string | null;
+  /** Effective note: the chat override when set, else the actor default. */
+  authorNote: string | null;
 }
 
 /** A quick-reply button: label + slash command, optional trigger event. */
@@ -203,11 +211,19 @@ export interface OmniAssetHit {
   matchScore: number;
 }
 
+/** One character (actor) hit from the unified `/api/search` route. */
+export interface OmniCharacterHit {
+  characterId: string;
+  name: string;
+  avatarAssetId: string | null;
+}
+
 /** Grouped response payload of the unified `/api/search` route. */
 export interface OmniSearchResults {
   chats: OmniChatHit[];
   messages: OmniMessageHit[];
   assets: OmniAssetHit[];
+  characters: OmniCharacterHit[];
 }
 
 /** Omni-search page component (`/views/search`, unified cross-surface search). */
@@ -223,4 +239,5 @@ export interface OmniSearchState {
   run: () => Promise<void>;
   openChat: (chatId: string,) => void;
   openAsset: (assetId: string,) => void;
+  openCharacter: (characterId: string,) => void;
 }

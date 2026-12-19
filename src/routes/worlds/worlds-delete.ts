@@ -19,7 +19,11 @@ export async function handleDeleteWorld(
   userId: string | null,
   userRole: string | null,
 ) {
-  const worldErr = await requireWorldOwner(database, worldId, userId, userRole,);
+  const worldErr = await requireWorldOwner(database, worldId, userId, userRole, {
+    own: "world.delete_own",
+    any: "world.delete_any",
+  },);
+
   if (worldErr) { return worldErr; }
 
   // All-or-nothing teardown

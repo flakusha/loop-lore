@@ -5,11 +5,13 @@ import { Elysia, } from "elysia";
 import {
   checkChatAccess,
   checkChatSettingsAccess,
+  convertChatToGroup,
   getChat,
   hardDeleteChat,
   migrateChat,
   updateChat,
 } from "../../chat/service";
+import { getOwnedTemplate, } from "../../generation/template-service";
 import { jsonParseOr, } from "../../utils";
 import { ChatIdParams, ChatMigrateBody, ChatRenameBody, ChatUpdateBody, } from "../../validation/schemas";
 import {
@@ -26,9 +28,13 @@ import {
 } from "../http-utils";
 import { archiveRoutes, } from "./archive-routes";
 import { gmGuidanceRoutes, } from "./gm-guidance";
+import { promptSectionsRoutes, } from "./prompt-sections";
 import { promptTemplateRoutes, } from "./prompt-template";
 import { turnSkipRoutes, } from "./turn-skip-routes";
 import type { HandlerOpts, } from "./types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * @param opts
@@ -64,7 +70,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : (result.code === "forbidden" ? HttpStatus.Forbidden : HttpStatus.BadRequest);
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonCreated({ newChatId: result.newChatId, sourceChatId: result.sourceChatId, },);
@@ -105,7 +111,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           // Only pass key-mechanic fields when the client explicitly sent them —
           // Elysia defaults optional enums (mode → "direct", turnStrategy →
-          // "round_robin"), which would otherwise trip the online immutability guard.
+          // "round_robin", and inside gmConfig assistantRole → "off", type →
+          // "llm"), which would otherwise trip the online immutability guard.
+          // gmConfig is a mixed blob: use the raw sub-key set for the guard so
+          // schema-injected defaults are not mistaken for GM-execution edits.
           let rawBody: Record<string, unknown> = {};
           const rawText = (ctx as { rawBodyText?: string }).rawBodyText;
           if (rawText) {
@@ -113,6 +122,12 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
 
           const hasExplicit = (key: string,) => key in rawBody;
+          const rawGmConfig = rawBody.gmConfig;
+
+          if (body.promptTemplateId) {
+            const ownedTemplate = await getOwnedTemplate(database, body.promptTemplateId, userId,);
+            if (!ownedTemplate) { return jsonError("Template not found", HttpStatus.BadRequest,); }
+          }
 
           const result = await updateChat(database, id, {
             name: body.name,
@@ -122,14 +137,19 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             isPinned: body.isPinned,
             isPaused: body.isPaused,
             freezePanel: body.freezePanel,
-            gmConfig: hasExplicit("gmConfig",) ? body.gmConfig : undefined,
+            gmConfig: rawGmConfig && typeof rawGmConfig === "object"
+              ? rawGmConfig as typeof body.gmConfig
+              : undefined,
             renderingOverride: hasExplicit("renderingOverride",) ? body.renderingOverride : undefined,
             thinkingVisibility: body.thinkingVisibility,
             promptOverride: hasExplicit("promptOverride",) ? body.promptOverride : undefined,
+            promptTemplateId: hasExplicit("promptTemplateId",) ? body.promptTemplateId : undefined,
+            authorNote: hasExplicit("authorNote",) ? body.authorNote : undefined,
             quickReplies: hasExplicit("quickReplies",) ? body.quickReplies : undefined,
             outputStylePreset: hasExplicit("outputStylePreset",) ? body.outputStylePreset : undefined,
             customInstructions: hasExplicit("customInstructions",) ? body.customInstructions : undefined,
             autonomyConfig: hasExplicit("autonomyConfig",) ? body.autonomyConfig : undefined,
+            streaming: hasExplicit("streaming",) ? body.streaming : undefined,
             userRole,
           },);
 
@@ -145,7 +165,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError({
                 message: result.message,
                 status,
-                code: result.code as never,
+                code: result.code,
                 data: {
                   fields: result.details.fields,
                   migrateEndpoint: `/api/v1/chats/${id}/migrate`,
@@ -153,7 +173,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               },);
             }
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonResponse({ ok: true, },);
@@ -174,7 +194,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           // Validate name length (1-60 characters)
           if (!body.name || body.name.length === 0 || body.name.length > 60) {
-            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error" as never,);
+            return jsonError("Chat name must be 1-60 characters", HttpStatus.BadRequest, "validation_error",);
           }
 
           // Check for duplicate name among user's chats
@@ -190,7 +210,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError(
               "A chat with this name is already in use",
               HttpStatus.BadRequest,
-              "duplicate_name" as never,
+              "duplicate_name",
             );
           }
 
@@ -207,6 +227,29 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonResponse({ ok: true, },);
         },
         { body: ChatRenameBody, params: ChatIdParams, },
+      )
+      .post(
+        `${prefix}/chats/:id/convert-to-group`,
+        async (ctx: any,) => {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+          const id = (ctx.params as { id: string }).id;
+
+          const result = await convertChatToGroup(database, id, userId, ctx.userRole as string | null,);
+          if ("code" in result) {
+            const statusMap: Record<string, HttpStatusCode> = {
+              not_found: HttpStatus.NotFound,
+              conflict: HttpStatus.Conflict,
+              bad_request: HttpStatus.BadRequest,
+              forbidden: HttpStatus.Forbidden,
+            };
+
+            return jsonError(result.message, statusMap[result.code] ?? HttpStatus.Forbidden, result.code,);
+          }
+
+          return jsonResponse({ ok: true, chatId: result.chatId, addedParticipantIds: result.addedParticipantIds, },);
+        },
+        { params: ChatIdParams, },
       )
       .delete(
         `${prefix}/chats/:id`,
@@ -226,7 +269,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
               ? HttpStatus.NotFound
               : HttpStatus.Forbidden;
 
-            return jsonError(result.message, status, result.code as never,);
+            return jsonError(result.message, status, result.code,);
           }
 
           return jsonNoContent();
@@ -235,6 +278,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .use(gmGuidanceRoutes(opts, prefix,),)
       .use(promptTemplateRoutes(opts, prefix,),)
+      .use(promptSectionsRoutes(opts, prefix,),)
       .use(archiveRoutes(opts, prefix,),)
       .use(turnSkipRoutes(opts, prefix,),)
   );

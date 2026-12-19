@@ -9,8 +9,13 @@
  * location are stubbed per-test in beforeEach and restored in afterEach.
  * No shared DOM, timers, or network. Order-independent.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "../alpine/i18n.test-helper";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+import { describeOrSkip, } from "../../test-utils/isolate-only";
 import type { QuestRow, } from "./quests-parts";
+
+// Serial: tests swap globalThis fetch/location/document per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── minimal fake DOM (querySelector registry + createElement) ──
 
@@ -137,6 +142,18 @@ function page() {
     formatDate(iso: string | null,): string;
     progressPct(q: QuestRow,): number;
     expandQuest(questId: string,): void;
+    showCreateForm: boolean;
+    createName: string;
+    createDescription: string;
+    createType: string;
+    createCategory: string;
+    createPriority: number;
+    confirmDeleteQuest: string;
+    advanceDelta: number;
+    createQuest(): Promise<void>;
+    deleteQuest(questId: string,): Promise<void>;
+    saveQuest(questId: string,): Promise<void>;
+    advanceQuest(questId: string,): Promise<void>;
   };
 }
 
@@ -235,7 +252,10 @@ describe("questsPage — expandQuest", () => {
 
 // ── fetch-backed flows ───────────────────────────────────────
 
-describe("questsPage — loading", () => {
+// ISOLATED-only (loading + write actions): async tests swap fetch/toast per
+// test; a shared-process --concurrent run interleaves another file at await
+// points and swaps the same globals mid-test (passes alone and serially).
+describeOrSkip("questsPage — loading", () => {
   test("loadQuests populates quests, total, and world name, then clears loading", async () => {
     await loadModule();
     const p = page();
@@ -306,4 +326,157 @@ describe("questsPage — loading", () => {
     const questFetches = fetchCalls.filter((c,) => c.url.includes("/quests",));
     expect(questFetches.at(-1,)?.url,).toBe("/api/v1/worlds/w1/quests?page=3&pageSize=20",);
   });
-});
+},);
+
+// ── write actions ──────────────────────────────────────────
+
+describeOrSkip("questsPage — write actions", () => {
+  test("createQuest posts a trimmed body, toasts, resets the form and reloads", async () => {
+    await loadModule();
+    const p = page();
+    p.worldId = "w1";
+    p.createName = "  Find the Relic  ";
+    p.createDescription = "  look nearby  ";
+    p.createType = "collection";
+    p.createCategory = "side";
+    p.createPriority = 0;
+    p.showCreateForm = true;
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "POST"
+        ? jsonResponse({ id: "q1", },)
+        : jsonResponse({ data: [questRow(),], total: 1, },);
+
+    await p.createQuest();
+
+    const post = fetchCalls.find((c,) => c.opts?.method === "POST")!;
+    expect(post.url,).toBe("/api/v1/worlds/w1/quests",);
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({
+      name: "Find the Relic",
+      description: "look nearby",
+      type: "collection",
+      category: "side",
+      priority: 5,
+    },);
+
+    expect(p.showCreateForm,).toBe(false,);
+    expect(p.createName,).toBe("",);
+    expect(p.quests,).toHaveLength(1,);
+    expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest created", },],);
+  });
+
+  test("createQuest ignores a blank name and surfaces server/network errors", async () => {
+    await loadModule();
+    const p = page();
+    p.worldId = "w1";
+    p.createName = "   ";
+    await p.createQuest();
+    expect(fetchCalls,).toHaveLength(0,);
+
+    p.createName = "Relic";
+    fetchImpl = async () => jsonResponse({}, 400,);
+    await p.createQuest();
+    expect(fakeDoc.toasts(),).toEqual([{ type: "error", message: "Network error", },],);
+
+    fetchImpl = async () => {
+      throw new Error("offline",);
+    };
+
+    await p.createQuest();
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+  });
+
+  test("deleteQuest requires confirmation and reloads after a successful DELETE", async () => {
+    await loadModule();
+    const p = page();
+    await p.deleteQuest("q1",);
+    expect(fetchCalls,).toHaveLength(0,);
+
+    p.confirmDeleteQuest = "q1";
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "DELETE" ? jsonResponse({},) : jsonResponse({ data: [], total: 0, },);
+
+    await p.deleteQuest("q1",);
+    expect(fetchCalls[0]!.url,).toBe("/api/v1/quests/q1",);
+    expect(fetchCalls[0]!.opts?.method,).toBe("DELETE",);
+    expect(p.confirmDeleteQuest,).toBe("",);
+    expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest deleted", },],);
+
+    p.confirmDeleteQuest = "q1";
+    fetchImpl = async () => jsonResponse({}, 409,);
+    await p.deleteQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+  });
+
+  test("saveQuest PUTs trimmed edit fields, collapses and reloads on success", async () => {
+    await loadModule();
+    const p = page();
+    p.quests = [questRow(),];
+    p.expandQuest("q1",);
+    p.editName = "  Renamed  ";
+    p.editDescription = "   ";
+    p.editPriority = 0;
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "PUT" ? jsonResponse({},) : jsonResponse({ data: [questRow(),], total: 1, },);
+
+    await p.saveQuest("q1",);
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    expect(put.url,).toBe("/api/v1/quests/q1",);
+    expect(JSON.parse(String(put.opts?.body,),),).toEqual({ name: "Renamed", description: null, priority: 5, },);
+    expect(p.expandedQuest,).toBe("",);
+    expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Quest updated", },],);
+
+    fetchImpl = async () => jsonResponse({}, 422,);
+    await p.saveQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+
+    fetchImpl = async () => {
+      throw new Error("offline",);
+    };
+
+    await p.saveQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+  });
+
+  test("advanceQuest POSTs the delta and applies the returned progress", async () => {
+    await loadModule();
+    const p = page();
+    p.quests = [questRow({ progress: 2, target: 5, },),];
+    p.advanceDelta = 3;
+    fetchImpl = async (_url, opts,) =>
+      opts?.method === "POST" ? jsonResponse({ progress: 4, },) : jsonResponse({ data: [], total: 0, },);
+
+    await p.advanceQuest("q1",);
+    const post = fetchCalls.find((c,) => c.opts?.method === "POST")!;
+    expect(post.url,).toBe("/api/v1/quests/q1/progress",);
+    expect(JSON.parse(String(post.opts?.body,),),).toEqual({ delta: 3, },);
+    expect(p.quests[0]!.progress,).toBe(4,);
+    expect(fakeDoc.toasts(),).toEqual([{ type: "success", message: "Progress advanced", },],);
+
+    fetchImpl = async () => jsonResponse({}, 400,);
+    await p.advanceQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+
+    fetchImpl = async () => {
+      throw new Error("offline",);
+    };
+
+    await p.advanceQuest("q1",);
+    expect(fakeDoc.toasts().at(-1,),).toEqual({ type: "error", message: "Network error", },);
+  });
+
+  test("goToWorld sets the query string; loadWorlds swallows network errors", async () => {
+    await loadModule();
+    const p = page();
+    p.goToWorld("",);
+    expect(fetchCalls,).toHaveLength(0,);
+    p.goToWorld("w2",);
+    expect((globalThis as { location: { search: string } }).location.search,).toBe("?worldId=w2",);
+
+    fetchImpl = async () => {
+      throw new Error("offline",);
+    };
+
+    await expect(p.loadWorlds(),).resolves.toBeUndefined();
+    expect(p.worldOptions,).toEqual([],);
+  });
+},);

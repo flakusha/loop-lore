@@ -143,9 +143,8 @@ export async function loadGateInputs(
  * that fails the base gate, or null when all clear. Two queries total
  * regardless of participant count.
  * @param database
- * @param gateConfig `allowNsfw` toggle and `nsfwMinAge` threshold.
+ * @param gateConfig `allowNsfw` toggle.
  * @param gateConfig.allowNsfw
- * @param gateConfig.nsfwMinAge
  * @param participantUserIds User-backed participant ids (AI/system actors
  *   carry no user and are excluded upstream by `getChatParticipantUserIds`).
  * @param excludeUserId Already-checked requester to skip.

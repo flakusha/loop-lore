@@ -5,6 +5,7 @@ import type { Kysely, Updateable, } from "kysely";
 import type { DB, } from "../../../db";
 import type { SkillLockState, } from "../../../db/enums";
 import { jsonStringifyOr, } from "../../../utils";
+import { applyListWindow, type ListWindowOpts, } from "../../shared/rpg-service-utils";
 import { getLog, rowToSkill, } from "./helpers";
 import type {
   CreateSkillInput,
@@ -79,20 +80,27 @@ export async function getSkill(db: Kysely<DB>, skillId: string,): Promise<Skill 
  * @param db
  * @param actorId
  * @param worldId
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<Skill[]>}
  */
-export async function getActorSkills(db: Kysely<DB>, actorId: string, worldId?: string,): Promise<Skill[]> {
+export async function getActorSkills(
+  db: Kysely<DB>,
+  actorId: string,
+  worldId?: string,
+  opts?: ListWindowOpts,
+): Promise<Skill[]> {
   let query = db
     .selectFrom("character_skills",)
     .where("actor_id", "=", actorId,)
     .orderBy("category", "asc",)
-    .orderBy("name", "asc",);
+    .orderBy("name", "asc",)
+    .orderBy("id", "asc",);
 
   if (worldId) {
     query = query.where("world_id", "=", worldId,);
   }
 
-  const rows = await query.selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row,) => rowToSkill(row,),);
 }
 
@@ -102,6 +110,7 @@ export async function getActorSkills(db: Kysely<DB>, actorId: string, worldId?: 
  * @param actorId
  * @param category
  * @param worldId
+ * @param opts - Optional limit/offset window.
  * @returns {Promise<Skill[]>}
  */
 export async function getSkillsByCategory(
@@ -109,18 +118,20 @@ export async function getSkillsByCategory(
   actorId: string,
   category: SkillCategory,
   worldId?: string,
+  opts?: ListWindowOpts,
 ): Promise<Skill[]> {
   let query = db
     .selectFrom("character_skills",)
     .where("actor_id", "=", actorId,)
     .where("category", "=", category,)
-    .orderBy("level", "desc",);
+    .orderBy("level", "desc",)
+    .orderBy("id", "asc",);
 
   if (worldId) {
     query = query.where("world_id", "=", worldId,);
   }
 
-  const rows = await query.selectAll().execute();
+  const rows = await applyListWindow(query, opts,).selectAll().execute();
   return Array.from(rows, (row,) => rowToSkill(row,),);
 }
 

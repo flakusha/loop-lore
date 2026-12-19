@@ -116,6 +116,7 @@ const EXPECTED_COMMANDS = [
   "omp",
   "orchestrate",
   "persuade",
+  "poll",
   "priority",
   "quest",
   "rag-ask",

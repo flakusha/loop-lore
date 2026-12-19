@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { startInputModeTracking, } from "../a11y/responsive";
 import { $, } from "../dom";
 import {
@@ -11,12 +12,17 @@ import {
   saveLocale,
   type TranslationMap,
 } from "../i18n";
+import { readLocal, writeLocal, } from "../storage";
 import { enforceAgeGate, } from "./age-gate";
 import { registerGotoKeynavHandlers, } from "./keynav-goto";
 import { log as rootLog, } from "./logger";
 import { initTelemetry, } from "./telemetry";
 
 const log = rootLog.child({ module: "app", },);
+
+// Captured while the core bundle evaluates, before locale-init.js rewrites
+// <html lang>; keeps the server-injected catalog authoritative on first visit.
+const injectedLocale = (globalThis.document?.documentElement?.lang ?? "") as Locale;
 
 globalThis.app = function() {
   return {
@@ -54,7 +60,7 @@ globalThis.app = function() {
       globalThis.__appInitCount = initCount;
       log.debug("init", { initCount, },);
 
-      const savedTheme = localStorage.getItem("theme-preference",);
+      const savedTheme = readLocal("theme-preference",);
       if (savedTheme) {
         this.currentTheme = savedTheme;
       }
@@ -102,7 +108,7 @@ globalThis.app = function() {
       }
 
       document.body.classList.toggle("theme-no-icons", themeId === "no-icons",);
-      localStorage.setItem("theme-preference", themeId,);
+      writeLocal("theme-preference", themeId,);
     },
 
     /**
@@ -135,10 +141,16 @@ globalThis.app = function() {
      * @returns {Promise<void>}
      */
     async loadLocale(locale: string,) {
+      if (locale === injectedLocale && Object.keys(globalThis.__localeStrings ?? {},).length > 0) {
+        applyDirection(locale as Locale,);
+        return;
+      }
+
       try {
         const res = await apiFetch(`/locales/${locale}.json`,);
         if (res.ok) {
-          const strings = await res.json() as TranslationMap;
+          const strings = (await safeResponseJson(res,)) as (TranslationMap) | null;
+          if (strings === null) { throw new Error("Malformed JSON response",); }
           this.localeStrings = strings;
           globalThis.__localeStrings = strings as unknown as Record<string, string>;
           applyDirection(locale as Locale,);

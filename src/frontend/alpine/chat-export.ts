@@ -11,11 +11,12 @@ import { chatStateData, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 
-type ExportFormat = "markdown" | "json" | "html" | "text";
+type ExportFormat = "markdown" | "json" | "jsonl" | "html" | "text";
 
 const EXPORT_TYPES: Record<ExportFormat, string> = {
   markdown: "text/markdown",
   json: "application/json",
+  jsonl: "application/x-ndjson",
   html: "text/html",
   text: "text/plain",
 };

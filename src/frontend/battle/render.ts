@@ -10,6 +10,7 @@
  */
 
 import { t, } from "../alpine/i18n";
+import { escapeHtml, } from "../html-escape.js";
 import { renderActionCost, } from "./action-cost.js";
 import {
   actionAvailable,
@@ -18,7 +19,6 @@ import {
   type BattleCombatantView,
   type BattleItemView,
   type BattleView,
-  escapeHtml,
   SOCIAL_ACTIONS,
 } from "./commands.js";
 import { renderEnvironmentalEffects, } from "./environmental-effects.js";
@@ -44,6 +44,7 @@ export interface BattleRenderCallbacks {
 export function renderHeader(battle: BattleView,): HTMLElement {
   const h = document.createElement("div",);
   h.className = "battle-panel-header";
+  // eslint-disable-next-line no-restricted-syntax -- battle.round is a number and status is escapeHtml-d below; no unescaped interpolation
   h.innerHTML = `<strong>Round ${battle.round}</strong> <span class="battle-panel-status">${
     escapeHtml(battle.status,)
   }</span>`;
@@ -106,6 +107,7 @@ export function renderRoster(
     if (acting) { tile.setAttribute("aria-current", "true",); }
     tile.disabled = dead;
 
+    // eslint-disable-next-line no-restricted-syntax -- name and hp values escapeHtml-d; only static markup otherwise
     tile.innerHTML = `
       <span class="battle-combatant-name">${escapeHtml(c.name,)}${acting ? " ➤" : ""}</span>
       <span class="battle-hp">${escapeHtml(String(Math.max(0, c.hp,),),)}/${escapeHtml(String(c.maxHp,),)}</span>

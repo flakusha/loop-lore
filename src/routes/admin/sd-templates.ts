@@ -19,6 +19,34 @@ import type { AdminRouteOpts, } from "./types";
 // SD image-model prompt templates. Mounted under /api/admin/sd-templates to
 // avoid collision with the prompt-template-profiles module at
 // /api/admin/templates (src/routes/admin-templates/).
+
+async function loadProfiles(database: AdminRouteOpts["database"],) {
+  const row = await database
+    .selectFrom("system_config",)
+    .select("value",)
+    .where("key", "=", "sd.templates",)
+    .executeTakeFirst();
+
+  return row ? (jsonParseOr(row.value, {},) as Record<string, unknown>) : {};
+}
+
+async function saveProfiles(database: AdminRouteOpts["database"], profiles: Record<string, unknown>,) {
+  await database
+    .insertInto("system_config",)
+    .values({
+      key: "sd.templates",
+      value: jsonStringifyOr(profiles,),
+      description: "SD image model prompt templates",
+    },)
+    .onConflict((oc,) =>
+      oc.column("key",).doUpdateSet({
+        value: jsonStringifyOr(profiles,),
+        updated_at: new Date().toISOString(),
+      },)
+    )
+    .execute();
+}
+
 /**
  * @param opts
  * @param prefix
@@ -35,13 +63,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
             extractAuth(ctx,);
-            const row = await opts.database
-              .selectFrom("system_config",)
-              .select("value",)
-              .where("key", "=", "sd.templates",)
-              .executeTakeFirst();
-
-            const profiles = row ? jsonParseOr(row.value, {},) : {};
+            const profiles = await loadProfiles(opts.database,);
             return jsonResponse(profiles,);
           }, {
             response: {
@@ -57,13 +79,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               extractAuth(ctx,);
               const { id, } = ctx.params as { id: string };
               const update = ctx.body as Record<string, unknown>;
-              const row = await opts.database
-                .selectFrom("system_config",)
-                .select("value",)
-                .where("key", "=", "sd.templates",)
-                .executeTakeFirst();
-
-              const profiles: Record<string, unknown> = row ? jsonParseOr(row.value, {},) : {};
+              const profiles = await loadProfiles(opts.database,);
               if (!profiles[id]) {
                 return jsonError({
                   message: "Template not found",
@@ -73,21 +89,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               }
 
               profiles[id] = { ...profiles[id], ...update, id, };
-              await opts.database
-                .insertInto("system_config",)
-                .values({
-                  key: "sd.templates",
-                  value: jsonStringifyOr(profiles,),
-                  description: "SD image model prompt templates",
-                },)
-                .onConflict((oc,) =>
-                  oc.column("key",).doUpdateSet({
-                    value: jsonStringifyOr(profiles,),
-                    updated_at: new Date().toISOString(),
-                  },)
-                )
-                .execute();
-
+              await saveProfiles(opts.database, profiles,);
               return jsonResponse(profiles[id],);
             },
             { body: AdminTemplateUpdateBody, response: { 200: t.Any(), 403: ErrorResponse, 404: ErrorResponse, }, },
@@ -100,13 +102,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               extractAuth(ctx,);
               const profile = ctx.body as Record<string, unknown>;
               const id = profile.id as string;
-              const row = await opts.database
-                .selectFrom("system_config",)
-                .select("value",)
-                .where("key", "=", "sd.templates",)
-                .executeTakeFirst();
-
-              const profiles: Record<string, unknown> = row ? jsonParseOr(row.value, {},) : {};
+              const profiles = await loadProfiles(opts.database,);
               if (profiles[id]) {
                 return jsonError({
                   message: "Template already exists",
@@ -116,21 +112,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               }
 
               profiles[id] = profile;
-              await opts.database
-                .insertInto("system_config",)
-                .values({
-                  key: "sd.templates",
-                  value: jsonStringifyOr(profiles,),
-                  description: "SD image model prompt templates",
-                },)
-                .onConflict((oc,) =>
-                  oc.column("key",).doUpdateSet({
-                    value: jsonStringifyOr(profiles,),
-                    updated_at: new Date().toISOString(),
-                  },)
-                )
-                .execute();
-
+              await saveProfiles(opts.database, profiles,);
               return jsonResponse(profile,);
             },
             { body: AdminTemplateCreateBody, response: { 200: t.Any(), 400: ErrorResponse, 403: ErrorResponse, }, },
@@ -140,13 +122,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             if (typeof userId !== "string") { return userId; }
             extractAuth(ctx,);
             const { id, } = ctx.params as { id: string };
-            const row = await opts.database
-              .selectFrom("system_config",)
-              .select("value",)
-              .where("key", "=", "sd.templates",)
-              .executeTakeFirst();
-
-            const profiles: Record<string, unknown> = row ? jsonParseOr(row.value, {},) : {};
+            const profiles = await loadProfiles(opts.database,);
             if (!profiles[id]) {
               return jsonError({
                 message: "Template not found",
@@ -156,21 +132,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             }
 
             delete profiles[id];
-            await opts.database
-              .insertInto("system_config",)
-              .values({
-                key: "sd.templates",
-                value: jsonStringifyOr(profiles,),
-                description: "SD image model prompt templates",
-              },)
-              .onConflict((oc,) =>
-                oc.column("key",).doUpdateSet({
-                  value: jsonStringifyOr(profiles,),
-                  updated_at: new Date().toISOString(),
-                },)
-              )
-              .execute();
-
+            await saveProfiles(opts.database, profiles,);
             return jsonNoContent();
           }, {
             response: {

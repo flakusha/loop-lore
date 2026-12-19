@@ -19,12 +19,21 @@ import { panelsSection, } from "./character-panels-section";
 import { journalKeyphraseSection, } from "./journal-keyphrase-section";
 import { escapeHtml, } from "./layout";
 
-/** Stricter escape for values interpolated inside single- or double-quoted attributes
+/** HTML-attribute escaper for double-quoted attribute values (e.g. `value="..."`).
+ * Delegates to the canonical `escapeHtml` (`Bun.escapeHTML` since the adoption):
+ * the runtime already encodes `'` (`&#x27;`), so the old local `&#39;` append is
+ * gone — same decoded value, one escape table.
+ *
+ * NOT sufficient for single-quoted JS string bodies inside Alpine `x-data` /
+ * `x-on` or inline `<script>` (entities decode before the JS runs, so `&#x27;`
+ * becomes a live quote): those slots need `escapeHtmlAndJsString`
+ * (see `./escape-html`). Current characterId inputs are server-generated UUIDs,
+ * so the dual-context call sites below are not attacker-reachable; switch them
+ * to the dual escaper if ids ever become user-settable.
  * @param str - raw string
- * @returns attribute-escaped string
- * and JavaScript string literals (e.g. `onclick='...'`). Also encodes `'`. */
+ * @returns attribute-escaped string */
 function escapeAttr(str: string,): string {
-  return escapeHtml(str,).replaceAll("'", "&#39;",);
+  return escapeHtml(str,);
 }
 
 const CHARACTER_COMPONENTS_DIR = join(import.meta.dir, "..", "..", "components", "character",);
@@ -113,6 +122,12 @@ export interface EditFormValues {
   recentEntries: Array<{ axis: string; reason: string; recordedAt: string }>;
   /** 5-tier NSFW content rating (sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme). */
   contentRating: string;
+  /** Natural-language voice direction stored in actors.settings. */
+  voiceDescription: string;
+  /** Linked voice-sample audio asset (empty when unset). */
+  voiceSampleAssetId: string;
+  voiceSampleMimeType: string | null;
+  voiceSampleFilename: string | null;
 }
 
 /**
@@ -133,19 +148,38 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
       <form id="char-edit-form" data-testid="character-edit-form">
         <input type="hidden" id="char-avatar-id" value="${escapeAttr(v.avatarId,)}" />
         <input type="hidden" id="char-data-version" value="${v.contentVersion}" />
-        <div class="form-group" style="display:flex;align-items:flex-start;gap:var(--space-4)">
-          <div style="width:80px;height:80px;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:36px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
-            <div id="avatar-preview">${v.avatarHtml}</div>
+        <div class="form-group" style="display:flex;align-items:flex-start;gap:var(--space-4);flex-wrap:wrap">
+          <div style="width:clamp(180px, 36vw, 320px);max-width:100%;aspect-ratio:1;border-radius:var(--radius-md);background:var(--bg-tertiary);display:flex;align-items:center;justify-content:center;font-size:96px;flex-shrink:0;overflow:hidden;border:1px solid var(--border-default)">
+            <div id="avatar-preview" style="width:100%;height:100%">${v.avatarHtml}</div>
           </div>
           <div style="display:flex;flex-direction:column;gap:var(--space-2)">
             <label class="btn btn-secondary" style="cursor:pointer">
               <span id="upload-avatar-label">Upload Avatar</span>
               <input type="file" accept="image/*" style="display:none" id="avatar-input" x-on:change="window.uploadAvatar($event.target)" data-testid="avatar-input" />
             </label>
+            <button type="button" class="btn btn-secondary" x-on:click="window.pickCharacterAvatar()" data-testid="avatar-pick-gallery">Choose from gallery</button>
             ${v.avatarRemoveBtn}
           </div>
         </div>
 ${avatarFocusSection(v,)}
+        <div class="form-group"><label class="form-label" for="edit-voice-desc">Voice Description</label><textarea class="form-input form-textarea" id="edit-voice-desc" rows="2" maxlength="2000" placeholder="Natural-language voice direction, e.g. calm low-pitched narrator">${
+    escapeHtml(v.voiceDescription,)
+  }</textarea></div>
+        <div class="form-group"><label class="form-label" for="voice-input">Voice Sample</label>
+          <input type="hidden" id="char-voice-id" value="${escapeAttr(v.voiceSampleAssetId,)}" />
+          <input type="hidden" id="char-voice-remove" value="" />
+          <label class="btn btn-secondary" style="cursor:pointer"><span>Upload Voice Sample</span>
+            <input type="file" accept="audio/*" style="display:none" id="voice-input" x-on:change="window.uploadVoiceSample($event.target)" />
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" x-on:click="window.clearVoiceSample()">Remove</button>
+          ${
+    v.voiceSampleAssetId
+      ? `<p class="form-hint">Current sample: ${escapeHtml(v.voiceSampleFilename ?? v.voiceSampleAssetId,)} (${
+        escapeHtml(v.voiceSampleMimeType ?? "audio",)
+      }). Uploading another audio file replaces it.</p>`
+      : ""
+  }
+        </div>
         <a class="btn btn-ghost btn-sm open-in-editor" data-editor-path="src/routes/views/character-edit-form.ts" data-editor-line="152" href="#" hidden>Open in $EDITOR</a>
         <div class="form-group"><label class="form-label" for="edit-name">Display Name</label><input class="form-input" type="text" id="edit-name" value="${
     escapeHtml(v.name,)

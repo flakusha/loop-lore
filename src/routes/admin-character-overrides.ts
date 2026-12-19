@@ -9,15 +9,10 @@
  * Requires admin role.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../db";
 import { can, } from "../users/permissions";
 import { AdminOverrideCreateBody, ErrorResponse, Id, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * @param opts

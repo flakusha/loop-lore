@@ -74,6 +74,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
     "summarization",
     "classifier",
     "translator",
+    "rerank",
   ],
   // enums-story
   TurnType: ["character_action", "narration", "gm_injection", "quest_update", "world_event",],
@@ -104,7 +105,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   // enums-content
   ContentEncoding: ["identity", "gzip", "zstd", "brotli",],
   // enums-federation
-  PeerWorkloadClass: ["chat", "image", "aux", "tts", "translation", "embedding", "vision",],
+  PeerWorkloadClass: ["chat", "image", "aux", "tts", "translation", "embedding", "vision", "relay",],
   PeerInstanceKind: ["business", "rpg", "assistant", "dedicated-gpu", "general",],
   PeerAuthMode: ["tls", "host-local",],
   PeerLinkKind: ["loopback", "remote",],

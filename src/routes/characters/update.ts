@@ -15,6 +15,13 @@ import {
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
+import {
+  attachVoiceSample,
+  removeVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -49,7 +56,12 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
-        if (actor.owner_id !== userId && !can(ctx.userRole, "admin.character",)) {
+        const isOwner = actor.owner_id === userId;
+        const canEdit = isOwner
+          ? (can(ctx.userRole, "character.edit_own",) || can(ctx.userRole, "character.edit_any",))
+          : can(ctx.userRole, "character.edit_any",);
+
+        if (!canEdit) {
           return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
@@ -83,6 +95,27 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError({ message: boundary.error.message, status: HttpStatus.UnprocessableEntity, },);
         }
 
+        const { voiceDescription, voiceSampleAssetId, removeVoiceSample: removeRequested, } = ctx.body as {
+          voiceDescription?: unknown;
+          voiceSampleAssetId?: unknown;
+          removeVoiceSample?: unknown;
+        };
+
+        if (
+          (voiceDescription !== undefined && typeof voiceDescription !== "string") ||
+          (voiceSampleAssetId !== undefined && voiceSampleAssetId !== null && typeof voiceSampleAssetId !== "string") ||
+          (removeRequested !== undefined && typeof removeRequested !== "boolean")
+        ) {
+          return jsonError({ message: "Invalid voice field", status: HttpStatus.UnprocessableEntity, },);
+        }
+
+        if (typeof voiceDescription === "string" && voiceDescription.length > VOICE_DESCRIPTION_MAX_CHARS) {
+          return jsonError({
+            message: `Voice description exceeds ${VOICE_DESCRIPTION_MAX_CHARS} characters`,
+            status: HttpStatus.UnprocessableEntity,
+          },);
+        }
+
         const updates = buildActorUpdates(ctx.body,);
         // Spec-required fields (description/personality/appearance + wardrobe) are
         // enforced at the import/validator layer, not on partial PUTs: actors rows
@@ -110,6 +143,16 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           updates.settings = settingsResult.value;
         }
 
+        if (voiceDescription !== undefined) {
+          const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
+          const merged = settingsWithVoiceDescription(currentSettings, voiceDescription,);
+          if (!merged) {
+            return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
+          }
+
+          updates.settings = merged;
+        }
+
         // Use optimistic locking
         const result = await updateWithVersionCheck(
           database,
@@ -121,6 +164,20 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!result.ok) {
           return jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+        }
+
+        if (typeof voiceSampleAssetId === "string" && voiceSampleAssetId !== "") {
+          const attached = await attachVoiceSample({
+            database,
+            actorId: ctx.params.actorId,
+            assetId: voiceSampleAssetId,
+            userId,
+            userRole: ctx.userRole,
+          },);
+
+          if (!attached.ok) { return voiceAttachError(attached.reason,); }
+        } else if (removeRequested === true) {
+          await removeVoiceSample({ database, actorId: ctx.params.actorId, },);
         }
 
         return jsonResponse({ ok: true, contentVersion: actor.row_version + 1, },);

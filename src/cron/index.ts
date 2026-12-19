@@ -4,6 +4,7 @@
 // src/cron/index.ts — Cron scheduler barrel.
 
 export { type AppSchedulerDeps, startAppScheduler, } from "./boot";
+export { type CatchUpResult, recordJobSuccess, runCronCatchUp, } from "./catch-up";
 export { defaultJobs, } from "./jobs";
 export { defineJob, getScheduler, setScheduler, startScheduler, } from "./registry";
 export type {

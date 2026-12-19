@@ -12,22 +12,44 @@
  * What needs the engine is the key router, and it only needs `addInputListener`
  * + `injectDebugInput`, which work on an unstarted TUI.
  */
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, readFileSync, } from "node:fs";
-import { dirname, } from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import { dirname, join, } from "node:path";
+import { writeSessionToken, } from "../auth/session-token";
+import { resetEffectiveServerBindForTests, resolveInstanceDir, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { safeFetch, } from "../utils";
-import { AppShell, createTUIApp, TUI_LOG_PATH, TUIApp, } from "./app";
+import { AdminStatusOverlay, } from "./admin-status-overlay";
+import {
+  AppShell,
+  createTUIApp,
+  firstRunStatus,
+  NO_PROVIDERS_STATUS,
+  NOT_SIGNED_IN_STATUS,
+  SERVER_STARTING_STATUS,
+  SERVER_UNREACHABLE_STATUS,
+  TUIApp,
+  tuiLogPath,
+} from "./app";
 import { bindGlobalKeys, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
 import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, } from "./harness";
+import { HelpOverlay, } from "./help-overlay";
+import { LoginOverlay, } from "./login-overlay";
+import { MenuList, } from "./menu";
 import { setFetch as setModelsFetch, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
-import { ProcessTerminal, TUI, visibleWidth, } from "./pi";
-import { stripRows, } from "./test-support";
+import { initThemeSync, onTerminalAppearanceChange, ProcessTerminal, theme, TUI, visibleWidth, } from "./pi";
+import { SettingsOverlay, } from "./settings-overlay";
+import { stripRows, until, } from "./test-support";
+import { UserKeysOverlay, } from "./user-keys-overlay";
+
+import { API_BASE, setApiBase, } from "./chat/api";
+import type { StartLocalServer, } from "./local-server";
 
 interface HostLog {
   status: string[];
@@ -41,6 +63,18 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const harness = createHarnessView({},);
   const chatPicker = new ChatPicker({ onSelect: () => {}, },);
   const models = new ModelsOverlay({},);
+  const settings = new SettingsOverlay({
+    onSignIn: () => {},
+    onKeys: () => {},
+    onAdmin: () => {},
+    onModels: () => {},
+    onRefresh: () => {},
+  },);
+
+  const admin = new AdminStatusOverlay({},);
+  const help = new HelpOverlay();
+  const login = new LoginOverlay({},);
+  const userKeys = new UserKeysOverlay({},);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
   const host: KeyBindingHost = {
@@ -50,7 +84,21 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     chatPicker,
     harness,
     models,
-    isTyping: () => chat.isInputFocused() || chatPicker.isPromptOpen(),
+    settings,
+    admin,
+    help,
+    login,
+    userKeys,
+    isTyping: () => {
+      if (login.isTyping() || userKeys.isTyping()) { return true; }
+      if (chatPicker.isPromptOpen()) { return true; }
+      if (
+        settings.isVisible() || admin.isVisible() || models.isVisible() ||
+        harness.isVisible() || chatPicker.isVisible() || help.isVisible()
+      ) { return false; }
+
+      return chat.isInputFocused();
+    },
     updateStatus: (msg,) => log.status.push(msg,),
     refreshProviderHealth: () => {
       log.healthRefreshes++;
@@ -67,6 +115,25 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
 afterEach(() => {
   setAssetFetch(safeFetch,);
   setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
+
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
+
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
+
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
 },);
 
 /**
@@ -98,9 +165,34 @@ afterEach(() => {
   }
 },);
 
+afterEach(() => {
+  for (const app of createdApps) {
+    app.tui.stop();
+  }
+
+  createdApps.length = 0;
+  if (savedLogger !== null) {
+    setGlobalLogger(savedLogger,);
+  }
+},);
+
 function trackApp(app: TUIApp,): TUIApp {
   createdApps.push(app,);
   return app;
+}
+
+const originalApiBase = API_BASE;
+
+beforeAll(() => {
+  initThemeSync();
+},);
+
+/** Every app test injects a fake handle; no real spawn or network. */
+function readyAutostart(apiBase: string = API_BASE,): StartLocalServer {
+  return async () => ({
+    state: "ready",
+    handle: { apiBase, stop: async (): Promise<void> => undefined, },
+  });
 }
 
 describe("global key router", () => {
@@ -132,6 +224,33 @@ describe("global key router", () => {
     expect(() => host.tui.injectDebugInput("q",)).toThrow("exit",);
   });
 
+  it("? opens the help overlay without quitting and toggles it closed", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.handleTab(); // transcript focus: `?` is no longer text
+    host.tui.injectDebugInput("?",);
+    expect(log.exits,).toBe(0,);
+    expect(host.help.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("?",);
+    expect(host.help.isVisible(),).toBe(false,);
+  });
+
+  it("F4 opens the help overlay", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.tui.injectDebugInput("\x1bOS",); // F4
+    expect(host.help.isVisible(),).toBe(true,);
+  });
+
+  it("? is ordinary text while an input is focused", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.focusInput();
+    host.tui.injectDebugInput("?",);
+    expect(log.status,).toEqual([],);
+    expect(log.exits,).toBe(0,);
+  });
+
   it("F1 toggles the picker; F3 refreshes the harness on open", async () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
@@ -152,6 +271,16 @@ describe("global key router", () => {
     expect(refreshes,).toBe(1,);
   });
 
+  it("q types into chat while the asset sidebar is visible", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.assets.toggle();
+    expect(host.assets.isVisible(),).toBe(true,);
+    expect(host.chat.isInputFocused(),).toBe(true,);
+    expect(() => host.tui.injectDebugInput("q",)).not.toThrow();
+    expect(log.exits,).toBe(0,);
+  });
+
   it("F2 toggles the asset sidebar and reports state", () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
@@ -160,6 +289,48 @@ describe("global key router", () => {
     expect(log.status.at(-1,),).toBe("Assets: visible",);
     host.tui.injectDebugInput("\x1bOQ",);
     expect(host.assets.isVisible(),).toBe(false,);
+  });
+
+  it("F2 is ignored while a full-screen overlay is open", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.settings.show();
+    host.tui.injectDebugInput("\x1bOQ",); // F2
+    expect(host.assets.isVisible(),).toBe(false,);
+    expect(log.status,).toEqual([],);
+  });
+
+  it("F7 toggles settings and Esc dismisses it without quitting", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[18~",); // F7
+    expect(host.settings.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("\x1b",);
+    expect(host.settings.isVisible(),).toBe(false,);
+    expect(log.exits,).toBe(0,);
+  });
+
+  it("F8 toggles the read-only admin dashboard", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.admin.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[19~",); // F8
+    expect(host.admin.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("\x1b[19~",);
+    expect(host.admin.isVisible(),).toBe(false,);
+  });
+
+  it("q dismisses settings while the chat input is focused", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[18~",);
+    expect(host.chat.isInputFocused(),).toBe(true,);
+    host.tui.injectDebugInput("q",);
+    expect(host.settings.isVisible(),).toBe(false,);
+    expect(log.exits,).toBe(0,);
   });
 
   it("F5 refreshes provider health and the active chat", async () => {
@@ -178,11 +349,38 @@ describe("global key router", () => {
     expect(loads,).toBe(1,);
   });
 
-  it("Ctrl+L clears the message display", () => {
+  it("F5 is ignored while a full-screen overlay is open", async () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
+    let loads = 0;
+    host.chat.loadMessages = async () => {
+      loads++;
+    };
+
+    host.chat.setChatId("chat-1",);
+    host.settings.refresh = async () => {};
+    host.settings.show();
+
+    host.tui.injectDebugInput("\x1b[15~",); // F5
+    const nextTick = Promise.withResolvers<void>();
+    setImmediate(nextTick.resolve,);
+    await nextTick.promise;
+    expect(log.healthRefreshes,).toBe(0,);
+    expect(loads,).toBe(0,);
+    expect(log.status,).toEqual([],);
+  });
+
+  it("Ctrl+L re-probes the appearance and clears the message display", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    let probes = 0;
+    host.tui.terminal.refreshAppearance = () => {
+      probes++;
+    };
+
     host.chat.addMessage({ id: "1", role: "user", content: "x", },);
     host.tui.injectDebugInput("\x0c",);
+    expect(probes,).toBe(1,);
     expect(host.chat.itemCount,).toBe(0,);
     expect(log.status.at(-1,),).toBe("display cleared",);
   });
@@ -204,13 +402,14 @@ describe("AppShell layout", () => {
   it("renders body rows plus a full-width status bar that survives re-render", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 12,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 12, },);
     shell.setStatus(" Loop Lore  |  ready",);
 
     const first = shell.render(40,) as string[];
     expect(first,).toHaveLength(12,);
     const statusRow = first.at(-1,)!;
-    expect(statusRow,).toContain("\x1b[44m",);
+    expect(statusRow,).toContain(theme.getBgAnsi("statusLineBg",),);
+    expect(statusRow,).toContain(theme.getFgOnBgAnsi("text", "statusLineBg",),);
     expect(stripRows([statusRow,],)[0]!.length,).toBe(40,);
 
     const again = shell.render(40,) as string[];
@@ -220,7 +419,7 @@ describe("AppShell layout", () => {
   it("splits the body 70/30 with a divider while the sidebar is visible", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 10,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
 
     const without = shell.render(100,) as string[];
     expect(without[0],).not.toContain("│",);
@@ -237,7 +436,7 @@ describe("AppShell layout", () => {
   it("renders the chat at full width without the sidebar below the 25-column split minimum", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 10,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
     shell.setStatus(" Loop Lore  |  ready",);
     assets.show();
 
@@ -252,6 +451,61 @@ describe("AppShell layout", () => {
     expect(wide.every((row,) => visibleWidth(row,) <= 80),).toBe(true,);
     expect(wide[0],).toContain("│",);
   });
+
+  it("keeps the asset sidebar reachable as a one-line strip below the split minimum", () => {
+    const chat = new ChatWidget({},);
+    const assets = new AssetView({},);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
+    shell.setStatus("ready",);
+    assets.show();
+
+    const rows = stripRows(shell.render(20,) as string[],);
+    expect(rows.every((row,) => visibleWidth(row,) <= 20),).toBe(true,);
+    expect(rows.at(-2,),).toContain("No assets",);
+    expect(rows.at(-1,),).toContain("ready",);
+  });
+});
+
+describe("theme following", () => {
+  it("recolors status and selected menu rows on a light appearance switch and requests a repaint", async () => {
+    setModelsFetch(<T,>(): Promise<{ ok: true; data: T; status: 200; headers: Headers }> =>
+      Promise.resolve({ ok: true, data: { providers: [], } as T, status: 200, headers: new Headers(), },)
+    );
+
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    const shell = (app as unknown as { shell: AppShell }).shell;
+    const menu = new MenuList({ rows: () => ["row",], onSelect: () => {}, },);
+    const originalRequestRender = app.tui.requestRender.bind(app.tui,);
+
+    try {
+      onTerminalAppearanceChange("dark",);
+      await until(() => !theme.isLight);
+      const darkStatusBg = theme.getBgAnsi("statusLineBg",);
+      const darkSelectedBg = theme.getBgAnsi("selectedBg",);
+      expect(shell.render(40,).at(-1,)!,).toContain(darkStatusBg,);
+      expect((menu.render(20,) as string[])[0]!,).toContain(darkSelectedBg,);
+
+      let repaints = 0;
+      app.tui.requestRender = () => {
+        repaints++;
+      };
+
+      onTerminalAppearanceChange("light",);
+      await until(() => theme.isLight);
+      const lightStatusBg = theme.getBgAnsi("statusLineBg",);
+      const lightSelectedBg = theme.getBgAnsi("selectedBg",);
+      expect(lightStatusBg,).not.toBe(darkStatusBg,);
+      expect(lightSelectedBg,).not.toBe(darkSelectedBg,);
+      expect(shell.render(40,).at(-1,)!,).toContain(lightStatusBg,);
+      expect(shell.render(40,).at(-1,)!,).not.toContain(darkStatusBg,);
+      expect((menu.render(20,) as string[])[0]!,).toContain(lightSelectedBg,);
+      expect(repaints,).toBeGreaterThanOrEqual(1,);
+    } finally {
+      app.tui.requestRender = originalRequestRender;
+      onTerminalAppearanceChange("dark",);
+      await until(() => !theme.isLight);
+    }
+  }, 15000,);
 });
 
 describe("TUIApp smoke", () => {
@@ -260,7 +514,7 @@ describe("TUIApp smoke", () => {
       Promise.resolve({ ok: true, data: { providers: [], } as T, status: 200, headers: new Headers(), },)
     );
 
-    const app = trackApp(createTUIApp(),);
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     expect(app,).toBeInstanceOf(TUIApp,);
     expect(app.chat.getChatId(),).toBeNull();
@@ -268,10 +522,111 @@ describe("TUIApp smoke", () => {
     expect(app.harness.isVisible(),).toBe(false,);
     expect(app.chatPicker.isVisible(),).toBe(false,);
     expect(app.models.isVisible(),).toBe(false,);
+    expect(app.settings.isVisible(),).toBe(false,);
+    expect(app.admin.isVisible(),).toBe(false,);
+    expect(app.login.isVisible(),).toBe(false,);
+    expect(app.userKeys.isVisible(),).toBe(false,);
     expect(app.isTyping(),).toBe(true,); // chat input focused at boot
 
     app.updateStatus("still here",);
     app.tui.stop();
+  }, 15000,);
+});
+
+describe("first-run status", () => {
+  const savedStateDir = process.env.LOOP_LORE_STATE_DIR;
+  const savedInstance = process.env.LOOP_LORE_INSTANCE;
+
+  /** Private status row, read only to assert the first-paint hint. */
+  interface StatusProbe {
+    statusMessage: string;
+  }
+
+  function statusOf(app: TUIApp,): string {
+    const probe = app as unknown as StatusProbe; // private field; no public accessor
+    return probe.statusMessage;
+  }
+
+  /** Stub only the public provider route the health refresh uses. */
+  function stubHealth(mode: "empty" | "offline",): void {
+    setModelsFetch(
+      (async () =>
+        mode === "offline"
+          ? { ok: false, error: new Error("offline",), status: 502, headers: new Headers(), }
+          : { ok: true, data: { providers: [], }, status: 200, headers: new Headers(), }) as Parameters<
+          typeof setModelsFetch
+        >[0],
+    );
+  }
+
+  beforeEach(() => {
+    process.env.LOOP_LORE_STATE_DIR = mkdtempSync(join(tmpdir(), "ll-tui-first-run-",),);
+    process.env.LOOP_LORE_INSTANCE = "first-run-test";
+  },);
+
+  afterEach(() => {
+    if (savedStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+    else { process.env.LOOP_LORE_STATE_DIR = savedStateDir; }
+
+    if (savedInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+    else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
+  },);
+
+  it("keeps the ready hint visible in an 80-column bar", () => {
+    const ready = firstRunStatus(true, "ready",);
+    expect(ready.length,).toBeLessThanOrEqual(80,);
+    expect(ready,).toContain("F7 settings",);
+    expect(ready,).toContain("F8 admin",);
+    expect(ready,).toContain("? help",);
+  });
+
+  it("paints a bounded starting state before the ready verdict", () => {
+    const starting = firstRunStatus(true, "starting",);
+    expect(starting.length,).toBeLessThanOrEqual(80,);
+    expect(starting,).toContain("starting local server",);
+    expect(starting,).toBe(SERVER_STARTING_STATUS,);
+  });
+
+  it("swaps the API base and settles from starting to ready", async () => {
+    stubHealth("empty",);
+    writeSessionToken("jwt-ready",);
+    const app = trackApp(createTUIApp({
+      startLocalServer: readyAutostart("http://127.0.0.1:4123",),
+    },),);
+
+    expect(statusOf(app,),).toContain("starting local server",);
+    await until(() => statusOf(app,) === NO_PROVIDERS_STATUS);
+    expect(API_BASE,).toBe("http://127.0.0.1:4123",);
+  }, 15000,);
+
+  it("degrades a timed-out boot to the unreachable hint", async () => {
+    stubHealth("offline",);
+    writeSessionToken("jwt-timeout",);
+    const app = trackApp(createTUIApp({
+      startLocalServer: async () => ({ state: "unavailable", }),
+    },),);
+
+    expect(statusOf(app,),).toContain("starting local server",);
+    await until(() => statusOf(app,) === SERVER_UNREACHABLE_STATUS);
+  }, 15000,);
+
+  it("tells a fresh instance how to sign in", async () => {
+    stubHealth("empty",);
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    expect(statusOf(app,),).toContain("starting local server",);
+    await until(() => statusOf(app,) === NOT_SIGNED_IN_STATUS);
+  }, 15000,);
+
+  it("names the next fix for an unreachable server and for no providers", async () => {
+    writeSessionToken("jwt-first-run",);
+
+    stubHealth("offline",);
+    const offline = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    await until(() => statusOf(offline,) === SERVER_UNREACHABLE_STATUS);
+
+    stubHealth("empty",);
+    const empty = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    await until(() => statusOf(empty,) === NO_PROVIDERS_STATUS);
   }, 15000,);
 });
 
@@ -287,7 +642,7 @@ describe("TUI logging", () => {
   // records in a file and carries no console transport at all.
   it("leaves the TUI logger with a file transport and no console transport", () => {
     stubHealth();
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     const logger = getLogger() as unknown as { transports: { name: string }[] };
     const names = logger.transports.map((transport,) => transport.name);
@@ -301,7 +656,7 @@ describe("TUI logging", () => {
   // earlier run cannot satisfy the assertion.
   it("writes the TUI's structured log to the TUI log path", async () => {
     stubHealth();
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     const marker = `tui log path probe ${Date.now()}-${Math.random()}`;
     const logger = getLogger();
@@ -309,9 +664,41 @@ describe("TUI logging", () => {
 
     await logger.flush();
 
-    expect(dirname(TUI_LOG_PATH,),).toBe(".tmp/tui",);
-    expect(existsSync(TUI_LOG_PATH,),).toBe(true,);
-    expect(readFileSync(TUI_LOG_PATH, "utf8",),).toContain(marker,);
+    const logPath = tuiLogPath();
+    expect(dirname(logPath,),).toBe(join(resolveInstanceDir(), "logs",),);
+    expect(existsSync(logPath,),).toBe(true,);
+    expect(readFileSync(logPath, "utf8",),).toContain(marker,);
+  });
+
+  it("creates an empty TUI log file at startup without a log entry", () => {
+    stubHealth();
+    const scratch = join(import.meta.dir, "..", "..", ".tmp",);
+    mkdirSync(scratch, { recursive: true, },);
+    const stateDir = mkdtempSync(join(scratch, "tui-eager-log-",),);
+    const savedStateDir = process.env.LOOP_LORE_STATE_DIR;
+    const savedInstance = process.env.LOOP_LORE_INSTANCE;
+
+    resetEffectiveServerBindForTests();
+    try {
+      process.env.LOOP_LORE_STATE_DIR = stateDir;
+      process.env.LOOP_LORE_INSTANCE = "eager-log-test";
+      const logPath = tuiLogPath();
+      expect(existsSync(logPath,),).toBe(false,);
+
+      trackApp(createTUIApp(),);
+
+      expect(existsSync(logPath,),).toBe(true,);
+      expect(readFileSync(logPath, "utf8",),).toBe("",);
+    } finally {
+      if (savedStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+      else { process.env.LOOP_LORE_STATE_DIR = savedStateDir; }
+
+      if (savedInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
+
+      resetEffectiveServerBindForTests();
+      rmSync(stateDir, { recursive: true, force: true, },);
+    }
   });
 
   // `createLogger` adopts the global root with `??=`: when a root already
@@ -328,7 +715,7 @@ describe("TUI logging", () => {
 
     expect(names(),).toContain("console",);
 
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     expect(names(),).not.toContain("console",);
   });

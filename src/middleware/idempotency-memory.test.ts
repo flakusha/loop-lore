@@ -5,13 +5,18 @@
  * Tests for the in-memory idempotency backend.
  *
  * Exercises the contract that the `idempotent()` factory depends on:
- * get/markInFlight/recordResponse/release/clear are all synchronous
- * (the table backend mirrors this contract, so the cross-instance behaviour
- * is verified in `idempotency-table.test.ts`).
+ * get/markInFlight/recordResponse/release/clear are synchronous and
+ * getAsync resolves the same lookup; the table backend's hydrate path is
+ * verified in `idempotency-table.test.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
-import { createMemoryBackend, } from "./idempotency-memory";
+import {
+  createMemoryBackend,
+  IDEMPOTENCY_CACHE_MAX_ENTRIES,
+  type InMemoryEntry,
+  sweepCache,
+} from "./idempotency-memory";
 
 const META = { method: "POST", route: "/api/x", userId: "user-1", };
 
@@ -27,6 +32,13 @@ describe("createMemoryBackend", () => {
   test("returns null for absent keys", () => {
     const backend = createMemoryBackend(60_000,);
     expect(backend.get("k",),).toBeNull();
+  });
+
+  test("getAsync resolves the synchronous lookup result", async () => {
+    const backend = createMemoryBackend(60_000,);
+    expect(await backend.getAsync("k",),).toBeNull();
+    backend.markInFlight("k", META,);
+    expect((await backend.getAsync("k",))?.inFlight,).toBe(true,);
   });
 
   test("markInFlight reserves a slot that get returns with inFlight=true", () => {
@@ -90,5 +102,65 @@ describe("createMemoryBackend", () => {
     backend.clear();
     expect(backend.get("a",),).toBeNull();
     expect(backend.get("b",),).toBeNull();
+  });
+
+  test("cap evicts the oldest completed entries and never an in-flight slot", () => {
+    const backend = createMemoryBackend(60_000,);
+    backend.markInFlight("live", META,);
+    const total = IDEMPOTENCY_CACHE_MAX_ENTRIES + 5;
+    for (let i = 0; i < total; i++) {
+      backend.markInFlight(`k-${i}`, META,);
+      backend.recordResponse(`k-${i}`, META, {
+        status: 200,
+        headers: {},
+        body: "ok",
+        startedAt: Date.now(),
+      },);
+
+      vi.advanceTimersByTime(1,);
+    }
+
+    expect(backend.get("k-0",),).toBeNull();
+    expect(backend.get(`k-${total - 1}`,)?.body,).toBe("ok",);
+    expect(backend.get("live",)?.inFlight,).toBe(true,);
+  });
+});
+
+describe("sweepCache", () => {
+  test("drops expired completed entries and never touches in-flight slots", () => {
+    const now = Date.now();
+    const cache = new Map<string, InMemoryEntry>();
+    cache.set("expired", {
+      status: 200,
+      headers: {},
+      body: "old",
+      inFlight: false,
+      startedAt: now - 10_000,
+      completedAt: now - 5_000,
+    },);
+
+    cache.set("fresh", {
+      status: 200,
+      headers: {},
+      body: "new",
+      inFlight: false,
+      startedAt: now - 500,
+      completedAt: now - 500,
+    },);
+
+    cache.set("live", {
+      status: 0,
+      headers: {},
+      body: "",
+      inFlight: true,
+      startedAt: now - 50_000,
+      completedAt: null,
+    },);
+
+    sweepCache(cache, 1_000,);
+
+    expect(cache.has("expired",),).toBe(false,);
+    expect(cache.has("fresh",),).toBe(true,);
+    expect(cache.has("live",),).toBe(true,);
   });
 });

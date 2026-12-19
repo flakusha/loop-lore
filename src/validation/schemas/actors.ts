@@ -11,11 +11,18 @@ import {
   AgentTypeSchema,
   ContentRatingSchema,
   DisplayName,
-  Id,
   OptionalId,
 } from "./primitives";
 
 // ── Actor routes ───────────────────────────────────────────
+
+/**
+ * Cap for actor system prompts. Mirrors the per-chat prompt override cap
+ * (`chats.prompt_override`, chat.ts) and the GM system prompt cap
+ * (primitives.ts): an owner must not be able to store an unbounded prompt
+ * that is injected into every generation.
+ */
+const MAX_SYSTEM_PROMPT_LENGTH = 20_000;
 
 export const ActorCreateBody = t.Object({
   displayName: DisplayName,
@@ -23,7 +30,7 @@ export const ActorCreateBody = t.Object({
   agentType: t.Optional(AgentTypeSchema,),
   contentRating: t.Optional(ContentRatingSchema,),
   description: t.Optional(t.String(),),
-  systemPrompt: t.Optional(t.String(),),
+  systemPrompt: t.Optional(t.String({ maxLength: MAX_SYSTEM_PROMPT_LENGTH, },),),
   assetId: OptionalId,
   tags: t.Optional(t.String(),),
   personality: t.Optional(t.String(),),
@@ -39,7 +46,7 @@ export const ActorUpdateBody = t.Object({
   displayName: t.Optional(DisplayName,),
   contentRating: t.Optional(ContentRatingSchema,),
   description: t.Optional(t.String(),),
-  systemPrompt: t.Optional(t.String(),),
+  systemPrompt: t.Optional(t.String({ maxLength: MAX_SYSTEM_PROMPT_LENGTH, },),),
   avatarAssetId: OptionalId,
   personality: t.Optional(t.String(),),
   appearance: t.Optional(t.String(),),
@@ -72,8 +79,11 @@ export const ActorUpdateBody = t.Object({
   additionalProperties: true,
 },);
 
+// Actor ids are TEXT primary keys, not UUID-only: seeded templates carry
+// stable ids like `tpl-detective-morgan` (src/characters/seed/identity.ts).
+// A UUID format here rejected every preseeded character before the row lookup.
 export const ActorIdParams = t.Object({
-  actorId: Id,
+  actorId: t.String({ minLength: 1, },),
 },);
 
 /** Body for the admin approve/reject review decisions. `reason` is optional —

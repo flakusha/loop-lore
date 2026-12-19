@@ -24,7 +24,7 @@
   only. Settings access: any owner, `role_in_chat = "gm"`, or admin
   (`src/chat/service/access.ts` `checkChatSettingsAccess`).
 - `chats.purpose` column (nullable text, no enum enforcement) — `src/db/schema-core.ts`.
-- `chats.encryption_level` (`none|standard|private`; default out-of-enum `"public"`, not enforced by the pipeline — epic Known Issue) — `src/db/schema-manifest.ts`.
+- `chats.encryption_level` (`none|standard|at-rest`): new chats default to `standard` (code-level `DEFAULT_ENCRYPTION_LEVEL`, `src/db/enums-core/flags.ts`); a `standard` write without the server master key fails closed instead of downgrading to plaintext — pass `none` explicitly to opt out; existing `none` rows are counted at startup (`encryption.none-tier`) for scheduled re-encryption — `src/db/schema-manifest.ts`.
 - Per-chat encryption keys — `src/crypto/` (see `docs/spec/encryption-workflow.md`).
 - GM steering notes shipped via the separate whitenotes/shadow-notes system — `src/routes/gm-notes/` (see `docs/spec/gm-shadow-notes.md`); this is NOT the spec's `steering_notes` table.
 

@@ -11,6 +11,7 @@ import type { TlsConfig, } from "../schema";
 
 export const SERVER_DEFAULTS = {
   port: 3000,
+  httpsPort: 0,
   host: "localhost",
   trustProxy: false,
   tls: {
@@ -22,6 +23,7 @@ export const SERVER_DEFAULTS = {
 /** */
 export class ServerSection {
   port = SERVER_DEFAULTS.port;
+  httpsPort? = SERVER_DEFAULTS.httpsPort;
   host = SERVER_DEFAULTS.host;
   trustProxy? = SERVER_DEFAULTS.trustProxy;
   publicOrigin?: string;
@@ -54,6 +56,14 @@ export const serverMeta = {
       maximum: 65_535,
       default: SERVER_DEFAULTS.port,
       description: "Server port (0 = random)",
+    },
+    httpsPort: {
+      type: "integer",
+      minimum: 0,
+      maximum: 65_535,
+      default: SERVER_DEFAULTS.httpsPort,
+      description:
+        "HTTPS server port (0 = random). Env: SERVER_HTTPS_PORT. Never derived from server.port — port 0 boot must not bind privileged 443.",
     },
     host: { type: "string", default: SERVER_DEFAULTS.host, description: "Server host", },
     trustProxy: {

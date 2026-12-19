@@ -41,6 +41,7 @@ export const INTERNAL_TRAITS_SECTION = `
               <div><label class="form-label" for="cope-conflict" style="font-size:var(--text-sm)">Conflict Style</label><input class="form-input" type="text" id="cope-conflict" placeholder="e.g. avoid, confront" /></div>
             </div>
           </div>
+          <div class="form-group">
             <label class="form-label">Approach Tendencies</label>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-3)">
               <div><label class="form-label" for="approach-decision" style="font-size:var(--text-sm)">Decision Style</label><input class="form-input" type="text" id="approach-decision" placeholder="e.g. analytical, impulsive" /></div>

@@ -11,6 +11,7 @@
  * guard.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { log as rootLog, } from "../logger";
 import type { ParticipantRow, } from "./derived";
@@ -26,7 +27,9 @@ const log = rootLog.child({ module: "story-state-api", },);
 export async function fetchChatDetail(chatId: string,): Promise<StoryChatDetail | null> {
   const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
   if (!res.ok) { return null; }
-  return await res.json() as StoryChatDetail;
+  const parsedJson: unknown = await safeResponseJson(res,);
+  if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+  return parsedJson as StoryChatDetail;
 }
 
 /**
@@ -38,7 +41,8 @@ export async function fetchWorldName(worldId: string,): Promise<string | null> {
   try {
     const res = await apiFetch(`/api/v1/worlds/${worldId}`,);
     if (!res.ok) { return null; }
-    const world = await res.json() as { name?: string };
+    const world = await safeResponseJson(res,) as { name?: string };
+    if (world === null) { throw new Error("Malformed JSON response",); }
     return world.name ?? null;
   } catch (error) {
     log.warn("World name load failed", { worldId, error, },);
@@ -54,7 +58,8 @@ export async function fetchWorldName(worldId: string,): Promise<string | null> {
 export async function fetchStoryTurns(chatId: string,): Promise<StoryTurnRow[]> {
   const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns?pageSize=50`,);
   if (!res.ok) { return []; }
-  const data = await res.json() as { data?: StoryTurnRow[] };
+  const data = await safeResponseJson(res,) as { data?: StoryTurnRow[] };
+  if (data === null) { throw new Error("Malformed JSON response",); }
   return data.data ?? [];
 }
 
@@ -83,7 +88,8 @@ export async function fetchQuests(worldId: string,): Promise<StoryQuest[]> {
     // A mid-walk failure keeps what was already collected rather than
     // throwing away a partial log; the next refresh retries from page 1.
     if (!res.ok) { return quests; }
-    const body = await res.json() as { data?: StoryQuest[]; pagination?: { total?: number } };
+    const body = await safeResponseJson(res,) as { data?: StoryQuest[]; pagination?: { total?: number } };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     const rows = body.data ?? [];
     quests.push(...rows,);
     // Two independent stop conditions: a short page means the last page, and
@@ -110,7 +116,8 @@ export async function fetchLocationState(locationId: string,): Promise<LocationS
   try {
     const res = await apiFetch(`/api/v1/locations/${locationId}/state`,);
     if (!res.ok) { return null; }
-    const row = await res.json() as Record<string, unknown>;
+    const row = await safeResponseJson(res,) as Record<string, unknown>;
+    if (row === null) { throw new Error("Malformed JSON response",); }
     const state = (row.state as Record<string, unknown>) ?? row;
     return {
       timeOfDay: typeof state.time_of_day === "string" ? state.time_of_day : null,
@@ -137,7 +144,9 @@ export async function fetchNpcsAt(
   try {
     const res = await apiFetch(`/api/v1/worlds/${worldId}/npcs-at/${locationId}`,);
     if (!res.ok) { return null; }
-    return await res.json() as { actorId: string; displayName: string }[];
+    const parsedJson2: unknown = await safeResponseJson(res,);
+    if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson2 as { actorId: string; displayName: string }[];
   } catch (error) {
     log.warn("NPC-at-location load failed", { worldId, locationId, error, },);
     return null;
@@ -153,7 +162,9 @@ export async function fetchParticipants(chatId: string,): Promise<ParticipantRow
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
     if (!res.ok) { return null; }
-    return await res.json() as ParticipantRow[];
+    const parsedJson3: unknown = await safeResponseJson(res,);
+    if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
+    return parsedJson3 as ParticipantRow[];
   } catch (error) {
     log.warn("Participants load failed", { chatId, error, },);
     return null;

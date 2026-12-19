@@ -17,6 +17,7 @@ import { stripRows, tick, until, } from "../test-support";
 import { setFetch, } from "./api";
 import { ChatWidget, } from "./index";
 import type { ChatWidgetOptions, } from "./types";
+import { setFetch as setVnFetch, } from "./vn-prompts";
 
 const realFetch = safeFetch;
 const calls: { url: string; options: SafeFetchOptions }[] = [];
@@ -26,26 +27,28 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
 }
 
 function route(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    if (url.endsWith("/messages",)) {
-      return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
-    }
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/messages",)) {
+        return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
+      }
 
-    if (url.includes("/commands",)) {
-      return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
-    }
+      if (url.includes("/commands",)) {
+        return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
+      }
 
-    if (url.endsWith("/generation/image",)) {
-      return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
-    }
+      if (url.endsWith("/generation/image",)) {
+        return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
+      }
 
-    if (url.endsWith("/assets",) && options?.method === "POST") {
-      return ok({ id: "up-1", } as T,);
-    }
+      if (url.endsWith("/assets",) && options?.method === "POST") {
+        return ok({ id: "up-1", } as T,);
+      }
 
-    return ok({} as T,);
-  },);
+      return ok({} as T,);
+    },
+  );
 }
 
 beforeEach(() => {
@@ -56,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   calls.length = 0;
   setFetch(realFetch,);
+  setVnFetch(realFetch,);
 },);
 
 function build(overrides: ChatWidgetOptions = {},): ChatWidget {
@@ -88,6 +92,30 @@ describe("ChatWidget transcript", () => {
     expect(chat.itemCount,).toBe(0,);
   });
 
+  it("prependMessages puts an older page above and drops rows already present", () => {
+    const chat = build();
+    chat.setMessages([
+      { id: "2", role: "assistant", content: "two", },
+      { id: "3", role: "user", content: "three", },
+    ],);
+
+    chat.prependMessages([
+      { id: "1", role: "user", content: "one", },
+      { id: "2", role: "assistant", content: "two", },
+    ],);
+
+    expect(chat.messages.map((message,) => message.id),).toEqual(["1", "2", "3",],);
+    expect(chat.transcriptLines,).toEqual([
+      "{bold}user{/bold}: one",
+      "{bold}assistant{/bold}: two",
+      "{bold}user{/bold}: three",
+    ],);
+
+    // A page already fully present is a no-op, never a duplicate.
+    chat.prependMessages([{ id: "1", role: "user", content: "one", },],);
+    expect(chat.messages,).toHaveLength(3,);
+  });
+
   it("showTyping/hideTyping keep exactly one placeholder, removed by row", () => {
     const chat = build();
     chat.addMessage({ id: "1", role: "user", content: "one", },);
@@ -109,6 +137,49 @@ describe("ChatWidget transcript", () => {
     expect(chat.itemCount,).toBe(1,);
   });
 
+  it("resolving a numbered prompt removes only its rows when a stream row follows", async () => {
+    const vnRoute = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.includes("/vn-choices?sceneIndex=0",)) {
+        return ok({ choices: [{ id: "c-1", label: "Open the door", },], } as T,);
+      }
+
+      if (url.includes("/vn-questions?sceneIndex=0",)) {
+        return ok({ questions: [], } as T,);
+      }
+
+      if (url.endsWith("/vn-choices/c-1/select",)) {
+        return ok({ choice: { label: "Opened", }, } as T,);
+      }
+
+      return ok({} as T,);
+    };
+
+    setFetch(vnRoute,);
+    setVnFetch(vnRoute,);
+
+    const chat = build();
+    chat.setChatId("chat-1",);
+    await chat.refreshVnPrompts();
+
+    const promptRow = "{bold}{magenta-fg}Choice 1){/magenta-fg}{/bold} Open the door: Open the door";
+    const streamRow = "{cyan-fg}draft reply{/cyan-fg}";
+    expect(chat.transcriptLines,).toEqual([promptRow,],);
+
+    // A live stream row takes over the tail after the prompt block was rendered.
+    chat.setStreamContent("draft reply",);
+    expect(chat.transcriptLines,).toEqual([promptRow, streamRow,],);
+
+    chat.input.setValue("1",);
+    chat.input.submit();
+    await tick(4,);
+
+    expect(chat.transcriptLines,).toEqual([
+      streamRow,
+      "{bold}system{/bold}: Choice selected: Opened",
+    ],);
+  });
+
   it("render lays out transcript, strip and framed input", () => {
     const chat = build();
     chat.setBodyHeight(10,);
@@ -118,6 +189,23 @@ describe("ChatWidget transcript", () => {
     expect(rows.join("\n",),).toContain("user: hello",);
     expect(rows.at(-3,),).toContain("┌",); // input frame top
     expect(rows.at(-1,),).toContain("└",); // input frame bottom
+  });
+
+  it("reflows wrapped transcript rows on width change while keeping tagged source", () => {
+    const chat = build();
+    chat.setBodyHeight(30,);
+    chat.addMessage({ id: "1", role: "user", content: "word ".repeat(20,).trim(), },);
+    expect(chat.transcriptLines,).toHaveLength(1,);
+    expect(chat.transcriptLines[0],).toContain("{bold}user{/bold}: ",);
+
+    const narrow = stripRows(chat.render(20,),);
+    const wide = stripRows(chat.render(60,),);
+    const wordRows = (rows: string[],): number => rows.filter((row,) => row.includes("word",)).length;
+
+    expect(wordRows(narrow,),).toBeGreaterThan(wordRows(wide,),);
+    expect(narrow.join("\n",),).toContain("word",);
+    expect(wide.join("\n",),).toContain("word",);
+    expect(chat.transcriptLines,).toHaveLength(1,);
   });
 });
 
@@ -243,8 +331,8 @@ describe("ChatWidget focus + completion", () => {
     chat.setChatId("chat-1",);
     await tick(2,);
 
-    chat.input.setValue("/h",);
-    chat.input.onChange?.();
+    chat.input.handleInput("/",);
+    chat.input.handleInput("h",);
     await tick(2,);
 
     const withHint = stripRows(chat.render(60,),).join("\n",);

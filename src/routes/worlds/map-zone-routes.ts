@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 250
+// size-allow: 300
 
 /**
  * Map ZONE routes (063).
@@ -12,17 +12,21 @@
  * `/worlds/:worldId/maps/:mapId/zones`, matching the table's map ownership.
  */
 import { Elysia, t, } from "elysia";
+import type { Transaction, } from "kysely";
 import { ZoneType, } from "../../db/enums-story";
+import type { DB, } from "../../db/schema";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   anchorZoneToLocation,
+  deleteZone,
   listZones,
+  MapError,
   resolveZoneAtPoint,
   upsertZone,
 } from "../../worlds/maps";
 import type { Zone, ZoneInput, } from "../../worlds/maps";
-import { jsonResponse, } from "../http-utils";
+import { jsonNoContent, jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import { mapGate, MapSchemas, mapServiceErrorResponse, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
@@ -40,7 +44,7 @@ const ZONE_TYPES = Object.values(ZoneType,) as [ZoneType, ...ZoneType[],];
  * @returns 404 when the map is missing or belongs to another world, else null
  */
 async function requireMapInWorld(
-  database: HandleOpts["database"],
+  database: HandleOpts["database"] | Transaction<DB>,
   worldId: string,
   mapId: string,
 ): Promise<Response | null> {
@@ -58,7 +62,7 @@ async function requireMapInWorld(
  * @returns 404 when the zone is missing or belongs to another world, else null
  */
 async function requireZoneInWorld(
-  database: HandleOpts["database"],
+  database: HandleOpts["database"] | Transaction<DB>,
   worldId: string,
   zoneId: string,
 ): Promise<Response | null> {
@@ -75,6 +79,7 @@ async function requireZoneInWorld(
 
 /** Body accepted when creating or replacing a zone. */
 const ZoneBody = t.Object({
+  zoneId: t.Optional(t.String(),),
   name: t.String({ minLength: 1, },),
   zoneType: t.Optional(t.UnionEnum(ZONE_TYPES,),),
   x: t.Integer(),
@@ -97,31 +102,8 @@ const PointQuery = t.Object({
   z: t.Optional(t.Number(),),
 },);
 
-/** Zone-list envelope shared by the two zone reads. */
-const ZoneListResponse = {
-  200: t.Object({ data: t.Array(MapSchemas.Zone,), },),
-  401: ErrorResponse,
-  404: ErrorResponse,
-};
-
-/** Point-resolve envelope: the zone, or null when the point is off-map. */
-const ZoneAtPointResponse = {
-  200: t.Object({ data: t.Union([MapSchemas.Zone, t.Null(),],), },),
-  401: ErrorResponse,
-  404: ErrorResponse,
-};
-
-/** Response of the anchor POST. */
-const AnchorResponse = {
-  200: MapSchemas.Zone,
-  400: ErrorResponse,
-  401: ErrorResponse,
-  403: ErrorResponse,
-  404: ErrorResponse,
-};
-
 /**
- * Map zone routes: upsert, list, anchor to a location, and point resolve.
+ * Map zone routes: create/update/delete, list, anchor to a location, and point resolve.
  * @param opts handler options carrying the DB handle
  * @param prefix route prefix
  * @returns {Elysia} the map zone routes plugin
@@ -129,6 +111,8 @@ const AnchorResponse = {
 export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
   const { database, } = opts;
   const ownerGate = mapGate(database, requireWorldOwner,);
+  // ponytail: owner gate runs in beforeHandle, outside the write tx; moving it
+  // inside only matters if mid-request role demotions also need serialising.
   const accessGate = mapGate(database, requireWorldAccess,);
 
   return new Elysia({ name: "worlds-map-zones", },)
@@ -138,9 +122,11 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
         const scoped = await requireMapInWorld(database, ctx.params.worldId as string, ctx.params.mapId as string,);
         if (scoped) { return scoped; }
         try {
+          const body = ctx.body as ZoneInput & { zoneId?: string };
           const zone = await upsertZone(database, {
             mapId: ctx.params.mapId as string,
-            input: ctx.body as ZoneInput,
+            input: body,
+            zoneId: body.zoneId,
           },);
 
           return jsonResponse(zone, 201,);
@@ -151,13 +137,75 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: ZoneBody,
-        response: { 201: MapSchemas.Zone, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
-        detail: {
+        response: { 201: MapSchemas.Zone, 400: ErrorResponse, ...routeAuthError(), 403: ErrorResponse, },
+        ...routeDetail({
           summary: "Create map zone",
           description:
             "Add a rectangular region to a map. Boundaries are inclusive on all four edges. Owner/admin only.",
           tags: ["Worlds",],
-        },
+        },),
+      },
+    )
+    .put(
+      `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
+      async (ctx: any,) => {
+        const body = ctx.body as ZoneInput & { zoneId?: string };
+        try {
+          if (body.zoneId !== undefined && body.zoneId !== ctx.params.zoneId) {
+            throw new MapError("Zone id in body does not match the path",);
+          }
+
+          const result = await database.transaction().execute(async (trx,) => {
+            const scoped = await requireZoneInWorld(trx, ctx.params.worldId as string, ctx.params.zoneId as string,);
+            if (scoped) { return scoped; }
+            return upsertZone(trx, {
+              mapId: ctx.params.mapId as string,
+              zoneId: ctx.params.zoneId as string,
+              input: body,
+            },);
+          },);
+
+          return result instanceof Response ? result : jsonResponse(result,);
+        } catch (error) {
+          return mapServiceErrorResponse(error,);
+        }
+      },
+      {
+        beforeHandle: [ownerGate,],
+        body: ZoneBody,
+        ...routeSpec({
+          response: { 200: MapSchemas.Zone, 400: ErrorResponse, 403: ErrorResponse, },
+          summary: "Replace map zone",
+          description: "Replace a zone's geometry and metadata. The path zone id wins; owner/admin only.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .delete(
+      `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
+      async (ctx: any,) => {
+        try {
+          const scoped = await database.transaction().execute(async (trx,) => {
+            const refused = await requireZoneInWorld(trx, ctx.params.worldId as string, ctx.params.zoneId as string,);
+            if (refused) { return refused; }
+            await deleteZone(trx, ctx.params.zoneId as string,);
+
+            return null;
+          },);
+
+          return scoped ?? jsonNoContent();
+        } catch (error) {
+          return mapServiceErrorResponse(error,);
+        }
+      },
+      {
+        beforeHandle: [ownerGate,],
+        ...routeSpec({
+          response: { 204: t.Void(), },
+          summary: "Delete map zone",
+          description: "Remove a zone from a map. Owner/admin only.",
+          tags: ["Worlds",],
+        },),
       },
     )
     .get(
@@ -170,12 +218,12 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       },
       {
         beforeHandle: [accessGate,],
-        response: ZoneListResponse,
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Array(MapSchemas.Zone,), },), },
           summary: "List map zones",
           description: "Every zone on a map, ordered by layer then position.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
@@ -198,12 +246,12 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [ownerGate,],
         body: t.Object({ locationId: t.String({ minLength: 1, },), },),
-        response: AnchorResponse,
-        detail: {
+        ...routeSpec({
+          response: { 200: MapSchemas.Zone, 400: ErrorResponse, 403: ErrorResponse, },
           summary: "Anchor zone to location",
           description: "Link a zone to the fractal location it stands for. Owner/admin only.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
@@ -224,13 +272,13 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         beforeHandle: [accessGate,],
         query: PointQuery,
-        response: ZoneAtPointResponse,
-        detail: {
+        ...routeSpec({
+          response: { 200: t.Object({ data: t.Union([MapSchemas.Zone, t.Null(),],), },), },
           summary: "Resolve zone at a tile",
           description: "The zone covering a tile, or null when the point falls outside every zone. " +
             "Boundary tiles on all four edges are inside the zone.",
           tags: ["Worlds",],
-        },
+        },),
       },
     );
 }

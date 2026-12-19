@@ -13,8 +13,8 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { copyFileSync, existsSync, mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { createSnapshot, } from "./backup-sqlite";
-import { compareRowCounts, } from "./validate-backup-restore";
+import { BACKUP_DIR, createSnapshot, } from "./backup-sqlite";
+import { compareRowCounts, REPO_TMP, } from "./validate-backup-restore";
 
 const SEED_ROWS = 200;
 const CONCURRENT_ROWS = 200;
@@ -67,6 +67,9 @@ describe("createSnapshot", () => {
   test("an idle source restores to a clean database with matching row counts", async () => {
     const backupPath = join(workDir, "backup_idle.db",);
     await createSnapshot(sourcePath, backupPath,);
+    // VACUUM INTO produces a self-contained snapshot with no WAL sidecars.
+    expect(existsSync(`${backupPath}-wal`,),).toBe(false,);
+    expect(existsSync(`${backupPath}-shm`,),).toBe(false,);
 
     const restored = restoreFrom(backupPath, "restored_idle.db",);
     expect(integrityCheck(restored,),).toBe("ok",);
@@ -95,8 +98,14 @@ describe("createSnapshot", () => {
       insert.run(id, `live-${id}-${BODY_PAD}`,);
       liveWritten++;
     }
-    app.exec("PRAGMA wal_checkpoint(PASSIVE);",);
+    // TRUNCATE is the deterministic worst case from the ticket reproduction:
+    // it folds every WAL frame into the main file and resets the WAL, which is
+    // exactly the interleaving that made a copyFileSync pair lose the schema.
+    app.exec("PRAGMA wal_checkpoint(TRUNCATE);",);
     await snapshot;
+    // VACUUM INTO produces a self-contained snapshot with no WAL sidecars.
+    expect(existsSync(`${backupPath}-wal`,),).toBe(false,);
+    expect(existsSync(`${backupPath}-shm`,),).toBe(false,);
     app.close();
 
     const restored = restoreFrom(backupPath, "restored_live.db",);
@@ -159,5 +168,16 @@ describe("compareRowCounts", () => {
     } finally {
       restored.close();
     }
+  });
+});
+
+describe("repo-local scratch defaults", () => {
+  test("backup and validation defaults stay under the repo .tmp, not the OS temp root", () => {
+    const repoTmp = join(import.meta.dir, "..", ".tmp",);
+    expect(REPO_TMP,).toBe(repoTmp,);
+    if (!process.env.BACKUP_DIR) {
+      expect(BACKUP_DIR,).toBe(join(repoTmp, "backups",),);
+    }
+    expect(REPO_TMP.startsWith(tmpdir(),),).toBe(false,);
   });
 });

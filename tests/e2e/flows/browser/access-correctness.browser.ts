@@ -229,10 +229,13 @@ describe("Access control E2E", () => {
       try {
         await page.goto(`${ctx.url}/worlds/${WORLD_ID}`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
         // The #world-detail container htmx-loads /dynamic/worlds/:id/detail on page load.
+        // Inaccessible worlds answer with the not-found shell instead (no
+        // container at all), which is an equally settled state.
         await page.waitForFunction(
           () => {
             const el = document.querySelector("#world-detail",);
-            return !!el && el.children.length > 0 && !(el.textContent || "").includes("⏳",);
+            if (!el) { return /not found/i.test(document.body.textContent || "",); }
+            return el.children.length > 0 && !(el.textContent || "").includes("⏳",);
           },
           null,
           { timeout: 15_000, },

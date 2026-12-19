@@ -19,6 +19,7 @@ import type { Db, } from "../db";
 import { createSqliteDialect, } from "../db";
 import type { DB, } from "../db/schema";
 import { upsertPeer, } from "../federation/coordinator";
+import { meshBearerAuthorization, meshRetractProof, retractMaterial, } from "../federation/mesh-proof";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { federationRoutes, } from "./federation";
 
@@ -31,7 +32,7 @@ function configWith(federation: Partial<FederationConfig>,): Config {
     enabled: federation.enabled ?? true,
     seeds: federation.seeds ?? [],
     peers: federation.peers ?? [],
-    meshPsk: federation.meshPsk ?? "",
+    meshPsk: federation.meshPsk ?? "retract-test-psk",
     duplication: federation.duplication ?? { mode: "trusted", peers: [], },
   };
 
@@ -110,12 +111,29 @@ describe("mesh-retract", () => {
    * @param db
    * @param body
    */
+  const PSK = "retract-test-psk";
+
+  /**
+   * Sign a retract body as a peer would.
+   * @param body Retraction request
+   */
+  async function proofed(body: { contentId: string; origin: string },) {
+    return { ...body, proof: await meshRetractProof(PSK, retractMaterial(body.contentId, body.origin,),), };
+  }
+
+  /**
+   * @param db
+   * @param body
+   */
   async function retract(db: Db, body: unknown,): Promise<Response> {
     const app = federationRoutes({ config: configWith({ enabled: true, },), database: db, },);
     return app.handle(
       new Request("http://localhost/api/mesh-retract", {
         method: "POST",
-        headers: { "content-type": "application/json", },
+        headers: {
+          "content-type": "application/json",
+          authorization: await meshBearerAuthorization(PSK,),
+        },
         body: JSON.stringify(body,),
       },),
     );
@@ -127,7 +145,7 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_B, state: "trusted", },);
     await seedDelivery(db, "shared-content", PEER_A,);
 
-    const res = await retract(db, { contentId: "shared-content", origin: PEER_B, },);
+    const res = await retract(db, await proofed({ contentId: "shared-content", origin: PEER_B, },),);
 
     expect(res.status,).toBe(403,);
     expect(await originOf(db, "shared-content",),).toBe(PEER_A,);
@@ -138,10 +156,31 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
     await seedDelivery(db, "own-content", PEER_A,);
 
-    const res = await retract(db, { contentId: "own-content", origin: PEER_A, },);
+    const res = await retract(db, await proofed({ contentId: "own-content", origin: PEER_A, },),);
 
     expect(res.status,).toBe(200,);
     expect(await originOf(db, "own-content",),).toBeUndefined();
+  });
+
+  test("a trusted origin without proof cannot delete a delivery", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
+    await seedDelivery(db, "unproven-content", PEER_A,);
+
+    const app = federationRoutes({ config: configWith({ enabled: true, },), database: db, },);
+    const res = await app.handle(
+      new Request("http://localhost/api/mesh-retract", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: await meshBearerAuthorization(PSK,),
+        },
+        body: JSON.stringify({ contentId: "unproven-content", origin: PEER_A, },),
+      },),
+    );
+
+    expect(res.status,).toBe(401,);
+    expect(await originOf(db, "unproven-content",),).toBe(PEER_A,);
   });
 
   test("an untrusted peer claiming the owning origin is rejected", async () => {
@@ -150,7 +189,7 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_B, state: "pending", },);
     await seedDelivery(db, "pending-content", PEER_A,);
 
-    const res = await retract(db, { contentId: "pending-content", origin: PEER_B, },);
+    const res = await retract(db, await proofed({ contentId: "pending-content", origin: PEER_B, },),);
 
     expect(res.status,).toBe(403,);
     expect(await originOf(db, "pending-content",),).toBe(PEER_A,);
@@ -161,7 +200,7 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
     await seedDelivery(db, "kept-content", PEER_A,);
 
-    const res = await retract(db, { contentId: "missing-content", origin: PEER_A, },);
+    const res = await retract(db, await proofed({ contentId: "missing-content", origin: PEER_A, },),);
 
     expect(res.status,).toBe(404,);
     expect(await originOf(db, "kept-content",),).toBe(PEER_A,);
@@ -186,8 +225,8 @@ describe("mesh-retract", () => {
     const res = await app.handle(
       new Request("http://localhost/api/mesh-retract", {
         method: "POST",
-        headers: { "content-type": "application/json", },
-        body: JSON.stringify({ contentId: "rebound-content", origin: PEER_A, },),
+        headers: { "content-type": "application/json", authorization: await meshBearerAuthorization(PSK,), },
+        body: JSON.stringify(await proofed({ contentId: "rebound-content", origin: PEER_A, },),),
       },),
     );
 
@@ -204,7 +243,7 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
     await seedDelivery(db, "path-content", `${PEER_A}/some/path`,);
 
-    const res = await retract(db, { contentId: "path-content", origin: PEER_A, },);
+    const res = await retract(db, await proofed({ contentId: "path-content", origin: PEER_A, },),);
 
     expect(res.status,).toBe(200,);
     expect(await originOf(db, "path-content",),).toBeUndefined();
@@ -227,14 +266,30 @@ describe("mesh-retract", () => {
     const res = await app.handle(
       new Request("http://localhost/api/mesh-retract", {
         method: "POST",
-        headers: { "content-type": "application/json", },
-        body: JSON.stringify({ contentId: "nonowner-content", origin: PEER_B, },),
+        headers: { "content-type": "application/json", authorization: await meshBearerAuthorization(PSK,), },
+        body: JSON.stringify(await proofed({ contentId: "nonowner-content", origin: PEER_B, },),),
       },),
     );
 
     expect(res.status,).toBe(403,);
     expect(deleteCompiled,).toBe(false,);
     expect(await originOf(db, "nonowner-content",),).toBe(PEER_A,);
+  });
+
+  test("a body proof signed for another origin cannot delete", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
+    await upsertPeer(db, { origin: PEER_B, state: "trusted", },);
+    await seedDelivery(db, "forged-content", PEER_A,);
+
+    const res = await retract(db, {
+      contentId: "forged-content",
+      origin: PEER_A,
+      proof: await meshRetractProof(PSK, retractMaterial("forged-content", PEER_B,),),
+    },);
+
+    expect(res.status,).toBe(401,);
+    expect(await originOf(db, "forged-content",),).toBe(PEER_A,);
   });
 
   test("a non-canonical spelling of the owning origin still retracts", async () => {
@@ -244,7 +299,7 @@ describe("mesh-retract", () => {
     await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
     await seedDelivery(db, "slash-content", PEER_A,);
 
-    const res = await retract(db, { contentId: "slash-content", origin: `${PEER_A}/`, },);
+    const res = await retract(db, await proofed({ contentId: "slash-content", origin: `${PEER_A}/`, },),);
 
     expect(res.status,).toBe(200,);
     expect(await originOf(db, "slash-content",),).toBeUndefined();

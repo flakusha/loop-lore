@@ -144,6 +144,53 @@ checks are the routes' own guards (`requireWorldOwner`, `checkWorldOwnership`,
 Source: `src/assistant/commands/{apply,modify,import,clone}.ts`,
 `entity-patch.ts` (patch grammar), `entity-patch-spec.ts` (per-kind fields).
 
+
+## Mutation approval contract (preview → confirm → apply)
+
+Every assistant command that mutates persistent state follows one contract:
+the command NEVER persists — it validates, assembles a preview, and returns
+a `CommandResult` whose `action` names the mutation and whose
+`actionPayload` carries everything the confirm step needs. The frontend
+confirm dialog renders that payload; only the user's approval POSTs the real
+HTTP route, which re-runs its own access guards. A rejected or stale preview
+never reaches a route, and parse-time checks (patch grammar, enum ranges,
+duplicate tuples) run BEFORE the user is shown a confirmation they cannot
+fulfil.
+
+### Commands using the contract
+
+- `/create` — entity draft preview; approval POSTs `POST /api/chats/:id/create-entity`
+  (quality gates from `src/assistant/quality/entity-creation.ts` run before the preview).
+- `/apply`, `/modify`, `/add`, `/clone`, `/import` — the entity modification
+  family above; preview names every row the confirm touches.
+- `/adapt` — adapted entity is persisted only after confirmation, as a NEW
+  entity in the target world via the same create-entity confirm route.
+- `/duplicate` — confirm attributes the new row to the confirming caller.
+- `/link` — approval POSTs `/api/assets/:id/links` (owner-gated).
+- `/world-update`, `/world-delete` — preview action per mutation
+  (`src/assistant/commands/worlds-mutate.ts`).
+- `/item-transfer`, `/item-drop`, `/item-pickup` — preview names the
+  destination (`src/assistant/commands/items-instance.ts`).
+
+### Composition with the guard
+
+The contract composes with the tool guard, it does not replace it. On
+dispatch, a command passes: role gate → valves → capability guard →
+handler → audit. The `write-*` capability tags (`write-chat`, `write-memory`,
+`write-asset`, `write-world`, `write-lore`, `write-character`) all map to the
+`review` tier in `src/assistant/capabilities.ts`; the review-tier judge
+audits natural-language tool calls, while slash commands stay exempt from the
+judge by design (the caller invoked them explicitly — the preview→confirm
+step IS the approval). The audit trail records the guarded call either way.
+
+### Explicitly not covered
+
+There is no shared approval store and no generic respond endpoint: each
+command owns its preview payload and pairs it with its own route. A
+consolidation (one pending-action store plus a respond path) is tracked in
+`.plan/tickets/TASK-consolidate-per-command-assistant-confirm-flows-into-a-share.md`
+(pure refactor, no behaviour change).
+
 ## Command Access Tiers
 
 Commands have access tiers based on world rules:
@@ -288,6 +335,12 @@ dispatch directly. For an unqualified `/regen`, the decision gate chooses:
 
 The gate is a pure, typed decision step; it does not fire automatically
 mid-pipeline — it only shapes what an explicit `/regen` invocation does.
+
+The AUX GM-tool detection call is fronted by a keyword pre-gate controlled by
+`assistant.gmToolKeywordGate` (default `true`, config-file only). The gate
+suppresses only that AUX detection call when the message cannot name a GM
+tool; on gate error it fails open (the AUX call proceeds). The slash-command
+GM-tool path is never suppressed.
 
 
 `CommandContext` carries `chatId`, `roleInChat`, `userId`, `userRole`, `db`,

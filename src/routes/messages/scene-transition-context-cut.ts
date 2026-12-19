@@ -12,9 +12,11 @@ import {
   createTransition,
   type MessageRef,
   promoteMessagesToMemories,
+  selectMessagesForPromotion,
 } from "../../chat";
 import { estimateTokens, } from "../../chat/token-utils";
 import type { TransitionSource, } from "../../chat/types/transitions";
+import { MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { toErrorMessage, } from "../../utils";
 import { log, } from "./helpers";
@@ -49,7 +51,7 @@ export async function applyContextCut(
     ] = await Promise.allSettled([
       database
         .selectFrom("messages",)
-        .select(["id", "role", "content", "created_at",],)
+        .select(["id", "role", "content", "content_plaintext", "key_id", "created_at",],)
         .where("chat_id", "=", chatId,)
         .where("visibility", "=", "visible",)
         .orderBy("created_at", "asc",)
@@ -73,22 +75,48 @@ export async function applyContextCut(
     const chatCtx = chatCtxResult.value;
     const participants = participantsResult.value;
 
-    const messageRefs: MessageRef[] = Array.from(promotionCandidates, (m,) => ({
-      messageId: m.id,
-      role: m.role,
-      content: m.content ?? "",
-      tokenCount: estimateTokens(m.content ?? "",),
-      createdAt: m.created_at,
-    }),);
+    // Plaintext-mirror rule (same as `memory/extraction-burst.ts`): for
+    // encrypt-at-rest / compressed chats `messages.content` is ciphertext —
+    // promote the plaintext mirror and skip rows that have no mirror.
+    const messageRefs: MessageRef[] = Array.from(promotionCandidates, (m,) => {
+      if (m.key_id && !m.content_plaintext) { return null; }
+      const content = m.content_plaintext ?? m.content ?? "";
+      const ref: MessageRef = {
+        messageId: m.id,
+        role: m.role,
+        content,
+        tokenCount: estimateTokens(content,),
+        createdAt: m.created_at,
+      };
 
+      return ref;
+    },).filter((m,): m is MessageRef => m !== null);
+
+    const maxTokens = chatCtx?.context_max_tokens ?? 4000;
+    // The same pure selection the promotion pipeline runs below, so exactly
+    // the rows it considered are the ones hidden afterwards.
+    const promotedMessageIds = selectMessagesForPromotion(messageRefs, maxTokens,);
     promotedMemoryIds = await promoteMessagesToMemories(database, {
       messages: messageRefs,
-      maxTokens: chatCtx?.context_max_tokens ?? 4000,
+      maxTokens,
       actorId: actorId ?? "",
       chatId,
       worldId: chatCtx?.world_id ?? null,
       participantIds: Array.from(participants, (p,) => p.actor_id,),
     },);
+
+    // A context cut must actually shrink the window (CM-context-cut-no-cut):
+    // the promoted rows now live as memories, so hide them from the prompt
+    // history. `auto_hidden` keeps them out of the chat-history section
+    // (visible-only filter) without destroying them. Runs only after a
+    // successful promotion - a failed promotion leaves history intact.
+    if (promotedMessageIds.length > 0) {
+      await database
+        .updateTable("messages",)
+        .set({ visibility: MessageVisibility.AutoHidden, },)
+        .where("id", "in", promotedMessageIds,)
+        .execute();
+    }
   } catch (error) {
     log().warn("Context cut memory promotion failed", {
       chatId,

@@ -12,7 +12,7 @@ import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
 import type { OmniSearchResults, OmniSearchState, } from "./types";
 
-const EMPTY_RESULTS: OmniSearchResults = { chats: [], messages: [], assets: [], };
+const EMPTY_RESULTS: OmniSearchResults = { chats: [], messages: [], assets: [], characters: [], };
 
 globalThis.omniSearch = function(): OmniSearchState {
   // Monotonic request id: a slow earlier response must never overwrite a
@@ -31,7 +31,8 @@ globalThis.omniSearch = function(): OmniSearchState {
      * @returns {number}
      */
     total() {
-      return this.results.chats.length + this.results.messages.length + this.results.assets.length;
+      return this.results.chats.length + this.results.messages.length + this.results.assets.length +
+        this.results.characters.length;
     },
 
     /**
@@ -71,6 +72,7 @@ globalThis.omniSearch = function(): OmniSearchState {
           chats: data.chats ?? [],
           messages: data.messages ?? [],
           assets: data.assets ?? [],
+          characters: data.characters ?? [],
         };
       } catch {
         if (seq !== requestSeq) { return; }
@@ -96,6 +98,14 @@ globalThis.omniSearch = function(): OmniSearchState {
      */
     openAsset(assetId: string,) {
       void openAssetPreview(assetId,);
+    },
+
+    /**
+     * Open the character edit page for a character hit.
+     * @param characterId
+     */
+    openCharacter(characterId: string,) {
+      globalThis.location.assign(`/character/${encodeURIComponent(characterId,)}/edit`,);
     },
   };
 };

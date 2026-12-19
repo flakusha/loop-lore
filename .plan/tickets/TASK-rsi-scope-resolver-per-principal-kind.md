@@ -3,7 +3,7 @@
 
 # TASK: RSI scope resolver per principal kind
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-rsi-repo-access
@@ -22,5 +22,16 @@ AC: no behavior change yet — pure resolver plus unit tests per kind.
 
 **Acceptance Criteria:**
 
-- [ ] No behavior change yet — pure resolver plus unit tests per kind
-- [ ] User/user-worktree = pass-through (explicit root param); internal-service = repo worktree root; external-agent = its assigned worktree
+- [x] No behavior change yet — pure resolver plus unit tests per kind
+- [x] User/user-worktree = pass-through (explicit root param); internal-service = repo worktree root; external-agent = its assigned worktree
+
+## Resolution
+
+Verified 2026-12-19 (lane `rsi-scope-resolver-1219`): the resolver already
+ships as `resolveScopeRoot` in
+`src/integrations/harness/repo-access/principal-scope.ts` with the per-kind
+matrix in `principal-scope.test.ts` (user/user-worktree pass through the
+explicit root, internal-service = git toplevel with fail-closed detection,
+external-agent = realpath-verified `tree/` worktree). The guard consumer now
+selects its root through it (`ScopeGuardInput.principal`,
+`src/harness/worktree-scope.ts`).

@@ -12,7 +12,7 @@ import { DisplayName, Id, } from "./primitives";
 
 export const UserProfileUpdateBody = t.Object({
   displayName: t.Optional(DisplayName,),
-  birthDate: t.Optional(t.String(),),
+  birthDate: t.Optional(t.String({ maxLength: 32, },),),
   settings: t.Optional(t.Any(),),
 },);
 

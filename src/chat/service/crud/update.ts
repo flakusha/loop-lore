@@ -6,6 +6,7 @@ import { PinnedState, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { can, } from "../../../users/permissions";
 import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../../../utils";
+import { setChatTargetLang, } from "../../auto-translate";
 import { GM_CONFIG_PRESENTATION_KEYS, isChatOnline, KEY_MECHANIC_PARAMS, } from "../access";
 import type { UpdateChatParams, UpdateChatResult, } from "../types";
 
@@ -143,12 +144,16 @@ function buildChatUpdates(
     updates.is_pinned = params.isPinned ? PinnedState.Pinned : PinnedState.Unpinned;
   }
 
-  if (typeof params.isPaused === "boolean") {
-    updates.story_state = patchStoryState(fullChat, { isPaused: params.isPaused, },);
+  // One merged patch: patching twice from the same fullChat would let the
+  // second assignment drop the first field.
+  const storyPatch: Record<string, unknown> = {};
+  if (typeof params.isPaused === "boolean") { storyPatch.isPaused = params.isPaused; }
+  if (typeof params.freezePanel === "boolean" && can(params.userRole, "admin.chat",)) {
+    storyPatch.isPanelFrozen = params.freezePanel;
   }
 
-  if (typeof params.freezePanel === "boolean" && can(params.userRole, "admin.chat",)) {
-    updates.story_state = patchStoryState(fullChat, { isPanelFrozen: params.freezePanel, },);
+  if (Object.keys(storyPatch,).length > 0) {
+    updates.story_state = patchStoryState(fullChat, storyPatch,);
   }
 
   // `fullChat.gm_config` is a JSON string (or null), not a record. Parse it
@@ -182,6 +187,16 @@ function buildChatUpdates(
     updates.prompt_override = params.promptOverride;
   }
 
+  if (params.promptTemplateId !== undefined) {
+    updates.prompt_template_id = params.promptTemplateId;
+  }
+
+  if (params.authorNote !== undefined) {
+    // Trim, and store a blank note as NULL: the prompt section treats a
+    // whitespace-only note as absent, so the DB must agree with it.
+    updates.author_note = params.authorNote?.trim() || null;
+  }
+
   if (params.quickReplies !== undefined) {
     updates.quick_replies = params.quickReplies ? jsonStringifyOr(params.quickReplies,) : null;
   }
@@ -198,6 +213,26 @@ function buildChatUpdates(
   // clears the chat layer, matching the world layer's "cleared" encoding.
   if (params.autonomyConfig !== undefined) {
     updates.autonomy_config = jsonStringifyOr(params.autonomyConfig,);
+  }
+
+  // Response streaming (chats.streaming): null restores the server default.
+  if (params.streaming !== undefined) {
+    updates.streaming = params.streaming === null ? null : params.streaming ? 1 : 0;
+  }
+
+  // Content language lives in gm_config (FEAT-language-selection-three-level);
+  // writing it retires the legacy story_state.autoTranslateLang alias so the
+  // read-through fallback can never disagree with the written value.
+  const contentLanguage = params.gmConfig && typeof params.gmConfig === "object"
+    ? (params.gmConfig as Record<string, unknown>).contentLanguage
+    : undefined;
+
+  if (typeof contentLanguage === "string") {
+    const storyState = updates.story_state !== undefined
+      ? updates.story_state as string | null
+      : fullChat.story_state;
+
+    updates.story_state = setChatTargetLang(storyState, null,);
   }
 
   return updates;
