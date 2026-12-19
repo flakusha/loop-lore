@@ -543,6 +543,29 @@ describe("settings general loadSettings", () => {
     },);
   });
 
+  test("only a successful settings read clears the device pin", async () => {
+    globals.__USER_ID = "user-1";
+    storage.set("locale", "de",);
+    globals.document = { ...(globals.document as Record<string, unknown>), cookie: "ll_locale=de; path=/", };
+    const host = freshHost();
+
+    handler = async () => new Response(null, { status: 500, },);
+    await initHost(host,);
+
+    expect(host.locale,).toBe("auto",);
+    expect(storage.get("locale",),).toBe("de",);
+    expect(globals.document,).toMatchObject({ cookie: "ll_locale=de; path=/", },);
+
+    handler = async () => Response.json({ locale: "auto", },);
+    await initHost(host,);
+
+    expect(host.locale,).toBe("auto",);
+    expect(storage.has("locale",),).toBe(false,);
+    expect(globals.document,).toMatchObject({
+      cookie: "ll_locale=; path=/; SameSite=Lax; max-age=0",
+    },);
+  });
+
   test("an anonymous session keeps its device locale pin when the blob has no locale key", async () => {
     handler = async () => Response.json({ displayName: "Ada", },);
     storage.set("locale", "de",);

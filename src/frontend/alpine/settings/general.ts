@@ -28,6 +28,10 @@ function explicitLocale(value: unknown,): string | null {
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
  */
 export function general(): Partial<SettingsState> & ThisType<SettingsState> {
+  // Whether the last loadSettings() applied a successful server response.
+  // init() may only clear a device/SSR locale pin on real server data: after
+  // a failed fetch locale is just the local "auto" default.
+  let settingsApplied = false;
   return {
     // NSFW consent + blur-preference members live in nsfw-consent.ts (size gate).
     ...nsfwConsentSettings(),
@@ -58,10 +62,12 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       await this.loadLocales();
       await this.loadProviders();
       await this.loadSettings();
-      // loadSettings() only reads; when it resolves the locale to auto no pin
-      // should survive, so the stale device/SSR pin is cleared here, in the
-      // explicit load action, not inside the read.
-      if (this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
+      // loadSettings() only reads; when the server actually resolved the
+      // locale to auto no pin should survive, so the stale device/SSR pin is
+      // cleared here, in the explicit load action, not inside the read. A
+      // failed fetch leaves the local "auto" default behind and must not
+      // drop an explicit device pin.
+      if (settingsApplied && this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
       await this.loadNsfwConsent();
       await this.loadPendingRestart();
       await this.loadQuotaState();
@@ -100,6 +106,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {Promise<void>}
      */
     async loadSettings() {
+      settingsApplied = false;
       try {
         const res = await apiFetch("/api/v1/settings", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
@@ -145,6 +152,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
           }
 
           if (typeof settings.theme === "string") { applyThemePreference(this.theme,); }
+          settingsApplied = true;
         }
       } catch (error) {
         log.warn("loadSettings failed", { error: String(error,), },);
