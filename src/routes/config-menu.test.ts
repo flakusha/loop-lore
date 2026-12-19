@@ -192,7 +192,7 @@ describe("config-menu routes", () => {
     expect(field?.default,).toBe(false,);
   });
 
-  test("GET does not leak persisted secret values while overlaying non-secrets", async () => {
+  test("GET masks persisted secret values while overlaying non-secrets", async () => {
     const secretKey = "tui.sessionToken";
     const secretValue = `secret-token-${crypto.randomUUID()}`;
     await setConfig(db, secretKey, secretValue,);
@@ -214,7 +214,8 @@ describe("config-menu routes", () => {
     const portField = fields.find((f,) => f.key === "server.port");
 
     expect(secretField,).toBeDefined();
-    expect(secretField?.default,).not.toBe(secretValue,);
+    // Masked but present: the key stays in the payload with a fixed placeholder.
+    expect(secretField?.default,).toBe("***REDACTED***",);
     expect(portField,).toBeDefined();
     expect(portField?.default,).toBe(3456,);
   });

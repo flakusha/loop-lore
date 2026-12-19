@@ -84,8 +84,12 @@ function overlayPersistedValues(
     if (section.scope !== "admin") { continue; }
     for (const field of section.fields) {
       const stored = persisted.get(field.key,);
-      // Persisted secret values must never leak into the catalog payload.
-      if (stored !== undefined && !field.secret && !isSecretConfigKeyName(field.key,)) {
+      if (stored === undefined) { continue; }
+      // Persisted secret values are masked, never echoed; the key stays in
+      // the payload. Same placeholder as src/routes/admin/system-config.ts.
+      if (field.secret || isSecretConfigKeyName(field.key,)) {
+        field.default = "***REDACTED***";
+      } else {
         field.default = typedStoredValue(stored, field.type,);
       }
     }
