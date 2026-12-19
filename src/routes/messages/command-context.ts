@@ -372,6 +372,15 @@ export async function fetchDispatchContext(
     throw new Error(`dispatchCommand: recent messages lookup: ${toErrorMessage(reason,)}`,);
   }
 
+  // Same per-leg labelling as the walk/window try above: an unlabelled
+  // rejection here surfaced without the `dispatchCommand:` prefix.
+  let summary: string | undefined;
+  try {
+    summary = await dispatchCheckpointSummary(database, pathIds, branchId,);
+  } catch (reason) {
+    throw new Error(`dispatchCommand: summary checkpoint lookup: ${toErrorMessage(reason,)}`,);
+  }
+
   return {
     chat: context.chat,
     role: context.role,
@@ -381,6 +390,6 @@ export async function fetchDispatchContext(
     // Latest valid checkpoint on the ACTIVE BRANCH's full root-to-tip walk
     // (the sequence the stamper hashed), not the 50-row window — see
     // dispatchCheckpointSummary.
-    summary: await dispatchCheckpointSummary(database, pathIds, branchId,),
+    summary,
   };
 }
