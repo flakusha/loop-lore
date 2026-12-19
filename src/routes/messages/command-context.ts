@@ -8,6 +8,7 @@
 
 import type { Kysely, } from "kysely";
 import type { CommandContext, } from "../../assistant/commands/registry";
+import { loadBranch, walkMessagePath, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import {
   assertChatKeyAvailable,
@@ -24,7 +25,7 @@ import {
   MessageStatus,
 } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { findValidCheckpoint, } from "../../generation/summary-checkpoint";
+import { findValidCheckpoint, SUMMARY_CHECKPOINT_METADATA_KEY, } from "../../generation/summary-checkpoint";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
 import { toErrorMessage, uid, } from "../../utils";
@@ -212,6 +213,72 @@ export interface DispatchContext {
 }
 
 /**
+ * Resolve the `{{summary}}` checkpoint for one dispatch by validating against
+ * the SAME root-to-tip branch walk the stamper hashed (the assembled prompt),
+ * never a bounded window: a checkpoint whose anchor sits older than the
+ * fetched 50-row window is still honored (branch-prefix hashes only match
+ * over the full walk). Branched chats walk from the active branch's tip;
+ * legacy unbranched chats walk the parent chain from the newest row.
+ *
+ * Cost: one cheap LIKE probe exits early when the chat has no checkpoint at
+ * all; otherwise `walkMessagePath` (bounded at maxDepth 1000) plus two
+ * set-based queries. The per-dispatch walk is the price of matching the
+ * stamper's hash — see FIXED-summary-window note; a cached walk is the
+ * obvious follow-up if it ever shows on a profile.
+ * @param database - Kysely instance
+ * @param chatId - Target chat
+ * @param branchId - The chat's active branch, when set
+ * @returns the newest valid checkpoint summary, or undefined
+ */
+async function dispatchCheckpointSummary(
+  database: Kysely<DB>,
+  chatId: string,
+  branchId: string | null | undefined,
+): Promise<string | undefined> {
+  const probe = await database
+    .selectFrom("messages",)
+    .select(["id",],)
+    .where("chat_id", "=", chatId,)
+    .where("metadata", "like", `%${SUMMARY_CHECKPOINT_METADATA_KEY}%`,)
+    .executeTakeFirst();
+
+  if (!probe) { return undefined; }
+
+  let tipId: string | null;
+  if (branchId) {
+    const branch = await loadBranch(database, chatId, branchId,);
+    if (!branch) { return undefined; }
+    tipId = branch.parent_message_id;
+  } else {
+    const newest = await database
+      .selectFrom("messages",)
+      .select(["id",],)
+      .where("chat_id", "=", chatId,)
+      .orderBy("created_at", "desc",)
+      .executeTakeFirst();
+
+    tipId = newest?.id ?? null;
+  }
+
+  if (tipId === null) { return undefined; }
+  const pathIds = await walkMessagePath(database, chatId, tipId,);
+  if (pathIds.length === 0) { return undefined; }
+
+  const rows = await database
+    .selectFrom("messages",)
+    .select(["id", "content", "metadata",],)
+    .where("id", "in", pathIds,)
+    .execute();
+
+  const byId = new Map(rows.map((row,) => [row.id, row,]),);
+  const walk = pathIds
+    .map((id,) => byId.get(id,))
+    .filter((row,) => row !== undefined);
+
+  return findValidCheckpoint(walk, branchId ?? undefined,)?.summary;
+}
+
+/**
  * Fetch the chat context and the chat's recent messages in one concurrent
  * batch. A rejected leg throws with per-leg labels: the old single blanket
  * message blamed the chat-context lookup even when the messages query was
@@ -263,7 +330,9 @@ export async function fetchDispatchContext(
     currentCharacter: context.currentCharacter,
     // Stored newest-first; the command context expects chronological order.
     messages: chronological,
-    // Latest valid checkpoint on this branch and message window, if any.
-    summary: findValidCheckpoint(chronological, context.chat?.active_branch_id ?? undefined,)?.summary,
+    // Latest valid checkpoint on the ACTIVE BRANCH's full root-to-tip walk
+    // (the sequence the stamper hashed), not the 50-row window — see
+    // dispatchCheckpointSummary.
+    summary: await dispatchCheckpointSummary(database, chatId, context.chat?.active_branch_id,),
   };
 }

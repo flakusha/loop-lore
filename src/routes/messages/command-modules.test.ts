@@ -24,7 +24,13 @@ import type { DB, } from "../../db/schema";
 import { buildCheckpoint, saveCheckpoint, } from "../../generation/summary-checkpoint";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatBranches,
+  insertChats,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { fetchDispatchContext, } from "./command-context";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
@@ -193,6 +199,7 @@ describe("command dispatch modules", () => {
 
     await insertMessages(db, chatId, userId, MessageRole.Assistant, "bravo", {
       id: "sm-2",
+      parent_id: "sm-1",
       created_at: "2026-12-19T00:00:02.000Z",
     },);
 
@@ -212,6 +219,83 @@ describe("command dispatch modules", () => {
     expect(expandMacros("[{{summary}}]", commandMacroRegistry({ ctx, },),),).toBe(
       "[recap of the cave]",
     );
+  });
+
+  it("honors a checkpoint whose anchor is older than the newest 50 rows", async () => {
+    const { db, chatId, userId, } = await setup();
+    const total = 60;
+    const walk: Array<{ id: string; content: string }> = [];
+    let previous: string | null = null;
+    for (let i = 1; i <= total; i++) {
+      const id = `long-${i}`;
+      const content = `msg ${i}`;
+      await insertMessages(db, chatId, userId, MessageRole.User, content, {
+        id,
+        parent_id: previous,
+        created_at: `2026-12-19T00:${String(Math.floor((i - 1) / 60,),).padStart(2, "0",)}:${
+          String((i - 1) % 60,).padStart(2, "0",)
+        }.000Z`,
+      },);
+
+      walk.push({ id, content, },);
+      previous = id;
+    }
+
+    // Active branch tip = the newest row; the checkpoint anchor (long-5) is
+    // far older than the 50-row window the dispatch used to hash against.
+    await insertChatBranches(db, chatId, `long-${total}`, "active", { id: "br-long", },);
+    await db.updateTable("chats",).set({ active_branch_id: "br-long", },).where("id", "=", chatId,).execute();
+    await saveCheckpoint(
+      db,
+      buildCheckpoint(walk, "long-5", "long-1", "ancient recap",),
+    );
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+    expect(dispatch.summary,).toBe("ancient recap",);
+  });
+
+  it("ignores a checkpoint stamped for an abandoned branch", async () => {
+    const { db, chatId, userId, } = await setup();
+    await insertMessages(db, chatId, userId, MessageRole.User, "root", {
+      id: "ab-root",
+      created_at: "2026-12-19T00:00:01.000Z",
+    },);
+
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "kept", {
+      id: "ab-active",
+      parent_id: "ab-root",
+      created_at: "2026-12-19T00:00:02.000Z",
+    },);
+
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "lost", {
+      id: "ab-alt",
+      parent_id: "ab-root",
+      created_at: "2026-12-19T00:00:03.000Z",
+    },);
+
+    await insertChatBranches(db, chatId, "ab-active", "active", { id: "br-keep", },);
+    await insertChatBranches(db, chatId, "ab-alt", "abandoned", { id: "br-drop", },);
+    await db.updateTable("chats",).set({ active_branch_id: "br-keep", },).where("id", "=", chatId,).execute();
+
+    // The checkpoint anchors on the SHARED root row but was stamped for the
+    // abandoned branch: its prefix hash does not match the active walk, and
+    // the branchId filter excludes it regardless.
+    await saveCheckpoint(
+      db,
+      buildCheckpoint(
+        [
+          { id: "ab-root", content: "root", },
+          { id: "ab-alt", content: "lost", },
+        ],
+        "ab-root",
+        "ab-root",
+        "stale branch recap",
+        "br-drop",
+      ),
+    );
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+    expect(dispatch.summary,).toBeUndefined();
   });
 
   it("renders {{summary}} empty when no valid checkpoint exists", async () => {
