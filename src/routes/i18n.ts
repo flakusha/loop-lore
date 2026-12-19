@@ -10,7 +10,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { getLocaleInfo, getSupportedLocales, isLocale, } from "../i18n/locale-registry";
+import { getLocaleInfo, getSupportedLocales, isUiLocaleSelection, } from "../i18n/locale-registry";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
@@ -48,6 +48,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
       return jsonResponse({
         locales,
         default: "en",
+        supportsAuto: true,
       },);
     }, {
       response: {
@@ -75,7 +76,7 @@ export function i18nRoutes({ database, }: I18nRoutesOpts, prefix = "/api",) {
           },);
         }
 
-        if (!isLocale(newLocale,)) {
+        if (!isUiLocaleSelection(newLocale,)) {
           return jsonError({
             message: ctx.t?.("i18n.invalidLocale",) ?? "Invalid locale",
             status: HttpStatus.BadRequest,

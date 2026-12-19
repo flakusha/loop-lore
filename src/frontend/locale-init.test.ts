@@ -65,4 +65,12 @@ describe("locale-init first visit", () => {
     expect(host.document?.documentElement.dir,).toBe("rtl",);
     expect(host.currentLocale,).toBe("ar",);
   });
+
+  it("resolves an auto pin to the server locale, never the sentinel", async () => {
+    install("ja", "auto",);
+    const specAuto: string = "./locale-init.ts?case=auto";
+    await import(specAuto);
+    expect(host.document?.documentElement.lang,).toBe("ja",);
+    expect(host.currentLocale,).toBe("ja",);
+  });
 });

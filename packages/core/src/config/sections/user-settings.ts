@@ -37,7 +37,7 @@ export interface UserSettingDescriptor {
 const registry = [
   { key: "theme", type: "string", default: "default", surface: "ui", maxLength: 128, },
   { key: "fontSize", type: "number", default: 16, surface: "api-only", minimum: 1, maximum: 1000, },
-  { key: "locale", type: "string", default: "en", surface: "ui", maxLength: 32, },
+  { key: "locale", type: "string", default: "auto", surface: "ui", maxLength: 32, },
   { key: "provider", type: "string", default: "OpenAI", surface: "ui", maxLength: 64, },
   { key: "apiEndpoint", type: "string", default: "", surface: "ui", maxLength: 2048, },
   { key: "apiKey", type: "string", default: "", surface: "ui", secret: true, maxLength: 4096, },

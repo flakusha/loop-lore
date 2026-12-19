@@ -58,6 +58,7 @@
       @change="onLocaleChange()"
       x-bind:aria-label="t('settings.language')"
     >
+      <option value="auto" :selected="locale === 'auto'">{{{t("settings.languageAuto")}}}</option>
       <template x-for="loc in locales" :key="loc.id">
         <option :value="loc.id" :data-lang="loc.direction" :selected="loc.id === locale">
           <span x-text="loc.name"></span> (<span x-text="loc.nativeName"></span>)
@@ -65,7 +66,7 @@
       </template>
     </select>
     <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-      Interface language (UI strings only).
+      {{{t("settings.languageHint")}}}
     </small>
   </div>
 
@@ -87,7 +88,7 @@
       </template>
     </select>
     <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
-      Preferred language for chat/message content and translations. Separate from the interface language above.
+      {{{t("settings.contentLanguageHint")}}}
     </small>
   </div>
 </div>

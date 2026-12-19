@@ -17,11 +17,13 @@
 
 import { safeResponseJson, } from "../../utils";
 import {
+  type AdminFederationInstance,
   AdminFederationMatrix,
   type AdminFederationPeer,
   AdminFederationPeerSave,
   AdminFederationUsage,
 } from "../../validation/schemas/responses-federation";
+import { copyFederationOrigin, openFederationOrigin, } from "./admin-federation-instance";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -55,6 +57,10 @@ export const adminFederation = {
   /** True once a call came back 403 — renders an error state, not a blank tab. */
   fedForbidden: false,
   fedError: "",
+  /** This instance's identity from the last usage read; null until it loads. */
+  fedInstance: null as AdminFederationInstance | null,
+  /** Origin last copied, so the row can show a copied tick. */
+  fedCopiedOrigin: "",
   _fedPollTimer: null as ReturnType<typeof setInterval> | null,
 
   // ── Peer list + add form ───────────────────────────
@@ -104,6 +110,26 @@ export const adminFederation = {
   },
 
   /**
+   * Open a peer origin in a new tab. Only http(s) origins are opened, and the
+   * new tab gets no handle on this window (`noopener,noreferrer`).
+   * @param origin peer origin
+   */
+  openFederationOrigin(origin: string,): void {
+    openFederationOrigin(origin,);
+  },
+
+  /**
+   * Copy a peer origin. Clipboard API first; the selection fallback keeps it
+   * working on non-secure contexts where `navigator.clipboard` is absent.
+   * @param origin peer origin
+   * @returns {Promise<void>}
+   */
+  async copyFederationOrigin(origin: string,): Promise<void> {
+    this.fedCopiedOrigin = "";
+    if (await copyFederationOrigin(origin,)) { this.fedCopiedOrigin = origin; }
+  },
+
+  /**
    * Load the usage dashboard. Starts the poll on first call so the tab does not
    * keep a timer alive for a view the operator has not opened.
    * @returns {Promise<void>}
@@ -125,7 +151,9 @@ export const adminFederation = {
 
       this.fedForbidden = false;
       this.fedError = "";
-      this.fedUsage = parseOr(AdminFederationUsage, await safeResponseJson(res,), EMPTY_USAGE,);
+      const payload = await safeResponseJson(res,);
+      this.fedUsage = parseOr(AdminFederationUsage, payload, EMPTY_USAGE,);
+      this.fedInstance = this.fedUsage.instance ?? null;
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
     } catch (error) {
       this.fedError = "usage_network";

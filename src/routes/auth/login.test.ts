@@ -406,6 +406,36 @@ describe("handleLogin — rate limiting", () => {
   });
 });
 
+describe("handleLogin — locale cookie", () => {
+  async function loginAndReadCookies(): Promise<string> {
+    const res = await handleLogin(
+      makeRequest(loginBody(USERNAME, PASSWORD,),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+    );
+
+    expect(res.status,).toBe(200,);
+    return res.headers.get("Set-Cookie",) ?? "";
+  }
+
+  test("pins ll_locale to the stored explicit locale", async () => {
+    await db.updateTable("users",).set({ settings: JSON.stringify({ locale: "ja", },), },)
+      .where("id", "=", USER_ID,).execute();
+
+    expect(await loginAndReadCookies(),).toContain("ll_locale=ja",);
+  });
+
+  test("clears ll_locale when the stored locale is auto or absent", async () => {
+    await db.updateTable("users",).set({ settings: JSON.stringify({ locale: "auto", },), },)
+      .where("id", "=", USER_ID,).execute();
+
+    expect(await loginAndReadCookies(),).toContain("ll_locale=; Path=/; Max-Age=0",);
+  });
+});
+
 describe("handleDemoLogin", () => {
   test("creates the solo user and returns a session cookie", async () => {
     const res = await handleDemoLogin(makeRequest(), db, makeConfig(), undefined, null, demoLimiter,);

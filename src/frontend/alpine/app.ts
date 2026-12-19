@@ -7,10 +7,14 @@ import { $, } from "../dom";
 import {
   applyDirection,
   getSavedLocale,
+  getSavedLocaleSelection,
   type Locale,
+  resolveAutoLocale,
   resolveKey,
   saveLocale,
   type TranslationMap,
+  UI_LOCALE_AUTO,
+  type UiLocaleSelection,
 } from "../i18n";
 import { readLocal, writeLocal, } from "../storage";
 import { enforceAgeGate, } from "./age-gate";
@@ -24,12 +28,14 @@ const log = rootLog.child({ module: "app", },);
 // <html lang>; keeps the server-injected catalog authoritative on first visit.
 const injectedLocale = (globalThis.document?.documentElement?.lang ?? "") as Locale;
 
-globalThis.app = function() {
+function appFactory() {
   return {
     toasts: [] as Array<{ type: string; msg: string; icon: string }>,
     currentTheme: "default",
     sidebarOpen: false,
     currentLocale: getSavedLocale(),
+    // Stored selection ("auto" or an explicit locale) vs. the effective locale.
+    localeMode: getSavedLocaleSelection(),
     // Seed from server-injected translations so Alpine bindings resolve
     // immediately, without waiting for the async loadLocale() fetch.
     localeStrings: (globalThis.__localeStrings ?? {}) as unknown as TranslationMap,
@@ -74,6 +80,7 @@ globalThis.app = function() {
       void enforceAgeGate();
 
       // Load saved locale (cookie already set by server)
+      this.localeMode = getSavedLocaleSelection();
       const locale = getSavedLocale();
       this.currentLocale = locale;
       applyDirection(locale,);
@@ -194,8 +201,18 @@ globalThis.app = function() {
      * @returns {void}
      */
     setLocale(localeId: string,) {
+      if (localeId === UI_LOCALE_AUTO) {
+        saveLocale(UI_LOCALE_AUTO,);
+        this.localeMode = UI_LOCALE_AUTO;
+        const resolved = resolveAutoLocale();
+        this.currentLocale = resolved;
+        this.loadLocale(resolved,);
+        return;
+      }
+
       saveLocale(localeId as Locale,);
-      this.currentLocale = localeId;
+      this.currentLocale = localeId as Locale;
+      this.localeMode = localeId as UiLocaleSelection;
       this.loadLocale(localeId,);
     },
 
@@ -212,4 +229,6 @@ globalThis.app = function() {
       }
     },
   };
-};
+}
+
+globalThis.app = appFactory;

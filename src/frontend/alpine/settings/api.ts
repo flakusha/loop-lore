@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { UI_LOCALE_AUTO, } from "../../../i18n/locale-registry";
 import { $, } from "../../dom";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
@@ -22,6 +23,21 @@ export function applyThemePreference(theme: string,): void {
   }
 
   document.body.classList.toggle("theme-no-icons", theme === "no-icons",);
+}
+
+/**
+ * Mirror the locale choice to the device store. An explicit locale is pinned;
+ * "auto" clears the pin so the server negotiates from Accept-Language.
+ * @param locale - selected locale id or "auto"
+ */
+export function applyLocalePin(locale: string,): void {
+  if (locale === UI_LOCALE_AUTO) {
+    localStorage.removeItem("locale",);
+    document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
+    return;
+  }
+
+  localStorage.setItem("locale", locale,);
 }
 
 /** @param value - Alpine app data from the root `[x-data]` element */
@@ -92,20 +108,22 @@ export function api(): Partial<SettingsState> & ThisType<SettingsState> {
         }
 
         if (locale !== null) {
-          localStorage.setItem("locale", locale,);
+          applyLocalePin(locale,);
           if (anonymous) { return; }
-          // Use new i18n API endpoint for locale
-          await apiFetch("/api/v1/i18n/locale", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json", Accept: "application/json", },
-            body: jsonBody({ locale, },),
-          },);
+          if (locale !== UI_LOCALE_AUTO) {
+            // Use new i18n API endpoint for locale
+            await apiFetch("/api/v1/i18n/locale", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json", Accept: "application/json", },
+              body: jsonBody({ locale, },),
+            },);
 
-          // Reload translations in the app
-          const appEl = $<HTMLElement>("[x-data]",);
-          if (appEl) {
-            const appData: unknown = Alpine.$data(appEl,);
-            if (hasSetLocale(appData,)) { appData.setLocale(locale,); }
+            // Reload translations in the app
+            const appEl = $<HTMLElement>("[x-data]",);
+            if (appEl) {
+              const appData: unknown = Alpine.$data(appEl,);
+              if (hasSetLocale(appData,)) { appData.setLocale(locale,); }
+            }
           }
         }
 

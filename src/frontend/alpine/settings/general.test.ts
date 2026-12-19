@@ -140,7 +140,7 @@ function installDocument(): void {
 function freshHost(): Host {
   const host: Host = {
     theme: "default",
-    locale: "en",
+    locale: "auto",
     contentLocale: "",
     enterToSend: true,
     autoScroll: true,
@@ -273,7 +273,7 @@ describe("settings general init", () => {
     await host.init();
 
     expect(host.theme,).toBe("default",);
-    expect(host.locale,).toBe("en",);
+    expect(host.locale,).toBe("auto",);
     expect(host.enterToSend,).toBe(true,);
     expect(host.autoScroll,).toBe(true,);
     expect(host.inlinePreview,).toBe(true,);
@@ -472,6 +472,49 @@ describe("settings general loadSettings", () => {
     expect(host.enterToSend,).toBe(false,);
     expect(host.autoScroll,).toBe(false,);
     expect(host.inlinePreview,).toBe(false,);
+  });
+
+  test("auto stored locale maps to auto", async () => {
+    handler = async () => Response.json({ locale: "auto", },);
+    const host = freshHost();
+    host.locale = "de";
+    await host.loadSettings();
+    expect(host.locale,).toBe("auto",);
+
+    handler = async () => Response.json({},);
+    const fresh = freshHost();
+    await fresh.loadSettings();
+    expect(fresh.locale,).toBe("auto",);
+  });
+
+  test("stored auto clears a stale cookie and localStorage pin", async () => {
+    globals.__USER_ID = "user-1";
+    handler = async () => Response.json({ locale: "auto", },);
+    storage.set("locale", "de",);
+    globals.document = { ...(globals.document as Record<string, unknown>), cookie: "ll_locale=de; path=/", };
+    const host = freshHost();
+    host.locale = "de";
+
+    await host.loadSettings();
+
+    expect(host.locale,).toBe("auto",);
+    expect(storage.has("locale",),).toBe(false,);
+    expect(globals.document,).toMatchObject({
+      cookie: "ll_locale=; path=/; SameSite=Lax; max-age=0",
+    },);
+  });
+
+  test("unsupported stored locale maps to auto and clears the device pin", async () => {
+    globals.__USER_ID = "user-1";
+    handler = async () => Response.json({ locale: "xx", },);
+    storage.set("locale", "fr",);
+    globals.document = { ...(globals.document as Record<string, unknown>), cookie: "ll_locale=fr; path=/", };
+    const host = freshHost();
+
+    await host.loadSettings();
+
+    expect(host.locale,).toBe("auto",);
+    expect(storage.has("locale",),).toBe(false,);
   });
 });
 
@@ -840,6 +883,20 @@ describe("settings general onLocaleChange", () => {
     expect(host.persistedPayloads[0]?.locale,).toBe("fr",);
     expect((globals.document as { cookie: string }).cookie,).toBe(
       "ll_locale=fr; path=/; SameSite=Lax; max-age=31536000",
+    );
+
+    expect(reloads,).toBe(1,);
+  });
+
+  test("auto expires the cookie instead of pinning one", async () => {
+    const host = freshHost();
+    host.locale = "auto";
+
+    await host.onLocaleChange();
+
+    expect(host.persistedPayloads[0]?.locale,).toBe("auto",);
+    expect((globals.document as { cookie: string }).cookie,).toBe(
+      "ll_locale=; path=/; SameSite=Lax; max-age=0",
     );
 
     expect(reloads,).toBe(1,);

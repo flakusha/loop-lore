@@ -16,9 +16,13 @@ import {
   applyDirection,
   interpolate,
   loadTranslations,
+  type Locale,
+  resolveAutoLocale,
   resolveKey,
   saveLocale,
   type TranslationMap,
+  UI_LOCALE_AUTO,
+  type UiLocaleSelection,
 } from "./i18n";
 
 export function toggleSidebar(): void {
@@ -218,15 +222,16 @@ export function t(key: string, params?: Record<string, string | number>,): strin
 }
 
 export async function loadLocale(locale: string,): Promise<void> {
-  const strings = await loadTranslations(locale,);
+  const effective = locale === UI_LOCALE_AUTO ? resolveAutoLocale() : locale;
+  const strings = await loadTranslations(effective,);
   if (strings) {
     globalThis.__localeStrings = strings as any;
-    applyDirection(locale as any,);
+    applyDirection(effective as Locale,);
   }
 }
 
 export function setLocale(localeId: string,): void {
-  saveLocale(localeId as any,);
+  saveLocale(localeId as UiLocaleSelection,);
   loadLocale(localeId,);
 }
 

@@ -9,6 +9,7 @@ interface AppState {
   toasts: Array<{ type: string; msg: string; icon: string }>;
   currentTheme: string;
   currentLocale: string;
+  localeMode: string;
   localeStrings: Record<string, unknown>;
   _keynavUnsub: (() => void) | null;
   __(key: string, fallback?: string,): string;
@@ -102,6 +103,7 @@ test("app() covers locale handoff and cheap UI branches", async () => {
   state.init();
   state.destroy();
   expect(host.__appInitCount,).toBe(1,);
+  expect(state.localeMode,).toBe("auto",);
 
   state.localeStrings = { common: { save: "Save", }, } as unknown as Record<string, unknown>;
   expect(state.__("common.save",),).toBe("Save",);
@@ -132,6 +134,10 @@ test("app() covers locale handoff and cheap UI branches", async () => {
   expect(state.toasts[0]?.icon,).toBe("ℹ",);
 
   state.setLocale("ar",);
+  expect(state.currentLocale,).toBe("ar",);
+  expect(state.localeMode,).toBe("ar",);
+  state.setLocale("auto",);
+  expect(state.localeMode,).toBe("auto",);
   expect(state.currentLocale,).toBe("ar",);
   await state.loadLocale("ar",);
   await state.logout();

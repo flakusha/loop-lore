@@ -3,7 +3,7 @@
 
 /** Locale validation must not accept inherited Object.prototype keys. */
 import { describe, expect, test, } from "bun:test";
-import { getLocaleInfo, getSupportedLocales, isLocale, } from "./locale-registry";
+import { getLocaleInfo, getSupportedLocales, isLocale, isUiLocaleSelection, UI_LOCALE_AUTO, } from "./locale-registry";
 import type { Locale, } from "./types";
 
 describe("isLocale", () => {
@@ -20,6 +20,21 @@ describe("isLocale", () => {
   test("rejects inherited prototype keys", () => {
     for (const key of ["constructor", "toString", "valueOf", "__proto__", "hasOwnProperty",]) {
       expect(isLocale(key,),).toBe(false,);
+    }
+  });
+});
+
+describe("isUiLocaleSelection", () => {
+  test("accepts the auto sentinel and every registered locale", () => {
+    expect(isUiLocaleSelection(UI_LOCALE_AUTO,),).toBe(true,);
+    for (const locale of getSupportedLocales()) {
+      expect(isUiLocaleSelection(locale,),).toBe(true,);
+    }
+  });
+
+  test("rejects unknown ids and prototype keys", () => {
+    for (const key of ["xx", "", "Auto", "constructor", "toString", "__proto__",]) {
+      expect(isUiLocaleSelection(key,),).toBe(false,);
     }
   });
 });

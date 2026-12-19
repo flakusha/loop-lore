@@ -26,6 +26,8 @@ afterEach(() => {
 },);
 
 interface AppState {
+  currentLocale: string;
+  localeMode: string;
   loadLocale: (locale: string,) => Promise<void>;
 }
 
@@ -69,6 +71,8 @@ describe("app catalog handoff", () => {
     };
 
     const state = (host.app as () => AppState)();
+    expect(state.localeMode,).toBe("auto",);
+    expect(state.currentLocale,).toBe("ja",);
     await state.loadLocale("ja",);
     expect(fetched,).toBe(false,);
     expect(host.__localeStrings,).toBe(injected,);

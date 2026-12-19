@@ -63,6 +63,7 @@ export interface SettingsState {
   displayName: string;
   birthDate: string;
   theme: string;
+  /** UI language: a supported locale id, or "auto" to follow the browser. */
   locale: string;
   /** Preferred content/translation language (users.settings.contentLocale; "" = unset). */
   contentLocale: string;

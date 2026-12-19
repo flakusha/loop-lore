@@ -262,6 +262,105 @@ describeOrSkip("admin federation — budget save", () => {
   });
 },);
 
+describeOrSkip("admin federation — instance identity and origin actions", () => {
+  const INSTANCE = {
+    instanceId: "127.0.0.1:3000",
+    origin: "http://127.0.0.1:3000",
+    nodeRole: "instance" as const,
+    software: { name: "Loop Lore", version: "0.1.0", },
+    state: "ok" as const,
+  };
+
+  test("projects the instance identity from the usage payload", async () => {
+    handler = async () => Response.json({ ...GOOD_USAGE, instance: INSTANCE, },);
+    const state = fresh();
+    await state.loadFederation();
+    state.destroyFederation();
+
+    expect(state.fedInstance,).toEqual(INSTANCE,);
+  });
+
+  test("a malformed instance block degrades to null", async () => {
+    handler = async () => Response.json({ ...GOOD_USAGE, instance: { origin: 42, }, },);
+    const state = fresh();
+    await state.loadFederation();
+    state.destroyFederation();
+
+    expect(state.fedInstance,).toBeNull();
+  });
+
+  test("opens only http(s) origins, with noopener,noreferrer", () => {
+    const opened: unknown[][] = [];
+    const realWindow = (globalThis as any).window;
+    (globalThis as any).window = { open: (...args: unknown[]) => opened.push(args,), };
+    try {
+      const state = fresh();
+      state.openFederationOrigin("https://gpu.example",);
+      state.openFederationOrigin("http://cpu.example",);
+      state.openFederationOrigin("javascript:alert(1)",);
+      state.openFederationOrigin("not a url",);
+
+      expect(opened,).toEqual([
+        ["https://gpu.example", "_blank", "noopener,noreferrer",],
+        ["http://cpu.example", "_blank", "noopener,noreferrer",],
+      ],);
+    } finally {
+      (globalThis as any).window = realWindow;
+    }
+  });
+
+  test("copies via the clipboard API", async () => {
+    const copied: string[] = [];
+    const realNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        clipboard: {
+          writeText: async (text: string,) => {
+            copied.push(text,);
+          },
+        },
+      },
+    },);
+
+    try {
+      const state = fresh();
+      await state.copyFederationOrigin("https://gpu.example",);
+
+      expect(copied,).toEqual(["https://gpu.example",],);
+      expect(state.fedCopiedOrigin,).toBe("https://gpu.example",);
+    } finally {
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: realNavigator, },);
+    }
+  });
+
+  test("falls back to a selection copy when the clipboard API is absent", async () => {
+    const realNavigator = globalThis.navigator;
+    const realDocument = (globalThis as any).document;
+    const commands: string[] = [];
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: {}, },);
+    (globalThis as any).document = {
+      createElement: () => ({ value: "", style: {}, select() {}, }),
+      body: { appendChild() {}, removeChild() {}, },
+      execCommand: (command: string,) => {
+        commands.push(command,);
+        return true;
+      },
+    };
+
+    try {
+      const state = fresh();
+      await state.copyFederationOrigin("https://gpu.example",);
+
+      expect(commands,).toEqual(["copy",],);
+      expect(state.fedCopiedOrigin,).toBe("https://gpu.example",);
+    } finally {
+      (globalThis as any).document = realDocument;
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: realNavigator, },);
+    }
+  });
+},);
+
 describeOrSkip("admin federation — matrix save", () => {
   test("round-trips the preference map", async () => {
     const stored = { matrix: { preferences: { chat: ["https://gpu.example",], }, }, };

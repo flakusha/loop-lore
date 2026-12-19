@@ -63,6 +63,20 @@ export interface AdminPeerView {
   readonly classes: readonly AdminPeerClassUsage[];
 }
 
+/** Read-only identity of THIS instance, as the admin panel shows it. */
+export interface AdminInstanceIdentity {
+  /** `host:port` this instance serves on (advertised bind when known). */
+  readonly instanceId: string;
+  /** Public origin peers would reach, e.g. `https://host:port`. */
+  readonly origin: string;
+  /** `instance` or `relay`. */
+  readonly nodeRole: string;
+  /** Advertised software identity. */
+  readonly software: { readonly name: string; readonly version: string };
+  /** Coarse health verdict: `ok` or `degraded`. */
+  readonly state: string;
+}
+
 /**
  * Look up the operator budget for one (peer, class) cell.
  *
@@ -139,6 +153,8 @@ export interface AdminFederationView {
   readonly peers: readonly AdminPeerView[];
   /** Instance storage usage, or null when the storage-quota branch is absent. */
   readonly storage: AdminStorageUsage | null;
+  /** This instance's identity, or null when the caller supplied none. */
+  readonly instance: AdminInstanceIdentity | null;
 }
 
 /**
@@ -151,15 +167,18 @@ export interface AdminFederationView {
  * @param options.peers Registry rows from `listWorkloadPeers`.
  * @param options.budgets Budget rows from `listPerformanceBudgets`.
  * @param options.storage Result of the storage accessor, nullable.
+ * @param options.instance This instance's identity, nullable.
  * @returns {AdminFederationView}
  */
 export function buildAdminFederationView(options: {
   peers: readonly WorkloadPeer[];
   budgets: readonly PerformanceBudget[];
   storage?: AdminStorageUsage | null;
+  instance?: AdminInstanceIdentity | null;
 },): AdminFederationView {
   return {
     peers: options.peers.map((peer,) => projectPeerForAdmin(peer, options.budgets,)),
     storage: options.storage ?? null,
+    instance: options.instance ?? null,
   };
 }

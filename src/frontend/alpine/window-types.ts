@@ -19,6 +19,7 @@ import type {
 // Imported from the component (not the types barrel): the barrel is part of the
 // backend typecheck program, and re-exporting it would drag the component —
 // and its DOM globals — into that project.
+import type { UiLocaleSelection, } from "../i18n";
 import type { CharacterSourcesState, } from "./character-sources";
 import type { KeynavHelpState, } from "./keynav-help";
 
@@ -34,6 +35,7 @@ declare global {
       currentTheme: string;
       sidebarOpen: boolean;
       currentLocale: string;
+      localeMode: UiLocaleSelection;
       localeStrings: Record<string, unknown>;
       init: () => void;
       /** Unsubscribe for the app-global keynav `goto-*` consumers. */

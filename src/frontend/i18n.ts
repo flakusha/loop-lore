@@ -8,35 +8,31 @@
  * Used by both Alpine app (chat pages) and vanilla UI (non-chat pages).
  */
 
+import { matchSupportedLocale, } from "../i18n/bcp47";
+import {
+  isLocale,
+  isUiLocaleSelection,
+  LOCALE_REGISTRY,
+  UI_LOCALE_AUTO,
+  type UiLocaleSelection,
+} from "../i18n/locale-registry";
 import { isPluralNode, pluralRuleFor, selectVariant, } from "../i18n/plurals";
-import type { Locale, LocaleInfo, TranslationMap, } from "../i18n/types";
+import { DEFAULT_I18N_CONFIG, type Locale, type LocaleInfo, type TranslationMap, } from "../i18n/types";
 import { safeResponseJson, } from "../utils";
 import { TranslationMapSchema, } from "../validation/schemas/responses";
 import { parseOr, } from "./alpine/validation";
 import { feFetch, } from "./fe-fetch";
-import { readLocal, writeLocal, } from "./storage";
+import { readLocal, removeLocal, writeLocal, } from "./storage";
 
 export type { Locale, LocaleInfo, TranslationMap, };
+export { LOCALE_REGISTRY, UI_LOCALE_AUTO, };
+export type { UiLocaleSelection, };
 
 // Ambient locale preference shared with the Alpine translator
 // (src/frontend/alpine/i18n.ts) and chat-utils/time.ts.
 declare global {
   var currentLocale: string | undefined;
 }
-
-/** All supported locales with metadata */
-export const LOCALE_REGISTRY: Record<Locale, LocaleInfo> = {
-  en: { id: "en", name: "English", nativeName: "English", direction: "ltr", },
-  es: { id: "es", name: "Spanish", nativeName: "Español", direction: "ltr", },
-  fr: { id: "fr", name: "French", nativeName: "Français", direction: "ltr", },
-  de: { id: "de", name: "German", nativeName: "Deutsch", direction: "ltr", },
-  ja: { id: "ja", name: "Japanese", nativeName: "日本語", direction: "ltr", },
-  ko: { id: "ko", name: "Korean", nativeName: "한국어", direction: "ltr", },
-  zh: { id: "zh", name: "Chinese", nativeName: "中文", direction: "ltr", },
-  pt: { id: "pt", name: "Portuguese", nativeName: "Português", direction: "ltr", },
-  ru: { id: "ru", name: "Russian", nativeName: "Русский", direction: "ltr", },
-  ar: { id: "ar", name: "Arabic", nativeName: "العربية", direction: "rtl", },
-};
 
 /** Default locale */
 export const DEFAULT_LOCALE: Locale = "en";
@@ -177,38 +173,76 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
 }
 
 /**
- * Resolve the active locale: an explicit localStorage preference wins, then
- * the server-rendered `<html lang>` (Accept-Language detection), then default.
- * @returns {Locale}
+ * Ordered locale tags the browser prefers, most preferred first:
+ * `navigator.languages`, then `navigator.language`, then the server-rendered
+ * `<html lang>`.
+ * @returns {string[]}
  */
-export function getSavedLocale(): Locale {
-  const serverLocale = globalThis.document?.documentElement?.lang ?? "";
-  const saved = readLocal("locale",) || serverLocale;
-  if (saved && (SUPPORTED_LOCALES as string[]).includes(saved,)) {
-    return saved as Locale;
-  }
-
-  return DEFAULT_LOCALE;
+function preferredLocaleTags(): string[] {
+  const nav = globalThis.navigator as Navigator | undefined;
+  const tags: string[] = [...(nav?.languages ?? []),];
+  if (nav?.language) { tags.push(nav.language,); }
+  const serverLocale = globalThis.document?.documentElement?.lang;
+  if (serverLocale) { tags.push(serverLocale,); }
+  return tags;
 }
 
 /**
- * Save locale preference to localStorage and set cookie for server.
- * @param locale
+ * Resolve the browser-preferred locale against the supported registry:
+ * `navigator.languages` -> `navigator.language` -> `<html lang>` -> default.
+ * @returns {Locale}
+ */
+export function resolveAutoLocale(): Locale {
+  return matchSupportedLocale(preferredLocaleTags(), SUPPORTED_LOCALES, DEFAULT_I18N_CONFIG.fallbackMap,) ??
+    DEFAULT_LOCALE;
+}
+
+/**
+ * The stored UI-locale selection: an explicit locale, or the auto sentinel
+ * when nothing (or `"auto"`) is pinned.
+ * @returns {UiLocaleSelection}
+ */
+export function getSavedLocaleSelection(): UiLocaleSelection {
+  const saved = readLocal("locale",);
+  return saved !== null && isUiLocaleSelection(saved,) ? saved : UI_LOCALE_AUTO;
+}
+
+/**
+ * Resolve the active locale for rendering. An explicit stored preference
+ * wins; in auto mode the server-rendered `<html lang>` is authoritative
+ * (avoids a hydration flash), then browser preferences, then default.
+ * @returns {Locale}
+ */
+export function getSavedLocale(): Locale {
+  const selection = getSavedLocaleSelection();
+  if (selection !== UI_LOCALE_AUTO) { return selection; }
+
+  const serverLocale = globalThis.document?.documentElement?.lang ?? "";
+  return isLocale(serverLocale,) ? serverLocale : resolveAutoLocale();
+}
+
+/**
+ * Save a UI-locale selection. A concrete locale is written to localStorage and
+ * the `ll_locale` cookie for server detection; `"auto"` clears both pins so the
+ * next request negotiates from browser preferences.
+ * @param selection
  * @returns {void}
  */
-export function saveLocale(locale: Locale,): void {
-  writeLocal("locale", locale,);
-  // Cookie for server-side detection (middleware reads this)
-
-  document.cookie = `ll_locale=${locale}; path=/; SameSite=Lax; max-age=31536000`;
-  // Update global ref
-  globalThis.currentLocale = locale;
-  // Set HTML dir attribute for RTL
-  const info = LOCALE_REGISTRY[locale];
-  if (info) {
-    document.documentElement.dir = info.direction;
-    document.documentElement.lang = locale;
+export function saveLocale(selection: UiLocaleSelection,): void {
+  if (selection === UI_LOCALE_AUTO) {
+    removeLocal("locale",);
+    document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
+    const resolved = resolveAutoLocale();
+    globalThis.currentLocale = resolved;
+    applyDirection(resolved,);
+    return;
   }
+
+  writeLocal("locale", selection,);
+  // Cookie for server-side detection (middleware reads this)
+  document.cookie = `ll_locale=${selection}; path=/; SameSite=Lax; max-age=31536000`;
+  globalThis.currentLocale = selection;
+  applyDirection(selection,);
 }
 
 /**

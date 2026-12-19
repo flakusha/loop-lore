@@ -49,3 +49,23 @@ export function isLocale(value: string,): value is Locale {
 export function getSupportedLocales(): Locale[] {
   return Object.keys(LOCALE_REGISTRY,) as Locale[];
 }
+
+/**
+ * Sentinel for "follow the browser's language preferences" in the UI-locale
+ * setting. `Locale` itself stays concrete-only: this is a selection value,
+ * never a renderable locale.
+ */
+export const UI_LOCALE_AUTO = "auto";
+
+/** A UI-locale selection: an explicit concrete locale or the auto sentinel. */
+export type UiLocaleSelection = Locale | typeof UI_LOCALE_AUTO;
+
+/**
+ * Check whether a value is a valid UI-locale selection (`"auto"` or a
+ * supported concrete locale id).
+ * @param value - candidate string
+ * @returns `true` when `value` is `"auto"` or a known locale id
+ */
+export function isUiLocaleSelection(value: string,): value is UiLocaleSelection {
+  return value === UI_LOCALE_AUTO || isLocale(value,);
+}

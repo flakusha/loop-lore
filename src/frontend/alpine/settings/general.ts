@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { isLocale, UI_LOCALE_AUTO, } from "../../../i18n/locale-registry";
 import { isRecord, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { $, } from "../../dom";
 import { storageGet, } from "../../storage";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
 import { fetchProviderList, } from "../provider-list";
-import { applyThemePreference, } from "./api";
+import { applyLocalePin, applyThemePreference, } from "./api";
 import { nsfwConsentSettings, } from "./nsfw-consent";
 import type { LocaleInfoArray, SettingsState, } from "./types";
 
 const log = rootLog.child({ module: "settings", },);
+
+/**
+ * A stored locale is an explicit choice only when it names a supported locale;
+ * anything else (missing, empty, auto, unsupported id) means no explicit pin.
+ * @param value - raw users.settings.locale value
+ */
+function explicitLocale(value: unknown,): string | null {
+  return typeof value === "string" && isLocale(value,) ? value : null;
+}
 
 /**
  * @throws {Error}
@@ -33,7 +43,7 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
         const savedTheme = storageGet("local", "theme-preference",);
         if (savedTheme) { this.theme = savedTheme; }
         const savedLocale = storageGet("local", "locale",);
-        if (savedLocale) { this.locale = savedLocale; }
+        if (savedLocale) { this.locale = explicitLocale(savedLocale,) ?? UI_LOCALE_AUTO; }
         const enter = storageGet("local", "chat-enter-to-send",);
         if (enter !== null) { this.enterToSend = enter === "1"; }
         const scroll = storageGet("local", "chat-auto-scroll",);
@@ -95,7 +105,6 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
             "displayName",
             "birthDate",
             "theme",
-            "locale",
             "contentLocale",
             "provider",
             "apiEndpoint",
@@ -108,6 +117,13 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
             if (typeof value === "string") {
               (this as unknown as Record<string, unknown>)[key] = value;
             }
+          }
+
+          // A stored "auto", empty or unsupported value means no explicit pin:
+          // follow the browser and drop any stale device/SSR pin.
+          if (typeof settings.locale === "string") {
+            this.locale = explicitLocale(settings.locale,) ?? UI_LOCALE_AUTO;
+            if (this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
           }
 
           if (typeof settings.maxTokens === "number") { this.maxTokens = settings.maxTokens; }
@@ -169,8 +185,13 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
     async onLocaleChange() {
       await this.saveGeneral();
       // Cookie is read by server-side locale detection on reload.
+      if (this.locale === UI_LOCALE_AUTO) {
+        // Auto means no pin: expire it so Accept-Language wins again.
+        document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
+      } else {
+        document.cookie = `ll_locale=${this.locale}; path=/; SameSite=Lax; max-age=31536000`;
+      }
 
-      document.cookie = `ll_locale=${this.locale}; path=/; SameSite=Lax; max-age=31536000`;
       globalThis.location.reload();
     },
 

@@ -6,7 +6,8 @@
  * global state.
  */
 import { describe, expect, test, } from "bun:test";
-import { isWellFormedBcp47, normalizeBcp47Tag, } from "./bcp47";
+import { isWellFormedBcp47, matchSupportedLocale, normalizeBcp47Tag, } from "./bcp47";
+import { getSupportedLocales, } from "./locale-registry";
 
 describe("normalizeBcp47Tag", () => {
   test("canonicalizes case across all subtags", () => {
@@ -42,5 +43,35 @@ describe("isWellFormedBcp47", () => {
     expect(isWellFormedBcp47("en-us",),).toBe(true,);
     expect(isWellFormedBcp47("zzz",),).toBe(true,);
     expect(isWellFormedBcp47("klingon!",),).toBe(false,);
+  });
+});
+
+describe("matchSupportedLocale", () => {
+  const supported = getSupportedLocales();
+
+  test("matches a region tag by its primary language subtag", () => {
+    expect(matchSupportedLocale(["fr-CA",], supported,),).toBe("fr",);
+    expect(matchSupportedLocale(["pt-BR",], supported,),).toBe("pt",);
+    expect(matchSupportedLocale(["ZH-hans-cn",], supported,),).toBe("zh",);
+  });
+
+  test("returns the first preferred tag that resolves", () => {
+    expect(matchSupportedLocale(["xx", "ja", "en",], supported,),).toBe("ja",);
+  });
+
+  test("skips malformed and non-language tags", () => {
+    expect(matchSupportedLocale(["not a locale!", "*", "",], supported,),).toBeUndefined();
+  });
+
+  test("returns undefined when nothing is supported", () => {
+    expect(matchSupportedLocale(["fr",], [],),).toBeUndefined();
+    expect(matchSupportedLocale([], supported,),).toBeUndefined();
+  });
+
+  test("applies the fallback map only when the fallback is supported", () => {
+    expect(matchSupportedLocale(["de",], ["en",], { de: "fr", },),).toBeUndefined();
+    expect(matchSupportedLocale(["de",], ["en", "fr",], { de: "fr", },),).toBe("fr",);
+    // A directly supported language never takes its fallback.
+    expect(matchSupportedLocale(["de",], ["de", "fr",], { de: "fr", },),).toBe("de",);
   });
 });

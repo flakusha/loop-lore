@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { readLocal, } from "./storage";
+import { applyDirection, getSavedLocale, } from "./i18n";
 
 {
-  const saved = readLocal("locale",) || document.documentElement.lang || "en";
-  document.documentElement.lang = saved;
-  document.documentElement.dir = saved === "ar" ? "rtl" : "ltr";
-  globalThis.currentLocale = saved;
+  // Never leave the literal "auto" sentinel in the DOM: resolve the effective
+  // locale (explicit pin, else server-negotiated <html lang>, else browser).
+  const locale = getSavedLocale();
+  applyDirection(locale,);
+  globalThis.currentLocale = locale;
 }

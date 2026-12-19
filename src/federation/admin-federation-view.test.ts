@@ -65,6 +65,22 @@ describe("admin federation view", () => {
   test("omitting storage entirely still yields null", () => {
     expect(buildAdminFederationView({ peers: [], budgets: [], },).storage,).toBeNull();
   });
+
+  test("projects the instance identity it is given", () => {
+    const instance = {
+      instanceId: "127.0.0.1:3000",
+      origin: "http://127.0.0.1:3000",
+      nodeRole: "instance",
+      software: { name: "Loop Lore", version: "0.1.0", },
+      state: "ok",
+    };
+
+    expect(buildAdminFederationView({ peers: [], budgets: [], instance, },).instance,).toEqual(instance,);
+  });
+
+  test("omitting the instance yields null rather than a partial block", () => {
+    expect(buildAdminFederationView({ peers: [], budgets: [], },).instance,).toBeNull();
+  });
 });
 
 describe("admin storage accessor", () => {

@@ -56,6 +56,7 @@ function installStorage(): void {
   globals.localStorage = {
     getItem: (key: string,) => storage.get(key,) ?? null,
     setItem: (key: string, value: string,) => void storage.set(key, value,),
+    removeItem: (key: string,) => void storage.delete(key,),
   };
 }
 
@@ -65,6 +66,7 @@ let extraSelectors = new Map<string, unknown>();
 /** Install a minimal document with theme links the helper can toggle. */
 function installDocument(): void {
   globals.document = {
+    cookie: "",
     querySelector: (selector: string,) => {
       const match = /^#theme-(.+)$/.exec(selector,);
       if (!match) { return extraSelectors.get(selector,) ?? null; }
@@ -270,6 +272,23 @@ describe("settings api write path", () => {
 
     expect(calls.some((c,) => c.url === "/api/v1/i18n/locale"),).toBe(true,);
     expect(locales,).toEqual(["de",],);
+  });
+
+  test("persistSettings with auto clears the locale pin and skips the i18n patch", async () => {
+    storage.set("locale", "de",);
+    const host = freshHost() as unknown as {
+      persistSettings(payload: Record<string, unknown>,): Promise<void>;
+    };
+
+    await host.persistSettings({ locale: "auto", },);
+
+    expect(storage.has("locale",),).toBe(false,);
+    expect((globals.document as { cookie: string }).cookie,).toBe(
+      "ll_locale=; path=/; SameSite=Lax; max-age=0",
+    );
+
+    expect(calls.some((c,) => c.url === "/api/v1/i18n/locale"),).toBe(false,);
+    expect(calls.some((c,) => c.url === "/api/v1/users/me/settings"),).toBe(true,);
   });
 
   test("persistSettings resolves when the account API throws", async () => {
