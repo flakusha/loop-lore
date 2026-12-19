@@ -14,10 +14,13 @@
  * the module-global seams cannot race across files.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { setRepoScopeRootDetectorForTests, } from "../integrations/harness/repo-access/principal-scope";
 import { type Logger, } from "../logger";
+import { principalKind, } from "../middleware/principal-kind";
+import { appTmpRoot, } from "../test-utils/tmp-root";
 import {
   assertParamsWithinScope,
   isWithinScope,
@@ -405,5 +408,180 @@ describe("detectScopeRoot (default root detection)", () => {
     } finally {
       rmSync(injected, { recursive: true, force: true, },);
     }
+  });
+});
+
+describe("assertParamsWithinScope principal-aware root selection", () => {
+  let repoRoot = "";
+  let outside = "";
+  let agentDir = "";
+
+  // Safety net: both module-global root seams and the memoized root must not
+  // leak between tests, whatever a test failure path does.
+  afterEach(() => {
+    setRepoScopeRootDetectorForTests(null,);
+    setScopeRootDetectorForTests(null,);
+    resetScopeRootForTests();
+  },);
+
+  beforeEach(() => {
+    const scratch = appTmpRoot("harness",);
+    repoRoot = mkdtempSync(join(scratch, "scope-principal-",),);
+    outside = mkdtempSync(join(scratch, "scope-principal-out-",),);
+    agentDir = join(repoRoot, "tree", "agent-1",);
+    mkdirSync(agentDir, { recursive: true, },);
+    setRepoScopeRootDetectorForTests(() => repoRoot);
+    setScopeRootDetectorForTests(() => repoRoot);
+    resetScopeRootForTests();
+  },);
+
+  afterEach(() => {
+    rmSync(repoRoot, { recursive: true, force: true, },);
+    rmSync(outside, { recursive: true, force: true, },);
+  },);
+
+  test("user principal passes through the explicit root", async () => {
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(repoRoot, "notes.txt",), },
+      principal: { kind: principalKind("user",), userId: "u-1", },
+      root: repoRoot,
+    },);
+
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: join(outside, "x.txt",), },
+        principal: { kind: principalKind("user",), userId: "u-1", },
+        root: repoRoot,
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
+  });
+
+  test("user-worktree principal passes through the explicit root", async () => {
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(repoRoot, "notes.txt",), },
+      principal: { kind: principalKind("user-worktree",), userId: "u-1", },
+      root: repoRoot,
+    },);
+
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: join(outside, "x.txt",), },
+        principal: { kind: principalKind("user-worktree",), userId: "u-1", },
+        root: repoRoot,
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
+  });
+
+  test("user principal without a root is refused", async () => {
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: "anywhere", },
+        principal: { kind: principalKind("user",), userId: "u-1", },
+      },),
+    ).rejects.toBeInstanceOf(ScopeRootUnavailableError,);
+  });
+
+  test("internal-service principal resolves the repo worktree root", async () => {
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(repoRoot, "src", "main.ts",), },
+      principal: { kind: principalKind("internal-service",), userId: "svc-1", },
+    },);
+
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: join(outside, "x.txt",), },
+        principal: { kind: principalKind("internal-service",), userId: "svc-1", },
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
+  });
+
+  test("internal-service principal ignores an explicit root", async () => {
+    // root only participates for the user kinds: a repo-root principal cannot
+    // be widened or narrowed by a caller-supplied root.
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(repoRoot, "src", "main.ts",), },
+      principal: { kind: principalKind("internal-service",), userId: "svc-1", },
+      root: outside,
+    },);
+  });
+
+  test("external-agent principal is confined to its assigned worktree", async () => {
+    const assigned = realpathSync(agentDir,);
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(assigned, "patch.diff",), },
+      principal: {
+        kind: principalKind("external-agent",),
+        userId: "agent-1",
+        agentWorktree: agentDir,
+      },
+    },);
+
+    // The repo root itself is OUT of scope for an agent.
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: join(repoRoot, "src", "secret.ts",), },
+        principal: {
+          kind: principalKind("external-agent",),
+          userId: "agent-1",
+          agentWorktree: agentDir,
+        },
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
+  });
+
+  test("external-agent principal without an assigned worktree is refused", async () => {
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: "anywhere", },
+        principal: { kind: principalKind("external-agent",), userId: "agent-1", },
+      },),
+    ).rejects.toBeInstanceOf(ScopeRootUnavailableError,);
+  });
+
+  test("a param-supplied principal does not change the root", async () => {
+    // The params claim an agent worktree outside the repo. If that claim were
+    // read it would become the root; it is inert path data, so the no-principal
+    // default root stays the repo root and the outside path is still denied.
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: {
+          principal: { kind: "external-agent", agentWorktree: outside, },
+          path: join(outside, "escape.txt",),
+        },
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
+
+    // A forged user kind does not trigger the user-kind root_required refusal
+    // either: the git-toplevel default is used.
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { principal: { kind: "user", }, path: join(repoRoot, "ok.txt",), },
+    },);
+  });
+
+  test("no principal keeps the git-toplevel default", async () => {
+    await assertParamsWithinScope({
+      toolName: "t",
+      params: { path: join(repoRoot, "file.txt",), },
+    },);
+
+    await expect(
+      assertParamsWithinScope({
+        toolName: "t",
+        params: { path: join(outside, "x.txt",), },
+      },),
+    ).rejects.toBeInstanceOf(PathOutsideScopeError,);
   });
 });

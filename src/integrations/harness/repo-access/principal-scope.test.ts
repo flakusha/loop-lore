@@ -14,8 +14,8 @@ import { join, } from "node:path";
 import { PathOutsideScopeError, } from "../../../harness/worktree-scope";
 import { principalKind, } from "../../../middleware/principal-kind";
 import { appTmpRoot, } from "../../../test-utils/tmp-root";
+import { assertParamsWithinPrincipalScope, } from "./principal-guard";
 import {
-  assertParamsWithinPrincipalScope,
   isTurnWorktreeRef,
   isUnderCanonicalTreeDir,
   isUnderTreeDir,

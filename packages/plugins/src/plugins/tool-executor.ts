@@ -31,7 +31,7 @@ import type {
 import { assertToolPolicySatisfied } from "./tool-policy";
 import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
 import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
-import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-scope";
+import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-guard";
 import { jsonStringifyOr, } from "../../../../src/utils";
 
 /** Default handler timeout when `tool.timeoutMs` is unset. */

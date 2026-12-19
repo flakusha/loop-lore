@@ -53,6 +53,8 @@ export {
 export {
   assertParamsWithinPrincipalScope,
   type PrincipalScopeInput,
+} from "./principal-guard";
+export {
   type RepoAccessPrincipal,
   type RepoScopeResolution,
   resolveScopeRoot,
