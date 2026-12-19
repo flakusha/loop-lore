@@ -141,7 +141,6 @@ describe("buildMultiBackendCoordinator", () => {
     expect(composed.releasable(),).toHaveLength(3,);
   });
 
-  // hint: Logic changed on both sides. Requires understanding intent of each change.
   test("a honkbox-owned signal adds no conflict but denies local admission", () => {
     const signal: HonkboxAdmissionDecision = {
       owner: "honkbox",

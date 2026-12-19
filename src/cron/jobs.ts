@@ -48,7 +48,6 @@ export function defaultJobs(): CronJobDef[] {
       name: "telemetry.retention",
       schedule: "0 3 * * *",
       enabled: true,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
       catchUp: true,
       run: async ({ database, },) => {
         const { runRetentionCleanup, } = await import("../telemetry/cleanup");

@@ -756,7 +756,6 @@ describe("OffloadDaemon.runOnce — reentrancy", () => {
       // bail out with zero work instead of double-processing.
       const inFlight = daemon.runOnce();
       const overlapping = await daemon.runOnce();
-      // hint: Logic changed on both sides. Requires understanding intent of each change.
       expect(overlapping,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       expect(await inFlight,).toEqual({ offloaded: 0, expired: 0, pruned: 0, rowsDeleted: 0, },);
       daemon.stop();

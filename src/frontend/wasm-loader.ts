@@ -49,7 +49,6 @@ let pendingLoad: Promise<WasmNativeModule | null> | undefined;
 const SCRATCH_SIZE = 65_536;
 
 /**
-// hint: Structural and logic conflict. Both design and behavior differ.
  * Fetch and instantiate the wasm module. Cached after first success/failure.
  * @returns The wrapped module, or null on any failure.
  */

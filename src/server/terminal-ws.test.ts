@@ -166,7 +166,6 @@ describe("isTerminalUpgradeRequest", () => {
 describe("handleTerminalUpgrade gate chain", () => {
   test("426 when the request is not a websocket upgrade", async () => {
     const gateway = makeGateway(makeConfig({},),);
-    // hint: Logic changed on both sides. Requires understanding intent of each change.
     const response = await gateway.handleTerminalUpgrade(wsRequest({ upgrade: null, },), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(426,);
   });
