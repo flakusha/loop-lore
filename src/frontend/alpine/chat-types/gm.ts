@@ -56,6 +56,8 @@ export interface GmConfig {
   vnPortraitSize?: number;
   /** VN portrait:text split ratio (split layout). */
   vnSplitRatio?: number;
+  /** Avatar-to-bubble spacing in px (0..32; absent = 12). */
+  vnAvatarBubbleGap?: number;
   /** Story-mode flag enabling the human-GM guided-story UX. */
   storyMode?: boolean;
   /**

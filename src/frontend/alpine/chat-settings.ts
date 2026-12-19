@@ -62,6 +62,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _dialogueBoxOpacity: 0.75,
   _portraitSize: 35,
   _splitRatio: 40,
+  _avatarBubbleGap: 12,
   // Response length settings
   _responseLengthPreset: "medium" as "short" | "medium" | "long" | "custom",
   _responseLengthCustom: 1000,
@@ -111,6 +112,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._dialogueBoxOpacity = fields.dialogueBoxOpacity;
     this._portraitSize = fields.portraitSize;
     this._splitRatio = fields.splitRatio;
+    this._avatarBubbleGap = fields.avatarBubbleGap;
     this._gmType = fields.gmType;
     this._gmHumanActorId = fields.gmHumanActorId;
     this._gmEscalationThreshold = fields.gmEscalationThreshold;
@@ -183,6 +185,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         dialogueBoxOpacity: this._dialogueBoxOpacity,
         portraitSize: this._portraitSize,
         splitRatio: this._splitRatio,
+        avatarBubbleGap: this._avatarBubbleGap,
         gmType: this._gmType,
         gmHumanActorId: this._gmHumanActorId,
         gmEscalationThreshold: this._gmEscalationThreshold,
@@ -258,6 +261,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       this.setPersona();
       this.toggleImpersonation();
       this.updateVnMode();
+      this.applyAvatarBubbleGap();
       this.$dispatch?.("show-toast", { type: "success", message: t("toasts.chatSettingsSaved",), },);
     } catch {
       this.$dispatch?.("show-toast", { type: "error", message: t("toasts.networkErrorSavingSettings",), },);

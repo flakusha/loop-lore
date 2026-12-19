@@ -750,7 +750,8 @@ body {
 /* --- Message Bubbles --- */
 .message {
   display: flex;
-  gap: var(--space-3);
+  /* Per-chat avatar/bubble spacing; falls back to the previous 12px gap. */
+  gap: var(--avatar-bubble-gap, var(--space-3));
   max-width: min(75%, 650px);
   animation: messageIn 0.2s ease-out;
 }

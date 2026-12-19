@@ -27,6 +27,23 @@
   </small>
 </div>
 <div class="form-group">
+  <label class="form-label" for="settings-avatar-bubble-gap">
+    Avatar–Bubble Spacing (<span x-text="_avatarBubbleGap"></span>px)
+  </label>
+  <input
+    type="range"
+    id="settings-avatar-bubble-gap"
+    min="0"
+    max="32"
+    step="1"
+    x-model.number="_avatarBubbleGap"
+    data-testid="settings-avatar-bubble-gap"
+  />
+  <small style="color: var(--text-secondary); display: block; margin-top: var(--space-1)">
+    Space between a message avatar and its bubble. 0 stacks them flush.
+  </small>
+</div>
+<div class="form-group">
   <label class="form-label" for="settings-content-language">Content language</label>
   <input
     class="form-input"

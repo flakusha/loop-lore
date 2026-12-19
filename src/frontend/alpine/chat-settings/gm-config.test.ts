@@ -4,7 +4,10 @@ import type { GmConfig, } from "../types";
 import {
   buildActorModels,
   buildGmConfig,
+  DEFAULT_AVATAR_BUBBLE_GAP,
   type GmSettingsFields,
+  MAX_AVATAR_BUBBLE_GAP,
+  parseAvatarBubbleGap,
   readGmSettings,
   setStoryPaused,
 } from "./gm-config";
@@ -34,6 +37,7 @@ const fullFields = {
   dialogueBoxOpacity: 0.9,
   portraitSize: 50,
   splitRatio: 55,
+  avatarBubbleGap: 20,
   gmType: "hybrid",
   gmHumanActorId: "actor-7",
   gmEscalationThreshold: 0.8,
@@ -49,6 +53,27 @@ const fullFields = {
   outputStyleIntensity: 0.9,
   carriageEnabled: true,
 } as const;
+
+describe("parseAvatarBubbleGap", () => {
+  test("defaults when missing", () => {
+    expect(parseAvatarBubbleGap(undefined,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(null,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap("",),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+  });
+
+  test("defaults when invalid", () => {
+    expect(parseAvatarBubbleGap("abc",),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(Number.NaN,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap(Number.POSITIVE_INFINITY,),).toBe(DEFAULT_AVATAR_BUBBLE_GAP,);
+  });
+
+  test("clamps to 0..32 and rounds", () => {
+    expect(parseAvatarBubbleGap(-5,),).toBe(0,);
+    expect(parseAvatarBubbleGap(40,),).toBe(MAX_AVATAR_BUBBLE_GAP,);
+    expect(parseAvatarBubbleGap("8",),).toBe(8,);
+    expect(parseAvatarBubbleGap(7.6,),).toBe(8,);
+  });
+});
 
 describe("readGmSettings", () => {
   test("returns safe defaults for an empty config", () => {
@@ -66,6 +91,7 @@ describe("readGmSettings", () => {
       dialogueBoxOpacity: 0.75,
       portraitSize: 35,
       splitRatio: 40,
+      avatarBubbleGap: 12,
       gmType: "llm",
       gmHumanActorId: "",
       gmEscalationThreshold: 0.5,
@@ -105,6 +131,7 @@ describe("readGmSettings", () => {
       vnDialogueBoxOpacity: 0.5,
       vnPortraitSize: 25,
       vnSplitRatio: 60,
+      vnAvatarBubbleGap: 18,
       type: "human",
       humanGM: { actorId: "a9", notifications: true, },
       escalationThreshold: 0.2,
@@ -120,6 +147,7 @@ describe("readGmSettings", () => {
     expect(fields.assistantRole,).toBe("helper",);
     expect(fields.vnLayout,).toBe("below",);
     expect(fields.gmType,).toBe("human",);
+    expect(fields.avatarBubbleGap,).toBe(18,);
     expect(fields.gmHumanActorId,).toBe("a9",);
     expect(fields.gmModel,).toBe("m",);
     expect(fields.assistantTemperature,).toBe(1.5,);

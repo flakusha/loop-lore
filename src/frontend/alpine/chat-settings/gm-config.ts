@@ -31,6 +31,8 @@ export interface GmSettingsFields {
   dialogueBoxOpacity: number;
   portraitSize: number;
   splitRatio: number;
+  /** Avatar-to-bubble spacing in px (0..32; default 12). */
+  avatarBubbleGap: number;
   gmType: "llm" | "human" | "hybrid";
   gmHumanActorId: string;
   gmEscalationThreshold: number;
@@ -80,6 +82,7 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
     dialogueBoxOpacity: config.vnDialogueBoxOpacity ?? 0.75,
     portraitSize: config.vnPortraitSize ?? 35,
     splitRatio: config.vnSplitRatio ?? 40,
+    avatarBubbleGap: parseAvatarBubbleGap(config.vnAvatarBubbleGap,),
     gmType: config.type ?? "llm",
     gmHumanActorId: config.humanGM?.actorId ?? "",
     gmEscalationThreshold: config.escalationThreshold ?? 0.5,
@@ -125,6 +128,7 @@ export function buildGmConfig(
     vnDialogueBoxOpacity: fields.dialogueBoxOpacity,
     vnPortraitSize: fields.portraitSize,
     vnSplitRatio: fields.splitRatio,
+    vnAvatarBubbleGap: fields.avatarBubbleGap,
     type: fields.gmType,
   };
 
@@ -240,3 +244,25 @@ export function setStoryPaused(chat: { story_state?: string }, isPaused: boolean
     chat.story_state = serialized.ok ? serialized.value : "{}";
   }
 }
+
+/** Default avatar-to-bubble gap in px (matches the former --space-3 gap). */
+export const DEFAULT_AVATAR_BUBBLE_GAP = 12;
+
+/**
+ * Parse and clamp the per-chat avatar-to-bubble gap.
+ * @param raw - Persisted gm_config value (unknown type).
+ * @returns Whole pixels in 0..32; the 12px default when missing or invalid.
+ */
+export function parseAvatarBubbleGap(raw: unknown,): number {
+  const n = typeof raw === "number"
+    ? raw
+    : typeof raw === "string" && raw.trim() !== ""
+    ? Number(raw,)
+    : Number.NaN;
+
+  if (!Number.isFinite(n,)) { return DEFAULT_AVATAR_BUBBLE_GAP; }
+  return Math.round(Math.min(MAX_AVATAR_BUBBLE_GAP, Math.max(0, n,),),);
+}
+
+/** Upper clamp for the avatar-to-bubble gap in px. */
+export const MAX_AVATAR_BUBBLE_GAP = 32;

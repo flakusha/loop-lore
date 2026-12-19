@@ -127,6 +127,7 @@ export interface ChatCoreState
   openAssetPreview(asset: { id: string; asset_type?: string; filename?: string; name?: string },): void;
   openChatSettings(): Promise<void>;
   updateVnMode(): void;
+  applyAvatarBubbleGap(): void;
   saveChatSettings(): Promise<void>;
   isChatPaused(chat: any,): boolean;
   readonly currentChat: ChatRow | null;

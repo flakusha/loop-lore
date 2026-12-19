@@ -25,6 +25,8 @@ export interface ChatCoreVnSettingsState {
   _portraitSize: number;
   /** VN portrait:text split ratio (split layout). */
   _splitRatio: number;
+  /** Avatar-to-bubble spacing in px (0..32). */
+  _avatarBubbleGap: number;
   /** Last VN QA report (transient — never persisted to gm_config). */
   _vnQaReport: import("../../vn/qa-mode").VnQaReport | null;
   /** VN QA surface error text (transient). */

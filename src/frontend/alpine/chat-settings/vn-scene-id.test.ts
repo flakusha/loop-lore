@@ -5,7 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import { SCENE_ID_ATTR, } from "../../scene/view-mode";
 import type { VnMessage, } from "../../vn";
 import type { Message, } from "../types";
-import { syncSceneId, syncVnRenderer, type VnRendererBridge, } from "./vn";
+import { syncSceneId, syncVnRenderer, vnQaActions, type VnRendererBridge, } from "./vn";
 
 /** Minimal stand-in for the #vn-container element. */
 class FakeContainer {
@@ -28,6 +28,28 @@ class FakeContainer {
     this.cleared++;
   }
 }
+
+describe("applyAvatarBubbleGap", () => {
+  test("reads the persisted gap and clamps it", () => {
+    const host = {
+      chats: [{ id: "chat-1", gm_config: JSON.stringify({ vnAvatarBubbleGap: 40, },), },],
+      activeChat: "chat-1",
+      _avatarBubbleGap: 12,
+    };
+
+    vnQaActions.applyAvatarBubbleGap.call(host as never,);
+
+    expect(host._avatarBubbleGap,).toBe(32,);
+  });
+
+  test("defaults to 12px without a chat or a stored value", () => {
+    const host = { chats: [], activeChat: "none", _avatarBubbleGap: 0, };
+
+    vnQaActions.applyAvatarBubbleGap.call(host as never,);
+
+    expect(host._avatarBubbleGap,).toBe(12,);
+  });
+});
 
 describe("syncSceneId", () => {
   test("mirrors the chat id onto the container", () => {

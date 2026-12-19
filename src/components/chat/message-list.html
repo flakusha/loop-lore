@@ -9,6 +9,7 @@
   data-testid="message-list"
   @scroll="trackCurrentSection()"
   :class="{ 'section-transfer-fx': _transferFx }"
+  :style="'--avatar-bubble-gap: ' + _avatarBubbleGap + 'px'"
 >
   {{> chat/message-list/_states.html }} {{> chat/message-list/_location-header.html }} {{>
   chat/message-list/_turn-order.html }} {{> chat/message-list/_movement-events.html }} {{>

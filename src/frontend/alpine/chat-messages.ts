@@ -93,8 +93,9 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
       },),
     );
 
-    // Keep the VN scene in sync with the freshly loaded messages.
+    // Keep the VN scene and avatar/bubble spacing in sync with the loaded messages.
     this.updateVnMode?.();
+    this.applyAvatarBubbleGap?.();
   },
 
   /**

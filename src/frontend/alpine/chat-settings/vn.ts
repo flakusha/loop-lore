@@ -14,6 +14,7 @@ import { destroyVnRenderer, getVnScenes, initVnRenderer, type VnMessage, } from 
 import { renderQaReport, runQaCheck, type VnQaReport, } from "../../vn/qa-mode";
 import { jsonParseOr, } from "../json";
 import type { ChatState, GmConfig, Message, } from "../types";
+import { parseAvatarBubbleGap, } from "./gm-config";
 
 /**
  * Map a chat-page message to the VN renderer's message shape.
@@ -167,6 +168,16 @@ export const vnQaActions = {
     if (container && this._vnQaReport) {
       renderQaReport(this._vnQaReport, container,);
     }
+  },
+
+  /**
+   * Push the chat's persisted avatar-to-bubble gap onto the message list as a
+   * CSS variable. The stylesheet falls back to --space-3 when it is unset.
+   */
+  applyAvatarBubbleGap(this: ChatState,) {
+    const chat = this.chats.find((c: { id: string; gm_config?: string },) => c.id === this.activeChat);
+    const config = chat?.gm_config ? jsonParseOr<GmConfig>(chat.gm_config, {},) : {};
+    this._avatarBubbleGap = parseAvatarBubbleGap(config.vnAvatarBubbleGap,);
   },
 
   /**
