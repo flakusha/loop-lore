@@ -71,3 +71,7 @@ generation controller prefix — `POST /api/v1/generation/audio/ambient`, not
 `/api/audio/ambient`; the upload dir comes from `config.assets.uploadDir`.
 
 **Resolved:** 2026-10-14 registry-driven close: git issue 464d1ba (registry tip: 80003208d Konstantin Fedotov Auto-closed: appended .md marker marks TASK-AMBIENT-SOUND-SYSTEM done)
+
+## Amendment (2026-12-19, W6 — MP-ambient-caller deferral)
+
+Operator ruling 10a deferred automatic ambient generation/caller wiring: no location→tags mapping without a directive, and a manual "generate ambient for this scene" button only if ambient is near-term. The Done status above covers the generation core/API/asset path only; the scene-caller integration remains deferred with no code added. Evidence: `DECISION-gaps-closure-1218.md` ruling 10a; lane W4 note.
