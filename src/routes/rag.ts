@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 327
 
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
  *
- * Uploads require world mutation access (`requireWorldOwner`); reads and
+ * Uploads require world mutation access (`requireWorldOwner`) or, with a
+ * `chatId`, chat access (the world is derived from the chat row); reads and
  * retrieval require world access (`requireWorldAccess`). Uploads default to
  * lexical-only ingestion unless an embed hook is configured on the route.
  */
 import { Elysia, } from "elysia";
 import { randomUUID, } from "node:crypto";
+import { checkChatAccess, } from "../chat/service";
 import { createRagService, } from "../rag";
-import type { EmbedFn, IngestResult, } from "../rag/ingest/types";
+import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
 import { safeJsonParse, } from "../utils";
 import {
   ErrorCode,
@@ -37,7 +39,8 @@ export interface RagRouteOpts extends HandlerOpts {
 }
 
 interface ParsedUpload {
-  worldId: string;
+  worldId?: string;
+  chatId?: string;
   text: string;
   sourceKey: string;
   title?: string;
@@ -82,7 +85,8 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
 
     const obj = payload as Record<string, unknown>;
     const worldId = stringField(obj.worldId,);
-    if (!worldId) {
+    const chatId = stringField(obj.chatId,);
+    if (!worldId && !chatId) {
       return jsonError({ message: "worldId is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
     }
 
@@ -106,7 +110,8 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
       : undefined;
 
     return {
-      worldId,
+      ...(worldId !== undefined ? { worldId, } : {}),
+      ...(chatId !== undefined ? { chatId, } : {}),
       text,
       sourceKey: stringField(obj.sourceId,) ?? randomUUID(),
       mimeType: stringField(obj.mimeType,) ?? "text/plain",
@@ -129,7 +134,8 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
     }
 
     const worldId = stringField(form.get("worldId",),);
-    if (!worldId) {
+    const chatId = stringField(form.get("chatId",),);
+    if (!worldId && !chatId) {
       return jsonError({ message: "worldId is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
     }
 
@@ -162,7 +168,8 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
     const title = stringField(form.get("title",),) ?? (file?.name || undefined);
     const sourceUri = stringField(form.get("sourceUri",),);
     return {
-      worldId,
+      ...(worldId !== undefined ? { worldId, } : {}),
+      ...(chatId !== undefined ? { chatId, } : {}),
       text,
       sourceKey: stringField(form.get("sourceId",),) ?? file?.name ?? randomUUID(),
       mimeType: file?.type || "text/plain",
@@ -200,17 +207,41 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       if (parsed instanceof Response) { return parsed; }
 
       const { userRole, } = requestAuth(ctx,);
-      const denied = await requireWorldOwner(database, parsed.worldId, userId, userRole,);
-      if (denied) { return denied; }
+
+      // Chat scope wins when both are sent: the chat row supplies the world
+      // and chat access is the sharing boundary retrieval filters on.
+      let scope: RagScope;
+      let sourceId: string;
+      if (parsed.chatId !== undefined) {
+        const access = await checkChatAccess(database, parsed.chatId, userId, userRole,);
+        if (!access.ok) {
+          return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+        }
+        const chat = await database
+          .selectFrom("chats",)
+          .select("world_id",)
+          .where("id", "=", parsed.chatId,)
+          .executeTakeFirst();
+        const derivedWorldId = chat?.world_id ?? undefined;
+        scope = { userId, chatId: parsed.chatId, ...(derivedWorldId !== undefined ? { worldId: derivedWorldId, } : {}), };
+        sourceId = parsed.sourceKey;
+      } else {
+        // The parser guarantees worldId when chatId is absent.
+        const worldId = parsed.worldId!;
+        const denied = await requireWorldOwner(database, worldId, userId, userRole,);
+        if (denied) { return denied; }
+        scope = { worldId, };
+        sourceId = `${worldId}:${parsed.sourceKey}`;
+      }
 
       let result: IngestResult;
       try {
         result = await service.ingest({
           sourceKind: "manual",
-          sourceId: `${parsed.worldId}:${parsed.sourceKey}`,
+          sourceId,
           text: parsed.text,
           mimeType: parsed.mimeType,
-          scope: { worldId: parsed.worldId, },
+          scope,
           meta: { uploadedBy: userId, ...(parsed.meta ?? {}), },
           ...(parsed.title !== undefined ? { title: parsed.title, } : {}),
           ...(parsed.sourceUri !== undefined ? { sourceUri: parsed.sourceUri, } : {}),

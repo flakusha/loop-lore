@@ -115,7 +115,9 @@ describe("RAG context path", () => {
       chatId: seeded.chatId,
     },);
 
-    expect(res.status,).toBe(200,);
+    // The merged world/chat upload surface answers 201 when the document
+    // was ingested (200 only for an already-known document).
+    expect(res.status,).toBe(201,);
 
     const messages = await ragContextSection.build(assembleCtx(seeded,),);
     expect(messages.length,).toBe(1,);
