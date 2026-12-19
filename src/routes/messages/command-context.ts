@@ -210,8 +210,8 @@ export interface DispatchContext {
   messages: NonNullable<CommandContext["messages"]>;
   /**
    * Summary text of the latest valid summary checkpoint on the active
-   * branch, when one is stamped on the fetched window (Pyre #6). Undefined
-   * when no checkpoint applies — {{summary}} renders empty.
+   * branch's full root-to-tip walk (the sequence the stamper hashed).
+   * Undefined when no checkpoint applies — {{summary}} renders empty.
    */
   summary?: string;
 }
@@ -275,8 +275,8 @@ async function resolveDispatchWalk(
  * Cost: shares the per-dispatch walk already computed by
  * {@link resolveDispatchWalk} (bounded at maxDepth 1000), so this adds only
  * one set-based `WHERE id IN` fetch over the walk ids — no LIKE probe and no
- * second walk. @see FIXED-summary-window note; a cached walk is the obvious
- * follow-up if it ever shows on a profile.
+ * second walk; a cached walk is the obvious follow-up if it ever shows on a
+ * profile.
  * @param database - Kysely instance
  * @param pathIds - The active branch's root-to-tip walk ids
  * @param branchId - The chat's active branch, when set
