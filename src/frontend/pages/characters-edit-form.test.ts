@@ -153,8 +153,16 @@ describeOrSkip("saveCharacterEdit", () => {
 
     await page.saveCharacterEdit("actor-aria",);
 
-    expect(fetchCalls.length,).toBe(1,);
+    // Actor PUT + the avatar_circle transform mirror.
+    expect(fetchCalls.length,).toBe(2,);
     expect(fetchCalls[0]!.url,).toBe("/api/v1/actors/actor-aria",);
+    expect(fetchCalls[1]!.url,).toBe("/api/v1/assets/av1/transform",);
+    expect(fetchCalls[1]!.opts!.method,).toBe("PUT",);
+    expect(JSON.parse(fetchCalls[1]!.opts!.body as string,),).toEqual({
+      context: "avatar_circle",
+      focalPointX: 0.25,
+      focalPointY: 0.8,
+    },);
 
     const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
     expect(body["appearance"],).toBe("Tall with silver hair",);

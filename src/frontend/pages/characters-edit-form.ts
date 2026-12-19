@@ -105,6 +105,24 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     },);
 
     if (res.ok) {
+      // Mirror the sliders into the asset's avatar_circle transform row. The
+      // actor columns stay (documented legacy fallback) so older clients and
+      // unchanged render paths keep working; the resolver prefers this row.
+      const avatarAssetId = editField("char-avatar-id",);
+      const focusX = editNumberField("edit-avatar-focus-x",);
+      const focusY = editNumberField("edit-avatar-focus-y",);
+      if (avatarAssetId && focusX !== undefined && focusY !== undefined) {
+        try {
+          await feFetch(`/api/v1/assets/${avatarAssetId}/transform`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", },
+            body: jsonBody({ context: "avatar_circle", focalPointX: focusX / 100, focalPointY: focusY / 100, },),
+          },);
+        } catch {
+          /* transform write is best-effort; actor fields remain authoritative fallback */
+        }
+      }
+
       // Save internal traits in parallel
       const saveTraits = (globalThis as Record<string, unknown>).saveInternalTraits;
       if (typeof saveTraits === "function") {
