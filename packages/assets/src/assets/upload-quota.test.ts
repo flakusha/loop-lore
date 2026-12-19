@@ -65,16 +65,24 @@ function pngForm(width = 8, height = 6,): FormData {
   return form;
 }
 
-async function upload(form = pngForm(), dir = uploadDir,) {
+async function upload(form = pngForm(), dir = uploadDir, userId = OWNER,) {
   return handleUpload({
     request: new Request("http://localhost/api/assets", { method: "POST", body: form, },),
-    userId: OWNER,
+    userId,
     database: db,
     uploadDir: dir,
     maxFileSize: createConfigSchema().defaults.assets.maxFileSize,
   },);
 }
 
+/** Every regular file under `dir`, recursively (empty when it does not exist). */
+function listFiles(dir: string,): string[] {
+  if (!existsSync(dir,)) { return []; }
+  return readdirSync(dir, { withFileTypes: true, },).flatMap((entry,) => {
+    const path = join(dir, entry.name,);
+    return entry.isDirectory() ? listFiles(path,) : [path,];
+  },);
+}
 /** Seed an asset AND its file so eviction and the reference set agree. */
 async function seedAsset(opts: {
   id: string;
@@ -237,5 +245,41 @@ describe("upload-time storage quota", () => {
 
     const usage = await readStorageUsage({ database: db, scope: StorageBudgetScope.Image, },);
     expect(usage.totalBytes,).toBe(rows.reduce((sum, row,) => sum + row.size_bytes, 0,),);
+  });
+
+  test("concurrent uploads cannot overshoot the hard limit", async () => {
+    // Every minimal PNG is the same size; eight concurrent uploads with
+    // distinct dimensions (distinct bytes, so no dedupe) and room for three.
+    // Each upload alone fits, so a check-then-act gate lets all eight through.
+    const size = makeMinimalPng(40, 30,).length;
+    await insertInstanceStorageBudgets(db, {
+      asset_class: StorageBudgetScope.Image,
+      hard_limit_bytes: size * 3,
+    },);
+
+    const results = await Promise.all(
+      Array.from({ length: 8, }, (_, index,) => upload(pngForm(40 + index, 30 + index,),),),
+    );
+    const statuses = results.map((res,) => res.status);
+    expect(statuses.filter((status,) => status === 201),).toHaveLength(3,);
+    expect(statuses.filter((status,) => status === 429),).toHaveLength(5,);
+
+    const usage = await readStorageUsage({ database: db, scope: StorageBudgetScope.Image, },);
+    expect(usage.totalBytes,).toBeLessThanOrEqual(size * 3,);
+
+    const rows = await db.selectFrom("assets",).select("storage_path",).execute();
+    expect(rows,).toHaveLength(3,);
+    // No refused upload left bytes behind: the raw files are exactly the rows.
+    const rawFiles = listFiles(join(uploadDir, "raw",),).sort();
+    const rowFiles = rows.map((row,) => join(uploadDir, row.storage_path,)).sort();
+    expect(rawFiles,).toEqual(rowFiles,);
+  });
+
+  test("a failed asset insert rolls back and drops the stored bytes", async () => {
+    // No users row for this owner: the assets.owner_id foreign key rejects the
+    // INSERT after the file is on disk, so the failure path must remove it.
+    await expect(upload(pngForm(), uploadDir, "missing-owner",),).rejects.toThrow();
+    expect(await db.selectFrom("assets",).select("id",).execute(),).toHaveLength(0,);
+    expect(listFiles(join(uploadDir, "raw",),),).toEqual([],);
   });
 });

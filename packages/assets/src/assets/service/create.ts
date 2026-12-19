@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 380
 // Cohesive create path: encryption, storage, dedupe fallback, and backup all
 // share one transaction-shaped flow; splitting it would scatter the
 // invariants.
-
 /**
  * Asset Service — create asset
  */
-import type { AnyColumn, } from "kysely";
-import { encryptAssetBlob, } from "../../../../../src/crypto/asset-encryption";
-import { AssetVisibility, StorageBackend, } from "../../../../../src/db/enums";
-import type { DB, } from "../../../../../src/db/schema";
-import { getChildLogger, } from "../../../../../src/logger";
-import { scheduleAssetUploadBackup, } from "../../../../../src/resource/backup-scheduler";
-import { uid, } from "../../../../../src/utils";
-import { isEncryptedAsset, } from "../encryption";
-import { extractImageMetadata, } from "../metadata";
-import { initialAlphaStatus, } from "./alpha-status";
-import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
-import { computePerceptualHash, } from "./phash";
-import { syncAssetRagText, } from "./rag-text";
-import { writeThumbnail, } from "./thumbnail";
-import { seedBaseTransform, } from "./transforms";
+import type { AnyColumn, Kysely, } from "kysely";
 import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
+import type { DB, } from "../../../../../src/db/schema";
+import { AssetVisibility, StorageBackend, } from "../../../../../src/db/enums";
+import { computePerceptualHash, } from "./phash";
+import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
+import { encryptAssetBlob, } from "../../../../../src/crypto/asset-encryption";
+import { extractImageMetadata, } from "../metadata";
+import { getChildLogger, } from "../../../../../src/logger";
+import { initialAlphaStatus, } from "./alpha-status";
+import { insertAssetReserved, } from "./reserve";
+import { isEncryptedAsset, } from "../encryption";
+import { scheduleAssetUploadBackup, } from "../../../../../src/resource/backup-scheduler";
+import { seedBaseTransform, } from "./transforms";
+import { syncAssetRagText, } from "./rag-text";
+import { uid, } from "../../../../../src/utils";
+import { writeThumbnail, } from "./thumbnail";
 
 /**
  * Content hash stored on a local copy whose real dedup key is held by a
@@ -37,9 +36,7 @@ import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
  * @returns 64-char lowercase hex digest
  */
 function localCopyContentHash(contentHash: string, uploadDir: string,): string {
-  const hasher = new Bun.CryptoHasher("sha256",);
-  hasher.update(`loop-lore/local-copy\0${resolveUploadDir(uploadDir,)}\0${contentHash}`,);
-  return hasher.digest("hex",);
+  return hashBuffer(Buffer.from(`loop-lore/local-copy\0${resolveUploadDir(uploadDir,)}\0${contentHash}`,),);
 }
 
 /** Columns read back into an {@link AssetRecord}. */
@@ -109,10 +106,9 @@ export async function createAsset(
   // Hard-quota gate at the write seam. Off by default: with no
   // `instance_storage_budgets` row this returns after one query and nothing
   // below changes. Placed BEFORE the store so a refused write leaves no file.
-  // ponytail: check-then-act. Two concurrent uploads can both pass the gate
-  // and overshoot the hard limit by the in-flight bytes; the daily lifecycle
-  // pass re-enforces it. A DB reservation row would close the window if
-  // multi-writer overshoot ever matters.
+  // This early pass also runs eviction; the INSERT re-checks the committed
+  // total under SQLite’s write lock (see insertAssetReserved), so two
+  // concurrent uploads can no longer overshoot the hard limit.
   const { assertStorageWriteAllowed, } = await import("../../../../../src/federation/storage-quota");
   await assertStorageWriteAllowed({
     database,
@@ -256,21 +252,22 @@ export async function createAsset(
     ? ["owner_id", "content_hash", "encryption_tier",]
     : ["owner_id", "content_hash", "encryption_tier", "encrypted_key_id",];
 
-  const insert = dedupe
-    ? database
-      .insertInto("assets",)
-      .values(values,)
-      .onConflict((oc,) =>
-        oc
-          .columns(dedupeKeyColumns,)
-          .where("content_hash", "is not", null,)
-          .where("encrypted_key_id", encryptedKeyId === null ? "is" : "is not", null,)
-          .doNothing()
-      )
-      .execute()
-    : database.insertInto("assets",).values(values,).execute();
+  const insert = (executor: Kysely<DB>,) =>
+    dedupe
+      ? executor
+        .insertInto("assets",)
+        .values(values,)
+        .onConflict((oc,) =>
+          oc
+            .columns(dedupeKeyColumns,)
+            .where("content_hash", "is not", null,)
+            .where("encrypted_key_id", encryptedKeyId === null ? "is" : "is not", null,)
+            .doNothing()
+        )
+        .execute()
+      : executor.insertInto("assets",).values(values,).execute();
 
-  const result = await insert.catch((error: unknown,) => {
+  const result = await insertAssetReserved(database, input.assetType, insert,).catch((error: unknown,) => {
     // The row never committed: the bytes and thumbnail written above are
     // unreferenced, so drop them before surfacing the failure.
     if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
@@ -380,17 +377,18 @@ export async function createAsset(
     const localCopyHash = localCopyContentHash(contentHash, uploadDir,);
     try {
       for (;;) {
-        const localInsert = await database
-          .insertInto("assets",)
-          .values({ ...values, content_hash: localCopyHash, },)
-          .onConflict((oc,) =>
-            oc
-              .columns(dedupeKeyColumns,)
-              .where("content_hash", "is not", null,)
-              .where("encrypted_key_id", encryptedKeyId === null ? "is" : "is not", null,)
-              .doNothing()
-          )
-          .execute();
+        const localInsert = await insertAssetReserved(database, input.assetType, (executor,) =>
+          executor
+            .insertInto("assets",)
+            .values({ ...values, content_hash: localCopyHash, },)
+            .onConflict((oc,) =>
+              oc
+                .columns(dedupeKeyColumns,)
+                .where("content_hash", "is not", null,)
+                .where("encrypted_key_id", encryptedKeyId === null ? "is" : "is not", null,)
+                .doNothing()
+            )
+            .execute(),);
 
         if (localInsert.length === 0 || Number(localInsert[0]!.numInsertedOrUpdatedRows,) > 0) {
           // This call stored the local copy. The row carries the derived hash
