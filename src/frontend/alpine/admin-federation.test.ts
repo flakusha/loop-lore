@@ -20,6 +20,7 @@
 import { beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { adminFederation, FEDERATION_POLL_MS, } from "./admin-federation";
+import { isHttpOrigin, } from "./admin-federation-instance";
 
 import type { ApiFetchMock, } from "../tests/test-types";
 
@@ -369,6 +370,25 @@ describeOrSkip("admin federation — instance identity and origin actions", () =
     } finally {
       (globalThis as any).document = realDocument;
       Object.defineProperty(globalThis, "navigator", { configurable: true, value: realNavigator, },);
+    }
+  });
+},);
+
+describeOrSkip("admin federation — isHttpOrigin", () => {
+  test("accepts only http(s) origins", () => {
+    const cases: [string, boolean,][] = [
+      ["http://gpu.example", true,],
+      ["https://gpu.example:8443/path", true,],
+      [" http://cpu.example ", true,],
+      ["ftp://gpu.example", false,],
+      ["javascript:alert(1)", false,],
+      ["data:text/html,hi", false,],
+      ["not a url", false,],
+      ["", false,],
+    ];
+
+    for (const [origin, expected,] of cases) {
+      expect(isHttpOrigin(origin,),).toBe(expected,);
     }
   });
 },);

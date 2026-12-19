@@ -8,7 +8,7 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { api, } from "./api";
+import { api, applyLocalePin, } from "./api";
 import { general, } from "./general";
 
 interface Call {
@@ -339,5 +339,28 @@ describe("settings api write path", () => {
 
     extraSelectors.delete("#temp-value",);
     host.onTempInput();
+  });
+});
+
+describe("applyLocalePin", () => {
+  test("auto removes the localStorage pin and expires the cookie", () => {
+    storage.set("locale", "de",);
+    (globals.document as { cookie: string }).cookie = "ll_locale=de; path=/";
+
+    applyLocalePin("auto",);
+
+    expect(storage.has("locale",),).toBe(false,);
+    expect((globals.document as { cookie: string }).cookie,).toBe(
+      "ll_locale=; path=/; SameSite=Lax; max-age=0",
+    );
+  });
+
+  test("explicit locale pins localStorage and leaves the cookie untouched", () => {
+    (globals.document as { cookie: string }).cookie = "ll_locale=de; path=/";
+
+    applyLocalePin("fr",);
+
+    expect(storage.get("locale",),).toBe("fr",);
+    expect((globals.document as { cookie: string }).cookie,).toBe("ll_locale=de; path=/",);
   });
 });
