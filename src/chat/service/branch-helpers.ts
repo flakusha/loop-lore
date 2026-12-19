@@ -7,7 +7,7 @@
  * Split from `branches.ts` to keep the service under the file-size gate;
  * both helpers are Kysely-only and branch-table-specific.
  */
-import { type Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { checkChatAccess, } from "./access";
 import type { ChatBranchWithMeta, ListBranchesResult, } from "./branches";
@@ -20,8 +20,10 @@ export const BRANCH_NOT_FOUND: ServiceError = {
 
 /**
  * Walk `messages.parent_id` from `tipId` up to the root, returning
- * root-to-tip message ids. Bounded by `maxDepth` to defend against
- * pathological/cyclic trees.
+ * root-to-tip message ids in ONE recursive-CTE statement. Bounded by
+ * `maxDepth` to defend against pathological/cyclic trees: cycles are not
+ * detected and yield duplicate ids up to `maxDepth`; truncation keeps the
+ * rows nearest the tip.
  * @param db
  * @param chatId
  * @param tipId
@@ -34,23 +36,19 @@ export async function walkMessagePath(
   tipId: string,
   maxDepth = 1000,
 ): Promise<string[]> {
-  const path: string[] = [];
-  let current: string | null = tipId;
-  let depth = 0;
-  while (current !== null && depth < maxDepth) {
-    const row = await db
-      .selectFrom("messages",)
-      .select(["id", "parent_id", "chat_id",],)
-      .where("id", "=", current,)
-      .executeTakeFirst();
+  if (maxDepth <= 0) { return []; }
+  const rows = await sql<{ id: string }>`
+    WITH RECURSIVE chain(id, parent_id, depth) AS (
+      SELECT id, parent_id, 0 FROM messages WHERE id = ${tipId} AND chat_id = ${chatId}
+      UNION ALL
+      SELECT m.id, m.parent_id, c.depth + 1
+        FROM messages m JOIN chain c ON m.id = c.parent_id
+       WHERE m.chat_id = ${chatId} AND c.depth < ${maxDepth - 1}
+    )
+    SELECT id FROM chain ORDER BY depth DESC
+  `.execute(db,);
 
-    if (!row || row.chat_id !== chatId) { break; }
-    path.push(row.id,);
-    current = row.parent_id;
-    depth += 1;
-  }
-
-  return path.reverse();
+  return rows.rows.map((r,) => r.id);
 }
 
 /**
