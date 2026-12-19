@@ -120,6 +120,7 @@ describe("dispatchCommandAction", () => {
       action: "generate-voice",
       actionPayload: { text: "x", },
     },);
+
     await dispatchCommandAction(makeHost(), { action: "generate-unknown", actionPayload: { prompt: "x", }, },);
 
     expect(calls.length,).toBe(0,);

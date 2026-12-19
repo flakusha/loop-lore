@@ -37,6 +37,7 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
         "battle-summary",
         "carriage",
         "chat-title",
+        "context-compaction",
         "gm-tool",
         "image-prompt",
         "immersion-audit",
@@ -95,6 +96,7 @@ describe("AUX_CLASSIFICATION_TASKS", () => {
 
     expect(nullPurpose,).toEqual([
       "adapt",
+      "context-compaction",
       "image-prompt",
       "immersion-audit",
       "message-action",
