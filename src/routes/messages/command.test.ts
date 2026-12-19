@@ -17,6 +17,7 @@ import type { Config, } from "../../config/schema";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { getBuffer, removeBuffer, } from "../../generation/stream-buffer";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "../../integrations/harness/adapter-types";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
@@ -60,6 +61,17 @@ async function setup(): Promise<Setup> {
 
   await insertChats(db, "Cmd Chat", userId, { id: chatId, },);
   return { db, chatId, userId, };
+}
+
+/** Wait until a background `/harness` turn signals its stream buffer done. */
+async function waitForHarnessTurn(chatId: string,): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < 2_000) {
+    if (getBuffer(chatId,)?.isDone) { return; }
+    await new Promise((resolve,) => setTimeout(resolve, 5,));
+  }
+
+  throw new Error(`harness turn for ${chatId} did not finish`,);
 }
 
 describe("fetchChatAndRole", () => {
@@ -253,6 +265,12 @@ describe("dispatchCommand", () => {
       const outcome = await dispatchCommand(db, harnessConfig, userId, chatId, "/harness omp do the thing",);
 
       expect(outcome.handled,).toBe(true,);
+      if (!outcome.handled) { throw new Error("the harness command must be handled",); }
+      const body = await outcome.response.json() as Record<string, unknown>;
+      expect(body.action,).toBe("harness-turn-started",);
+      expect(typeof (body.actionPayload as { turnId?: unknown }).turnId,).toBe("string",);
+      await waitForHarnessTurn(chatId,);
+
       expect(logs.get("omp",)?.prompts,).toEqual(["do the thing",],);
       expect(scope?.userId,).toBe(userId,);
       expect(scope?.threadId,).toBe(`${userId}:${chatId}:${charId}`,);
@@ -265,6 +283,7 @@ describe("dispatchCommand", () => {
 
       expect(rows.some((row,) => row.role === MessageRole.Assistant && row.actor_id === charId),).toBe(true,);
     } finally {
+      removeBuffer(chatId,);
       if (previousState === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
       else {
         process.env.LOOP_LORE_STATE_DIR = previousState;

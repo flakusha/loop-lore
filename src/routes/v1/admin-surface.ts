@@ -30,6 +30,7 @@ import { harnessPermissionRoutes, } from "../harness/permissions";
 import { harnessQueueRoutes, } from "../harness/queue";
 import { harnessStreamRoutes, } from "../harness/stream";
 import { harnessUsageRoutes, } from "../harness/usage";
+import { harnessUsageAggregateRoutes, } from "../harness/usage-aggregate";
 import { importRoutes, } from "../import";
 import { pluginRoutes, } from "../plugins";
 import { worldImportRoutes, } from "../world-import";
@@ -95,6 +96,9 @@ export function adminSurface(opts: RegisterPluginsOpts,) {
       // Per-profile rolling usage windows plus breaker state, read off the
       // composed runtime; 503 when the integration is disabled.
       .use(harnessUsageRoutes(prefix,),)
+      // Admin per-harness usage aggregate over durable run/queue rows; no
+      // runtime dependency, scoped to this local instance.
+      .use(harnessUsageAggregateRoutes({ database, }, prefix,),)
       // ── Harness telemetry (TASK-harness-telemetry-metrics-health-signal-usage-ledger-endpoint) ──
       // Raw usage-ledger rows and the admin Prometheus surface (shared block
       // + scoped dispatch/quota/flavor/availability families), both read-only

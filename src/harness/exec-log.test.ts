@@ -49,6 +49,7 @@ function sample(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecord {
     msg: null,
     turnId: "turn-1",
     profile: null,
+    flavor: "codex",
     tier: null,
     acpSessionId: null,
     instanceId: null,
@@ -59,7 +60,7 @@ function sample(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecord {
 
 describe("harness types", () => {
   it("round-trips a record through the wire shape without loss", () => {
-    for (const record of [sample(), sample({ worktreeRef: "turn-cwd", },),]) {
+    for (const record of [sample(), sample({ worktreeRef: "turn-cwd", },), sample({ flavor: null, },),]) {
       const wire = serializeRun(record,);
       expect(deserializeRun(JSON.stringify(wire,),),).toEqual(record,);
     }
@@ -72,6 +73,7 @@ describe("harness types", () => {
       "branch",
       "cost_usd",
       "error",
+      "flavor",
       "git_sha",
       "instance_id",
       "model",

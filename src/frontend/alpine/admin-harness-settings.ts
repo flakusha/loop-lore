@@ -67,8 +67,12 @@ export interface HarnessProfileRow {
 /** Settings state the tab owns inside `adminHarness`. */
 export interface HarnessSettingsState {
   harnessSettingsEnabled: boolean;
-  /** Read-only mirror of the canonical wire field; never writable here. */
+  /** Canonical wire field for the repo-access tier (written via the PUT below). */
   harnessRepoAccessEnabled: boolean;
+  /** Whether the dangerous repo-access confirmation modal is visible. */
+  harnessRepoAccessModalOpen: boolean;
+  /** Target repo-access value held while the confirmation modal is open. */
+  harnessRepoAccessIntent: boolean;
   harnessProfileRows: HarnessProfileRow[];
   loadingHarnessSettings: boolean;
   harnessSettingsError: string;
@@ -96,6 +100,8 @@ export function emptyHarnessSettingsState(): HarnessSettingsState {
   return {
     harnessSettingsEnabled: false,
     harnessRepoAccessEnabled: false,
+    harnessRepoAccessModalOpen: false,
+    harnessRepoAccessIntent: false,
     harnessProfileRows: [],
     loadingHarnessSettings: false,
     harnessSettingsError: "",
@@ -162,35 +168,46 @@ export function hasSubscriptionBacked(state: HarnessSettingsState,): boolean {
   return state.harnessProfileRows.some((row,) => row.subscriptionBacked);
 }
 
-/** Focus portal for the ack modal: remembers the opener and restores it on close. */
-const ackModalPortal = new FocusPortal();
-/** Cleanup for the ack modal focus trap; null while the modal is closed. */
-let ackModalTrapCleanup: (() => void) | null = null;
+/** Focus portal for the confirmation modals: remembers the opener and restores it on close. */
+const modalPortal = new FocusPortal();
+/** Cleanup for the active modal focus trap; null while no modal is open. */
+let modalTrapCleanup: (() => void) | null = null;
 /** Cancel for the deferred focus install; null once it ran or was released. */
-let ackModalFocusCancel: (() => void) | null = null;
+let modalFocusCancel: (() => void) | null = null;
 
 /**
- * Move focus into the just-opened ack modal and trap Tab there (Escape is
+ * Move focus into the just-opened modal and trap Tab there (Escape is
  * handled declaratively in the panel markup). Runs a tick after the open so
  * Alpine has flushed `x-show`; a closed modal or a missing one (tests, other
  * surfaces) is a no-op.
- * @param state - Live tab state
+ * @param open - whether the modal is still open
+ * @param testId - panel test id of the modal element
  */
-function focusAckModal(state: HarnessSettingsState,): void {
-  if (!state.harnessAckModalOpen || typeof document === "undefined") { return; }
-  const modal = document.querySelector('[data-testid="harness-ack-modal"]',);
-  if (modal === null || ackModalTrapCleanup !== null) { return; }
-  ackModalPortal.enter(modal,);
-  ackModalTrapCleanup = trapFocus(modal,);
+function focusModal(open: boolean, testId: string,): void {
+  if (!open || typeof document === "undefined") { return; }
+  const modal = document.querySelector(`[data-testid="${testId}"]`,);
+  if (modal === null || modalTrapCleanup !== null) { return; }
+  modalPortal.enter(modal,);
+  modalTrapCleanup = trapFocus(modal,);
 }
 
-/** Release the ack modal focus trap and restore the opener (confirm/decline). */
-function releaseAckModalTrap(): void {
-  ackModalFocusCancel?.();
-  ackModalFocusCancel = null;
-  ackModalTrapCleanup?.();
-  ackModalTrapCleanup = null;
-  ackModalPortal.exit();
+/** Focus a modal on the next tick, returning a cancel for the timer. */
+function scheduleModalFocus(open: () => boolean, testId: string,): () => void {
+  const timer = setTimeout(() => {
+    modalFocusCancel = null;
+    focusModal(open(), testId,);
+  }, 0,);
+
+  return () => clearTimeout(timer,);
+}
+
+/** Release the active modal focus trap and restore the opener (confirm/decline). */
+function releaseModalTrap(): void {
+  modalFocusCancel?.();
+  modalFocusCancel = null;
+  modalTrapCleanup?.();
+  modalTrapCleanup = null;
+  modalPortal.exit();
 }
 
 /**
@@ -205,12 +222,7 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
   if (turningOn && hasSubscriptionBacked(state,)) {
     state.harnessToggleIntent = true;
     state.harnessAckModalOpen = true;
-    const timer = setTimeout(() => {
-      ackModalFocusCancel = null;
-      focusAckModal(state,);
-    }, 0,);
-
-    ackModalFocusCancel = () => clearTimeout(timer,);
+    modalFocusCancel = scheduleModalFocus(() => state.harnessAckModalOpen, "harness-ack-modal",);
     return;
   }
 
@@ -231,7 +243,7 @@ export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<v
   }
 
   await applyHarnessSettings(state, { enabled: state.harnessToggleIntent, acknowledgements: acks, },);
-  releaseAckModalTrap();
+  releaseModalTrap();
   state.harnessAckModalOpen = false;
 }
 
@@ -246,10 +258,52 @@ export function declineHarnessAck(state: HarnessSettingsState,): void {
   // Escape reaches this via the panel window handler even when the modal is
   // already closed; declining then must not touch enable state.
   if (!state.harnessAckModalOpen) { return; }
-  releaseAckModalTrap();
+  releaseModalTrap();
   state.harnessAckModalOpen = false;
   state.harnessToggleIntent = false;
   state.harnessSettingsEnabled = false;
+}
+
+/**
+ * Repo-access toggle handler: always opens the dangerous-action confirmation
+ * modal — flipping either way is never applied silently.
+ * @param state - Live tab state (mutated in place)
+ * @returns {Promise<void>} resolves immediately (the modal owns the write).
+ */
+export async function onHarnessRepoAccessToggle(state: HarnessSettingsState,): Promise<void> {
+  state.harnessRepoAccessIntent = !state.harnessRepoAccessEnabled;
+  state.harnessRepoAccessModalOpen = true;
+  modalFocusCancel = scheduleModalFocus(
+    () => state.harnessRepoAccessModalOpen,
+    "harness-repo-access-modal",
+  );
+}
+
+/**
+ * Repo-access modal confirm: PUT the intended flag through the shared
+ * settings patch; the server response refreshes the displayed state.
+ * @param state - Live tab state (mutated in place)
+ * @returns {Promise<void>}
+ */
+export async function confirmHarnessRepoAccess(state: HarnessSettingsState,): Promise<void> {
+  const intent = state.harnessRepoAccessIntent;
+  await applyHarnessSettings(state, { repoAccessEnabled: intent, },);
+  releaseModalTrap();
+  state.harnessRepoAccessModalOpen = false;
+  state.harnessRepoAccessIntent = false;
+}
+
+/**
+ * Repo-access modal cancel: close the modal and send NOTHING; the displayed
+ * state keeps the persisted value.
+ * @param state - Live tab state (mutated in place)
+ * @returns {void}
+ */
+export function declineHarnessRepoAccess(state: HarnessSettingsState,): void {
+  if (!state.harnessRepoAccessModalOpen) { return; }
+  releaseModalTrap();
+  state.harnessRepoAccessModalOpen = false;
+  state.harnessRepoAccessIntent = false;
 }
 
 /**
@@ -261,7 +315,11 @@ export function declineHarnessAck(state: HarnessSettingsState,): void {
  */
 export async function applyHarnessSettings(
   state: HarnessSettingsState,
-  patch: { enabled?: boolean; acknowledgements?: Record<string, boolean> },
+  patch: {
+    enabled?: boolean;
+    acknowledgements?: Record<string, boolean>;
+    repoAccessEnabled?: boolean;
+  },
 ): Promise<void> {
   state.savingHarnessSettings = true;
   state.harnessSettingsError = "";
@@ -293,3 +351,21 @@ export async function applyHarnessSettings(
     state.savingHarnessSettings = false;
   }
 }
+
+/**
+ * State + thin action wrappers spread into the admin harness component so the
+ * panel can drive the repo-access confirmation modal.
+ */
+export const repoAccessAdminSlice = {
+  harnessRepoAccessModalOpen: false,
+  harnessRepoAccessIntent: false,
+  async toggleHarnessRepoAccess(this: HarnessSettingsState,): Promise<void> {
+    await onHarnessRepoAccessToggle(this,);
+  },
+  async confirmHarnessRepoAccess(this: HarnessSettingsState,): Promise<void> {
+    await confirmHarnessRepoAccess(this,);
+  },
+  declineHarnessRepoAccess(this: HarnessSettingsState,): void {
+    declineHarnessRepoAccess(this,);
+  },
+};

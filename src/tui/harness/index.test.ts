@@ -550,7 +550,7 @@ describe("HarnessView", () => {
     expect(rows,).toContain("acknowledged",);
     expect(rows,).toContain("available omp 1.2",);
 
-    for (const key of ["a", "d", "x", "e", "n", "\r",]) {
+    for (const key of ["z", "d", "x", "e", "n", "\r",]) {
       view.handleInput(key,);
     }
 

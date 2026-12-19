@@ -137,6 +137,8 @@ interface HarnessRunWire {
   turn_id?: string | null;
   /** External-harness profile name; null for internal provider dispatches. */
   profile?: string | null;
+  /** Harness flavor configured for the profile; absent on legacy lines. */
+  flavor?: string | null;
   /** Harness tier of the run; unknown values deserialize to null. */
   tier?: string | null;
   /** ACP session id reported by the harness, when any. */
@@ -176,6 +178,7 @@ export function serializeRun(record: HarnessRunRecord,): HarnessRunWire {
     msg: record.msg,
     turn_id: record.turnId,
     profile: record.profile,
+    flavor: record.flavor,
     tier: record.tier,
     acp_session_id: record.acpSessionId,
     instance_id: record.instanceId,
@@ -230,6 +233,7 @@ export function deserializeRun(line: string,): HarnessRunRecord | null {
     // may fabricate an id or cost the whole line.
     turnId: typeof w.turn_id === "string" ? w.turn_id : null,
     profile: typeof w.profile === "string" ? w.profile : null,
+    flavor: typeof w.flavor === "string" ? w.flavor : null,
     // An unknown tier string coerces to null exactly like taskType coerces to
     // "other": a hand-written tier must not leak into selector logic.
     tier: toTier(w.tier,),

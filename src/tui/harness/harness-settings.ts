@@ -70,6 +70,11 @@ export class HarnessSettings {
     return this.view;
   }
 
+  /** @returns true while the add/edit profile form owns the keyboard */
+  isProfileFormOpen(): boolean {
+    return this.actions.isFormOpen();
+  }
+
   /**
    * Load the settings view.
    * @param sessionToken - admin session token
@@ -261,7 +266,7 @@ export class HarnessSettings {
       `{bold}Harness settings${marker}{/bold}${dirty}`,
       `${enabled}  repo access: ${this.actions.repoAccessLabel(this.view,)}${repoDirty}`,
       ...this.menu.render(width,),
-      ...this.actions.render(),
+      ...this.actions.render(width,),
     ];
 
     if (this.savingState) {
@@ -284,7 +289,7 @@ export class HarnessSettings {
         }? y: confirm | n: cancel${repoNote}`
         : `Save settings? y: confirm | n: cancel${repoNote}`
       : focused
-      ? "[e] enable [r] repo access [space] ack [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
+      ? "[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
       : "[Tab] switch list";
 
     lines.push(`{gray-fg}${hint}{/gray-fg}`,);

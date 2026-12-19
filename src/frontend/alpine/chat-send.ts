@@ -272,8 +272,10 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
         // command (/help, /char-list, ...) down the generation SSE, where the
         // client waits 15s for a buffer that never arrives and then toasts
         // "Generation failed" with the spinner still up.
-        if (data.action || data.command) {
-          if (data.action) {
+        if (data.action === "harness-turn-started" && this.activeChat) {
+          this.connectGenerationSSE(this.activeChat,);
+        } else if (data.action || data.command) {
+          if (data.action && data.action !== "harness-turn-started") {
             await this.dispatchCommandAction(data.action, data.actionPayload ?? null, this.activeChat,);
           }
 

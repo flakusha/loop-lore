@@ -4,7 +4,7 @@
 # TASK: tui config menu overlay
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P1
 **Effort:** Medium
 **Tags:** tui, config-menu, parity

@@ -4327,6 +4327,7 @@ export const HarnessRunsSchema = t.Object({
   acp_session_id: t.Optional(t.String(),),
   chat_id: t.Optional(t.String(),),
   actor_id: t.Optional(t.String(),),
+  flavor: t.Optional(t.String(),),
 },);
 
 // ── harness_calls ────────────────────────────────────────────
@@ -4352,6 +4353,7 @@ export const HarnessCallsSchema = t.Object({
   acp_session_id: t.Optional(t.String(),),
   chat_id: t.Optional(t.String(),),
   actor_id: t.Optional(t.String(),),
+  flavor: t.Optional(t.String(),),
 },);
 
 // ── background_jobs ────────────────────────────────────────────

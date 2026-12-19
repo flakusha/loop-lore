@@ -107,7 +107,7 @@ describe("HarnessSettings", () => {
     const calls = route(VIEW,);
     const before = settings.getView();
 
-    for (const key of ["a", "d", "x", "j", "k", "\r", "\n",]) {
+    for (const key of ["z", "d", "x", "j", "k", "\r", "\n",]) {
       settings.handleInput(key,);
     }
 
@@ -119,7 +119,7 @@ describe("HarnessSettings", () => {
     expect(rows,).toContain("available omp 1.2",);
     expect(rows,).toContain("unavailable binary not found",);
     expect(rows,).toContain(
-      "[e] enable [r] repo access [space] ack [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
+      "[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
     );
 
     expect(calls,).toEqual([],);

@@ -4,7 +4,7 @@
 # TASK: harness turn async streaming
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P0
 **Effort:** Large
 **Tags:** harness, streaming, chat, frontend

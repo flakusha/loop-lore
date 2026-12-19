@@ -57,6 +57,7 @@ import { asError, } from "../../utils";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, type HarnessEffortLevel, } from "./adapter-types";
 import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-settings";
+import { DEFAULT_HARNESS_FLAVOR, } from "./flavor-factories";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, type HarnessIsolationVerdict, } from "./isolation-gate";
 import { publishedCost, } from "./model-discovery";
@@ -710,6 +711,7 @@ export async function dispatchHarnessTurn(
       : undefined,
     tools: result.transcript.toolCalls.map((call,) => call.name),
     profile: attributed.profile,
+    flavor: options.runtime.registry.config(attributed.profile,)?.harness ?? DEFAULT_HARNESS_FLAVOR,
     tier: attributed.tier,
     acpSessionId: result.acpSessionId,
     msg: result.stopReason,

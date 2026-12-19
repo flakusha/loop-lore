@@ -472,7 +472,7 @@ export class TUIApp {
   isTyping(): boolean {
     // Forms and the picker prompt are text surfaces; a full-screen overlay
     // otherwise owns focus even when the chat input still looks focused.
-    if (this.login.isTyping() || this.userKeys.isTyping()) { return true; }
+    if (this.login.isTyping() || this.userKeys.isTyping() || this.settings.isTyping()) { return true; }
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||

@@ -161,8 +161,31 @@ export async function saveSettings(
 export interface HarnessProfileChanges {
   flavor?: string;
   transport?: "acp";
+  tiers?: Record<string, { model: string; capabilities: ("tools" | "thinking")[] }>;
   enabled?: boolean;
   tosGrayzoneAcknowledged?: boolean;
+}
+
+/**
+ * Add one harness profile with the redacted field set the web form exposes.
+ * @param name - new profile name
+ * @param changes - redacted fields to store
+ * @param sessionToken - admin session token
+ * @returns the refreshed settings view, or the server's refusal message
+ */
+export async function addSettingsProfile(
+  name: string,
+  changes: HarnessProfileChanges,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  const raw = await postAction<SettingsView>(
+    `${API_BASE}/api/v1/harness/settings/profiles`,
+    sessionToken,
+    { action: "add", name, changes, },
+    "POST",
+  );
+
+  return buildResult(raw,);
 }
 
 /**

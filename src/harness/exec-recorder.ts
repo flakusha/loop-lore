@@ -50,6 +50,8 @@ export interface ExecRunInput {
    * (e.g. the omp adapter). Null/omitted for internal provider dispatches.
    */
   profile?: string | null;
+  /** Harness flavor configured for the profile at write time. */
+  flavor?: string | null;
   /** Harness tier of the selected profile model (`good`/`fast`). */
   tier?: HarnessTier | null;
   /** ACP session id of the turn, when the harness reported one. */
@@ -157,6 +159,7 @@ export function buildRunRecord(input: ExecRunInput, server?: ServerBind,): Harne
     msg: input.msg ?? null,
     turnId: input.turnId ?? null,
     profile: input.profile ?? null,
+    flavor: input.flavor ?? null,
     tier: input.tier ?? null,
     acpSessionId: input.acpSessionId ?? null,
     instanceId: input.instanceId ?? currentInstanceId(server,),

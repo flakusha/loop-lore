@@ -781,6 +781,7 @@ export const SCHEMA = new SchemaManifest()
     acp_session_id: col("text",),
     chat_id: col("text",),
     actor_id: col("text",),
+    flavor: col("text",),
   },)
   .table("harness_external_transcripts", {
     id: col("text", { primaryKey: true, notNull: true, },),
@@ -855,6 +856,7 @@ export const SCHEMA = new SchemaManifest()
     acp_session_id: col("text",),
     chat_id: col("text",),
     actor_id: col("text",),
+    flavor: col("text",),
   },)
   .table("honeypot_indicators", {
     id: col("text", { primaryKey: true, },),

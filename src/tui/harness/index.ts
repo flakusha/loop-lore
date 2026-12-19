@@ -93,6 +93,7 @@ export {
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 /** Inline prompts the overlay can open over the pane body. */
 type PromptMode = "run-filter" | "queue-filter" | "priority";
 
@@ -210,8 +211,11 @@ export class HarnessView implements Component, Focusable {
    * @param _data - raw key data (only the open state matters)
    * @returns true while a prompt is collecting input
    */
-  capturesInput(_data: string,): boolean {
-    return this.visibleFlag && (this.enqueuePrompt.isOpen() || this.promptMode !== null);
+  capturesInput(data: string,): boolean {
+    if (!this.visibleFlag) { return false; }
+    if (this.enqueuePrompt.isOpen() || this.promptMode !== null) { return true; }
+    if (this.focus !== "settings" || !this.settings.isProfileFormOpen()) { return false; }
+    return !matchesKey(data, "ctrl+c",) && !SHELL_KEYS.some((key,) => matchesKey(data, key,));
   }
 
   /** @param width */
@@ -335,7 +339,7 @@ export class HarnessView implements Component, Focusable {
 
         if (this.settings.getView() !== null) {
           lines.push(
-            `{gray-fg}[e] enable [r] repo access [space] ack [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
+            `{gray-fg}[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
           );
         }
 
@@ -479,6 +483,12 @@ export class HarnessView implements Component, Focusable {
         this.models.handleInput(data,);
       }
     } else if (this.focus === "settings") {
+      if (this.settings.isProfileFormOpen()) {
+        this.settings.handleInput(data,);
+        this.requestRender();
+        return;
+      }
+
       if (this.settings.awaitingSaveConfirm()) {
         if (data === "y") {
           this.settings.cancelSaveConfirm();

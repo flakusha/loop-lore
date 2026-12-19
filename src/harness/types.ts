@@ -56,6 +56,8 @@ export interface HarnessRunRecord {
   turnId: string | null;
   /** External-harness profile name; null for internal provider dispatches. */
   profile?: string | null;
+  /** Harness flavor configured for the profile; null for legacy/unknown rows. */
+  flavor?: string | null;
   /** Harness tier (`good`/`fast`); null when absent or unrecognizable. */
   tier?: HarnessTier | null;
   /** ACP session id reported by the harness, when any. */

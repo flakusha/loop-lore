@@ -704,6 +704,11 @@ describe("dispatchHarnessTurn", () => {
     expect(lines[0]?.task_type,).toBe("harness",);
     expect(lines[0]?.profile,).toBe("omp",);
     expect(lines[0]?.result,).toBe("ok",);
+
+    const runs = await fixture.db.selectFrom("harness_runs",).select(["profile", "flavor",],).execute();
+    const calls = await fixture.db.selectFrom("harness_calls",).select(["profile", "flavor",],).execute();
+    expect(runs,).toEqual([{ profile: "omp", flavor: "omp", },],);
+    expect(calls,).toEqual([{ profile: "omp", flavor: "omp", },],);
   });
 
   it("resolves the turn's worktree ref and runs on that root's connection", async () => {

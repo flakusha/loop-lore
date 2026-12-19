@@ -66,6 +66,7 @@ import {
   onHarnessToggle,
   openHarnessProfileAdd,
   openHarnessProfileEdit,
+  repoAccessAdminSlice,
   requestHarnessProfileDelete,
   saveHarnessProfileForm,
 } from "./admin-harness-settings";
@@ -189,6 +190,7 @@ export const adminHarness = {
   ...harnessReports,
 
   // Settings/profiles slice (state owned by ./admin-harness-settings).
+  ...repoAccessAdminSlice,
   harnessSettingsEnabled: false,
   harnessRepoAccessEnabled: false,
   harnessProfileRows: [] as HarnessProfileRow[],

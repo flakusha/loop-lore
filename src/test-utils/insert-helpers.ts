@@ -7026,6 +7026,7 @@ export async function insertHarnessRuns(
     acp_session_id?: string | null;
     chat_id?: string | null;
     actor_id?: string | null;
+    flavor?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7066,6 +7067,7 @@ export async function insertHarnessCalls(
     acp_session_id?: string | null;
     chat_id?: string | null;
     actor_id?: string | null;
+    flavor?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

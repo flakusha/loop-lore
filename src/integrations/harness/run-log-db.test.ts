@@ -33,6 +33,7 @@ function makeRecord(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecor
     msg: "end_turn",
     turnId: "turn-1",
     profile: "p1",
+    flavor: "codex",
     tier: "good",
     acpSessionId: "sess-1",
     instanceId: "inst-1",
@@ -62,6 +63,7 @@ describe("recordHarnessRunAndCall", () => {
       id: "run-1",
       status: "ok",
       profile: "p1",
+      flavor: "codex",
       acp_session_id: "sess-1",
       chat_id: "chat-1",
       actor_id: "actor-1",
@@ -73,6 +75,7 @@ describe("recordHarnessRunAndCall", () => {
       run_id: "run-1",
       status: "ok",
       profile: "p1",
+      flavor: "codex",
       acp_session_id: "sess-1",
       chat_id: "chat-1",
       actor_id: "actor-1",
@@ -82,6 +85,17 @@ describe("recordHarnessRunAndCall", () => {
 
     expect(typeof calls[0]?.id,).toBe("string",);
     expect((calls[0]?.id ?? "").length,).toBeGreaterThan(0,);
+  });
+
+  it("leaves flavor NULL when the record does not carry one", async () => {
+    const record = makeRecord({ runId: "run-legacy", },);
+    delete record.flavor;
+    await recordHarnessRunAndCall(fixture.db, record, { chatId: "chat-1", actorId: "actor-1", },);
+
+    const runs = await fixture.db.selectFrom("harness_runs",).selectAll().execute();
+    const calls = await fixture.db.selectFrom("harness_calls",).selectAll().execute();
+    expect(runs[0]?.flavor,).toBeNull();
+    expect(calls[0]?.flavor,).toBeNull();
   });
 
   it("inserts the run row for a failed turn", async () => {

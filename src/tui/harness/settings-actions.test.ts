@@ -40,7 +40,7 @@ interface WriteCall {
 const originalFetch = globalThis.fetch;
 
 /** Stub the raw fetch the write actions use, recording method and parsed body. */
-function stubWrites(body: unknown,): WriteCall[] {
+function stubWrites(body: unknown, status = 200,): WriteCall[] {
   const calls: WriteCall[] = [];
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit,) => {
     calls.push({
@@ -50,7 +50,7 @@ function stubWrites(body: unknown,): WriteCall[] {
     },);
 
     return new Response(JSON.stringify(body,), {
-      status: 200,
+      status,
       headers: { "Content-Type": "application/json", },
     },);
   }) as unknown as typeof fetch;
@@ -189,5 +189,79 @@ describe("HarnessSettingsActions", () => {
     await settle();
 
     expect(actions.render(),).toEqual(["{red-fg}Metrics unavailable: admin only{/red-fg}",],);
+  });
+
+  it("adds a profile with the redacted field set and refreshes from the response", async () => {
+    const calls = stubWrites(VIEW,);
+    const { actions, hooks, } = makeActions();
+
+    actions.handleInput("a", undefined,);
+    expect(actions.isFormOpen(),).toBe(true,);
+    for (const key of [..."new-prof",]) { actions.handleInput(key, undefined,); }
+    actions.handleInput("\t", undefined,);
+    actions.handleInput("\t", undefined,);
+    for (const key of [..."claude-sonnet",]) { actions.handleInput(key, undefined,); }
+    actions.handleInput("\r", undefined,);
+    await settle();
+
+    expect(calls[0]!.method,).toBe("POST",);
+    expect(calls[0]!.url,).toContain("/api/v1/harness/settings/profiles",);
+    expect(calls[0]!.body,).toEqual({
+      action: "add",
+      name: "new-prof",
+      changes: {
+        flavor: "omp",
+        transport: "acp",
+        tiers: { good: { model: "claude-sonnet", capabilities: ["tools",], }, },
+      },
+    },);
+
+    expect(hooks.views,).toEqual([VIEW,],);
+    expect(actions.isFormOpen(),).toBe(false,);
+  });
+
+  it("edits a profile without resending transport", async () => {
+    const calls = stubWrites(VIEW,);
+    const { actions, } = makeActions();
+
+    actions.handleInput("E", PROFILE,);
+    actions.handleInput("\t", undefined,);
+    for (const key of [..."gpt-5",]) { actions.handleInput(key, undefined,); }
+    actions.handleInput("\r", undefined,);
+    await settle();
+
+    expect(calls[0]!.method,).toBe("PUT",);
+    expect(calls[0]!.url,).toContain("/api/v1/harness/settings/profiles/omp-main",);
+    expect(calls[0]!.body,).toEqual({
+      action: "edit",
+      name: "omp-main",
+      changes: { flavor: "omp", tiers: { good: { model: "gpt-5", capabilities: ["tools",], }, }, },
+    },);
+  });
+
+  it("keeps the form open and shows a server validation error verbatim", async () => {
+    stubWrites({ error: "profile name is invalid", }, 400,);
+    const { actions, hooks, } = makeActions();
+
+    actions.handleInput("a", undefined,);
+    for (const key of [..."bad",]) { actions.handleInput(key, undefined,); }
+    actions.handleInput("\r", undefined,);
+    await settle();
+
+    expect(actions.isFormOpen(),).toBe(true,);
+    expect(actions.render().join("\n",),).toContain("profile name is invalid",);
+    expect(hooks.views,).toEqual([],);
+  });
+
+  it("cancel on Escape discards the form without a request", () => {
+    const calls = stubWrites(VIEW,);
+    const { actions, } = makeActions();
+
+    actions.handleInput("a", undefined,);
+    actions.handleInput("abc", undefined,);
+    actions.handleInput("\x1b", undefined,);
+
+    expect(actions.isFormOpen(),).toBe(false,);
+    expect(calls.length,).toBe(0,);
   });
 });

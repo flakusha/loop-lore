@@ -39,12 +39,20 @@ import {
 } from "./i18n";
 
 import { safeResponseJson, } from "../../utils";
+import { escapeHtml, } from "../html-escape";
 import {
   trackTelemetry,
 } from "./telemetry";
 
+
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+
+/** Parse one harness frame body; malformed data yields an empty payload. */
+function harnessPayload(raw: string,): Record<string, unknown> {
+  const parsed = jsonParseOr<unknown>(raw, null,);
+  return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+}
 
 // Bounded reconnect for a hard-closed EventSource: 500ms, 1s, 2s, 4s, 5s cap.
 const SSE_RECONNECT_BASE_MS = 500;
@@ -233,10 +241,42 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         self.activeAttemptId = chatId;
       },);
 
+      es.addEventListener("harness-chunk", (event: MessageEvent,) => {
+        const text = isStale() ? "" : harnessPayload(event.data,)["text"];
+        if (typeof text !== "string" || !text) { return; }
+        self._streamContent += escapeHtml(text,).replace(/\n/g, "<br>",);
+        self.renderStreamContainer();
+      },);
+
+      es.addEventListener("harness-thinking", (event: MessageEvent,) => {
+        const text = isStale() ? "" : harnessPayload(event.data,)["text"];
+        if (typeof text !== "string" || !text) { return; }
+        self._streamContent += `<div class="harness-thinking">${escapeHtml(text,).replace(/\n/g, "<br>",)}</div>`;
+        self.renderStreamContainer();
+      },);
+
       es.addEventListener("tool_call", (event: MessageEvent,) => {
         if (isStale() || self._generationEventSource !== es) { return; }
         if (!acceptFrame(event,)) { return; }
         self._streamToolCalls.push(event.data,);
+        self.renderStreamContainer();
+      },);
+
+      es.addEventListener("harness-tool-call", (event: MessageEvent,) => {
+        if (isStale()) { return; }
+        const payload = harnessPayload(event.data,);
+        const name = typeof payload["name"] === "string" ? payload["name"] : "tool";
+        const kind = typeof payload["kind"] === "string" && payload["kind"] ? ` · ${payload["kind"]}` : "";
+        self._streamToolCalls.push(`<div class="harness-tool-call">${escapeHtml(name,)}${escapeHtml(kind,)}</div>`,);
+        self.renderStreamContainer();
+      },);
+
+      es.addEventListener("harness-tool-result", (event: MessageEvent,) => {
+        if (isStale()) { return; }
+        const payload = harnessPayload(event.data,);
+        const status = typeof payload["status"] === "string" ? payload["status"] : "";
+        const failed = payload["toolError"] === true ? " (error)" : "";
+        self._streamToolCalls.push(`<div class="harness-tool-result">${escapeHtml(status,)}${failed}</div>`,);
         self.renderStreamContainer();
       },);
 
@@ -246,9 +286,13 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         self.applyPendingMessageState(event.data,);
       },);
 
-      es.addEventListener("stream-done", () => {
+      // `harness-turn-end` and `stream-done` are both terminal for a stream;
+      // whichever arrives first completes it, and the other is a no-op.
+      let completed = false;
+      const completeStream = (): void => {
         // A stale stream must not write shared state — a newer chat may own it.
-        if (isStale() || self._generationEventSource !== es) { return; }
+        if (isStale() || self._generationEventSource !== es || completed) { return; }
+        completed = true;
         cancelSseReconnect(chatId,);
         clearSseLastSeq(chatId,);
 
@@ -263,7 +307,10 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         self._streamContent = "";
         self._cleanupSSE();
         reloadAfterDone();
-      },);
+      };
+
+      es.addEventListener("stream-done", completeStream,);
+      es.addEventListener("harness-turn-end", completeStream,);
 
       es.addEventListener("stream-error", (event: MessageEvent,) => {
         // A stale stream must not write shared state — a newer chat may own it.

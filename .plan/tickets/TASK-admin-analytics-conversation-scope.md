@@ -4,7 +4,7 @@
 # TASK: admin analytics conversation scope
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P1
 **Effort:** Small
 **Tags:** admin, analytics, frontend

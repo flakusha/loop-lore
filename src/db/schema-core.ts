@@ -2444,6 +2444,7 @@ export interface HarnessRuns {
   acp_session_id: string | null;
   chat_id: string | null;
   actor_id: string | null;
+  flavor: string | null;
 }
 
 // ── harness_calls ────────────────────────────────────────────
@@ -2470,6 +2471,7 @@ export interface HarnessCalls {
   acp_session_id: string | null;
   chat_id: string | null;
   actor_id: string | null;
+  flavor: string | null;
 }
 
 // ── background_jobs ────────────────────────────────────────────

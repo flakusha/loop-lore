@@ -62,6 +62,7 @@ interface SendCtx {
   loadMessages: () => Promise<void>;
   loadChats: () => Promise<void>;
   sendWithPreferredMode: (chatId: string | null,) => Promise<void>;
+  connectGenerationSSE?: (chatId: string,) => void;
   dispatchCommandAction: (action: string, payload: unknown, chatId: string | null,) => Promise<void>;
   fireAutoQuickReplies: (trigger: "user" | "ai",) => Promise<void>;
   clearedDrafts: number;
@@ -253,6 +254,34 @@ describe("chatSendMethods.sendMessage — success paths", () => {
     expect(actions,).toEqual(["wizard-preview",],);
     expect(sse,).toEqual([],);
     expect(ctx.isGenerating,).toBe(false,);
+  });
+
+  test("harness-turn-started opens the chat SSE and keeps the spinner", async () => {
+    const actions: string[] = [];
+    const sse: string[] = [];
+    const ctx = buildCtx({
+      dispatchCommandAction: async (action,) => {
+        actions.push(action,);
+      },
+      connectGenerationSSE: (chatId: string,) => {
+        sse.push(chatId,);
+        ctx.isGenerating = true;
+      },
+    },);
+
+    ctx.$refs.messageInput.value = "/harness omp hi";
+    handler = async () =>
+      Response.json({
+        command: "harness",
+        action: "harness-turn-started",
+        actionPayload: { chatId: "chat-1", turnId: "harness-1", },
+      },);
+
+    await chatSendMethods.sendMessage!.call(ctx as never,);
+
+    expect(actions,).toEqual([],);
+    expect(sse,).toEqual(["chat-1",],);
+    expect(ctx.isGenerating,).toBe(true,);
   });
 
   test("action-less command responses skip the SSE connection and clear the spinner", async () => {

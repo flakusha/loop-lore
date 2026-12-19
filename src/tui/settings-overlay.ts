@@ -3,19 +3,25 @@
 
 /**
  * F7 settings menu: account state from /auth/me plus one-key entry points to
- * sign-in, BYOK keys, the read-only admin dashboard, models/roles (F6) and a
- * refresh. The MenuList keeps the highlighted row; letter keys work while it
- * is focused because the global router passes unclaimed letters through.
+ * sign-in, BYOK keys, the configuration page, the read-only admin dashboard,
+ * models/roles (F6) and a refresh. The MenuList keeps the highlighted row;
+ * letter keys work while it is focused because the global router passes
+ * unclaimed letters through. The configuration page is an embedded view that
+ * returns to this menu on c and closes with the overlay.
  */
 
 import { clearSessionToken, readSessionToken, } from "../auth/session-token";
 import { loadMe, logout, } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
+import { ConfigOverlay, } from "./config-overlay";
 import { renderFramed, } from "./frame";
 import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { escapeMarkup, } from "./markup";
 import { MenuList, } from "./menu";
-import { type Component, type Focusable, } from "./pi";
+import { type Component, type Focusable, matchesKey, } from "./pi";
+
+/** Keys the global shell owns even while the config value editor is focused. */
+const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 
 /** Construction options for {@link SettingsOverlay}. */
 export interface SettingsOverlayOptions {
@@ -50,9 +56,10 @@ export class SettingsOverlay implements Component, Focusable {
   private sessionToken: string | undefined;
   private rows: string[] = [];
   private account = "Not signed in — i: sign in";
-  private status = "Enter: select | i/o/b/a/m/r: actions | Esc: close";
+  private status = "Enter: select | i/c/o/b/a/m/r: actions | Esc: close";
   private actions: (() => void)[] = [];
   private readonly menu: MenuList;
+  private readonly config: ConfigOverlay;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
   private readonly handlers: Pick<SettingsOverlayOptions, "onSignIn" | "onKeys" | "onAdmin" | "onModels" | "onRefresh">;
@@ -77,16 +84,36 @@ export class SettingsOverlay implements Component, Focusable {
       vi: true,
     },);
 
+    this.config = new ConfigOverlay({
+      sessionToken: this.sessionToken,
+      requestRender: this.requestRender,
+      getViewportRows: this.getViewportRows,
+    },);
+
     this.buildRows();
   }
 
   /** @param token - token written at login or cleared at logout */
   setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
+    this.config.setSessionToken(token,);
+  }
+
+  /** @returns true while the config editor owns the keyboard (typing surface). */
+  isTyping(): boolean {
+    return this.config.isOpen() && this.config.isEditing();
+  }
+
+  /** @param data - raw key data from pi-tui */
+  capturesInput(data: string,): boolean {
+    if (!this.isTyping()) { return false; }
+    if (matchesKey(data, "ctrl+c",)) { return false; }
+    return !SHELL_KEYS.some((key,) => matchesKey(data, key,));
   }
 
   /** @param width */
   render(width: number,): readonly string[] {
+    if (this.config.isOpen()) { return this.config.render(width,); }
     const bodyHeight = Math.max(1, Math.max(8, this.getViewportRows(),) - 3,);
     this.menu.setHeight(bodyHeight,);
     const body = [`{bold}Account:{/bold} ${escapeMarkup(this.account,)}`, "", ...this.menu.render(width - 2,),];
@@ -100,6 +127,26 @@ export class SettingsOverlay implements Component, Focusable {
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
+    if (this.config.isOpen()) {
+      if (!this.config.isEditing() && data === "c") {
+        this.config.close();
+        this.buildRows();
+        this.requestRender();
+        return;
+      }
+
+      if (this.config.isEditing() && SHELL_KEYS.some((key,) => matchesKey(data, key,))) { return; }
+      this.config.handleInput(data,);
+      this.requestRender();
+      return;
+    }
+
+    if (data === "c") {
+      this.config.open();
+      this.requestRender();
+      return;
+    }
+
     if (data === "i") {
       this.handlers.onSignIn();
       return;
@@ -142,11 +189,12 @@ export class SettingsOverlay implements Component, Focusable {
     void this.refresh();
   }
 
-  /** Hide the menu. */
+  /** Hide the menu and any embedded config view. */
   hide(): void {
     this.visibleFlag = false;
     this.openSeq += 1;
     this.loadSeq += 1;
+    this.config.close();
     this.requestRender();
   }
 
@@ -221,6 +269,10 @@ export class SettingsOverlay implements Component, Focusable {
         }
         : () => this.handlers.onSignIn(),
       () => this.handlers.onKeys(),
+      () => {
+        this.config.open();
+        this.requestRender();
+      },
       () => this.handlers.onAdmin(),
       () => this.handlers.onModels(),
       () => this.handlers.onRefresh(),
@@ -229,6 +281,7 @@ export class SettingsOverlay implements Component, Focusable {
     this.rows = [
       `${signedIn ? "o: Sign out" : "i: Sign in"}`,
       "b: BYOK provider keys",
+      "c: Configuration",
       "a: Admin dashboard (read-only)",
       "m: Models & roles (F6)",
       "r: Refresh",

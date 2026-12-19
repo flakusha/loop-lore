@@ -4,7 +4,7 @@
 # TASK: member harness permission ui
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P1
 **Effort:** Medium
 **Tags:** harness, permissions, frontend, member

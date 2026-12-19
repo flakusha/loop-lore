@@ -10,22 +10,124 @@
 // call). The isolation gate, the ToS dispatch guard and the permission queue
 // all sit inside the dispatch - this command never reaches around them.
 
+import { randomUUID, } from "node:crypto";
 import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
-import { ChatParticipantRole, } from "../../db/enums";
+import { ChatParticipantRole, MessageStatus, } from "../../db/enums";
+import { getBuffer, getOrCreateBuffer, removeBuffer, scheduleBufferCleanup, } from "../../generation/stream-buffer";
 import { type HarnessEffortLevel, } from "../../integrations/harness/adapter-types";
 import { getHarnessAdminFileConfig, } from "../../integrations/harness/admin-settings";
 import {
+  admitHarnessTurn,
   dispatchHarnessTurn,
   type DispatchHarnessTurnOptions,
   HarnessDispatchError,
 } from "../../integrations/harness/dispatch";
 import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
+import { harnessTurnEndFrame, pushHarnessFrame, } from "../../integrations/harness/turn-sse";
+import { getLogger, } from "../../logger";
+import { insertCommandSystemMessage, } from "../../routes/messages/command-context";
+import { toErrorMessage, } from "../../utils";
 import { toNumberOr, } from "../../utils/parse-number";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
-/** A harness turn may run for minutes - the guard's default 10s is too short. */
-const HARNESS_LIMITS = { timeoutMs: 600_000, memoryMb: 512, };
+/**
+ * Make sure the chat has a live stream buffer that can receive harness frames.
+ * A finished/errored buffer from an earlier turn is replaced so frames are not
+ * appended to a closed stream.
+ * @param chatId - chat whose buffer receives the frames
+ */
+function prepareHarnessStream(chatId: string,): void {
+  const existing = getBuffer(chatId,);
+  if (existing && !existing.isDone && existing.hasError === null) { return; }
+  removeBuffer(chatId,);
+  getOrCreateBuffer(chatId,);
+}
+
+/**
+ * Format a background dispatch error for the persisted system message.
+ * @param error - the rejected turn error
+ * @returns markdown message
+ */
+function backgroundFailureMessage(error: unknown,): string {
+  return error instanceof HarnessDispatchError
+    ? `**Harness dispatch failed** (${error.code}): ${error.message}`
+    : `**Harness turn failed:** ${toErrorMessage(error,)}`;
+}
+
+/** Inputs for one background harness turn. */
+interface BackgroundTurnInput {
+  dispatchOptions: DispatchHarnessTurnOptions;
+  chatId: string;
+  profile: string;
+  turnId: string;
+  userId: string;
+  database: NonNullable<CommandContext["db"]>;
+  config: CommandContext["config"];
+}
+
+/**
+ * Run the admitted turn outside the HTTP request, persist background
+ * failures, and end the stream whatever happens.
+ * @param input - the dispatch options and chat binding
+ * @returns settles when the turn and stream completion are done
+ */
+async function runHarnessTurnInBackground(input: BackgroundTurnInput,): Promise<void> {
+  const { dispatchOptions, chatId, profile, turnId, userId, database, config, } = input;
+  const log = getLogger().child({ module: "harness-turn", },);
+
+  try {
+    const outcome = await dispatchHarnessTurn(dispatchOptions,);
+    log.info("harness turn complete", {
+      chatId,
+      profile,
+      turnId,
+      messageId: outcome.messageId,
+    },);
+  } catch (error) {
+    const systemMessage = backgroundFailureMessage(error,);
+    log.warn("harness background turn failed", {
+      chatId,
+      profile,
+      turnId,
+      error: systemMessage,
+    },);
+
+    if (config) {
+      try {
+        await insertCommandSystemMessage(database, config, chatId, userId, systemMessage,);
+      } catch (insertError) {
+        log.warn("harness error message insert failed", {
+          chatId,
+          turnId,
+          error: toErrorMessage(insertError,),
+        },);
+      }
+    }
+
+    pushHarnessFrame(
+      chatId,
+      harnessTurnEndFrame({
+        messageId: "",
+        stopReason: error instanceof HarnessDispatchError ? error.code : "turn_failed",
+        status: MessageStatus.Failed,
+      },),
+    );
+  } finally {
+    const buffer = getBuffer(chatId,);
+    try {
+      if (buffer && !buffer.isDone) { buffer.signalDone(); }
+    } catch (signalError) {
+      log.warn("harness stream done signal failed", {
+        chatId,
+        turnId,
+        error: toErrorMessage(signalError,),
+      },);
+    }
+
+    scheduleBufferCleanup(chatId,);
+  }
+}
 
 /** How to call the command, with the profiles this server knows. */
 function usage(): string {
@@ -115,33 +217,33 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     };
   }
 
+  const database = ctx.db;
+  const userId = ctx.userId;
+  const config = ctx.config;
+  const turnId = `harness-${randomUUID()}`;
+  const dispatchOptions: DispatchHarnessTurnOptions & { model?: string; priority?: number } = {
+    runtime,
+    role: ctx.userRole ?? null,
+    userId,
+    profile,
+    prompt,
+    database,
+    chatId: ctx.chatId,
+    // The turn answers AS the chat's character; without one (a chat with no
+    // persona) the caller's own actor carries the rows.
+    actorId: ctx.currentCharacter?.id ?? userId,
+    turnKey: turnId,
+    ...(options.model !== undefined ? { model: options.model, } : {}),
+    ...(options.priority !== undefined ? { priority: options.priority, } : {}),
+    ...(options.effort !== undefined ? { effort: options.effort, } : {}),
+    ...(options.persona !== undefined ? { personaId: options.persona, } : {}),
+  };
+
+  // Admission is synchronous to the command response: role, thread binding,
+  // profile and gate refusals answer here; the background dispatch re-checks
+  // admission in its own transaction before running the turn.
   try {
-    const dispatchOptions: DispatchHarnessTurnOptions & { model?: string; priority?: number } = {
-      runtime,
-      role: ctx.userRole ?? null,
-      userId: ctx.userId,
-      profile,
-      prompt,
-      database: ctx.db,
-      chatId: ctx.chatId,
-      // The turn answers AS the chat's character; without one (a chat with no
-      // persona) the caller's own actor carries the rows.
-      actorId: ctx.currentCharacter?.id ?? ctx.userId,
-      ...(options.model !== undefined ? { model: options.model, } : {}),
-      ...(options.priority !== undefined ? { priority: options.priority, } : {}),
-      ...(options.effort !== undefined ? { effort: options.effort, } : {}),
-      ...(options.persona !== undefined ? { personaId: options.persona, } : {}),
-    };
-
-    const outcome = await dispatchHarnessTurn(dispatchOptions,);
-
-    return {
-      handled: true,
-      systemMessage:
-        `**Harness turn complete** - ${outcome.turn.profile} / ${outcome.turn.tier} / ${outcome.turn.model}.`,
-      action: "harness-open",
-      actionPayload: { tab: "harness", },
-    };
+    await admitHarnessTurn(dispatchOptions,);
   } catch (error) {
     if (error instanceof HarnessDispatchError) {
       return {
@@ -152,6 +254,29 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
 
     throw error;
   }
+
+  prepareHarnessStream(ctx.chatId,);
+  void runHarnessTurnInBackground({
+    dispatchOptions,
+    chatId: ctx.chatId,
+    profile,
+    turnId,
+    userId,
+    database,
+    config,
+  },).catch((error: unknown,) => {
+    getLogger().child({ module: "harness-turn", },).warn(
+      "harness background turn rejected",
+      { error: String(error,), },
+    );
+  },);
+
+  return {
+    handled: true,
+    systemMessage: `**Harness turn started** - ${profile} / ${turnId}.`,
+    action: "harness-turn-started",
+    actionPayload: { chatId: ctx.chatId, turnId, },
+  };
 }
 
 registerCommand("harness", runHarnessTurn, {
@@ -163,5 +288,4 @@ registerCommand("harness", runHarnessTurn, {
   // as the FS root). Without a binding the gate refuses the caller, so the
   // admin-only posture is kept where it decides.
   capabilities: ["write-chat",],
-  limits: HARNESS_LIMITS,
 },);

@@ -4,7 +4,7 @@
 # TASK: harness usage aggregate endpoint
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P0
 **Effort:** Medium
 **Tags:** harness, usage, admin, analytics

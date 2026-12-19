@@ -24,13 +24,17 @@ import {
   cancelHarnessProfileDelete,
   confirmHarnessAck,
   confirmHarnessProfileDelete,
+  confirmHarnessRepoAccess,
   declineHarnessAck,
+  declineHarnessRepoAccess,
   emptyHarnessSettingsState,
   type HarnessSettingsState as SettingsState,
   hasSubscriptionBacked,
   loadHarnessSettings,
+  onHarnessRepoAccessToggle,
   onHarnessToggle,
   openHarnessProfileAdd,
+  repoAccessAdminSlice,
   requestHarnessProfileDelete,
   saveHarnessProfileForm,
 } from "./admin-harness-settings";
@@ -404,8 +408,11 @@ describe("ack modal focus trap", () => {
     };
   }
 
-  /** Minimal document seam for the modal: two buttons plus the opener. */
-  function installFakeAckDocument() {
+  /** Minimal document seam for a modal: two buttons plus the opener. */
+  function installFakeAckDocument(
+    modalTestId = "harness-ack-modal",
+    declineTestId = "harness-ack-decline",
+  ) {
     const decline = fakeFocusable();
     const confirm = fakeFocusable();
     const opener = fakeFocusable();
@@ -424,14 +431,14 @@ describe("ack modal focus trap", () => {
         return [decline, confirm,];
       },
       querySelector(selector: string,) {
-        return selector.includes("harness-ack-decline",) ? decline : null;
+        return selector.includes(declineTestId,) ? decline : null;
       },
     };
 
     const fakeDocument = {
       activeElement: opener,
       querySelector(selector: string,) {
-        return selector.includes("harness-ack-modal",) ? modal : null;
+        return selector.includes(modalTestId,) ? modal : null;
       },
     };
 
@@ -504,6 +511,121 @@ describe("ack modal focus trap", () => {
     } finally {
       dom.restore();
     }
+  });
+
+  test("repo-access modal traps focus and declining restores the opener", async () => {
+    const dom = installFakeAckDocument("harness-repo-access-modal", "harness-repo-access-cancel",);
+    try {
+      const state = await loadedState();
+      await onHarnessRepoAccessToggle(state,);
+      await nextTick();
+
+      expect(dom.trapped(),).toBe(true,);
+      expect(dom.decline.focusCalls,).toBe(1,);
+
+      declineHarnessRepoAccess(state,);
+
+      expect(dom.trapped(),).toBe(false,);
+      expect(dom.opener.focusCalls,).toBe(1,);
+      expect(state.harnessRepoAccessModalOpen,).toBe(false,);
+    } finally {
+      dom.restore();
+    }
+  });
+});
+
+describe("repo-access toggle confirmation modal", () => {
+  test("toggling opens the modal and applies nothing", async () => {
+    const state = await loadedState();
+
+    await onHarnessRepoAccessToggle(state,);
+
+    expect(state.harnessRepoAccessModalOpen,).toBe(true,);
+    expect(state.harnessRepoAccessIntent,).toBe(true,);
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
+    expect(calls,).toEqual(["/api/v1/harness/settings",],);
+  });
+
+  test("cancelling closes the modal, sends nothing, and leaves the state unchanged", async () => {
+    const state = await loadedState();
+    await onHarnessRepoAccessToggle(state,);
+
+    declineHarnessRepoAccess(state,);
+
+    expect(state.harnessRepoAccessModalOpen,).toBe(false,);
+    expect(state.harnessRepoAccessIntent,).toBe(false,);
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
+    expect(calls,).toEqual(["/api/v1/harness/settings",],);
+  });
+
+  test("confirming PUTs repoAccessEnabled and read-back updates the display", async () => {
+    const state = await loadedState();
+    await onHarnessRepoAccessToggle(state,);
+    let seenBody: unknown = null;
+    let seenMethod = "";
+    handler = async (_url, opts,) => {
+      seenMethod = opts?.method ?? "";
+      seenBody = JSON.parse(String(opts?.body ?? "{}",),);
+      return Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    };
+
+    await confirmHarnessRepoAccess(state,);
+
+    expect(seenMethod,).toBe("PUT",);
+    expect(seenBody,).toEqual({ repoAccessEnabled: true, },);
+    expect(state.harnessRepoAccessModalOpen,).toBe(false,);
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+    expect(state.harnessSettingsError,).toBe("",);
+  });
+
+  test("disabling also requires confirmation and PUTs false", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+    let seenBody: unknown = null;
+    handler = async (_url, opts,) => {
+      seenBody = JSON.parse(String(opts?.body ?? "{}",),);
+      return Response.json({ ...SETTINGS, repoAccessEnabled: false, },);
+    };
+
+    await onHarnessRepoAccessToggle(state,);
+    expect(state.harnessRepoAccessModalOpen,).toBe(true,);
+    expect(state.harnessRepoAccessIntent,).toBe(false,);
+
+    await confirmHarnessRepoAccess(state,);
+
+    expect(seenBody,).toEqual({ repoAccessEnabled: false, },);
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
+  });
+
+  test("a failed save surfaces the error and leaves repo access unchanged", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+    await onHarnessRepoAccessToggle(state,);
+    handler = async () => new Response("", { status: 500, },);
+
+    await confirmHarnessRepoAccess(state,);
+
+    expect(state.harnessSettingsError,).not.toBe("",);
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+    expect(state.harnessRepoAccessModalOpen,).toBe(false,);
+  });
+
+  test("admin slice wrappers drive the confirmation flow", async () => {
+    const base = await loadedState();
+    const state = { ...base, ...repoAccessAdminSlice, };
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+
+    await state.toggleHarnessRepoAccess();
+    expect(state.harnessRepoAccessModalOpen,).toBe(true,);
+    await state.confirmHarnessRepoAccess();
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+
+    await state.toggleHarnessRepoAccess();
+    state.declineHarnessRepoAccess();
+    expect(state.harnessRepoAccessModalOpen,).toBe(false,);
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
   });
 });
 

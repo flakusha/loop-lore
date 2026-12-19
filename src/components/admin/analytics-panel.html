@@ -26,7 +26,9 @@
           <div class="admin-stat-label">Active Users</div>
         </div>
       </div>
-      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Conversation Analytics</h3>
+      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
+        Your Conversation Analytics (your own chats)
+      </h3>
       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6)">
         <div class="admin-stat-card">
           <div class="admin-stat-value" x-text="conversationOverview.totalMessages">0</div>
@@ -368,7 +370,7 @@
       </table>
       <template x-if="conversationOverview.topChats.length > 0"><div style="margin-bottom: var(--space-6)">
           <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">
-            Top Conversations by Tokens
+            Your Top Conversations by Tokens
           </h3>
           <table class="admin-table">
             <thead>

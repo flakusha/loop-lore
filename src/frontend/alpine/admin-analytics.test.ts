@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { readFileSync, } from "node:fs";
+import { join, } from "node:path";
 import { adminAnalytics, type LlmUsageRollupRow, renderGradingAnalyticsPanel, } from "./admin-analytics";
 
 const globalState = globalThis as unknown as {
@@ -428,5 +430,18 @@ describe("adminAnalytics grading panel", () => {
     expect(state.gradingTruncated,).toBe(true,);
     expect(state.gradingDecisions.length,).toBe(1,);
     expect(toasts.length,).toBe(0,);
+  });
+});
+
+describe("conversation analytics scope label", () => {
+  test("labels the caller-scoped overview block as the admin's own chats", () => {
+    const panel = readFileSync(
+      join(import.meta.dir, "..", "..", "components", "admin", "analytics-panel.html",),
+      "utf8",
+    );
+
+    expect(panel,).toContain("Your Conversation Analytics (your own chats)",);
+    expect(panel,).toContain("Your Top Conversations by Tokens",);
+    expect(panel,).not.toContain(">Conversation Analytics<",);
   });
 });

@@ -61,6 +61,56 @@
         <span>{{{t("harness.assistant.yourPendingAsks")}}}:</span> <strong x-text="_harnessMemberAskCount"></strong>
       </div>
       <p class="gm-section-hint" x-text="_harnessStatusNote"></p>
+      <p
+        x-show="_harnessMemberDecisionError !== ''"
+        style="color: var(--color-danger); margin: 0"
+        x-text="_harnessMemberDecisionError"
+        data-testid="assistant-harness-member-decision-error"
+      >
+      </p>
+      <p
+        class="gm-section-hint"
+        x-show="_harnessMemberPerms.length === 0"
+        data-testid="assistant-harness-member-empty"
+      >
+        {{{t("harness.permissions.empty")}}}
+      </p>
+      <div
+        x-show="_harnessMemberPerms.length > 0"
+        style="display: grid; gap: 6px"
+        data-testid="assistant-harness-member-asks"
+      >
+        <template x-for="ask in _harnessMemberPerms" :key="ask.id">
+          <div data-testid="assistant-harness-member-ask">
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <code x-text="ask.id"></code>
+              <span x-text="ask.profile"></span>
+              <strong x-text="ask.tool"></strong>
+              <span x-text="ask.cwd"></span>
+            </div>
+            <div x-text="ask.input"></div>
+            <div x-show="ask.undeliverableReason" x-text="ask.undeliverableReason"></div>
+            <div style="display: flex; gap: 6px">
+              <button
+                class="btn btn-sm"
+                :disabled="_harnessMemberDecidingId !== ''"
+                @click="answerHarnessMemberPermission(ask.id, 'approve')"
+                data-testid="assistant-harness-member-approve"
+              >
+                {{{t("harness.permissions.approve")}}}
+              </button>
+              <button
+                class="btn btn-secondary btn-sm"
+                :disabled="_harnessMemberDecidingId !== ''"
+                @click="answerHarnessMemberPermission(ask.id, 'deny')"
+                data-testid="assistant-harness-member-deny"
+              >
+                {{{t("harness.permissions.deny")}}}
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
     </div>
 
     <p class="gm-section-hint" x-show="_harnessStatus === 'idle'">{{{t("harness.assistant.idleHint")}}}</p>

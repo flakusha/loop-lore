@@ -4,7 +4,7 @@
 # TASK: tui harness profile add edit
 
 **Type:** TASK
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** P1
 **Effort:** Medium
 **Tags:** tui, harness, profiles, parity

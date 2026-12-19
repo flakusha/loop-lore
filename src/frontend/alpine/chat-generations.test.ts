@@ -466,6 +466,71 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(host.loads,).toEqual(["messages", "auto:ai",],);
   });
 
+  test("harness frames render into the stream container", () => {
+    const container = { innerHTML: "", };
+    stubGlobals(container, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+
+    es.emit("harness-chunk", JSON.stringify({ text: "hello <b>world</b>", },),);
+    expect(container.innerHTML,).toContain("hello &lt;b&gt;world&lt;/b&gt;",);
+    es.emit("harness-thinking", JSON.stringify({ text: "pondering", },),);
+    expect(container.innerHTML,).toContain("pondering",);
+    es.emit("harness-tool-call", JSON.stringify({ toolCallId: "t1", name: "grep", kind: "search", },),);
+    expect(container.innerHTML,).toContain("grep",);
+    es.emit("harness-tool-result", JSON.stringify({ toolCallId: "t1", status: "completed", toolError: false, },),);
+    expect(container.innerHTML,).toContain("completed",);
+    expect(host.isGenerating,).toBe(true,);
+  });
+
+  test("harness-turn-end clears generating state like stream-done", async () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+    es.emit("harness-chunk", JSON.stringify({ text: "partial", },),);
+    es.emit("harness-turn-end", JSON.stringify({ messageId: "m1", stopReason: "end_turn", status: "confirmed", },),);
+    expect(es.closed,).toBe(true,);
+    expect(host.isGenerating,).toBe(false,);
+    expect(host._streamContent,).toBe("",);
+    expect(host._streamToolCalls,).toEqual([],);
+    await flush();
+    expect(host.loads,).toEqual(["messages", "auto:ai",],);
+  });
+
+  test("stream-done after harness-turn-end reloads only once", async () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+    es.emit("harness-turn-end", JSON.stringify({ messageId: "m1", stopReason: "end_turn", status: "confirmed", },),);
+    es.emit("stream-done",);
+    await flush();
+    expect(host.loads,).toEqual(["messages", "auto:ai",],);
+  });
+
+  test("stale harness frames and turn-end leave the current chat state untouched", async () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+    host.isGenerating = true;
+    host._streamContent = "existing";
+    host._streamToolCalls.push("tc-1",);
+    host.activeChat = "chat-2";
+
+    es.emit("harness-chunk", JSON.stringify({ text: "late", },),);
+    es.emit("harness-tool-call", JSON.stringify({ name: "late-tool", },),);
+    es.emit("harness-turn-end", JSON.stringify({ status: "failed", },),);
+    await flush();
+
+    expect(host.isGenerating,).toBe(true,);
+    expect(host._streamContent,).toBe("existing",);
+    expect(host._streamToolCalls,).toEqual(["tc-1",],);
+    expect(host._generationEventSource,).not.toBeNull();
+    expect(host.loads,).toEqual([],);
+  });
   test("done skips reload after a chat switch (stale guard)", async () => {
     stubGlobals({ innerHTML: "", }, (html,) => html,);
     const host = genHost();
