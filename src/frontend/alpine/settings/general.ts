@@ -49,6 +49,66 @@ function restoreDevicePreferences(target: DevicePreferences,): void {
   if (detail) { target.detailLevel = detail; }
 }
 
+/** String-valued settings copied verbatim from the stored blob. */
+const STRING_SETTING_KEYS = [
+  "displayName",
+  "birthDate",
+  "theme",
+  "contentLocale",
+  "provider",
+  "apiEndpoint",
+  "model",
+  "detailLevel",
+] as const;
+
+/** Boolean chat preferences; `false` is a stored choice, not a missing key. */
+const BOOLEAN_SETTING_KEYS = ["enterToSend", "autoScroll", "inlinePreview",] as const;
+
+/**
+ * Copy the string-valued settings the server actually returned.
+ * @param target - the settings state to populate
+ * @param settings - parsed users.settings blob
+ */
+function applyStringSettings(target: SettingsState, settings: Record<string, unknown>,): void {
+  for (const key of STRING_SETTING_KEYS) {
+    const value = settings[key];
+    if (typeof value === "string") { target[key] = value; }
+  }
+}
+
+/**
+ * Resolve the UI locale: an explicit supported pin wins, anything else follows
+ * the browser. Legacy accounts have no locale key at all, so their default is
+ * auto; anonymous sessions keep the device pin restored in init().
+ * @param target - the settings state to populate
+ * @param settings - parsed users.settings blob
+ */
+function applyLocaleSetting(target: SettingsState, settings: Record<string, unknown>,): void {
+  if (typeof settings.locale === "string") {
+    target.locale = explicitLocale(settings.locale,) ?? UI_LOCALE_AUTO;
+  } else if (typeof __USER_ID === "string" && __USER_ID !== "") {
+    target.locale = UI_LOCALE_AUTO;
+  }
+}
+
+/**
+ * Apply the numeric, boolean and theme settings. Only real booleans are
+ * trusted so a missing key keeps the device-local default.
+ * @param target - the settings state to populate
+ * @param settings - parsed users.settings blob
+ */
+function applyScalarSettings(target: SettingsState, settings: Record<string, unknown>,): void {
+  if (typeof settings.maxTokens === "number") { target.maxTokens = settings.maxTokens; }
+  if (typeof settings.temperature === "number") { target.temperature = settings.temperature; }
+
+  for (const key of BOOLEAN_SETTING_KEYS) {
+    const value = settings[key];
+    if (typeof value === "boolean") { target[key] = value; }
+  }
+
+  if (typeof settings.theme === "string") { applyThemePreference(target.theme,); }
+}
+
 /**
  * @throws {Error}
  * @returns {Partial<SettingsState> & ThisType<SettingsState>}
@@ -125,46 +185,9 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
         if (res.ok) {
           const settings = (await safeResponseJson(res,)) as (Record<string, unknown>) | null;
           if (settings === null) { throw new Error("Malformed JSON response",); }
-          const stringKeys = [
-            "displayName",
-            "birthDate",
-            "theme",
-            "contentLocale",
-            "provider",
-            "apiEndpoint",
-            "model",
-            "detailLevel",
-          ] as const;
-
-          for (const key of stringKeys) {
-            const value = settings[key];
-            if (typeof value === "string") {
-              (this as unknown as Record<string, unknown>)[key] = value;
-            }
-          }
-
-          // A stored "auto", empty or unsupported value means no explicit pin:
-          // follow the browser. init() clears any stale device/SSR pin once
-          // this read resolves to auto.
-          if (typeof settings.locale === "string") {
-            this.locale = explicitLocale(settings.locale,) ?? UI_LOCALE_AUTO;
-          } else if (typeof __USER_ID === "string" && __USER_ID !== "") {
-            // Legacy accounts have no locale key at all: the account default
-            // is auto. Anonymous sessions keep the device pin restored in init().
-            this.locale = UI_LOCALE_AUTO;
-          }
-
-          if (typeof settings.maxTokens === "number") { this.maxTokens = settings.maxTokens; }
-          if (typeof settings.temperature === "number") { this.temperature = settings.temperature; }
-
-          // `false` is a stored preference, not a missing key — only trust
-          // real booleans so a missing key keeps the device-local default.
-          for (const key of ["enterToSend", "autoScroll", "inlinePreview",] as const) {
-            const value = settings[key];
-            if (typeof value === "boolean") { this[key] = value; }
-          }
-
-          if (typeof settings.theme === "string") { applyThemePreference(this.theme,); }
+          applyStringSettings(this, settings,);
+          applyLocaleSetting(this, settings,);
+          applyScalarSettings(this, settings,);
           settingsApplied = true;
         }
       } catch (error) {
