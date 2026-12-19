@@ -362,7 +362,7 @@ describe("command dispatch modules", () => {
       await insertMessages(db, chatId, userId, MessageRole.User, `msg ${i}`, {
         id: `bw-long-${i}`,
         parent_id: previous,
-        created_at: `2026-12-19T00:00:${String(i,).padStart(2, "0",)}.000Z`,
+        created_at: `2026-12-19T00:01:${String(i - 1,).padStart(2, "0",)}.000Z`,
       },);
 
       previous = `bw-long-${i}`;
@@ -373,7 +373,7 @@ describe("command dispatch modules", () => {
     await insertMessages(db, chatId, userId, MessageRole.Assistant, "lost tail", {
       id: "bw-long-abandoned",
       parent_id: "bw-long-1",
-      created_at: "2026-12-19T00:00:59.500Z",
+      created_at: "2026-12-19T00:01:59.500Z",
     },);
 
     await insertChatBranches(db, chatId, "bw-long-60", "active", { id: "bw-br-long", },);
