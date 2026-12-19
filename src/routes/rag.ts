@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 327
+// size-allow: 331
 
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
@@ -217,13 +217,20 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         if (!access.ok) {
           return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
         }
+
         const chat = await database
           .selectFrom("chats",)
           .select("world_id",)
           .where("id", "=", parsed.chatId,)
           .executeTakeFirst();
+
         const derivedWorldId = chat?.world_id ?? undefined;
-        scope = { userId, chatId: parsed.chatId, ...(derivedWorldId !== undefined ? { worldId: derivedWorldId, } : {}), };
+        scope = {
+          userId,
+          chatId: parsed.chatId,
+          ...(derivedWorldId !== undefined ? { worldId: derivedWorldId, } : {}),
+        };
+
         sourceId = parsed.sourceKey;
       } else {
         // The parser guarantees worldId when chatId is absent.
