@@ -8,21 +8,17 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { cachedDiscovery, } from "../../generation/discovery-cache";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
-import { ComfyUIEditProvider, } from "../../image-edit/providers/comfyui-provider";
 import { jsonParseOr, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { getWorkflowRow, listWorkflowRows, toSummary, } from "./rows";
-import { log, workflowGuard, workflowNotFound, } from "./shared";
+import { cachedNodeInfo, log, workflowGuard, workflowNotFound, } from "./shared";
 
 /** List filter. Any other value is ignored rather than rejected. */
 const ListQuery = t.Object({ enabled: t.Optional(t.String(),), },);
 
 /** Cache key for the admin library node discovery, under the shared cache. */
-const NODE_INFO_KEY = "admin-comfyui-workflows:node-info";
-
 /**
  * Live ComfyUI node classes, or null when the server is unreachable.
  *
@@ -34,11 +30,7 @@ const NODE_INFO_KEY = "admin-comfyui-workflows:node-info";
  */
 export async function installedNodeClasses(): Promise<ComfyUINodeInfo[] | null> {
   try {
-    const info = await cachedDiscovery<Record<string, ComfyUINodeInfo>>(
-      NODE_INFO_KEY,
-      () => new ComfyUIEditProvider().getNodeInfo(),
-      { shouldCache: (value,) => value !== undefined && value !== null, },
-    );
+    const info = await cachedNodeInfo();
 
     return Object.values(info,);
   } catch (error) {

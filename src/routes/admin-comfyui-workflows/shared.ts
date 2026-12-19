@@ -10,12 +10,31 @@
  * instance's `beforeHandle` into a mounted plugin's routes.
  */
 import { t, } from "elysia";
+import { cachedDiscovery, } from "../../generation/discovery-cache";
+import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
+import { ComfyUIEditProvider, } from "../../image-edit/providers/comfyui-provider";
 import { getLogger, type Logger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
 
 /** Every endpoint on this surface is admin-only. */
 export const workflowGuard = requirePermission("admin.settings",);
+
+/** Shared /object_info discovery cache key for this admin surface. */
+export const NODE_INFO_KEY = "admin-comfyui-workflows:node-info";
+
+/**
+ * The live /object_info record for this surface, through the shared bounded-TTL
+ * discovery cache; failures are not cached and propagate to the caller.
+ * @returns {Promise<Record<string, ComfyUINodeInfo>>}
+ */
+export async function cachedNodeInfo(): Promise<Record<string, ComfyUINodeInfo>> {
+  return cachedDiscovery<Record<string, ComfyUINodeInfo>>(
+    NODE_INFO_KEY,
+    () => new ComfyUIEditProvider().getNodeInfo(),
+    { shouldCache: (value,) => value !== undefined && value !== null, },
+  );
+}
 
 /**
  * @returns {Logger}

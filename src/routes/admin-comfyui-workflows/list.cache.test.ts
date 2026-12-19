@@ -12,6 +12,7 @@ import { afterAll, describe, expect, test, } from "bun:test";
 import { clearCachedDiscovery, } from "../../generation/discovery-cache";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { installedNodeClasses, } from "./list";
+import { liveSnapshot, } from "./ui-ingest";
 
 const PREFIX_KEY = "admin-comfyui-workflows";
 
@@ -61,6 +62,30 @@ describe("admin workflow node discovery caching", () => {
       expect(calls,).toBe(1,);
       expect(first,).toEqual([K_SAMPLER,],);
       expect(second,).toEqual(first,);
+    } finally {
+      restore();
+      clearCachedDiscovery(PREFIX_KEY,);
+    }
+  });
+
+  test("the ingest path and the list path share one /object_info fetch within the TTL", async () => {
+    let calls = 0;
+    const restore = stubObjectInfo(() => {
+      calls++;
+      return Response.json(OBJECT_INFO,);
+    },);
+
+    try {
+      clearCachedDiscovery(PREFIX_KEY,);
+      const listed = await installedNodeClasses();
+      const ingest = await liveSnapshot();
+      const relisted = await installedNodeClasses();
+      expect(calls,).toBe(1,);
+      expect(listed,).toEqual([K_SAMPLER,],);
+      expect(ingest.ok,).toBe(true,);
+      if (!ingest.ok) { throw new Error(ingest.error,); }
+      expect(ingest.snapshot.KSampler?.input?.required ?? null,).toEqual({ seed: ["INT",], },);
+      expect(relisted,).toEqual(listed,);
     } finally {
       restore();
       clearCachedDiscovery(PREFIX_KEY,);

@@ -25,9 +25,9 @@ import {
 } from "../../generation/comfyui-params/ingest";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { CATEGORIES, } from "../../generation/workflow-library/validate";
-import { ComfyUIEditProvider, } from "../../image-edit/providers/comfyui-provider";
 import type { ImageEditCategory, TemplateParameter, } from "../../image-edit/types";
 import type { UiFormatUpload, WorkflowMetaInput, } from "./payload";
+import { cachedNodeInfo, } from "./shared";
 
 /** What the UI-format ingest path needs beyond the upload itself. */
 export interface UiIngestDeps {
@@ -101,7 +101,7 @@ export async function liveSnapshot(requiredNodes: readonly string[] = [],): Prom
   { ok: true; snapshot: ObjectInfoSnapshot } | { ok: false; error: string }
 > {
   try {
-    const info = await new ComfyUIEditProvider().getNodeInfo();
+    const info = await cachedNodeInfo();
     if (requiredNodes.length > 0) {
       const compatible = await verifyLiveSnapshot(info, requiredNodes,);
       if (!compatible.ok) {
