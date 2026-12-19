@@ -3,7 +3,7 @@
 
 # TASK-2026-openwebui-sse-reconnect-replay: SSE Reconnect with Last-Event-ID Sequence Replay
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-openwebui-parity
@@ -72,5 +72,21 @@ The server side already does the replay (`src/generation/stream-buffer.ts.replay
 - open-webui `src/lib/components/chat/Messages/structuredOutput.ts:515–553` — event accumulation + persisted cursor pattern
 - open-webui `src/lib/components/chat/Chat.svelte` — SSE reconnect on transient error
 
+
+## Resolution
+
+Server status probe: `src/generation/generation-routes/status.ts:50-53` returns `lastSeq` (`buffer ? buffer.currentSequence : null`) alongside `isActive`; `status.ts:38-39` rejects non-participants via `checkChatAccess` (`status.test.ts:177` forbids a non-participant, `status.test.ts:196` covers `lastSeq` null and buffer cursor).
+
+Client reconnect/replay: `src/frontend/alpine/chat-generations.ts`:
+
+- Session-scoped cursor key `loop-lore:gen:chat:{chatId}:lastSeq` with read/write/clear helpers at `chat-generations.ts:56-87`; the in-memory cursor is seeded from `sessionStorage` at `:125`.
+- `acceptFrame` (`:204-221`) dedups frames at or below `lastEventId` (`:216`) before resetting reconnect backoff (`:218`), then persists accepted ids to `sessionStorage` (`:219`).
+- Capped exponential backoff reconnect (500 ms base, 5000 ms cap, 5 attempts) at `:49-51` and `:138-155`.
+- Reconnect status probe `reconcileAndMaybeReconnect` (`:157-202`): resets a stale cursor when the server cursor rewinds (`:175-178`), restores `isGenerating = true` when the probe throws (`:182-191`), and reloads messages (`reloadAfterDone`) on the inactive branch (`:198-201`).
+- Initial connect validates the persisted cursor against `/api/v1/generation/status/{chatId}` in `validateSeedAndOpen` (`:315-348`), clearing on rewind (`:328-331`) or probe failure (`:339-340`).
+- `cancelGeneration` clears the persisted cursor (`:410-412`).
+- `stream-done`/`stream-error` clear the cursor (`:252`, `:271`) and reload on completion (`:264`).
+
+Tests in `src/frontend/alpine/chat-generations.test.ts`: persistence per chat `:759`; seeded cursor + replay dedup `:775`; stale-cursor reset after recreated buffer `:799`; terminal frames clear cursor `:819`; server-rewind reset and replay `:837`; backoff cap `:546`; failed probe restores `isGenerating` `:590`; inactive probe stops reconnecting and reloads messages `:620`; replayed duplicates do not reset backoff `:684`; cancel clears cursor for fresh generation `:1022`.
 
 git issue: 7a625f4

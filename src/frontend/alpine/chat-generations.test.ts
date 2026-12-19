@@ -587,6 +587,36 @@ describeOrSkip("connectGenerationSSE", () => {
     }
   });
 
+  test("failed status probe restores isGenerating while reconnecting", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => {
+      throw new Error("down",);
+    };
+
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const es = FakeEventSource.instances[0]!;
+      es.readyState = FakeEventSource.CLOSED;
+      es.emit("error",);
+      await settle();
+      expect(host.isGenerating,).toBe(true,);
+
+      await vi.advanceTimersByTime(500,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
   test("inactive status stops reconnecting", async () => {
     stubGlobals(null,);
     vi.useFakeTimers();

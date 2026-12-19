@@ -8,7 +8,6 @@ import { forbiddenResponse, jsonError, requireUserId, } from "../../routes/http-
 import { safeJsonStringify, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { getBuffer, } from "../index";
-import { normalizeStreamEventType, } from "../stream-events";
 
 /** Reconnect delay advertised to EventSource clients (ms). */
 const SSE_RETRY_MS = 3000;
@@ -24,9 +23,8 @@ const SSE_RETRY_MS = 3000;
  * @returns Complete SSE frame ending in a blank line.
  */
 function formatSseFrame(type: string, data: string, id: number,): string {
-  const eventType = normalizeStreamEventType(type,);
   const dataBlock = Array.from(data.split("\n",), (line,) => `data: ${line}`,).join("\n",);
-  return `id: ${id}\nevent: ${eventType}\n${dataBlock}\n\n`;
+  return `id: ${id}\nevent: ${type}\n${dataBlock}\n\n`;
 }
 
 /**

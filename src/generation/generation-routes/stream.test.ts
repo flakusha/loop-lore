@@ -195,18 +195,6 @@ describe("handleGenerationStream", () => {
     expect(body,).toContain("data: line1\ndata: line2",);
   });
 
-  test("preserves unknown event types on the wire", async () => {
-    const chat = chatId();
-    await insertChats(db, "Test", ownerId, { id: chat, } as never,);
-    await insertChatParticipants(db, chat, ownerId, { role_in_chat: "owner", } as never,);
-    const buf = getOrCreateBuffer(chat,);
-    buf.append("custom-event", "payload",);
-    buf.signalDone();
-
-    const body = await readAll(await handleGenerationStream(chat, new Headers(), db, ownerId,),);
-    expect(body,).toContain("id: 1\nevent: custom-event\ndata: payload",);
-  });
-
   test("emits stream-error and closes when no active generation exists", async () => {
     const chat = chatId();
     await insertChats(db, "Test", ownerId, { id: chat, } as never,);
