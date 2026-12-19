@@ -6,6 +6,7 @@
 **Status:** Wontfix
 **Priority:** high
 **Effort:** Medium
+**Caveats:** authorization (keep the existing actor/base-avatar guard; never read a foreign asset directly); security (do not reopen the resolved IDOR); scope creep (scope forwarding is tracked in S7, not here).
 
 **Summary:**
 
@@ -65,3 +66,16 @@ service guard that every production entry point must cross. The described IDOR
 is not reachable from any route. Wontfix rather than Done: the guard already
 exists and is test-covered, so there is nothing to implement. The `canAccessAsset`
 hardening remains a defence-in-depth option, not a fix for a live defect.
+
+
+## Cross-lane note (2026-12-19)
+
+Referenced by `TASK-emotion-avatars-generate-from-description` (S7, epic-entity-image-select-generate).
+This ticket stays **Wontfix**: the Resolution above documents the load-bearing
+`startBatchGeneration` guard and its test. S7 must keep that guard and must not read foreign
+assets directly. S7 new scope (prompt composition, seed strategy, world/location scope
+forwarding) is tracked there, not here.
+
+- Related: epic-entity-image-select-generate, TASK-emotion-avatars-generate-from-description, FEAT-avatar-expression-system
+- Code: `src/characters/services/emotion-avatar-service/index.ts:86-94`, `src/routes/character-emotion-avatars.ts:138-147`
+
