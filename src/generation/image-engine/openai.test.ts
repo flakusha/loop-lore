@@ -178,4 +178,45 @@ describe("generateOpenAI", () => {
     const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
     expect(parsed.size,).toBe("512x768",);
   });
+
+  it("sends configured model and b64_json response_format, and resolves apiKeyEnv", async () => {
+    const prior = process.env.LEMONADE_API_KEY;
+    process.env.LEMONADE_API_KEY = "fake-test-key";
+    let capturedBody = "";
+    let capturedAuth = "";
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      capturedBody = typeof init?.body === "string" ? init.body : "";
+      capturedAuth = new Headers(init?.headers,).get("authorization",) ?? "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    try {
+      await generateOpenAI({
+        ...CONFIG,
+        model: "sd-test-model",
+        apiKeyEnv: "LEMONADE_API_KEY",
+      }, { prompt: "a castle", n: 1, outputFormat: "png", },);
+    } finally {
+      if (prior === undefined) { delete process.env.LEMONADE_API_KEY; }
+      else { process.env.LEMONADE_API_KEY = prior; }
+    }
+
+    const parsed = JSON.parse(capturedBody,) as Record<string, unknown>;
+    expect(parsed.model,).toBe("sd-test-model",);
+    expect(parsed.response_format,).toBe("b64_json",);
+    expect(capturedAuth,).toBe("Bearer fake-test-key",);
+  });
+
+  it("omits model when unset but still sends b64_json response_format", async () => {
+    let captured = "";
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, { prompt: "a castle", n: 1, outputFormat: "png", },);
+    const parsed = JSON.parse(captured,) as Record<string, unknown>;
+    expect("model" in parsed,).toBe(false,);
+    expect(parsed.response_format,).toBe("b64_json",);
+  });
 });

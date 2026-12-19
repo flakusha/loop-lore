@@ -84,6 +84,10 @@ export interface ImageProviderConfig {
   apiFamily: ImageApiFamily;
   /** Optional API key */
   apiKey?: string;
+  /** Env var holding the API key (wins over inline apiKey when set in env) */
+  apiKeyEnv?: string;
+  /** Model for openai-family legs (e.g. an sd-cpp model pulled on Lemonade) */
+  model?: string;
   /** Allow user API key override for this provider (default true) */
   allowUserApiKey?: boolean;
   /** Provider purpose — determines which use-case picks this provider */

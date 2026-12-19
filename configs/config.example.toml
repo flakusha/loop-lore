@@ -156,6 +156,28 @@ openaiCompatible = []
 # scheduler = "discrete"
 # negativePrompt = "worst quality, incorrect anatomy"
 #
+# ── Lemonade image leg (openai-family, sd-cpp via lemond) ──
+# Operator pulls an sd-cpp image model on Lemonade first, then sets model to
+# that pulled model id. apiKeyEnv reads LEMONADE_API_KEY from the environment
+# (value never in this file); omit it when lemond is unauthenticated.
+# [[generation.providers.sd]]
+# name = "lemonade-image"
+# label = "Lemonade Image (local)"
+# baseUrl = "http://localhost:13305"
+# apiFamily = "openai"
+# apiKeyEnv = "LEMONADE_API_KEY"
+# model = "your-pulled-sd-cpp-model" # placeholder: set to the pulled sd-cpp model id
+# allowUserApiKey = false
+# purpose = "generate"
+# timeout = 10000
+# generationTimeout = 300000
+#
+# [generation.providers.sd.defaults]
+# width = 512
+# height = 512
+# steps = 20
+# cfgScale = 7.0
+#
 # ── Separate servers for generation and editing ──
 # [[generation.providers.sd]]
 # name = "sd-gen"

@@ -90,15 +90,21 @@ export async function generateOpenAI(
   const n = opts.n;
   const size = openAISize(opts, sdConfig,);
   const url = `${sdConfig.baseUrl.replace(/\/+$/, "",)}/v1/images/generations`;
+  const apiKey = opts.apiKey ??
+    (sdConfig.apiKeyEnv ? process.env[sdConfig.apiKeyEnv] : undefined) ??
+    sdConfig.apiKey;
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...((opts.apiKey ?? sdConfig.apiKey) && { Authorization: `Bearer ${opts.apiKey ?? sdConfig.apiKey}`, }),
+    ...(apiKey && { Authorization: `Bearer ${apiKey}`, }),
   };
 
   const payload = safeJsonStringify({
+    ...(sdConfig.model && { model: sdConfig.model, }),
     prompt: opts.prompt,
     n,
     size,
+    response_format: "b64_json",
     output_format: outputFormat,
     ...(opts.negativePrompt && { negative_prompt: opts.negativePrompt, }),
   },);
