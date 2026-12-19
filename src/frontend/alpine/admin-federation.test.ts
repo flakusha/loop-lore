@@ -81,10 +81,15 @@ describeOrSkip("admin federation — load", () => {
   test("loads the usage endpoint and projects peers", async () => {
     handler = async () => Response.json(GOOD_USAGE,);
     const state = fresh();
+    // Before the first load, EMPTY_USAGE.enabled is false but fedUsageLoaded
+    // gates the badge/OFF empty state so the panel never flashes a false "off".
+    expect(state.fedUsageLoaded,).toBe(false,);
+    expect(state.fedUsage.enabled,).toBe(false,);
     await state.loadFederation();
     state.destroyFederation();
 
     expect(calls[0]?.url,).toBe("/api/v1/admin/federation/usage",);
+    expect(state.fedUsageLoaded,).toBe(true,);
     expect(state.fedUsage.enabled,).toBe(true,);
     expect(state.fedPeers[0]?.origin,).toBe("https://gpu.example",);
     expect(state.fedError,).toBe("",);
@@ -97,6 +102,7 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedForbidden,).toBe(true,);
+    expect(state.fedUsageLoaded,).toBe(false,);
     expect(state.fedError,).toBe("forbidden",);
   });
 
@@ -108,6 +114,8 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedUsage.peers,).toEqual([],);
+    // A handled parse failure still settles the load: the OFF state is real now.
+    expect(state.fedUsageLoaded,).toBe(true,);
     expect(state.fedError,).toBe("",);
   });
 
@@ -121,6 +129,8 @@ describeOrSkip("admin federation — load", () => {
     state.destroyFederation();
 
     expect(state.fedError,).toBe("usage_network",);
+    // No response parsed, so the OFF badge/empty state stay gated.
+    expect(state.fedUsageLoaded,).toBe(false,);
   });
 
   test("polling starts on load and destroyFederation stops it", async () => {

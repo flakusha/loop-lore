@@ -70,9 +70,9 @@ describe("admin federation view", () => {
     const instance = {
       instanceId: "127.0.0.1:3000",
       origin: "http://127.0.0.1:3000",
-      nodeRole: "instance",
+      nodeRole: "instance" as const,
       software: { name: "Loop Lore", version: "0.1.0", },
-      state: "ok",
+      state: "ok" as const,
     };
 
     expect(buildAdminFederationView({ peers: [], budgets: [], instance, },).instance,).toEqual(instance,);

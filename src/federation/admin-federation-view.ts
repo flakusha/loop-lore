@@ -70,11 +70,11 @@ export interface AdminInstanceIdentity {
   /** Public origin peers would reach, e.g. `https://host:port`. */
   readonly origin: string;
   /** `instance` or `relay`. */
-  readonly nodeRole: string;
+  readonly nodeRole: "instance" | "relay";
   /** Advertised software identity. */
   readonly software: { readonly name: string; readonly version: string };
   /** Coarse health verdict: `ok` or `degraded`. */
-  readonly state: string;
+  readonly state: "ok" | "degraded";
 }
 
 /**

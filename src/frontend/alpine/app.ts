@@ -9,7 +9,6 @@ import {
   getSavedLocale,
   getSavedLocaleSelection,
   type Locale,
-  resolveAutoLocale,
   resolveKey,
   saveLocale,
   type TranslationMap,
@@ -204,7 +203,7 @@ function appFactory() {
       if (localeId === UI_LOCALE_AUTO) {
         saveLocale(UI_LOCALE_AUTO,);
         this.localeMode = UI_LOCALE_AUTO;
-        const resolved = resolveAutoLocale();
+        const resolved = getSavedLocale();
         this.currentLocale = resolved;
         this.loadLocale(resolved,);
         return;

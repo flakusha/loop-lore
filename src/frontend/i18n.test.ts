@@ -237,4 +237,13 @@ describe("auto locale selection", () => {
     expect(host.document?.documentElement.lang,).toBe("de",);
     expect(host.currentLocale,).not.toBe(UI_LOCALE_AUTO,);
   });
+
+  it("resolves saving auto html-first, not navigator-first", () => {
+    install("ja", "de",);
+    host.navigator = { languages: ["fr",], language: "fr", };
+    saveLocale(UI_LOCALE_AUTO,);
+    expect(host.currentLocale,).toBe("ja",);
+    expect(host.document?.documentElement.lang,).toBe("ja",);
+    expect(getSavedLocale(),).toBe("ja",);
+  });
 });

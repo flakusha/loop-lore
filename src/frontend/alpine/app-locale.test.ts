@@ -7,7 +7,17 @@ const host = globalThis as unknown as Record<string, unknown>;
 
 // install()/tests swap these globals and never restored them — leaked
 // window/apiFetch/__localeStrings poisoned later files in a shared process.
-const SWAPPED_KEYS = ["document", "localStorage", "window", "apiFetch", "__localeStrings", "app",] as const;
+const SWAPPED_KEYS = [
+  "document",
+  "localStorage",
+  "window",
+  "apiFetch",
+  "__localeStrings",
+  "app",
+  "navigator",
+  "currentLocale",
+] as const;
+
 let savedGlobals: Map<string, unknown> | null = null;
 
 beforeEach(() => {
@@ -29,6 +39,7 @@ interface AppState {
   currentLocale: string;
   localeMode: string;
   loadLocale: (locale: string,) => Promise<void>;
+  setLocale: (localeId: string,) => void;
 }
 
 /** Install the DOM surface app.ts touches at import time. */
@@ -90,5 +101,23 @@ describe("app catalog handoff", () => {
     const state = (host.app as () => AppState)();
     await state.loadLocale("de",);
     expect(host.__localeStrings,).toEqual({ common: { save: "Save", }, },);
+  });
+
+  it("resolves setLocale(auto) html-first once", async () => {
+    install("ja",);
+    host.navigator = { languages: ["fr",], language: "fr", };
+    const specAuto: string = "./app.ts?locale=auto-switch";
+    await import(specAuto);
+
+    const state = (host.app as () => AppState)();
+    let loaded = "";
+    state.loadLocale = async (locale: string,) => {
+      loaded = locale;
+    };
+
+    state.setLocale("auto",);
+    expect(state.localeMode,).toBe("auto",);
+    expect(state.currentLocale,).toBe("ja",);
+    expect(loaded,).toBe("ja",);
   });
 });

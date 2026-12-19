@@ -25,11 +25,13 @@
     >
       <div style="display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap">
         <strong>{{{t("admin.federation")}}}</strong>
-        <span
-          class="badge"
-          data-testid="fed-instance-status"
-          x-text="fedUsage.enabled ? t('common.enabled') : t('admin.federationOff')"
-        ></span>
+        <template x-if="fedUsageLoaded">
+          <span
+            class="badge"
+            data-testid="fed-instance-status"
+            x-text="fedUsage.enabled ? t('common.enabled') : t('admin.federationOff')"
+          ></span>
+        </template>
       </div>
       <template x-if="fedInstance">
         <div style="font-size: 13px; color: var(--text-secondary); margin-top: var(--space-2)">
@@ -51,7 +53,7 @@
     </div>
   </template>
 
-  <template x-if="!fedForbidden && fedUsage.enabled === false">
+  <template x-if="!fedForbidden && fedUsageLoaded && fedUsage.enabled === false">
     <div class="empty-state" data-testid="fed-disabled">
       <div class="title">{{{t("admin.federationOff")}}}</div>
       <div class="description">{{{t("admin.federationOffHint")}}}</div>

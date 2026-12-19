@@ -59,6 +59,8 @@ export const adminFederation = {
   fedError: "",
   /** This instance's identity from the last usage read; null until it loads. */
   fedInstance: null as AdminFederationInstance | null,
+  /** False until the first /usage response parses; gates the on/off badge and OFF empty state so EMPTY_USAGE doesn't flash a false "off". */
+  fedUsageLoaded: false,
   /** Origin last copied, so the row can show a copied tick. */
   fedCopiedOrigin: "",
   _fedPollTimer: null as ReturnType<typeof setInterval> | null,
@@ -155,6 +157,7 @@ export const adminFederation = {
       this.fedUsage = parseOr(AdminFederationUsage, payload, EMPTY_USAGE,);
       this.fedInstance = this.fedUsage.instance ?? null;
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
+      this.fedUsageLoaded = true;
     } catch (error) {
       this.fedError = "usage_network";
       log.warn("federation usage load failed", { error: String(error,), },);

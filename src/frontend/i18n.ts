@@ -227,7 +227,9 @@ export function getSavedLocale(): Locale {
 /**
  * Save a UI-locale selection. A concrete locale is written to localStorage and
  * the `ll_locale` cookie for server detection; `"auto"` clears both pins so the
- * next request negotiates from browser preferences.
+ * next request negotiates from browser preferences. The effective locale
+ * after clearing resolves via `getSavedLocale()` (html-first) — the same
+ * rule as hydration, so the in-session catalog matches the next reload.
  * @param selection
  * @returns {void}
  */
@@ -235,7 +237,7 @@ export function saveLocale(selection: UiLocaleSelection,): void {
   if (selection === UI_LOCALE_AUTO) {
     removeLocal("locale",);
     document.cookie = "ll_locale=; path=/; SameSite=Lax; max-age=0";
-    const resolved = resolveAutoLocale();
+    const resolved = getSavedLocale();
     globalThis.currentLocale = resolved;
     applyDirection(resolved,);
     return;

@@ -14,10 +14,10 @@ import { readLocal, writeLocal, } from "./storage";
 
 import {
   applyDirection,
+  getSavedLocale,
   interpolate,
   loadTranslations,
   type Locale,
-  resolveAutoLocale,
   resolveKey,
   saveLocale,
   type TranslationMap,
@@ -222,7 +222,7 @@ export function t(key: string, params?: Record<string, string | number>,): strin
 }
 
 export async function loadLocale(locale: string,): Promise<void> {
-  const effective = locale === UI_LOCALE_AUTO ? resolveAutoLocale() : locale;
+  const effective = locale === UI_LOCALE_AUTO ? getSavedLocale() : locale;
   const strings = await loadTranslations(effective,);
   if (strings) {
     globalThis.__localeStrings = strings as any;
