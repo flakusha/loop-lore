@@ -100,6 +100,7 @@ async function cleanupExpiredSpillFiles(database: Kysely<DB>, oldCutoff: string,
  * @returns counts `{ offloaded, expired, pruned, rowsDeleted }` for this pass.
  * @throws {Error}
  */
+
 export async function runOffloadPass(
   database: Kysely<DB>,
   opts: OffloadPassOpts,
@@ -178,6 +179,11 @@ export async function runOffloadPass(
 
   if (rowsDeleted > 0) { log.info("deleted expired request results", { rowsDeleted, },); }
 
-  const pruned = await pruneOrphanSpills(database, { ttlMs, now, byteCapBytes: spillByteCapBytes, maxBytes: maxDirBytes, },);
+  const pruned = await pruneOrphanSpills(database, {
+    ttlMs,
+    now,
+    byteCapBytes: spillByteCapBytes,
+    maxBytes: maxDirBytes,
+  },);
   return { offloaded, expired, pruned, rowsDeleted, };
 }

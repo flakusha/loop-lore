@@ -20,6 +20,7 @@ export function firstRelevantRank(actual: string[], expected: string[],): number
 
   return null;
 }
+
 export function mrr(actual: string[], expected: string[],): number {
   const rank = firstRelevantRank(actual, expected,);
   return rank === null ? 0 : 1 / rank;

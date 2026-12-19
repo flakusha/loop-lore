@@ -29,10 +29,10 @@ Evidence: src/frontend/alpine/chat-drafts.ts is local-only (localStorage snapsho
 Server-side AC above are declined by the 2026-12-19 Decision (local-only): no server draft rows, endpoint, or plaintext/encrypted blob were added; `src/frontend/alpine/chat-drafts.ts` remains the localStorage implementation.
 
 
-
 ## Decision (2026-12-19, operator)
 
 Wontfix for now. Local-only drafts are deliberate: `src/frontend/alpine/chat-drafts.ts:10` ("Server never sees pre-send text") and `:15`. Reopen only with a client-encrypted design; server plaintext is never acceptable.
+
 ## Decision (2026-12-19)
 
 Keep chat drafts local-only. `src/frontend/alpine/chat-drafts.ts` snapshots composer text to `localStorage` per chat, and no server-side plaintext or client-encrypted draft blob/endpoint will be added. This preserves the stated plaintext-on-device privacy posture (REVIEW-fe-plan W12); cross-device sync is deliberately dropped rather than building a second storage/sync path. Existing local draft persistence (TASK-composer-draft-persistence) remains the shipped behavior.

@@ -74,6 +74,7 @@ function feedChunked(input: string, cuts: readonly number[],): string {
 
   return sanitize(input,);
 }
+
 const hasScriptOpen = (html: string,): boolean => html.toLowerCase().includes("<script",);
 const hasInlineHandler = (html: string,): boolean =>
   [ON_EVENT_DOUBLE, ON_EVENT_SINGLE, ON_EVENT_UNQUOTED,].some((re,) => {
