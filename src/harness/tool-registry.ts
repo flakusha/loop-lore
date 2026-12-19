@@ -154,6 +154,19 @@ export function filterRegistry(
 }
 
 /**
+ * Whether a caller role may use one registry entry. The entry's own `minRole`
+ * gates it, and a write-capable entry additionally requires at least Member,
+ * so no caller-supplied flag can widen a write entry.
+ * @param entry registry row
+ * @param role caller chat role; unknown/missing ranks as guest (fail closed)
+ * @returns true when the entry is visible to the caller
+ */
+export function entryVisibleToRole(entry: ToolRegistryEntry, role: string | null | undefined,): boolean {
+  const rank = roleRank(role,);
+  return ROLE_RANK[entry.minRole] <= rank &&
+    (entry.sideEffects === "none" || rank >= ROLE_RANK[ChatParticipantRole.Member]);
+}
+/**
  * Catalog lines for the prompt section: names + one-line domains only —
  * never schemas.
  * @param entries visible registry entries

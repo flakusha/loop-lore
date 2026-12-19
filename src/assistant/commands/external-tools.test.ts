@@ -798,7 +798,8 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
       userRole: "user",
     },);
 
-    expect(ungranted.systemMessage ?? "",).toContain("worktree tools unavailable",);
+    // The write tool is role-visible to a member; the grant is enforced by the tool itself.
+    expect(ungranted.systemMessage ?? "",).toContain("requires the admin.worktree grant",);
 
     const granted = await invoke(["ctx_patch", '{"path":"x"}',], {
       roleInChat: ChatParticipantRole.Member,
@@ -872,6 +873,43 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
     expect(seen[0]?.ctx?.principal,).toBeUndefined();
     expect(seen[0]?.ctx?.scope,).toBeUndefined();
   });
+
+  test("production rooted filter: Member reaches ctx_call, guest/observer are refused", async () => {
+    const run = async (roleInChat?: ChatParticipantRole,) => {
+      const calls: WorktreeCall[] = [];
+      const commands = createExternalToolCommands({
+        enabled: () => true,
+        execute: async (tool, params,) => {
+          calls.push({ tool, params, },);
+          return { content: "ok output", };
+        },
+        resolveWorktree: async () => okResolution,
+      },);
+
+      const result = await commands.ctx(
+        ["ctx_read", "{oops", "--worktree", "agent-1",],
+        {
+          chatId: "chat-1",
+          namedArgs: { worktree: "agent-1", },
+          positionalArgs: ["ctx_read", "{oops",],
+          principal: assignedPrincipal,
+          roleInChat,
+        } as Parameters<typeof commands.ctx>[1],
+      );
+
+      return { calls, result, };
+    };
+
+    const member = await run(ChatParticipantRole.Member,);
+    expect(member.result.systemMessage ?? "",).toContain("Invalid JSON",);
+    expect(member.calls,).toEqual([],);
+
+    for (const role of [ChatParticipantRole.Guest, ChatParticipantRole.Observer, undefined,]) {
+      const denied = await run(role,);
+      expect(denied.result.systemMessage ?? "",).toContain("worktree tools unavailable",);
+      expect(denied.calls,).toEqual([],);
+    }
+  });
 });
 
 /** Rooted /ctx path WITHOUT the toolsForRoot seam: exercises the real registry filter. */
@@ -906,12 +944,11 @@ function realRootedCommands() {
 }
 
 describe("rooted tool visibility (real toolsForWorktree filter)", () => {
-  test("guest, observer and ungranted member never receive the write-capable ctx tool", async () => {
+  test("guest and observer never receive the write-capable ctx tool", async () => {
     for (
       const identity of [
         {},
         { roleInChat: ChatParticipantRole.Observer, userRole: "admin", },
-        { roleInChat: ChatParticipantRole.Member, userRole: "user", },
       ]
     ) {
       const { calls, run, } = realRootedCommands();
@@ -922,6 +959,14 @@ describe("rooted tool visibility (real toolsForWorktree filter)", () => {
 
       expect(calls,).toEqual([],);
     }
+  });
+
+  test("an ungranted member receives the tool; the grant is enforced at execution", async () => {
+    const { calls, run, } = realRootedCommands();
+    const result = await run({ roleInChat: ChatParticipantRole.Member, userRole: "user", },);
+    // Tool was selected (no worktree_denied) and stopped at JSON parsing.
+    expect(result.systemMessage ?? "",).toContain("Invalid JSON args for /ctx.",);
+    expect(calls,).toEqual([],);
   });
 
   test("member with the admin.worktree grant reaches the rooted ctx tool", async () => {

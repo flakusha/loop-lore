@@ -200,7 +200,7 @@ describe("worktree tool factory", () => {
         return Promise.resolve("ok",);
       },
       server: { transport: "stdio", command: "/nonexistent", allowlist: ["web_search",], },
-    }, { allowWrite: true, role: "member", },);
+    }, { role: "member", },);
 
     expect(tools.map((tool,) => tool.name),).toEqual([
       "rtk_run",
@@ -229,11 +229,11 @@ describe("worktree tool factory", () => {
     expect(fake.calls()?.cwd,).toBe(root,);
   });
 
-  test("includes ast_grep_rewrite only with an explicit write grant", () => {
+  test("includes ast_grep_rewrite only for a write-capable role", () => {
     const root = "/srv/worktree";
     const fake = fakeSpawn();
     const readOnly = toolsForWorktree(root, { spawn: fake.spawn, },);
-    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, }, { allowWrite: true, role: "member", },);
+    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, }, { role: "member", },);
 
     expect(readOnly.map((tool,) => tool.name),).not.toContain("ast_grep_rewrite",);
     expect(withWrite.map((tool,) => tool.name),).toEqual([
@@ -256,6 +256,26 @@ describe("worktree tool factory", () => {
     const names = toolsForWorktree("/srv/worktree", {},).map((tool,) => tool.name);
     expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS, DISCOVER_SKILLS, ASK_USER,],);
     expect(names,).not.toContain(CTX_CALL,);
+  });
+
+  test("role gate derives write visibility per entry: Member sees writes, lower roles never do", () => {
+    const root = "/srv/worktree";
+    const fake = fakeSpawn();
+    const namesFor = (access: Parameters<typeof toolsForWorktree>[2],) =>
+      toolsForWorktree(root, { spawn: fake.spawn, }, access,).map((tool,) => tool.name);
+
+    const writeNames = TOOL_REGISTRY.filter((entry,) => entry.sideEffects === "write").map((entry,) => entry.name);
+
+    for (const role of ["member", "gm", "owner",]) {
+      const names = namesFor({ role, },);
+      for (const name of writeNames) { expect(names,).toContain(name,); }
+    }
+
+    expect(namesFor({ role: "member", },),).toContain(CTX_CALL,);
+    for (const access of [{ role: "observer", }, { role: "guest", }, {}, { role: "unknown", },]) {
+      const names = namesFor(access,);
+      for (const name of writeNames) { expect(names,).not.toContain(name,); }
+    }
   });
 });
 

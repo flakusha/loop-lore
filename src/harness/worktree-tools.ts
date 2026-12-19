@@ -19,24 +19,37 @@ import {
 } from "./ast-grep-tools";
 import { createCtxCallTool, createRtkRunTool, CTX_CALL, type ExternalSpawn, RTK_RUN, } from "./external-tools";
 import { MEMORY_RECALL, MEMORY_REMEMBER, memoryRecallTool, memoryRememberTool, } from "./memory-tools";
-import { filterRegistry, type RegistryFilter, } from "./tool-registry";
+import { entryVisibleToRole, } from "./tool-registry";
+import { TOOL_REGISTRY, } from "./tool-registry-data";
 import { createSandboxRunTool, createWebSearchTool, type McpToolCaller, SANDBOX_RUN, WEB_SEARCH, } from "./web-tools";
+
+/** Role-based access for the opt-in worktree tools. */
+export interface WorktreeToolAccess {
+  /**
+   * Caller's chat participant role. Unknown or missing ranks as guest, so
+   * write-capable tools stay hidden (fail closed).
+   */
+  readonly role?: string | null;
+}
 
 /**
  * Build the opt-in tool definitions rooted at one resolved worktree.
  * @param root - server-resolved worktree root, passed as every tool's cwd
  * @param deps - optional spawn/caller seams (production uses the defaults)
- * @param filter - role/write visibility (defaults to read-only: a write tool
- *   such as ctx_call/sandbox_run needs an explicit grant, exactly like
- *   `filterRegistry`)
+ * @param access - caller role; each tool's visibility comes from its OWN
+ *   registry declaration (`minRole` plus the write requirement), so no
+ *   blanket allowWrite can leak a write tool past the role gate
  * @returns the visible tool definitions in spawn order
  */
 export function toolsForWorktree(
   root: string,
   deps: { spawn?: ExternalSpawn; caller?: McpToolCaller; server?: McpServerEntry } = {},
-  filter: RegistryFilter = {},
+  access: WorktreeToolAccess = {},
 ): readonly ToolDefinition[] {
-  const visible = new Set(filterRegistry(filter,).map((entry,) => entry.name),);
+  const visible = new Set(
+    TOOL_REGISTRY.filter((entry,) => entryVisibleToRole(entry, access.role,)).map((entry,) => entry.name),
+  );
+
   const built: readonly (readonly [string, ToolDefinition,])[] = [
     [RTK_RUN, createRtkRunTool({ cwd: root, spawn: deps.spawn, },),],
     [CTX_CALL, createCtxCallTool({ cwd: root, spawn: deps.spawn, },),],
