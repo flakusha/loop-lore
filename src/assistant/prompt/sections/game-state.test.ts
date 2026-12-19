@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Tests for the game-state prompt section. */
+import { Value, } from "@sinclair/typebox/value";
 import { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
+import { extractAndStore, } from "../../../game-state";
 import { createLogger, } from "../../../logger";
 import { createTestDb, resetTestDb, } from "../../../test-utils/create-test-db";
 import {
@@ -15,6 +17,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
+import { GameStateSchema, } from "../../../validation/schemas/world-state";
 import type { AssembleContext, } from "../types";
 import { gameStateSection, } from "./game-state";
 
@@ -151,5 +154,40 @@ describe("gameStateSection", () => {
     expect(content,).toContain("game-state",);
     expect(content,).not.toContain("Current tracked state:",);
     expect(content,).not.toContain("Grid:",);
+  });
+
+  test("reinjects a snapshot stored through extractAndStore", async () => {
+    const content = (x: number,) =>
+      [
+        "```game-state",
+        JSON.stringify({
+          grid: { width: 10, height: 8, },
+          entities: [{ id: "gob1", name: "Goblin", kind: "enemy", x, y: 5, },],
+        },),
+        "```",
+      ].join("\n",);
+
+    expect(await extractAndStore({ database: db, chatId: "chat-1", messageId: null, content: content(6,), },),)
+      .not.toBeNull();
+
+    expect(await extractAndStore({ database: db, chatId: "chat-1", messageId: null, content: content(7,), },),)
+      .not.toBeNull();
+
+    const rows = await db
+      .selectFrom("game_states",)
+      .select("state",)
+      .where("chat_id", "=", "chat-1",)
+      .execute();
+
+    expect(rows,).toHaveLength(2,);
+    for (const row of rows) {
+      expect(Value.Check(GameStateSchema, JSON.parse(row.state,),),).toBe(true,);
+    }
+
+    const out = await gameStateSection.build(ctx(),);
+    const text = out[0]?.content as string;
+    expect(text,).toContain('"grid":{"width":10,"height":8}',);
+    expect(text,).toContain("Grid: 10x8.",);
+    expect(text,).toContain("gob1 moved from (6,5) to (7,5).",);
   });
 });

@@ -7,6 +7,7 @@
  * No DB, HTTP, HTML parsing or production behavior is involved.
  */
 import { expect, test, } from "bun:test";
+import { validateEditableConfigValue, } from "../admin/config-keys";
 import { buildConfigMenu, type ConfigMenuField, } from "../config/sections/menu";
 import { EDITABLE_KEY_MAP, STANDALONE_KEYS, } from "../config/sections/menu-data";
 import { SettingsUpdateAllowedKeys, } from "../validation/schemas/settings";
@@ -16,6 +17,39 @@ const ELSEWHERE_SETTINGS_KEYS: Record<string, true> = {
   customInstructions: true, // API-only: no control on the settings page
   comfyUiModels: true, // managed by the ComfyUI local-model/admin flows
   workflowSelections: true, // settings > workflows writes via a dedicated endpoint
+};
+
+/** Editable keys with an explicit rule in validateEditableConfigValue, and a value it must reject. */
+const CLASSIFIER_RULES: Record<string, unknown> = {
+  lore_token_budget: "not-a-number",
+  memory_token_budget: "not-a-number",
+};
+
+/**
+ * Editable keys intentionally outside the shared classifier: each is parsed
+ * or validated by its consumer (route handler or domain service), or is a
+ * free-form value (provider/model/template id). This is the explicit
+ * exemption the editability contract requires; a new editable control must
+ * be classified here or in CLASSIFIER_RULES.
+ */
+const CONSUMER_VALIDATED: Record<string, true> = {
+  archive_retention_days: true,
+  auto_moderation: true,
+  autoroute_scenario: true,
+  default_model: true,
+  default_provider: true,
+  log_retention_days: true,
+  max_flags_before_hide: true,
+  max_sessions_per_user: true,
+  max_upload_size_bytes: true,
+  memory_keyphrase_recall: true,
+  memory_keyphrase_recall_limit: true,
+  model_roles: true,
+  profanity_filter: true,
+  registration_open: true,
+  session_timeout_hours: true,
+  spam_detection: true,
+  wardrobe_loadout_bridge: true,
 };
 
 test("config catalogs and settings allowlist stay in sync", () => {
@@ -50,6 +84,32 @@ test("config catalogs and settings allowlist stay in sync", () => {
     expect(
       userKeys.has(key,) || ELSEWHERE_SETTINGS_KEYS[key] === true,
       `allowlisted ${key} has no config-menu field or documented exemption`,
+    ).toBe(true,);
+  }
+});
+
+test("every editable admin field has a validation path or an explicit exemption", () => {
+  const editableKeys = new Set(
+    buildConfigMenu(true,)
+      .flatMap((section,) => section.fields)
+      .filter((field,) => field.editable)
+      .map((field,) => field.key),
+  );
+
+  for (const [key, bad,] of Object.entries(CLASSIFIER_RULES,)) {
+    expect(editableKeys.has(key,), `classifier rule for non-editable ${key}`,).toBe(true,);
+    expect(validateEditableConfigValue(key, bad,), `${key} accepted ${String(bad,)}`,).not.toBeNull();
+  }
+
+  for (const key of Object.keys(CONSUMER_VALIDATED,)) {
+    expect(editableKeys.has(key,), `exemption for non-editable ${key}`,).toBe(true,);
+    expect(CLASSIFIER_RULES[key], `exemption ${key} duplicates a classifier rule`,).toBeUndefined();
+  }
+
+  for (const key of editableKeys) {
+    expect(
+      CLASSIFIER_RULES[key] !== undefined || CONSUMER_VALIDATED[key] === true,
+      `editable ${key} has no validation path; add a classifier rule or an explicit exemption`,
     ).toBe(true,);
   }
 });
