@@ -60479,7 +60479,7 @@
       "security"
     ],
     "source": ".plan/tickets/TASK-principal-aware-worktree-scope-guard.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-PRINCIPAL-KIND-MODEL-AND-SERVER-SIDE-RESOLUTION": {
     "hash": "c9d4cb0",
@@ -65557,7 +65557,7 @@
       "scope-guard"
     ],
     "source": ".plan/tickets/TASK-rsi-scope-resolver-per-principal-kind.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-RULESET-MODULE-ABSTRACTION-PLUS-CAMPAIGN-LINKS-AND-SNAPSHOTS": {
     "hash": "0cd547d",
