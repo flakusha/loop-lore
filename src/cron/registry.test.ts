@@ -377,6 +377,7 @@ describe("cron registry", () => {
         jobs: [job,],
         cronImpl: makeFactory([],),
       },);
+
       try {
         // The registry path must not replay a claim-path-owned job.
         await scheduler.catchUp();
@@ -391,6 +392,7 @@ describe("cron registry", () => {
         logger: getLogger(),
         jobs: [job,],
       },);
+
       expect(result.ran,).toEqual(["test.catchup-both",],);
       expect(runs,).toBe(1,);
 
@@ -400,12 +402,14 @@ describe("cron registry", () => {
         def: { name: "test.catchup-both", catchUpMs: DAY_MS, },
         lastRunAt: new Date().toISOString(),
       };
+
       const jobCtx: JobContext = {
         database: ctx.db,
         config: configSchema.defaults,
         features: featuresForOpts({ config: configSchema.defaults, },),
         logger: getLogger(),
       };
+
       await recordCatchUpSuccess(markerJob, jobCtx, ctx.db,);
       expect(await isCatchUpStale(markerJob, ctx.db, getLogger(),),).toBe(false,);
       expect(

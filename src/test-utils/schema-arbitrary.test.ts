@@ -161,10 +161,12 @@ function isClosedLeafSet(node: Record<string, unknown>,): boolean {
     const props = node["properties"] as Record<string, Record<string, unknown>> | undefined;
     return props !== undefined && Object.values(props,).every((prop,) => isClosedLeafSet(prop,));
   }
+
   if (node["type"] === "array") {
     const items = node["items"] as Record<string, unknown> | undefined;
     return items !== undefined && isClosedLeafSet(items,);
   }
+
   const branches = (node["anyOf"] ?? node["oneOf"]) as Record<string, unknown>[] | undefined;
   return branches !== undefined && branches.every((branch,) => isClosedLeafSet(branch,));
 }
@@ -349,6 +351,7 @@ describe("arbitrary diversity — a constant must not masquerade as a generator"
           (await fc.sample(schemaToArbitrary(value,), { numRuns: 50, seed: 20260101, },))
             .map((v,) => JSON.stringify(v,)),
         ).size;
+
         if (distinct <= 2 && !(distinct === 2 && isClosedLeafSet(node,))) {
           frozen.push(`${moduleName}.${name}`,);
         }

@@ -185,5 +185,6 @@ export async function runOffloadPass(
     byteCapBytes: spillByteCapBytes,
     maxBytes: maxDirBytes,
   },);
+
   return { offloaded, expired, pruned, rowsDeleted, };
 }
