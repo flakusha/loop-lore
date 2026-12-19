@@ -9,6 +9,7 @@
   <img
     class="avatar"
     :class="{ 'nsfw-blur': nsfwBlurOn(msg.avatar_nsfw, 'avatar-' + msg.id) }"
+    :style="avatarFocalStyle(msg)"
     :src="`/api/v1/assets/${avatarForMessage(msg) || currentCharacter?.avatar_asset_id}/thumb`"
     :alt="displayName(msg)"
     :role="nsfwBlurOn(msg.avatar_nsfw, 'avatar-' + msg.id) ? 'button' : null"

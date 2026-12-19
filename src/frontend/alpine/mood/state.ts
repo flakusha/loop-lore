@@ -19,6 +19,7 @@ export const moodStateProps: Partial<ChatState> & ThisType<ChatState> = {
   _emotionAvatars: [] as { emotion: string; avatarId: string; assetId: string }[],
   _emotionAvatarsByActor: {} as Record<string, { emotion: string; avatarId: string; assetId: string }[]>,
   _actorBaseAvatars: {} as Record<string, string>,
+  _avatarFocalStyles: {} as Record<string, string>,
   _emotionAvatarsLoading: false,
   _currentEmotionAvatar: null as string | null,
   _emotionGenRunning: false,

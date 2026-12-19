@@ -73,6 +73,7 @@ import {
   findSimilarAssets,
   getAssetLinks,
   getAssetShares,
+  getAssetTransform,
   getOwnedAsset,
   linkAsset,
   listAssets,
@@ -301,7 +302,12 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
         );
 
         if (resolved instanceof Response) { return resolved; }
-        const transform = await resolveAssetTransform(database, ctx.params.id, context as TransformContext,);
+        // `explicit=1` skips the default-row fallback: render paths use it so an
+        // unedited asset keeps the browser's own centering instead of the seed.
+        const explicitOnly = searchParams.get("explicit",) === "1";
+        const transform = explicitOnly
+          ? await getAssetTransform(database, ctx.params.id, context as TransformContext,)
+          : await resolveAssetTransform(database, ctx.params.id, context as TransformContext,);
         if (!transform) { return notFoundResponse("No transform for this context",); }
         return jsonResponse(transform,);
       },)

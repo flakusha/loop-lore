@@ -20,7 +20,12 @@ import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { assetRoutes, transformErrorResponse, } from "./controller";
-import { getAssetTransform, InvalidTransformError, seedBaseTransform, } from "./service/transforms";
+import {
+  getAssetTransform,
+  InvalidTransformError,
+  seedBaseTransform,
+  upsertAssetTransform,
+} from "./service/transforms";
 
 const OWNER_ID = randomUUID();
 const OUTSIDER_ID = randomUUID();
@@ -57,6 +62,27 @@ describe("GET /api/assets/:id/transform", () => {
     expect(json.context,).toBe(TransformContext.Default,);
     expect(json.focal_point_x,).toBe(0.5,);
     expect(json.focal_point_y,).toBe(0.35,);
+    await db.destroy();
+  });
+
+  test("explicit=1 skips the default-row fallback", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    const fallback = await makeApp(db, OWNER_ID,).handle(
+      new Request(`http://localhost/api/assets/${ASSET_ID}/transform?context=chat_bubble&explicit=1`,),
+    );
+
+    expect(fallback.status,).toBe(404,);
+
+    await upsertAssetTransform(db, ASSET_ID, TransformContext.ChatBubble, { focalPointX: 0.2, focalPointY: 0.8, },);
+    const explicit = await makeApp(db, OWNER_ID,).handle(
+      new Request(`http://localhost/api/assets/${ASSET_ID}/transform?context=chat_bubble&explicit=1`,),
+    );
+
+    expect(explicit.status,).toBe(200,);
+    const json = (await explicit.json()) as { focal_point_x: number; focal_point_y: number };
+    expect(json.focal_point_x,).toBe(0.2,);
+    expect(json.focal_point_y,).toBe(0.8,);
     await db.destroy();
   });
 

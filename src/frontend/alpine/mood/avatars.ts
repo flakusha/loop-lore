@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../../utils";
+import { createFocalLoader, focalObjectPosition, makeExplicitRowFetcher, } from "../../avatar-focal";
 import { apiFetch, } from "./../htmx";
 import { t, } from "./../i18n";
 import { jsonBody, } from "./../json";
@@ -10,6 +11,9 @@ import type { ChatState, } from "./../types";
 import { emotionVariantsOf, pickEmotionAsset, } from "./emotion-variants";
 
 const log = rootLog.child({ module: "mood", },);
+
+/** One explicit-row fetch per asset; misses cache as null. */
+const chatBubbleFocal = createFocalLoader(makeExplicitRowFetcher("chat_bubble",),);
 
 export type { EmotionVariant, } from "./emotion-variants";
 export { emotionVariantsOf, pickEmotionAsset, } from "./emotion-variants";
@@ -207,6 +211,31 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
     return pickEmotionAsset(this._emotionAvatars, msg.emotion,) ??
       this.currentCharacter?.avatar_asset_id ??
       null;
+  },
+
+  /**
+   * CSS object-position for a message avatar. Reads only an explicit
+   * chat_bubble row; starts the memoized fetch on first sight and returns
+   * null until it resolves so today's rendering is unchanged.
+   * @param msg - The message being rendered.
+   * @returns "X% Y%", or null when nothing explicit is set.
+   */
+  avatarFocalStyle(msg: {
+    role?: string;
+    emotion?: string | null;
+    avatar_asset_id?: string | null;
+    actor_id?: string | null;
+  },): string | null {
+    const assetId = this.avatarForMessage(msg,);
+    if (!assetId) { return null; }
+    const known = this._avatarFocalStyles[assetId];
+    if (known !== undefined) { return known || null; }
+    void chatBubbleFocal(assetId,).then((anchor,) => {
+      // Fresh object keeps Alpine's proxy reactive; "" caches a miss.
+      this._avatarFocalStyles = { ...this._avatarFocalStyles, [assetId]: focalObjectPosition(anchor,), };
+    },);
+
+    return null;
   },
 
   /**
