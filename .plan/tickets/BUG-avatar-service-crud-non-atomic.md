@@ -3,7 +3,7 @@
 
 # BUG: avatar-service create/update/delete run without a transaction
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Caveats:** TOCTOU, data races, partial failure, rollback
@@ -18,11 +18,11 @@ Evidence: src/characters/services/avatar-service/crud.ts contains no transaction
 
 **Acceptance Criteria:**
 
-- [ ] Multi-step create/update/delete wrapped in one transaction
-- [ ] Race test: concurrent creates leave exactly one primary avatar
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Multi-step create/update/delete wrapped in one transaction
+- [x] Race test: concurrent creates leave exactly one primary avatar
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 
 git issue: f6bb8f1

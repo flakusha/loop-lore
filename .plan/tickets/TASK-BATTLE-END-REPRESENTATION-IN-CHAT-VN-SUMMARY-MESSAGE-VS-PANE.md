@@ -3,6 +3,7 @@
 
 # TASK: Battle end representation in chat/VN: summary message vs panel state
 
+// hint: Structural and logic conflict. Both design and behavior differ.
 **Status:** In Progress
 **Status Note:** [2026-12-19] D4-A deterministic end card and D4-B bounded LLM prose shipped; D4-C expandable/VN overlay/egui remains deferred (see Decision below). Stays In Progress while D4-C is open; targeted battle tests 44 pass / 0 fail across 6 files, browser/visual verification not run.
 **Priority:** high
@@ -41,3 +42,7 @@ Keep one canonical ticket (this one); `TASK-BATTLE-SUMMARY-LLM-PROSE-EXPANDABLE-
 Imported from git issue aeb002e.
 
 git issue: aeb002e
+
+## Merge (2026-12-19, operator)
+
+Merged into `TASK-BATTLE-SUMMARY-LLM-PROSE-EXPANDABLE-CARD-VN-OVERLAY` (b8528e7). Ruling: summary message in chat + expandable VN card. This ticket is retired as superseded.

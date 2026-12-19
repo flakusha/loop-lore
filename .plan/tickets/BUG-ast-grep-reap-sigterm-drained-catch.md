@@ -8,6 +8,7 @@
 **Effort:** Small
 **Caveats:** process lifecycle, partial failure
 
+// hint: Structural and logic conflict. Both design and behavior differ.
 **Resolution (2026-12-19):** Both legs fixed in `src/harness/ast-grep-executor.ts:95-116`: the reap sends SIGTERM then escalates to SIGKILL after a 250 ms grace timer (`:95-103`), and `drained` is a `Promise.allSettled` over stdout/stderr/exited (`:106-110`) awaited through a bounded `Promise.race` with a 500 ms give-up timer (`:112-115`) - never an abandoned floating promise. Targeted run: `bun test src/harness/ast-grep-executor.test.ts src/frontend/pwa/sw-strategy.test.ts src/integrations/harness/repo-access/principal-scope.test.ts` -> 66 pass / 0 fail; the existing reap regression is `ast-grep-executor.test.ts:149`. Regression coverage added in `1eaa713d9` (`src/harness/ast-grep-executor.test.ts`): SIGKILL escalation for a SIGTERM-ignoring child, a rejected drain with no unhandled rejection, and bounded give-up when the killed child never exits or closes its pipes; `bun test src/harness/ast-grep-executor.test.ts` -> **11 pass / 0 fail**. Residual: the boilerplate documentation AC remains unchecked (no spec doc updated).
 
 **Summary:**

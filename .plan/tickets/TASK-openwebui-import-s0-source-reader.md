@@ -46,3 +46,7 @@ git issue: 8ac6ca4
 - Plan: `.tmp/intercom/PLAN-openwebui-import-1218.md` (S0)
 - Data shape: `.tmp/research/openwebui-import-data-shape-2026-12-18.md`
 - Loop-lore surface: `.tmp/research/openwebui-import-loop-lore-surface-2026-12-18.md`
+
+## Amendment (2026-12-19, operator)
+
+Keep the S0-S10 breakdown and the thin CLI runner. The runner already exists on branch `gap-closure-1219` (`src/integrations/openwebui-import/runner.ts`, `scripts/openwebui-import.ts`) and should land with that branch; do not replan it. The reader itself is shipped on dev (`source-reader.ts`); remaining S0 work here is the CLI entrypoint and AC hardening.
