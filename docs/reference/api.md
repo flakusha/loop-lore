@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-436 of 1158 operations have no `summary`/`description` in the spec; those rows render as `—`.
+439 of 1165 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -352,6 +352,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/assets/{id} | — |
 | GET | /api/v1/assets/{id} | — |
 | PATCH | /api/v1/assets/{id} | — |
+| POST | /api/v1/assets/{id}/archive | — |
 | GET | /api/v1/assets/{id}/compressed | — |
 | GET | /api/v1/assets/{id}/download | — |
 | GET | /api/v1/assets/{id}/links | — |
@@ -382,6 +383,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/batch-delete | — |
 | POST | /api/v1/assets/batch-download | — |
 | POST | /api/v1/assets/download-all | — |
+| POST | /api/v1/assets/lifecycle/evict | — |
+| POST | /api/v1/assets/lifecycle/prune | — |
 | GET | /api/v1/assets/preferences | — |
 | PUT | /api/v1/assets/preferences | — |
 | POST | /api/v1/auth/email/verify | Verify account email |
