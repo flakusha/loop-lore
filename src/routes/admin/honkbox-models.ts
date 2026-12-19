@@ -42,15 +42,15 @@ import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integration
 import {
   createHonkboxModelLifecycleBridge,
   type HonkboxModelLifecycleBridge,
+  type HonkboxModelOperation,
   type HonkboxModelReadOperation,
   type HonkboxModelReadResult,
-  type HonkboxModelOperation,
 } from "../../integrations/honkbox/model-lifecycle";
 import {
   AdminHonkboxCatalogSearchQuery,
   AdminHonkboxDownloadCreateBody,
-  ErrorResponse,
   AdminHonkboxProvenanceRefreshBody,
+  ErrorResponse,
 } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";

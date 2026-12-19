@@ -57,6 +57,7 @@ const LIFECYCLE_CAPABILITY_KEYS: Record<string, string[]> = {
   provenanceRefresh: ["modelProvenanceRefresh", "catalogProvenanceRefresh", "provenanceRefresh",],
   downloadCancel: ["downloadCancel", "download_cancel",],
 };
+
 /** One writable output container the server advertises. */
 export interface HonkboxWriteFormat {
   format: string;
@@ -654,6 +655,7 @@ async function lifecycleWrite(
     state.lifecycleLoading = "";
   }
 }
+
 /**
  * Build a fresh honkbox panel state.
  * @returns {AdminHonkboxState}
