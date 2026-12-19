@@ -154,8 +154,8 @@ describe("safeResponseJson", () => {
 });
 
 describe("properties", () => {
-  test("safeJsonParse never throws on arbitrary strings", () => {
-    fc.assert(
+  test("safeJsonParse never throws on arbitrary strings", async () => {
+    await fc.assert(
       fc.property(fc.string(), (s,) => {
         const r = safeJsonParse(s,);
         return typeof r.ok === "boolean";
@@ -163,8 +163,8 @@ describe("properties", () => {
     );
   });
 
-  test("jsonValue round-trips through safeJsonStringify/safeJsonParse", () => {
-    fc.assert(
+  test("jsonValue round-trips through safeJsonStringify/safeJsonParse", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value,) => {
         const s = safeJsonStringify(value,);
         if (!s.ok) { return false; }

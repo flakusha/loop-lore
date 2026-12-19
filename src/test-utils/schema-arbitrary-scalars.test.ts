@@ -43,15 +43,21 @@ describe("normalizeZeros", () => {
 });
 
 describe("integerArb on a raw node", () => {
-  test("an exclusive-only window stays strictly inside both bounds", () => {
-    for (const value of fc.sample(integerArb({ exclusiveMinimum: -2, exclusiveMaximum: 2, },), 200,) as number[]) {
+  test("an exclusive-only window stays strictly inside both bounds", async () => {
+    for (
+      const value of await fc.sample(integerArb({ exclusiveMinimum: -2, exclusiveMaximum: 2, },), {
+        numRuns: 200,
+      },) as number[]
+    ) {
       expect(value,).toBeGreaterThan(-2,);
       expect(value,).toBeLessThan(2,);
     }
   });
 
-  test("a degenerate window emits its one valid value instead of throwing", () => {
-    expect(fc.sample(integerArb({ minimum: 7, maximum: 7, },), 10,),).toEqual(Array.from({ length: 10, }, () => 7,),);
+  test("a degenerate window emits its one valid value instead of throwing", async () => {
+    expect(await fc.sample(integerArb({ minimum: 7, maximum: 7, },), { numRuns: 10, },),).toEqual(
+      Array.from({ length: 10, }, () => 7,),
+    );
   });
 
   test("a contradictory window throws rather than emitting an invalid value", () => {
@@ -60,8 +66,8 @@ describe("integerArb on a raw node", () => {
 });
 
 describe("numberArb on a raw node", () => {
-  test("an absent bound is unbounded on both sides and never yields -0", () => {
-    const samples = fc.sample(numberArb({},), 200,) as number[];
+  test("an absent bound is unbounded on both sides and never yields -0", async () => {
+    const samples = await fc.sample(numberArb({},), { numRuns: 200, },) as number[];
 
     expect(samples.some((value,) => value < 0),).toBe(true,);
     expect(samples.some((value,) => value > 0),).toBe(true,);
@@ -70,23 +76,23 @@ describe("numberArb on a raw node", () => {
 });
 
 describe("stringArb on a raw node", () => {
-  test("a bare pattern with a minLength filter honours both", () => {
+  test("a bare pattern with a minLength filter honours both", async () => {
     const arb = stringArb({ pattern: "^[a-z]+$", minLength: 4, maxLength: 8, },);
-    for (const value of fc.sample(arb, 200,) as string[]) {
+    for (const value of await fc.sample(arb, { numRuns: 200, },) as string[]) {
       expect(value,).toMatch(/^[a-z]+$/,);
       expect(value.length,).toBeGreaterThanOrEqual(4,);
       expect(value.length,).toBeLessThanOrEqual(8,);
     }
   });
 
-  test("a format drives the emitted shape", () => {
-    expect(fc.sample(stringArb({ format: "email", },), 20,)[0],).toContain("@",);
-    expect(fc.sample(stringArb({ format: "uri", },), 20,)[0],).toContain("://",);
+  test("a format drives the emitted shape", async () => {
+    expect((await fc.sample(stringArb({ format: "email", },), { numRuns: 20, },))[0],).toContain("@",);
+    expect((await fc.sample(stringArb({ format: "uri", },), { numRuns: 20, },))[0],).toContain("://",);
 
-    const dates = fc.sample(stringArb({ format: "date", },), 20,) as string[];
+    const dates = await fc.sample(stringArb({ format: "date", },), { numRuns: 20, },) as string[];
     expect(dates.every((value,) => value.length === 10 && value[4] === "-"),).toBe(true,);
 
-    const stamps = fc.sample(stringArb({ format: "date-time", },), 20,) as string[];
+    const stamps = await fc.sample(stringArb({ format: "date-time", },), { numRuns: 20, },) as string[];
     expect(stamps.every((value,) => value.includes("T",) && value.endsWith("Z",)),).toBe(true,);
   });
 });

@@ -335,8 +335,8 @@ describe("MusicLinkService", () => {
     const services = ["spotify", "youtube_music", "soundcloud", "apple_music", "bandcamp",] as const;
     const allowed = new Set<string>(services,);
 
-    test("validateUrl (detectProvider) never throws and returns allowed service or null", () => {
-      fc.assert(
+    test("validateUrl (detectProvider) never throws and returns allowed service or null", async () => {
+      await fc.assert(
         fc.property(fc.string(), (url,) => {
           const result = service.validateUrl(url,);
           expect(result === null || allowed.has(result,),).toBe(true,);
@@ -344,16 +344,16 @@ describe("MusicLinkService", () => {
       );
     });
 
-    test("isMusicLink (validateUrl !== null) never throws and returns boolean", () => {
-      fc.assert(
+    test("isMusicLink (validateUrl !== null) never throws and returns boolean", async () => {
+      await fc.assert(
         fc.property(fc.string(), (url,) => {
           expect(typeof (service.validateUrl(url,) !== null),).toBe("boolean",);
         },),
       );
     });
 
-    test("when validateUrl detects a service, isMusicLink is true and service is allowed", () => {
-      fc.assert(
+    test("when validateUrl detects a service, isMusicLink is true and service is allowed", async () => {
+      await fc.assert(
         fc.property(fc.string(), (url,) => {
           const detected = service.validateUrl(url,);
           if (detected !== null) {
@@ -364,8 +364,8 @@ describe("MusicLinkService", () => {
       );
     });
 
-    test("extractTrackId never throws on arbitrary strings and returns a string", () => {
-      fc.assert(
+    test("extractTrackId never throws on arbitrary strings and returns a string", async () => {
+      await fc.assert(
         fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
           const result = extractTrackId(url, svc,);
           expect(typeof result,).toBe("string",);
@@ -373,8 +373,8 @@ describe("MusicLinkService", () => {
       );
     });
 
-    test("toEmbedSrc (buildEmbed source) never throws for arbitrary strings and returns a string", () => {
-      fc.assert(
+    test("toEmbedSrc (buildEmbed source) never throws for arbitrary strings and returns a string", async () => {
+      await fc.assert(
         fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
           const result = toEmbedSrc(url, svc,);
           expect(typeof result,).toBe("string",);

@@ -40,8 +40,8 @@ describe("utils/safe-json (real logic)", () => {
 });
 
 describe("utils/safe-json (properties)", () => {
-  it("safeJsonParse never throws on arbitrary strings", () => {
-    fc.assert(
+  it("safeJsonParse never throws on arbitrary strings", async () => {
+    await fc.assert(
       fc.property(fc.string(), (s,) => {
         const r = safeJsonParse(s,);
         return r.ok === true || r.ok === false;
@@ -49,8 +49,8 @@ describe("utils/safe-json (properties)", () => {
     );
   });
 
-  it("safeJsonParse never throws on arbitrary unicode strings", () => {
-    fc.assert(
+  it("safeJsonParse never throws on arbitrary unicode strings", async () => {
+    await fc.assert(
       fc.property(fc.string(), (s,) => {
         const r = safeJsonParse(s,);
         return typeof r.ok === "boolean";
@@ -58,8 +58,8 @@ describe("utils/safe-json (properties)", () => {
     );
   });
 
-  it("round-trips jsonValue through stringify then parse", () => {
-    fc.assert(
+  it("round-trips jsonValue through stringify then parse", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value,) => {
         const s = safeJsonStringify(value,);
         if (!s.ok) { return false; }

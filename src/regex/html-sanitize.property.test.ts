@@ -33,8 +33,8 @@ const hasInlineHandler = (html: string,): boolean =>
   },);
 
 describe("sanitizeHtml — properties", () => {
-  test("never throws for arbitrary input", () => {
-    fc.assert(
+  test("never throws for arbitrary input", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         expect(() => sanitizeHtml(x,)).not.toThrow();
       },),
@@ -42,8 +42,8 @@ describe("sanitizeHtml — properties", () => {
     );
   });
 
-  test("sanitizing never grows the text (every stage only removes)", () => {
-    fc.assert(
+  test("sanitizing never grows the text (every stage only removes)", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         const once = sanitizeHtml(x,);
         expect(sanitizeHtml(once,).length,).toBeLessThanOrEqual(once.length,);
@@ -101,8 +101,8 @@ describe("sanitizeHtml — properties", () => {
     }
   });
 
-  test("output is idempotent and script-free for arbitrary input", () => {
-    fc.assert(
+  test("output is idempotent and script-free for arbitrary input", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {
         const once = sanitizeHtml(x,);
         expect(sanitizeHtml(once,),).toBe(once,);

@@ -20,8 +20,8 @@ import { compileSafeRegExp, hasSafeShape, } from "./safe-regexp";
 const RUNS = { numRuns: 200, seed: 20261024, };
 
 describe("compileSafeRegExp — properties", () => {
-  test("never throws for arbitrary pattern strings", () => {
-    fc.assert(
+  test("never throws for arbitrary pattern strings", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 256, },), (p,) => {
         expect(() => compileSafeRegExp(p,)).not.toThrow();
       },),
@@ -29,8 +29,8 @@ describe("compileSafeRegExp — properties", () => {
     );
   });
 
-  test("sound: every returned RegExp is one the native compiler accepts", () => {
-    fc.assert(
+  test("sound: every returned RegExp is one the native compiler accepts", async () => {
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 256, },),
         fc.constantFrom("", "i", "g", "m",),
@@ -44,8 +44,8 @@ describe("compileSafeRegExp — properties", () => {
     );
   });
 
-  test("guard relation: hasSafeShape false implies compile null", () => {
-    fc.assert(
+  test("guard relation: hasSafeShape false implies compile null", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 256, },), (p,) => {
         if (!hasSafeShape(p,)) {
           expect(compileSafeRegExp(p,),).toBeNull();
@@ -97,9 +97,9 @@ describe("compileSafeRegExp — properties", () => {
     }
   });
 
-  test("accepted patterns settle on a fixed adversarial subject under a generous wall bound", () => {
+  test("accepted patterns settle on a fixed adversarial subject under a generous wall bound", async () => {
     const SUBJECT = "a".repeat(40,) + "b"; // classic `(a+)`-style failure fuel
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string({ maxLength: 64, },), (p,) => {
         const re = compileSafeRegExp(p,);
         if (re === null) { return; }
