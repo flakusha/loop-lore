@@ -25,12 +25,12 @@ Audio generation stores a provider voice only in provider factory options. Calle
 
 ## Acceptance Criteria
 
-- [ ] `AudioGenRequest` and the audio route body accept optional `voice`, `speaker`, and `emotion` string fields.
-- [ ] Route trims set fields and bounds them to 128 characters; non-string or over-long values return HTTP 400 before provider dispatch.
-- [ ] Omitted, null, or blank fields are absent from the provider request (no `undefined`/empty keys).
-- [ ] Honkbox and OpenRouter TTS providers use a set per-request `voice` instead of the factory/default voice; absent request voice preserves existing payload behavior.
-- [ ] `speaker` and `emotion` ride on `AudioGenRequest` for supporting providers; providers whose wire contract only defines `voice` do not send unknown wire keys.
-- [ ] Focused audio route and provider tests cover explicit values, omitted/blank defaults, validation failures, and per-request voice override.
+- [x] `AudioGenRequest` and the audio route body accept optional `voice`, `speaker`, and `emotion` string fields.
+- [x] Route trims set fields and bounds them to 128 characters; non-string or over-long values return HTTP 400 before provider dispatch.
+- [x] Omitted, null, or blank fields are absent from the provider request (no `undefined`/empty keys).
+- [x] Honkbox and OpenRouter TTS providers use a set per-request `voice` instead of the factory/default voice; absent request voice preserves existing payload behavior.
+- [x] `speaker` and `emotion` ride on `AudioGenRequest` for supporting providers; providers whose wire contract only defines `voice` do not send unknown wire keys.
+- [x] Focused audio route and provider tests cover explicit values, omitted/blank defaults, validation failures, and per-request voice override.
 
 ## Notes
 
