@@ -189,6 +189,17 @@ function makeHandler(
     // The ref and chat context are resolution inputs, never tool arguments.
     delete params.worktreeRef;
     delete params.chatId;
+    // Without a ref the legacy detected-worktree guard applies — except the
+    // principal still rides along for kinds whose resolver does not need a
+    // declared root (internal-service resolves the repo root itself;
+    // external-agent has no entitlement without an assigned worktree and is
+    // refused). User-kind principals keep the legacy guard until project
+    // spaces give them a declared root (the resolver denies `root_required`
+    // otherwise, which would break today's unrooted calls).
+    const unrootedPrincipal = ctx.principal.kind === "user" || ctx.principal.kind === "user-worktree"
+      ? undefined
+      : ctx.principal;
+
     const result = await executePluginTool(tool, params, {
       db: ctx.database,
       actorId: ctx.principal.userId ?? "internal-service",
@@ -196,8 +207,11 @@ function makeHandler(
       // without inventing a caller-supplied chat identity.
       chatId: ctx.requestId,
       // The resolved worktree root is the principal's admitted scope; without
-      // a ref the legacy detected-worktree guard applies.
-      ...(admittedScope === undefined ? {} : { scope: admittedScope, principal: ctx.principal, }),
+      // a ref the legacy detected-worktree guard applies (unrootedPrincipal
+      // still forwarded for kinds that resolve without a declared root).
+      ...(admittedScope === undefined
+        ? (unrootedPrincipal === undefined ? {} : { principal: unrootedPrincipal, })
+        : { scope: admittedScope, principal: ctx.principal, }),
     },);
 
     return {

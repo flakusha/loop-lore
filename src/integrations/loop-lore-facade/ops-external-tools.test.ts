@@ -303,6 +303,74 @@ describe("facade external-tool worktree seams", () => {
     expect(calls[0]?.params,).toEqual(body,);
     expect(seamCalls,).toBe(0,);
   });
+
+  test("no-ref internal-service call still succeeds with the principal guard riding along", async () => {
+    const { registry, calls, } = buildRegistry({ env: enabledEnv, },);
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-no-ref-principal",),
+      "harness.rtk_run",
+      { argv: ["read", "a.ts",], },
+    );
+
+    // The executor now routes through assertParamsWithinPrincipalScope
+    // (internal-service resolves the same repo root the legacy guard did).
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.params,).toEqual({ argv: ["read", "a.ts",], },);
+  });
+
+  test("no-ref external-agent principal is refused and a params.principal cannot widen it", async () => {
+    const calls: CallRecord[] = [];
+    const registry = createFacadeRegistry();
+    registerExternalToolOps(registry, { database: db, config, }, {
+      env: enabledEnv,
+      tools: [
+        stubTool(RTK_RUN, { calls, },),
+        stubTool(CTX_CALL, { calls, },),
+      ],
+    },);
+
+    // Direct handler call: authz separately refuses this kind upstream; here
+    // we pin the handler-level defense so a future authz relaxation cannot
+    // silently re-expose the unrooted legacy repo-root guard to agents.
+    const agentCtx = ctxFor("external-agent", "tok-no-ref",);
+    const op = registry.resolve("harness.rtk_run",);
+    if (!op) { throw new Error("harness.rtk_run not registered",); }
+
+    // A principal-shaped body key is inert: the handler uses only the
+    // server-resolved ctx.principal, so the forged agentWorktree cannot
+    // produce a scope (the AC: a param-supplied principal is ignored).
+    const forgedBody = {
+      argv: ["read", "a.ts",],
+      principal: { kind: principalKind("external-agent",), agentWorktree: "/srv/tree/agent-x", },
+    };
+
+    const result = await op.handler(agentCtx, forgedBody,);
+
+    expect(result.ok,).toBe(false,);
+    expect(result.status,).toBe(400,);
+    const content = (result.json as { content?: string }).content ?? "";
+    expect(content,).toContain("agent_worktree_required",);
+    expect(calls.length,).toBe(0,);
+  });
+
+  test("a params.principal key is inert data on the admitted path too", async () => {
+    const { registry, calls, } = buildRegistry({ env: enabledEnv, },);
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-forged-principal",),
+      "harness.rtk_run",
+      {
+        argv: ["read", "a.ts",],
+        principal: { kind: principalKind("user",), userId: "forged", },
+      },
+    );
+
+    // The call executes under the server principal; the body key rides to
+    // the handler as an ordinary parameter and grants nothing.
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.actorId,).toBe("svc-forged-principal",);
+  });
 });
 
 describe("facade external-tool chat role", () => {
