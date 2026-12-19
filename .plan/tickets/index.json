@@ -1351,7 +1351,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-autonomy-governor-tryconsume-cas-cap-overrun.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "995cf93"
   },
   "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY": {
@@ -1430,7 +1430,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-avatar-service-crud-non-atomic.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "f6bb8f1"
   },
   "BUG-AWARDXP-ONLY-LEVELS-UP-ONCE-PER-CALL-MULTI-LEVEL-OVERFLOW-LO": {
@@ -5379,7 +5379,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-game-state-prompt-readback-uses-wrong-grid-keys.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-GAME-STATE-SAFEPARSE-ACCEPTS-INVALID-ENTITIES": {
     "hash": "13a90ed",
@@ -6165,7 +6165,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-harness-fs-bridge-secret-recheck-toctou.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-HARNESS-PROFILE-SELECTOR-QUOTA-DOUBLE-FETCH-TTL-BYPASS": {
     "hash": "2fda602",
@@ -9508,7 +9508,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-regen-toctou-cap-check-outside-persist-mutate.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "cec2812"
   },
   "BUG-REGEX-TRANSFORM-RUNS-AT-STORE-TIME-NOT-RENDER-TIME": {
@@ -10763,7 +10763,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-story-orphan-pending-turns-no-terminal-status.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "cd6428c"
   },
   "BUG-STORY-POINT-EARN-SPEND-API-RETURNS-BOGUS-LEDGER-ID": {
@@ -11898,7 +11898,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-votepoll-delete-insert-non-atomic-double-vote.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "6d01724"
   },
   "BUG-W05-W06-GRANTS-PICKER-FIRST-100-USERS-BOUND": {
@@ -39033,7 +39033,7 @@
       "tests"
     ],
     "source": ".plan/tickets/TASK-config-menu-editability-catalog-contract.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "c120fdb"
   },
   "TASK-CONFIG-MIGRATION-TOOL": {
