@@ -25,6 +25,8 @@ Evidence: src/frontend/alpine/chat-drafts.ts is local-only (localStorage snapsho
 - [ ] Tests passing
 - [ ] Documentation updated
 
+Server-side AC above are declined by the 2026-12-19 Decision (local-only): no server draft rows, endpoint, or plaintext/encrypted blob were added; `src/frontend/alpine/chat-drafts.ts` remains the localStorage implementation.
+
 
 ## Decision (2026-12-19)
 

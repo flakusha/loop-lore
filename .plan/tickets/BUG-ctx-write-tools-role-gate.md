@@ -3,10 +3,12 @@
 
 # BUG: write-capable ctx tools lack role gate via toolsForWorktree allowWrite (FU-7)
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Small
 **Caveats:** security, authorization
+
+**Progress (2026-12-19):** Registry-level gate verified: `filterRegistry` enforces `minRole` plus the write grant (`src/harness/tool-registry.ts:142-151`), and write tools declare `minRole: member` (`src/harness/tool-registry-data.ts:41-49` CTX_CALL, `:72-81` SANDBOX_RUN), so a guest receives no write tool even with `allowWrite: true` (tests `src/harness/tool-registry.test.ts:59-60`, `src/harness/web-tools.test.ts:202-206`). The facade caller threads the role (`src/integrations/loop-lore-facade/ops/external-tools.ts:128`). Residual: the chat command caller at `src/assistant/commands/external-tools.ts:223` uses the default filter (role guest, no write grant), so `ctx_call` is filtered out and `resolveInvocation` refuses every `/ctx --worktree` and `/rtk --worktree` call with "worktree tools unavailable" (`:224-228`); no production `toolsForRoot` injection exists (only tests inject it). Fix: pass the caller role and the `admin.worktree` grant into that factory call.
 
 **Summary:**
 
@@ -18,8 +20,8 @@ Evidence: .tmp/intercom/FOLLOWUPS-hier-1216.md S2 (write-capable ctx tools role 
 
 **Acceptance Criteria:**
 
-- [ ] Write-capable ctx tools via `toolsForWorktree` are role-gated (guest/low-privilege principals do not receive `allowWrite:true` tools)
-- [ ] Gate sits at the shared `toolsForWorktree` boundary, not per-caller checks
+- [x] Write-capable ctx tools via `toolsForWorktree` are role-gated (guest/low-privilege principals do not receive `allowWrite:true` tools)
+- [x] Gate sits at the shared `toolsForWorktree` boundary, not per-caller checks
 - [ ] Regression tests: low-privilege principal denied write-capable tools; privileged principal still receives them
 - [ ] Implementation complete
 - [ ] Tests passing

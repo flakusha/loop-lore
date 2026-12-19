@@ -3,10 +3,12 @@
 
 # TASK: sanitizer seed corpus plus streaming/namespaced-attr gaps (FU-8)
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** security, verification owed
+
+**Progress (2026-12-19):** Streaming leg implemented and covered: `createStreamingSanitizer` buffers across chunks (`src/regex/html-sanitize-streaming.ts:161-168`), with chunk-boundary XSS tests in `src/regex/html-sanitize-streaming.edge.test.ts` and `html-sanitize-streaming.test.ts` (94 pass / 0 fail across the four sanitizer suites). Still open: (1) no known-bad seed-corpus fixture file exists - the only fixed seed is the fast-check run seed (`src/regex/html-sanitize.property.test.ts:26`); (2) namespaced attributes are not checked like plain ones - `URL_ATTR` requires a `[\s"'/<]` separator before `href|src` (`src/regex/html-sanitize-core.ts:119`), so `xlink:href`-style values bypass the unsafe-URL strip, and no namespaced-attribute test exists; (3) streaming-vs-whole verdict equivalence is asserted per case, not as a general property.
 
 **Summary:**
 

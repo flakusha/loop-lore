@@ -18,3 +18,5 @@
 - [x] Admission gate resolves role immediately before dispatch; no earlier verdict is consumed.
 - [x] A demotion between enqueue and admission cannot execute at the old role.
 - [x] Queued `requested_role` remains in the audit record.
+
+**Resolution (2026-12-19):** Claim and live-role read share one transaction (`src/integrations/harness/queue.ts:353-366`); admission re-reads the role under its lock and refuses `role_denied` when it differs from the claim-time snapshot (`src/integrations/harness/dispatch.ts:282-297`); `requested_role` stays audit-only (`queue.ts:461-471`). Targeted run: `bun test src/integrations/harness/queue.test.ts src/integrations/harness/dispatch.test.ts` -> 73 pass / 0 fail.
