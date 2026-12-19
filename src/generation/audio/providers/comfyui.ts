@@ -46,6 +46,10 @@ export function createComfyAudioProvider(opts: ComfyAudioProviderOptions,): Audi
           prompt: request.prompt,
           seconds: request.seconds,
           seed: request.seed,
+          // TTS fields are optional workflow placeholders ({{voice}}, …).
+          voice: request.voice,
+          speaker: request.speaker,
+          emotion: request.emotion,
         },);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error,);

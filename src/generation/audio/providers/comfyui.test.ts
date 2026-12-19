@@ -11,9 +11,9 @@ import * as realWorkflowLoader from "../../workflow-loader";
 import type { AudioGenRequest, } from "../types";
 import { createComfyAudioProvider, } from "./comfyui";
 
-/** Requests share one shape; only the prompt varies. */
-function request(prompt: string,): AudioGenRequest {
-  return { prompt, seconds: 1, };
+/** Requests share one shape; extra fields override the base request. */
+function request(prompt: string, extra: Partial<AudioGenRequest> = {},): AudioGenRequest {
+  return { prompt, seconds: 1, ...extra, };
 }
 
 describe("createComfyAudioProvider", () => {
@@ -81,6 +81,55 @@ describe("createComfyAudioProvider — run outcome", () => {
       expect(outcome.mimeType,).toBe("audio/wav",);
       expect(Array.from(outcome.buffer,),).toEqual([1, 2, 3,],);
       expect(calls.filter((u,) => u.includes("/view?",)),).toHaveLength(1,);
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = originalFetch;
+    }
+  });
+
+  test("forwards voice, speaker and emotion as workflow vars", async () => {
+    let seen: Record<string, unknown> | undefined;
+    mock.module(
+      "../../workflow-loader",
+      () => ({
+        ...realWorkflowLoader,
+        loadComfyUIWorkflow: async (_name: string, params: Record<string, unknown>,) => {
+          seen = params;
+          return loadedWorkflow;
+        },
+      }),
+    );
+
+    const originalFetch = globalThis.fetch;
+    (globalThis as Record<string, unknown>).fetch = async (input: RequestInfo | URL,) => {
+      const url = String(input,);
+      if (url.includes("/prompt",)) { return Response.json({ prompt_id: "p1", },); }
+      if (url.includes("history",)) {
+        return Response.json({
+          p1: {
+            status: "completed",
+            outputs: { "9": { audio: [{ filename: "track.wav", subfolder: "sfx", type: "output", },], }, },
+          },
+        },);
+      }
+
+      return new Response(new Uint8Array([1,],), { status: 200, },);
+    };
+
+    try {
+      const { createComfyAudioProvider: make, } = await import("./comfyui");
+      const provider = make({ baseUrl: "http://localhost:8188", workflow: "txt2audio", },);
+      const outcome = await provider.generate(
+        request("rain", { voice: "af-heart", speaker: "Iria", emotion: "warm", },),
+      );
+
+      expect(outcome.ok,).toBe(true,);
+      expect(seen,).toMatchObject({
+        prompt: "rain",
+        seconds: 1,
+        voice: "af-heart",
+        speaker: "Iria",
+        emotion: "warm",
+      },);
     } finally {
       (globalThis as Record<string, unknown>).fetch = originalFetch;
     }

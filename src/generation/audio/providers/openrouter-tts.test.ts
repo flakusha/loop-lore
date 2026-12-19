@@ -123,6 +123,26 @@ describe("createOpenRouterTtsProvider", () => {
     );
   });
 
+  test("ignores speaker and emotion: only voice is on the speech wire", async () => {
+    const provider = createOpenRouterTtsProvider({ apiKey: "sk-test", baseUrl: BASE_URL, voice: "factory-voice", },);
+
+    await withStubbedFetch(
+      () => new Response(new Uint8Array([1,],), { status: 200, },),
+      async (calls,) => {
+        const outcome = await provider.generate(
+          request("hello", { speaker: "Iria", emotion: "warm", },),
+        );
+
+        expect(outcome.ok,).toBe(true,);
+        const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
+        expect(body.voice,).toBe("factory-voice",);
+        // speaker/emotion are not part of /audio/speech: ignored, never sent.
+        expect("speaker" in body,).toBe(false,);
+        expect("emotion" in body,).toBe(false,);
+      },
+    );
+  });
+
   test("maps a 402 to the no-credit failure", async () => {
     const provider = createOpenRouterTtsProvider({ apiKey: "sk-test", baseUrl: BASE_URL, },);
 

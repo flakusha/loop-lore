@@ -127,6 +127,27 @@ describe("createHonkboxTtsProvider", () => {
     );
   });
 
+  test("ignores speaker and emotion: only voice is on the honkbox wire", async () => {
+    const url = baseUrl(19111,);
+    const provider = createHonkboxTtsProvider({ baseUrl: url, probe: probe(true,), },);
+
+    await withStubbedFetch(
+      () => new Response(new Uint8Array([1,],), { status: 200, },),
+      async (calls,) => {
+        const outcome = await provider.generate(
+          request("hello", { voice: "af-heart", speaker: "Iria", emotion: "warm", },),
+        );
+
+        expect(outcome.ok,).toBe(true,);
+        const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
+        expect(body.voice,).toBe("af-heart",);
+        // speaker/emotion are not part of /v1/synthesize: ignored, never sent.
+        expect("speaker" in body,).toBe(false,);
+        expect("emotion" in body,).toBe(false,);
+      },
+    );
+  });
+
   test("fails closed with 503 when audio.cpp is not built", async () => {
     const url = baseUrl(19103,);
     const provider = createHonkboxTtsProvider({ baseUrl: url, probe: probe(false,), },);
