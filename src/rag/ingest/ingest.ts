@@ -72,12 +72,15 @@ export async function ingestRagDocument(
   if (chunks.length === 0) { return failed("empty_content", documentId,); }
 
   const model = opts.model ?? resolveEmbedModel();
+  const storeEmbeddings = opts.embeddings !== false;
   const vectors: Float32Array[] = [];
-  try {
-    for (const chunk of chunks) { vectors.push(await embed(chunk.content,),); }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error,);
-    return failed(`embedding_failed: ${message}`, documentId,);
+  if (storeEmbeddings) {
+    try {
+      for (const chunk of chunks) { vectors.push(await embed(chunk.content,),); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error,);
+      return failed(`embedding_failed: ${message}`, documentId,);
+    }
   }
 
   const now = Math.floor(Date.now() / 1000,);
@@ -147,22 +150,24 @@ export async function ingestRagDocument(
         },)
         .execute();
 
-      const vector = vectors[chunk.index];
-      if (!vector) { throw new Error(`Missing embedding for chunk ${chunk.index}.`,); }
-      const sized = safeFromUint8Array(new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength,),);
-      if (!sized.ok) { throw sized.error; }
-      await trx
-        .insertInto("rag_chunk_embeddings",)
-        .values({
-          chunk_id: chunkId,
-          model,
-          dimensions: vector.length,
-          vector_blob: sized.buffer,
-          created_at: now,
-        },)
-        .execute();
+      if (storeEmbeddings) {
+        const vector = vectors[chunk.index];
+        if (!vector) { throw new Error(`Missing embedding for chunk ${chunk.index}.`,); }
+        const sized = safeFromUint8Array(new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength,),);
+        if (!sized.ok) { throw sized.error; }
+        await trx
+          .insertInto("rag_chunk_embeddings",)
+          .values({
+            chunk_id: chunkId,
+            model,
+            dimensions: vector.length,
+            vector_blob: sized.buffer,
+            created_at: now,
+          },)
+          .execute();
 
-      embeddingIds.push(chunkId,);
+        embeddingIds.push(chunkId,);
+      }
     }
   },);
 

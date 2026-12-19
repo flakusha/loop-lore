@@ -286,11 +286,6 @@ export async function start() {
   // is connected at boot, so hydration must not publish control frames.
   await hydratePendingMessages(database,);
 
-  // Cron scheduler starts only now that the schema exists: createApp runs
-  // before migrations in this boot sequence, and a first tick against a
-  // fresh DB raced schema creation (missing-table / locked errors).
-  startAppScheduler({ database, config, features, },);
-
   // Federation budgets live in in-process counters: reload the persisted rows
   // before the first peer-work request can reach the admission guard. Stays
   // AFTER migrations — a fresh DB has no budgets table yet.
@@ -348,6 +343,12 @@ export async function start() {
     { database, logger: serverLogger, instanceSlug: resolveInstanceSlugOrNull(), },
     createBootReconcilers({ config, },),
   );
+
+  // Cron scheduler starts only after the schema exists AND restart recovery
+  // has swept crash-orphaned in-flight rows: createApp runs before migrations
+  // in this boot sequence, and a first tick against a fresh/unrecovered DB
+  // raced schema creation or in-flight recovery (missing-table / locked errors).
+  startAppScheduler({ database, config, features, },);
 
   await seedDefaultActors(database, config,);
 

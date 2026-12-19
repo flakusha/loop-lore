@@ -15,3 +15,14 @@ export interface GoldenSuite {
   name: string;
   queries: GoldenQuery[];
 }
+
+export interface KnownAnswerQuestion extends GoldenQuery {
+  expectedAnswer: string;
+}
+
+export interface GoldenChunk {
+  chunkId: string;
+  documentId: string;
+  title: string;
+  content: string;
+}

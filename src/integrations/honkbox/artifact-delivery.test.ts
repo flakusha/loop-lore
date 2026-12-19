@@ -469,6 +469,23 @@ describe("artifact store client", () => {
     },);
   });
 
+  test("artifact download rejects dot-segment ids before any I/O", async () => {
+    let called = false;
+    await withMockFetch(async () => {
+      called = true;
+      return new Response("unexpected", { status: 500, },);
+    }, async () => {
+      for (const id of [".", "..",]) {
+        await expect(downloadHonkboxArtifactToTempFile(
+          { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 64, },
+          id,
+        ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
+      }
+    },);
+
+    expect(called,).toBe(false,);
+  });
+
   test("download rejects an empty body", async () => {
     await withMockFetch(async () =>
       new Response(Buffer.alloc(0,), {

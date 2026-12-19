@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// size-allow: 320
+
+/**
+ * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
+ *
+ * Uploads require world mutation access (`requireWorldOwner`); reads and
+ * retrieval require world access (`requireWorldAccess`). Uploads default to
+ * lexical-only ingestion unless an embed hook is configured on the route.
+ */
+import { Elysia, } from "elysia";
+import { randomUUID, } from "node:crypto";
+import { createRagService, } from "../rag";
+import type { EmbedFn, IngestResult, } from "../rag/ingest/types";
+import { safeJsonParse, } from "../utils";
+import {
+  ErrorCode,
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  notFoundResponse,
+  requireUserId,
+} from "./http-utils";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
+import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
+
+/** Maximum uploaded document size in bytes. */
+const MAX_RAG_UPLOAD_BYTES = 1024 * 1024;
+const DEFAULT_ROUTE_TOP_K = 8;
+const MAX_ROUTE_TOP_K = 20;
+
+/** Route options: database plus an optional embed hook for semantic uploads. */
+export interface RagRouteOpts extends HandlerOpts {
+  embed?: EmbedFn;
+}
+
+interface ParsedUpload {
+  worldId: string;
+  text: string;
+  sourceKey: string;
+  title?: string;
+  sourceUri?: string;
+  mimeType: string;
+  meta?: Record<string, unknown>;
+}
+
+function stringField(value: unknown,): string | undefined {
+  if (typeof value !== "string") { return undefined; }
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+function tooLargeResponse(): Response {
+  return jsonError({
+    message: "Document exceeds maximum size",
+    status: HttpStatus.UnprocessableEntity,
+    code: ErrorCode.ValidationError,
+  },);
+}
+
+async function parseRagUpload(request: Request,): Promise<ParsedUpload | Response> {
+  const contentType = (request.headers.get("content-type",) ?? "").toLowerCase();
+
+  if (contentType.includes("application/json",)) {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw,).length > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    const parsed = safeJsonParse<unknown>(raw,);
+    if (!parsed.ok) {
+      return jsonError({ message: "Invalid JSON body", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+    }
+
+    const payload = parsed.value;
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload,)) {
+      return jsonError({
+        message: "JSON body must be an object",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    const obj = payload as Record<string, unknown>;
+    const worldId = stringField(obj.worldId,);
+    if (!worldId) {
+      return jsonError({ message: "worldId is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+    }
+
+    const text = typeof obj.text === "string" ? obj.text : "";
+    if (!text.trim()) {
+      return jsonError({ message: "text is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+    }
+
+    if (text.includes("\0",)) {
+      return jsonError({
+        message: "Document must be UTF-8 text",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    const title = stringField(obj.title,);
+    const sourceUri = stringField(obj.sourceUri,);
+    const meta = obj.meta !== null && typeof obj.meta === "object" && !Array.isArray(obj.meta,)
+      ? obj.meta as Record<string, unknown>
+      : undefined;
+
+    return {
+      worldId,
+      text,
+      sourceKey: stringField(obj.sourceId,) ?? randomUUID(),
+      mimeType: stringField(obj.mimeType,) ?? "text/plain",
+      ...(title !== undefined ? { title, } : {}),
+      ...(sourceUri !== undefined ? { sourceUri, } : {}),
+      ...(meta !== undefined ? { meta, } : {}),
+    };
+  }
+
+  if (contentType.includes("multipart/form-data",)) {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return jsonError({
+        message: "Invalid multipart body",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    const worldId = stringField(form.get("worldId",),);
+    if (!worldId) {
+      return jsonError({ message: "worldId is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+    }
+
+    const fileValue = form.get("file",);
+    const file = fileValue instanceof File ? fileValue : null;
+    if (file && file.size > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    const formText = file ? undefined : stringField(form.get("text",),);
+    if (!file && !formText) {
+      return jsonError({
+        message: "file or text is required",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    const text = file ? await file.text() : formText!;
+    if (!text.trim()) {
+      return jsonError({ message: "text is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+    }
+
+    if (text.includes("\0",)) {
+      return jsonError({
+        message: "Document must be UTF-8 text",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    if (new TextEncoder().encode(text,).length > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    const title = stringField(form.get("title",),) ?? (file?.name || undefined);
+    const sourceUri = stringField(form.get("sourceUri",),);
+    return {
+      worldId,
+      text,
+      sourceKey: stringField(form.get("sourceId",),) ?? file?.name ?? randomUUID(),
+      mimeType: file?.type || "text/plain",
+      ...(title !== undefined ? { title, } : {}),
+      ...(sourceUri !== undefined ? { sourceUri, } : {}),
+    };
+  }
+
+  return jsonError({
+    message: "Content-Type must be application/json or multipart/form-data",
+    status: HttpStatus.BadRequest,
+    code: ErrorCode.BadRequest,
+  },);
+}
+
+/**
+ * Build the world-scoped RAG HTTP routes.
+ * @param opts - database and optional embed hook
+ * @param prefix - route prefix (default `/api`)
+ * @returns Elysia plugin with upload/read/retrieve endpoints
+ */
+export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
+  const { database, embed, } = opts;
+  const service = createRagService({
+    db: database,
+    ...(embed !== undefined ? { embed, } : {}),
+  },);
+
+  return new Elysia({ name: "rag", },)
+    .post(`${prefix}/rag/documents`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const parsed = await parseRagUpload(ctx.request,);
+      if (parsed instanceof Response) { return parsed; }
+
+      const { userRole, } = requestAuth(ctx,);
+      const denied = await requireWorldOwner(database, parsed.worldId, userId, userRole,);
+      if (denied) { return denied; }
+
+      let result: IngestResult;
+      try {
+        result = await service.ingest({
+          sourceKind: "manual",
+          sourceId: `${parsed.worldId}:${parsed.sourceKey}`,
+          text: parsed.text,
+          mimeType: parsed.mimeType,
+          scope: { worldId: parsed.worldId, },
+          meta: { uploadedBy: userId, ...(parsed.meta ?? {}), },
+          ...(parsed.title !== undefined ? { title: parsed.title, } : {}),
+          ...(parsed.sourceUri !== undefined ? { sourceUri: parsed.sourceUri, } : {}),
+        }, { embeddings: embed !== undefined, },);
+      } catch {
+        return jsonError({
+          message: "RAG ingest failed",
+          status: HttpStatus.InternalServerError,
+          code: ErrorCode.ServerError,
+        },);
+      }
+
+      if (result.status === "failed") {
+        const embedding = result.reason?.startsWith("embedding_failed",) ?? false;
+        return jsonError({
+          message: result.reason ?? "RAG ingest failed",
+          status: embedding ? HttpStatus.BadGateway : HttpStatus.BadRequest,
+          code: embedding ? ErrorCode.BadGateway : ErrorCode.BadRequest,
+        },);
+      }
+
+      return jsonResponse({
+        documentId: result.documentId,
+        status: result.status,
+        chunks: result.chunks,
+        embeddingIds: result.embeddingIds,
+      }, result.status === "ingested" ? HttpStatus.Created : HttpStatus.OK,);
+    }, { parse: "none", },)
+    .get(`${prefix}/rag/documents/:id`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const row = await database
+        .selectFrom("rag_documents",)
+        .select([
+          "id",
+          "source_kind",
+          "source_id",
+          "source_uri",
+          "title",
+          "mime_type",
+          "byte_size",
+          "scope_world_id",
+          "scope_chat_id",
+          "status",
+          "chunk_count",
+          "token_count",
+          "updated_at",
+        ],)
+        .where("id", "=", ctx.params.id,)
+        .executeTakeFirst();
+
+      if (!row || !row.scope_world_id || row.status !== "ready") {
+        return notFoundResponse("Document not found",);
+      }
+
+      const { userRole, } = requestAuth(ctx,);
+      const denied = await requireWorldAccess(database, row.scope_world_id, userId, userRole,);
+      if (denied) { return denied; }
+
+      const chunks = await database
+        .selectFrom("rag_chunks",)
+        .select(["id", "chunk_index", "content", "token_estimate", "start_offset", "end_offset",],)
+        .where("document_id", "=", row.id,)
+        .orderBy("chunk_index", "asc",)
+        .execute();
+
+      return jsonResponse({
+        document: {
+          id: row.id,
+          sourceKind: row.source_kind,
+          sourceId: row.source_id,
+          sourceUri: row.source_uri,
+          mimeType: row.mime_type,
+          byteSize: row.byte_size,
+          worldId: row.scope_world_id,
+          chatId: row.scope_chat_id,
+          status: row.status,
+          chunkCount: row.chunk_count,
+          tokenCount: row.token_count,
+          updatedAt: row.updated_at,
+          ...(row.title !== null ? { title: row.title, } : {}),
+        },
+        chunks: chunks.map((chunk,) => ({
+          id: chunk.id,
+          index: chunk.chunk_index,
+          content: chunk.content,
+          tokenEstimate: chunk.token_estimate,
+          startOffset: chunk.start_offset,
+          endOffset: chunk.end_offset,
+        })),
+      },);
+    },)
+    .get(`${prefix}/rag/retrieve`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const url = new URL(ctx.request.url,);
+      const query = (url.searchParams.get("q",) ?? "").trim();
+      const worldId = stringField(url.searchParams.get("worldId",),);
+      if (!query) {
+        return jsonError({ message: "q is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+      }
+
+      if (!worldId) {
+        return jsonError({
+          message: "worldId is required",
+          status: HttpStatus.BadRequest,
+          code: ErrorCode.BadRequest,
+        },);
+      }
+
+      const { userRole, } = requestAuth(ctx,);
+      const denied = await requireWorldAccess(database, worldId, userId, userRole,);
+      if (denied) { return denied; }
+
+      let topK = DEFAULT_ROUTE_TOP_K;
+      const rawTopK = url.searchParams.get("topK",);
+      if (rawTopK !== null) {
+        const parsed = Number(rawTopK,);
+        if (!Number.isInteger(parsed,) || parsed < 1) {
+          return jsonError({
+            message: "topK must be a positive integer",
+            status: HttpStatus.BadRequest,
+            code: ErrorCode.BadRequest,
+          },);
+        }
+
+        topK = Math.min(parsed, MAX_ROUTE_TOP_K,);
+      }
+
+      try {
+        const chunks = await service.retrieve(query, { scope: { worldId, }, topK, },);
+        return jsonResponse({ chunks, },);
+      } catch {
+        return jsonError({
+          message: "RAG retrieval failed",
+          status: HttpStatus.InternalServerError,
+          code: ErrorCode.ServerError,
+        },);
+      }
+    },);
+}

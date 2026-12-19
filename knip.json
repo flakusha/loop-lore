@@ -25,6 +25,7 @@
         "scripts/validate-backup-restore.ts",
         "scripts/check-no-shell-refs.ts",
         "scripts/check-migration-ordering.ts",
+        "scripts/openwebui-import.ts",
         "bin/lolo.ts"
       ],
       "project": [
@@ -77,6 +78,7 @@
     "scripts/validate-backup-restore.ts",
     "scripts/check-no-shell-refs.ts",
     "scripts/check-migration-ordering.ts",
+    "scripts/openwebui-import.ts",
     "bin/lolo.ts"
   ],
   "project": [

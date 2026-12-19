@@ -624,3 +624,19 @@ test("a poll-observed done download triggers the rescan seam exactly once per id
   await app.handle(new Request("http://localhost/api/v1/admin/honkbox/downloads",),);
   expect(seen,).toEqual(["dl_done_once",],);
 });
+
+test("a direct-array downloads payload also triggers the rescan seam", async () => {
+  const seen: string[] = [];
+  const app = makeApp("admin", (operation,) => ({
+    ok: true,
+    operation: operation as never,
+    data: operation === "downloads" ? [{ id: "dl_array_done", state: "done", },] : { id: "dl_array_done", },
+  }), {
+    onDownloadDone: (id,) => {
+      seen.push(id,);
+    },
+  },);
+
+  await app.handle(new Request("http://localhost/api/v1/admin/honkbox/downloads",),);
+  expect(seen,).toEqual(["dl_array_done",],);
+});

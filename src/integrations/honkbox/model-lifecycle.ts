@@ -20,6 +20,7 @@
 import {
   type HonkboxCapabilities,
   type HonkboxModelLifecycle,
+  honkboxPathSegment,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
 import { HONKBOX_MODELS_PATH, } from "./models";
@@ -190,14 +191,22 @@ export function createHonkboxModelLifecycleBridge(
     listModels: () => read("models", HONKBOX_MODELS_PATH, absent,),
     listCatalog: () => read("catalog", HONKBOX_CATALOG_PATH, absent,),
     getFit: () => read("fit", HONKBOX_MODELS_FIT_PATH, fitGate,),
-    getModelFit: (slug,) =>
-      slug.trim()
-        ? read("modelFit", `/models/${encodeURIComponent(slug.trim(),)}/fit`, fitGate,)
-        : unavailable("modelFit", "model slug must not be blank",),
+    getModelFit: (slug,) => {
+      const raw = slug.trim();
+      if (!raw) { return unavailable("modelFit", "model slug must not be blank",); }
+      const segment = honkboxPathSegment(raw,);
+      return segment
+        ? read("modelFit", `/models/${segment}/fit`, fitGate,)
+        : unavailable("modelFit", "model slug must be one non-dot path segment",);
+    },
     listDownloads: () => read("downloads", HONKBOX_DOWNLOADS_PATH, downloadsGate,),
-    getDownload: (id,) =>
-      id.trim()
-        ? read("download", `${HONKBOX_DOWNLOADS_PATH}/${encodeURIComponent(id.trim(),)}`, downloadsGate,)
-        : unavailable("download", "download id must not be blank",),
+    getDownload: (id,) => {
+      const raw = id.trim();
+      if (!raw) { return unavailable("download", "download id must not be blank",); }
+      const segment = honkboxPathSegment(raw,);
+      return segment
+        ? read("download", `${HONKBOX_DOWNLOADS_PATH}/${segment}`, downloadsGate,)
+        : unavailable("download", "download id must be one non-dot path segment",);
+    },
   };
 }

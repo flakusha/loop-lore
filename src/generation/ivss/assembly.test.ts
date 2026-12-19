@@ -290,4 +290,58 @@ describe("IVSS workflow-driven assembly", () => {
     expect(await getAssembly(seeded.db, otherScenarioId,),).toBeUndefined();
     expect((await listAssemblies(seeded.db, seeded.scenarioId,)).length,).toBe(1,);
   });
+
+  test("concurrent assembly calls allocate distinct versions without conflict", async () => {
+    const seeded = await seed();
+    const calls: StubCalls = { uploaded: [], loaded: [], submitted: 0, };
+    const makeOpts = () => ({
+      database: seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      scenarioId: seeded.scenarioId,
+      client: makeClient(calls,),
+      workflowId: "wf",
+      workflowHash: "sha256:seed",
+      loadWorkflow: makeLoader(calls,),
+    });
+
+    const handles = await Promise.all(
+      Array.from({ length: 3, }, () => assembleScenario(makeOpts(),),),
+    );
+
+    const results = await Promise.all(handles.map((handle,) => handle.done),);
+    expect(results.every((result,) => result.ok),).toBe(true,);
+
+    const history = await listAssemblies(seeded.db, seeded.scenarioId,);
+    expect(history,).toHaveLength(3,);
+    expect(history.map((row,) => row.version).sort((a, b,) => a - b),).toEqual([1, 2, 3,],);
+    expect(new Set(history.map((row,) => row.id),).size,).toBe(3,);
+  });
+
+  test("unique index rejects duplicate scenario versions", async () => {
+    const seeded = await seed();
+    const calls: StubCalls = { uploaded: [], loaded: [], submitted: 0, };
+    const handle = await assembleScenario({
+      database: seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      scenarioId: seeded.scenarioId,
+      client: makeClient(calls,),
+      workflowId: "wf",
+      workflowHash: "sha256:seed",
+      loadWorkflow: makeLoader(calls,),
+    },);
+
+    expect((await handle.done).ok,).toBe(true,);
+
+    const existing = await seeded.db.selectFrom("scenario_assemblies",).selectAll()
+      .executeTakeFirstOrThrow();
+
+    await expect(
+      seeded.db.insertInto("scenario_assemblies",).values({
+        ...existing,
+        id: `dup-${randomUUID()}`,
+      },).execute(),
+    ).rejects.toThrow(/UNIQUE constraint failed/,);
+  });
 });

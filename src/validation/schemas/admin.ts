@@ -345,16 +345,10 @@ export const AdminHonkboxDownloadCreateBody = t.Object({
     t.Literal("upscaler",),
     t.Literal("asset",),
   ],),
-  provider: t.Optional(t.Union([
-    t.Literal("hf",),
-    t.Literal("direct",),
-    t.Literal("comfyui_node",),
-    t.Literal("llama_server",),
-    t.Literal("polyhaven",),
-    t.Literal("github_release",),
-    t.Literal("model_scope",),
-    t.Literal("zenodo",),
-  ],),),
+  // The provider roster is server-advertised and grows dynamically; the
+  // download client gates it on the probed capabilities. Keep the request
+  // boundary bounded without freezing the roster in this schema.
+  provider: t.Optional(t.String({ minLength: 1, maxLength: 64, }),),
   revision: t.Optional(t.String({ minLength: 1, maxLength: 128, }),),
   expectedSha256: t.Optional(t.String({ pattern: "^[0-9a-f]{64}$", }),),
   dryRun: t.Optional(t.Boolean(),),

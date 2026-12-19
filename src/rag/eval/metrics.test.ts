@@ -2,7 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { citationClickThrough, mrr, ndcgAtK, precisionAtK, recallAtK, } from "./metrics";
+import {
+  answerRelevance,
+  citationClickThrough,
+  faithfulness,
+  hitAtK,
+  mrr,
+  ndcgAtK,
+  precisionAtK,
+  recallAtK,
+} from "./metrics";
 
 describe("citationClickThrough", () => {
   test("half clicked", () => expect(citationClickThrough([{ id: "a", }, { id: "b", },], ["a",],),).toBe(0.5,));
@@ -58,4 +67,57 @@ describe("precisionAtK", () => {
   test("empty list", () => expect(precisionAtK([], ["a",], 3,),).toBe(0,));
   test("k = 0 has no prefix to score", () => expect(precisionAtK(["a",], ["a",], 0,),).toBe(0,));
   test("none of the top k is relevant", () => expect(precisionAtK(["x", "y",], ["a",], 2,),).toBe(0,));
+});
+
+describe("hitAtK", () => {
+  test("hit at rank 1 and 3", () => {
+    expect(hitAtK(["a", "x", "y",], ["a",], 1,),).toBe(1,);
+    expect(hitAtK(["x", "y", "a",], ["a",], 3,),).toBe(1,);
+    expect(hitAtK(["x", "y", "z", "a",], ["a",], 3,),).toBe(0,);
+  });
+
+  test("empty expected or non-positive k misses", () => {
+    expect(hitAtK(["a",], [], 3,),).toBe(0,);
+    expect(hitAtK(["a",], ["a",], 0,),).toBe(0,);
+  });
+});
+
+describe("faithfulness", () => {
+  test("fully supported answer scores 1", () => {
+    expect(
+      faithfulness("The drowned city lies beneath the tide gate.", [
+        "The drowned city lies beneath the tide gate, sealed by the old wardens.",
+      ],),
+    ).toBe(1,);
+  });
+
+  test("unsupported content lowers the score", () => {
+    expect(
+      faithfulness("The city was built by dragons.", [
+        "The drowned city lies beneath the tide gate.",
+      ],),
+    ).toBeCloseTo(1 / 3, 5,);
+  });
+
+  test("empty answer or empty contexts score 0", () => {
+    expect(faithfulness("", ["context",],),).toBe(0,);
+    expect(faithfulness("answer", [],),).toBe(0,);
+    expect(faithfulness("answer", ["the and of",],),).toBe(0,);
+  });
+});
+
+describe("answerRelevance", () => {
+  test("answer covering query content tokens scores 1", () => {
+    expect(answerRelevance("The drowned city lies beneath the tide.", "Where is the drowned city?",),).toBe(1,);
+  });
+
+  test("partial overlap scores by query token coverage", () => {
+    expect(answerRelevance("The city was built by dragons.", "Where is the drowned city?",),).toBe(0.5,);
+  });
+
+  test("empty query or answer scores 0", () => {
+    expect(answerRelevance("answer", "",),).toBe(0,);
+    expect(answerRelevance("", "what is it",),).toBe(0,);
+    expect(answerRelevance("answer", "the of",),).toBe(0,);
+  });
 });

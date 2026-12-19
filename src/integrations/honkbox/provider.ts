@@ -49,6 +49,7 @@ import {
   type HonkboxAdmissionDecision,
   honkboxAdmissionDecision,
   type HonkboxFeatureKey,
+  honkboxPathSegment,
   type HonkboxProbeResult,
   isHonkboxFeatureEnabled,
   normalizeHonkboxBaseUrl,
@@ -464,8 +465,13 @@ export async function cancelHonkboxJob(
   jobId: string,
 ): Promise<boolean> {
   assertDispatchable(opts.probe, opts.localAdmission ?? false, ["jobs",],);
+  const segment = honkboxPathSegment(jobId,);
+  if (!segment) {
+    throw new ProviderError("honkbox job id must be one non-dot path segment", undefined, 400, false,);
+  }
+
   const result = await safeFetch<unknown>(
-    `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}/jobs/${encodeURIComponent(jobId,)}/cancel`,
+    `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}/jobs/${segment}/cancel`,
     {
       method: "POST",
       handle401: false,

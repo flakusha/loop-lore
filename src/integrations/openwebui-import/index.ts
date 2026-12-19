@@ -184,3 +184,14 @@ export {
   detectOpenWebUiRestoreTarget,
   OPENWEBUI_RESTORE_REFUSAL_MESSAGE,
 } from "./restore-guard";
+
+export type {
+  OpenWebUiImportCommitSummary,
+  OpenWebUiImportCommitTarget,
+  OpenWebUiImportMode,
+  OpenWebUiImportPlan,
+  OpenWebUiImportStep,
+  OpenWebUiImportStepStatus,
+  RunOpenWebUiImportOptions,
+} from "./runner";
+export { runOpenWebUiImport, } from "./runner";

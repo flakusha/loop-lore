@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 320
+// size-allow: 380
 
 /**
  * Workflow-driven fragment assembly — stitch completed IVSS clips through a
@@ -109,6 +109,87 @@ function assemblyError(message: string, status: number,): Error & { status: numb
   return error;
 }
 
+const MAX_ASSEMBLY_VERSION_ATTEMPTS = 8;
+
+/**
+ * @param error - raised insert failure
+ * @returns true when the unique (scenario_id, version) index rejected the insert
+ */
+function isAssemblyVersionConflict(error: unknown,): boolean {
+  if (!(error instanceof Error)) { return false; }
+  if (!error.message.includes("UNIQUE constraint failed",)) { return false; }
+  return error.message.includes("scenario_assemblies.scenario_id",) ||
+    error.message.includes("scenario_assemblies.version",) ||
+    error.message.includes("uq_scenario_assemblies_scenario_version",);
+}
+
+/** Arguments for inserting one pending assembly row with a fresh version. */
+interface PendingAssemblyInsert {
+  database: Kysely<DB>;
+  scenarioId: string;
+  assemblyId: string;
+  workflowId: string;
+  workflowHash: string;
+  workflowVersion: string | null;
+  fragmentIds: string;
+  cutPoints: string;
+  timestamp: () => string;
+}
+
+/**
+ * @param value - JSON column payload
+ * @throws {Error} When the payload cannot be serialized
+ */
+function encodeAssemblyJson(value: unknown,): string {
+  const encoded = safeJsonStringify(value,);
+  if (!encoded.ok) { throw new Error("IVSS assembly row could not be serialized",); }
+  return encoded.value;
+}
+
+/**
+ * Allocate the next assembly version and insert the pending row, retrying when
+ * a concurrent caller wins the unique (scenario_id, version) slot.
+ * @param input - database, scenario, workflow and payload fields
+ * @throws {Error} When serialization fails, a non-version constraint fails, or retries exhaust
+ */
+async function insertPendingAssembly(input: PendingAssemblyInsert,): Promise<void> {
+  for (let attempt = 1;; attempt += 1) {
+    const previous = await input.database.selectFrom("scenario_assemblies",).select("version",)
+      .where("scenario_id", "=", input.scenarioId,)
+      .orderBy("version", "desc",).executeTakeFirst();
+
+    const version = (previous?.version ?? 0) + 1;
+
+    try {
+      await input.database.insertInto("scenario_assemblies",).values({
+        id: input.assemblyId,
+        scenario_id: input.scenarioId,
+        version,
+        status: "pending",
+        workflow_id: input.workflowId,
+        workflow_hash: input.workflowHash,
+        workflow_version: input.workflowVersion,
+        fragment_ids: input.fragmentIds,
+        cut_points: input.cutPoints,
+        output_asset_id: null,
+        error: null,
+        created_at: input.timestamp(),
+        updated_at: input.timestamp(),
+      },).execute();
+
+      return;
+    } catch (error) {
+      if (!isAssemblyVersionConflict(error,)) { throw error; }
+      if (attempt >= MAX_ASSEMBLY_VERSION_ATTEMPTS) {
+        throw assemblyError(
+          `scenario ${input.scenarioId} assembly version conflict persisted after ${attempt} attempts`,
+          409,
+        );
+      }
+    }
+  }
+}
+
 /**
  * Claim a scenario's completed fragments as a pending assembly row, then stitch
  * them through the pinned workflow in the background.
@@ -171,40 +252,18 @@ export async function assembleScenario(
 
   const fragmentIds = fragments.map((fragment,) => fragment.id);
 
-  const previous = await db.selectFrom("scenario_assemblies",).select("version",)
-    .where("scenario_id", "=", scenario.id,)
-    .orderBy("version", "desc",).executeTakeFirst();
-
-  // ponytail: concurrent calls can allocate the same version; add a unique
-  // (scenario_id, version) constraint plus retry if parallel assembly ships.
-  const version = (previous?.version ?? 0) + 1;
   const assemblyId = randomUUID();
-
-  /**
-   * @param value - JSON column payload
-   * @throws {Error} When the payload cannot be serialized
-   */
-  const encode = (value: unknown,): string => {
-    const encoded = safeJsonStringify(value,);
-    if (!encoded.ok) { throw new Error("IVSS assembly row could not be serialized",); }
-    return encoded.value;
-  };
-
-  await db.insertInto("scenario_assemblies",).values({
-    id: assemblyId,
-    scenario_id: scenario.id,
-    version,
-    status: "pending",
-    workflow_id: opts.workflowId,
-    workflow_hash: opts.workflowHash,
-    workflow_version: opts.workflowVersion ?? null,
-    fragment_ids: encode(fragmentIds,),
-    cut_points: encode(cutPoints,),
-    output_asset_id: null,
-    error: null,
-    created_at: timestamp(),
-    updated_at: timestamp(),
-  },).execute();
+  await insertPendingAssembly({
+    database: db,
+    scenarioId: scenario.id,
+    assemblyId,
+    workflowId: opts.workflowId,
+    workflowHash: opts.workflowHash,
+    workflowVersion: opts.workflowVersion ?? null,
+    fragmentIds: encodeAssemblyJson(fragmentIds,),
+    cutPoints: encodeAssemblyJson(cutPoints,),
+    timestamp,
+  },);
 
   const markCompleted = async (assetId: string,): Promise<void> => {
     await db.updateTable("scenario_assemblies",).set({
@@ -253,7 +312,7 @@ export async function assembleScenario(
 
       const clipVars: Record<string, string | number | boolean> = {
         fragment_count: fragments.length,
-        cut_points: encode(cutPoints,),
+        cut_points: encodeAssemblyJson(cutPoints,),
         fps,
         scenario_id: scenario.id,
         // ponytail: shipped assemble graph consumes one {{input_image}}; first clip only

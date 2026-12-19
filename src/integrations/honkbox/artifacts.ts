@@ -20,6 +20,7 @@ import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { safeFetch, } from "../../utils";
 import {
   type HonkboxCapabilities,
+  honkboxPathSegment,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
 
@@ -93,7 +94,12 @@ function artifactUrl(
 ): string {
   const base = normalizeHonkboxBaseUrl(client.baseUrl,);
   if (!base) { throw new Error("honkbox artifact client needs a non-blank baseUrl",); }
-  return `${base}${HONKBOX_ARTIFACTS_PATH}/${encodeURIComponent(artifactId,)}${suffix}`;
+  const segment = honkboxPathSegment(artifactId,);
+  if (!segment) {
+    throw new HonkboxArtifactValidationError("artifact id must be one non-dot path segment",);
+  }
+
+  return `${base}${HONKBOX_ARTIFACTS_PATH}/${segment}${suffix}`;
 }
 
 /** One stored artifact as reported by the honkbox artifact route. */

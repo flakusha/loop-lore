@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(54,);
+    expect(migrationNames,).toHaveLength(55,);
   });
 
   test("provider order matches the shared migration comparator", async () => {
@@ -228,6 +228,45 @@ describe("migration roundtrip", () => {
     await migration.up(db,);
     insert("live-1", "key-1", "queued",);
     expect(() => insert("live-3", "key-1", "queued",)).toThrow(/UNIQUE constraint failed/,);
+
+    await db.destroy();
+    sqlite.close();
+  }, 15000,);
+
+  test("055 collapses duplicate assembly versions and enforces uniqueness", async () => {
+    const { db, sqlite, } = createFreshDb();
+    sqlite.run(`CREATE TABLE scenario_assemblies (
+      id text primary key,
+      scenario_id text not null,
+      version integer not null
+    )`,);
+
+    sqlite.run(`INSERT INTO scenario_assemblies (id, scenario_id, version) VALUES
+      ('a', 's1', 1),
+      ('b', 's1', 1),
+      ('c', 's1', 2),
+      ('d', 's2', 1)`,);
+
+    const migration = await import(path.join(__dirname, "migrations", "055_scenario_assemblies_unique_version.ts",));
+    await migration.up(db,);
+    const rows = sqlite.query(
+      "SELECT id, scenario_id, version FROM scenario_assemblies ORDER BY scenario_id, version",
+    ).all();
+
+    expect(rows,).toEqual([
+      { id: "a", scenario_id: "s1", version: 1, },
+      { id: "c", scenario_id: "s1", version: 2, },
+      { id: "d", scenario_id: "s2", version: 1, },
+    ],);
+
+    expect(() => sqlite.run("INSERT INTO scenario_assemblies (id, scenario_id, version) VALUES ('e', 's1', 1)",))
+      .toThrow(/UNIQUE constraint failed/,);
+
+    await migration.down(db,);
+    sqlite.run("INSERT INTO scenario_assemblies (id, scenario_id, version) VALUES ('e', 's1', 1)",);
+    await migration.up(db,);
+    expect(() => sqlite.run("INSERT INTO scenario_assemblies (id, scenario_id, version) VALUES ('f', 's1', 1)",))
+      .toThrow(/UNIQUE constraint failed/,);
 
     await db.destroy();
     sqlite.close();

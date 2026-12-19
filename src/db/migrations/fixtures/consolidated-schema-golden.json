@@ -1862,12 +1862,6 @@
     },
     {
       "type": "index",
-      "name": "idx_scenario_assemblies_scenario_version",
-      "tbl_name": "scenario_assemblies",
-      "sql": "CREATE INDEX idx_scenario_assemblies_scenario_version on scenario_assemblies (scenario_id, version)"
-    },
-    {
-      "type": "index",
       "name": "idx_scenario_docs_scenario",
       "tbl_name": "scenario_docs",
       "sql": "CREATE INDEX idx_scenario_docs_scenario on scenario_docs (scenario_id)"
@@ -4487,6 +4481,12 @@
       "name": "uq_ranking_snapshots_version",
       "tbl_name": "ranking_snapshots",
       "sql": "CREATE UNIQUE INDEX uq_ranking_snapshots_version on ranking_snapshots (source, source_key, version)"
+    },
+    {
+      "type": "index",
+      "name": "uq_scenario_assemblies_scenario_version",
+      "tbl_name": "scenario_assemblies",
+      "sql": "CREATE UNIQUE INDEX uq_scenario_assemblies_scenario_version on scenario_assemblies (scenario_id, version)"
     },
     {
       "type": "index",

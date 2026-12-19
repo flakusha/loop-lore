@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import { Elysia, } from "elysia";
+import { type Kysely, sql, } from "kysely";
+import { WorldVisibility, } from "../db/enums-story";
+import type { DB, } from "../db/schema";
+import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
+import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import { ragRoutes, } from "./rag";
+
+const BASE = "http://localhost";
+
+let db: Kysely<DB>;
+let ownerId: string;
+let otherId: string;
+let worldId: string;
+let otherWorldId: string;
+
+function appAs(userId: string | null,): Elysia {
+  return new Elysia({ name: "test-rag", },)
+    .derive(() => ({ userId, userRole: "user", }))
+    .use(ragRoutes({ database: db, }, "/api",),) as unknown as Elysia;
+}
+
+function send(app: Elysia, path: string, init?: RequestInit,): Promise<Response> {
+  const handle = (app as unknown as { handle: (request: Request,) => Promise<Response> }).handle;
+  return handle(new Request(`${BASE}${path}`, init,),);
+}
+
+function uploadJson(app: Elysia, body: Record<string, unknown>,): Promise<Response> {
+  return send(app, "/api/rag/documents", {
+    method: "POST",
+    headers: { "content-type": "application/json", },
+    body: JSON.stringify(body,),
+  },);
+}
+
+async function uploadDoc(
+  world: string,
+  sourceId: string,
+  title: string,
+  text: string,
+): Promise<{ documentId: string }> {
+  const response = await uploadJson(appAs(ownerId,), {
+    worldId: world,
+    sourceId,
+    title,
+    text,
+  },);
+
+  expect(response.status,).toBe(201,);
+  return await response.json() as { documentId: string };
+}
+
+beforeAll(async () => {
+  ({ db, } = await createTestDb());
+},);
+
+afterAll(async () => {
+  await db.destroy();
+},);
+
+beforeEach(async () => {
+  for (
+    const table of [
+      "rag_chunk_embeddings",
+      "rag_chunks",
+      "rag_documents",
+      "world_lore_entries",
+      "actor_lore_entries",
+      "actors",
+      "worlds",
+      "users",
+    ] as const
+  ) {
+    await db.deleteFrom(table,).execute();
+  }
+
+  ownerId = `owner-${crypto.randomUUID()}`;
+  otherId = `other-${crypto.randomUUID()}`;
+  await insertUsers(db, ownerId, "Owner", { id: ownerId, },);
+  await insertUsers(db, otherId, "Other", { id: otherId, },);
+  worldId = `world-${crypto.randomUUID()}`;
+  otherWorldId = `world-${crypto.randomUUID()}`;
+  await insertWorlds(db, ownerId, "World", { id: worldId, visibility: WorldVisibility.Private, },);
+  await insertWorlds(db, ownerId, "Other World", { id: otherWorldId, visibility: WorldVisibility.Private, },);
+},);
+
+describe("rag routes", () => {
+  test("uploads, reads, and retrieves a world-scoped document", async () => {
+    const app = appAs(ownerId,);
+    const uploadResponse = await uploadJson(app, {
+      worldId,
+      sourceId: "drowned-city",
+      title: "Drowned City",
+      text: "The drowned city lies beneath the tide.",
+    },);
+
+    expect(uploadResponse.status,).toBe(201,);
+    const uploaded = await uploadResponse.json() as {
+      documentId: string;
+      status: string;
+      chunks: number;
+      embeddingIds: string[];
+    };
+
+    expect(uploaded.status,).toBe("ingested",);
+    expect(uploaded.chunks,).toBe(1,);
+    expect(uploaded.embeddingIds,).toEqual([],);
+
+    const readResponse = await send(app, `/api/rag/documents/${uploaded.documentId}`,);
+    expect(readResponse.status,).toBe(200,);
+    const read = await readResponse.json() as {
+      document: { id: string; title?: string; worldId: string; chunkCount: number };
+      chunks: Array<{ id: string; content: string; index: number }>;
+    };
+
+    expect(read.document.id,).toBe(uploaded.documentId,);
+    expect(read.document.title,).toBe("Drowned City",);
+    expect(read.document.worldId,).toBe(worldId,);
+    expect(read.document.chunkCount,).toBe(1,);
+    expect(read.chunks,).toHaveLength(1,);
+    expect(read.chunks[0]!.content,).toContain("beneath the tide",);
+
+    const retrieveResponse = await send(app, `/api/rag/retrieve?q=tide&worldId=${worldId}`,);
+    expect(retrieveResponse.status,).toBe(200,);
+    const retrieved = await retrieveResponse.json() as {
+      chunks: Array<{ documentId: string; chunkId: string; title?: string; content: string }>;
+    };
+
+    expect(retrieved.chunks,).toHaveLength(1,);
+    expect(retrieved.chunks[0]!.documentId,).toBe(uploaded.documentId,);
+    expect(retrieved.chunks[0]!.title,).toBe("Drowned City",);
+    expect(retrieved.chunks[0]!.content,).toContain("beneath the tide",);
+
+    const noResults = await send(app, `/api/rag/retrieve?q=zzzznothing&worldId=${worldId}`,);
+    expect(noResults.status,).toBe(200,);
+    expect(await noResults.json(),).toEqual({ chunks: [], meta: { api_version: "1", }, },);
+  });
+
+  test("uploads multipart files and keeps unchanged re-uploads idempotent", async () => {
+    const app = appAs(ownerId,);
+    const form = new FormData();
+    form.set("worldId", worldId,);
+    form.set("sourceId", "iria",);
+    form.set("file", new File(["Iria guards the tide gate.",], "iria.txt", { type: "text/plain", },),);
+    const response = await send(app, "/api/rag/documents", { method: "POST", body: form, },);
+    expect(response.status,).toBe(201,);
+    const uploaded = await response.json() as { documentId: string; chunks: number };
+    expect(uploaded.chunks,).toBe(1,);
+
+    const readResponse = await send(app, `/api/rag/documents/${uploaded.documentId}`,);
+    const read = await readResponse.json() as { document: { title?: string; sourceKind: string }; chunks: unknown[] };
+    expect(read.document.title,).toBe("iria.txt",);
+    expect(read.document.sourceKind,).toBe("manual",);
+    expect(read.chunks,).toHaveLength(1,);
+
+    const repeat = await uploadJson(app, {
+      worldId,
+      sourceId: "iria",
+      title: "iria.txt",
+      text: "Iria guards the tide gate.",
+    },);
+
+    expect(repeat.status,).toBe(200,);
+    const repeated = await repeat.json() as { documentId: string; status: string; chunks: number };
+    expect(repeated.documentId,).toBe(uploaded.documentId,);
+    expect(repeated.status,).toBe("unchanged",);
+    expect(repeated.chunks,).toBe(1,);
+  });
+
+  test("keeps retrieval scoped to the requested world", async () => {
+    await uploadDoc(worldId, "drowned-city", "Drowned City", "The drowned city lies beneath the tide.",);
+    await uploadDoc(otherWorldId, "secret-city", "Secret City", "Hidden tide secret in another world.",);
+    const app = appAs(ownerId,);
+
+    const first = await send(app, `/api/rag/retrieve?q=tide&worldId=${worldId}`,);
+    const firstBody = await first.json() as { chunks: Array<{ title?: string }> };
+    expect(firstBody.chunks.map((c,) => c.title),).toEqual(["Drowned City",],);
+
+    const second = await send(app, `/api/rag/retrieve?q=tide&worldId=${otherWorldId}`,);
+    const secondBody = await second.json() as { chunks: Array<{ title?: string }> };
+    expect(secondBody.chunks.map((c,) => c.title),).toEqual(["Secret City",],);
+  });
+
+  test("rejects unauthenticated uploads and retrieval", async () => {
+    const anon = appAs(null,);
+    const upload = await uploadJson(anon, { worldId, text: "alpha", },);
+    expect(upload.status,).toBe(401,);
+    const retrieve = await send(anon, `/api/rag/retrieve?q=alpha&worldId=${worldId}`,);
+    expect(retrieve.status,).toBe(401,);
+  });
+
+  test("denies uploads and hides documents from callers without world access", async () => {
+    const ownerApp = appAs(ownerId,);
+    const uploaded = await uploadDoc(worldId, "private-doc", "Private Doc", "Private tide notes.",);
+    const otherApp = appAs(otherId,);
+
+    const upload = await uploadJson(otherApp, { worldId, text: "poison", },);
+    expect(upload.status,).toBe(403,);
+
+    const retrieve = await send(otherApp, `/api/rag/retrieve?q=tide&worldId=${worldId}`,);
+    expect(retrieve.status,).toBe(404,);
+
+    const read = await send(otherApp, `/api/rag/documents/${uploaded.documentId}`,);
+    expect(read.status,).toBe(404,);
+
+    const missing = await send(ownerApp, "/api/rag/documents/ragdoc_missing",);
+    expect(missing.status,).toBe(404,);
+  });
+
+  test("validates upload bodies, query parameters, and content types", async () => {
+    const app = appAs(ownerId,);
+    const emptyText = await uploadJson(app, { worldId, text: "   ", },);
+    expect(emptyText.status,).toBe(400,);
+    const missingWorld = await uploadJson(app, { text: "alpha", },);
+    expect(missingWorld.status,).toBe(400,);
+    const badJson = await send(app, "/api/rag/documents", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: "{not-json",
+    },);
+
+    expect(badJson.status,).toBe(400,);
+    const binary = await uploadJson(app, { worldId, text: "bad\0text", },);
+    expect(binary.status,).toBe(400,);
+    const wrongType = await send(app, "/api/rag/documents", {
+      method: "POST",
+      headers: { "content-type": "text/plain", },
+      body: "plain text",
+    },);
+
+    expect(wrongType.status,).toBe(400,);
+    const multipartForm = new FormData();
+    multipartForm.set("worldId", worldId,);
+    const noContent = await send(app, "/api/rag/documents", { method: "POST", body: multipartForm, },);
+    expect(noContent.status,).toBe(400,);
+
+    const missingQuery = await send(app, `/api/rag/retrieve?worldId=${worldId}`,);
+    expect(missingQuery.status,).toBe(400,);
+    const missingWorldRetrieve = await send(app, "/api/rag/retrieve?q=tide",);
+    expect(missingWorldRetrieve.status,).toBe(400,);
+    const badTopK = await send(app, `/api/rag/retrieve?q=tide&worldId=${worldId}&topK=0`,);
+    expect(badTopK.status,).toBe(400,);
+  });
+
+  test("returns 500 when retrieval fails", async () => {
+    const broken = await createTestDb();
+    try {
+      await sql`DROP TABLE rag_chunks_fts`.execute(broken.db,);
+      const user = `broken-${crypto.randomUUID()}`;
+      await insertUsers(broken.db, user, "Broken", { id: user, },);
+      const world = `broken-world-${crypto.randomUUID()}`;
+      await insertWorlds(broken.db, user, "Broken World", { id: world, visibility: WorldVisibility.Private, },);
+
+      const app = new Elysia({ name: "test-rag-broken", },)
+        .derive(() => ({ userId: user, userRole: "user", }))
+        .use(ragRoutes({ database: broken.db, }, "/api",),) as unknown as Elysia;
+
+      const response = await send(app, `/api/rag/retrieve?q=tide&worldId=${world}`,);
+      expect(response.status,).toBe(500,);
+    } finally {
+      await destroyTestDb(broken,);
+    }
+  });
+});

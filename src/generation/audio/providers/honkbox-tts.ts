@@ -87,10 +87,12 @@ export function createHonkboxTtsProvider(opts: HonkboxTtsOptions,): AudioProvide
         return { ok: false, error: "text is required: the text to synthesize", status: 400, };
       }
 
+      const requestVoice = request.voice?.trim();
+      const wireVoice = requestVoice || voice;
       const body = safeJsonStringify({
         model: opts.model ?? "",
         text,
-        ...(voice ? { voice, } : {}),
+        ...(wireVoice ? { voice: wireVoice, } : {}),
       },);
 
       if (!body.ok) {

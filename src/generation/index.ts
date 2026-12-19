@@ -126,6 +126,21 @@ export { OpenAiCompatibleProvider, } from "./providers/openai-compatible";
 export { buildFailoverList, } from "./providers/registry";
 // TODO: export additional providers when implemented.
 
+export {
+  branchPrefixHash,
+  branchPrefixHashAt,
+  buildCheckpoint,
+  type CheckpointCompactionOptions,
+  type CheckpointMessageInput,
+  compactWithCheckpoint,
+  findReusableCheckpoint,
+  loadCheckpoint,
+  MAX_CHECKPOINT_SUMMARY_CHARS,
+  saveCheckpoint,
+  SUMMARY_CHECKPOINT_METADATA_KEY,
+  type SummaryCheckpoint,
+} from "./summary-checkpoint";
+
 export type {
   AssetPipelineKind,
   AssetPipelineRequest,

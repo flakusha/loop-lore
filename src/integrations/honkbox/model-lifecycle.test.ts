@@ -120,7 +120,7 @@ describe("createHonkboxModelLifecycleBridge gating", () => {
     ],);
   });
 
-  test("blank slug/id and blank base URL answer locally with zero calls", async () => {
+  test("blank slug/id, dot segments and blank base URL answer locally with zero calls", async () => {
     const { bridge, calls, } = okBridge(lifecycle(),);
     expect(await bridge.getModelFit("  ",),).toMatchObject({
       ok: false,
@@ -129,6 +129,21 @@ describe("createHonkboxModelLifecycleBridge gating", () => {
     },);
 
     expect(await bridge.getDownload("",),).toMatchObject({ ok: false, reason: "unavailable", operation: "download", },);
+
+    for (const dot of [".", "..",]) {
+      expect(await bridge.getModelFit(dot,),).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+        operation: "modelFit",
+      },);
+
+      expect(await bridge.getDownload(dot,),).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+        operation: "download",
+      },);
+    }
+
     expect(calls,).toEqual([],);
 
     const blank = stubTransport(() => Response.json({},));

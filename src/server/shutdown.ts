@@ -18,7 +18,7 @@ import { asError, } from "../utils";
 const CLEAN_EXIT_CODE = 0;
 /** Exit code for a crash-path shutdown (a supervisor must see non-zero). */
 const CRASH_EXIT_CODE = 1;
-/** Logger flush budget before a forced exit. */
+/** Budget for the whole teardown before a forced non-zero exit. */
 const SHUTDOWN_TIMEOUT = 5000;
 
 /** Resources the shutdown path owns and releases, in order. */
@@ -40,6 +40,8 @@ export interface ShutdownOptions {
   /** Under a watchdog, skip the crash handlers so an uncaught exception exits
    * non-zero and the supervisor observes the crash instead of a graceful exit. */
   installCrashHandlers?: boolean;
+  /** Bound on the whole teardown sequence before a forced non-zero exit. */
+  shutdownTimeoutMs?: number;
 }
 
 /** Register hard-exit, signal, and fatal-error shutdown handlers. */
@@ -47,7 +49,7 @@ export function registerShutdownHandlers(
   resources: ShutdownResources,
   options: ShutdownOptions = {},
 ): void {
-  const { installCrashHandlers = true, } = options;
+  const { installCrashHandlers = true, shutdownTimeoutMs = SHUTDOWN_TIMEOUT, } = options;
   const {
     domainConfigWatcher,
     backgroundServices,
@@ -68,36 +70,50 @@ export function registerShutdownHandlers(
   },);
 
   const shutdown = async ({ exitCode, }: { exitCode: number },): Promise<void> => {
-    domainConfigWatcher?.__close?.();
-    backgroundServices.stop();
-    getScheduler()?.stop();
-    await flushActiveStore();
-    // Drain the durable job journal before anything exits: put/release writes
-    // still queued here would otherwise never reach background_jobs, leaving
-    // boot reconciliation with nothing to fail and clients polling 404s.
-    try {
-      await getJobJournal()?.flush();
-    } catch (err) {
-      logger.error("[shutdown] job journal flush failed; continuing teardown", asError(err,),);
-    }
-
-    await serverManager.stopAll();
-    closeHarnessRuntime();
-    await unloadAllPlugins();
-    await stdioProxy?.close();
-    httpServer.stop();
-    httpsServer?.stop();
-    instanceLock?.release();
-
-    const flushed = logger.flush();
+    // One bound covers the entire teardown (including logger flush): a stuck
+    // server stop, plugin unload, or stdio close must still exit. The forced
+    // exit is non-zero so the exit handler leaves the clean-boot sentinel set.
     const timer = setTimeout(() => {
-      process.stderr.write(`[logger] flush timed out after ${SHUTDOWN_TIMEOUT}ms\n`,);
-      process.exit(1,);
-    }, SHUTDOWN_TIMEOUT,);
+      process.stderr.write(`[shutdown] teardown timed out after ${shutdownTimeoutMs}ms; forcing exit\n`,);
+      try {
+        // Best-effort only; a hanging logger flush must not block the exit.
+        void Promise.resolve(logger.flush(),).catch(() => undefined);
+      } catch {
+        /* last resort */
+      }
 
-    await flushed;
-    clearTimeout(timer,);
-    process.exit(exitCode,);
+      process.exit(CRASH_EXIT_CODE,);
+    }, shutdownTimeoutMs,);
+
+    try {
+      domainConfigWatcher?.__close?.();
+      backgroundServices.stop();
+      getScheduler()?.stop();
+      await flushActiveStore();
+      // Drain the durable job journal before anything exits: put/release writes
+      // still queued here would otherwise never reach background_jobs, leaving
+      // boot reconciliation with nothing to fail and clients polling 404s.
+      try {
+        await getJobJournal()?.flush();
+      } catch (err) {
+        logger.error("[shutdown] job journal flush failed; continuing teardown", asError(err,),);
+      }
+
+      await serverManager.stopAll();
+      closeHarnessRuntime();
+      await unloadAllPlugins();
+      await stdioProxy?.close();
+      httpServer.stop();
+      httpsServer?.stop();
+      instanceLock?.release();
+
+      await logger.flush();
+      clearTimeout(timer,);
+      process.exit(exitCode,);
+    } catch (err) {
+      clearTimeout(timer,);
+      throw err;
+    }
   };
 
   /** Run shutdown, guaranteeing a rejected step still exits the process. */

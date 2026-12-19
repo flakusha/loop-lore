@@ -14,9 +14,9 @@ import {
   peekHonkboxTtsVoices,
 } from "./honkbox-tts";
 
-/** One request shape; only the prompt varies. */
-function request(prompt: string,): AudioGenRequest {
-  return { prompt, seconds: 1, };
+/** One request shape; extra fields override the base request. */
+function request(prompt: string, extra: Partial<AudioGenRequest> = {},): AudioGenRequest {
+  return { prompt, seconds: 1, ...extra, };
 }
 
 /** Each test owns a distinct loopback port so stubs never collide. */
@@ -105,6 +105,24 @@ describe("createHonkboxTtsProvider", () => {
         await provider.generate(request("hello",),);
         const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
         expect(body.voice,).toBe("af-heart",);
+      },
+    );
+  });
+
+  test("a request voice overrides the factory voice", async () => {
+    const url = baseUrl(19102,);
+    const provider = createHonkboxTtsProvider({
+      baseUrl: url,
+      probe: probe(true,),
+      voice: "af-heart",
+    },);
+
+    await withStubbedFetch(
+      () => new Response(new Uint8Array([1,],), { status: 200, },),
+      async (calls,) => {
+        await provider.generate(request("hello", { voice: " am-adam ", },),);
+        const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
+        expect(body.voice,).toBe("am-adam",);
       },
     );
   });

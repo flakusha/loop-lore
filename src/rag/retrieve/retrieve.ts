@@ -9,7 +9,7 @@
  * citation-ready chunk records. Empty queries, missing scope, or no hits
  * return `[]` instead of throwing.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, type SqlBool, } from "kysely";
 import { estimateTokens, } from "../../chat/token-utils";
 import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db";
@@ -18,9 +18,11 @@ import { rerankViaLlamaCpp, resolveRerankModel, } from "../../memory/rerank";
 import { searchFtsCandidates, } from "./fts";
 import { fuseCandidates, } from "./hybrid";
 import {
+  buildRetrieveScopeClause,
   DEFAULT_RAG_MAX_TOKENS,
   DEFAULT_RAG_MIN_SCORE,
   DEFAULT_RAG_TOP_K,
+  type NormalizedRetrieveScope,
   normalizeRetrieveScope,
   type RagRerankFn,
   type RankedCandidate,
@@ -49,6 +51,33 @@ interface ChunkRow {
 
 function positiveInteger(value: number | undefined, fallback: number,): number {
   return value !== undefined && Number.isInteger(value,) && value > 0 ? value : fallback;
+}
+
+/**
+ * Whether the scoped corpus has at least one stored vector for this model.
+ * Skipping the query embedder keeps lexical-only corpora off the network.
+ * @param db - typed Kysely instance
+ * @param scope - normalized scope
+ * @param model - embedding model name
+ * @returns true when a scoped ready embedding row exists
+ */
+async function hasScopedEmbeddings(
+  db: Kysely<DB>,
+  scope: NormalizedRetrieveScope,
+  model: string,
+): Promise<boolean> {
+  const row = await db
+    .selectFrom("rag_chunk_embeddings",)
+    .innerJoin("rag_chunks", "rag_chunks.id", "rag_chunk_embeddings.chunk_id",)
+    .innerJoin("rag_documents", "rag_documents.id", "rag_chunks.document_id",)
+    .select("rag_chunk_embeddings.chunk_id",)
+    .where("rag_chunk_embeddings.model", "=", model,)
+    .where("rag_documents.status", "=", "ready",)
+    .where(sql<SqlBool>`${buildRetrieveScopeClause(scope, "rag_documents",)}`,)
+    .limit(1,)
+    .executeTakeFirst();
+
+  return row !== undefined;
 }
 
 function finiteNumber(value: number | undefined, fallback: number,): number {
@@ -146,13 +175,15 @@ export async function retrieveRagContext(
   const candidateLimit = Math.max(topK * CANDIDATE_MULTIPLIER, MIN_CANDIDATE_LIMIT,);
   const model = opts.model?.trim() || resolveEmbedModel();
 
-  const embed = opts.embed ?? embedText;
   let queryVector: Float32Array | null = null;
-  try {
-    queryVector = await embed(text,);
-  } catch {
-    // Degrade to lexical-only retrieval when the embedding provider is down.
-    queryVector = null;
+  if (await hasScopedEmbeddings(db, scope, model,)) {
+    const embed = opts.embed ?? embedText;
+    try {
+      queryVector = await embed(text,);
+    } catch {
+      // Degrade to lexical-only retrieval when the embedding provider is down.
+      queryVector = null;
+    }
   }
 
   const lexical = await searchFtsCandidates(db, scope, text, candidateLimit,);

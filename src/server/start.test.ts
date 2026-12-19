@@ -50,6 +50,8 @@ let bootStoredProvider: string | undefined;
 let bootWarnings: { message: string; meta: Record<string, unknown> }[] = [];
 // Contexts the mocked recovery registry received during boot (per-test reset).
 let recoveryContexts: RestartContext[] = [];
+// Order of recovery/scheduler boot steps (per-test reset).
+let bootOrder: string[] = [];
 
 // Real seams captured BEFORE the module mocks below replace their specifiers.
 const { createSqliteDialect, } = await import("../db/index");
@@ -109,7 +111,10 @@ if (ISOLATED) {
   mock.module("../config/load", () => ({ loadConfig: () => currentConfig, }),);
   mock.module("../cron", () => ({
     getScheduler: () => ({ stop: () => {}, }),
-    startAppScheduler: () => ({ stop: () => {}, }),
+    startAppScheduler: () => {
+      bootOrder.push("scheduler-start",);
+      return { stop: () => {}, };
+    },
   }),);
 
   // Spread the real barrel: mock.module persists for the whole serial run,
@@ -153,7 +158,10 @@ if (ISOLATED) {
   mock.module("./restart-recovery", () => ({
     createBootReconcilers: () => [],
     runRestartRecovery: async (context: RestartContext,) => {
+      bootOrder.push("recovery-start",);
       recoveryContexts.push(context,);
+      await Promise.resolve();
+      bootOrder.push("recovery-end",);
       return {};
     },
   }),);
@@ -442,6 +450,14 @@ describeOrSkip("start", () => {
     } finally {
       setJobJournal(undefined,);
     }
+  });
+
+  test("completes restart recovery before starting the app scheduler", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    bootOrder = [];
+    await start();
+    expect(bootOrder,).toEqual(["recovery-start", "recovery-end", "scheduler-start",],);
   });
 
   test("shutdown flushes the durable job journal before process exit", async () => {

@@ -17,6 +17,7 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { setConfig, } from "../admin/config";
 import type { DB, } from "../db/schema";
 import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { configMenuRoutes, } from "./config-menu";
@@ -189,5 +190,32 @@ describe("config-menu routes", () => {
     // Regression: GET used to serve the static catalog default only, so a
     // persisted admin preference reverted in the UI after reload.
     expect(field?.default,).toBe(false,);
+  });
+
+  test("GET does not leak persisted secret values while overlaying non-secrets", async () => {
+    const secretKey = "tui.sessionToken";
+    const secretValue = `secret-token-${crypto.randomUUID()}`;
+    await setConfig(db, secretKey, secretValue,);
+    await setConfig(db, "server.port", "3456",);
+
+    const app = makeApp(db, "admin",);
+    const get = await app.handle(new Request("http://localhost/api/v1/config-menu",),);
+    expect(get.status,).toBe(200,);
+
+    const raw = await get.text();
+    expect(raw,).not.toContain(secretValue,);
+
+    const body = JSON.parse(raw,) as {
+      sections: { fields: { key: string; default?: unknown }[] }[];
+    };
+
+    const fields = body.sections.flatMap((s,) => s.fields);
+    const secretField = fields.find((f,) => f.key === secretKey);
+    const portField = fields.find((f,) => f.key === "server.port");
+
+    expect(secretField,).toBeDefined();
+    expect(secretField?.default,).not.toBe(secretValue,);
+    expect(portField,).toBeDefined();
+    expect(portField?.default,).toBe(3456,);
   });
 });

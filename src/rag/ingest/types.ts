@@ -45,6 +45,8 @@ export interface IngestOptions {
   maxChunkChars?: number;
   /** Characters repeated from the previous chunk. */
   overlapChars?: number;
+  /** When false, store chunks lexically without calling the embedder. Defaults to true. */
+  embeddings?: boolean;
 }
 
 /** Outcome of one ingest call. */

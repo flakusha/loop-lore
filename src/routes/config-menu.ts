@@ -14,7 +14,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getAllConfig, setConfig, } from "../admin/config";
-import { validateEditableConfigValue, } from "../admin/config-keys";
+import { isSecretConfigKeyName, validateEditableConfigValue, } from "../admin/config-keys";
 import { buildConfigMenu, type ConfigMenuField, type ConfigMenuSection, } from "../config/sections/menu";
 import type { DB, } from "../db/schema";
 import { can, } from "../users/permissions";
@@ -84,7 +84,8 @@ function overlayPersistedValues(
     if (section.scope !== "admin") { continue; }
     for (const field of section.fields) {
       const stored = persisted.get(field.key,);
-      if (stored !== undefined) {
+      // Persisted secret values must never leak into the catalog payload.
+      if (stored !== undefined && !field.secret && !isSecretConfigKeyName(field.key,)) {
         field.default = typedStoredValue(stored, field.type,);
       }
     }

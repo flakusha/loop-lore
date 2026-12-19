@@ -16,6 +16,12 @@ export interface AudioGenRequest {
   seed?: number;
   /** Procedural texture id — consumed by the local provider only. */
   texture?: string;
+  /** Optional voice id override for this request; provider default when unset. */
+  voice?: string;
+  /** Optional speaker label or voice choice for providers that support it. */
+  speaker?: string;
+  /** Optional delivery emotion for providers that support it. */
+  emotion?: string;
 }
 
 /** Success carries the generated track bytes. */

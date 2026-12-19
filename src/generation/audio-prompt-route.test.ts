@@ -113,6 +113,81 @@ describe("handleAudioGeneration", () => {
     expect(links.some((l,) => l.entity_type === "chat" && l.entity_id === chatId),).toBe(true,);
   });
 
+  describe("voice fields", () => {
+    let seen: AudioGenRequest[] = [];
+    const recordingProvider: AudioProvider = {
+      id: "test:voice-fields",
+      async generate(request,) {
+        seen.push(request,);
+        return { ok: true, buffer: Buffer.from("voice-audio",), mimeType: "audio/wav", };
+      },
+    };
+
+    beforeAll(() => {
+      registerAudioProvider(recordingProvider,);
+    },);
+
+    beforeEach(() => {
+      seen = [];
+    },);
+
+    afterAll(() => {
+      unregisterAudioProvider(recordingProvider.id,);
+    },);
+
+    test("forwards voice, speaker and emotion to the provider", async () => {
+      const res = await handleAudioGeneration(
+        {
+          prompt: "hello",
+          provider: recordingProvider.id,
+          voice: " af-heart ",
+          speaker: "Iria",
+          emotion: "warm",
+        },
+        db,
+        ownerId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen,).toHaveLength(1,);
+      expect(seen[0],).toMatchObject({
+        prompt: "hello",
+        voice: "af-heart",
+        speaker: "Iria",
+        emotion: "warm",
+      },);
+    });
+
+    test("omits fields from the provider request when unset or blank", async () => {
+      const res = await handleAudioGeneration(
+        { prompt: "hello", provider: recordingProvider.id, voice: "   ", },
+        db,
+        ownerId,
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(seen,).toHaveLength(1,);
+      expect("voice" in seen[0]!,).toBe(false,);
+      expect("speaker" in seen[0]!,).toBe(false,);
+      expect("emotion" in seen[0]!,).toBe(false,);
+    });
+
+    test("400s on non-string or over-long fields before provider dispatch", async () => {
+      const invalidBodies: unknown[] = [
+        { prompt: "hello", provider: recordingProvider.id, voice: 42, },
+        { prompt: "hello", provider: recordingProvider.id, speaker: "x".repeat(129,), },
+        { prompt: "hello", provider: recordingProvider.id, emotion: "x".repeat(129,), },
+      ];
+
+      for (const body of invalidBodies) {
+        const res = await handleAudioGeneration(body, db, ownerId,);
+        expect(res.status,).toBe(400,);
+      }
+
+      expect(seen,).toEqual([],);
+    });
+  });
+
   describe("workflow selection", () => {
     const configuredWorkflow = "test-configured-audio-workflow";
     let seen: Array<string | undefined> = [];

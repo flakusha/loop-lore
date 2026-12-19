@@ -217,3 +217,64 @@ describe("graceful shutdown journal flush failure", () => {
     }
   });
 });
+
+describe("graceful shutdown global timeout", () => {
+  test("forces a non-zero exit when server teardown hangs", async () => {
+    const proc = process as unknown as { on: typeof process.on; exit: typeof process.exit };
+    const originalOn = proc.on;
+    const originalExit = proc.exit;
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const exitCodes: number[] = [];
+    const flushCalls: string[] = [];
+    const exited = Promise.withResolvers<void>();
+    let stopCalled = false;
+
+    try {
+      proc.on = ((event: string, handler: (...args: unknown[]) => void,) => {
+        handlers.set(event, handler,);
+        return process;
+      }) as typeof process.on;
+
+      proc.exit = ((code?: number,) => {
+        exitCodes.push(code ?? 0,);
+        exited.resolve();
+      }) as typeof process.exit;
+
+      registerShutdownHandlers({
+        domainConfigWatcher: undefined,
+        backgroundServices: { stop: () => {}, },
+        serverManager: {
+          // Never resolves: proves the global bound forces the exit.
+          stopAll: () => {
+            stopCalled = true;
+            return new Promise<void>(() => {},);
+          },
+          killAllSync: () => {},
+        },
+        stdioProxy: undefined,
+        httpServer: { stop: () => {}, },
+        httpsServer: undefined,
+        logger: {
+          flush: () => {
+            flushCalls.push("logger-flush",);
+            return Promise.resolve();
+          },
+          fatal: () => {},
+        } as never,
+      }, { installCrashHandlers: false, shutdownTimeoutMs: 20, },);
+
+      const sigterm = handlers.get("SIGTERM",);
+      expect(sigterm,).toBeDefined();
+      sigterm?.();
+      await exited.promise;
+
+      expect(stopCalled,).toBe(true,);
+      expect(exitCodes,).toEqual([1,],);
+      expect(flushCalls.length,).toBeGreaterThanOrEqual(1,);
+    } finally {
+      exited.resolve();
+      proc.on = originalOn;
+      proc.exit = originalExit;
+    }
+  });
+});

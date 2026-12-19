@@ -307,6 +307,24 @@ async function loadTarget(opts: HonkboxModelsRouteOpts,): Promise<HonkboxTargetL
   return { ok: true, target: { endpoint, capabilities, probeReason, }, };
 }
 
+/** Normalize the bridge payload into download rows for done observation.
+ * Accepts either the `{ downloads: [...] }` wrapper or a direct array, since
+ * the upstream list shape is not normalized by the read bridge.
+ */
+function downloadRows(
+  data: unknown,
+  operation: HonkboxModelReadOperation,
+): unknown[] {
+  if (operation === "download") { return [data,]; }
+  if (Array.isArray(data,)) { return data; }
+  if (data !== null && typeof data === "object") {
+    const wrapped = (data as { downloads?: unknown }).downloads;
+    if (Array.isArray(wrapped,)) { return wrapped; }
+  }
+
+  return [];
+}
+
 /** Download ids already rescanned after a poll-observed `done`. */
 // ponytail: in-memory seen-set lost on restart (one extra rescan per done download after a restart); persist it only if rescan cost ever matters.
 const rescannedDoneDownloads = new Set<string>();
@@ -326,11 +344,7 @@ function observeDoneDownloads(
   data: unknown,
 ): void {
   if (operation !== "downloads" && operation !== "download") { return; }
-  const rows: unknown[] = operation === "download"
-    ? [data,]
-    : (data !== null && typeof data === "object" && Array.isArray((data as { downloads?: unknown }).downloads,))
-    ? (data as { downloads: unknown[] }).downloads
-    : [];
+  const rows = downloadRows(data, operation,);
 
   for (const row of rows) {
     if (row === null || typeof row !== "object") { continue; }

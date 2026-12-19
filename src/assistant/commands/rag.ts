@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 400
+
 /**
- * /rag-search, /rag-ask — RAG retrieval over world/character lore.
+ * /rag-search, /rag-ask — world-scoped RAG retrieval over ingested documents.
  *
- * Searches world_lore_entries and actor_lore_entries using keyword matching,
- * plus the blind-token tier over `*_lore_search_tokens` when
- * `ENABLE_TOKEN_INDEXING=1` (silent no-op otherwise — same contract as the
- * message tier in `src/search/`). When the RAG epic lands, swap to FTS5 over
- * the documents table.
+ * Both commands resolve the active world, enforce world access, and query the
+ * shared RAG service (scoped FTS + optional vector candidates). No results or
+ * retrieval failures stay handled command results rather than throws.
  */
 
 import type { Kysely, } from "kysely";
@@ -16,11 +16,20 @@ import { callAux, } from "../../aux-pipeline";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
+import { createRagService, } from "../../rag";
+import type { RetrievedChunk, } from "../../rag/retrieve/types";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
 import { quotaGate, } from "../quota/gate";
 import { wrapSection, } from "../xml-utils";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+
+const RAG_COMMAND_TOP_K = 10;
+const RETRIEVAL_FAILED = "**RAG unavailable:** retrieval failed.";
+
+function chunkLabel(chunk: RetrievedChunk,): string {
+  return chunk.title?.trim() || chunk.sourceId || chunk.documentId;
+}
 
 interface LoreHit {
   id: string;
@@ -28,24 +37,13 @@ interface LoreHit {
   content: string;
   source: "world" | "actor";
   score: number;
-  /** True when matched only via HMAC token (blind-index tier). */
   encryptedMatch?: boolean;
 }
 
-/** Resolve the lore table backing one source domain. */
 function loreTable(source: "world" | "actor",): "world_lore_entries" | "actor_lore_entries" {
   return source === "world" ? "world_lore_entries" : "actor_lore_entries";
 }
 
-/**
- * Hydrate one domain's token matches into lore hits, applying the same
- * visibility filters as the keyword tier (enabled entries in this world).
- * @param db - typed Kysely instance
- * @param source - which lore table the matches came from
- * @param matches - token matches to hydrate
- * @param worldId - world ID for scoping
- * @returns lore hits scored by shared-token count
- */
 async function hydrateTokenHits(
   db: Kysely<DB>,
   source: "world" | "actor",
@@ -72,14 +70,8 @@ async function hydrateTokenHits(
   }));
 }
 
-/**
- * Search lore entries for keyword matches.
- * @param db - typed Kysely instance
- * @param query - search query
- * @param worldId - world ID for scoping
- * @returns ranked lore hits
- */
-async function searchLore(db: Kysely<DB>, query: string, worldId: string,): Promise<LoreHit[]> {
+/** Legacy keyword + token search over world/actor lore entries. */
+async function searchLoreHits(db: Kysely<DB>, query: string, worldId: string,): Promise<LoreHit[]> {
   const terms = query.toLowerCase().split(/[^a-z0-9]+/,).filter((t,) => t.length > 0);
   if (terms.length === 0) { return []; }
 
@@ -99,31 +91,60 @@ async function searchLore(db: Kysely<DB>, query: string, worldId: string,): Prom
     }
   }
 
-  // Token tier (ENABLE_TOKEN_INDEXING): blind-token matches over the lore
-  // search-token tables, derived with the world owner's key. Silent no-op
-  // when the flag is off or the owner has no usable secret — same contract
-  // as the message token tier. Keyword hits win on id collisions (their
-  // score already counts the matched terms).
   const seen = new Set(hits.map((h,) => h.id),);
   const tokenMatches = (await matchLoreEntriesByTokens(db, { worldId, query, },))
     .filter((m,) => !seen.has(m.entryId,));
 
   const tokenHits = [
-    ...await hydrateTokenHits(
-      db,
-      "world",
-      tokenMatches.filter((m,) => m.source === "world"),
-      worldId,
-    ),
-    ...await hydrateTokenHits(
-      db,
-      "actor",
-      tokenMatches.filter((m,) => m.source === "actor"),
-      worldId,
-    ),
+    ...await hydrateTokenHits(db, "world", tokenMatches.filter((m,) => m.source === "world"), worldId,),
+    ...await hydrateTokenHits(db, "actor", tokenMatches.filter((m,) => m.source === "actor"), worldId,),
   ];
 
-  return [...hits, ...tokenHits,].sort((a, b,) => b.score - a.score).slice(0, 10,);
+  return [...hits, ...tokenHits,].sort((a, b,) => b.score - a.score).slice(0, RAG_COMMAND_TOP_K,);
+}
+
+function loreHitsToChunks(hits: LoreHit[],): RetrievedChunk[] {
+  return hits.map((hit,) => ({
+    chunkId: `lore:${hit.source}:${hit.id}`,
+    documentId: `lore:${hit.source}:${hit.id}`,
+    sourceKind: hit.source,
+    sourceId: hit.id,
+    title: hit.name,
+    content: hit.content,
+    score: hit.score,
+    chunkIndex: 0,
+  }));
+}
+
+type RetrievalResult =
+  | { error: CommandResult; hits?: undefined }
+  | { error?: undefined; hits: RetrievedChunk[] };
+
+/**
+ * Retrieve world-scoped chunks through the shared RAG service, converting any
+ * retrieval failure into a handled command result.
+ * @param db - typed Kysely instance
+ * @param query - raw command query
+ * @param worldId - active world scope
+ * @returns retrieved chunks, or an error command result
+ */
+async function retrieveHits(
+  db: Kysely<DB>,
+  query: string,
+  worldId: string,
+): Promise<RetrievalResult> {
+  try {
+    const hits = await createRagService({ db, },).retrieve(query, {
+      scope: { worldId, },
+      topK: RAG_COMMAND_TOP_K,
+    },);
+
+    if (hits.length > 0) { return { hits, }; }
+
+    return { hits: loreHitsToChunks(await searchLoreHits(db, query, worldId,),), };
+  } catch {
+    return { error: { systemMessage: RETRIEVAL_FAILED, handled: true, }, };
+  }
 }
 
 /** An error result that answers the RAG command outright. */
@@ -202,14 +223,16 @@ registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
   if (resolved.error) { return resolved.error; }
   const { db, worldId, } = resolved;
 
-  const hits = await searchLore(db, query, worldId,);
+  const retrieved = await retrieveHits(db, query, worldId,);
+  if (retrieved.error) { return retrieved.error; }
+  const hits = retrieved.hits;
   if (hits.length === 0) {
     return { systemMessage: `No results for "${query}".`, handled: true, };
   }
 
   const formatted = hits.map((h,) => {
     const excerpt = h.content.slice(0, 200,);
-    return `- **${h.name}** (${h.source}): ${excerpt}`;
+    return `- **${chunkLabel(h,)}** (${h.sourceKind}, chunk ${h.chunkIndex}): ${excerpt}`;
   },).join("\n",);
 
   return {
@@ -226,12 +249,19 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
   if (resolved.error) { return resolved.error; }
   const { db, config, worldId, } = resolved;
 
-  const hits = await searchLore(db, query, worldId,);
+  const retrieved = await retrieveHits(db, query, worldId,);
+  if (retrieved.error) { return retrieved.error; }
+  const hits = retrieved.hits;
   if (hits.length === 0) {
     return { systemMessage: `No results for "${query}".`, handled: true, };
   }
 
-  const context = hits.map((h,) => `[${h.source}] ${h.name}: ${h.content}`).join("\n\n",);
+  const context = hits
+    .map((h,) =>
+      `[chunk:${h.chunkId}] ${chunkLabel(h,)} (${h.sourceKind}/${h.sourceId}, chunk ${h.chunkIndex}): ${h.content}`
+    )
+    .join("\n\n",);
+
   // ragAsk resolves the answer base; the retrieved context is appended here.
   const messages = [
     {
@@ -252,7 +282,7 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
     return { systemMessage: "**RAG unavailable:** no answer service configured.", handled: true, };
   }
 
-  const citations = hits.map((h,) => `${h.name} (${h.source})`).join(", ",);
+  const citations = hits.map((h,) => `${chunkLabel(h,)} (${h.sourceKind}, ${h.chunkId})`).join(", ",);
   return {
     systemMessage: `${result.content}\n\n**Sources:** ${citations}`,
     action: "rag-answer",

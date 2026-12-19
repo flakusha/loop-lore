@@ -78,10 +78,12 @@ export function createOpenRouterTtsProvider(opts: OpenRouterTtsOptions = {},): A
         };
       }
 
+      const requestVoice = request.voice?.trim();
+      const wireVoice = requestVoice || voice;
       const body = safeJsonStringify({
         model,
         input: request.prompt,
-        ...(voice ? { voice, } : {}),
+        ...(wireVoice ? { voice: wireVoice, } : {}),
         response_format: "mp3",
       },);
 

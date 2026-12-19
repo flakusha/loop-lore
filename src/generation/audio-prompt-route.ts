@@ -25,6 +25,9 @@ const MAX_PROMPT = 2_000;
 /** Default track length when the caller does not ask for one. */
 const DEFAULT_SECONDS = 30;
 
+/** Max length accepted for optional TTS voice/speaker/emotion fields. */
+const MAX_TTS_FIELD = 128;
+
 interface AudioGenBody {
   /** Natural-language prompt for the audio model. */
   prompt?: string;
@@ -32,6 +35,12 @@ interface AudioGenBody {
   seconds?: number;
   /** Generation seed. */
   seed?: number;
+  /** Optional voice id override for TTS providers. */
+  voice?: string;
+  /** Optional speaker label or voice choice for TTS providers. */
+  speaker?: string;
+  /** Optional delivery emotion for TTS providers. */
+  emotion?: string;
   /** Audio provider id (default: first configured ComfyUI, else local). */
   provider?: string;
   /** Explicit workflow id; overrides the user's stored selection and config defaults. */
@@ -40,6 +49,30 @@ interface AudioGenBody {
   chatId?: string;
   /** Message the track belongs to; linkage requires access. */
   messageId?: string;
+}
+
+type OptionalTtsFields = { ok: true; voice?: string; speaker?: string; emotion?: string } | {
+  ok: false;
+  error: string;
+};
+
+/** Validate optional TTS fields and trim them; blank means absent. */
+function parseOptionalTtsFields(req: AudioGenBody,): OptionalTtsFields {
+  const values: { voice?: string; speaker?: string; emotion?: string } = {};
+  for (const field of ["voice", "speaker", "emotion",] as const) {
+    const raw: unknown = req[field];
+    if (raw === undefined || raw === null) { continue; }
+    if (typeof raw !== "string") { return { ok: false, error: `${field} must be a string`, }; }
+    const trimmed = raw.trim();
+    if (!trimmed) { continue; }
+    if (trimmed.length > MAX_TTS_FIELD) {
+      return { ok: false, error: `${field} must be 1..${MAX_TTS_FIELD} characters`, };
+    }
+
+    values[field] = trimmed;
+  }
+
+  return { ok: true, ...values, };
 }
 
 /**
@@ -74,6 +107,11 @@ export async function handleAudioGeneration(
       { error: `seconds must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
       { status: 400, },
     );
+  }
+
+  const tts = parseOptionalTtsFields(req,);
+  if (!tts.ok) {
+    return Response.json({ error: tts.error, status: 400, }, { status: 400, },);
   }
 
   const config = loadConfig();
@@ -123,6 +161,9 @@ export async function handleAudioGeneration(
     seconds: Math.round(seconds,),
     seed: typeof req.seed === "number" && Number.isFinite(req.seed,) ? req.seed : undefined,
     workflow,
+    ...(tts.voice ? { voice: tts.voice, } : {}),
+    ...(tts.speaker ? { speaker: tts.speaker, } : {}),
+    ...(tts.emotion ? { emotion: tts.emotion, } : {}),
   };
 
   const outcome = await generateAudio({ request, provider: req.provider, },);

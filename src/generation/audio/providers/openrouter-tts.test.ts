@@ -12,9 +12,9 @@ import { createOpenRouterTtsProvider, } from "./openrouter-tts";
 /** Base URL pinned by the tests — the provider reads it from the env otherwise. */
 const BASE_URL = "https://openrouter.ai/api/v1";
 
-/** Requests share one shape; only the prompt varies. */
-function request(prompt: string,): AudioGenRequest {
-  return { prompt, seconds: 1, };
+/** Requests share one shape; extra fields override the base request. */
+function request(prompt: string, extra: Partial<AudioGenRequest> = {},): AudioGenRequest {
+  return { prompt, seconds: 1, ...extra, };
 }
 
 /** Capture the fetch stub while it runs, then restore the global. */
@@ -98,6 +98,27 @@ describe("createOpenRouterTtsProvider", () => {
         if (outcome.ok) { return; }
         expect(outcome.status,).toBe(400,);
         expect(outcome.error,).toContain("Invalid request parameters",);
+      },
+    );
+  });
+
+  test("a request voice overrides the factory voice and unset preserves it", async () => {
+    const provider = createOpenRouterTtsProvider({
+      apiKey: "sk-test",
+      baseUrl: BASE_URL,
+      voice: "factory-voice",
+    },);
+
+    await withStubbedFetch(
+      () => new Response(new Uint8Array([1,],), { status: 200, },),
+      async (calls,) => {
+        await provider.generate(request("hello", { voice: " request-voice ", },),);
+        const overridden = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
+        expect(overridden.voice,).toBe("request-voice",);
+
+        await provider.generate(request("hello",),);
+        const preserved = JSON.parse(String(calls[1]!.init.body,),) as Record<string, unknown>;
+        expect(preserved.voice,).toBe("factory-voice",);
       },
     );
   });

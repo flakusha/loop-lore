@@ -183,6 +183,17 @@ describe("image job and observability", () => {
     );
   });
 
+  test("cancelHonkboxJob rejects dot-segment ids before any I/O", async () => {
+    await withMockFetch(
+      () => new Response("unexpected", { status: 500, },),
+      async (urls,) => {
+        const opts = { config: config(), probe: liveProbe(), };
+        await expect(cancelHonkboxJob(opts, "..",),).rejects.toThrow("one non-dot path segment",);
+        expect(urls,).toEqual([],);
+      },
+    );
+  });
+
   test("mid-run cancel and events stream hit the landed routes", async () => {
     await withMockFetch(
       () => new Response(JSON.stringify({ jobs: [], },), { status: 200, },),

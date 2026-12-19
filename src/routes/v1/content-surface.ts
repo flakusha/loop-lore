@@ -30,6 +30,7 @@ import { notificationsRoutes, } from "../notifications";
 import { nsfwRoutes, } from "../nsfw";
 import { nsfwModerationRoutes, } from "../nsfw-moderation";
 import { proactiveMessagingRoutes, } from "../proactive-messaging";
+import { ragRoutes, } from "../rag";
 import { promptTemplateRoutes, } from "../templates";
 
 /**
@@ -72,7 +73,8 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
     .use(modelComparisonsRoutes({ database, }, prefix,),)
     .use(modelComparisonsAnalyticsRoutes({ database, }, prefix,),)
     .use(comparisonsExportRoutes({ database, }, prefix,),)
-    .use(promptTemplateRoutes({ database, }, prefix,),);
+    .use(promptTemplateRoutes({ database, }, prefix,),)
+    .use(ragRoutes({ database, }, prefix,),);
 
   return app;
 }
