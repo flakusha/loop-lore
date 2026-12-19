@@ -503,6 +503,7 @@ describe("ProfileSelector honkbox modality", () => {
         modality: { input: ["image",], output: ["image",], },
       },],
     };
+
     let consulted = false;
     const { selector, } = makeSelector(
       [cfg("a", "a/good", "image-only",), cfg("c", "c/good", "unlisted",),],

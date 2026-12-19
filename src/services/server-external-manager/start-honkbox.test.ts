@@ -76,6 +76,7 @@ const phaseStubSrc = `#!${process.execPath}\n` +
   `const a=process.argv.slice(2);const g=(f)=>{const i=a.indexOf(f);return i<0?null:a[i+1]};\n` +
   `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:(req)=>{const u=new URL(req.url,);return u.pathname==="/ready"?Response.json({phase:"serving"},):new Response("down",{status:503,},);},},);\n` +
   `await new Promise(()=>{});\n`;
+
 writeFileSync(phaseStubPath, phaseStubSrc, { encoding: "utf8", mode: 0o755, },);
 
 // Exit stub: /ready stuck at scanning, then the process exits code 3.
@@ -85,6 +86,7 @@ const exitStubSrc = `#!${process.execPath}\n` +
   `Bun.serve({port:Number(g("--port"),),hostname:g("--host",)||"127.0.0.1",fetch:()=>Response.json({phase:"scanning"},),},);\n` +
   `setTimeout(()=>process.exit(3,),300,);\n` +
   `await new Promise(()=>{});\n`;
+
 writeFileSync(exitStubPath, exitStubSrc, { encoding: "utf8", mode: 0o755, },);
 
 beforeEach(() => {
@@ -218,6 +220,7 @@ test("startHonkbox warns by name when no apiKey is configured", async () => {
       String(c[0],).includes("no apiKey",) && String(c[0],).includes("env file is not used for API auth",)
     ),
   ).toBe(true,);
+
   inst?.process.kill();
 });
 

@@ -151,6 +151,7 @@ describe("rerankViaLlamaCpp", () => {
         server: { name: "honkbox", version: "0.9.4", },
         features: { rerank, },
       },);
+
       if (!parsed.ok) { throw new Error(parsed.error,); }
       return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 0, };
     };
@@ -179,6 +180,7 @@ describe("rerankViaLlamaCpp", () => {
       baseUrl: `http://127.0.0.1:${server.port}`,
       apiKey: "honkbox-secret",
     },);
+
     expect(lastAuth,).toBe("Bearer honkbox-secret",);
   });
 

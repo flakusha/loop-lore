@@ -76,6 +76,7 @@ describe("listRecipes", () => {
     await insertCraftingRecipes(db, "world-1", "Iron Axe", "smithing", "item-1", "2026-01-01", "2026-01-01", {
       id: "recipe-2",
     },);
+
     await insertCraftingRecipes(db, "world-1", "Iron Dagger", "smithing", "item-1", "2026-01-01", "2026-01-01", {
       id: "recipe-3",
     },);

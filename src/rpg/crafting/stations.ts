@@ -111,6 +111,7 @@ export class StationsService {
     const rows = (await applyListWindow(q, opts,).selectAll().execute()) as unknown as Parameters<
       typeof mapDef
     >[0][];
+
     return Array.from(rows, mapDef,);
   }
 
@@ -232,6 +233,7 @@ export class StationsService {
     const rows = (await applyListWindow(q, opts,).selectAll().execute()) as unknown as Parameters<
       typeof mapInstance
     >[0][];
+
     return Array.from(rows, mapInstance,);
   }
 

@@ -157,6 +157,7 @@ describe("AchievementsService", () => {
           AchievementTier.Bronze,
         );
       }
+
       const service = new AchievementsService(db,);
       expect(await service.listAchievements(),).toHaveLength(105,);
     });

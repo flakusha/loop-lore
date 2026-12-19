@@ -416,6 +416,7 @@ test("live queue/warnings/memory reads surface in the status view", async () => 
       },
     }),
   },);
+
   const res = await app.handle(new Request(URL_PATH,),);
   expect(res.status,).toBe(200,);
   const body = await res.json() as Record<string, any>;
