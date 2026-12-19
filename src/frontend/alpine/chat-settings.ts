@@ -89,6 +89,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       | "hidden"
       | "collapsed"
       | "visible";
+
     this._chatStreaming = chat?.streaming !== 0;
 
     this._chatOnline = Array.isArray(this.messages,) && this.messages.some((m,) => m.status === "confirmed");
