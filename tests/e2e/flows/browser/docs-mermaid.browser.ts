@@ -167,17 +167,20 @@ describe("Docs site mermaid renderer", () => {
         },);
 
         // Renderer runs after DOMContentLoaded via MutationObserver; wait
-        // until every .mermaid has an svg child (15s budget).
+        // until every .mermaid source block has an svg child (15s budget).
+        // The renderer also stamps class="mermaid" on the rendered <svg>
+        // itself, so select source blocks (div.mermaid) here — the svg
+        // element trivially has no svg child of its own.
         await page.waitForFunction(() => {
-          const blocks = document.querySelectorAll(".mermaid",);
+          const blocks = document.querySelectorAll("div.mermaid",);
           if (blocks.length === 0) { return false; }
           return Array.from(blocks,).every((el,) => el.querySelector("svg",));
         }, { timeout: 15_000, },);
 
         const svgCount = await page.locator(".mermaid svg",).count();
         expect(svgCount,).toBeGreaterThan(0,);
-        // Sanity: every .mermaid block rendered at least one svg
-        const blockCount = await page.locator(".mermaid",).count();
+        // Sanity: every .mermaid source block rendered at least one svg
+        const blockCount = await page.locator("div.mermaid",).count();
         expect(svgCount,).toBeGreaterThanOrEqual(blockCount,);
       } finally {
         errors.assert();
