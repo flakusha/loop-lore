@@ -160,4 +160,35 @@ describe("renderStreamMessage - final flush", () => {
     const html = renderStreamMessage("Bob", '<span title="hello', "attempt", markedParse, { isFinal: true, },);
     expect(includes(html, '<span title="hello',),).toBe(true,);
   });
+
+  test("never completes an unterminated meta refresh through the bubble wrapper", () => {
+    // The final wrapper after the content supplies both a closing quote
+    // (`class="actions"`) and a `>`; a released prefix would finish into a
+    // live <meta http-equiv=refresh> and navigate the page.
+    const TAILS = [
+      "<meta http-equiv=refresh content=0;url=https://evil.example",
+      '<meta http-equiv="refresh" content="0;url=https://evil.example',
+      '<meta content="0;url=https://evil.example" http-equiv="refresh',
+    ];
+
+    for (const tail of TAILS) {
+      const html = renderStreamMessage("Bob", tail, "attempt", markedParse, { isFinal: true, },);
+      expect(includes(html, "<meta",), `tail=${tail}`,).toBe(false,);
+      expect(includes(html, "http-equiv",), `tail=${tail}`,).toBe(false,);
+    }
+  });
+
+  test("streaming bubble holds an unterminated meta refresh until it settles", () => {
+    const sanitizer = createStreamingSanitizer();
+    const html = renderStreamMessageWithSanitizer(
+      "Bob",
+      "<meta http-equiv=refresh content=0;url=https://evil.example",
+      "attempt",
+      markedParse,
+      sanitizer,
+    );
+
+    expect(includes(html, "<meta",),).toBe(false,);
+    expect(includes(html, "http-equiv",),).toBe(false,);
+  });
 });

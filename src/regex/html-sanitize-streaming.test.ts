@@ -296,3 +296,74 @@ describe("sanitizeFinalHtml", () => {
     expect(sanitizeFinalHtml('<a href="https://exa',),).toBe("",);
   });
 });
+
+describe("unterminated dangerous void tags", () => {
+  // base/link/meta are stripped by DANGEROUS_TAGS only once they have a `>`.
+  // If a prefix is released, the bubble wrapper after the content supplies
+  // the `>` (and, for quoted values, the closing quote), completing the tag
+  // into the live element - e.g. a meta refresh that navigates the page.
+  const VOID_TAILS = [
+    "<meta http-equiv=refresh content=0;url=https://evil.example",
+    '<meta http-equiv="refresh" content="0;url=https://evil.example',
+    '<meta content="0;url=https://evil.example" http-equiv="refresh',
+    "<meta http-equiv=refresh",
+    "<meta charset=utf-8",
+    "<base href=https://evil.example",
+    '<base href="https://evil.example',
+    '<link rel=stylesheet href="https://evil.example/x.css',
+  ];
+
+  test("streaming holds an unterminated base/link/meta until it settles", () => {
+    for (const tail of VOID_TAILS) {
+      const sanitize = createStreamingSanitizer();
+      expect(sanitize(`<p>a</p>${tail}`,), `tail=${tail}`,).toBe("<p>a</p>",);
+    }
+  });
+
+  test("streaming never emits a meta refresh at any chunk split", () => {
+    const input = '<p>ok</p><meta http-equiv="refresh" content="0;url=https://evil.example">tail';
+    const sanitize = createStreamingSanitizer();
+    for (let cut = 1; cut <= input.length; cut++) {
+      expect(sanitize(input.slice(0, cut,),), `cut=${cut}`,).not.toContain("<meta",);
+    }
+
+    expect(sanitize(input,),).toBe(sanitizeHtml(input,),);
+  });
+
+  test("final flush drops an unterminated base/link/meta", () => {
+    for (const tail of VOID_TAILS) {
+      expect(sanitizeFinalHtml(`<p>a</p>${tail}`,), `tail=${tail}`,).toBe("<p>a</p>",);
+    }
+  });
+
+  /** Count `tag` elements in `html` with Bun's spec-compliant HTML parser. */
+  async function countElements(html: string, tag: string,): Promise<number> {
+    let count = 0;
+    const rewriter = new HTMLRewriter().on(tag, {
+      element() {
+        count++;
+      },
+    },);
+
+    await rewriter.transform(new Response(html,),).text();
+    return count;
+  }
+
+  test("the bubble wrapper would complete an unterminated meta prefix into a live meta", async () => {
+    // Models the final bubble suffix after the content: `</div>` plus the
+    // actions markup whose quote closes an open attribute value. The oracle
+    // is Bun's HTML parser, so the completion is real browser semantics, not
+    // string inspection.
+    const wrapperSuffix = '</div><div class="actions">';
+    for (
+      const tail of [
+        "<meta http-equiv=refresh content=0;url=https://evil.example",
+        '<meta content="0;url=https://evil.example',
+      ]
+    ) {
+      expect(await countElements(tail + wrapperSuffix, "meta",), `tail=${tail}`,).toBe(1,);
+      expect(await countElements(sanitizeFinalHtml(tail,) + wrapperSuffix, "meta",), `tail=${tail}`,)
+        .toBe(0,);
+    }
+  });
+});

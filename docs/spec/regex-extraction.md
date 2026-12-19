@@ -131,10 +131,27 @@ bubble payload:
   processing instructions or declarations (bogus comments ending at `>` in
   HTML) are content, not attribute delimiters. A quoted URL value is released
   early once its normalized prefix can no longer become a script URL; a
-  trailing incomplete character reference always keeps it held.
+  trailing incomplete character reference always keeps it held. An unquoted
+  URL value is always held for a different reason: an unquoted value ends at
+  the first `>`, and the wrapper after the content supplies one (`</div>`),
+  so a released prefix would be completed into a live tag on the same render.
+  A provably-safe URL does not make that harmless - `<base href=...>` changes
+  the document base URL and `<link rel=stylesheet href=...>` loads a
+  stylesheet for any URL - and the scanner tracks attributes, not tag names.
+  The held region also renders as nothing, so releasing it has no visible
+  benefit. An unterminated `base`, `link` or `meta` tag is held for the same
+  reason: `DANGEROUS_TAGS` only strips it once it has a `>`, and the wrapper
+  would supply one - completing a live meta refresh (`http-equiv=refresh`), a
+  base-URL retarget or a stylesheet link. A parser-oracle test pins that
+  completion.
 - **Final flush** (`sanitizeFinalHtml`): the core pipeline plus a cut at an
   unterminated URL-bearing/event-handler tag. The stream is over, so the
   incomplete construct is dropped rather than held - embedding it in the bubble
   wrapper could otherwise let wrapper quotes or `>` terminate the tag and
-  produce a live attribute. Conservative: even provably-safe quoted URL
-  prefixes are dropped here.
+  produce a live attribute. Even a provably-safe quoted URL prefix is dropped:
+  it stays open, and the wrapper after the content contains both a quote (the
+  final actions markup) and a `>`, so the tag would complete into a live
+  attribute - e.g. an anchor wrapping the actions button with a
+  model-controlled `href`. The dropped region is an attribute-value fragment
+  inside an unterminated tag, so it never rendered as text and dropping loses
+  no visible content.

@@ -168,6 +168,25 @@ const EVENT_HANDLER_NAME = /^(?:[\w.-]+:)?on\w+$/i;
 /** URL schemes that execute script when navigated. */
 const DANGEROUS_SCHEMES = ["javascript:", "vbscript:",] as const;
 
+/** Tag names that `DANGEROUS_TAGS` strips only once the tag is complete.
+ *  While one is still unterminated, the bubble wrapper after the content can
+ *  supply the `>` that finishes it - turning the fragment into a live meta
+ *  refresh (`http-equiv=refresh`), a base-URL retarget, or a stylesheet link -
+ *  so it is held until it settles. */
+const DANGEROUS_VOID_TAG_NAMES: ReadonlySet<string> = new Set(["base", "link", "meta",],);
+
+/**
+ * Exact tag name of the tag starting at `tagStart`, read the way the HTML
+ * tokenizer reads it: the name runs to the first whitespace, `/` or `>`.
+ * @param html HTML being scanned.
+ * @param tagStart Index of the tag's `<`.
+ * @returns Lower-cased tag name ("" when no name has arrived yet).
+ */
+function tagNameAt(html: string, tagStart: number,): string {
+  const match = /^[^\s/>]*/.exec(html.slice(tagStart + 1,),);
+  return (match === null ? "" : match[0]).toLowerCase();
+}
+
 /**
  * Whether a partially received attribute value can never become a
  * script-executing URL, no matter what the rest of the value is.
@@ -286,6 +305,9 @@ function findEarliestUnsafePartialTag(html: string, releaseSafeUrlPrefix: boolea
 
   // An unterminated comment or bogus comment at end-of-input is inert.
   if (tagStart === -1 || mode !== "tag") { return html.length; }
+  // base/link/meta are stripped only once complete (DANGEROUS_TAGS), so an
+  // unterminated one would be finished into the live element by the wrapper.
+  if (DANGEROUS_VOID_TAG_NAMES.has(tagNameAt(html, tagStart,),)) { return tagStart; }
   let pending = pendingName;
   if (quote === "") { pending = valueStarted ? equalsName : ""; }
   if (EVENT_HANDLER_NAME.test(pending,)) { return tagStart; }
