@@ -3,7 +3,7 @@
 
 # TASK: Asset lifecycle: archive flag, orphan prune, quota eviction
 
-**Status:** In Progress
+**Status:** in_progress
 **Status Note:** [2026-12-19] Lifecycle pass shipped in gap-closure-1219 (`src/assets/lifecycle.ts`, migration 056 `assets.archived_at`, daily `assets.lifecycle` cron job). Upload-time quota enforcement landed in the same lane: `createAsset` gates before any file or row is written and `handleUpload` maps the typed refusal to 429/507 (evidence in `packages/assets/src/assets/upload-quota.test.ts`). Spill byte cap landed in `1eaa713d9` (`src/async/spill-retention.ts`, default 1 GiB). Full `bun run check` remains non-green on pre-existing repo debt.
 **Priority:** medium
 **Effort:** Medium
