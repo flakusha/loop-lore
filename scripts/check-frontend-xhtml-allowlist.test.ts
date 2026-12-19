@@ -29,7 +29,7 @@ function runGate(files: Record<string, string>,): { stdout: string; exitCode: nu
       writeFileSync(path.join(dir, name,), content,);
     }
     const proc = Bun.spawnSync([process.execPath, SCRIPT, dir,],);
-    return { stdout: proc.stdout.toString(), exitCode: proc.exitCode, };
+    return { stdout: proc.stdout.toString(), exitCode: proc.exitCode ?? -1, };
   } finally {
     rmSync(dir, { recursive: true, force: true, },);
   }

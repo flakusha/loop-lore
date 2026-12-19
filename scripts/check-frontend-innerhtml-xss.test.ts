@@ -27,7 +27,7 @@ function runGate(source: string,): { stdout: string; exitCode: number } {
   try {
     writeFileSync(path.join(dir, "fixture.ts",), source,);
     const proc = Bun.spawnSync([process.execPath, SCRIPT, dir,],);
-    return { stdout: proc.stdout.toString(), exitCode: proc.exitCode, };
+    return { stdout: proc.stdout.toString(), exitCode: proc.exitCode ?? -1, };
   } finally {
     rmSync(dir, { recursive: true, force: true, },);
   }

@@ -59,7 +59,7 @@ interface BranchReport {
 
 function git(args: string[],): { out: string; code: number } {
   const proc = Bun.spawnSync(["git", ...args,], { stdout: "pipe", stderr: "pipe", },);
-  return { out: proc.stdout.toString().trim(), code: proc.exitCode, };
+  return { out: proc.stdout.toString().trim(), code: proc.exitCode ?? -1, };
 }
 
 function lines(text: string,): string[] {
