@@ -3,6 +3,7 @@
 
 # BUG: write-capable ctx tools lack role gate via toolsForWorktree allowWrite (FU-7)
 
+// hint: Structural and logic conflict. Both design and behavior differ.
 **Status:** In Progress
 **Priority:** high
 **Effort:** Small

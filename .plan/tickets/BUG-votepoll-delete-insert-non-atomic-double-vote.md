@@ -3,7 +3,7 @@
 
 # BUG: votePoll delete-then-insert runs outside a transaction (double vote)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Caveats:** TOCTOU, data races, parallelism, partial failure
@@ -18,11 +18,11 @@ Evidence: src/chat/service/polls.ts votePoll delete+insert without transaction (
 
 **Acceptance Criteria:**
 
-- [ ] Delete+insert inside one transaction (or atomic upsert)
-- [ ] Concurrent single-choice votes test: exactly one vote row per user
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Delete+insert inside one transaction (or atomic upsert)
+- [x] Concurrent single-choice votes test: exactly one vote row per user
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 
 git issue: 6d01724

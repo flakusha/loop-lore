@@ -3,7 +3,7 @@
 
 # BUG: regen cap check races persist mutate (TOCTOU)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Caveats:** TOCTOU, data races, parallelism, idempotency
@@ -18,11 +18,11 @@ Evidence: CONFIRMED-LIVE in .tmp/research/gap-reconcile-r1-1210.md B3 (bughunt #
 
 **Acceptance Criteria:**
 
-- [ ] Cap check and increment happen atomically inside the persist mutate
-- [ ] Concurrent regen pair test: cap never exceeded
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Cap check and increment happen atomically inside the persist mutate
+- [x] Concurrent regen pair test: cap never exceeded
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 
 git issue: cec2812

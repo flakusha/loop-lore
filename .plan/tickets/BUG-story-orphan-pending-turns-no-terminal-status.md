@@ -3,7 +3,7 @@
 
 # BUG: story orphan pending turns never reach a terminal status
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Caveats:** partial failure, stale state, idempotency
@@ -18,11 +18,11 @@ Evidence: CONFIRMED-LIVE in .tmp/research/gap-reconcile-r1-1210.md B2 (bughunt #
 
 **Acceptance Criteria:**
 
-- [ ] Every accept branch writes a terminal turn status
-- [ ] Stale-pending sweep (or accept route) reclaims orphans; per-branch final-status tests
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Every accept branch writes a terminal turn status
+- [x] Stale-pending sweep (or accept route) reclaims orphans; per-branch final-status tests
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
 
 
 git issue: cd6428c

@@ -3,7 +3,7 @@
 
 # BUG: Harness fs bridge secret recheck TOCTOU
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-security-sandboxing
@@ -20,5 +20,5 @@ Implemented + verified in worktree `tree/codegen-wave-1205` (round-2 worker w-fs
 **Acceptance Criteria:**
 
 - [x] Implementation complete
-- [ ] Tests passing
+- [x] Tests passing
 - [x] Documentation updated
