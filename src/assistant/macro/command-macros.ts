@@ -20,9 +20,10 @@ export interface CommandMacroInput {
   /** Text emitted by the previous pipe stage; empty outside a pipe. */
   pipe?: string;
   /**
-   * Compaction summary text (ContextCompactor `CompactResult.summary`) when
-   * the caller has one; {{summary}} renders empty when absent (Pyre #6).
-   * Callers that compact post-assembly thread it here; none do yet.
+   * Compaction summary text (ContextCompactor `CompactResult.summary` or a
+   * valid summary checkpoint's text) when the caller has one; {{summary}}
+   * renders empty when absent (Pyre #6). The slash-command dispatch threads
+   * the latest valid checkpoint's summary via `ctx.summary`.
    */
   summary?: string;
 }
@@ -52,6 +53,6 @@ export function commandMacroRegistry(input: CommandMacroInput,): MacroRegistry {
       return messages[messages.length - 1]?.content ?? "";
     },
     pipe: () => pipe ?? "",
-    summary: () => input.summary ?? "",
+    summary: () => input.summary ?? ctx.summary ?? "",
   };
 }

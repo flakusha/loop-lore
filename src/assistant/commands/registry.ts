@@ -25,7 +25,20 @@ export interface CommandContext {
   /** Active chat summary — `worldId` is the chat's resolved world (not the chat type) */
   activeChat?: { id: string; mode?: string; type?: string; worldId?: string };
   currentCharacter?: { id: string; name: string; display_name?: string };
-  messages?: { id: string; role: string; content: string; created_at: string }[];
+  messages?: {
+    id: string;
+    role: string;
+    content: string;
+    created_at: string;
+    /** Raw `messages.metadata` JSON, when the caller fetched it. */
+    metadata?: string | null;
+  }[];
+  /**
+   * Compaction summary available at dispatch time — the latest valid summary
+   * checkpoint's text on the active branch, threaded by the slash-command
+   * dispatch. Drives `{{summary}}`; absent → renders empty.
+   */
+  summary?: string;
   /** The calling participant's role in the chat (from `chat_participants`). */
   roleInChat?: ChatParticipantRole;
   /**

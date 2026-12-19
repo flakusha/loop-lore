@@ -24,6 +24,7 @@ import {
   MessageStatus,
 } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { findValidCheckpoint, } from "../../generation/summary-checkpoint";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
 import { toErrorMessage, uid, } from "../../utils";
@@ -109,6 +110,8 @@ export interface CommandChatRow {
   type: string | null;
   gm_config: string | null;
   world_id: string | null;
+  /** Active branch — scopes summary checkpoints to the displayed branch. */
+  active_branch_id?: string | null;
 }
 
 /**
@@ -170,7 +173,7 @@ export async function fetchChatAndRole(
       .executeTakeFirst(),
     database
       .selectFrom("chats",)
-      .select(["id", "mode", "type", "gm_config", "world_id",],)
+      .select(["id", "mode", "type", "gm_config", "world_id", "active_branch_id",],)
       .where("id", "=", chatId,)
       .executeTakeFirst(),
     resolveUserRole(database, actorId,),
@@ -200,6 +203,12 @@ export interface DispatchContext {
   currentCharacter: CommandContext["currentCharacter"];
   /** Recent messages in chronological order (oldest first). */
   messages: NonNullable<CommandContext["messages"]>;
+  /**
+   * Summary text of the latest valid summary checkpoint on the active
+   * branch, when one is stamped on the fetched window (Pyre #6). Undefined
+   * when no checkpoint applies — {{summary}} renders empty.
+   */
+  summary?: string;
 }
 
 /**
@@ -222,7 +231,7 @@ export async function fetchDispatchContext(
     fetchChatAndRole(database, chatId, actorId,),
     database
       .selectFrom("messages",)
-      .select(["id", "role", "content", "created_at",],)
+      .select(["id", "role", "content", "created_at", "metadata",],)
       .where("chat_id", "=", chatId,)
       .orderBy("created_at", "desc",)
       .limit(50,)
@@ -245,6 +254,7 @@ export async function fetchDispatchContext(
     : { chat: undefined, role: ChatParticipantRole.Member, userRole: null, currentCharacter: undefined, };
 
   const recent = settled[1]?.status === "fulfilled" ? settled[1].value : [];
+  const chronological = recent.slice().reverse();
 
   return {
     chat: context.chat,
@@ -252,6 +262,8 @@ export async function fetchDispatchContext(
     userRole: context.userRole,
     currentCharacter: context.currentCharacter,
     // Stored newest-first; the command context expects chronological order.
-    messages: recent.slice().reverse(),
+    messages: chronological,
+    // Latest valid checkpoint on this branch and message window, if any.
+    summary: findValidCheckpoint(chronological, context.chat?.active_branch_id ?? undefined,)?.summary,
   };
 }

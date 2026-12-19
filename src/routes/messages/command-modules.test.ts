@@ -16,12 +16,15 @@ import {
   registerCommand,
 } from "../../assistant/commands/registry";
 import type { CommandResult, } from "../../assistant/commands/registry";
+import { commandMacroRegistry, } from "../../assistant/macro/command-macros";
 import { expandMacros, LEGACY_TEMPLATE_MACRO_OPTIONS, } from "../../assistant/macro/engine";
 import type { Config, } from "../../config/schema";
+import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { buildCheckpoint, saveCheckpoint, } from "../../generation/summary-checkpoint";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
 import { fetchDispatchContext, } from "./command-context";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
@@ -179,5 +182,48 @@ describe("command dispatch modules", () => {
     if (!outcome.handled) { throw new Error("outcome must be handled",); }
     const body = await outcome.response.json() as Record<string, unknown>;
     expect(String(body.systemMessage,),).toContain("no longer resolves to a command",);
+  });
+
+  it("threads the latest valid checkpoint summary into {{summary}}", async () => {
+    const { db, chatId, userId, } = await setup();
+    await insertMessages(db, chatId, userId, MessageRole.User, "alpha", {
+      id: "sm-1",
+      created_at: "2026-12-19T00:00:01.000Z",
+    },);
+
+    await insertMessages(db, chatId, userId, MessageRole.Assistant, "bravo", {
+      id: "sm-2",
+      created_at: "2026-12-19T00:00:02.000Z",
+    },);
+
+    await saveCheckpoint(
+      db,
+      buildCheckpoint(
+        [{ id: "sm-1", content: "alpha", }, { id: "sm-2", content: "bravo", },],
+        "sm-2",
+        "sm-1",
+        "recap of the cave",
+      ),
+    );
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+    expect(dispatch.summary,).toBe("recap of the cave",);
+    const ctx = buildCommandContext({ chatId, database: db, config, dispatch, userId, },);
+    expect(expandMacros("[{{summary}}]", commandMacroRegistry({ ctx, },),),).toBe(
+      "[recap of the cave]",
+    );
+  });
+
+  it("renders {{summary}} empty when no valid checkpoint exists", async () => {
+    const { db, chatId, userId, } = await setup();
+    await insertMessages(db, chatId, userId, MessageRole.User, "alpha", {
+      id: "sm-3",
+      created_at: "2026-12-19T00:00:01.000Z",
+    },);
+
+    const dispatch = await fetchDispatchContext(db, chatId, userId,);
+    expect(dispatch.summary,).toBeUndefined();
+    const ctx = buildCommandContext({ chatId, database: db, config, dispatch, userId, },);
+    expect(expandMacros("[{{summary}}]", commandMacroRegistry({ ctx, },),),).toBe("[]",);
   });
 });

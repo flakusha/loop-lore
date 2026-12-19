@@ -48,6 +48,7 @@ export function buildCommandContext(input: BuildContextInput,): CommandContext {
     chatId,
     activeChat: commandActiveChat(dispatch.chat,),
     messages: dispatch.messages,
+    summary: dispatch.summary,
     roleInChat: dispatch.role,
     db: database,
     config,
