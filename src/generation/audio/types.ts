@@ -95,15 +95,3 @@ export function listAudioProviders(): string[] {
 export function unregisterAudioProvider(id: string,): void {
   registry.delete(id,);
 }
-
-/** Optional voice direction for TTS-style providers. */
-export interface AudioVoice {
-  /** Voice id or speaker name; the only field today's TTS wire honours. */
-  speaker?: string;
-  /** Delivery emotion. Carried on the contract; providers may ignore it. */
-  emotion?: string;
-  /** Vocal tone. Carried on the contract; providers may ignore it. */
-  tone?: string;
-  /** Speaking pace. Carried on the contract; providers may ignore it. */
-  pace?: string;
-}
