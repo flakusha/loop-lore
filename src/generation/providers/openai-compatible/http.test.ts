@@ -282,6 +282,36 @@ describe("handleErrorResponse", () => {
     }
   });
 
+  test("marks 409 residency conflicts retryable, keeps 400 model_not_found non-retryable", async () => {
+    const conflict = Response.json({
+      error: { message: "slots are pinned", code: "slots_pinned_error", },
+    }, { status: 409, },);
+
+    try {
+      await handleErrorResponse(conflict,);
+      expect.unreachable();
+    } catch (error) {
+      expect(error,).toBeInstanceOf(ProviderError,);
+      expect((error as ProviderError).statusCode,).toBe(409,);
+      expect((error as ProviderError).retryable,).toBe(true,);
+      expect((error as ProviderError).message,).toBe("slots are pinned",);
+    }
+
+    const badModel = Response.json({
+      error: { message: "model not found", code: "model_not_found", },
+    }, { status: 400, },);
+
+    try {
+      await handleErrorResponse(badModel,);
+      expect.unreachable();
+    } catch (error) {
+      expect(error,).toBeInstanceOf(ProviderError,);
+      expect((error as ProviderError).statusCode,).toBe(400,);
+      expect((error as ProviderError).retryable,).toBe(false,);
+      expect((error as ProviderError).message,).toBe("model not found",);
+    }
+  });
+
   test("falls back to statusText when the body is not JSON", async () => {
     const resp = new Response("<html>oops</html>", { status: 418, },);
     try {

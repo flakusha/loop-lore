@@ -383,6 +383,13 @@ export async function handleErrorResponse(response: Response,): Promise<never> {
       throw new ProviderError(message, undefined, 422, false,);
     }
 
+    case 409: {
+      // Residency/slot conflicts (e.g. Lemonade slots_pinned_error,
+      // router_residency_conflict) are transient: another model is loading
+      // or pinned. Retry/backoff (and failover) may succeed once it settles.
+      throw new ProviderError(message, undefined, 409, true,);
+    }
+
     case 501: {
       // Unsupported capability (e.g. decision model without an image
       // projector, non-decision GGUF) — permanent for this provider+model,
