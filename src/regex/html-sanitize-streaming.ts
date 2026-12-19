@@ -157,6 +157,92 @@ function findEarliestUnclosedDangerousOpen(html: string, fromIndex: number,): nu
   return open.size === 0 ? lower.length : leftmostOpen;
 }
 
+/** Attribute name whose value the browser parses as a URL, including the
+ *  namespaced forms (`xlink:href`, `xml:base`). Anchored, so `data-href` is
+ *  not a URL attribute. */
+const URL_ATTR_NAME = /^(?:[\w.-]+:)?(?:href|src|base)$/i;
+
+/** Attribute name the browser parses as an inline event handler. */
+const EVENT_HANDLER_NAME = /^(?:[\w.-]+:)?on\w+$/i;
+
+/**
+ * Start index of the leftmost tag that is still unterminated at end-of-input
+ * and whose pending attribute could grow into a dangerous value, or
+ * `html.length` when no such tag is pending.
+ *
+ * An unterminated tag has no `>` outside a quoted value (a comment closes on
+ * `-->` instead). A pending attribute is unsafe while a quoted value is open
+ * on a URL-bearing (`href`/`src`/`base`, namespaced forms included) or
+ * event-handler attribute, or while an unquoted URL-bearing value is in
+ * progress. Inert pending attributes (e.g. `title="…`) are released so
+ * ordinary prose like `x < y` keeps flowing; the caller's final render
+ * flushes anything still held.
+ * @param html Sanitized accumulated HTML.
+ * @returns Index of the pending tag's `<`, or `html.length`.
+ */
+function findEarliestUnsafePartialTag(html: string,): number {
+  let tagStart = -1;
+  let isComment = false;
+  let quote = "";
+  let pendingName = "";
+  let attrStart = 0;
+  let equalsName = "";
+  let valueStarted = false;
+
+  for (let i = 0; i < html.length; i++) {
+    const c = html.charAt(i,);
+
+    if (tagStart === -1) {
+      if (c === "<") {
+        tagStart = i;
+        isComment = html.startsWith("<!--", i,);
+        quote = "";
+        pendingName = "";
+        attrStart = i + 1;
+        equalsName = "";
+        valueStarted = false;
+      }
+
+      continue;
+    }
+
+    if (isComment) {
+      // A comment closes on `-->`; `>` and quotes inside it are content.
+      if (c === ">" && html[i - 1] === "-" && html[i - 2] === "-") { tagStart = -1; }
+      continue;
+    }
+
+    if (quote !== "") {
+      if (c === quote) {
+        quote = "";
+        attrStart = i + 1;
+        equalsName = "";
+        valueStarted = false;
+      }
+
+      continue;
+    }
+
+    if (c === ">") {
+      tagStart = -1;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      pendingName = valueStarted ? equalsName : html.slice(attrStart, i,).trim();
+    } else if (c === "=") {
+      equalsName = html.slice(attrStart, i,).trim();
+      attrStart = i + 1;
+      valueStarted = true;
+    } else if (/\s/.test(c,)) {
+      attrStart = i + 1;
+    }
+  }
+
+  if (tagStart === -1) { return html.length; }
+  let pending = pendingName;
+  if (quote === "") { pending = valueStarted ? equalsName : ""; }
+  return URL_ATTR_NAME.test(pending,) || EVENT_HANDLER_NAME.test(pending,) ? tagStart : html.length;
+}
+
 /**
  * Build a stateful HTML sanitizer that buffers across input chunks.
  *
@@ -179,7 +265,16 @@ export function createStreamingSanitizer(): (accumulated: string,) => string {
       emittedEnd = 0;
     }
 
-    const heldFrom = findEarliestUnclosedDangerousOpen(sanitized, emittedEnd,);
+    // Hold at the leftmost of: an unclosed dangerous tag, or an
+    // unterminated tag whose pending attribute could still become a
+    // dangerous value. The partial-tag scan starts at 0 so it knows when
+    // `emittedEnd` sits inside a tag; it may therefore rewind, which the
+    // caller's bubble replacement tolerates.
+    const heldFrom = Math.min(
+      findEarliestUnclosedDangerousOpen(sanitized, emittedEnd,),
+      findEarliestUnsafePartialTag(sanitized,),
+    );
+
     emittedEnd = heldFrom;
     return sanitized.slice(0, heldFrom,);
   };

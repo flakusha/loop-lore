@@ -166,3 +166,58 @@ describe("createStreamingSanitizer", () => {
     expect(emit,).toBe("",);
   });
 });
+
+describe("createStreamingSanitizer - in-flight URL attributes", () => {
+  const URL_SPLIT_VECTORS = [
+    '<a href="javascript:alert(1)">x</a>',
+    "<a href='javascript:alert(1)'>x</a>",
+    "<a href=javascript:alert(1)>x</a>",
+    '<img src="vbscript:msgbox(1)">',
+    '<a xml:base="javascript:alert(1)">x</a>',
+    '<a xlink:href="javascript:alert(1)">x</a>',
+    "<a xlink:href='javascript:alert(1)'>x</a>",
+    '<a xlink:href="&#106;avascript:alert(1)">x</a>',
+  ];
+
+  test("holds a partial URL attribute value at every split point", () => {
+    for (const input of URL_SPLIT_VECTORS) {
+      const match = /(?:[\w.-]+:)?(?:href|src|base)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/i.exec(input,);
+      if (match === null) { throw new Error(`no URL attribute in ${input}`,); }
+      const full = match[0];
+      const value = match[1];
+      if (value === undefined) { throw new Error(`no URL value in ${input}`,); }
+      const quoted = value.startsWith('"',) || value.startsWith("'",);
+      const valueStart = match.index + full.length - value.length + (quoted ? 1 : 0);
+      // Stop before the closing quote / `>`: those terminate the value.
+      const valueEnd = valueStart + value.length - (quoted ? 2 : 0);
+      for (let cut = valueStart; cut <= valueEnd; cut++) {
+        const sanitize = createStreamingSanitizer();
+        const partial = sanitize(input.slice(0, cut,),);
+        if (quoted) {
+          // Nothing of the tag may ship while a quoted URL value is open.
+          expect(partial, `input=${input} cut=${cut}`,).toBe("",);
+        } else {
+          // An unquoted dangerous value is stripped whole once recognizable,
+          // so the safe remainder of the tag may ship - but never the scheme.
+          expect(partial,).not.toMatch(/(?:javascript|vbscript)/i,);
+        }
+
+        // The settled stream matches the one-shot verdict.
+        expect(sanitize(input,),).toBe(sanitizeHtml(input,),);
+      }
+    }
+  });
+
+  test("holds the exact xlink:href javascript: intermediate", () => {
+    const sanitize = createStreamingSanitizer();
+    expect(sanitize('<a xlink:href="javascript:alert(1)',),).toBe("",);
+    expect(sanitize('<a xlink:href="javascript:alert(1)">x</a>',),).toBe("<a >x</a>",);
+  });
+
+  test("inert incomplete attributes still flow", () => {
+    const sanitize = createStreamingSanitizer();
+    expect(sanitize('<p>a<span title="hello',),).toBe('<p>a<span title="hello',);
+    const complete = '<p>a<span title="hello">b</span>';
+    expect(sanitize(complete,),).toBe(complete,);
+  });
+});
