@@ -798,7 +798,7 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
       userRole: "user",
     },);
 
-    expect(ungranted.systemMessage ?? "",).toContain("permission_denied",);
+    expect(ungranted.systemMessage ?? "",).toContain("worktree tools unavailable",);
 
     const granted = await invoke(["ctx_patch", '{"path":"x"}',], {
       roleInChat: ChatParticipantRole.Member,
