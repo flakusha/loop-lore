@@ -12,6 +12,8 @@ import { getApiBase, } from "../utils/api-base";
 import {
   ensureLocalServer,
   LocalServerStartError,
+  type LoopbackTls,
+  type ProbeTls,
   resetAutostartForTests,
   type ServerChild,
   setAutostartSeamsForTests,
@@ -19,12 +21,18 @@ import {
 } from "./server-autostart";
 
 const BASE = "http://127.0.0.1:4567";
+const HTTPS_BASE = "https://127.0.0.1:4567";
+const TEST_TLS_KEY = "/tmp/loop-lore-autostart-test/key.pem";
+const TEST_TLS_CERT = "/tmp/loop-lore-autostart-test/cert.pem";
+const TEST_TLS_PEM = "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----";
 
 interface Fake {
   child: ServerChild;
   signals: (NodeJS.Signals | undefined)[];
   spawns: SpawnOptions[];
   probes: string[];
+  probeTls: (ProbeTls | undefined)[];
+  tlsCalls: string[];
 }
 
 /**
@@ -74,35 +82,61 @@ function fakeChild(
 }
 
 let fake: Fake;
-let probe: (url: string, signal: AbortSignal,) => Promise<boolean>;
+let probe: (url: string, signal: AbortSignal, tls?: ProbeTls,) => Promise<boolean>;
+let prepareTls: (apiBase: string,) => LoopbackTls;
 let originalBase: string | undefined;
 let originalOptOut: string | undefined;
+let originalInstance: string | undefined;
+let originalPort: string | undefined;
 let spawnSignal: PromiseWithResolvers<void>;
 let errorReady: PromiseWithResolvers<void>;
 
 beforeEach(() => {
   originalBase = process.env.LOOP_LORE_API_BASE_URL;
   originalOptOut = process.env.LOOP_LORE_NO_AUTOSTART;
+  originalInstance = process.env.LOOP_LORE_INSTANCE;
+  originalPort = process.env.PORT;
   delete process.env.LOOP_LORE_API_BASE_URL;
   delete process.env.LOOP_LORE_NO_AUTOSTART;
+  delete process.env.LOOP_LORE_INSTANCE;
+  delete process.env.PORT;
   resetEffectiveServerBindForTests();
   spawnSignal = Promise.withResolvers<void>();
   errorReady = Promise.withResolvers<void>();
 
-  fake = { child: undefined as unknown as ServerChild, signals: [], spawns: [], probes: [], };
+  fake = {
+    child: undefined as unknown as ServerChild,
+    signals: [],
+    spawns: [],
+    probes: [],
+    probeTls: [],
+    tlsCalls: [],
+  };
+
   fake.child = fakeChild(fake.signals,);
-  probe = async (url, signal,) => {
+  probe = async (url, signal, tls,) => {
     fake.probes.push(url,);
+    fake.probeTls.push(tls,);
     expect(signal.aborted,).toBe(false,);
     return false;
   };
 
+  prepareTls = () => ({
+    keyPath: TEST_TLS_KEY,
+    certPath: TEST_TLS_CERT,
+    caPem: TEST_TLS_PEM,
+  });
+
   setAutostartSeamsForTests({
-    probe: (url, signal,) => probe(url, signal,),
+    probe: (url, signal, tls,) => probe(url, signal, tls,),
     spawn: (options,) => {
       fake.spawns.push(options,);
       spawnSignal.resolve();
       return fake.child;
+    },
+    tls: (apiBase,) => {
+      fake.tlsCalls.push(apiBase,);
+      return prepareTls(apiBase,);
     },
   },);
 },);
@@ -114,6 +148,12 @@ afterEach(async () => {
 
   if (originalOptOut === undefined) { delete process.env.LOOP_LORE_NO_AUTOSTART; }
   else { process.env.LOOP_LORE_NO_AUTOSTART = originalOptOut; }
+
+  if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+  else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
+
+  if (originalPort === undefined) { delete process.env.PORT; }
+  else { process.env.PORT = originalPort; }
 
   resetEffectiveServerBindForTests();
 },);
@@ -148,8 +188,10 @@ describe("ensureLocalServer", () => {
 
   test("unreachable loopback → spawn with derived port/env and poll health", async () => {
     let calls = 0;
-    probe = async (url,) => {
+    probe = async (url, signal, tls,) => {
       fake.probes.push(url,);
+      fake.probeTls.push(tls,);
+      expect(signal.aborted,).toBe(false,);
       calls++;
       return calls >= 2;
     };
@@ -161,6 +203,8 @@ describe("ensureLocalServer", () => {
     expect(fake.spawns[0]?.cwd,).toBe(fileURLToPath(new URL("../..", import.meta.url,),),);
     expect(fake.probes.every((url,) => url === `${BASE}/api/health`),).toBe(true,);
     expect(fake.probes.length,).toBeGreaterThanOrEqual(2,);
+    expect(fake.tlsCalls,).toHaveLength(0,);
+    expect(fake.probeTls.every((tls,) => tls === undefined),).toBe(true,);
     await handle?.stop();
     expect(fake.signals,).toEqual(["SIGTERM",],);
   });
@@ -169,6 +213,7 @@ describe("ensureLocalServer", () => {
     expect(await ensureLocalServer({ apiBase: "https://api.example.com", },),).toBeUndefined();
     expect(fake.spawns,).toHaveLength(0,);
     expect(fake.probes,).toHaveLength(0,);
+    expect(fake.tlsCalls,).toHaveLength(0,);
   });
 
   test("opt-out by flag and env → no spawn", async () => {
@@ -243,5 +288,133 @@ describe("ensureLocalServer", () => {
     expect(error.name,).toBe("LocalServerStartError",);
     expect(error.exitCode,).toBe(75,);
     expect(error.message,).toBe("boom",);
+  });
+
+  test("https loopback → TLS probe with loopback CA and HTTPS spawn env", async () => {
+    let calls = 0;
+    probe = async (url, signal, tls,) => {
+      fake.probes.push(url,);
+      fake.probeTls.push(tls,);
+      expect(signal.aborted,).toBe(false,);
+      calls++;
+      return calls >= 2;
+    };
+
+    const handle = await ensureLocalServer({ apiBase: HTTPS_BASE, },);
+    expect(handle?.apiBase,).toBe(HTTPS_BASE,);
+    expect(fake.tlsCalls,).toEqual([HTTPS_BASE,],);
+    expect(fake.probes.every((url,) => url === `${HTTPS_BASE}/api/health`),).toBe(true,);
+    expect(fake.probeTls.length,).toBeGreaterThanOrEqual(2,);
+    expect(
+      fake.probeTls.every((tls,) => tls !== undefined && tls.ca.length === 1 && tls.ca[0] === TEST_TLS_PEM),
+    ).toBe(true,);
+
+    expect(fake.spawns,).toHaveLength(1,);
+    expect(fake.spawns[0]?.env,).toEqual({
+      PORT: "0",
+      HOST: "127.0.0.1",
+      SERVER_HTTPS_PORT: "4567",
+      TLS_KEY: TEST_TLS_KEY,
+      TLS_CERT: TEST_TLS_CERT,
+      LOOP_LORE_INSTANCE: "default",
+    },);
+
+    expect(fake.spawns[0]?.env,).not.toHaveProperty("NODE_TLS_REJECT_UNAUTHORIZED",);
+    await handle?.stop();
+    expect(fake.signals,).toEqual(["SIGTERM",],);
+  });
+
+  test("https loopback certificate provisioning failure → distinct error, no spawn, singleton cleared", async () => {
+    setAutostartSeamsForTests({
+      probe: (url, signal, tls,) => probe(url, signal, tls,),
+      spawn: (options,) => {
+        fake.spawns.push(options,);
+        return fake.child;
+      },
+      tls: () => {
+        throw new Error("OpenSSL is not installed",);
+      },
+    },);
+
+    await expect(
+      ensureLocalServer({ apiBase: HTTPS_BASE, },),
+    ).rejects.toThrow(
+      /TLS certificate error for https:\/\/127\.0\.0\.1:4567.*certificate provisioning failed: OpenSSL is not installed/,
+    );
+
+    expect(fake.spawns,).toHaveLength(0,);
+    expect(fake.probes,).toHaveLength(0,);
+
+    setAutostartSeamsForTests({
+      probe: async (url,) => {
+        fake.probes.push(url,);
+        return true;
+      },
+      spawn: (options,) => {
+        fake.spawns.push(options,);
+        return fake.child;
+      },
+      tls: () => ({ keyPath: TEST_TLS_KEY, certPath: TEST_TLS_CERT, caPem: TEST_TLS_PEM, }),
+    },);
+
+    expect(await ensureLocalServer({ apiBase: HTTPS_BASE, },),).toBeUndefined();
+    expect(fake.probes,).toEqual([`${HTTPS_BASE}/api/health`,],);
+  });
+
+  test("https loopback certificate mismatch → certificate error, no spawn", async () => {
+    probe = async (url, signal, tls,) => {
+      fake.probes.push(url,);
+      fake.probeTls.push(tls,);
+      expect(signal.aborted,).toBe(false,);
+      throw new Error("unable to verify the first certificate",);
+    };
+
+    await expect(
+      ensureLocalServer({ apiBase: HTTPS_BASE, },),
+    ).rejects.toThrow(
+      /TLS certificate error for https:\/\/127\.0\.0\.1:4567.*certificate verification failed.*unable to verify/,
+    );
+
+    expect(fake.spawns,).toHaveLength(0,);
+  });
+
+  test("https loopback against plaintext listener → scheme mismatch error, no spawn", async () => {
+    probe = async () => {
+      throw new Error("TLS wrong version number",);
+    };
+
+    await expect(
+      ensureLocalServer({ apiBase: HTTPS_BASE, },),
+    ).rejects.toThrow(/TLS scheme mismatch for https:\/\/127\.0\.0\.1:4567.*wrong version number/,);
+
+    expect(fake.spawns,).toHaveLength(0,);
+  });
+
+  test("http loopback against TLS listener → scheme mismatch error, no spawn", async () => {
+    probe = async () => {
+      throw new Error("Parse Error: Expected HTTP/",);
+    };
+
+    await expect(
+      ensureLocalServer({ apiBase: BASE, },),
+    ).rejects.toThrow(/TLS scheme mismatch for http:\/\/127\.0\.0\.1:4567.*Expected HTTP/,);
+
+    expect(fake.spawns,).toHaveLength(0,);
+  });
+
+  test("https loopback connection failure → spawn and include failure detail on timeout", async () => {
+    probe = async (url, signal, tls,) => {
+      fake.probes.push(url,);
+      fake.probeTls.push(tls,);
+      expect(signal.aborted,).toBe(false,);
+      throw new Error("connect ECONNREFUSED 127.0.0.1:4567",);
+    };
+
+    await expect(
+      ensureLocalServer({ apiBase: HTTPS_BASE, timeoutMs: 30, },),
+    ).rejects.toThrow(/did not become healthy within 30ms \(last probe failed: connect ECONNREFUSED/,);
+
+    expect(fake.spawns,).toHaveLength(1,);
+    expect(fake.signals,).toEqual(["SIGTERM",],);
   });
 });
