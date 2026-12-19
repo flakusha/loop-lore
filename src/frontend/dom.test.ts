@@ -11,7 +11,7 @@
  * no ordering dependence.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
-import { $, $all, eventCurrentTarget, eventTarget, refreshHtmx, } from "./dom";
+import { $, $all, asHTMLElement, eventCurrentTarget, eventTarget, refreshHtmx, } from "./dom";
 
 interface AjaxCall {
   verb: string;
@@ -124,5 +124,17 @@ describe("query and event helpers", () => {
     const e = { target: el, currentTarget: null, } as unknown as Event;
     expect(eventTarget(e,),).toBe(el,);
     expect(eventCurrentTarget(e,),).toBe(null,);
+  });
+});
+
+describe("asHTMLElement", () => {
+  test("returns null for nullish values", () => {
+    expect(asHTMLElement(null,),).toBeNull();
+    expect(asHTMLElement(undefined,),).toBeNull();
+  });
+
+  test("passes element values through in the fake-DOM test environment", () => {
+    const el = makeEl({},) as unknown as HTMLElement;
+    expect(asHTMLElement(el,),).toBe(el,);
   });
 });

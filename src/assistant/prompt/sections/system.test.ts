@@ -8,7 +8,7 @@
  * (TASK-character-world-prompt-overrides-injected-verbatim-as-system).
  */
 import { describe, expect, test, } from "bun:test";
-import { actorPromptProvenance, systemSection, } from "./system";
+import { actorPromptProvenance, resolveSystemPromptSource, systemSection, } from "./system";
 /** Creates a test Context with optional overrides. */
 function makeCtx(overrides: {
   actorSystemPrompt?: string | null;
@@ -207,5 +207,57 @@ describe("actorPromptProvenance", () => {
     expect(actorPromptProvenance("assistant-wizard",),).toBe("inference",);
     expect(actorPromptProvenance("llm-generated",),).toBe("inference",);
     expect(actorPromptProvenance("ccv2",),).toBe("imported",);
+  });
+});
+
+describe("resolveSystemPromptSource", () => {
+  test("explicit sources beat the registry default in declaration order", () => {
+    const all = {
+      systemPromptOverride: "caller",
+      chatPromptOverride: "chat",
+      worldSystemPromptOverride: "world",
+      actorSystemPrompt: "actor",
+      systemPromptFallback: "registry",
+    };
+
+    expect(resolveSystemPromptSource(all,)?.source,).toBe("override",);
+    expect(resolveSystemPromptSource({ ...all, systemPromptOverride: null, },)?.source,).toBe("chat",);
+    expect(resolveSystemPromptSource({ ...all, systemPromptOverride: null, chatPromptOverride: null, },)?.source,).toBe(
+      "world",
+    );
+
+    expect(
+      resolveSystemPromptSource({
+        ...all,
+        systemPromptOverride: null,
+        chatPromptOverride: null,
+        worldSystemPromptOverride: null,
+      },)?.source,
+    ).toBe("actor",);
+
+    expect(resolveSystemPromptSource({ systemPromptFallback: "registry", },),).toEqual({
+      content: "registry",
+      source: "registry",
+      trusted: true,
+    },);
+  });
+
+  test("chat and world overrides are untrusted tiers", () => {
+    expect(resolveSystemPromptSource({ chatPromptOverride: "chat", },)?.trusted,).toBe(false,);
+    expect(resolveSystemPromptSource({ worldSystemPromptOverride: "world", },)?.trusted,).toBe(false,);
+    expect(resolveSystemPromptSource({ systemPromptOverride: "caller", },)?.trusted,).toBe(true,);
+  });
+
+  test("actor contract trust follows its provenance stamp", () => {
+    expect(resolveSystemPromptSource({ actorSystemPrompt: "actor", actorImportSpec: "assistant-wizard", },)?.trusted,)
+      .toBe(false,);
+
+    expect(resolveSystemPromptSource({ actorSystemPrompt: "actor", actorImportSpec: "raw", },)?.trusted,).toBe(true,);
+    expect(resolveSystemPromptSource({ actorSystemPrompt: "actor", actorImportSpec: "ccv2", },)?.trusted,).toBe(true,);
+  });
+
+  test("returns null when every source is empty", () => {
+    expect(resolveSystemPromptSource({},),).toBeNull();
+    expect(resolveSystemPromptSource({ systemPromptOverride: "", chatPromptOverride: null, },),).toBeNull();
   });
 });
