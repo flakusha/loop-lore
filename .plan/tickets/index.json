@@ -311,7 +311,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-admin-build-id-allowlist-missing-exact-true.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "a7d08e0"
   },
   "BUG-ADMIN-CHAT-PATCH-ACCEPTS-ARBITRARY-STRING-FOR-IS-PINNED": {
@@ -654,7 +654,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-anonymous-get-mints-csrf-token-per-request.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "0a53e03"
   },
   "BUG-ANSWERQUESTION-DOUBLE-ANSWER-RACE-TOCTOU-ON-STATUS-CHECK": {
@@ -6280,7 +6280,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-head-unconditionally-allowlisted-in-central-auth-guard.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "a5f11ff"
   },
   "BUG-HELP": {
@@ -9626,7 +9626,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-remote-backup-object-deletion-missing.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "3e24a55"
   },
   "BUG-REPAIR-TELEMETRY-ANALYTICS-UI-CONTRACTS": {
@@ -10999,7 +10999,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-terminal-upgrade-bypasses-central-handler.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "63b02f6"
   },
   "BUG-TERMINAL-WS-SYMLINK-ESCAPE-LEXICAL-CONTAINMENT": {
@@ -11013,7 +11013,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-terminal-ws-symlink-escape-lexical-containment.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "de9ca3d"
   },
   "BUG-TEST-ASSERTIONS-STALE-GM-SUPPORT-MESSAGE": {
@@ -11386,7 +11386,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-travel-route-mutators-not-bound-to-path-world-cross-world.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "10e5704"
   },
   "BUG-TRAVEL-ROUTE-STOP-DELETE-IGNORES-ROUTEID-CROSS-WORLD-IDOR": {
@@ -52616,7 +52616,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-jwt-env-only-knob-authconfig.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "f2286d7"
   },
   "TASK-JWT-HEADER-ALG-KID-NEVER-ASSERTED-FAIL-OPEN-ROUTE-GUARD-PATT": {
@@ -60309,7 +60309,7 @@
     "epic": "epic-chat-rich-engagement",
     "tags": [],
     "source": ".plan/tickets/TASK-poll-command-for-group-chat.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-PORTABLE-STORY-BUNDLE-EXPORT-IMPORT": {
     "epic": "epic-import-export-io",
@@ -65769,7 +65769,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-saved-searches-per-user-chat-flag.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "d51a651"
   },
   "TASK-SC-SCENE-STARVED-NARRATOR-ABSENT-COVERAGE-SIGNAL-SCENE-COVER": {
