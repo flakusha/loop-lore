@@ -12,6 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
+import { resetDatabaseSingleton, } from "../../db/index";
 import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
@@ -98,6 +99,11 @@ beforeEach(async () => {
 afterEach(async () => {
   resetHarnessRuntime();
   resetHarnessAdminSettings();
+  // The dispatch path builds the runtime facade via getDatabase(), which
+  // materializes the process-global production singleton on an empty test
+  // file DB; without this reset every later suite's quota path resolves that
+  // unmigrated handle and fails with "no such table: assistant_quota_usage".
+  await resetDatabaseSingleton();
   await destroyTestDb(fixture,);
 },);
 
