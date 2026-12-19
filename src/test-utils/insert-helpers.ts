@@ -7484,6 +7484,18 @@ export async function insertSavedSearches(
   return id;
 }
 
+/** Insert a cron_job_state row. */
+export async function insertCronJobState(
+  db: Db,
+  opts: { name: string; last_success_at?: string | null; claimed_at?: string | null },
+): Promise<string> {
+  const { ...restOpts } = opts;
+  await insertRow(db, "cron_job_state", {
+    ...restOpts,
+  },);
+  return (restOpts as Record<string, unknown>).name as string;
+}
+
 /** Insert a maintenance_state row. */
 export async function insertMaintenanceState(
   db: Db,
@@ -7496,16 +7508,4 @@ export async function insertMaintenanceState(
     ...restOpts,
   },);
   return (restOpts as Record<string, unknown>).job_name as string;
-}
-
-/** Insert a cron_job_state row. */
-export async function insertCronJobState(
-  db: Db,
-  opts: { name: string; last_success_at?: string | null; claimed_at?: string | null },
-): Promise<string> {
-  const { ...restOpts } = opts;
-  await insertRow(db, "cron_job_state", {
-    ...restOpts,
-  },);
-  return (restOpts as Record<string, unknown>).name as string;
 }
