@@ -282,3 +282,45 @@ describe("read-only invariant", () => {
     expect(calls.every((call,) => call.method === "GET"),).toBe(true,);
   });
 });
+
+describe("createHonkboxModelLifecycleBridge id segment guard", () => {
+  const rejectedIds = ["..", ".", "",];
+
+  test("hostile model slugs and download ids never transport", async () => {
+    for (const bad of rejectedIds) {
+      const { bridge, calls, } = okBridge(lifecycle(),);
+      const fit = await bridge.getModelFit(bad,);
+      const download = await bridge.getDownload(bad,);
+
+      expect(fit,).toMatchObject({ ok: false, reason: "unavailable", },);
+      expect(download,).toMatchObject({ ok: false, reason: "unavailable", },);
+      expect(calls,).toEqual([],);
+    }
+  });
+
+  test("slash-bearing slugs and ids stay single encoded segments", async () => {
+    const { bridge, calls, } = okBridge(lifecycle(),);
+    const fit = await bridge.getModelFit("a/b",);
+    const download = await bridge.getDownload("a\\b",);
+
+    expect(fit.ok,).toBeTrue();
+    expect(download.ok,).toBeTrue();
+    expect(calls.map((call,) => call.url),).toEqual([
+      `${BASE}/models/a%2Fb/fit`,
+      `${BASE}/downloads/a%5Cb`,
+    ],);
+  });
+
+  test("a normal slug and id still build the expected paths", async () => {
+    const { bridge, calls, } = okBridge(lifecycle(),);
+    const fit = await bridge.getModelFit("llama-3",);
+    const download = await bridge.getDownload("job-1",);
+
+    expect(fit.ok,).toBeTrue();
+    expect(download.ok,).toBeTrue();
+    expect(calls.map((call,) => call.url),).toEqual([
+      `${BASE}/models/llama-3/fit`,
+      `${BASE}/downloads/job-1`,
+    ],);
+  });
+});

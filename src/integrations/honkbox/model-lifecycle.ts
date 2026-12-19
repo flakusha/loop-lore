@@ -192,6 +192,7 @@ export function createHonkboxModelLifecycleBridge(
     listCatalog: () => read("catalog", HONKBOX_CATALOG_PATH, absent,),
     getFit: () => read("fit", HONKBOX_MODELS_FIT_PATH, fitGate,),
     getModelFit: (slug,) => {
+      // hint: Logic changed on both sides. Requires understanding intent of each change.
       const raw = slug.trim();
       if (!raw) { return unavailable("modelFit", "model slug must not be blank",); }
       const segment = honkboxPathSegment(raw,);

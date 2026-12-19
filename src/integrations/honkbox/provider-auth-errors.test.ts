@@ -377,3 +377,73 @@ describe("honkbox artifact delivery", () => {
     }
   });
 });
+
+describe("honkbox job id path-segment guard", () => {
+  const rejectedIds = ["..", ".", "",];
+  const encodedIds = ["a/b", "a\\b",];
+
+  test("dot-segment and blank job ids are rejected before any HTTP call", async () => {
+    const calls: string[] = [];
+    const prior = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request,) => {
+      calls.push(String(input,),);
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      for (const bad of rejectedIds) {
+        const failure = await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, bad,).then(
+          () => {
+            throw new Error("expected rejection",);
+          },
+          (error: unknown,) => error,
+        );
+
+        expect((failure as Error).message,).toContain("non-dot path segment",);
+      }
+
+      expect(calls,).toEqual([],);
+    } finally {
+      globalThis.fetch = prior;
+    }
+  });
+
+  test("slash-bearing job ids never put raw separators in the path", async () => {
+    const calls: string[] = [];
+    const prior = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request,) => {
+      calls.push(String(input,),);
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      for (const id of encodedIds) {
+        expect(await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, id,),).toBeTrue();
+      }
+
+      expect(calls,).toEqual([
+        "http://127.0.0.1:9010/v1/jobs/a%2Fb/cancel",
+        "http://127.0.0.1:9010/v1/jobs/a%5Cb/cancel",
+      ],);
+    } finally {
+      globalThis.fetch = prior;
+    }
+  });
+
+  test("a normal job id still reaches the cancel path encoded", async () => {
+    const calls: string[] = [];
+    const prior = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request,) => {
+      calls.push(String(input,),);
+      return new Response("{}", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      const cancelled = await cancelHonkboxJob({ config: config(), probe: liveProbe(), }, "job 1",);
+      expect(cancelled,).toBeTrue();
+      expect(calls,).toEqual(["http://127.0.0.1:9010/v1/jobs/job%201/cancel",],);
+    } finally {
+      globalThis.fetch = prior;
+    }
+  });
+});

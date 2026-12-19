@@ -467,6 +467,7 @@ export async function cancelHonkboxJob(
   assertDispatchable(opts.probe, opts.localAdmission ?? false, ["jobs",],);
   const segment = honkboxPathSegment(jobId,);
   if (!segment) {
+    // hint: Logic changed on both sides. Requires understanding intent of each change.
     throw new ProviderError("honkbox job id must be one non-dot path segment", undefined, 400, false,);
   }
 

@@ -1062,3 +1062,65 @@ describe("ingestHonkboxJobResult", () => {
     },);
   });
 });
+
+describe("honkbox artifact id path-segment guard", () => {
+  const client = {
+    baseUrl: "http://honkbox.test/v1",
+    maxBytes: DEFAULT_HONKBOX_ARTIFACT_MAX_BYTES,
+  };
+
+  const rejectedIds = ["..", ".", "",];
+  const encodedIds = ["a/b", "a\\b",];
+
+  test("dot-segment and blank artifact ids are rejected before any HTTP call", async () => {
+    const calls: string[] = [];
+    await withMockFetch(async (url,) => {
+      calls.push(url,);
+      return Response.json({ id: "x", },);
+    }, async () => {
+      for (const bad of rejectedIds) {
+        const failure = await getHonkboxArtifactBytes(client, bad,).then(
+          () => {
+            throw new Error("expected rejection",);
+          },
+          (error: unknown,) => error,
+        );
+
+        expect((failure as Error).message,).toContain("non-dot path segment",);
+      }
+    },);
+
+    expect(calls,).toEqual([],);
+  });
+
+  test("slash-bearing artifact ids never put raw separators in the path", async () => {
+    const calls: string[] = [];
+    await withMockFetch(async (url,) => {
+      calls.push(url,);
+      return new Response("bytes", { status: 200, },);
+    }, async () => {
+      for (const id of encodedIds) {
+        const response = await getHonkboxArtifactBytes(client, id,);
+        await response.body?.cancel();
+      }
+    },);
+
+    expect(calls,).toEqual([
+      `http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/a%2Fb/bytes`,
+      `http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/a%5Cb/bytes`,
+    ],);
+  });
+
+  test("a normal artifact id still reaches the bytes path encoded", async () => {
+    const calls: string[] = [];
+    await withMockFetch(async (url,) => {
+      calls.push(url,);
+      return new Response("bytes", { status: 200, },);
+    }, async () => {
+      const response = await getHonkboxArtifactBytes(client, "sha256:abc",);
+      await response.body?.cancel();
+    },);
+
+    expect(calls,).toEqual([`http://honkbox.test/v1${HONKBOX_ARTIFACTS_PATH}/sha256%3Aabc/bytes`,],);
+  });
+});

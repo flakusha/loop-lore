@@ -96,6 +96,7 @@ function artifactUrl(
   if (!base) { throw new Error("honkbox artifact client needs a non-blank baseUrl",); }
   const segment = honkboxPathSegment(artifactId,);
   if (!segment) {
+    // hint: Logic changed on both sides. Requires understanding intent of each change.
     throw new HonkboxArtifactValidationError("artifact id must be one non-dot path segment",);
   }
 
