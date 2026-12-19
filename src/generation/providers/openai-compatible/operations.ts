@@ -42,6 +42,7 @@ export async function listModelsDispatch(state: OpenAiCompatibleState,): Promise
     if (Array.isArray(m.labels,) && m.labels.every((l,) => typeof l === "string")) {
       return m.labels.includes("chat",);
     }
+
     return true;
   },);
 

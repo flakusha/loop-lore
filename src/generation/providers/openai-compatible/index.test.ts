@@ -53,11 +53,13 @@ describe("OpenAiCompatibleProvider construction", () => {
       seenAuthorization = headers instanceof Headers
         ? headers.get("Authorization",)
         : (headers as Record<string, string> | undefined)?.Authorization;
+
       return new Response(JSON.stringify({ data: [{ id: "m1", },], },), {
         status: 200,
         headers: { "Content-Type": "application/json", },
       },);
     }) as unknown as typeof fetch;
+
     const provider = new OpenAiCompatibleProvider(config({ apiKeyEnv: ENV_KEY, apiKey: "inline-ignored", },),);
     await provider.listModels();
     expect(seenAuthorization,).toBe("Bearer fake-test-key",);

@@ -47,6 +47,7 @@ export function modelInfoFromOpenAi(raw: Record<string, unknown>,): ModelInfo {
       info.modalities.push("vision",);
     }
   }
+
   const modality = asModelModality(raw.modality,);
   if (modality) { info.modality = modality; }
   const sizeMatch = /(\d+(?:\.\d+)?\s*[bB])/i.exec(id,);

@@ -76,6 +76,7 @@ const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * the named var is malformed/missing/empty) wins over inline `apiKey`.
  * Error messages name the variable only — never its value.
  * @param config provider instance config
+ * @throws {ProviderError} when `apiKeyEnv` is malformed or the named env var is unset/empty.
  */
 function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
   if (!config.apiKeyEnv) { return config.apiKey; }
@@ -87,6 +88,7 @@ function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
       false,
     );
   }
+
   const value = process.env[config.apiKeyEnv];
   if (!value) {
     throw new ProviderError(
@@ -96,6 +98,7 @@ function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
       false,
     );
   }
+
   return value;
 }
 
