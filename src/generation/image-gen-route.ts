@@ -359,6 +359,13 @@ export async function handleImageGeneration(
     return Response.json({ error: modelPickError, status: 400, }, { status: 400, },);
   }
 
+  // A malformed `size` is a 400 at the boundary, before any DB, gate or
+  // provider work — never a silent fallback to the operator's config default.
+  const { width, height, error: sizeError, } = resolveDimensions(req,);
+  if (sizeError) {
+    return Response.json({ error: sizeError, status: 400, }, { status: 400, },);
+  }
+
   // Authorization: when linked to a chat, only admin, creator, or a
   // participant may generate images for it — otherwise a user could
   // attach generated assets to a foreign chat (IDOR write).
@@ -446,13 +453,6 @@ export async function handleImageGeneration(
       { error: "prompt must be 1.." + MAX_PROMPT + " characters", status: 400, },
       { status: 400, },
     );
-  }
-
-  // A malformed `size` is a 400 at the boundary, before any DB or provider
-  // work — never a silent fallback to the operator's config default.
-  const { width, height, error: sizeError, } = resolveDimensions(req,);
-  if (sizeError) {
-    return Response.json({ error: sizeError, status: 400, }, { status: 400, },);
   }
 
   const config = loadConfig();
