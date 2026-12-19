@@ -83,7 +83,14 @@
   <ul class="emotion-avatars-variants">
     <template x-for="variant in variants" :key="variant.id">
       <li>
-        <img :src="'/api/v1/assets/' + variant.assetId + '/thumb'" :alt="variant.label" width="56" height="56" />
+        <button
+          type="button"
+          style="border: 0; background: none; padding: 0; cursor: pointer"
+          :aria-label="variant.label"
+          @click="window.openAssetPreview({ id: variant.assetId, asset_type: 'image', filename: variant.label })"
+        >
+          <img :src="'/api/v1/assets/' + variant.assetId + '/thumb'" :alt="variant.label" width="56" height="56" />
+        </button>
         <span x-text="variant.emotion"></span>
         <button type="button" :disabled="busy" @click="regenerate([variant.emotion])">
           Re-roll

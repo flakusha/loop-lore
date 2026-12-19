@@ -155,6 +155,7 @@ describeOrSkip("saveCharacterEdit", () => {
 
     expect(fetchCalls.length,).toBe(1,);
     expect(fetchCalls[0]!.url,).toBe("/api/v1/actors/actor-aria",);
+
     const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
     expect(body["appearance"],).toBe("Tall with silver hair",);
     expect(body["defaultOutfit"],).toBe("travel-gear",);
@@ -273,6 +274,38 @@ describeOrSkip("updateAvatarFocusPreview", () => {
     expect(els.get("edit-avatar-focus-y-val",)!.textContent,).toBe("80",);
     expect(img.style.objectPosition,).toContain("25%",);
     expect(img.style.objectPosition,).toContain("80%",);
+  });
+
+  test("prefills sliders from the explicit avatar_circle row", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "char-avatar-id": "av-circle-1",
+      "edit-avatar-focus-x": "50",
+      "edit-avatar-focus-y": "50",
+    },);
+
+    els.set("edit-avatar-focus-x-val", makeEl(),);
+    els.set("edit-avatar-focus-y-val", makeEl(),);
+    els.set("avatar-preview img", makeEl(),);
+    // The loader uses global fetch directly (fe-fetch is for CSRF-bearing calls).
+    const originalFetch = globalThis.fetch;
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string,) => {
+      urls.push(url,);
+      return new Response(JSON.stringify({ focal_point_x: 0.2, focal_point_y: 0.9, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    try {
+      page.updateAvatarFocusPreview();
+      await new Promise((resolve,) => setTimeout(resolve, 0,));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(urls[0],).toContain("/api/v1/assets/av-circle-1/transform?context=avatar_circle&explicit=1",);
+    expect(els.get("edit-avatar-focus-x",)!.value,).toBe("20",);
+    expect(els.get("edit-avatar-focus-y",)!.value,).toBe("90",);
+    expect(els.get("avatar-preview img",)!.style["objectPosition"],).toBe("20% 90%",);
   });
 
   test("is a no-op without a preview image", async () => {

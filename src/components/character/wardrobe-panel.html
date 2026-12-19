@@ -85,7 +85,13 @@
         <ul style="list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2)">
           <template x-for="variant in group.variants" :key="variant.id">
             <li style="border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2)">
-              <span x-text="variant.tags?.emotion || variant.label || '—'"></span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                @click="window.openAssetPreview({ id: variant.assetId, asset_type: 'image', filename: variant.label })"
+              >
+                <span x-text="variant.tags?.emotion || variant.label || '—'"></span>
+              </button>
             </li>
           </template>
         </ul>

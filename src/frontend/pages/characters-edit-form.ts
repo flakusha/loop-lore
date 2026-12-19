@@ -9,6 +9,7 @@
 import { safeResponseJson, } from "../../utils";
 import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
+import { createFocalLoader, makeExplicitRowFetcher, } from "../avatar-focal";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
@@ -46,6 +47,22 @@ globalThis.updateAvatarFocusPreview = function() {
   img.style.objectPosition = avatarFocusPosition({
     focusX: editNumberField("edit-avatar-focus-x",),
     focusY: editNumberField("edit-avatar-focus-y",),
+  },);
+
+  // Per-asset avatar_circle row wins on first sight; the sliders then own the
+  // value so dragging is never overwritten by the cached row.
+  const assetId = editField("char-avatar-id",);
+  if (!assetId || focalInitialized.has(assetId,)) { return; }
+  focalInitialized.add(assetId,);
+  void avatarCircleFocal(assetId,).then((anchor,) => {
+    if (!anchor) { return; }
+    const x = String(Math.round(anchor.x * 100,),);
+    const y = String(Math.round(anchor.y * 100,),);
+    const xSlider = document.querySelector<HTMLInputElement>("#edit-avatar-focus-x",);
+    const ySlider = document.querySelector<HTMLInputElement>("#edit-avatar-focus-y",);
+    if (xSlider) { xSlider.value = x; }
+    if (ySlider) { ySlider.value = y; }
+    globalThis.updateAvatarFocusPreview();
   },);
 };
 
@@ -218,3 +235,9 @@ globalThis.clearAvatar = function() {
   if (preview) { preview.innerHTML = "<span>👤</span>"; }
   showToast("info", t("toasts.avatarClearedApply",),);
 };
+
+/** Per-asset avatar_circle focal rows (explicit only; memoized). */
+const avatarCircleFocal = createFocalLoader(makeExplicitRowFetcher("avatar_circle",),);
+
+/** Asset ids whose explicit row was already applied to the sliders. */
+const focalInitialized = new Set<string>();
