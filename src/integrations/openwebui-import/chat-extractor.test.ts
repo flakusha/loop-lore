@@ -430,6 +430,36 @@ describe("openwebui chat extractor", () => {
       MessageRole.Assistant,
     ],);
   });
+
+  test("array-form blob without current id imports in chronological order", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const db = makeMissingCurrentFixtureDb(dbPath,);
+    db.close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath, { chatIds: ["flat-1",], },);
+    const chat = extracted.chats[0];
+    if (!chat) { return; }
+
+    expect(chat.messages.map((m,) => m.sourceId),).toEqual(["f1", "f2", "f3",],);
+    expect(chat.messages.map((m,) => m.content),).toEqual(["first", "second", "third",],);
+    expect(chat.warnings.some((w,) => w.includes("chronological order",)),).toBe(true,);
+  });
+
+  test("blob without current id picks latest assistant/user leaf", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const db = makeMissingCurrentFixtureDb(dbPath,);
+    db.close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath, { chatIds: ["branch-1",], },);
+    const chat = extracted.chats[0];
+    if (!chat) { return; }
+
+    expect(chat.messages.map((m,) => m.sourceId),).toEqual(["b1", "b3",],);
+    expect(chat.messages.map((m,) => m.content),).toEqual(["root", "new branch",],);
+    expect(chat.warnings.some((w,) => w.includes("active leaf",)),).toBe(true,);
+  });
 });
 
 /** Normalized-schema fixture whose contents exercise every readMessageContent shape. */
@@ -477,6 +507,40 @@ function makeArrayContentFixtureDb(dbPath: string,): Database {
     VALUES ('m6', 'c9', 'assistant', 'm5', '{"type":"image"}', NULL, 'llama3', 1710010005);
     INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at)
     VALUES ('m7', 'c9', 'tool', 'm6', '"tool output"', NULL, NULL, 1710010006);
+  `,);
+
+  return db;
+}
+
+/** Legacy-blob fixture with no current pointers: flat array chat and branched history chat. */
+function makeMissingCurrentFixtureDb(dbPath: string,): Database {
+  const db = new Database(dbPath,);
+  db.exec(`
+    CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
+    INSERT INTO alembic_version (version_num) VALUES ('old_version');
+    CREATE TABLE chat (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      title TEXT,
+      chat TEXT,
+      current_message_id TEXT
+    );
+    INSERT INTO chat (id, user_id, title, chat, current_message_id)
+    VALUES (
+      'flat-1',
+      'user-1',
+      'Flat chat',
+      '{"messages":[{"id":"f2","role":"assistant","content":"second","timestamp":1710000002},{"id":"f1","role":"user","content":"first","timestamp":1710000001},{"id":"f3","role":"assistant","content":"third"}]}',
+      NULL
+    );
+    INSERT INTO chat (id, user_id, title, chat, current_message_id)
+    VALUES (
+      'branch-1',
+      'user-1',
+      'Branch chat',
+      '{"history":{"messages":{"b1":{"id":"b1","role":"user","content":"root","timestamp":1710000001},"b2":{"id":"b2","role":"assistant","content":"old branch","parentId":"b1","timestamp":1710000002},"b3":{"id":"b3","role":"assistant","content":"new branch","parentId":"b1","timestamp":1710000003},"junk":42,"":{"id":"","role":"user","content":"blank"}}}}',
+      NULL
+    );
   `,);
 
   return db;
