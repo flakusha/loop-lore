@@ -47,9 +47,9 @@ export function createComfyAudioProvider(opts: ComfyAudioProviderOptions,): Audi
           seconds: request.seconds,
           seed: request.seed,
           // TTS fields are optional workflow placeholders ({{voice}}, …).
-          voice: request.voice,
-          speaker: request.speaker,
-          emotion: request.emotion,
+          voice: request.voice?.speaker,
+          speaker: request.voice?.speaker,
+          emotion: request.voice?.emotion,
         },);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error,);

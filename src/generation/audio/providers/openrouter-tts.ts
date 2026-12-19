@@ -80,7 +80,8 @@ export function createOpenRouterTtsProvider(opts: OpenRouterTtsOptions = {},): A
 
       // Request-level direction wins over the configured voice; the wire
       // only carries a voice id, so only `speaker` is honourable.
-      const voice = request.voice?.speaker ?? defaultVoice;
+      const speaker = request.voice?.speaker?.trim();
+      const voice = speaker ? speaker : defaultVoice;
 
       const body = safeJsonStringify({
         model,

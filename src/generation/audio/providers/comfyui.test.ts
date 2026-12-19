@@ -119,7 +119,7 @@ describe("createComfyAudioProvider — run outcome", () => {
       const { createComfyAudioProvider: make, } = await import("./comfyui");
       const provider = make({ baseUrl: "http://localhost:8188", workflow: "txt2audio", },);
       const outcome = await provider.generate(
-        request("rain", { voice: "af-heart", speaker: "Iria", emotion: "warm", },),
+        request("rain", { voice: { speaker: "af-heart", emotion: "warm", }, },),
       );
 
       expect(outcome.ok,).toBe(true,);
@@ -127,7 +127,7 @@ describe("createComfyAudioProvider — run outcome", () => {
         prompt: "rain",
         seconds: 1,
         voice: "af-heart",
-        speaker: "Iria",
+        speaker: "af-heart",
         emotion: "warm",
       },);
     } finally {
