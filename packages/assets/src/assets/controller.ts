@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 620
+// size-allow: 625
 
 /**
  * Asset Controller
@@ -32,6 +32,12 @@ import type { ChatKey, } from "../../../../src/crypto/chat-keys";
 import { AssetAlphaStatus, AssetVisibility, TransformContext, } from "../../../../src/db/enums";
 import { AssetLinkEntity, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
+import {
+  QUOTA_EXCEEDED_ERROR_CODE,
+  quotaExceededResponse,
+  storageUnavailableResponse,
+  StorageWriteRefusedError,
+} from "../../../../src/federation/storage-quota";
 import { getChildLogger, } from "../../../../src/logger";
 import {
   badRequestResponse,
@@ -86,6 +92,7 @@ import type { AssetRecord, } from "./service";
 import { LinkTargetNotFoundError, } from "./service/links";
 import type { TransformValues, } from "./service/transforms";
 import { InvalidTransformError, } from "./service/transforms";
+import type { CreateAssetResult, } from "./service/types";
 import { assetSigningEpoch, isSignedUrlAction, resolveSignedUrlSecret, signAssetUrl, } from "./signed-url";
 
 /**
@@ -664,24 +671,37 @@ export async function handleUpload({
     }
   }
 
-  const { asset, duplicate, } = await createAsset({
-    database,
-    input: {
-      ownerId: userId,
-      filename: file.name,
-      mimeType,
-      assetType: detectAssetType(mimeType,),
-      sizeBytes: buffer.length,
-      buffer,
-      altText,
-      encryptionTier: chatKey ? "standard" : "public",
-      chatKey,
-      keyId: chatKey?.keyId ?? null,
-      pipelineConfig,
-    },
-    uploadDir,
-    perceptualHash: config?.assets?.perceptualHash === true,
-  },);
+  let created: CreateAssetResult;
+  try {
+    created = await createAsset({
+      database,
+      input: {
+        ownerId: userId,
+        filename: file.name,
+        mimeType,
+        assetType: detectAssetType(mimeType,),
+        sizeBytes: buffer.length,
+        buffer,
+        altText,
+        encryptionTier: chatKey ? "standard" : "public",
+        chatKey,
+        keyId: chatKey?.keyId ?? null,
+        pipelineConfig,
+      },
+      uploadDir,
+      perceptualHash: config?.assets?.perceptualHash === true,
+    },);
+  } catch (error: unknown) {
+    // The storage gate is the one upload refusal with an HTTP contract: 429
+    // over the hard quota, 507 when the asset root is unreachable. Every
+    // upload caller (assets route, voice notes) funnels through here, so the
+    // mapping lives here too. Anything else is a real error and propagates.
+    if (!(error instanceof StorageWriteRefusedError)) { throw error; }
+    return error.errorCode === QUOTA_EXCEEDED_ERROR_CODE
+      ? quotaExceededResponse(error,)
+      : storageUnavailableResponse(error,);
+  }
+  const { asset, duplicate, } = created;
 
   const body = {
     id: asset.id,

@@ -107,6 +107,10 @@ export async function createAsset(
   // Hard-quota gate at the write seam. Off by default: with no
   // `instance_storage_budgets` row this returns after one query and nothing
   // below changes. Placed BEFORE the store so a refused write leaves no file.
+  // ponytail: check-then-act. Two concurrent uploads can both pass the gate
+  // and overshoot the hard limit by the in-flight bytes; the daily lifecycle
+  // pass re-enforces it. A DB reservation row would close the window if
+  // multi-writer overshoot ever matters.
   const { assertStorageWriteAllowed, } = await import("../../../../../src/federation/storage-quota");
   await assertStorageWriteAllowed({
     database,
