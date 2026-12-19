@@ -380,8 +380,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/{id}/tags | Add an asset tag |
 | POST | /api/v1/assets/{id}/tags/rename | Rename an asset tag |
 | GET | /api/v1/assets/{id}/thumb | — |
-| GET | /api/v1/assets/{id}/transform | — |
-| PUT | /api/v1/assets/{id}/transform | — |
+| GET | /api/v1/assets/{id}/transform | Framing metadata; `?context=` selects the context and `explicit=1` skips the default-row fallback |
+| PUT | /api/v1/assets/{id}/transform | Upsert framing metadata (owner only) |
+| GET | /api/v1/assets/{id}/face-anchor | Vision-model face-center suggestion (owner only; 503 when unconfigured) |
 | POST | /api/v1/assets/batch-delete | — |
 | POST | /api/v1/assets/batch-download | — |
 | POST | /api/v1/assets/download-all | — |

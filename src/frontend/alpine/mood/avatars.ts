@@ -226,7 +226,8 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
     avatar_asset_id?: string | null;
     actor_id?: string | null;
   },): string | null {
-    const assetId = this.avatarForMessage(msg,);
+    // Same resolution as the bubble's img src (avatarForMessage || base).
+    const assetId = this.avatarForMessage(msg,) || this.currentCharacter?.avatar_asset_id;
     if (!assetId) { return null; }
     const known = this._avatarFocalStyles[assetId];
     if (known !== undefined) { return known || null; }

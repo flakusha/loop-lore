@@ -9,6 +9,7 @@
  * avatar to the seed point even when nobody positioned it.
  */
 import { clamp, safeResponseJson, } from "../utils";
+import { feFetch, } from "./fe-fetch";
 import { anchorFromTransform, type SpriteAnchor, type SpriteTransformRow, } from "./vn/sprite-anchor";
 
 /** Fetch one explicit transform row for an asset id (injected for tests). */
@@ -32,9 +33,9 @@ export function focalFromExplicitRow(row: SpriteTransformRow | null | undefined,
  */
 export function makeExplicitRowFetcher(context: string,): FetchFocalRow {
   return async (assetId: string,) => {
-    const res = await globalThis.fetch(
-      `/api/v1/assets/${assetId}/transform?context=${encodeURIComponent(context,)}&explicit=1`,
-      { signal: AbortSignal.timeout(5_000,), },
+    const res = await feFetch(
+      `/api/v1/assets/${encodeURIComponent(assetId,)}/transform?context=${encodeURIComponent(context,)}&explicit=1`,
+      { signal: AbortSignal.timeout(5_000,), allowNon2xx: true, },
     ).catch(() => null);
 
     if (!res?.ok) { return null; }
@@ -71,4 +72,33 @@ export function createFocalLoader(
  */
 export function focalObjectPosition(anchor: SpriteAnchor | null,): string {
   return anchor ? `${anchor.x * 100}% ${anchor.y * 100}%` : "";
+}
+
+/** Shared avatar_circle loader for thumbnail grids (memoized per asset). */
+const avatarCircleFocal = createFocalLoader(makeExplicitRowFetcher("avatar_circle",),);
+
+/**
+ * Alpine-friendly avatar_circle object-position for one asset id.
+ *
+ * Returns "" until the explicit row resolves (today's rendering), then the
+ * cached `objectPosition` value. `known` is the component's reactive cache;
+ * `commit` writes the updated map back so Alpine sees the change.
+ * @param assetId - Asset id (empty/null yields "").
+ * @param known - Component-local style cache.
+ * @param commit - Writes the next cache object back to the component.
+ * @returns The cached "X% Y%" string, or "" while pending/unset.
+ */
+export function avatarCircleObjectPosition(
+  assetId: string | null | undefined,
+  known: Record<string, string>,
+  commit: (next: Record<string, string>,) => void,
+): string {
+  if (!assetId) { return ""; }
+  const cached = known[assetId];
+  if (cached !== undefined) { return cached; }
+  void avatarCircleFocal(assetId,).then((anchor,) => {
+    commit({ ...known, [assetId]: focalObjectPosition(anchor,), },);
+  },);
+
+  return "";
 }

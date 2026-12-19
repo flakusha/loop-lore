@@ -93,14 +93,28 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
   let detectButton: HTMLButtonElement | null = null;
   if (deps.detect) {
     const detect = deps.detect;
-    detectButton = makeDetectButton();
-    detectButton.addEventListener("click", () => {
+    const button = makeDetectButton();
+    button.addEventListener("click", () => {
+      // One request at a time; the label doubles as the loading state.
+      if (button.disabled) { return; }
+      button.disabled = true;
+      button.textContent = "Detecting…";
       detect(assetId,).then((point,) => {
         // Prefill only: the marker moves, nothing is saved.
-        if (point) { placeMarker(marker, point,); }
-      },).catch(() => undefined);
+        if (point) {
+          placeMarker(marker, point,);
+        } else {
+          deps.notify("error", "No face detected",);
+        }
+      },).catch(() => {
+        deps.notify("error", "Face detection failed",);
+      },).finally(() => {
+        button.disabled = false;
+        button.textContent = "Detect face";
+      },);
     },);
 
+    detectButton = button;
     parent.append(detectButton,);
   }
 

@@ -87,9 +87,15 @@
           type="button"
           style="border: 0; background: none; padding: 0; cursor: pointer"
           :aria-label="variant.label"
-          @click="window.openAssetPreview({ id: variant.assetId, asset_type: 'image', filename: variant.label })"
+          @click="window.openAssetPreview(variant.assetId)"
         >
-          <img :src="'/api/v1/assets/' + variant.assetId + '/thumb'" :alt="variant.label" width="56" height="56" />
+          <img
+            :src="'/api/v1/assets/' + variant.assetId + '/thumb'"
+            alt=""
+            width="56"
+            height="56"
+            :style="'object-position: ' + avatarCircleStyle(variant.assetId)"
+          />
         </button>
         <span x-text="variant.emotion"></span>
         <button type="button" :disabled="busy" @click="regenerate([variant.emotion])">

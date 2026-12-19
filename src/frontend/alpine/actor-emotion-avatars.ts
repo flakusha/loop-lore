@@ -13,6 +13,7 @@
 // Pairs with `src/components/character/emotion-avatars-panel.html`.
 import { EmotionType, } from "../../db/enums-character/avatar";
 import { safeResponseJson, } from "../../utils";
+import { avatarCircleObjectPosition, } from "../avatar-focal";
 import type {
   ActorEmotionAvatarsState,
   EmotionAvatarJob,
@@ -78,6 +79,20 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
   _pollHandle: null,
   _pollInterval: null,
   _eaStreams: new Map(),
+  _avatarCircleStyles: {} as Record<string, string>,
+
+  /**
+   * CSS object-position for a variant thumbnail. Reads only an explicit
+   * avatar_circle row; starts the memoized fetch on first sight and returns
+   * "" until it resolves so today's rendering is unchanged.
+   * @param assetId - Variant asset id.
+   * @returns "X% Y%", or "" when nothing explicit is set.
+   */
+  avatarCircleStyle(assetId: string,): string {
+    return avatarCircleObjectPosition(assetId, this._avatarCircleStyles, (next,) => {
+      this._avatarCircleStyles = next;
+    },);
+  },
 
   setActorId(actorId: string,) {
     if (this._eaActorId === actorId) { return; }

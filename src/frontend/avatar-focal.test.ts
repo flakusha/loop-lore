@@ -8,6 +8,7 @@
  */
 import { afterEach, describe, expect, test, } from "bun:test";
 import {
+  avatarCircleObjectPosition,
   createFocalLoader,
   focalFromExplicitRow,
   focalObjectPosition,
@@ -64,12 +65,16 @@ describe("createFocalLoader", () => {
 
 describe("makeExplicitRowFetcher", () => {
   const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    (globalThis as { document: unknown }).document = originalDocument;
   },);
 
   test("requests the explicit context row", async () => {
+    // fe-fetch reads the CSRF token from the document; no meta tag here.
+    (globalThis as { document: unknown }).document = { querySelector: () => null, cookie: "", };
     const urls: string[] = [];
     globalThis.fetch = (async (url: string,) => {
       urls.push(url,);
@@ -82,7 +87,42 @@ describe("makeExplicitRowFetcher", () => {
   });
 
   test("returns null on a non-OK response", async () => {
+    (globalThis as { document: unknown }).document = { querySelector: () => null, cookie: "", };
     globalThis.fetch = (async () => new Response("", { status: 404, },)) as unknown as typeof fetch;
     expect(await makeExplicitRowFetcher("avatar_circle",)("a1",),).toBeNull();
+  });
+});
+
+describe("avatarCircleObjectPosition", () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    (globalThis as { document: unknown }).document = originalDocument;
+  },);
+
+  test("starts the explicit fetch and returns the resolved object-position", async () => {
+    const urls: string[] = [];
+    (globalThis as { document: unknown }).document = { querySelector: () => null, cookie: "", };
+    globalThis.fetch = (async (url: string,) => {
+      urls.push(url,);
+      return new Response(JSON.stringify({ focal_point_x: 0.25, focal_point_y: 0.75, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    let known: Record<string, string> = {};
+    const commit = (next: Record<string, string>,) => {
+      known = next;
+    };
+
+    expect(avatarCircleObjectPosition("thumb-1", known, commit,),).toBe("",);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+    expect(urls[0],).toContain("/api/v1/assets/thumb-1/transform?context=avatar_circle&explicit=1",);
+    expect(known["thumb-1"],).toBe("25% 75%",);
+    expect(avatarCircleObjectPosition("thumb-1", known, commit,),).toBe("25% 75%",);
+  });
+
+  test("returns empty for a missing asset id", () => {
+    expect(avatarCircleObjectPosition(null, {}, () => {},),).toBe("",);
   });
 });

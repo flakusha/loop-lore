@@ -3,8 +3,9 @@
 
 /**
  * Face-anchor editing inside the asset preview modal: mounts the generic
- * click-to-place editor on the preview image, wired to the sprite-context
- * transform endpoints with toast notification.
+ * click-to-place editor on the preview image, wired to the transform
+ * endpoints of the selected context (sprite by default) with toast
+ * notification.
  */
 import { clamp, safeResponseJson, } from "../utils";
 import { jsonBody, } from "./alpine/json";

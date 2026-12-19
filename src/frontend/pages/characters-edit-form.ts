@@ -49,13 +49,18 @@ globalThis.updateAvatarFocusPreview = function() {
     focusY: editNumberField("edit-avatar-focus-y",),
   },);
 
-  // Per-asset avatar_circle row wins on first sight; the sliders then own the
-  // value so dragging is never overwritten by the cached row.
+  // Per-asset avatar_circle row prefills the sliders on first sight only, and
+  // only while they still hold the values captured at request start: a drag
+  // that raced the fetch always wins. Misses stay uninitialized so a later
+  // mount can still apply a row.
   const assetId = editField("char-avatar-id",);
   if (!assetId || focalInitialized.has(assetId,)) { return; }
-  focalInitialized.add(assetId,);
+  const startX = editField("edit-avatar-focus-x",);
+  const startY = editField("edit-avatar-focus-y",);
   void avatarCircleFocal(assetId,).then((anchor,) => {
     if (!anchor) { return; }
+    if (editField("edit-avatar-focus-x",) !== startX || editField("edit-avatar-focus-y",) !== startY) { return; }
+    focalInitialized.add(assetId,);
     const x = String(Math.round(anchor.x * 100,),);
     const y = String(Math.round(anchor.y * 100,),);
     const xSlider = document.querySelector<HTMLInputElement>("#edit-avatar-focus-x",);
@@ -119,7 +124,9 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
             body: jsonBody({ context: "avatar_circle", focalPointX: focusX / 100, focalPointY: focusY / 100, },),
           },);
         } catch {
-          /* transform write is best-effort; actor fields remain authoritative fallback */
+          // The explicit row still wins on the next load, so a silent failure
+          // would show stale framing: tell the user instead.
+          showToast("error", t("toasts.failedSaveCharacter",),);
         }
       }
 

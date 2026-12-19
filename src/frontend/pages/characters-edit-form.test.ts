@@ -176,6 +176,26 @@ describeOrSkip("saveCharacterEdit", () => {
     expect(assignedUrls,).toEqual(["/views/characters",],);
   });
 
+  test("toasts when the avatar_circle transform write fails", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-avatar-id": "av1",
+      "edit-avatar-focus-x": "25",
+      "edit-avatar-focus-y": "80",
+    },);
+
+    feHandler = (url,) => {
+      if (url === "/api/v1/assets/av1/transform") { throw new Error("boom",); }
+      return new Response("{}", { status: 200, },);
+    };
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    expect(toastCalls,).toContainEqual({ type: "error", message: "Failed to save character", },);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+  });
+
   test("omits defaultOutfit when the outfit input is blank", async () => {
     await import("./characters-edit-form");
     seedForm({ "edit-name": "Aria", "edit-outfit": "", },);
@@ -295,25 +315,47 @@ describeOrSkip("updateAvatarFocusPreview", () => {
     els.set("edit-avatar-focus-x-val", makeEl(),);
     els.set("edit-avatar-focus-y-val", makeEl(),);
     els.set("avatar-preview img", makeEl(),);
-    // The loader uses global fetch directly (fe-fetch is for CSRF-bearing calls).
-    const originalFetch = globalThis.fetch;
+    // The loader goes through fe-fetch, which this file mocks.
     const urls: string[] = [];
-    globalThis.fetch = (async (url: string,) => {
+    feHandler = (url,) => {
       urls.push(url,);
       return new Response(JSON.stringify({ focal_point_x: 0.2, focal_point_y: 0.9, },), { status: 200, },);
-    }) as unknown as typeof fetch;
+    };
 
-    try {
-      page.updateAvatarFocusPreview();
-      await new Promise((resolve,) => setTimeout(resolve, 0,));
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    page.updateAvatarFocusPreview();
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
 
     expect(urls[0],).toContain("/api/v1/assets/av-circle-1/transform?context=avatar_circle&explicit=1",);
     expect(els.get("edit-avatar-focus-x",)!.value,).toBe("20",);
     expect(els.get("edit-avatar-focus-y",)!.value,).toBe("90",);
     expect(els.get("avatar-preview img",)!.style["objectPosition"],).toBe("20% 90%",);
+  });
+
+  test("does not clobber a slider dragged before the row resolves", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "char-avatar-id": "av-circle-2",
+      "edit-avatar-focus-x": "50",
+      "edit-avatar-focus-y": "50",
+    },);
+
+    els.set("edit-avatar-focus-x-val", makeEl(),);
+    els.set("edit-avatar-focus-y-val", makeEl(),);
+    els.set("avatar-preview img", makeEl(),);
+    let resolveRow: (response: Response,) => void = () => {};
+    feHandler = () =>
+      new Promise<Response>((resolve,) => {
+        resolveRow = resolve;
+      },);
+
+    page.updateAvatarFocusPreview();
+    // The user drags while the row fetch is still in flight.
+    els.get("edit-avatar-focus-x",)!.value = "70";
+    resolveRow(new Response(JSON.stringify({ focal_point_x: 0.2, focal_point_y: 0.9, },), { status: 200, },),);
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    expect(els.get("edit-avatar-focus-x",)!.value,).toBe("70",);
+    expect(els.get("edit-avatar-focus-y",)!.value,).toBe("50",);
   });
 
   test("is a no-op without a preview image", async () => {

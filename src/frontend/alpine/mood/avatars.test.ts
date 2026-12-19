@@ -31,6 +31,7 @@ interface AvatarCtx {
   _emotionAvatarsByActor: Record<string, EmotionAvatar[]>;
   _actorBaseAvatars: Record<string, string>;
   _currentEmotionAvatar: string | null;
+  _avatarFocalStyles: Record<string, string>;
   _emotionGenRunning: boolean;
   _emotionGenStatus: string;
   _emotionGenJobId: string | null;
@@ -47,6 +48,7 @@ function buildCtx(overrides?: Partial<AvatarCtx>,): AvatarCtx {
     _emotionAvatars: [] as EmotionAvatar[],
     _emotionAvatarsByActor: {} as Record<string, EmotionAvatar[]>,
     _actorBaseAvatars: {} as Record<string, string>,
+    _avatarFocalStyles: {} as Record<string, string>,
     _currentEmotionAvatar: null,
     _emotionGenRunning: false,
     _emotionGenStatus: "",
@@ -312,6 +314,38 @@ describeOrSkip("moodStateAvatars.avatarForMessage", () => {
     expect(moodStateAvatars.avatarForMessage!.call(ctx as never, { role: "assistant", },),).toBe("base-1",);
     const bare = buildCtx();
     expect(moodStateAvatars.avatarForMessage!.call(bare as never, { role: "assistant", },),).toBeNull();
+  });
+},);
+
+describeOrSkip("moodStateAvatars.avatarFocalStyle", () => {
+  const originalFetch = globalThis.fetch;
+  const originalDocument = globalThis.document;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    (globalThis as { document: unknown }).document = originalDocument;
+  },);
+
+  test("falls back to the character base avatar like the bubble img", async () => {
+    const urls: string[] = [];
+    (globalThis as { document: unknown }).document = { querySelector: () => null, cookie: "", };
+    globalThis.fetch = (async (url: string,) => {
+      urls.push(url,);
+      return new Response(JSON.stringify({ focal_point_x: 0.4, focal_point_y: 0.6, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const ctx = buildCtx({ currentCharacter: { id: "c1", avatar_asset_id: "base-1", }, },);
+
+    expect(moodStateAvatars.avatarFocalStyle!.call(ctx as never, { role: "assistant", },),).toBeNull();
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    expect(urls[0],).toContain("/api/v1/assets/base-1/transform?context=chat_bubble&explicit=1",);
+    expect(ctx._avatarFocalStyles["base-1"],).toBe("40% 60%",);
+    expect(moodStateAvatars.avatarFocalStyle!.call(ctx as never, { role: "assistant", },),).toBe("40% 60%",);
+  });
+
+  test("returns null without a resolvable asset", () => {
+    expect(moodStateAvatars.avatarFocalStyle!.call(buildCtx() as never, { role: "assistant", },),).toBeNull();
   });
 },);
 

@@ -88,7 +88,7 @@
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
-                @click="window.openAssetPreview({ id: variant.assetId, asset_type: 'image', filename: variant.label })"
+                @click="window.openAssetPreview(variant.assetId)"
               >
                 <span x-text="variant.tags?.emotion || variant.label || '—'"></span>
               </button>

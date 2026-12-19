@@ -39,6 +39,8 @@ const unavailableDetector: FaceAnchorDetector = async () => ({
   reason: "No captioning/vision model configured",
 });
 
+const noFaceDetector: FaceAnchorDetector = async () => ({ status: "no-face", });
+
 async function seed(): Promise<Kysely<DB>> {
   const { db, } = await createTestDb();
   await insertUsers(db, `owner-${OWNER_ID}`, "Owner", { id: OWNER_ID, } as never,);
@@ -87,6 +89,19 @@ describe("GET /api/assets/:id/face-anchor", () => {
     expect(body.x,).toBe(0.25,);
     expect(body.y,).toBe(0.75,);
     expect(body.source,).toBe("vision-model",);
+    await db.destroy();
+  });
+
+  test("maps a no-face detector to 422", async () => {
+    const db = await seed();
+    const res = await makeApp(db, OWNER_ID, noFaceDetector,).handle(
+      new Request(`http://localhost/api/assets/${ASSET_ID}/face-anchor`,),
+    );
+
+    expect(res.status,).toBe(422,);
+    const body = (await res.json()) as { unavailable: boolean; error: string };
+    expect(body.unavailable,).toBe(true,);
+    expect(body.error,).toContain("No face detected",);
     await db.destroy();
   });
 
