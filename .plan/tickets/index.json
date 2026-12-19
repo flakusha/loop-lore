@@ -4255,7 +4255,7 @@
     "status": "done"
   },
   "BUG-EMOTION-AVATAR-BASEAVATARID-IS-UNCHECKED-CROSS-USER-ASSET-ME": {
-    "epic": "",
+    "epic": "epic-avatar-media-and-scoped-variants",
     "extid": "BUG-EMOTION-AVATAR-BASEAVATARID-IS-UNCHECKED-CROSS-USER-ASSET-ME",
     "git_issue": "f1b17c0",
     "status": "Not Started",
@@ -13869,6 +13869,27 @@
     "status": "done",
     "git_issue": "1ee81d2"
   },
+  "EPIC-AVATAR-MEDIA-AND-SCOPED-VARIANTS": {
+    "hash": "pending",
+    "extid": "EPIC-AVATAR-MEDIA-AND-SCOPED-VARIANTS",
+    "type": "EPIC",
+    "title": "Avatar Media & Scoped Variants",
+    "label": "epic",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "avatar",
+      "assets",
+      "animation",
+      "media",
+      "variants",
+      "worlds",
+      "locations"
+    ],
+    "source": ".plan/tickets/epic-avatar-media-and-scoped-variants.md",
+    "status": "open"
+  },
   "EPIC-AVATAR-REGENERATION-CONTROL": {
     "epic": "",
     "extid": "EPIC-AVATAR-REGENERATION-CONTROL",
@@ -15632,6 +15653,28 @@
     ],
     "title": "Entity Generation Workflows",
     "type": "EPIC"
+  },
+  "EPIC-ENTITY-IMAGE-SELECT-GENERATE": {
+    "hash": "pending",
+    "extid": "EPIC-ENTITY-IMAGE-SELECT-GENERATE",
+    "type": "EPIC",
+    "title": "Entity Image Select & Generate",
+    "label": "epic",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "frontend",
+      "gallery",
+      "assets",
+      "picker",
+      "generation",
+      "avatars",
+      "worlds",
+      "locations"
+    ],
+    "source": ".plan/tickets/epic-entity-image-select-generate.md",
+    "status": "open"
   },
   "EPIC-ERROR-ENVELOPE": {
     "epic": "",
@@ -30355,6 +30398,24 @@
     "title": "EPIC: Analytics & Observability",
     "type": "TASK"
   },
+  "TASK-ANIMATED-AVATAR-RENDER-POLICY": {
+    "hash": "b054c86",
+    "git_issue": "b054c86",
+    "extid": "TASK-ANIMATED-AVATAR-RENDER-POLICY",
+    "type": "TASK",
+    "title": "Animated avatar render policy",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "animation",
+      "frontend"
+    ],
+    "source": ".plan/tickets/TASK-animated-avatar-render-policy.md",
+    "status": "open"
+  },
   "TASK-ANNOYANCE-SCORING-DASHBOARD": {
     "hash": "933c253",
     "git_issue": "933c253",
@@ -32588,6 +32649,24 @@
     "source": ".plan/tickets/TASK-avatar-framing-tag-member.md",
     "status": "Not Started"
   },
+  "TASK-AVATAR-MEDIA-VALIDATION-LIMITS": {
+    "hash": "630c570",
+    "git_issue": "630c570",
+    "extid": "TASK-AVATAR-MEDIA-VALIDATION-LIMITS",
+    "type": "TASK",
+    "title": "Avatar media validation limits",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "validation",
+      "security"
+    ],
+    "source": ".plan/tickets/TASK-avatar-media-validation-limits.md",
+    "status": "open"
+  },
   "TASK-AVATAR-POSE-VIA-ACTION-TAG": {
     "hash": "843a4b6",
     "git_issue": "843a4b6",
@@ -32616,6 +32695,42 @@
     "source": ".plan/tickets/TASK-avatar-render-target-discriminator.md",
     "status": "Not Started"
   },
+  "TASK-AVATAR-SCOPE-ROUTES-AND-VALIDATION": {
+    "hash": "067b83c",
+    "git_issue": "067b83c",
+    "extid": "TASK-AVATAR-SCOPE-ROUTES-AND-VALIDATION",
+    "type": "TASK",
+    "title": "Avatar scope routes and validation",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "api",
+      "validation"
+    ],
+    "source": ".plan/tickets/TASK-avatar-scope-routes-and-validation.md",
+    "status": "open"
+  },
+  "TASK-AVATAR-SCOPED-RESOLUTION": {
+    "hash": "c276996",
+    "git_issue": "c276996",
+    "extid": "TASK-AVATAR-SCOPED-RESOLUTION",
+    "type": "TASK",
+    "title": "Avatar scoped resolution",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "selection",
+      "worlds"
+    ],
+    "source": ".plan/tickets/TASK-avatar-scoped-resolution.md",
+    "status": "open"
+  },
   "TASK-AVATAR-STATE-SSE-ENVELOPE": {
     "hash": "1f6d8f0",
     "git_issue": "1f6d8f0",
@@ -32641,6 +32756,24 @@
     "tags": [],
     "source": ".plan/tickets/TASK-avatar-template-example-documents-outfits-default-outfit-tha.md",
     "status": "Not Started"
+  },
+  "TASK-AVATAR-WORLD-SCOPE-SCHEMA": {
+    "hash": "85afbdc",
+    "git_issue": "85afbdc",
+    "extid": "TASK-AVATAR-WORLD-SCOPE-SCHEMA",
+    "type": "TASK",
+    "title": "Avatar world scope schema",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "db",
+      "worlds"
+    ],
+    "source": ".plan/tickets/TASK-avatar-world-scope-schema.md",
+    "status": "open"
   },
   "TASK-AVATARCONFIG-PRIORITY-VS-WEIGHT-SPLIT-PLUS-SPRITE-PACK-ZIP-I": {
     "hash": "54e4e32",
@@ -35314,6 +35447,42 @@
     "tags": [],
     "title": "Character Avatar Gallery Binding",
     "type": "TASK"
+  },
+  "TASK-CHARACTER-AVATAR-GENERATE-FROM-DESCRIPTION": {
+    "hash": "b46b13e",
+    "git_issue": "b46b13e",
+    "extid": "TASK-CHARACTER-AVATAR-GENERATE-FROM-DESCRIPTION",
+    "type": "TASK",
+    "title": "Character avatar generate from description",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "generation",
+      "avatars",
+      "frontend"
+    ],
+    "source": ".plan/tickets/TASK-character-avatar-generate-from-description.md",
+    "status": "open"
+  },
+  "TASK-CHARACTER-AVATAR-SELECT-FROM-GALLERY": {
+    "hash": "557af5f",
+    "git_issue": "557af5f",
+    "extid": "TASK-CHARACTER-AVATAR-SELECT-FROM-GALLERY",
+    "type": "TASK",
+    "title": "Character avatar select from gallery",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "avatars",
+      "frontend",
+      "gallery"
+    ],
+    "source": ".plan/tickets/TASK-character-avatar-select-from-gallery.md",
+    "status": "open"
   },
   "TASK-CHARACTER-BUNDLE-RESEARCH": {
     "epic": "epic-db-asset-snapshot-recovery",
@@ -38821,6 +38990,24 @@
     "title": "Condition-driven NPC behavior (frightened flee, poisoned sluggishness)",
     "type": "TASK"
   },
+  "TASK-CONDITIONAL-CACHING-FOR-ASSET-SERVING": {
+    "hash": "faec83e",
+    "git_issue": "faec83e",
+    "extid": "TASK-CONDITIONAL-CACHING-FOR-ASSET-SERVING",
+    "type": "TASK",
+    "title": "Conditional caching for asset serving",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "assets",
+      "serving",
+      "performance"
+    ],
+    "source": ".plan/tickets/TASK-conditional-caching-for-asset-serving.md",
+    "status": "open"
+  },
   "TASK-CONFIG-BACKWARD-COMPAT": {
     "epic": "epic-config-file-separation",
     "extid": "TASK-CONFIG-BACKWARD-COMPAT",
@@ -41702,6 +41889,24 @@
     "source": ".plan/tickets/TASK-desired-context-window-and-promote-pruned-messages-to-memory.md",
     "status": "open"
   },
+  "TASK-DETECT-ANIMATED-IMAGE-FRAMES": {
+    "hash": "c145e1e",
+    "git_issue": "c145e1e",
+    "extid": "TASK-DETECT-ANIMATED-IMAGE-FRAMES",
+    "type": "TASK",
+    "title": "Detect animated image frames",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "animation",
+      "assets"
+    ],
+    "source": ".plan/tickets/TASK-detect-animated-image-frames.md",
+    "status": "open"
+  },
   "TASK-DETECT-TITLE-DRIFT-BETWEEN-TICKET-FILENAME-TITLE-AND-H1": {
     "hash": "6e93118",
     "git_issue": "6e93118",
@@ -43241,6 +43446,24 @@
     "source": ".plan/tickets/TASK-emotion-avatar-regen-atomicity-and-subset-regression-tests.md",
     "status": "done"
   },
+  "TASK-EMOTION-AVATARS-GENERATE-FROM-DESCRIPTION": {
+    "hash": "2451089",
+    "git_issue": "2451089",
+    "extid": "TASK-EMOTION-AVATARS-GENERATE-FROM-DESCRIPTION",
+    "type": "TASK",
+    "title": "Emotion avatars generate from description",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "emotions",
+      "avatars",
+      "generation"
+    ],
+    "source": ".plan/tickets/TASK-emotion-avatars-generate-from-description.md",
+    "status": "open"
+  },
   "TASK-EMOTION-AVATARS-PIPELINE": {
     "epic": "epic-emotion-avatar-message-binding",
     "extid": "TASK-EMOTION-AVATARS-PIPELINE",
@@ -43663,6 +43886,42 @@
     "tags": [],
     "source": ".plan/tickets/TASK-enrich-vector-gen-ticket-context-from-placeholder-pointers.md",
     "status": "Not Started"
+  },
+  "TASK-ENTITY-IMAGE-PROMPT-BUILDER": {
+    "hash": "640ecd7",
+    "git_issue": "640ecd7",
+    "extid": "TASK-ENTITY-IMAGE-PROMPT-BUILDER",
+    "type": "TASK",
+    "title": "Entity image prompt builder",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "generation",
+      "prompt",
+      "frontend"
+    ],
+    "source": ".plan/tickets/TASK-entity-image-prompt-builder.md",
+    "status": "open"
+  },
+  "TASK-ENTITY-IMAGE-PROVENANCE-LINKS": {
+    "hash": "12557de",
+    "git_issue": "12557de",
+    "extid": "TASK-ENTITY-IMAGE-PROVENANCE-LINKS",
+    "type": "TASK",
+    "title": "Entity image provenance links",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "assets",
+      "provenance",
+      "db"
+    ],
+    "source": ".plan/tickets/TASK-entity-image-provenance-links.md",
+    "status": "open"
   },
   "TASK-ENVIRONMENT-KIT-ASSISTANT-WORKFLOW": {
     "hash": "ba88a01",
@@ -46781,6 +47040,24 @@
     "source": ".plan/tickets/TASK-g5-unified-dice-runtime-layer-nds-m-contract-plus-caller-mig.md",
     "status": "Not Started"
   },
+  "TASK-GALLERY-ANIMATION-BADGE-AND-POSTER": {
+    "hash": "d86259b",
+    "git_issue": "d86259b",
+    "extid": "TASK-GALLERY-ANIMATION-BADGE-AND-POSTER",
+    "type": "TASK",
+    "title": "Gallery animation badge and poster",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "gallery",
+      "frontend",
+      "animation"
+    ],
+    "source": ".plan/tickets/TASK-gallery-animation-badge-and-poster.md",
+    "status": "open"
+  },
   "TASK-GALLERY-ASSET-LINKAGE-TO-CHAT-FROM-ASSISTANT": {
     "epic": "epic-rag-assets-unified-storage-and-assistant-flows",
     "extid": "TASK-GALLERY-ASSET-LINKAGE-TO-CHAT-FROM-ASSISTANT",
@@ -46795,7 +47072,7 @@
     "type": "TASK"
   },
   "TASK-GALLERY-ASSET-REUSE-PICKER-FOR-WORLD-LOCATION-ITEM-CREATION": {
-    "epic": "epic-multimodal-asset-reuse",
+    "epic": "epic-entity-image-select-generate",
     "extid": "TASK-GALLERY-ASSET-REUSE-PICKER-FOR-WORLD-LOCATION-ITEM-CREATION",
     "git_issue": "7532037",
     "hash": "7532037",
@@ -55552,6 +55829,24 @@
     "title": "Message Archiving",
     "type": "TASK"
   },
+  "TASK-MESSAGE-AVATAR-WORLD-CONTEXT-WIRING": {
+    "hash": "652fe7f",
+    "git_issue": "652fe7f",
+    "extid": "TASK-MESSAGE-AVATAR-WORLD-CONTEXT-WIRING",
+    "type": "TASK",
+    "title": "Message avatar world context wiring",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "chat",
+      "performance"
+    ],
+    "source": ".plan/tickets/TASK-message-avatar-world-context-wiring.md",
+    "status": "open"
+  },
   "TASK-MESSAGE-CARRIAGE-BACKFILL-PRIVACY": {
     "hash": "b37dfa1",
     "extid": "TASK-MESSAGE-CARRIAGE-BACKFILL-PRIVACY",
@@ -59461,6 +59756,24 @@
     "tags": [],
     "source": ".plan/tickets/TASK-permission-approval-flow.md",
     "status": "done"
+  },
+  "TASK-PERSIST-ASSET-FRAME-COUNT": {
+    "hash": "41fb43a",
+    "git_issue": "41fb43a",
+    "extid": "TASK-PERSIST-ASSET-FRAME-COUNT",
+    "type": "TASK",
+    "title": "Persist asset frame count",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "assets",
+      "db"
+    ],
+    "source": ".plan/tickets/TASK-persist-asset-frame-count.md",
+    "status": "open"
   },
   "TASK-PERSIST-CHAT-PURPOSE-ON-CREATION": {
     "epic": "(none — hygiene/self-contained)",
@@ -71196,6 +71509,24 @@
     "source": ".plan/tickets/TASK-validate-unrecognized-examples-section-role-labels-instead-o.md",
     "status": "Not Started"
   },
+  "TASK-VARIANT-MANAGER-WORLD-SCOPE-UI": {
+    "hash": "85b3412",
+    "git_issue": "85b3412",
+    "extid": "TASK-VARIANT-MANAGER-WORLD-SCOPE-UI",
+    "type": "TASK",
+    "title": "Variant manager world scope UI",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "frontend",
+      "ui"
+    ],
+    "source": ".plan/tickets/TASK-variant-manager-world-scope-ui.md",
+    "status": "open"
+  },
   "TASK-VECTOR-GEN-ANIMATED-RASTER": {
     "hash": "f156320",
     "extid": "TASK-VECTOR-GEN-ANIMATED-RASTER",
@@ -71310,6 +71641,24 @@
     "tags": [],
     "title": "verifyJwt accepts malformed or claimless payload as valid",
     "type": "TASK"
+  },
+  "TASK-VIDEO-AVATAR-SUPPORT": {
+    "hash": "536ff15",
+    "git_issue": "536ff15",
+    "extid": "TASK-VIDEO-AVATAR-SUPPORT",
+    "type": "TASK",
+    "title": "Video avatar support",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-avatar-media-and-scoped-variants",
+    "project": "",
+    "tags": [
+      "avatar",
+      "video",
+      "media"
+    ],
+    "source": ".plan/tickets/TASK-video-avatar-support.md",
+    "status": "open"
   },
   "TASK-VIDEO-GEN-ROUTE": {
     "hash": "960495a",
@@ -72987,6 +73336,24 @@
     "title": "World Alpine.js Logic",
     "type": "TASK"
   },
+  "TASK-WORLD-AND-LOCATION-IMAGE-COLUMNS": {
+    "hash": "9518dfb",
+    "git_issue": "9518dfb",
+    "extid": "TASK-WORLD-AND-LOCATION-IMAGE-COLUMNS",
+    "type": "TASK",
+    "title": "World and location image columns",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "db",
+      "assets",
+      "worlds"
+    ],
+    "source": ".plan/tickets/TASK-world-and-location-image-columns.md",
+    "status": "open"
+  },
   "TASK-WORLD-DASHBOARD": {
     "epic": "epic-world-management-ui",
     "extid": "TASK-WORLD-DASHBOARD",
@@ -73038,6 +73405,24 @@
     "title": "World Event & Timeline System",
     "type": "TASK"
   },
+  "TASK-WORLD-IMAGE-SELECT-AND-GENERATE": {
+    "hash": "65e3e68",
+    "git_issue": "65e3e68",
+    "extid": "TASK-WORLD-IMAGE-SELECT-AND-GENERATE",
+    "type": "TASK",
+    "title": "World image select and generate",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "worlds",
+      "frontend",
+      "gallery"
+    ],
+    "source": ".plan/tickets/TASK-world-image-select-and-generate.md",
+    "status": "open"
+  },
   "TASK-WORLD-ITEM-FRONTEND": {
     "epic": "epic-inventory-ui",
     "extid": "TASK-WORLD-ITEM-FRONTEND",
@@ -73088,6 +73473,24 @@
     "tags": [],
     "title": "Encryption — World/Location Encryption",
     "type": "TASK"
+  },
+  "TASK-WORLD-LOCATION-IMAGE-SELECT-AND-GENERATE": {
+    "hash": "77e39c4",
+    "git_issue": "77e39c4",
+    "extid": "TASK-WORLD-LOCATION-IMAGE-SELECT-AND-GENERATE",
+    "type": "TASK",
+    "title": "World location image select and generate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-entity-image-select-generate",
+    "project": "",
+    "tags": [
+      "locations",
+      "frontend",
+      "gallery"
+    ],
+    "source": ".plan/tickets/TASK-world-location-image-select-and-generate.md",
+    "status": "open"
   },
   "TASK-WORLD-LOCATIONS": {
     "epic": "epic-world-locations",
