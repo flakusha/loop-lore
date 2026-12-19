@@ -505,7 +505,7 @@ export function normalizeHonkboxBaseUrl(baseUrl: string,): string {
  * rejected: `encodeURIComponent("..")` stays `..`, which a server or proxy
  * can normalize into a different endpoint.
  * @param value - raw segment text
- * @returns the encoded segment, or undefined when blank or a dot segment */
+ * @returns the encoded segment, or undefined when empty or a dot segment */
 export function honkboxPathSegment(value: string,): string | undefined {
   if (!value || value === "." || value === "..") { return undefined; }
 
