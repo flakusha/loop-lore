@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 310
+// size-allow: 366
 
 /**
  * Branch-pinned summary checkpoints (pyre #3).
@@ -34,13 +34,12 @@
  */
 import type { Kysely, } from "kysely";
 import { createHash, type Hash, } from "node:crypto";
-import { callAux, } from "../aux-pipeline/runner";
 import type { Config, } from "../config/schema";
-import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
-import { type CompactResult, ContextCompactor, extractiveSummarize, type Summarizer, } from "./context-compactor";
+import { type CompactResult, ContextCompactor, } from "./context-compactor";
 import type { GenerationMessage, } from "./gen-types-options";
+import { llmSummarizer, } from "./summary-compaction-llm";
 
 // ponytail: hard cap matching the extractive summarizer's own MAX, so a
 // stored checkpoint never exceeds what the ephemeral summary would have
@@ -371,33 +370,6 @@ export interface CheckpointCompactionOptions {
   config?: Config;
   /** Reject a compaction that does not shrink the prompt (default false). */
   requireShrink?: boolean;
-}
-
-/** Summary instructions for the LLM compaction fold. */
-const COMPACTION_SYSTEM_PROMPT = [
-  "Summarize the conversation for a role-playing chat so the story can continue.",
-  "Keep character names, places, promises, revealed secrets and unresolved plot threads.",
-  "Write one concise paragraph (max 200 words); do not invent events.",
-].join(" ",);
-
-/**
- * LLM-backed summarizer that degrades to the extractive fallback.
- * @param config - application config (model role selection)
- * @param db - Kysely handle for role resolution
- * @returns a Summarizer safe to hand to ContextCompactor
- */
-function llmSummarizer(config: Config, db: Kysely<DB>,): Summarizer {
-  const role = config.prompt.compactionModelRole === "general" ? ModelRole.Main : ModelRole.Auxiliary;
-  return async (segments,) => {
-    const result = await callAux("context-compaction", config, db, [
-      { role: "system", content: COMPACTION_SYSTEM_PROMPT, },
-      { role: "user", content: segments.join("\n",), },
-    ], { role, },);
-
-    // callAux returns null on any failure: keep the no-network fallback so a
-    // missing provider never fails the generation path.
-    return result?.content || extractiveSummarize(segments,);
-  };
 }
 
 /**
