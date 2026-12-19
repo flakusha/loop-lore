@@ -16,6 +16,7 @@ import { personaRoutes, } from "../../personas/controller";
 import { activityRoutes, } from "../activity";
 import { activityStreamRoutes, } from "../activity-stream";
 import { analyticsRoutes, } from "../analytics";
+import { assetFaceAnchorRoutes, } from "../asset-face-anchor";
 import { assetReviewRoutes, } from "../asset-reviews";
 import { assetTagRoutes, } from "../asset-tags";
 import { assetsRoutes, } from "../assets";
@@ -50,6 +51,7 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
       .use(loraRoutes({ config, }, prefix,),)
       .use(assetRoutes({ database, config, }, prefix,),)
       .use(assetsRoutes(handleOpts, prefix,),)
+      .use(assetFaceAnchorRoutes(handleOpts, prefix,),)
       .use(mattingRoutes({ database, config, }, prefix,),)
       .use(assetTagRoutes({ database, }, prefix,),)
       .use(assetReviewRoutes({ database, }, prefix,),)
