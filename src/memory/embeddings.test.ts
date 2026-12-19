@@ -19,14 +19,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { createMemoryProviders, } from "../search/providers/memories";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, } from "../test-utils/insert-helpers";
+import { insertActorMemories, insertActors, } from "../test-utils/insert-helpers";
 import {
   deleteEmbedding,
   embedText,
   getStoredVectors,
   rankBySimilarity,
+  SEMANTIC_RECALL_CAP,
   type SemanticMatch,
   semanticRecall,
   storeEmbedding,
@@ -514,6 +516,164 @@ describe("semanticRecall", () => {
     const matches = await semanticRecall(db, ["recall-a", "recall-b",], "top k", 1, 0,);
     expect(matches,).toHaveLength(1,);
     expect(matches[0]?.memoryId,).toBe("recall-a",);
+  });
+
+  test("large candidate sets are capped at SEMANTIC_RECALL_CAP", async () => {
+    const ids = Array.from({ length: SEMANTIC_RECALL_CAP + 6, }, (_, i,) => `cap-large-${i}`,);
+    await seedEmbeddingParents(db, ids,);
+    for (const id of ids) {
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+    }
+
+    const vectors = await getStoredVectors(db, ids,);
+    expect(vectors.size,).toBe(SEMANTIC_RECALL_CAP,);
+    nextEmbeddings = [[1, 0,],];
+    const matches = await semanticRecall(db, ids, "cap large", ids.length, 0,);
+    expect(matches,).toHaveLength(SEMANTIC_RECALL_CAP,);
+  });
+
+  test("small candidate sets below the cap are unchanged", async () => {
+    const ids = ["cap-small-0", "cap-small-1", "cap-small-2",];
+    await seedEmbeddingParents(db, ids,);
+    for (const id of ids) {
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+    }
+
+    const vectors = await getStoredVectors(db, ids,);
+    expect(vectors.size,).toBe(ids.length,);
+    nextEmbeddings = [[1, 0,],];
+    const matches = await semanticRecall(db, ids, "cap small", ids.length, 0,);
+    expect(matches.map((m,) => m.memoryId).sort(),).toEqual([...ids,].sort(),);
+  });
+
+  test("logs truncation counts for a capped recall and stays silent below the cap", async () => {
+    const entries: Array<{
+      message: string | Record<string, unknown>;
+      module?: string;
+      meta?: Record<string, unknown>;
+    }> = [];
+
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      const largeIds = Array.from({ length: SEMANTIC_RECALL_CAP + 6, }, (_, i,) => `cap-log-large-${i}`,);
+      await seedEmbeddingParents(db, largeIds,);
+      for (const id of largeIds) {
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      nextEmbeddings = [[1, 0,],];
+      await semanticRecall(db, largeIds, "cap log large", largeIds.length, 0,);
+      await root.flush();
+
+      expect(entries,).toHaveLength(1,);
+      expect(entries[0]?.module,).toBe("memory-embeddings",);
+      expect(String(entries[0]?.message,),).toContain("fetch order",);
+      expect(entries[0]?.meta,).toEqual(
+        expect.objectContaining({
+          candidatesArrived: largeIds.length,
+          candidatesKept: SEMANTIC_RECALL_CAP,
+          topKArrived: largeIds.length,
+          topKKept: SEMANTIC_RECALL_CAP,
+          cap: SEMANTIC_RECALL_CAP,
+        },),
+      );
+
+      entries.length = 0;
+      const smallIds = ["cap-log-small-0", "cap-log-small-1",];
+      await seedEmbeddingParents(db, smallIds,);
+      for (const id of smallIds) {
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      nextEmbeddings = [[1, 0,],];
+      // topK above the cap is a no-op when the candidate set already fits under it.
+      await semanticRecall(db, smallIds, "cap log small", 100, 0,);
+      await root.flush();
+
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
+  });
+
+  test("custom-embed search path emits exactly one truncation warning", async () => {
+    const entries: Array<{
+      message: string | Record<string, unknown>;
+      module?: string;
+      meta?: Record<string, unknown>;
+    }> = [];
+
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      const largeActorId = `cap-custom-large-${crypto.randomUUID()}`;
+      await insertActors(db, "Cap Custom Large", { id: largeActorId, } as never,);
+      for (let i = 0; i < SEMANTIC_RECALL_CAP + 6; i++) {
+        const id = await insertActorMemories(db, largeActorId, `custom memory ${i}`,);
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const smallActorId = `cap-custom-small-${crypto.randomUUID()}`;
+      await insertActors(db, "Cap Custom Small", { id: smallActorId, } as never,);
+      for (let i = 0; i < 2; i++) {
+        const id = await insertActorMemories(db, smallActorId, `small memory ${i}`,);
+        await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const { vector, } = createMemoryProviders(db, {
+        embedQuery: async () => new Float32Array([1, 0,],),
+      },);
+
+      await vector(
+        { q: "custom", mode: "vector", minScore: 0, topK: 100, },
+        { kind: "memories", actorId: largeActorId, },
+      );
+
+      await root.flush();
+
+      expect(entries,).toHaveLength(1,);
+      expect(String(entries[0]?.message,),).toContain("fetch order",);
+      expect(entries[0]?.meta,).toEqual(
+        expect.objectContaining({
+          candidatesArrived: SEMANTIC_RECALL_CAP + 6,
+          candidatesKept: SEMANTIC_RECALL_CAP,
+          cap: SEMANTIC_RECALL_CAP,
+        },),
+      );
+
+      entries.length = 0;
+      await vector(
+        { q: "custom small", mode: "vector", minScore: 0, topK: 100, },
+        { kind: "memories", actorId: smallActorId, },
+      );
+
+      await root.flush();
+
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
   });
 
   test("RERANK_MODEL reorders matches via the rerank endpoint", async () => {

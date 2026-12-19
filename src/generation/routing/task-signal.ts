@@ -17,6 +17,7 @@
  */
 import type { AuxTaskName, } from "../../aux-pipeline/types";
 import type { HarnessTaskType, } from "../../harness/types";
+import type { RoutingConstraints, } from "./routing-config";
 
 /** Closed set of classified work classes. */
 export type TaskType = "interactive-turn" | "auto-gen" | "harness" | AuxTaskName | "background" | "reranking";
@@ -32,7 +33,7 @@ export type HarnessTaskClass = "planning" | "design" | "review" | "grading" | "m
 export type TaskCapability = "text" | "image" | "embeddings" | "rerank" | "streaming" | "tools" | "thinking";
 
 /** What the dispatcher knows about the request before it reaches a provider. */
-export interface TaskSignal {
+export interface TaskSignal extends RoutingConstraints {
   taskType: TaskType;
   /** Prompt size in characters; compared against a candidate's `contextWindow`. */
   contextSize?: number;

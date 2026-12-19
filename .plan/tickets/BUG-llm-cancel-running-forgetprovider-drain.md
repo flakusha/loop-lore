@@ -3,7 +3,7 @@
 
 # BUG: LLM cancel-running does not stop req.run() + forgetProvider drain guard (FU-4/FU-5)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, parallelism, idempotency, lock/unlock lifecycle, observability
@@ -42,3 +42,22 @@ git issue: dea4dcb
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+
+## Resolution
+
+Implemented in worktree `next-wave-1219d`.
+
+- `src/llm/resource-manager-types.ts:33` — `ScheduledRequest.run(signal: AbortSignal)` forwards abort signal to provider work.
+- `src/llm/internal-handle.ts:16,59,90-101` — handle owns `AbortController`; `cancel()` rejects with scheduler error and aborts with same Error (idempotent via state guard).
+- `src/llm/running-handles.ts:42-59` — `untrack` resolves drain waiters when tracked set empties; `drain(provider)` waits for no tracked handles.
+- `src/llm/resource-manager.ts:93-100` — `submit()` refuses a provider marked `forgetting`; `:140-165` — `forgetProvider` cancels queued + dispatched handles, drains real runs, then deletes queues/limiters and drops tracking.
+- `src/llm/resource-manager.ts:273-324` — `runOne` combines handle signal with `AbortSignal.timeout` (`:283-284`), passes signal into `req.run` (`:300`), releases limiter/timer after race, then awaits real `providerRun` before untrack (`:311-324`).
+- `src/generation/scheduler.ts:96-103` and `src/aux-pipeline/runner.ts:204-212` — production call sites combine/forward the scheduler signal into provider requests.
+- Tests: `src/llm/internal-handle.test.ts:97`, `src/llm/resource-manager.test.ts:526`, `:557`, `:595`, `src/generation/scheduler.test.ts:146`, `src/aux-pipeline/aux-pipeline.test.ts:227`.
+
+Verification: `bun test --isolate src/llm/resource-manager.test.ts src/llm/internal-handle.test.ts src/generation/scheduler.test.ts src/aux-pipeline/aux-pipeline.test.ts` → 60 pass / 0 fail; `bunx eslint` 0 errors on touched files (1 pre-existing warning in `internal-handle.ts:66`); `bunx dprint check` exit 0.
+
+Residuals:
+- `forgetProvider` drain waits for the real `req.run(signal)` promise, so a never-settling run keeps it pending indefinitely (a bounded drain deadline would change the forget contract; operator decision) — `src/llm/resource-manager.ts:157-158,320-324`.
+- Limiter slot release is intentionally decoupled from provider-run settlement so timeout/cancel free the slot while tracked running state and drain wait for `providerRun` — `src/llm/resource-manager.ts:311-317`.

@@ -19,8 +19,21 @@ export interface RoutingRule {
   strategy: ModelRoutingStrategy;
 }
 
+/**
+ * Optional hard routing constraints. An absent field is unconstrained; a
+ * request signal's field overrides the config field of the same name.
+ */
+export interface RoutingConstraints {
+  /** Reject candidates priced above this USD per 1k tokens (unknown cost rejected). */
+  maxCostPer1kTokens?: number;
+  /** When set, only these provider instance names are eligible (empty = none). */
+  allowProviders?: string[];
+  /** Provider instance names that are never eligible. */
+  denyProviders?: string[];
+}
+
 /** `config.generation.routing`. */
-export interface GenerationRoutingConfig {
+export interface GenerationRoutingConfig extends RoutingConstraints {
   /** Ordering strategy. Default `capability-match` (a no-op for unannotated models). */
   strategy: ModelRoutingStrategy;
   /** Hard cap on the fallback chain; entries past it are dropped. */

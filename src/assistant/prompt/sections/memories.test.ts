@@ -17,6 +17,8 @@ import type {} from "kysely";
 import { PromptSection, } from "../../../config/sections/prompt";
 import { MessageRole, MessageStatus, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
+import * as memoryEmbeddings from "../../../memory/embeddings";
+import { SEMANTIC_RECALL_CAP, storeEmbedding, } from "../../../memory/embeddings";
 import { clearKeyphraseRecallCooldowns, keyphraseRecallAllowed, } from "../../../memory/keyphrase-recall";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import {
@@ -472,10 +474,13 @@ describe("memorySection helpers - fetch window ordering", () => {
 // degrade gracefully: keep the keyword-ranked order and still build.
 // mock.module is gated to the isolated canonical gate (bun run test:unit /
 // bun run check). See src/test-utils/isolate-only.ts.
+const realSemanticRecall = memoryEmbeddings.semanticRecall;
+let semanticRecallThrows = true;
 if (ISOLATED) {
   mock.module("../../../memory/embeddings", () => ({
-    semanticRecall: async () => {
-      throw new Error("ollama: connection refused",);
+    semanticRecall: async (...args: Parameters<typeof realSemanticRecall>) => {
+      if (semanticRecallThrows) { throw new Error("ollama: connection refused",); }
+      return realSemanticRecall(...args,);
     },
   }),);
 }
@@ -548,6 +553,116 @@ describeOrSkip("memorySection — semantic recall outage degrades gracefully", (
     }
   });
 },);
+
+describe("memorySection — multi-participant semantic recall cap", () => {
+  test("bounds vector loads to SEMANTIC_RECALL_CAP for a large party", async () => {
+    try {
+      createLogger({ level: "error", },);
+    } catch {
+      // Already initialized — ignore.
+    }
+
+    const embedServer = Bun.serve({
+      port: 0,
+      fetch: async (req,) => {
+        if (new URL(req.url,).pathname === "/api/embed") {
+          await req.json();
+          return Response.json({ embeddings: [[1, 0, 0,],], },);
+        }
+
+        return new Response("not found", { status: 404, },);
+      },
+    },);
+
+    const origOllama = process.env.OLLAMA_BASE_URL;
+    const origEmbeddingsBase = process.env.EMBEDDINGS_BASE_URL;
+    process.env.OLLAMA_BASE_URL = `http://127.0.0.1:${embedServer.port}`;
+    delete process.env.EMBEDDINGS_BASE_URL;
+
+    semanticRecallThrows = false;
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      const users = await db.selectFrom("users",).select(["id", "username",],).execute();
+      const userId = users.find((u,) => u.username === "human")!.id;
+      await insertActors(db, "Speaker",);
+      for (let i = 0; i < 4; i++) { await insertActors(db, `Other ${i}`,); }
+      const actors = await db.selectFrom("actors",).select(["id", "display_name",],).execute();
+      const speakerId = actors.find((a,) => a.display_name === "Speaker")!.id;
+      const otherIds = actors.filter((a,) => a.display_name.startsWith("Other ",)).map((a,) => a.id);
+
+      await insertChats(db, "Large party chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select("id",).limit(1,).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, speakerId,);
+      for (const otherId of otherIds) { await insertChatParticipants(db, chat.id, otherId,); }
+
+      // 50 speaker + 4 * 5 other-participant memories = 70 candidates > cap.
+      for (let i = 0; i < 50; i++) {
+        const id = await insertActorMemories(db, speakerId, `speaker memory ${i}`, {
+          scope: "character",
+          privacy: "public",
+        },);
+
+        await storeEmbedding(db, id, new Float32Array([1, 0, 0,],), "m",);
+      }
+
+      for (const otherId of otherIds) {
+        for (let i = 0; i < 5; i++) {
+          const id = await insertActorMemories(db, otherId, `other memory ${i}`, {
+            scope: "character",
+            privacy: "public",
+          },);
+
+          await storeEmbedding(db, id, new Float32Array([1, 0, 0,],), "m",);
+        }
+      }
+
+      await insertMessages(db, chat.id, speakerId, "user", "remember the party",);
+
+      let vectorRowsLoaded = 0;
+      const observedDb = db.withPlugin({
+        transformQuery: (args,) => args.node,
+        transformResult: async (args,) => {
+          const rows = args.result.rows as unknown as Array<Record<string, unknown>>;
+          if (rows.some((row,) => "vector_blob" in row)) { vectorRowsLoaded = rows.length; }
+          return args.result;
+        },
+      },);
+
+      const ctx: AssembleContext = {
+        db: observedDb,
+        actor: {
+          id: speakerId,
+          display_name: "Speaker",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId: speakerId, chatId: chat.id, modelId: "test-model", },
+        isStory: false,
+        tokenBudget: 8000,
+        randomFn: () => 0,
+      };
+
+      await memorySection.build(ctx,);
+      expect(vectorRowsLoaded,).toBe(SEMANTIC_RECALL_CAP,);
+    } finally {
+      semanticRecallThrows = true;
+      sqlite.close();
+      await embedServer.stop(true,);
+      if (origOllama === undefined) { delete process.env.OLLAMA_BASE_URL; }
+      else { process.env.OLLAMA_BASE_URL = origOllama; }
+
+      if (origEmbeddingsBase === undefined) { delete process.env.EMBEDDINGS_BASE_URL; }
+      else { process.env.EMBEDDINGS_BASE_URL = origEmbeddingsBase; }
+    }
+  });
+});
 
 describe("memorySection helpers — extraction review gating", () => {
   test("fetchActorMemories excludes pending rows until committed", async () => {

@@ -889,6 +889,24 @@
               "items": {
                 "type": "string"
               }
+            },
+            "maxCostPer1kTokens": {
+              "type": "number",
+              "description": "Reject candidates priced above this USD per 1k tokens (unknown cost rejected; unset = unconstrained)"
+            },
+            "allowProviders": {
+              "type": "array",
+              "description": "When set, only these provider instance names are eligible (empty = none)",
+              "items": {
+                "type": "string"
+              }
+            },
+            "denyProviders": {
+              "type": "array",
+              "description": "Provider instance names that are never eligible",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },

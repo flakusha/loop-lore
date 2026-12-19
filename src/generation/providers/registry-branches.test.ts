@@ -868,3 +868,81 @@ describe("buildFailoverList — routing decision observability", () => {
     expect(getRoutingDecisions(),).toEqual([],);
   });
 });
+
+describe("buildFailoverList — request constraints", () => {
+  test("signal deny-list excludes the primary and consults the router by default", () => {
+    registerPriced("sm-cov-rc-a", 0.01,);
+    registerPriced("sm-cov-rc-b", 0.02,);
+    const config = routingConfig("capability-match", ["sm-cov-rc-b",],);
+    const signal: TaskSignal = { ...TURN, denyProviders: ["sm-cov-rc-a",], };
+
+    const names = buildFailoverList("sm-cov-rc-a", config, signal,).map((e,) => e.name);
+    expect(names,).toEqual(["sm-cov-rc-b",],);
+  });
+
+  test("fails closed with empty list and records the reason when constraints exclude all", () => {
+    clearRoutingDecisions();
+    process.env[ROUTING_DECISION_OBSERVABILITY_ENV] = "1";
+    try {
+      registerPriced("sm-cov-rc2-a", 0.01,);
+      registerPriced("sm-cov-rc2-b", 0.02,);
+      const config = routingConfig("capability-match", ["sm-cov-rc2-b",],);
+      const signal: TaskSignal = { ...TURN, allowProviders: ["sm-cov-none",], };
+
+      expect(buildFailoverList("sm-cov-rc2-a", config, signal,),).toEqual([],);
+
+      const records = getRoutingDecisions();
+      expect(records.length,).toBe(1,);
+      expect(records[0]?.outcome,).toBe("empty",);
+      expect(records[0]?.policySource,).toBe("request-constraints",);
+      expect(records[0]?.winner,).toBeUndefined();
+      expect(records[0]?.skips,).toEqual([
+        { id: "sm-cov-rc2-a", reason: "provider_not_allowed", },
+        { id: "sm-cov-rc2-b", reason: "provider_not_allowed", },
+      ],);
+    } finally {
+      clearRoutingDecisions();
+      delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    }
+  });
+
+  test("config-only deny-list with no signal excludes the provider", () => {
+    registerPriced("sm-cov-rc3-a", 0.01,);
+    registerPriced("sm-cov-rc3-b", 0.02,);
+    const config = routingConfig("capability-match", ["sm-cov-rc3-b",],);
+    config.generation.routing = { strategy: "capability-match", denyProviders: ["sm-cov-rc3-a",], };
+
+    const names = buildFailoverList("sm-cov-rc3-a", config,).map((e,) => e.name);
+    expect(names,).toEqual(["sm-cov-rc3-b",],);
+  });
+
+  test("config-only constraints with no signal fail closed when all are excluded", () => {
+    registerPriced("sm-cov-rc4-a", 0.01,);
+    registerPriced("sm-cov-rc4-b", 0.02,);
+    const config = routingConfig("capability-match", ["sm-cov-rc4-b",],);
+    config.generation.routing = {
+      strategy: "capability-match",
+      allowProviders: ["sm-cov-none",],
+    };
+
+    expect(buildFailoverList("sm-cov-rc4-a", config,),).toEqual([],);
+  });
+
+  test("records request-constraint policy source when constraints are signal-only", () => {
+    clearRoutingDecisions();
+    process.env[ROUTING_DECISION_OBSERVABILITY_ENV] = "1";
+    try {
+      registerPriced("sm-cov-rc5-a", 0.01,);
+      const signal: TaskSignal = { ...TURN, allowProviders: ["sm-cov-none",], };
+
+      expect(buildFailoverList("sm-cov-rc5-a", undefined, signal,),).toEqual([],);
+
+      const records = getRoutingDecisions();
+      expect(records.length,).toBe(1,);
+      expect(records[0]?.policySource,).toBe("request-constraints",);
+    } finally {
+      clearRoutingDecisions();
+      delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    }
+  });
+});

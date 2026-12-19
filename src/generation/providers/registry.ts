@@ -13,7 +13,7 @@ import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
 import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
 import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
-import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
+import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
 import { circuitBreaker, } from "./circuit-breaker";
@@ -215,7 +215,9 @@ export function buildFailoverList(
 
   const routing = config?.generation?.routing;
   let ordered = result;
-  if (signal) {
+  const constraintsActive = hasRoutingConstraints(routing, signal,);
+  const policyActive = routingReorders(routing,) || constraintsActive;
+  if (signal || constraintsActive) {
     const candidates = result.map((entry,) => {
       const model = config?.generation?.defaultModels?.[entry.name] ?? "";
       return {
@@ -236,14 +238,17 @@ export function buildFailoverList(
         typeof c.cachedInputTokens === "number" && Number.isFinite(c.cachedInputTokens,) && c.cachedInputTokens > 0,
     );
 
-    if (routingReorders(routing,) || hasCacheHint) {
-      const routed = sharedRouter(routing,).route(signal, candidates, { catalog: getRoutingCatalog(), },);
+    if (policyActive || hasCacheHint) {
+      const routed = sharedRouter(routing,).route(signal ?? null, candidates, { catalog: getRoutingCatalog(), },);
       // The router owns the whole order, primary included: emitting the caller's
       // primary first AND the router's chain would dispatch one provider twice and
       // never attempt the one the router actually chose. A null primary means
       // every candidate was ineligible — keep the config order rather than
-      // dispatch nothing.
-      if (routed.primary !== null) {
+      // dispatch nothing, unless hard constraints excluded every candidate, in
+      // which case the refusal is fail-closed (empty list).
+      if (routed.reason === "routing_constraints_excluded_all") {
+        ordered = [];
+      } else if (routed.primary !== null) {
         const byName = new Map(result.map((entry,) => [entry.name, entry,] as const),);
         ordered = [routed.primary, ...routed.fallbacks,].map((m,) => byName.get(m.name,)).filter((e,) =>
           e !== undefined
@@ -252,24 +257,31 @@ export function buildFailoverList(
 
       log?.debug("failover list routed", {
         taskType: signal?.taskType,
-        consultedBecause: routingReorders(routing,) ? "policy" : "cache_hint",
+        consultedBecause: routingReorders(routing,)
+          ? "policy"
+          : constraintsActive
+          ? "constraints"
+          : "cache_hint",
         candidateCount: candidates.length,
         primary: routed.primary?.name ?? null,
+        reason: routed.reason,
         order: ordered.map((e,) => e.name),
       },);
 
       recordRoutingDecision({
         source: "generation-failover",
-        taskType: signal.taskType,
+        taskType: signal?.taskType,
         strategy: routing?.strategy ?? "config-order",
-        policySource: routingReorders(routing,) ? routingPolicySource(routing, signal,) : "cache-hint",
+        policySource: policyActive
+          ? routingPolicySource(routing, signal,)
+          : "cache-hint",
         candidates: candidates.map((candidate, order,) => ({
           id: candidate.name,
           model: candidate.model,
           provider: candidate.name,
           order,
         })),
-        skips: [],
+        skips: routed.skips ?? [],
         winner: ordered[0]?.name,
         outcome: ordered.length > 0 ? "selected" : "empty",
         at: new Date().toISOString(),
@@ -277,7 +289,7 @@ export function buildFailoverList(
     } else {
       recordRoutingDecision({
         source: "generation-failover",
-        taskType: signal.taskType,
+        taskType: signal?.taskType,
         strategy: routing?.strategy ?? "config-order",
         policySource: "not-consulted",
         candidates: candidates.map((candidate, order,) => ({

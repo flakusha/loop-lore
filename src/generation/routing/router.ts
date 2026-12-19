@@ -19,7 +19,7 @@ import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { rankByCharacteristics, } from "./characteristics";
 import { QUALITY_PRIOR, } from "./quality";
-import type { GenerationRoutingConfig, ModelRoutingStrategy, } from "./routing-config";
+import type { GenerationRoutingConfig, ModelRoutingStrategy, RoutingConstraints, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
 
 /** A routable model. Deliberately local to the router — no DB type leaks in. */
@@ -44,10 +44,20 @@ export interface RoutableModel {
   cachedInputTokens?: number;
 }
 
+/** A candidate rejected by a hard request constraint (for observability). */
+export interface RouteSkip {
+  id: string;
+  reason: string;
+}
+
 /** Ordered route: first attempt, then the fallback chain. */
 export interface RouteResult<T extends RoutableModel = RoutableModel,> {
   primary: T | null;
   fallbacks: T[];
+  /** Fail-closed refusal reason when constraints excluded every candidate. */
+  reason?: "routing_constraints_excluded_all";
+  /** Constraint-rejected candidates; absent when no constraint excluded one. */
+  skips?: RouteSkip[];
 }
 
 /** Per-call injections. The router never fetches a catalog itself. */
@@ -146,6 +156,29 @@ function normalizeRoutingConfig(
   };
 }
 
+/** Resolve request constraints; signal fields override config fields. */
+function resolveConstraints(
+  config: GenerationRoutingConfig | undefined,
+  signal: TaskSignal | null | undefined,
+): RoutingConstraints | undefined {
+  const maxCostPer1kTokens = signal?.maxCostPer1kTokens ?? config?.maxCostPer1kTokens;
+  const allowProviders = signal?.allowProviders ?? config?.allowProviders;
+  const denyProviders = signal?.denyProviders ?? config?.denyProviders;
+  if (
+    maxCostPer1kTokens === undefined && allowProviders === undefined && denyProviders === undefined
+  ) { return undefined; }
+
+  return { maxCostPer1kTokens, allowProviders, denyProviders, };
+}
+
+/** True when a config or request signal carries any hard routing constraint. */
+export function hasRoutingConstraints(
+  config: GenerationRoutingConfig | undefined,
+  signal: TaskSignal | null | undefined,
+): boolean {
+  return resolveConstraints(config, signal,) !== undefined;
+}
+
 export class ModelRouter {
   private rrOffset = 0;
 
@@ -160,7 +193,7 @@ export class ModelRouter {
   /**
    * Order candidates for a signal: `{ primary, fallbacks }`. Never throws —
    * an empty candidate set yields a null primary.
-   * @param signal - classified work; a null signal means "no policy, keep input order".
+   * @param signal - classified work; a null signal keeps input order unless config constraints apply.
    * @param candidates - models eligible to serve it, most-preferred first.
    * @param options - injected catalog and clock for the advisory tie-break.
    * @returns Ordered primary + fallbacks.
@@ -170,27 +203,70 @@ export class ModelRouter {
     candidates: T[],
     options: RouteOptions = {},
   ): RouteResult<T> {
-    if (!signal || candidates.length === 0) {
+    if (candidates.length === 0) {
+      return { primary: null, fallbacks: [], };
+    }
+
+    const constraints = resolveConstraints(this.config, signal,);
+    if (!signal && !constraints) {
       return { primary: candidates[0] ?? null, fallbacks: candidates.slice(1,), };
     }
 
     // Fail-open: only an explicit `false` disqualifies a candidate. An
     // unannotated provider still serves, because dropping it would leave a
-    // model-less caller with no route at all.
+    // model-less caller with no route at all. Explicit request constraints
+    // are hard gates: they filter before any strategy sort.
+    const constraintSkips: RouteSkip[] = [];
+    let otherGatePassed = false;
     const eligible = candidates.filter((c,) => {
-      for (const capability of signal.requiresCapabilities ?? []) {
-        if (c.capabilities[capability] === false) { return false; }
+      let constraintRejection: string | undefined;
+      if (constraints) {
+        if (constraints.allowProviders !== undefined && !constraints.allowProviders.includes(c.name,)) {
+          constraintRejection = "provider_not_allowed";
+        } else if (constraints.denyProviders?.includes(c.name,)) {
+          constraintRejection = "provider_denied";
+        } else if (constraints.maxCostPer1kTokens !== undefined) {
+          const cap = constraints.maxCostPer1kTokens;
+          const cost = c.costPer1kTokens;
+          if (
+            typeof cost !== "number" || !Number.isFinite(cost,) || !Number.isFinite(cap,) || cost > cap
+          ) {
+            constraintRejection = "cost_above_max";
+          }
+        }
+
+        if (constraintRejection !== undefined) {
+          constraintSkips.push({ id: c.name, reason: constraintRejection, },);
+        }
       }
 
-      return signal.estimatedTokens === undefined || c.contextWindow === undefined ||
-        signal.estimatedTokens <= c.contextWindow;
+      if (signal) {
+        for (const capability of signal.requiresCapabilities ?? []) {
+          if (c.capabilities[capability] === false) { return false; }
+        }
+
+        if (
+          signal.estimatedTokens !== undefined && c.contextWindow !== undefined &&
+          !(signal.estimatedTokens <= c.contextWindow)
+        ) { return false; }
+      }
+
+      otherGatePassed = true;
+      return constraintRejection === undefined;
     },);
 
-    if (eligible.length === 0) { return { primary: null, fallbacks: [], }; }
+    if (eligible.length === 0) {
+      const skips = constraintSkips.length > 0 ? { skips: constraintSkips, } : {};
+      if (constraintSkips.length > 0 && otherGatePassed) {
+        return { primary: null, fallbacks: [], reason: "routing_constraints_excluded_all", ...skips, };
+      }
+
+      return { primary: null, fallbacks: [], ...skips, };
+    }
 
     // Tier 6: advisory tie-break after every hard gate, before static policy.
     // The catalog is injected; no DB or provider call happens in route().
-    const advisory = this.config?.characteristicTieBreak === true
+    const advisory = signal && this.config?.characteristicTieBreak === true
       ? rankByCharacteristics(eligible, {
         rows: options.catalog ?? [],
         now: options.now ?? Date.now(),
@@ -201,7 +277,10 @@ export class ModelRouter {
 
     const pool = advisory?.order ?? eligible;
 
-    const rule = this.config?.rules?.find((r,) => r.taskType === signal.taskType);
+    const rule = signal
+      ? this.config?.rules?.find((r,) => r.taskType === signal.taskType)
+      : undefined;
+
     const strategy = rule?.strategy ?? this.config?.strategy ?? "capability-match";
     let ordered: T[];
     if (strategy === "round-robin") {
@@ -238,7 +317,10 @@ export class ModelRouter {
     const primary = ordered[0] ?? null;
     const rest = ordered.slice(1,);
     const cap = this.config?.fallbacks;
-    return { primary, fallbacks: cap === undefined ? rest : rest.slice(0, cap,), };
+    const fallbacks = cap === undefined ? rest : rest.slice(0, cap,);
+    return constraintSkips.length > 0
+      ? { primary, fallbacks, skips: constraintSkips, }
+      : { primary, fallbacks, };
   }
 }
 
@@ -251,7 +333,9 @@ export function routingReorders(config?: GenerationRoutingConfig,): boolean {
   if (config === undefined) { return false; }
   return config.strategy !== "capability-match" ||
     (config.rules?.length ?? 0) > 0 || config.fallbacks !== undefined ||
-    config.characteristicTieBreak === true;
+    config.characteristicTieBreak === true ||
+    config.maxCostPer1kTokens !== undefined || config.allowProviders !== undefined ||
+    config.denyProviders !== undefined;
 }
 
 // The router every production dispatch shares, keyed on the routing config it

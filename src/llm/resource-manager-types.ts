@@ -25,8 +25,12 @@ export interface ScheduledRequest<T,> {
   readonly provider: string;
   /** Lower = more urgent. */
   readonly priority: Priority;
-  /** The work to perform once a slot is acquired. */
-  readonly run: () => Promise<T>;
+  /**
+   * The work to perform once a slot is acquired. `signal` aborts when the
+   * request is cancelled, its provider is forgotten, or the run deadline
+   * expires; callers should forward it to the provider call.
+   */
+  readonly run: (signal: AbortSignal,) => Promise<T>;
 }
 
 /** */
@@ -36,7 +40,8 @@ export interface ScheduleHandle<T,> {
   readonly result: Promise<T>;
   /**
    * Cancel a pending or in-flight request. If still queued, removes it
-   * from the queue; if running, rejects so the awaiter unwinds.
+   * from the queue; if running, aborts the run signal and rejects so the
+   * awaiter unwinds.
    */
   cancel(reason?: string,): void;
   readonly state: ScheduleState;

@@ -191,9 +191,9 @@ export async function callAux(
     // Aux bypass routed through failover + scheduler: the aux provider
     // joins one ordered list (primary first, same as interactive turns)
     // and dispatch holds a Low slot keyed by the aux provider name.
-    // Null on timeout/cancel like before (graceful degradation); a timeout
-    // cancels the slot while still queued — a running provider holds its
-    // slot until it returns (no abort is forwarded into the aux call).
+    // Null on timeout/cancel like before (graceful degradation). The
+    // scheduler abort signal is forwarded into the aux request so a timeout
+    // cancel aborts the in-flight provider call instead of leaving it running.
     const failover = [{ name: auxRole.provider, provider, },];
     const mgr = getSchedulerManager();
     const auxId = `${task}:${randomUUID()}`;
@@ -201,13 +201,14 @@ export async function callAux(
       id: auxId,
       provider: auxRole.provider,
       priority: PriorityLevel.Low,
-      run: () =>
+      run: (signal,) =>
         callWithFailover(failover, {
           model: auxRole.model,
           messages,
           apiKey,
           params: { temperature, maxTokens, },
           auxTask: taskId ?? task,
+          signal,
         },),
     },);
 

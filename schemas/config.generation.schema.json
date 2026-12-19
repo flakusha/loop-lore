@@ -132,6 +132,18 @@
             "rules": {
               "type": "array",
               "description": "Per-task-type strategy overrides (taskType + strategy)"
+            },
+            "maxCostPer1kTokens": {
+              "type": "number",
+              "description": "Reject candidates priced above this USD per 1k tokens (unknown cost rejected; unset = unconstrained)"
+            },
+            "allowProviders": {
+              "type": "array",
+              "description": "When set, only these provider instance names are eligible (empty = none)"
+            },
+            "denyProviders": {
+              "type": "array",
+              "description": "Provider instance names that are never eligible"
             }
           }
         },

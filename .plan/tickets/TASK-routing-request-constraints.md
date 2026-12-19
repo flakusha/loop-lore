@@ -3,7 +3,7 @@
 
 # TASK: Routing request constraints (cost/provider allow-deny)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Epic:** epic-model-rankings-history
 **Effort:** Medium
@@ -75,3 +75,22 @@ git issue: 00bbc17
 - `.tmp/research/model-grading-gaps-1-2-6-2026-12-05.md`
 - `.tmp/research/model-grading-gaps-4-3-5-2026-12-05.md`
 - `.tmp/research/model-grading-autorouting-external-landscape-2026-12-05.md`
+
+
+## Resolution
+
+Implemented in worktree `next-wave-1219d`.
+
+- `src/generation/routing/routing-config.ts:26-36` — `RoutingConstraints` (`maxCostPer1kTokens`, `allowProviders`, `denyProviders`); config schema metadata in `packages/core/src/config/sections/generation/meta.ts:116-128`; generated schema artifacts updated under `schemas/`.
+- `src/generation/routing/task-signal.ts:36` — `TaskSignal extends RoutingConstraints`; signal fields override config fields in `src/generation/routing/router.ts:160-171`.
+- `src/generation/routing/router.ts:54-61,224-235` — hard filters reject disallowed/denied providers and unknown/non-finite/above-cap cost (`cost_above_max`); `:258-264` — constraint-only exclusion returns empty with `reason: "routing_constraints_excluded_all"` and `skips`; `:332-339` — constraints trigger routing even under default strategy.
+- `src/generation/providers/registry.ts:218-250` — consults router when signal or constraints active and sets `ordered = []` on constraint refusal; `:258-269` logs `reason`/`skips`; `:271-288` records decision with `skips` and `outcome: "empty"`.
+- `src/generation/routing/decision-record.ts:38-64` — decision record stores `outcome` and `skips`; `:134-135` labels request/config constraint policy sources.
+- Tests: `src/generation/routing/router.test.ts:286-395`, `src/generation/providers/registry-branches.test.ts:872-947`.
+
+Verification (lane): `bun test --isolate src/generation/routing/router.test.ts src/generation/providers/registry-branches.test.ts` → 74 pass / 0 fail; `decision-record.test.ts` 4 pass / 0 fail; `bun run schemas:check` exit 0; eslint 0 errors; dprint exit 0.
+
+Residuals:
+- Constraint refusal returns an empty candidate list so `callWithFailover` throws the existing "All providers failed" error (`src/generation/providers/call-with-failover.ts:232`) while the explicit reason lives on `RouteResult`, debug log, and decision record (`src/generation/providers/registry.ts:249-268,284-286`).
+- Cost cap rejects unknown-cost candidates (fail-closed) — `src/generation/routing/router.ts:231-235`.
+- Decision record stores `outcome` + `skips` but no explicit reason field — `src/generation/routing/decision-record.ts:46-67`.

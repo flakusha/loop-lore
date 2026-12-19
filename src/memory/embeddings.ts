@@ -117,13 +117,61 @@ export async function deleteEmbedding(
 // ── Semantic Recall ───────────────────────────────────────────────────────
 
 /**
+ * Ceiling on semantic-recall candidates and topK. The default memory section
+ * fetch is 50 speaker memories + 5 per other participant, so 64 keeps small
+ * chats untouched while bounding vector loads and the `topK * 4` rerank
+ * shortlist for large parties and unbounded search callers.
+ */
+export const SEMANTIC_RECALL_CAP = 64;
+
+/**
+ * Emit one metadata-only warn line when recall inputs exceed the shared cap.
+ * Never includes memory content — only counts and the cap.
+ * @param event - arrival/keep counts for candidates and/or topK
+ */
+function logRecallTruncation(
+  event: {
+    candidatesArrived: number;
+    candidatesKept: number;
+    topKArrived?: number;
+    topKKept?: number;
+  },
+): void {
+  const candidatesTruncated = event.candidatesKept < event.candidatesArrived;
+  // topK clamping is a no-op when the candidate set already fits under the cap.
+  const topKTruncated = candidatesTruncated && event.topKKept !== undefined &&
+    event.topKArrived !== undefined && event.topKKept < event.topKArrived;
+
+  if (!candidatesTruncated && !topKTruncated) { return; }
+  const meta: Record<string, number> = {
+    candidatesArrived: event.candidatesArrived,
+    candidatesKept: event.candidatesKept,
+    cap: SEMANTIC_RECALL_CAP,
+  };
+
+  if (topKTruncated) {
+    meta.topKArrived = event.topKArrived ?? 0;
+    meta.topKKept = event.topKKept ?? 0;
+  }
+
+  getLogger()
+    .child({ module: "memory-embeddings", },)
+    .warn(
+      candidatesTruncated
+        ? "semantic recall truncated: candidate tail dropped in fetch order"
+        : "semantic recall truncated: topK clamped",
+      meta,
+    );
+}
+
+/**
  * Rank candidate memories by cosine similarity to a query vector (exact scan).
  *
  * For bounded candidate sets (≤50 from fetchActorMemories) this is fast enough.
  * If candidate sets grow, replace with an approximate method (HNSW / IVF).
  * @param candidates  Memory ids with their pre-loaded vectors
  * @param queryVec   Unit-normalised query embedding
- * @param topK      Max results to return
+ * @param topK      Max results to return (clamped to SEMANTIC_RECALL_CAP)
  * @param minScore  Minimum cosine similarity [0..1]; default 0.5
  * @returns {SemanticMatch[]}
  */
@@ -133,14 +181,23 @@ export function rankBySimilarity(
   topK = 10,
   minScore = 0.5,
 ): SemanticMatch[] {
-  return candidates
+  const limit = Math.min(topK, SEMANTIC_RECALL_CAP,);
+  const kept = candidates.slice(0, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: candidates.length,
+    candidatesKept: kept.length,
+    topKArrived: topK,
+    topKKept: limit,
+  },);
+
+  return kept
     .map(({ memoryId, vector, },) => {
       const score = dot(queryVec, vector,);
       return { memoryId, score, cosineScore: score, };
     },)
     .filter((m,) => m.score >= minScore)
     .sort((a, b,) => b.score - a.score)
-    .slice(0, topK,);
+    .slice(0, limit,);
 }
 
 /**
@@ -154,11 +211,18 @@ export async function getStoredVectors(
   db: Kysely<DB>,
   memoryIds: string[],
 ): Promise<Map<string, Float32Array>> {
-  if (memoryIds.length === 0) { return new Map(); }
+  // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
+  const cappedIds = memoryIds.slice(0, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: memoryIds.length,
+    candidatesKept: cappedIds.length,
+  },);
+
+  if (cappedIds.length === 0) { return new Map(); }
   const rows = await db
     .selectFrom("memory_embeddings",)
     .select(["memory_id", "vector_blob",],)
-    .where("memory_id", "in", memoryIds,)
+    .where("memory_id", "in", cappedIds,)
     .execute();
 
   const map = new Map<string, Float32Array>();
@@ -200,10 +264,20 @@ export async function semanticRecall(
   minScore = 0.3,
 ): Promise<SemanticMatch[]> {
   if (candidateIds.length === 0) { return []; }
+  // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
+  const cappedCandidateIds = candidateIds.slice(0, SEMANTIC_RECALL_CAP,);
+  const cappedTopK = Math.min(topK, SEMANTIC_RECALL_CAP,);
+  logRecallTruncation({
+    candidatesArrived: candidateIds.length,
+    candidatesKept: cappedCandidateIds.length,
+    topKArrived: topK,
+    topKKept: cappedTopK,
+  },);
+
   /* eslint-disable no-restricted-syntax */
   const [queryVec, vectorMap,] = await Promise.all([
     embedText(queryText,),
-    getStoredVectors(db, candidateIds,),
+    getStoredVectors(db, cappedCandidateIds,),
   ],);
   /* eslint-enable no-restricted-syntax */
 
@@ -212,7 +286,7 @@ export async function semanticRecall(
     vector,
   }));
 
-  const ranked = rankBySimilarity(candidates, queryVec, topK, minScore,);
+  const ranked = rankBySimilarity(candidates, queryVec, cappedTopK, minScore,);
 
   if (ranked.length === 0) { return ranked; }
   const config = loadConfig();
@@ -223,7 +297,7 @@ export async function semanticRecall(
   // Rerank stage: shortlist the top cosine matches, rerank via llama.cpp,
   // slice to topK.  Rerank scores are not comparable to cosine scores, so
   // minScore gates the cosine stage only.  Any failure fails open.
-  const shortlist = ranked.slice(0, Math.max(topK * 4, topK,),);
+  const shortlist = ranked.slice(0, Math.max(cappedTopK * 4, cappedTopK,),);
   try {
     const documents = await fetchMemoryTexts(db, shortlist.map((m,) => m.memoryId),);
     // Honkbox swap: only when the cached probe proves `rerank`. Feature off
@@ -238,7 +312,7 @@ export async function semanticRecall(
     // `reranking` task signal; absent it, env precedence wins unchanged.
     const hits = await rerankViaLlamaCpp(queryText, documents, {
       model: rerankModel,
-      topN: topK,
+      topN: cappedTopK,
       routing: config.generation.routing,
       ...(honkbox
         ? { baseUrl: honkbox.baseUrl, timeoutMs: 30_000, ...(honkbox.apiKey ? { apiKey: honkbox.apiKey, } : {}), }
@@ -252,7 +326,7 @@ export async function semanticRecall(
       reordered.push({ memoryId: match.memoryId, score, cosineScore: match.cosineScore, },);
     }
 
-    return reordered.slice(0, topK,);
+    return reordered.slice(0, cappedTopK,);
   } catch (error) {
     getLogger()
       .child({ module: "memory-embeddings", },)

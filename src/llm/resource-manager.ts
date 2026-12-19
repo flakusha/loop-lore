@@ -56,6 +56,8 @@ export class ResourceManager {
   private readonly liveIds = new Set<string>();
   /** Dispatched (acquiring or running) handles, for cancel/forgetProvider. */
   private readonly running = new RunningHandles();
+  /** Providers with a forgetProvider drain in progress; submit refuses. */
+  private readonly forgetting = new Set<string>();
 
   constructor(opts: ResourceManagerOptions = {},) {
     this.defaultMax = opts.defaultMax ?? 4;
@@ -93,6 +95,10 @@ export class ResourceManager {
       throw new Error(`ResourceManager: duplicate id ${req.id}`,);
     }
 
+    if (this.forgetting.has(req.provider,)) {
+      throw new Error(`ResourceManager: provider ${req.provider} is being forgotten`,);
+    }
+
     this.liveIds.add(req.id,);
     const handle = createInternalHandle<T>(req,);
     handle.onSettled = () => {
@@ -126,22 +132,37 @@ export class ResourceManager {
   }
 
   /**
-   * Drop the queue + limiter for a provider (e.g. on provider removal).
+   * Abort all queued + dispatched requests for a provider and wait for the
+   * in-flight runs to unwind before dropping the provider's state.
    * @param provider
+   * @returns resolves once in-flight runs have drained and state is dropped
    */
-  forgetProvider(provider: string,): void {
-    const queue = this.queues.get(provider,);
-    if (queue) {
-      for (const entry of queue) {
-        entry.handle.cancel("forgotten provider",);
-      }
+  async forgetProvider(provider: string,): Promise<void> {
+    if (this.forgetting.has(provider,)) {
+      // Concurrent forget waits on the same drain and returns without re-deleting state.
+      await this.running.drain(provider,);
+      return;
     }
 
-    this.running.cancelAll(provider, "forgotten provider",);
-    this.queues.delete(provider,);
-    this.limiters.delete(provider,);
-    this.clearDrain(provider, this.drains.get(provider,),);
-    this.running.drop(provider,);
+    this.forgetting.add(provider,);
+    try {
+      const queue = this.queues.get(provider,);
+      if (queue) {
+        for (const entry of queue) {
+          entry.handle.cancel("forgotten provider",);
+        }
+      }
+
+      this.running.cancelAll(provider, "forgotten provider",);
+      // ponytail: a never-settling req.run() keeps this drain pending forever (runTimeoutMs frees only the slot); add a bounded drain deadline only by changing the forget contract — operator decision.
+      await this.running.drain(provider,);
+      this.queues.delete(provider,);
+      this.limiters.delete(provider,);
+      this.clearDrain(provider, this.drains.get(provider,),);
+      this.running.drop(provider,);
+    } finally {
+      this.forgetting.delete(provider,);
+    }
   }
 
   /**
@@ -251,6 +272,7 @@ export class ResourceManager {
    */
   private async runOne<T,>(handle: InternalHandle<T>, release: () => void,): Promise<void> {
     handle.transition("running",);
+    let providerRun: Promise<T> | undefined;
     // settle() already fired onSettled for terminal resolve/reject/cancel;
     // the finally below only covers the never-settled path (queued entry
     // cancelled before run) — notifySettled() itself is idempotent, so
@@ -258,7 +280,25 @@ export class ResourceManager {
     try {
       if (!handle.isCancelled()) {
         try {
-          const value = await this.runBounded(handle,);
+          const timeout = AbortSignal.timeout(this.runTimeoutMs,);
+          const signal = AbortSignal.any([handle.signal, timeout,],);
+          const stopped = new Promise<never>((_, reject,) => {
+            signal.addEventListener("abort", () => {
+              if (timeout.aborted) {
+                reject(new Error(`provider run timed out after ${String(this.runTimeoutMs,)}ms`,),);
+                return;
+              }
+
+              const reason: unknown = handle.signal.reason;
+              reject(reason instanceof Error ? reason : new Error("provider run aborted",),);
+            }, { once: true, },);
+          },);
+
+          // A sync throw from req.run must not leave `stopped` unhandled when
+          // its timeout/abort later fires without a race attached.
+          stopped.catch(noop,);
+          providerRun = handle.req.run(signal,);
+          const value = await Promise.race([providerRun, stopped,],);
           if (!handle.isCancelled()) {
             handle.resolve(value,);
           }
@@ -268,30 +308,20 @@ export class ResourceManager {
       }
     } finally {
       handle.notifySettled();
+      // Slot release is intentionally decoupled from provider-run settlement:
+      // timeout/cancel must free the slot, while tracked running state (and
+      // therefore forgetProvider drain) waits for providerRun below.
+      // ponytail: shared slot accounting; add per-provider slot ownership if
+      // slot-vs-drain coupling becomes a problem.
       release();
       this.kickDrain(handle.req.provider,);
     }
-  }
 
-  /**
-   * Await one provider run under a deadline.
-   *
-   * ponytail: the deadline bounds the manager wait, not the backend — the
-   * provider call is not cancelled, so it may still occupy its slot after the
-   * timeout. Thread an AbortSignal into `ScheduledRequest.run` and honour it
-   * in the provider call to actually stop the work.
-   * @param handle - the running request
-   * @returns the provider result
-   */
-  private async runBounded<T,>(handle: InternalHandle<T>,): Promise<T> {
-    const signal = AbortSignal.timeout(this.runTimeoutMs,);
-    const timedOut = new Promise<never>((_, reject,) => {
-      signal.addEventListener("abort", () => {
-        reject(new Error(`provider run timed out after ${String(this.runTimeoutMs,)}ms`,),);
-      }, { once: true, },);
-    },);
-
-    return await Promise.race([handle.req.run(), timedOut,],);
+    // Keep the tracked running state alive until the REAL provider promise
+    // settles, even if the race already settled via abort/timeout: the
+    // caller untracks after runOne resolves, so forgetProvider drain waits
+    // for provider work instead of resolving early.
+    if (providerRun) { await providerRun.catch(noop,); }
   }
 }
 

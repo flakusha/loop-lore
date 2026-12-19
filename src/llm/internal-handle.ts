@@ -12,6 +12,8 @@ import type { ScheduledRequest, ScheduleHandle, ScheduleState, } from "./resourc
 /** Extra methods the manager needs but callers should not see. */
 export interface InternalHandle<T,> extends ScheduleHandle<T> {
   readonly req: ScheduledRequest<T>;
+  /** Aborted when the request is cancelled (including provider forget/timeout). */
+  readonly signal: AbortSignal;
   resolve(value: T,): void;
   reject(err: unknown,): void;
   transition(state: ScheduleState,): void;
@@ -54,6 +56,7 @@ export function createInternalHandle<T,>(req: ScheduledRequest<T>,): InternalHan
   // live-id set drops the same request twice.
   let userOnSettled: (() => void) | undefined;
   let settledFired = false;
+  const controller = new AbortController();
   const notifySettled = (): void => {
     if (settledFired) { return; }
     settledFired = true;
@@ -84,13 +87,18 @@ export function createInternalHandle<T,>(req: ScheduledRequest<T>,): InternalHan
     get state() {
       return state;
     },
+    get signal() {
+      return controller.signal;
+    },
     /**
      * @param {string} reason
      * @returns {void}
      */
     cancel(reason?: string,) {
       if (state === "complete" || state === "cancelled") { return; }
-      settle("cancelled", rejectFn, new Error(`${SCHEDULER_CANCEL_PREFIX}${reason ?? "cancelled"}`,),);
+      const err = new Error(`${SCHEDULER_CANCEL_PREFIX}${reason ?? "cancelled"}`,);
+      settle("cancelled", rejectFn, err,);
+      controller.abort(err,);
     },
     /**
      * @param {T} value

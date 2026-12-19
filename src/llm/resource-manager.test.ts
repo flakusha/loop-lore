@@ -220,7 +220,7 @@ describe("ResourceManager", () => {
       run: makeExec("q2", 30,),
     },);
 
-    mgr.forgetProvider("p",);
+    await mgr.forgetProvider("p",);
     expect(mgr.inFlight,).toBe(0,);
     // Queued awaiters must reject — they cannot leak.
     await expect(queued1.result,).rejects.toThrow(/forgotten/,);
@@ -236,7 +236,7 @@ describe("ResourceManager", () => {
     expect(await handle.result,).toBe("after",);
   });
 
-  test("stale drain does not delete the replacement drain guard", async () => {
+  test("forgetProvider drains the old run before a replacement drain starts", async () => {
     const mgr = new ResourceManager({ defaultMax: 1, },);
     const oldReady = Promise.withResolvers<void>();
     const oldRun = Promise.withResolvers<string>();
@@ -261,9 +261,18 @@ describe("ResourceManager", () => {
 
     await oldReady.promise;
 
-    mgr.forgetProvider("p",);
+    let forgotten = false;
+    const forget = mgr.forgetProvider("p",).then(() => {
+      forgotten = true;
+    },);
+
     await expect(old.result,).rejects.toThrow(/forgotten/,);
     await expect(old2.result,).rejects.toThrow(/forgotten/,);
+    await sleep(5,);
+    // The ignored-signal provider run still pins the drain.
+    expect(forgotten,).toBe(false,);
+    oldRun.resolve("old",);
+    await forget;
 
     const freshReady = Promise.withResolvers<void>();
     const freshRun = Promise.withResolvers<string>();
@@ -290,11 +299,6 @@ describe("ResourceManager", () => {
     const drains: Map<string, Promise<void>> = Reflect.get(mgr, "drains",);
     const replacement = drains.get("p",);
     expect(replacement,).toBeDefined();
-
-    // Stale drain settles now; its finally must leave the newer guard alone.
-    oldRun.resolve("old",);
-    await sleep(0,);
-    expect(drains.get("p",),).toBe(replacement,);
 
     // A later submit reuses the one live drain instead of starting a second.
     const extra = mgr.submit({
@@ -326,8 +330,9 @@ describe("ResourceManager", () => {
     // Wait for the limiter to dispatch.
     await sleep(5,);
     expect(handle.state,).toBe("running",);
-    mgr.forgetProvider("p",);
-    await expect(handle.result,).rejects.toThrow(/forgotten/,);
+    const rejected = expect(handle.result,).rejects.toThrow(/forgotten/,);
+    await mgr.forgetProvider("p",);
+    await rejected;
   });
 
   test("cancel(id) finds in-flight requests, not just queued ones", async () => {
@@ -347,18 +352,15 @@ describe("ResourceManager", () => {
     expect(mgr.cancel("in-flight",),).toBe(false,);
   });
 
-  test("a stale drain does not clear the guard of a newer drain", async () => {
+  test("forgetProvider drains the first run before a replacement drain is installed", async () => {
     const mgr = new ResourceManager({ defaultMax: 1, },);
-    let settleFirst!: () => void;
-    const firstDone = new Promise<void>((resolve,) => {
-      settleFirst = resolve;
-    },);
+    const firstDone = Promise.withResolvers<void>();
 
     const first = mgr.submit<string>({
       id: "first",
       provider: "p",
       priority: PriorityLevel.Normal,
-      run: () => firstDone.then(() => "first"),
+      run: () => firstDone.promise.then(() => "first"),
     },);
 
     const queued = mgr.submit<string>({
@@ -369,11 +371,11 @@ describe("ResourceManager", () => {
     },);
 
     await sleep(5,);
-    // The first drain is parked on the limiter, so it is still alive when the
-    // provider is forgotten and a second drain is installed.
-    mgr.forgetProvider("p",);
+    const forget = mgr.forgetProvider("p",);
     await expect(first.result,).rejects.toThrow(/forgotten/,);
     await expect(queued.result,).rejects.toThrow(/forgotten/,);
+    firstDone.resolve();
+    await forget;
 
     const holder = mgr.submit<string>({
       id: "holder",
@@ -393,8 +395,7 @@ describe("ResourceManager", () => {
     const guard = drainGuards(mgr,).get("p",);
     expect(guard,).toBeDefined();
 
-    // The stale drain settles now; it must not clear the newer guard.
-    settleFirst();
+    // The old run settling cannot clear the new drain guard.
     await sleep(10,);
     expect(drainGuards(mgr,).get("p",),).toBe(guard,);
     void holder;
@@ -431,5 +432,179 @@ describe("ResourceManager", () => {
 
     // Let the abandoned run settle so the test leaves nothing pending.
     finish();
+  });
+
+  test("forgetProvider aborts and drains an in-flight run before dropping state", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    let seenSignal: AbortSignal | undefined;
+    let aborted = false;
+    let statePresentAtAbort = false;
+    const handle = mgr.submit<string>({
+      id: "in-flight",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: (signal,) => {
+        seenSignal = signal;
+        return new Promise<string>((_, reject,) => {
+          signal.addEventListener("abort", () => {
+            aborted = true;
+            const queues: Map<string, unknown> = Reflect.get(mgr, "queues",);
+            statePresentAtAbort = queues.has("p",);
+            reject(new Error("provider stopped",),);
+          }, { once: true, },);
+        },);
+      },
+    },);
+
+    await sleep(5,);
+    expect(handle.state,).toBe("running",);
+    await mgr.forgetProvider("p",);
+
+    expect(aborted,).toBe(true,);
+    expect(seenSignal?.aborted,).toBe(true,);
+    // The abort landed while provider state was still live; state is dropped
+    // only after the drain completes.
+    expect(statePresentAtAbort,).toBe(true,);
+    await expect(handle.result,).rejects.toThrow(/forgotten/,);
+    const queues: Map<string, unknown> = Reflect.get(mgr, "queues",);
+    const limiters: Map<string, unknown> = Reflect.get(mgr, "limiters",);
+    expect(queues.has("p",),).toBe(false,);
+    expect(limiters.has("p",),).toBe(false,);
+  });
+
+  test("forgetProvider with no running handles drops state without draining", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const done = mgr.submit<string>({
+      id: "done",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: async () => "ok",
+    },);
+
+    expect(await done.result,).toBe("ok",);
+
+    await mgr.forgetProvider("p",);
+    expect(mgr.inFlight,).toBe(0,);
+    const queues: Map<string, unknown> = Reflect.get(mgr, "queues",);
+    const limiters: Map<string, unknown> = Reflect.get(mgr, "limiters",);
+    expect(queues.has("p",),).toBe(false,);
+    expect(limiters.has("p",),).toBe(false,);
+  });
+
+  test("a run started after forgetProvider uses fresh state and is not aborted", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const old = mgr.submit<string>({
+      id: "old",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => sleep(20,).then(() => "old"),
+    },);
+
+    await sleep(5,);
+    const queues: Map<string, unknown> = Reflect.get(mgr, "queues",);
+    const oldQueue = queues.get("p",);
+    const rejected = expect(old.result,).rejects.toThrow(/forgotten/,);
+    await mgr.forgetProvider("p",);
+    await rejected;
+
+    let freshSignal: AbortSignal | undefined;
+    const fresh = mgr.submit<string>({
+      id: "fresh",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: (signal,) => {
+        freshSignal = signal;
+        return Promise.resolve("fresh",);
+      },
+    },);
+
+    expect(await fresh.result,).toBe("fresh",);
+    expect(freshSignal?.aborted,).toBe(false,);
+    expect(queues.get("p",),).not.toBe(oldQueue,);
+  });
+
+  test("forgetProvider keeps drain pending until an ignored-signal run settles", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const gate = Promise.withResolvers<string>();
+    let seenSignal: AbortSignal | undefined;
+    const handle = mgr.submit<string>({
+      id: "ignores-signal",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: (signal,) => {
+        seenSignal = signal;
+        return gate.promise;
+      },
+    },);
+
+    await sleep(5,);
+    let forgotten = false;
+    const forget = mgr.forgetProvider("p",).then(() => {
+      forgotten = true;
+    },);
+
+    await expect(handle.result,).rejects.toThrow(/forgotten/,);
+
+    await sleep(10,);
+    expect(seenSignal?.aborted,).toBe(true,);
+    // Provider work is still in flight, so the drain must not have resolved.
+    expect(forgotten,).toBe(false,);
+    gate.resolve("late",);
+    await forget;
+    expect(forgotten,).toBe(true,);
+  });
+
+  test("submit racing forgetProvider is refused and does not lose the request", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const gate = Promise.withResolvers<string>();
+    const old = mgr.submit<string>({
+      id: "old",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => gate.promise,
+    },);
+
+    await sleep(5,);
+    const forget = mgr.forgetProvider("p",);
+    expect(() =>
+      mgr.submit<string>({
+        id: "racer",
+        provider: "p",
+        priority: PriorityLevel.Normal,
+        run: async () => "racer",
+      },)
+    ).toThrow(/being forgotten/,);
+
+    gate.resolve("late",);
+    await forget;
+    await expect(old.result,).rejects.toThrow(/forgotten/,);
+    const queues: Map<string, unknown> = Reflect.get(mgr, "queues",);
+    expect(queues.has("p",),).toBe(false,);
+
+    // A fresh submit after the forget completes runs normally.
+    const after = mgr.submit<string>({
+      id: "after",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: async () => "after",
+    },);
+
+    expect(await after.result,).toBe("after",);
+  });
+
+  test("a synchronous throw from run rejects without leaking the stop rejection", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, runTimeoutMs: 10, },);
+    const handle = mgr.submit<string>({
+      id: "sync-throw",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => {
+        throw new Error("sync boom",);
+      },
+    },);
+
+    await expect(handle.result,).rejects.toThrow(/sync boom/,);
+    // Let the timeout fire so an unhandled `stopped` rejection would surface.
+    await sleep(20,);
   });
 });

@@ -283,6 +283,118 @@ describe("ModelRouter", () => {
     });
   });
 
+  describe("request constraints", () => {
+    it("leaves the pick unchanged when no constraints are configured or requested", () => {
+      const router = new ModelRouter({ strategy: "cheapest", },);
+      const candidates = [
+        { ...bare("pricey",), costPer1kTokens: 0.03, },
+        { ...bare("cheap",), costPer1kTokens: 0.001, },
+      ];
+
+      expect(order(router.route(INTERACTIVE_TURN, candidates,),),).toEqual(["cheap", "pricey",],);
+    });
+
+    it("deny-list excludes a provider from every position in the order", () => {
+      const router = new ModelRouter({ strategy: "cheapest", },);
+      const signal: TaskSignal = { ...INTERACTIVE_TURN, denyProviders: ["cheap",], };
+      const candidates = [
+        { ...bare("cheap",), costPer1kTokens: 0.001, },
+        { ...bare("pricey",), costPer1kTokens: 0.03, },
+      ];
+
+      expect(order(router.route(signal, candidates,),),).toEqual(["pricey",],);
+    });
+
+    it("allow-list keeps only named providers", () => {
+      const router = new ModelRouter();
+      const signal: TaskSignal = { ...INTERACTIVE_TURN, allowProviders: ["b",], };
+      expect(order(router.route(signal, [bare("a",), bare("b",),],),),).toEqual(["b",],);
+    });
+
+    it("cost cap drops candidates above the ceiling and unknown-cost candidates", () => {
+      const router = new ModelRouter();
+      const signal: TaskSignal = { ...INTERACTIVE_TURN, maxCostPer1kTokens: 0.01, };
+      const candidates = [
+        { ...bare("over",), costPer1kTokens: 0.03, },
+        bare("unknown",),
+        { ...bare("under",), costPer1kTokens: 0.005, },
+      ];
+
+      expect(order(router.route(signal, candidates,),),).toEqual(["under",],);
+    });
+
+    it("fails closed with an explicit reason when every candidate is excluded", () => {
+      const router = new ModelRouter();
+      const signal: TaskSignal = { ...INTERACTIVE_TURN, allowProviders: ["missing",], };
+      const result = router.route(signal, [bare("a",), bare("b",),],);
+      expect(result.primary,).toBeNull();
+      expect(result.fallbacks,).toEqual([],);
+      expect(result.reason,).toBe("routing_constraints_excluded_all",);
+      expect(result.skips,).toEqual([
+        { id: "a", reason: "provider_not_allowed", },
+        { id: "b", reason: "provider_not_allowed", },
+      ],);
+    });
+
+    it("applies config-only constraints when no signal is present", () => {
+      const router = new ModelRouter({
+        strategy: "capability-match",
+        denyProviders: ["a",],
+      },);
+
+      expect(order(router.route(null, [bare("a",), bare("b",),],),),).toEqual(["b",],);
+    });
+
+    it("fails closed for config-only constraints with no signal when all are excluded", () => {
+      const router = new ModelRouter({
+        strategy: "capability-match",
+        allowProviders: ["missing",],
+      },);
+
+      const result = router.route(null, [bare("a",), bare("b",),],);
+
+      expect(result.primary,).toBeNull();
+      expect(result.fallbacks,).toEqual([],);
+      expect(result.reason,).toBe("routing_constraints_excluded_all",);
+      expect(result.skips,).toEqual([
+        { id: "a", reason: "provider_not_allowed", },
+        { id: "b", reason: "provider_not_allowed", },
+      ],);
+    });
+
+    it("keeps the pre-existing empty shape when capability gates also exclude every candidate", () => {
+      const router = new ModelRouter();
+      const signal: TaskSignal = {
+        ...INTERACTIVE_TURN,
+        allowProviders: ["missing",],
+        requiresCapabilities: ["tools",],
+      };
+
+      const result = router.route(signal, [
+        { ...bare("a",), capabilities: { tools: false, }, },
+        { ...bare("b",), capabilities: { tools: false, }, },
+      ],);
+
+      expect(result.primary,).toBeNull();
+      expect(result.reason,).toBeUndefined();
+      expect(result.skips,).toEqual([
+        { id: "a", reason: "provider_not_allowed", },
+        { id: "b", reason: "provider_not_allowed", },
+      ],);
+    });
+
+    it("keeps NaN estimatedTokens dropping behavior for the context gate", () => {
+      const router = new ModelRouter();
+      const signal: TaskSignal = { ...INTERACTIVE_TURN, estimatedTokens: Number.NaN, };
+      const result = router.route(signal, [
+        { ...bare("a",), contextWindow: 100, },
+        bare("b",),
+      ],);
+
+      expect(order(result,),).toEqual(["b",],);
+    });
+  });
+
   describe("edge cases", () => {
     it("returns an empty route for an empty candidate list", () => {
       const result = new ModelRouter().route(INTERACTIVE_TURN, [],);

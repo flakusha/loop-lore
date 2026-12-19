@@ -113,6 +113,14 @@ export function clearRoutingDecisions(): void {
   ring.length = 0;
 }
 
+function hasConstraintFields(
+  value: { maxCostPer1kTokens?: number; allowProviders?: string[]; denyProviders?: string[] } | undefined,
+): boolean {
+  return value !== undefined &&
+    (value.maxCostPer1kTokens !== undefined || value.allowProviders !== undefined ||
+      value.denyProviders !== undefined);
+}
+
 /**
  * Describe routing policy source for a generation routing config.
  * @param config - routing config
@@ -123,6 +131,8 @@ export function routingPolicySource(
   config: GenerationRoutingConfig | undefined,
   signal: TaskSignal | undefined,
 ): string {
+  if (hasConstraintFields(signal,)) { return "request-constraints"; }
+  if (hasConstraintFields(config,)) { return "config-constraints"; }
   if (!signal || !config) { return "none"; }
   const hasRule = config.rules?.some((rule,) => rule.taskType === signal.taskType) ?? false;
   if (hasRule) { return "task-rule"; }

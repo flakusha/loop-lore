@@ -223,6 +223,58 @@ describe("callAux classifier-role routing", () => {
     expect(requestedUnconfigured,).toEqual(["mock-aux-model",],);
     await unconfiguredDb.db.destroy();
   });
+
+  test("timeout aborts the in-flight provider call", async () => {
+    const testDb = await createTestDb();
+    await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+    const aborted = Promise.withResolvers<void>();
+    let seenSignal: AbortSignal | undefined;
+    const provider: LLMProvider = {
+      capabilities: {
+        type: "openai-compatible",
+        label: "Stub",
+        text: true,
+        image: false,
+        embeddings: false,
+        streaming: false,
+        tools: false,
+        thinking: false,
+      },
+      complete: (request: GenerateRequest,) => {
+        seenSignal = request.signal;
+        return new Promise<GenerateResponse>((_, reject,) => {
+          request.signal?.addEventListener("abort", () => {
+            aborted.resolve();
+            reject(new Error("aborted",),);
+          }, { once: true, },);
+        },);
+      },
+      stream: async (_request: GenerateRequest, _handler: never,) => {
+        throw new Error("stream unused",);
+      },
+      healthCheck: async () => ({ status: "ok", model: "mock", }),
+      listModels: async () => [],
+    };
+
+    unregisterProvider("mock",);
+    registerProvider("mock", provider,);
+    try {
+      const result = await callAux(
+        "transition",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { timeoutMs: 20, },
+      );
+
+      expect(result,).toBeNull();
+      await aborted.promise;
+      expect(seenSignal?.aborted,).toBe(true,);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
 });
 
 describe("callAux graceful failure", () => {
