@@ -15,9 +15,9 @@
  * it is never read back from a response because no response carries one.
  */
 
-import { safeResponseJson, } from "../../utils";
+import { isRecord, safeResponseJson, } from "../../utils";
 import {
-  type AdminFederationInstance,
+  AdminFederationInstance,
   AdminFederationMatrix,
   type AdminFederationPeer,
   AdminFederationPeerSave,
@@ -154,8 +154,13 @@ export const adminFederation = {
       this.fedForbidden = false;
       this.fedError = "";
       const payload = await safeResponseJson(res,);
-      this.fedUsage = parseOr(AdminFederationUsage, payload, EMPTY_USAGE,);
-      this.fedInstance = this.fedUsage.instance ?? null;
+      const body: Record<string, unknown> = isRecord(payload,) ? payload : {};
+      // Parse the identity on its own: a malformed or newer-than-this-client
+      // `instance` block must cost only the identity, not the peers/storage.
+      const instance = body.instance;
+      delete body.instance;
+      this.fedUsage = parseOr(AdminFederationUsage, body, EMPTY_USAGE,);
+      this.fedInstance = parseOr(AdminFederationInstance, instance, undefined,) ?? null;
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
       this.fedUsageLoaded = true;
     } catch (error) {

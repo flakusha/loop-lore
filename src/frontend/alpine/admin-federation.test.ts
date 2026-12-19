@@ -290,13 +290,15 @@ describeOrSkip("admin federation — instance identity and origin actions", () =
     expect(state.fedInstance,).toEqual(INSTANCE,);
   });
 
-  test("a malformed instance block degrades to null", async () => {
+  test("a malformed instance block degrades to null without blanking the usage", async () => {
     handler = async () => Response.json({ ...GOOD_USAGE, instance: { origin: 42, }, },);
     const state = fresh();
     await state.loadFederation();
     state.destroyFederation();
 
     expect(state.fedInstance,).toBeNull();
+    expect(state.fedPeers,).toHaveLength(1,);
+    expect(state.fedUsage.storage,).toEqual(GOOD_USAGE.storage,);
   });
 
   test("opens only http(s) origins, with noopener,noreferrer", () => {

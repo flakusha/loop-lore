@@ -203,7 +203,9 @@ function appFactory() {
       if (localeId === UI_LOCALE_AUTO) {
         saveLocale(UI_LOCALE_AUTO,);
         this.localeMode = UI_LOCALE_AUTO;
-        const resolved = getSavedLocale();
+        // saveLocale() already resolved the effective locale (html-first) and
+        // applied direction; reuse it instead of resolving auto a second time.
+        const resolved = globalThis.currentLocale as Locale;
         this.currentLocale = resolved;
         this.loadLocale(resolved,);
         return;

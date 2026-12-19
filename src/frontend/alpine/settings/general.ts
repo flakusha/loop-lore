@@ -58,6 +58,10 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       await this.loadLocales();
       await this.loadProviders();
       await this.loadSettings();
+      // loadSettings() only reads; when it resolves the locale to auto no pin
+      // should survive, so the stale device/SSR pin is cleared here, in the
+      // explicit load action, not inside the read.
+      if (this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
       await this.loadNsfwConsent();
       await this.loadPendingRestart();
       await this.loadQuotaState();
@@ -120,16 +124,14 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
           }
 
           // A stored "auto", empty or unsupported value means no explicit pin:
-          // follow the browser and drop any stale device/SSR pin.
+          // follow the browser. init() clears any stale device/SSR pin once
+          // this read resolves to auto.
           if (typeof settings.locale === "string") {
             this.locale = explicitLocale(settings.locale,) ?? UI_LOCALE_AUTO;
-            if (this.locale === UI_LOCALE_AUTO) { applyLocalePin(UI_LOCALE_AUTO,); }
           } else if (typeof __USER_ID === "string" && __USER_ID !== "") {
             // Legacy accounts have no locale key at all: the account default
-            // is auto, so drop any stale device/SSR pin. Anonymous sessions
-            // keep the device pin restored in init().
+            // is auto. Anonymous sessions keep the device pin restored in init().
             this.locale = UI_LOCALE_AUTO;
-            applyLocalePin(UI_LOCALE_AUTO,);
           }
 
           if (typeof settings.maxTokens === "number") { this.maxTokens = settings.maxTokens; }

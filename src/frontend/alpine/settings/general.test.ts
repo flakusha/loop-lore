@@ -191,6 +191,16 @@ function freshHost(): Host {
   return host;
 }
 
+/** Run the explicit load action with the sibling loaders stubbed out. */
+async function initHost(host: Host,): Promise<void> {
+  host.loadLocales = async () => {};
+  host.loadProviders = async () => {};
+  host.loadNsfwConsent = async () => {};
+  host.loadPendingRestart = async () => {};
+  host.loadQuotaState = async () => {};
+  await host.init();
+}
+
 beforeEach(() => {
   calls = [];
   toasts = [];
@@ -495,7 +505,7 @@ describe("settings general loadSettings", () => {
     const host = freshHost();
     host.locale = "de";
 
-    await host.loadSettings();
+    await initHost(host,);
 
     expect(host.locale,).toBe("auto",);
     expect(storage.has("locale",),).toBe(false,);
@@ -511,7 +521,7 @@ describe("settings general loadSettings", () => {
     globals.document = { ...(globals.document as Record<string, unknown>), cookie: "ll_locale=fr; path=/", };
     const host = freshHost();
 
-    await host.loadSettings();
+    await initHost(host,);
 
     expect(host.locale,).toBe("auto",);
     expect(storage.has("locale",),).toBe(false,);
@@ -524,7 +534,7 @@ describe("settings general loadSettings", () => {
     globals.document = { ...(globals.document as Record<string, unknown>), cookie: "ll_locale=de; path=/", };
     const host = freshHost();
 
-    await host.loadSettings();
+    await initHost(host,);
 
     expect(host.locale,).toBe("auto",);
     expect(storage.has("locale",),).toBe(false,);
@@ -540,7 +550,7 @@ describe("settings general loadSettings", () => {
     const host = freshHost();
     host.locale = "de";
 
-    await host.loadSettings();
+    await initHost(host,);
 
     expect(host.locale,).toBe("de",);
     expect(storage.get("locale",),).toBe("de",);
