@@ -34,7 +34,8 @@ export interface CronJobDef {
   /**
    * Catch-up window: when set, a boot after downtime runs the job once if its
    * persisted last success is missing or older than this many ms. Exactly one
-   * replay per boot, never two.
+   * replay per boot, never two. Ignored when `catchUp: true` — the claim-based
+   * daily path owns replay for those jobs.
    */
   catchUpMs?: number;
 }

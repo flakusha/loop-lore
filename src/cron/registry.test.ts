@@ -5,10 +5,13 @@ import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../config/schema";
 import { configSchema, } from "../config/schema-class";
 import type { Db, } from "../db";
+import { featuresForOpts, } from "../features/surface";
 import { createLogger, getLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { runCronCatchUp, } from "./catch-up";
+import { isCatchUpStale, recordCatchUpSuccess, } from "./maintenance-marker";
 import { defineJob, getScheduler, startScheduler, } from "./registry";
-import type { CronFactory, CronHandle, CronJobDef, } from "./types";
+import type { CronFactory, CronHandle, CronJobDef, JobContext, } from "./types";
 
 createLogger({ level: "fatal", },);
 
@@ -345,6 +348,73 @@ describe("cron registry", () => {
       } finally {
         second.stop();
       }
+    } finally {
+      await ctx.db.destroy();
+      ctx.sqlite.close();
+    }
+  });
+
+  test("catchUp skips claim-path jobs: both flags replay once, via runCronCatchUp", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const ctx = await createTestDb();
+    try {
+      let runs = 0;
+      const job = defineJob({
+        name: "test.catchup-both",
+        schedule: "0 3 * * *",
+        enabled: true,
+        catchUp: true,
+        catchUpMs: DAY_MS,
+        run: async () => {
+          runs += 1;
+        },
+      },);
+
+      const scheduler = startScheduler({
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+        cronImpl: makeFactory([],),
+      },);
+      try {
+        // The registry path must not replay a claim-path-owned job.
+        await scheduler.catchUp();
+        expect(runs,).toBe(0,);
+      } finally {
+        scheduler.stop();
+      }
+
+      const result = await runCronCatchUp({
+        database: ctx.db,
+        config: configSchema.defaults,
+        logger: getLogger(),
+        jobs: [job,],
+      },);
+      expect(result.ran,).toEqual(["test.catchup-both",],);
+      expect(runs,).toBe(1,);
+
+      // The marker helpers the registry path delegates to, exercised directly:
+      // a recorded success is fresh; a job with no marker at all is stale.
+      const markerJob = {
+        def: { name: "test.catchup-both", catchUpMs: DAY_MS, },
+        lastRunAt: new Date().toISOString(),
+      };
+      const jobCtx: JobContext = {
+        database: ctx.db,
+        config: configSchema.defaults,
+        features: featuresForOpts({ config: configSchema.defaults, },),
+        logger: getLogger(),
+      };
+      await recordCatchUpSuccess(markerJob, jobCtx, ctx.db,);
+      expect(await isCatchUpStale(markerJob, ctx.db, getLogger(),),).toBe(false,);
+      expect(
+        await isCatchUpStale(
+          { def: { name: "test.never-ran", catchUpMs: DAY_MS, }, lastRunAt: null, },
+          ctx.db,
+          getLogger(),
+        ),
+      ).toBe(true,);
     } finally {
       await ctx.db.destroy();
       ctx.sqlite.close();
