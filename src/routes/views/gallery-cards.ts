@@ -65,7 +65,7 @@ export function renderGalleryCards(
     // and dispatches the selection; preview mode keeps the existing call.
     const tagsJson = escapeHtml(jsonStringifyOr(a.tags, "[]",),);
     const activate = action === "pick"
-      ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null, tags: JSON.parse($el.dataset.assetTags || '[]') })"
+      ? "$dispatch('asset-picked', { id: $el.dataset.assetId, filename: $el.dataset.assetFilename, assetType: $el.dataset.assetType, thumbUrl: $el.dataset.assetThumb || null, tagsJson: $el.dataset.assetTags || '[]' })"
       : `window.openAssetPreviewById('${idJs}')`;
 
     const pickData = action === "pick"

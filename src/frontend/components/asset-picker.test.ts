@@ -117,9 +117,15 @@ test("select filters by accept, hands the asset to onSelect, then closes", () =>
   state.select({ id: "wrong", filename: "a.mp3", assetType: "audio", },);
   expect(picked,).toEqual([],);
 
-  state.select({ id: "ok", filename: "b.png", assetType: "image", thumbUrl: "/t", tags: ["cozy",], },);
+  state.select({ id: "ok", filename: "b.png", assetType: "image", thumbUrl: "/t", tagsJson: `["cozy"]`, },);
   expect(picked,).toEqual([{ id: "ok", tags: ["cozy",], },],);
   expect(state.isOpen,).toBe(false,);
+
+  // Malformed dataset degrades to no tags instead of throwing.
+  const reopened = assetPicker();
+  reopened.open({ accept: "image", onSelect: (asset,) => picked.push({ id: asset.id, tags: asset.tags, },), },);
+  reopened.select({ id: "bad", filename: "c.png", assetType: "image", tagsJson: "not json", },);
+  expect(picked.at(-1,),).toEqual({ id: "bad", tags: [], },);
 });
 
 test("openAssetPicker hands the options to the mounted modal state", () => {

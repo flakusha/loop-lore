@@ -182,8 +182,11 @@ describe("views/gallery-cards renderer", () => {
     expect(html,).toContain(`data-asset-thumb="/api/v1/assets/pick/thumb"`,);
     // Tags ride along as attribute-escaped JSON (the picker parses them back).
     expect(html,).toContain(`data-asset-tags="[&quot;cozy&quot;,&quot;a&amp;b&quot;]"`,);
-    // The card dispatches the selection instead of opening the preview.
+    // The card dispatches the selection instead of opening the preview,
+    // and hands the raw tags JSON to the picker (parsed with jsonParseOr).
     expect(html,).toContain(`$dispatch('asset-picked'`,);
+    expect(html,).toContain("tagsJson: $el.dataset.assetTags",);
+    expect(html,).not.toContain("JSON.parse",);
     expect(html,).not.toContain("openAssetPreviewById",);
   });
 });

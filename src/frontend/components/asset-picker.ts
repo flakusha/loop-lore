@@ -7,6 +7,8 @@
  * picker, the gallery page and the JSON view-model stay one data path.
  */
 
+import { jsonParseOr, } from "../alpine/json";
+
 /** One asset chosen in the picker. */
 export interface PickedAsset {
   id: string;
@@ -41,7 +43,8 @@ export interface AssetPickerState {
     filename: string;
     assetType: string;
     thumbUrl?: string | null;
-    tags?: string[];
+    /** JSON array from `data-asset-tags`; parsed with jsonParseOr. */
+    tagsJson?: string;
   },): void;
 }
 
@@ -137,7 +140,7 @@ export function assetPicker(): AssetPickerState {
         filename: asset.filename,
         assetType: asset.assetType,
         thumbUrl: asset.thumbUrl ?? null,
-        tags: asset.tags ?? [],
+        tags: jsonParseOr<string[]>(asset.tagsJson ?? "[]", [],),
       },);
 
       this.close();
