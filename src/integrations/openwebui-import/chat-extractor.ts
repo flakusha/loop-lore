@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 509
+// Cohesive single-source extractor: schema detect, chat/message row mapping and snapshot/DB readers share types; sibling splits (folder-tag/memory-note) already separate other sources.
 
 import { Database, } from "bun:sqlite";
 import { finalizeMessages, type PendingMessage, } from "../../chat/import/timestamps";

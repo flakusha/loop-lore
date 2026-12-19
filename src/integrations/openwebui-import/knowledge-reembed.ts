@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 735
+// Cohesive re-embed planner: vector inventory/disposition and source-record rewriting are one pass over the RAG extraction.
 
 import { Database, } from "bun:sqlite";
 import { createHash, } from "node:crypto";

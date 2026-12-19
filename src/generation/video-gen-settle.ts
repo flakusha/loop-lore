@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 256
+// Cohesive settle continuation: dispatch-gate admission, failover, persistence and terminal marks are one sequence.
 
 /**
  * Video render settle continuation: dispatch-gate admission, engine failover,

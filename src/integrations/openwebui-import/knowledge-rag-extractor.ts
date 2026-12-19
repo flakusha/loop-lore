@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 780
+// Cohesive knowledge-RAG extractor: source inventory, vector-collection classification and warnings share one extraction pass.
 
 import { Database, } from "bun:sqlite";
 import fs from "node:fs";

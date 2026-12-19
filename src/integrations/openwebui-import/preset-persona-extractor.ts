@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 609
+// Cohesive preset/persona extractor: model-id parsing, sampling allowlist and persona mapping share the preset extraction pass.
 
 import { Database, } from "bun:sqlite";
 import { isRecord, safeJsonParse, } from "../../utils";

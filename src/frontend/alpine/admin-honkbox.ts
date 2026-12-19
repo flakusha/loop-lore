@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 520
-// Measured 514 code lines (2026-12-19): the admin projection owns the status
+// size-allow: 575
+// Measured 575 code lines (2026-12-19): the admin projection owns the status
 // models, normalizers and bridge callers (status, models/fit/downloads,
 // catalog search/detail, dry-run plan, verify) in one module.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
+// Cohesive persistence: speaker resolution, chat creation and ordered message storage are one import transaction shape.
 
 /**
  * Persist a normalized chat import: resolve speakers to actors, create the
