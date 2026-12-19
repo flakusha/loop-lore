@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 057_maintenance_state — last-success markers for catch-up cron jobs.
+ * 056_maintenance_state — last-success markers for catch-up cron jobs.
  *
  * One row per maintenance job. `last_success_at` is written only after a run
  * succeeds, so a missed daily tick is replayed once on the next boot and a

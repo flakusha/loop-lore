@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 056_assets_archive_flag — lifecycle archive marker for assets.
+ * 055_assets_archive_flag — lifecycle archive marker for assets.
  *
  * `archived_at` is NULL for a live asset and set when an owner (or an admin)
  * archives it. Archived assets stay readable by id but leave the protected
