@@ -7,9 +7,10 @@
  * endpoints of the selected context (sprite by default) with toast
  * notification.
  */
-import { clamp, safeResponseJson, } from "../utils";
+import { safeResponseJson, } from "../utils";
 import { jsonBody, } from "./alpine/json";
 import { type AnchorContext, mountAnchorEditor, } from "./asset-anchor";
+import { detectFaceAnchor, getBrowserFaceDetector, serverFaceResult, } from "./face-detect";
 import { feFetch, } from "./fe-fetch";
 import { anchorFromTransform, } from "./vn/sprite-anchor";
 
@@ -77,20 +78,22 @@ export function mountPreviewAnchorEditor(body: HTMLElement, assetId: string, con
         return false;
       }
     },
-    detect: async (id,) => {
-      try {
-        const res = await feFetch(`/api/v1/assets/${id}/face-anchor`,);
-        if (!res.ok) { return null; }
-        const body = await safeResponseJson(res,);
-        if (body === null) { return null; }
-        const { x, y, } = body as { x?: unknown; y?: unknown };
-        if (typeof x !== "number" || typeof y !== "number") { return null; }
-        if (!Number.isFinite(x,) || !Number.isFinite(y,)) { return null; }
-        return { x: clamp(x, 0, 1,), y: clamp(y, 0, 1,), };
-      } catch {
-        return null;
-      }
-    },
+    detect: (id, img,) =>
+      detectFaceAnchor({
+        assetId: id,
+        image: img,
+        width: img.naturalWidth || img.width || 0,
+        height: img.naturalHeight || img.height || 0,
+        browser: getBrowserFaceDetector(),
+        server: async (assetId,) => {
+          try {
+            const res = await feFetch(`/api/v1/assets/${assetId}/face-anchor`,);
+            return serverFaceResult(res.status, await safeResponseJson(res,),);
+          } catch {
+            return { status: "failed", };
+          }
+        },
+      },),
     notify: (kind, message,) => {
       void import("./ui").then(({ showToast, },) => {
         showToast(kind, message,);

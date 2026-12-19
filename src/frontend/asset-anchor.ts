@@ -18,6 +18,12 @@ export interface AnchorPoint {
   y: number;
 }
 
+/** Detection result: the suggested point and which detector produced it. */
+export interface AnchorDetection {
+  point: AnchorPoint;
+  source: "server" | "browser";
+}
+
 /** Transform contexts the editor can read/write (mirrors TransformContext). */
 export type AnchorContext = "sprite" | "chat_bubble" | "avatar_circle" | "gallery";
 
@@ -27,7 +33,7 @@ export interface AnchorEditorDeps {
   save: (assetId: string, point: AnchorPoint,) => Promise<boolean>;
   notify: (kind: "success" | "error", message: string,) => void;
   /** Best-effort face suggestion; never persists (manual placement wins). */
-  detect?: (assetId: string,) => Promise<AnchorPoint | null>;
+  detect?: (assetId: string, img: HTMLImageElement,) => Promise<AnchorDetection | null>;
 }
 
 /**
@@ -99,10 +105,12 @@ export function mountAnchorEditor(img: HTMLImageElement, assetId: string, deps: 
       if (button.disabled) { return; }
       button.disabled = true;
       button.textContent = "Detecting…";
-      detect(assetId,).then((point,) => {
+      detect(assetId, img,).then((detection,) => {
         // Prefill only: the marker moves, nothing is saved.
-        if (point) {
-          placeMarker(marker, point,);
+        if (detection) {
+          placeMarker(marker, detection.point,);
+          const label = detection.source === "browser" ? "browser detector" : "vision model";
+          deps.notify("success", `Face anchor suggested (${label})`,);
         } else {
           deps.notify("error", "No face detected",);
         }
