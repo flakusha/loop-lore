@@ -531,6 +531,7 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(host._generationEventSource,).not.toBeNull();
     expect(host.loads,).toEqual([],);
   });
+
   test("done skips reload after a chat switch (stale guard)", async () => {
     stubGlobals({ innerHTML: "", }, (html,) => html,);
     const host = genHost();
