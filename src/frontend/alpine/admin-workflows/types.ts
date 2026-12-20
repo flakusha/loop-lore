@@ -9,10 +9,16 @@
  * is edited by people who have a ComfyUI export open in another window.
  */
 import type { Static, } from "@sinclair/typebox";
-import type { WorkflowDetailResponseSchema, WorkflowSummarySchema, } from "./schema";
+import type { ExposedParameterRow, } from "./params";
+import type { WorkflowDetailResponseSchema, WorkflowFolderResponseSchema, WorkflowSummarySchema, } from "./schema";
 
 /** One library row, as the list endpoint serves it. */
 export type WorkflowSummary = Static<typeof WorkflowSummarySchema>;
+
+export type { ExposedParameterRow, };
+
+/** The folder-pointer response, as the folder endpoints serve it. */
+export type WorkflowFolder = Static<typeof WorkflowFolderResponseSchema>;
 
 /** A library row plus the stored payload, as the detail endpoint serves it. */
 export type WorkflowDetail = Static<typeof WorkflowDetailResponseSchema>;
@@ -41,6 +47,7 @@ export interface WorkflowForm {
   graph: string;
   parametersJson: string;
   loraSlotsJson: string;
+  bindingsJson: string;
 }
 
 /**
@@ -61,6 +68,7 @@ export function emptyWorkflowForm(): WorkflowForm {
     graph: "",
     parametersJson: "",
     loraSlotsJson: "",
+    bindingsJson: "",
   };
 }
 
@@ -74,7 +82,16 @@ export interface AdminWorkflows {
   workflowFilter: "" | WorkflowEnabled;
   confirmDeleteWorkflow: string;
 
+  // ── Folder pointer state ────────────────────────────
+  workflowFolder: WorkflowFolder | null;
+  workflowFolderDir: string;
+  workflowFolderErrors: string[];
+  savingWorkflowFolder: boolean;
+  seedingWorkflows: boolean;
+  pendingWorkflows: WorkflowFolder["pending"];
+
   // ── Editor state ────────────────────────────────────
+  workflowExposure: ExposedParameterRow[];
   showWorkflowForm: boolean;
   workflowForm: WorkflowForm;
   workflowFormErrors: string[];
@@ -82,6 +99,9 @@ export interface AdminWorkflows {
 
   // ── Actions ─────────────────────────────────────────
   loadWorkflows(): Promise<void>;
+  loadWorkflowFolder(): Promise<void>;
+  saveWorkflowFolder(): Promise<void>;
+  seedWorkflowsNow(): Promise<void>;
   openWorkflowCreate(): void;
   openWorkflowEdit(id: string,): Promise<void>;
   closeWorkflowForm(): void;

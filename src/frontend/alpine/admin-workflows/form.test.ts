@@ -5,6 +5,7 @@ import {
   parseWorkflowFile,
   pretty,
   readJsonArrayField,
+  readJsonObjectField,
   requestBody,
   workflowFormState,
 } from "./form";
@@ -256,5 +257,39 @@ describe("parseWorkflowFile", () => {
     expect(errors,).toEqual([
       "Workflow file is not a UI export (nodes array) or an API-format graph",
     ],);
+  });
+});
+
+describe("bindingsJson wiring", () => {
+  test("formFromRow carries stored bindings into the editor", () => {
+    const row = detailRow({
+      payload: {
+        body: { "1": { class_type: "KSampler", }, },
+        category: "txt2img",
+        parameters: [{ name: "prompt", },],
+        requiredNodes: ["KSampler",],
+        bindings: { bindings: [{ kind: "scalar", parameter: "prompt", target: { node: "1", input: "seed", }, },], },
+      },
+    } as NonNullable<WorkflowDetail>,);
+
+    const form = formFromRow(row,);
+    expect(form.bindingsJson,).toContain('"prompt"',);
+  });
+
+  test("requestBody includes bindings only when parsed", () => {
+    const form = emptyWorkflowForm();
+    const graph = { "1": {}, };
+    const without = requestBody(form, { graph, parameters: undefined, loraSlots: undefined, },);
+    expect(without,).not.toHaveProperty("bindings",);
+    const bindings = { bindings: [], };
+    const withBindings = requestBody(form, { graph, parameters: undefined, loraSlots: undefined, bindings, },);
+    expect(withBindings.bindings,).toEqual(bindings,);
+  });
+
+  test("readJsonObjectField rejects arrays and accepts objects", () => {
+    const errors: string[] = [];
+    expect(readJsonObjectField("[1,2]", "Bindings", errors,),).toBeUndefined();
+    expect(errors,).toContain("Bindings must be a JSON object",);
+    expect(readJsonObjectField('{"bindings":[]}', "Bindings", [],),).toEqual({ bindings: [], },);
   });
 });

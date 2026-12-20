@@ -13,6 +13,7 @@
 import { asError, safeResponseJson, } from "../../../utils";
 import { jsonBody, safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
+import { exposedParameterRows, } from "./params";
 import { WorkflowDetailResponseSchema, } from "./schema";
 import { readJsonField, workflowErrors, WORKFLOWS_PATH, } from "./shared";
 import { emptyWorkflowForm, } from "./types";
@@ -48,6 +49,7 @@ export function formFromRow(row: NonNullable<WorkflowDetail>,): WorkflowForm {
     graph: payload ? pretty(payload.body,) : "",
     parametersJson: payload?.parameters?.length ? pretty(payload.parameters,) : "",
     loraSlotsJson: payload?.loraSlots?.length ? pretty(payload.loraSlots,) : "",
+    bindingsJson: payload?.bindings ? pretty(payload.bindings,) : "",
   };
 }
 
@@ -66,7 +68,7 @@ export function formFromRow(row: NonNullable<WorkflowDetail>,): WorkflowForm {
  */
 export function requestBody(
   form: WorkflowForm,
-  parsed: { graph: object; parameters: unknown; loraSlots: unknown },
+  parsed: { graph: object; parameters: unknown; loraSlots: unknown; bindings?: unknown },
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     name: form.name.trim(),
@@ -83,6 +85,7 @@ export function requestBody(
   if (form.min_vram.trim() !== "" && Number.isFinite(minVram,)) { body.min_vram = minVram; }
   if (parsed.parameters !== undefined) { body.parameters = parsed.parameters; }
   if (parsed.loraSlots !== undefined) { body.loraSlots = parsed.loraSlots; }
+  if (parsed.bindings !== undefined) { body.bindings = parsed.bindings; }
   return body;
 }
 
@@ -165,12 +168,37 @@ export function readJsonArrayField(text: string, label: string, errors: string[]
   return value;
 }
 
+/**
+ * One operator-typed JSON object field (the bindings spec), or undefined
+ * for blank/unparseable. Passing an array here would silently store a
+ * bindings value the server then rejects opaquely, so reject it here.
+ * @param text - Raw textarea contents
+ * @param label - Field name used in the error message
+ * @param errors - Collected client-side errors
+ * @returns The parsed object, or undefined after pushing the reason
+ */
+export function readJsonObjectField(
+  text: string,
+  label: string,
+  errors: string[],
+): Record<string, unknown> | undefined {
+  const value = readJsonField(text, label, errors,);
+  if (value === undefined) { return undefined; }
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) {
+    errors.push(`${label} must be a JSON object`,);
+    return undefined;
+  }
+
+  return value as Record<string, unknown>;
+}
+
 export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflows> = {
   // ── Editor state ────────────────────────────────────
   showWorkflowForm: false,
   workflowForm: emptyWorkflowForm(),
   workflowFormErrors: [],
   savingWorkflow: false,
+  workflowExposure: [],
 
   /**
    * @returns {void}
@@ -178,6 +206,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
   openWorkflowCreate() {
     this.workflowForm = emptyWorkflowForm();
     this.workflowFormErrors = [];
+    this.workflowExposure = [];
     this.showWorkflowForm = true;
   },
 
@@ -200,6 +229,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
 
       const row = parseOr(WorkflowDetailResponseSchema, await safeResponseJson(res,), null,);
       this.workflowForm = row ? formFromRow(row,) : emptyWorkflowForm();
+      this.workflowExposure = exposedParameterRows(row?.payload ?? null,);
       if (!row) { this.workflowFormErrors = ["Unreadable workflow response",]; }
     } catch {
       this.workflowFormErrors = ["Network error loading workflow",];
@@ -251,6 +281,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
     const graph = parseGraphField(form.graph, errors,);
     const parameters = readJsonArrayField(form.parametersJson, "Parameters", errors,);
     const loraSlots = readJsonArrayField(form.loraSlotsJson, "LoRA slots", errors,);
+    const bindings = readJsonObjectField(form.bindingsJson, "Bindings", errors,);
     if (errors.length > 0 || graph === null) {
       this.workflowFormErrors = errors;
       return;
@@ -263,7 +294,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       const res = await apiFetch(editing ? `${WORKFLOWS_PATH}/${form.id}` : WORKFLOWS_PATH, {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", },
-        body: jsonBody(requestBody(form, { graph, parameters, loraSlots, },),),
+        body: jsonBody(requestBody(form, { graph, parameters, loraSlots, bindings, },),),
       },);
 
       if (!res.ok) {

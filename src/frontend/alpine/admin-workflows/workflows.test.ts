@@ -267,3 +267,60 @@ describe("adminWorkflows.openWorkflowEdit", () => {
     expect(adminWorkflows.workflowFormErrors,).toEqual(["Workflow wf1 not found",],);
   });
 });
+
+describe("adminWorkflows folder pointer", () => {
+  const folderBody = {
+    dir: "/tmp/wf-exports",
+    source: "system_config",
+    effective_dirs: ["/tmp/wf-exports", "configs/workflows",],
+    default_dir: "configs/workflows",
+    pending: [{ id: "folder-ui", file: "folder-ui.json", dir: "/tmp/wf-exports", format: "ui", },],
+  };
+
+  test("loadWorkflowFolder stores the pointer and pending files", async () => {
+    handler = async () => Response.json(folderBody,);
+    await adminWorkflows.loadWorkflowFolder();
+    expect(calls[0]!.url,).toBe("/api/v1/admin/comfyui-workflows/folder",);
+    expect(adminWorkflows.workflowFolderDir,).toBe("/tmp/wf-exports",);
+    expect(adminWorkflows.pendingWorkflows,).toEqual(folderBody.pending,);
+  });
+
+  test("saveWorkflowFolder PUTs the trimmed dir and reloads the list", async () => {
+    handler = async (url,) =>
+      url.endsWith("/folder",)
+        ? Response.json({ ...folderBody, dir: "/tmp/wf-exports", },)
+        : Response.json({ workflows: [row,], total: 1, comfyui_reachable: true, },);
+
+    adminWorkflows.workflowFolderDir = "  /tmp/wf-exports  ";
+    await adminWorkflows.saveWorkflowFolder();
+    expect(calls[0]!.url,).toBe("/api/v1/admin/comfyui-workflows/folder",);
+    expect(calls[0]!.opts.method,).toBe("PUT",);
+    expect(JSON.parse(String(calls[0]!.opts.body,),),).toEqual({ dir: "/tmp/wf-exports", },);
+    expect(calls[1]!.url,).toBe("/api/v1/admin/comfyui-workflows",);
+    expect(toasts,).toContainEqual({ type: "success", message: "Workflows folder saved and seeded", },);
+  });
+
+  test("a blank folder field clears the pointer with a null dir", async () => {
+    handler = async () => Response.json({ ...folderBody, dir: null, source: null, pending: [], },);
+    adminWorkflows.workflowFolderDir = "   ";
+    await adminWorkflows.saveWorkflowFolder();
+    expect(JSON.parse(String(calls[0]!.opts.body,),),).toEqual({ dir: null, },);
+    expect(adminWorkflows.workflowFolderDir,).toBe("",);
+  });
+
+  test("seedWorkflowsNow POSTs the seed endpoint and reloads", async () => {
+    handler = async (url,) =>
+      url.endsWith("/folder/seed",)
+        ? Response.json({
+          ...folderBody,
+          pending: [],
+          seed: { imported: ["folder-ui",], repaired: [], skipped: [], },
+        },)
+        : Response.json({ workflows: [], total: 0, comfyui_reachable: false, },);
+
+    await adminWorkflows.seedWorkflowsNow();
+    expect(calls[0]!.url,).toBe("/api/v1/admin/comfyui-workflows/folder/seed",);
+    expect(calls[0]!.opts.method,).toBe("POST",);
+    expect(adminWorkflows.pendingWorkflows,).toEqual([],);
+  });
+});

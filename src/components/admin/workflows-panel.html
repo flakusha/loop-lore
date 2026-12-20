@@ -30,8 +30,77 @@
             <option value="enabled">Enabled</option>
             <option value="disabled">Disabled</option>
           </select>
-          <button class="btn btn-secondary btn-xs" @click="loadWorkflows()">Refresh</button>
+          <button class="btn btn-secondary btn-xs" @click="loadWorkflows(); loadWorkflowFolder()">Refresh</button>
           <button class="btn btn-primary btn-xs" @click="openWorkflowCreate()">New Workflow</button>
+        </div>
+      </div>
+
+      <!-- Operator workflows folder -->
+      <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef); margin-bottom: var(--space-4)">
+        <div style="font-size: 13px; font-weight: 600">Workflows folder</div>
+        <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px">
+          <span x-show="workflowFolder && workflowFolder.dir">
+            Pointing at <code x-text="workflowFolder.dir"></code>
+            (<span x-text="workflowFolder.source"></span>)
+          </span>
+          <span x-show="!workflowFolder || !workflowFolder.dir"
+          >No operator folder set — scanning the shipped corpus only.</span>
+          <span x-show="workflowFolder">
+            Scans: <span x-text="(workflowFolder.effective_dirs || []).join(' → ')"></span></span>
+        </div>
+        <div style="display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-3); flex-wrap: wrap">
+          <input
+            class="form-input"
+            style="font-size: 13px; flex: 1; min-width: 240px"
+            x-model="workflowFolderDir"
+            placeholder="Absolute path to your ComfyUI export folder, e.g. /home/me/comfyui/workflows"
+          />
+          <button
+            class="btn btn-primary btn-xs"
+            @click="saveWorkflowFolder()"
+            :disabled="savingWorkflowFolder"
+            x-text="savingWorkflowFolder ? 'Saving...' : 'Save &amp; Seed'"
+          >
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="workflowFolderDir = ''; saveWorkflowFolder()"
+            x-show="workflowFolder && workflowFolder.dir"
+          >
+            Clear
+          </button>
+          <button
+            class="btn btn-secondary btn-xs"
+            @click="seedWorkflowsNow()"
+            :disabled="seedingWorkflows"
+            x-text="seedingWorkflows ? 'Seeding...' : 'Seed Now'"
+          >
+          </button>
+        </div>
+        <div
+          x-show="workflowFolderErrors.length > 0"
+          style="padding: var(--space-3); background: #dc354522; border: 1px solid #dc354544; border-radius: 4px; margin-top: var(--space-3)"
+        >
+          <ul style="margin: 0; padding-left: var(--space-5); font-size: 12px; color: var(--color-danger, #dc3545)">
+            <template x-for="(message, index) in workflowFolderErrors" :key="index">
+              <li x-text="message"></li>
+            </template>
+          </ul>
+        </div>
+        <div x-show="pendingWorkflows.length > 0" style="margin-top: var(--space-3)">
+          <div style="font-size: 12px; font-weight: 600">In the folder, not yet in the library</div>
+          <div style="font-size: 11px; color: var(--text-secondary)">
+            Seed Now (or restart) imports these; UI-format files convert at seed time.
+          </div>
+          <ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: 12px">
+            <template x-for="pending in pendingWorkflows" :key="pending.dir + '/' + pending.file">
+              <li>
+                <code x-text="pending.id"></code>
+                · <span x-text="pending.format"></span>
+                · <span style="color: var(--text-secondary)" x-text="pending.file"></span>
+              </li>
+            </template>
+          </ul>
         </div>
       </div>
 
@@ -91,6 +160,9 @@
               · Min VRAM: <span x-text="w.min_vram === null ? '—' : w.min_vram + ' GB'"></span>
               · <span x-text="w.node_count + ' nodes'"></span>
               · <span x-text="w.category || '—'"></span>
+              · Probe: <span x-text="w.probe_status || 'unprobed'"></span>
+              · License: <span x-text="w.license || '—'"></span>
+              · Params reviewed: <span x-text="w.params_reviewed ? 'yes' : 'no'"></span>
               · ID <span x-text="w.id"></span>
             </div>
             <div
@@ -250,6 +322,50 @@
                   x-model="workflowForm.loraSlotsJson"
                   placeholder="[{ &quot;nodeId&quot;: &quot;10&quot;, &quot;classType&quot;: &quot;LoraLoader&quot;, ... }]"
                 ></textarea>
+              </div>
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px"
+              >Bindings (JSON object — parameter → node.input rules)</label>
+              <textarea
+                class="form-input"
+                style="font-size: 11px; min-height: 90px; font-family: monospace"
+                x-model="workflowForm.bindingsJson"
+                placeholder="{ &quot;bindings&quot;: [{ &quot;kind&quot;: &quot;scalar&quot;, &quot;parameter&quot;: &quot;prompt&quot;, &quot;target&quot;: { &quot;node&quot;: &quot;6&quot;, &quot;input&quot;: &quot;text&quot; } }] }"
+              ></textarea>
+            </div>
+            <div x-show="workflowExposure.length > 0">
+              <div style="font-size: 12px; font-weight: 600; margin-bottom: var(--space-2)">Exposed parameters</div>
+              <table style="width: 100%; font-size: 12px; border-collapse: collapse">
+                <thead>
+                  <tr>
+                    <th style="text-align: left; padding: 4px 6px">Parameter</th>
+                    <th style="text-align: left; padding: 4px 6px">Type</th>
+                    <th style="text-align: left; padding: 4px 6px">Default</th>
+                    <th style="text-align: left; padding: 4px 6px">Binding</th>
+                    <th style="text-align: left; padding: 4px 6px">Options</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="param in workflowExposure" :key="param.name">
+                    <tr>
+                      <td style="padding: 4px 6px">
+                        <code x-text="param.name"></code> <span
+                          style="color: var(--text-secondary)"
+                          x-text="param.label"
+                        ></span>
+                      </td>
+                      <td style="padding: 4px 6px" x-text="param.type"></td>
+                      <td style="padding: 4px 6px" x-text="param.defaultText"></td>
+                      <td style="padding: 4px 6px"><code x-text="param.binding"></code></td>
+                      <td style="padding: 4px 6px" x-text="param.optionsText"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+              <div style="font-size: 11px; color: var(--text-secondary)">
+                Read from the stored parameters/bindings. Edit bindings above (or parameters as JSON) and save to change
+                what is exposed.
               </div>
             </div>
             <div style="font-size: 11px; color: var(--text-secondary)">
