@@ -155,18 +155,21 @@ describe("retrieveRagContext", () => {
       vector: [1, 0,],
       scope: { worldId: "world-1", },
     },);
+
     const otherChatDoc = await ingestDoc({
       sourceId: "f2-other-chat",
       text: "alpha theirs",
       vector: [1, 0,],
       scope: { userId: "user-2", worldId: "world-1", chatId: "chat-2", },
     },);
+
     const publicDoc = await ingestDoc({
       sourceId: "f2-public",
       text: "alpha public",
       vector: [1, 0,],
       scope: { userId: "user-2", worldId: "world-1", },
     },);
+
     await fixture.db.updateTable("rag_documents",).set({ visibility: "public", },).where(
       "id",
       "=",
@@ -179,6 +182,7 @@ describe("retrieveRagContext", () => {
       model: MODEL,
       embed: embedQuery,
     },);
+
     const ids = hits.map((chunk,) => chunk.documentId);
     expect(ids,).toContain(worldDoc.documentId,);
     expect(ids,).toContain(publicDoc.documentId,);
@@ -189,7 +193,34 @@ describe("retrieveRagContext", () => {
       model: MODEL,
       embed: embedQuery,
     },);
+
     expect(otherWorld.map((chunk,) => chunk.documentId),).not.toContain(publicDoc.documentId,);
+  });
+
+  test("R2-1: same-chat doc from another user is participant-shared, other user-only docs stay hidden", async () => {
+    const chatDoc = await ingestDoc({
+      sourceId: "f2-chat-shared",
+      text: "alpha shared",
+      vector: [1, 0,],
+      scope: { userId: "user-2", worldId: "world-1", chatId: "chat-1", },
+    },);
+
+    const foreignUserDoc = await ingestDoc({
+      sourceId: "f2-foreign-user",
+      text: "alpha foreign",
+      vector: [1, 0,],
+      scope: { userId: "user-2", worldId: "world-1", },
+    },);
+
+    const hits = await retrieveRagContext(fixture.db, "alpha", {
+      scope: { userId: "user-1", worldId: "world-1", chatId: "chat-1", },
+      model: MODEL,
+      embed: embedQuery,
+    },);
+
+    const ids = hits.map((chunk,) => chunk.documentId);
+    expect(ids,).toContain(chatDoc.documentId,);
+    expect(ids,).not.toContain(foreignUserDoc.documentId,);
   });
 
   test("honours topK", async () => {

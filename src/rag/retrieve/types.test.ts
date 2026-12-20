@@ -49,7 +49,9 @@ describe("buildRetrieveScopeClause", () => {
       const compiled = buildRetrieveScopeClause(scope!, "d",).compile(db,);
       expect(compiled.sql,).toContain('"d"."visibility"',);
       expect(compiled.sql,).toContain("IS NULL",);
-      expect(compiled.parameters,).toEqual(["private", "u1", "c1", "public",],);
+      // R2-1 participant sharing binds the chat id twice: once in the
+      // relaxed user clause, once in the chat dimension itself.
+      expect(compiled.parameters,).toEqual(["private", "u1", "c1", "c1", "public",],);
     } finally {
       await db.destroy();
     }

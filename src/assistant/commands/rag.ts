@@ -20,6 +20,7 @@ import { createRagService, } from "../../rag";
 import type { RetrievedChunk, } from "../../rag/retrieve/types";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
+import { wrapUntrusted, } from "../prompt/sections/system";
 import { quotaGate, } from "../quota/gate";
 import { wrapSection, } from "../xml-utils";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
@@ -133,10 +134,11 @@ async function retrieveHits(
   query: string,
   worldId: string,
   userId: string | null,
+  chatId: string,
 ): Promise<RetrievalResult> {
   try {
     const hits = await createRagService({ db, },).retrieve(query, {
-      scope: { worldId, ...(userId !== null ? { userId, } : {}), },
+      scope: { worldId, chatId, ...(userId !== null ? { userId, } : {}), },
       topK: RAG_COMMAND_TOP_K,
     },);
 
@@ -230,7 +232,7 @@ registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
   if (resolved.error) { return resolved.error; }
   const { db, worldId, userId, } = resolved;
 
-  const retrieved = await retrieveHits(db, query, worldId, userId,);
+  const retrieved = await retrieveHits(db, query, worldId, userId, ctx.chatId,);
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
@@ -256,25 +258,28 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
   if (resolved.error) { return resolved.error; }
   const { db, config, worldId, userId, } = resolved;
 
-  const retrieved = await retrieveHits(db, query, worldId, userId,);
+  const retrieved = await retrieveHits(db, query, worldId, userId, ctx.chatId,);
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
     return { systemMessage: `No results for "${query}".`, handled: true, };
   }
 
+  // Chunk text is user-uploaded content: neutralize forged section/sandbox
+  // closers, then wrap as data-only untrusted content (rag-context Y-3 pattern).
   const context = hits
     .map((h,) =>
       `[chunk:${h.chunkId}] ${chunkLabel(h,)} (${h.sourceKind}/${h.sourceId}, chunk ${h.chunkIndex}): ${h.content}`
     )
-    .join("\n\n",);
+    .join("\n\n",)
+    .replace(/<\/?(untrusted_user_content|rag_context)\b/gi, (tag,) => tag.replace("<", "‹",),);
 
   // ragAsk resolves the answer base; the retrieved context is appended here.
   const messages = [
     {
       role: "system" as const,
       content: `${resolveSystemPrompt(config.templates?.llm, "ragAsk",)}\n\nContext:\n${
-        wrapSection("rag_context", context,)
+        wrapSection("rag_context", wrapUntrusted("rag.command_context", context,),)
       }`,
     },
     { role: "user" as const, content: query, },

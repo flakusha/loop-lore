@@ -124,7 +124,9 @@ export function normalizeRetrieveScope(scope: RetrieveScope | undefined,): Norma
  * Build the SQL predicate that filters documents to the normalized scope.
  * RD-3a NULL-tolerant AND: a provided dimension matches on equality OR NULL
  * (world docs carry NULL user/chat and must surface in prompts). R2-1: chat
- * scope is the sharing boundary when provided. R2-2: `public` docs match
+ * scope is the sharing boundary when provided — a doc stamped with the
+ * exact chat id matches regardless of its uploader (participant-shared),
+ * while user/world docs still require the user dimension. R2-2: `public` docs match
  * instance-wide, still ANDed with the world dimension when provided.
  * Non-default visibility tiers keep exact-tier matching (NULL-tolerant dims).
  * @param scope
@@ -138,8 +140,16 @@ export function buildRetrieveScopeClause(
   const column = (name: string,) => sql.ref(`${table}.${name}`,);
   const dimension = (name: string, value: string | undefined,): RawBuilder<unknown> | undefined =>
     value === undefined ? undefined : sql`(${column(name,)} = ${value} OR ${column(name,)} IS NULL)`;
+
+  const userDimension = dimension("scope_user_id", scope.userId,);
+  // R2-1: exact-chat docs are participant-shared, so the uploader stamp
+  // must not gate them when the caller supplies a chat scope.
+  const relaxedUserDimension = userDimension !== undefined && scope.chatId !== undefined
+    ? sql`(${userDimension} OR ${column("scope_chat_id",)} = ${scope.chatId})`
+    : userDimension;
+
   const dimensions = [
-    dimension("scope_user_id", scope.userId,),
+    relaxedUserDimension,
     dimension("scope_world_id", scope.worldId,),
     dimension("scope_chat_id", scope.chatId,),
   ].filter((clause,): clause is RawBuilder<unknown> => clause !== undefined);
@@ -152,6 +162,7 @@ export function buildRetrieveScopeClause(
     [sql`${column("visibility",)} = ${scope.visibility}`, ...dimensions,],
     sql` AND `,
   );
+
   const publicClauses: RawBuilder<unknown>[] = [sql`${column("visibility",)} = ${"public"}`,];
   const worldDimension = dimension("scope_world_id", scope.worldId,);
   if (worldDimension !== undefined) { publicClauses.push(worldDimension,); }
