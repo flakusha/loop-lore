@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 262
+// size-allow: 363
 
 /**
  * Memory section — the actor's most important memories, provision-filtered
@@ -19,7 +19,6 @@ import { recordAuditLog, } from "../../../memory/audit";
 import { selectWithinBudget, } from "../../../memory/budget";
 import { semanticRecall, } from "../../../memory/embeddings";
 import {
-  DEFAULT_COMFORT,
   DEFAULT_INJECTION_CONFIG,
   extractMessageKeywords,
   type InjectionContext,
@@ -27,6 +26,8 @@ import {
   resolveChatTurnNumber,
   selectMemoriesForInjection,
 } from "../../../memory/injection";
+import { DEFAULT_OWNER_INPUTS, resolveOwnerInjectionInputs, } from "../../../memory/injection/inputs";
+import type { OwnerInjectionInputs, } from "../../../memory/injection/types";
 import { provisionMemories, } from "../../../memory/provision";
 import { touchMemories, } from "../../../memory/purge";
 import type { MemoryEntry, } from "../../../memory/types";
@@ -206,16 +207,51 @@ export const memorySection: SectionBuilder = {
     const turnNumber = ctx.turnNumber ?? await resolveChatTurnNumber(ctx.db, ctx.chat.id,);
     const injectionHistory = ctx.injectionHistory ?? await loadInjectionHistory(ctx.db, ctx.chat.id,);
 
+    const isPrivateChat = participantIds.length <= 2;
+    const ownerIds = new Set<string>();
+    for (const memory of ranked) {
+      if (!forcedIds.has(memory.id,) && memory.actorId) { ownerIds.add(memory.actorId,); }
+    }
+
+    const ownerInputs = new Map<string, OwnerInjectionInputs>();
+    for (const ownerId of ownerIds) {
+      ownerInputs.set(
+        ownerId,
+        await resolveOwnerInjectionInputs(
+          ctx.db,
+          ctx.actor.id,
+          ownerId,
+          ctx.chat.world_id,
+          isPrivateChat,
+        ),
+      );
+    }
+
+    const speakerInputs = ownerInputs.get(ctx.actor.id,) ?? DEFAULT_OWNER_INPUTS;
+    if (ownerInputs.size > 0) {
+      getLogger().debug("memory section: resolved owner injection inputs", {
+        chatId: ctx.chat.id,
+        viewerId: ctx.actor.id,
+        ownerInputs: Array.from(ownerInputs, ([ownerId, inputs,],) => ({
+          ownerId,
+          averageIntimacy: inputs.averageIntimacy,
+          moodModifier: inputs.moodModifier,
+          comfort: inputs.comfort,
+        }),),
+      },);
+    }
+
     const injectionCtx: InjectionContext = {
       chatId: ctx.chat.id,
       worldId: ctx.chat.world_id,
       locationId: ctx.chat.current_location_id,
-      isPrivateChat: participantIds.length <= 2,
+      isPrivateChat,
       participantCount: participantIds.length,
       turnNumber,
       currentKeywords,
-      averageIntimacy: 50,
-      moodModifier: 0,
+      averageIntimacy: speakerInputs.averageIntimacy,
+      moodModifier: speakerInputs.moodModifier,
+      ownerInputs,
       // Test seam: `decide.ts` falls back to `Math.random()` when this is
       // absent, which makes any `memorySection` end-to-end test probabilistic.
       randomFn: ctx.randomFn,
@@ -230,7 +266,7 @@ export const memorySection: SectionBuilder = {
       ranked.filter((m,) => !forcedIds.has(m.id,)),
       DEFAULT_INJECTION_CONFIG,
       injectionCtx,
-      DEFAULT_COMFORT,
+      undefined,
       injectionHistory,
     );
 
