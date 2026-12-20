@@ -296,6 +296,34 @@ describe("harnessQueueRoutes", () => {
       stub.settle("voiced", "msg-voiced",);
     });
 
+    it("rejects credential-bearing fields instead of forwarding them", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch,);
+      const placeholder = "sk-placeholder-not-a-real-secret";
+
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [{
+          profile: "omp",
+          prompt: "leak",
+          chatId: CHAT_ID,
+          actorId: ACTOR_ID,
+          env: [{ name: "API_TOKEN", value: placeholder, },],
+        },],
+        token: placeholder,
+      },);
+
+      expect(res.status,).toBe(400,);
+      const text = await res.text();
+      expect(text,).not.toContain(placeholder,);
+      expect(text,).toContain("credential-bearing",);
+
+      // Nothing was queued or dispatched.
+      await flush();
+      expect(stub.calls,).toHaveLength(0,);
+      const list = await hit("admin", "GET", "/api/v1/harness/queue",);
+      expect((await list.json() as { items: unknown[] }).items,).toHaveLength(0,);
+    });
+
     it("rejects an empty batch with 400", async () => {
       composeQueue(stubDispatch().dispatch,);
       const res = await hit("admin", "POST", "/api/v1/harness/queue", { turns: [], },);

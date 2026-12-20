@@ -36,6 +36,7 @@ import {
   saveFreeTierTosAck,
   saveHarnessAdminSettings,
   saveNonprogrammingTosAck,
+  HARNESS_SECRET_PROFILE_FIELDS,
 } from "./admin-settings";
 import { fakeFactory, } from "./fakes";
 import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";
@@ -44,6 +45,21 @@ import { ProfileRegistry, } from "./profile-registry";
 import { HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, type TurnRequirement, } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * admin-settings store tests: layering (file flag vs override), stored-row
+ * leniency, and the save round-trip — valid acknowledgements pass
+ * `validateAcpProfiles` and persist; non-boolean values throw before
+ * anything is written (TASK-harness-tos-acknowledgement-frontend-confirmation
+ * contract for the "existing config save path").
+ *
+ * Serial-by-file: the module-level settings singleton is shared, so every
+ * case resets it first.
+ */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -182,13 +198,21 @@ describe("harness admin settings store", () => {
   it("redacts file-only profile credentials from the read view", () => {
     resetHarnessAdminSettings();
     const fileSecret = "sk-file-only-credential-value";
+    const envSecret = "sk-placeholder-mcp-env-value";
     initHarnessAdminSettings({
       enabled: false,
-      profiles: [{ name: "keyed", command: ["omp", "acp", "--token", fileSecret,], tiers: {}, },],
+      profiles: [{
+        name: "keyed",
+        command: ["omp", "acp", "--token", fileSecret,],
+        mcpServers: [{ name: "tools", command: "tool-mcp", env: [{ name: "API_TOKEN", value: envSecret, },], },],
+        tiers: {},
+      },],
     },);
 
     const view = getHarnessAdminSettings();
     expect(JSON.stringify(view,),).not.toContain(fileSecret,);
+    expect(JSON.stringify(view,),).not.toContain(envSecret,);
+    expect(HARNESS_SECRET_PROFILE_FIELDS,).toEqual(["command", "mcpServers[].env",],);
     expect(view.profiles[0],).toEqual({
       name: "keyed",
       flavor: "omp",

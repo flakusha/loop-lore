@@ -124,7 +124,10 @@ describe("admin ACP profile CRUD", () => {
       changes: { ...DRAFT, command: ["fake-harness", "--token", "sk-abcdefghijklmnop",], },
     } as unknown as Parameters<typeof saveHarnessProfile>[1];
 
-    await expect(saveHarnessProfile(fixture.db, patch,),).rejects.toBeInstanceOf(CredentialInDbSettingsError,);
+    const refusal = await saveHarnessProfile(fixture.db, patch,).catch((error: unknown,) => error);
+    expect(refusal,).toBeInstanceOf(CredentialInDbSettingsError,);
+    // The refusal never echoes the rejected credential value into logs/output.
+    expect(String(refusal,),).not.toContain("sk-abcdefghijklmnop",);
     expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_PROFILES_KEY,),).toBeUndefined();
   });
 

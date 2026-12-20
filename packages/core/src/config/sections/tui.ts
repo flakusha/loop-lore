@@ -35,6 +35,7 @@ export class TuiSection {
   sendTimeoutMs = TUI_DEFAULTS.sendTimeoutMs;
   harnessRunsLimit = TUI_DEFAULTS.harnessRunsLimit;
   // sessionToken intentionally has no default; absence = anonymous mode.
+  // Config-only bearer credential: no UI surface may render or edit it.
   sessionToken?: string;
 
   /**

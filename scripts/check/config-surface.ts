@@ -128,6 +128,8 @@ const DISPOSITIONS = new Set<Disposition>([
 const RATIONALE_REQUIRED = new Set<Disposition>(["api_only", "not_applicable", "deferred", "fixed",],);
 const KEY_SOURCES = new Set<ConfigKeySource>(["schema", "settings", "local",],);
 
+/** Row fields that would smuggle a config VALUE into the manifest; it stores key paths and classifications only. */
+const VALUE_SHAPED_FIELDS: Record<string, true> = { value: true, default: true, };
 /** Browser-local keys: declared once here, never accepted as server config. */
 interface LocalOnlyKey {
   key: string;
@@ -163,6 +165,14 @@ const API_ONLY_KEYS: Record<string, ApiOnlyDisposition> = {
   comfyUiModels: {
     reason: "per-model ComfyUI overrides are managed by admin local-model/ComfyUI flows, not the settings page",
     owner: "web-frontend",
+  },
+};
+
+/** Keys that stay config-file-only on every UI surface: credentials no UI may render or edit. */
+const CONFIG_ONLY_KEYS: Record<string, { reason: string; owner: string }> = {
+  "tui.sessionToken": {
+    reason: "bearer credential consumed silently at boot; config-file only, never surfaced by any UI",
+    owner: "tui-frontend",
   },
 };
 
@@ -256,6 +266,20 @@ function harnessDisposition(key: string, sources: SurfaceSources,): Disposition 
  * @returns Derived entry, or undefined when no source can classify the key.
  */
 function deriveEntry(key: string, sources: SurfaceSources,): SurfaceEntry | undefined {
+  const configOnly = CONFIG_ONLY_KEYS[key];
+  if (configOnly) {
+    // Config-only keys are never a UI surface, whatever source would otherwise classify them.
+    return {
+      source: "schema",
+      web: "not_applicable",
+      tui: "not_applicable",
+      egui: "not_applicable",
+      harness: "not_applicable",
+      reason: configOnly.reason,
+      owner: configOnly.owner,
+    };
+  }
+
   const local = LOCAL_ONLY_KEYS.find((entry,) => entry.key === key);
   if (local) {
     return {
@@ -328,6 +352,12 @@ export function deriveConfigSurface(): ConfigSurfaceTable {
   return { version: 1, keys, fixed: FIXED_TUI_VALUES, };
 }
 
+/** Flag row fields that carry a config value instead of a key path or classification. */
+function valueShapedProblems(key: string, row: object,): string[] {
+  return Object.keys(row,)
+    .filter((field,) => VALUE_SHAPED_FIELDS[field] === true)
+    .map((field,) => `${key}: manifest row must not carry a ${field} (key paths and classifications only)`);
+}
 /** Validate the fixed-value rows: known disposition, rationale, source path. */
 function fixedValueProblems(fixed: readonly FixedConfigValue[],): string[] {
   const problems: string[] = [];
@@ -340,6 +370,7 @@ function fixedValueProblems(fixed: readonly FixedConfigValue[],): string[] {
     if (!entry.source?.trim()) {
       problems.push(`${entry.key}: fixed value requires a source path`,);
     }
+    problems.push(...valueShapedProblems(entry.key, entry,),);
   }
   return problems;
 }
@@ -377,6 +408,7 @@ export function checkConfigSurface(keys: string[], table: ConfigSurfaceTable,): 
       problems.push(`stale derived entry: ${key} (key has no canonical source)`,);
       continue;
     }
+    problems.push(...valueShapedProblems(key, entry,),);
     if (!KEY_SOURCES.has(entry.source,)) {
       problems.push(`${key}: unknown source ${String(entry.source,)}`,);
     }

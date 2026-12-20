@@ -179,3 +179,15 @@ describe("admin effective-config export", () => {
     expect(JSON.stringify(body,),).not.toContain("SENTINEL-FILE-PLANE-APIKEY-1",);
   });
 });
+
+test("tui.sessionToken is omitted from the export, never echoed", async () => {
+  const token = `sentinel-session-token-${crypto.randomUUID()}`;
+  await setConfig(db, "tui.sessionToken", token,);
+  const app = makeApp(db, "admin", { tui: { sessionToken: token, }, },);
+
+  const res = await app.handle(new Request("http://localhost/api/admin/effective-config/export",),);
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as ExportBody;
+  expect(body.omitted,).toContain("tui.sessionToken",);
+  expect(JSON.stringify(body,),).not.toContain(token,);
+});

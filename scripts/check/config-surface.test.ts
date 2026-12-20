@@ -127,3 +127,19 @@ test("a local-only declaration for a server key fails closed", () => {
     true,
   );
 });
+
+test("tui.sessionToken is config-only on every UI surface", () => {
+  const entry = SURFACE.keys["tui.sessionToken"];
+  expect(entry,).toBeDefined();
+  expect([entry!.web, entry!.tui, entry!.egui, entry!.harness,],).toEqual([
+    "not_applicable",
+    "not_applicable",
+    "not_applicable",
+    "not_applicable",
+  ],);
+});
+
+test("a manifest row carrying a value-shaped field is rejected", () => {
+  const leaky = withEntry("tui.sessionToken", { value: "SENTINEL-VALUE", } as unknown as Partial<SurfaceEntry>,);
+  expect(hasProblem(checkConfigSurface(KEYS, leaky,), "must not carry a value",),).toBe(true,);
+});

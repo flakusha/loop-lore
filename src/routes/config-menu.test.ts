@@ -254,3 +254,33 @@ describe("config-menu routes", () => {
     }
   });
 });
+
+test("tui.sessionToken is config-only: non-editable, masked, never echoed", async () => {
+  const token = `sentinel-session-token-${crypto.randomUUID()}`;
+  await setConfig(db, "tui.sessionToken", token,);
+
+  const app = makeApp(db, "admin",);
+  const get = await app.handle(new Request("http://localhost/api/v1/config-menu",),);
+  expect(get.status,).toBe(200,);
+  const raw = await get.text();
+  expect(raw,).not.toContain(token,);
+
+  const fields = (JSON.parse(raw,) as {
+    sections: { fields: { key: string; secret: boolean; editable: boolean; default?: unknown }[] }[];
+  }).sections.flatMap((s,) => s.fields);
+
+  const field = fields.find((f,) => f.key === "tui.sessionToken");
+  expect(field?.secret,).toBe(true,);
+  expect(field?.editable,).toBe(false,);
+  expect(field?.default,).toBe("***REDACTED***",);
+
+  const patch = await app.handle(
+    new Request("http://localhost/api/v1/config-menu", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ key: "tui.sessionToken", value: token, },),
+    },),
+  );
+
+  expect(patch.status,).toBe(400,);
+});

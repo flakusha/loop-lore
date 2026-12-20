@@ -100,6 +100,13 @@ export interface HarnessProfileSettingsView {
   fileCommandRequired: boolean;
 }
 
+/**
+ * Harness profile config fields whose values are secret-bearing: the spawn
+ * argv (credentials and profile selection ride there) and MCP server env
+ * entries. They stay file-only; the admin settings view exposes metadata and
+ * availability, never these values.
+ */
+export const HARNESS_SECRET_PROFILE_FIELDS = ["command", "mcpServers[].env",] as const;
 /** Effective harness admin settings (override layer wins over the file). */
 export interface HarnessAdminSettingsView {
   enabled: boolean;

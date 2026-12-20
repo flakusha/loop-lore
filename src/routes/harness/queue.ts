@@ -28,12 +28,31 @@ import { asError, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { credentialRefusal, rawJsonBody, } from "./credential-refusal";
 
 import { resolveTurnWorktreeRoot, } from "../../integrations/harness/repo-access/principal-scope";
 import { principalKind, } from "../../middleware/principal-kind";
 import { QUEUE_NOT_COMPOSED as NOT_COMPOSED, } from "./not-composed";
 
 /** The enqueue body is `HarnessQueueEnqueueRequest` from the canonical schema. */
+/** One decoded enqueue body: the canonical schema's turn fields. */
+type QueueEnqueueBody = {
+  turns: {
+    profile: string;
+    prompt: string;
+    chatId: string;
+    actorId: string;
+    turnKey?: string;
+    personaId?: string;
+    model?: string;
+    effort?: HarnessEffortLevel;
+    priority?: number;
+    deadline?: string;
+    worktreeRef?: string;
+  }[];
+  batchId?: string;
+};
+
 /**
  * Build the harness queue route plugin.
  * @param prefix - Mount prefix. Admin-gated like the rest of the harness
@@ -45,6 +64,19 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
   const denied = { 403: ErrorResponse, } as const;
 
   return new Elysia({ name: "harness-queue", },)
+    // The body mirror strips unknown fields before the handler, so the
+    // credential refusal runs on the raw JSON instead.
+    .onRequest(async (ctx,) => {
+      const { request, } = ctx;
+      if (request.method !== "POST" || !new URL(request.url,).pathname.endsWith("/harness/queue",)) { return; }
+      const body = await rawJsonBody(request,);
+      if (typeof body !== "object" || body === null || !Array.isArray((body as { turns?: unknown }).turns,)) { return; }
+      // The prompt is free text; every other field is scanned by the guard.
+      return credentialRefusal({
+        ...body,
+        turns: (body as QueueEnqueueBody).turns.map((turn,) => ({ ...turn, prompt: "", })),
+      },);
+    },)
     .guard({ beforeHandle: guard, }, (app,) =>
       app
         .post(`${prefix}/harness/queue`, async (ctx,) => {
@@ -62,22 +94,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             },);
           }
 
-          const body = ctx.body as {
-            turns: {
-              profile: string;
-              prompt: string;
-              chatId: string;
-              actorId: string;
-              turnKey?: string;
-              personaId?: string;
-              model?: string;
-              effort?: HarnessEffortLevel;
-              priority?: number;
-              deadline?: string;
-              worktreeRef?: string;
-            }[];
-            batchId?: string;
-          };
+          const body = ctx.body as QueueEnqueueBody;
 
           for (const turn of body.turns) {
             if (turn.model === undefined || isConfiguredHarnessModel(turn.model, turn.profile,)) { continue; }

@@ -31,6 +31,7 @@ import type {
 } from "../../harness/types";
 import { serializeRun, toSummary, } from "../../harness/types";
 import {
+  getHarnessAdminSettings,
   HARNESS_SETTINGS_ACKS_KEY,
   HARNESS_SETTINGS_PROFILES_KEY,
   initHarnessAdminSettings,
@@ -298,6 +299,22 @@ describe("harnessRoutes", () => {
       const error = (await res.json()) as { error: string };
       expect(error.error,).toContain("file_command_required",);
     });
+
+    it("rejects credential-bearing patches instead of forwarding them", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      const placeholder = "sk-placeholder-not-a-real-secret";
+      const res = await send("admin", "/api/v1/harness/settings/profiles", {
+        action: "add",
+        name: "draft",
+        changes: { flavor: "omp", transport: "acp", tiers: {}, token: placeholder, },
+      }, "POST",);
+
+      expect(res.status,).toBe(400,);
+      const text = await res.text();
+      expect(text,).not.toContain(placeholder,);
+      expect(text,).toContain("file-only",);
+      expect(getHarnessAdminSettings().profiles,).toHaveLength(0,);
+    });
   });
 
   describe("GET /api/v1/harness/settings", () => {
@@ -361,6 +378,36 @@ describe("harnessRoutes", () => {
       expect(body.profiles[1]?.subscriptionBacked,).toBe(true,);
       expect(body.profiles[1]?.usageClasses,).toContain("subscription-backed",);
       expect(body.profiles[1]?.tosGrayzoneAcknowledged,).toBe(true,);
+    });
+
+    it("shows secret-bearing profile metadata without argv or MCP env values", async () => {
+      const argvPlaceholder = "sk-placeholder-argv-value";
+      const envPlaceholder = "sk-placeholder-mcp-env-value";
+      initHarnessAdminSettings({
+        enabled: true,
+        profiles: [{
+          name: "secretive",
+          command: [MISSING_BINARY, "--token", argvPlaceholder,],
+          fs: false,
+          mcpServers: [{
+            name: "tools",
+            command: "tool-mcp",
+            env: [{ name: "API_TOKEN", value: envPlaceholder, },],
+          },],
+          tiers: {},
+        },],
+      },);
+
+      const res = await get("admin", "/api/v1/harness/settings",);
+      expect(res.status,).toBe(200,);
+      const text = await res.text();
+      expect(text,).not.toContain(argvPlaceholder,);
+      expect(text,).not.toContain(envPlaceholder,);
+      expect(text,).not.toContain("mcpServers",);
+
+      const body = JSON.parse(text,) as { profiles: Array<Record<string, unknown>> };
+      expect(Object.keys(body.profiles[0] ?? {},),).not.toContain("command",);
+      expect(Object.keys(body.profiles[0] ?? {},),).not.toContain("env",);
     });
 
     it("serves the boot-composed runtime's own config snapshot unchanged", async () => {

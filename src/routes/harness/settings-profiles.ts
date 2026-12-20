@@ -22,6 +22,7 @@ import { saveHarnessProfile, } from "../../integrations/harness/profile-crud";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { credentialRefusal, rawJsonBody, } from "./credential-refusal";
 import { settingsWithAvailability, } from "./settings-view";
 
 /**
@@ -57,6 +58,13 @@ const profileNameParams = t.Object({ name: t.String({ minLength: 1, },), },);
  */
 export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: string,) {
   return new Elysia({ name: "harness-profiles", },)
+    // The body mirror strips unknown fields before the handler, so the
+    // credential refusal runs on the raw JSON instead.
+    .onRequest(async (ctx,) => {
+      const { request, } = ctx;
+      if (request.method !== "POST" && request.method !== "PUT") { return; }
+      return credentialRefusal(await rawJsonBody(request,),);
+    },)
     // Admin-gated like the parent plugin: profile writes persist provider
     // credentials, so they are never anonymous.
     .guard({ beforeHandle: requirePermission("admin.system",), }, (app,) =>
