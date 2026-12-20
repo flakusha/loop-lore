@@ -43,10 +43,29 @@ export const OmniCharacterHit = t.Object({
   avatarAssetId: t.Union([t.String(), t.Null(),],),
 },);
 
+export const OmniSearchNotice = t.Object({
+  code: t.Union([
+    t.Literal("unknown-field",),
+    t.Literal("unsupported-field",),
+    t.Literal("bad-range",),
+    t.Literal("malformed",),
+    t.Literal("clause-cap",),
+    t.Literal("unresolved-value",),
+  ],),
+  field: t.Optional(t.String(),),
+  surface: t.Optional(t.Union([
+    t.Literal("assets",),
+    t.Literal("chats",),
+    t.Literal("messages",),
+    t.Literal("characters",),
+  ],),),
+},);
+
 export const OmniSearchResponse = t.Object({
   query: t.String(),
   chats: t.Array(OmniChatHit,),
   messages: t.Array(OmniMessageHit,),
   assets: t.Array(OmniAssetHit,),
   characters: t.Array(OmniCharacterHit,),
+  notices: t.Optional(t.Array(OmniSearchNotice,),),
 },);

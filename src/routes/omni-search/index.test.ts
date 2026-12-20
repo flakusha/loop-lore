@@ -45,6 +45,7 @@ interface OmniBody {
   messages: { messageId: string; chatId: string; snippet: string }[];
   assets: { assetId: string; filename: string; matchScore: number }[];
   characters: { characterId: string; name: string; avatarAssetId: string | null }[];
+  notices?: { code: string; field?: string; surface?: string }[];
 }
 
 beforeAll(async () => {
@@ -96,6 +97,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
     expect(body.messages.length,).toBeGreaterThan(0,);
     expect(body.assets.map((a,) => a.filename),).toContain("Tavern interior.png",);
+    expect("notices" in body,).toBe(false,);
   });
 
   test("returns characters matching the query (FE-034)", async () => {
@@ -134,5 +136,176 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(res.status,).toBe(200,);
     const body = (await res.json()) as OmniBody;
     expect(body.messages.length,).toBeLessThanOrEqual(2,);
+  });
+
+  test("plain query text without DSL stays notice-free", async () => {
+    const res = await get(app(userId,), `/api/search?q=${encodeURIComponent("12:30",)}`,);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect("notices" in body,).toBe(false,);
+  });
+
+  test("DSL in: restricts fan-out and free terms skip clauses", async () => {
+    const res = await get(app(userId,), `/api/search?q=${encodeURIComponent("in:chats tavern",)}`,);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
+    expect(body.messages,).toEqual([],);
+    expect(body.assets,).toEqual([],);
+    expect(body.characters,).toEqual([],);
+    expect(body.notices,).toBeUndefined();
+  });
+
+  test("DSL chat field predicates AND with free text and negate", async () => {
+    const positive = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats mode:story tavern",)}`,
+    );
+
+    expect(positive.status,).toBe(200,);
+    const positiveBody = (await positive.json()) as OmniBody;
+    expect(positiveBody.chats.map((c,) => c.chatId),).toContain(chatId,);
+
+    const negative = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats -mode:story tavern",)}`,
+    );
+
+    expect(negative.status,).toBe(200,);
+    const negativeBody = (await negative.json()) as OmniBody;
+    expect(negativeBody.chats,).toEqual([],);
+  });
+
+  test("DSL character type, name, and negation filter actors", async () => {
+    const character = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:characters type:character",)}`,
+    );
+
+    expect(character.status,).toBe(200,);
+    const characterBody = (await character.json()) as OmniBody;
+    expect(characterBody.characters.map((c,) => c.name),).toEqual(["Barkeep",],);
+
+    const negated = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:characters -type:character",)}`,
+    );
+
+    expect(negated.status,).toBe(200,);
+    const negatedBody = (await negated.json()) as OmniBody;
+    expect(negatedBody.characters.map((c,) => c.name),).toEqual(["Test User Actor",],);
+
+    const named = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:characters name:barkeep",)}`,
+    );
+
+    expect(named.status,).toBe(200,);
+    const namedBody = (await named.json()) as OmniBody;
+    expect(namedBody.characters.map((c,) => c.name),).toEqual(["Barkeep",],);
+  });
+
+  test("DSL created-by and owner resolve id, handle, and me inside visibility", async () => {
+    const me = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats created-by:me tavern",)}`,
+    );
+
+    expect(me.status,).toBe(200,);
+    const meBody = (await me.json()) as OmniBody;
+    expect(meBody.chats.map((c,) => c.chatId),).toContain(chatId,);
+
+    const handle = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent(`in:chats created-by:u-${userId} tavern`,)}`,
+    );
+
+    expect(handle.status,).toBe(200,);
+    const handleBody = (await handle.json()) as OmniBody;
+    expect(handleBody.chats.map((c,) => c.chatId),).toContain(chatId,);
+
+    const unresolved = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats created-by:ghost tavern",)}`,
+    );
+
+    expect(unresolved.status,).toBe(200,);
+    const unresolvedBody = (await unresolved.json()) as OmniBody;
+    expect(unresolvedBody.chats,).toEqual([],);
+    expect(unresolvedBody.notices,).toContainEqual({
+      code: "unresolved-value",
+      field: "created-by",
+      surface: "chats",
+    },);
+
+    const owner = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:characters owner:me",)}`,
+    );
+
+    expect(owner.status,).toBe(200,);
+    const ownerBody = (await owner.json()) as OmniBody;
+    expect(ownerBody.characters.map((c,) => c.name),).toEqual(["Test User Actor",],);
+  });
+
+  test("DSL participant resolves visible actors and reports unresolved values", async () => {
+    const res = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent('in:chats participant:"Test User Actor" tavern',)}`,
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
+
+    const me = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats participant:me tavern",)}`,
+    );
+
+    expect(me.status,).toBe(200,);
+    const meBody = (await me.json()) as OmniBody;
+    expect(meBody.chats.map((c,) => c.chatId),).toContain(chatId,);
+
+    const ghost = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats participant:ghost tavern",)}`,
+    );
+
+    expect(ghost.status,).toBe(200,);
+    const ghostBody = (await ghost.json()) as OmniBody;
+    expect(ghostBody.chats,).toEqual([],);
+    expect(ghostBody.notices,).toContainEqual({
+      code: "unresolved-value",
+      field: "participant",
+      surface: "chats",
+    },);
+  });
+
+  test("DSL unsupported field is ignored with a notice, not an error or empty", async () => {
+    const res = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats tag:foo",)}`,
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats.length,).toBeGreaterThan(0,);
+    expect(body.notices,).toContainEqual({
+      code: "unsupported-field",
+      field: "tag",
+      surface: "chats",
+    },);
+  });
+
+  test("malformed DSL falls back to plain with a malformed notice", async () => {
+    const res = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent('in:chats "tavern',)}`,
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.notices,).toEqual([{ code: "malformed", },],);
   });
 });

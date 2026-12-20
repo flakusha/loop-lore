@@ -12,9 +12,11 @@
 // see all). TOCTOU: last-committed snapshot per surface; per-surface failure
 // degrades to the remaining surfaces (Promise.allSettled).
 import { Elysia, } from "elysia";
-import { sql, } from "kysely";
+import { type Kysely, type RawBuilder, sql, } from "kysely";
+import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { searchAssets, searchMessages, } from "../../search";
+import { DSL_FIELDS, type DslClause, type DslNotice, type DslSurface, parseDsl, } from "../../search/dsl";
 import { escapeLike, } from "../../search/query";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -22,6 +24,283 @@ import { extractAuth, jsonResponse, requireUserId, } from "../http-utils";
 import { type HandlerOpts, OmniSearchQuery, OmniSearchResponse, } from "./types";
 
 export type { HandlerOpts, } from "./types";
+
+interface CompiledFilters {
+  predicates: RawBuilder<boolean>[];
+  notices: DslNotice[];
+}
+
+interface ChatRowView {
+  chatId: string;
+  chatName: string;
+  characterName: string | null;
+  characterAvatar: string | null;
+}
+
+interface CharacterRowView {
+  characterId: string;
+  name: string;
+  avatarAssetId: string | null;
+}
+
+interface OmniResponseInputs {
+  query: string;
+  chats: ChatRowView[];
+  messages: Awaited<ReturnType<typeof searchMessages>>;
+  assets: Awaited<ReturnType<typeof searchAssets>>;
+  characters: CharacterRowView[];
+  notices?: DslNotice[];
+}
+
+function eqPredicate(column: string, value: string,): RawBuilder<boolean> {
+  return sql<boolean>`${sql.ref(column,)} = ${value}`;
+}
+
+function exactTextPredicate(column: string, value: string,): RawBuilder<boolean> {
+  return sql<boolean>`${sql.ref(column,)} LIKE ${escapeLike(value,)} ESCAPE '\\'`;
+}
+
+function inIdPredicate(column: string, ids: string[],): RawBuilder<boolean> {
+  const list = sql.join(ids.map((id,) => sql`${id}`), sql`, `,);
+  return sql<boolean>`${sql.ref(column,)} IN (${list})`;
+}
+
+function negatePredicate(predicate: RawBuilder<boolean>, negated: boolean,): RawBuilder<boolean> {
+  return negated ? sql<boolean>`NOT COALESCE((${predicate}), 0)` : predicate;
+}
+
+function datePredicate(column: string, clause: DslClause,): RawBuilder<boolean> {
+  const expr = sql<string>`substr(${sql.ref(column,)}, 1, 10)`;
+  const first = clause.values[0]?.date ?? "";
+  switch (clause.operator) {
+    case "eq":
+      return sql<boolean>`${expr} = ${first}`;
+    case "gt":
+      return sql<boolean>`${expr} > ${first}`;
+    case "gte":
+      return sql<boolean>`${expr} >= ${first}`;
+    case "lt":
+      return sql<boolean>`${expr} < ${first}`;
+    case "lte":
+      return sql<boolean>`${expr} <= ${first}`;
+    case "range": {
+      const second = clause.values[1]?.date ?? "";
+      return sql<boolean>`${expr} >= ${first} AND ${expr} <= ${second}`;
+    }
+  }
+
+  return sql<boolean>`1 = 0`;
+}
+
+function clausesForSurface(clauses: DslClause[], surface: DslSurface,): DslClause[] {
+  return clauses.filter((clause,) => {
+    if (clause.field === "in") { return false; }
+    const support = DSL_FIELDS[clause.field]?.surfaces[surface];
+    return support !== undefined && support.status !== "missing";
+  },);
+}
+
+async function resolveChatOwners(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
+  if (value === "me") { return [callerId,]; }
+  const rows = await database
+    .selectFrom("chats",)
+    .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
+    .select("chats.created_by as ownerId",)
+    .distinct()
+    .where("chat_participants.actor_id", "=", callerId,)
+    .where("chats.is_pinned", "!=", "archived",)
+    .where(
+      sql<boolean>`chats.created_by = ${value} OR chats.created_by IN (SELECT id FROM users WHERE username = ${value})`,
+    )
+    .execute();
+
+  return rows.map((row,) => row.ownerId);
+}
+
+async function resolveActorOwners(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
+  if (value === "me") { return [callerId,]; }
+  const rows = await database
+    .selectFrom("actors",)
+    .select("actors.owner_id as ownerId",)
+    .distinct()
+    .where((eb,) => eb("actors.owner_id", "=", callerId,).or("actors.owner_id", "is", null,))
+    .where(
+      sql<boolean>`actors.owner_id = ${value} OR actors.owner_id IN (SELECT id FROM users WHERE username = ${value})`,
+    )
+    .execute();
+
+  return rows
+    .map((row,) => row.ownerId)
+    .filter((id,): id is string => id !== null);
+}
+
+async function resolveChatParticipants(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
+  const rows = await database
+    .selectFrom("actors",)
+    .innerJoin("chat_participants", "chat_participants.actor_id", "actors.id",)
+    .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
+    .leftJoin("users", "users.id", "actors.user_id",)
+    .select("actors.id as actorId",)
+    .distinct()
+    .where("chats.is_pinned", "!=", "archived",)
+    .where(
+      sql<
+        boolean
+      >`EXISTS (SELECT 1 FROM chat_participants viewer WHERE viewer.chat_id = chats.id AND viewer.actor_id = ${callerId})`,
+    )
+    .where(
+      value === "me"
+        ? sql<boolean>`(actors.id = ${callerId} OR actors.user_id = ${callerId})`
+        : sql<boolean>`(actors.id = ${value} OR actors.user_id = ${value}
+            OR users.id = ${value} OR users.username = ${value}
+            OR actors.display_name LIKE ${escapeLike(value,)} ESCAPE '\\')`,
+    )
+    .execute();
+
+  return rows.map((row,) => row.actorId);
+}
+
+async function compileChatClauses(
+  database: Kysely<DB>,
+  clauses: DslClause[],
+  userId: string,
+): Promise<CompiledFilters> {
+  const predicates: RawBuilder<boolean>[] = [];
+  const notices: DslNotice[] = [];
+  for (const clause of clausesForSurface(clauses, "chats",)) {
+    const value = clause.values[0]?.raw ?? "";
+    if (clause.field === "created" || clause.field === "edited") {
+      const column = clause.field === "created" ? "chats.created_at" : "chats.updated_at";
+      predicates.push(negatePredicate(datePredicate(column, clause,), clause.negated,),);
+      continue;
+    }
+
+    if (
+      clause.field === "type" || clause.field === "mode" || clause.field === "visibility" || clause.field === "parent"
+    ) {
+      const column = clause.field === "type"
+        ? "chats.type"
+        : clause.field === "mode"
+        ? "chats.mode"
+        : clause.field === "visibility"
+        ? "chats.visibility"
+        : "chats.parent_chat_id";
+
+      predicates.push(negatePredicate(eqPredicate(column, value,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "created-by") {
+      const ids = await resolveChatOwners(database, userId, value,);
+      if (ids.length === 0) {
+        notices.push({ code: "unresolved-value", field: clause.field, surface: "chats", },);
+        predicates.push(sql<boolean>`1 = 0`,);
+        continue;
+      }
+
+      predicates.push(negatePredicate(inIdPredicate("chats.created_by", ids,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "participant") {
+      const ids = await resolveChatParticipants(database, userId, value,);
+      if (ids.length === 0) {
+        notices.push({ code: "unresolved-value", field: clause.field, surface: "chats", },);
+        predicates.push(sql<boolean>`1 = 0`,);
+        continue;
+      }
+
+      const list = sql.join(ids.map((id,) => sql`${id}`), sql`, `,);
+      const exists = sql<
+        boolean
+      >`EXISTS (SELECT 1 FROM chat_participants dsl_p WHERE dsl_p.chat_id = chats.id AND dsl_p.actor_id IN (${list}))`;
+
+      predicates.push(negatePredicate(exists, clause.negated,),);
+    }
+  }
+
+  return { predicates, notices, };
+}
+
+async function compileCharacterClauses(
+  database: Kysely<DB>,
+  clauses: DslClause[],
+  userId: string,
+): Promise<CompiledFilters> {
+  const predicates: RawBuilder<boolean>[] = [];
+  const notices: DslNotice[] = [];
+  for (const clause of clausesForSurface(clauses, "characters",)) {
+    const value = clause.values[0]?.raw ?? "";
+    if (clause.field === "created" || clause.field === "edited") {
+      const column = clause.field === "created" ? "actors.created_at" : "actors.updated_at";
+      predicates.push(negatePredicate(datePredicate(column, clause,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "type" || clause.field === "visibility") {
+      const column = clause.field === "type" ? "actors.actor_type" : "actors.visibility";
+      predicates.push(negatePredicate(eqPredicate(column, value,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "name") {
+      predicates.push(negatePredicate(exactTextPredicate("actors.display_name", value,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "owner" || clause.field === "created-by") {
+      const ids = await resolveActorOwners(database, userId, value,);
+      if (ids.length === 0) {
+        notices.push({ code: "unresolved-value", field: clause.field, surface: "characters", },);
+        predicates.push(sql<boolean>`1 = 0`,);
+        continue;
+      }
+
+      predicates.push(negatePredicate(inIdPredicate("actors.owner_id", ids,), clause.negated,),);
+      continue;
+    }
+
+    if (clause.field === "has") {
+      if (value.toLowerCase() === "avatar") {
+        predicates.push(negatePredicate(sql<boolean>`actors.avatar_asset_id IS NOT NULL`, clause.negated,),);
+      } else {
+        notices.push({ code: "unresolved-value", field: clause.field, surface: "characters", },);
+        predicates.push(sql<boolean>`1 = 0`,);
+      }
+    }
+  }
+
+  return { predicates, notices, };
+}
+
+function buildResponse(input: OmniResponseInputs,): Record<string, unknown> {
+  const body = {
+    query: input.query,
+    chats: input.chats.map((row,) => ({
+      chatId: row.chatId,
+      chatName: row.chatName,
+      characterName: row.characterName ?? "",
+      characterAvatar: row.characterAvatar ?? null,
+    })),
+    messages: input.messages.map((hit,) => ({
+      messageId: hit.payload.messageId,
+      chatId: hit.payload.chatId,
+      snippet: hit.payload.snippet ?? "",
+    })),
+    assets: input.assets.map((hit,) => ({
+      assetId: hit.payload.assetId,
+      filename: hit.payload.filename,
+      matchScore: hit.score,
+    })),
+    characters: input.characters.map((row,) => ({
+      characterId: row.characterId,
+      name: row.name,
+      avatarAssetId: row.avatarAssetId ?? null,
+    })),
+  };
+
+  return input.notices !== undefined && input.notices.length > 0 ? { ...body, notices: input.notices, } : body;
+}
 
 /**
  * @param opts
@@ -47,9 +326,88 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonResponse({ query: q, chats: [], messages: [], assets: [], characters: [], },);
           }
 
-          const like = `%${escapeLike(q,)}%`;
-          const [chats, messages, assets, characters,] = await Promise.allSettled([
-            database
+          const parsed = parseDsl(q,);
+          if (parsed.mode === "plain") {
+            const like = `%${escapeLike(q,)}%`;
+            const [chats, messages, assets, characters,] = await Promise.allSettled([
+              database
+                .selectFrom("chats",)
+                .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
+                .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+                .select([
+                  "chats.id as chatId",
+                  "chats.name as chatName",
+                  "actors.display_name as characterName",
+                  "actors.avatar_asset_id as characterAvatar",
+                ],)
+                .where("chat_participants.actor_id", "=", userId,)
+                .where("chats.is_pinned", "!=", "archived",)
+                .where((eb,) =>
+                  eb.or([
+                    sql`chats.name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
+                    sql`actors.display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
+                  ],)
+                )
+                .groupBy("chats.id",)
+                .orderBy("chats.updated_at", "desc",)
+                .limit(limit,)
+                .execute(),
+              searchMessages(database, q, {
+                userId,
+                topK: limit,
+                chatId: query.chatId,
+                isAdmin: can(userRole, "admin.chat",),
+              },),
+              searchAssets(database, q, { userId, userRole, topK: limit, },),
+              database
+                .selectFrom("actors",)
+                .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],)
+                .where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,))
+                .where(sql`display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),)
+                .orderBy("display_name", "asc",)
+                .limit(limit,)
+                .execute(),
+            ],);
+
+            const chatRows = chats.status === "fulfilled" ? chats.value : [];
+            const messageHits = messages.status === "fulfilled" ? messages.value : [];
+            const assetHits = assets.status === "fulfilled" ? assets.value : [];
+            const characterRows = characters.status === "fulfilled" ? characters.value : [];
+
+            getLogger().child({ module: "omni-search", },).info("Omni search", {
+              q,
+              chats: chatRows.length,
+              messages: messageHits.length,
+              assets: assetHits.length,
+              characters: characterRows.length,
+            },);
+
+            return jsonResponse(
+              buildResponse({
+                query: q,
+                chats: chatRows,
+                messages: messageHits,
+                assets: assetHits,
+                characters: characterRows,
+                ...(parsed.notices.length > 0 ? { notices: parsed.notices, } : {}),
+              },),
+            );
+          }
+
+          const allowedSurfaces = new Set(parsed.surfaces,);
+          const freeQuery = parsed.terms.join(" ",);
+
+          const runChats = async () => {
+            const compiled = await compileChatClauses(database, parsed.clauses, userId,);
+            const predicates = [...compiled.predicates,];
+            if (freeQuery.length > 0) {
+              const like = `%${escapeLike(freeQuery,)}%`;
+              predicates.push(
+                sql<boolean>`(chats.name LIKE ${like} ESCAPE '\\' OR actors.display_name LIKE ${like} ESCAPE '\\')`,
+              );
+            }
+
+            let chatsQuery = database
               .selectFrom("chats",)
               .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
               .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
@@ -60,71 +418,85 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
                 "actors.avatar_asset_id as characterAvatar",
               ],)
               .where("chat_participants.actor_id", "=", userId,)
-              .where("chats.is_pinned", "!=", "archived",)
-              .where((eb,) =>
-                eb.or([
-                  sql`chats.name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
-                  sql`actors.display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
-                ],)
-              )
+              .where("chats.is_pinned", "!=", "archived",);
+
+            for (const predicate of predicates) { chatsQuery = chatsQuery.where(predicate,); }
+            const rows = await chatsQuery
               .groupBy("chats.id",)
               .orderBy("chats.updated_at", "desc",)
               .limit(limit,)
-              .execute(),
-            searchMessages(database, q, {
-              userId,
-              topK: limit,
-              chatId: query.chatId,
-              isAdmin: can(userRole, "admin.chat",),
-            },),
-            searchAssets(database, q, { userId, userRole, topK: limit, },),
-            database
+              .execute();
+
+            return { rows, notices: compiled.notices, };
+          };
+
+          const runCharacters = async () => {
+            const compiled = await compileCharacterClauses(database, parsed.clauses, userId,);
+            let actorsQuery = database
               .selectFrom("actors",)
               .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],)
-              .where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,))
-              .where(sql`display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),)
-              .orderBy("display_name", "asc",)
-              .limit(limit,)
-              .execute(),
+              .where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,));
+
+            if (freeQuery.length > 0) {
+              const like = `%${escapeLike(freeQuery,)}%`;
+              actorsQuery = actorsQuery.where(sql<boolean>`actors.display_name LIKE ${like} ESCAPE '\\'`,);
+            }
+
+            for (const predicate of compiled.predicates) { actorsQuery = actorsQuery.where(predicate,); }
+            const rows = await actorsQuery.orderBy("display_name", "asc",).limit(limit,).execute();
+            return { rows, notices: compiled.notices, };
+          };
+
+          const skipped = Promise.resolve({ rows: [], notices: [] as DslNotice[], },);
+          const [chats, messages, assets, characters,] = await Promise.allSettled([
+            allowedSurfaces.has("chats",) ? runChats() : skipped,
+            allowedSurfaces.has("messages",)
+              ? searchMessages(database, freeQuery, {
+                userId,
+                topK: limit,
+                chatId: query.chatId,
+                isAdmin: can(userRole, "admin.chat",),
+              },).then((rows,) => ({ rows, notices: [] as DslNotice[], }))
+              : skipped,
+            allowedSurfaces.has("assets",)
+              ? searchAssets(database, freeQuery, { userId, userRole, topK: limit, },).then((rows,) => ({
+                rows,
+                notices: [] as DslNotice[],
+              }))
+              : skipped,
+            allowedSurfaces.has("characters",) ? runCharacters() : skipped,
           ],);
 
-          const chatRows = chats.status === "fulfilled" ? chats.value : [];
-          const messageHits = messages.status === "fulfilled" ? messages.value : [];
-          const assetHits = assets.status === "fulfilled" ? assets.value : [];
-          const characterRows = characters.status === "fulfilled" ? characters.value : [];
+          const chatTask = chats.status === "fulfilled" ? chats.value : { rows: [], notices: [] as DslNotice[], };
+          const messageTask = messages.status === "fulfilled"
+            ? messages.value
+            : { rows: [], notices: [] as DslNotice[], };
+
+          const assetTask = assets.status === "fulfilled" ? assets.value : { rows: [], notices: [] as DslNotice[], };
+          const characterTask = characters.status === "fulfilled"
+            ? characters.value
+            : { rows: [], notices: [] as DslNotice[], };
+
+          const notices = [...parsed.notices, ...chatTask.notices, ...characterTask.notices,];
 
           getLogger().child({ module: "omni-search", },).info("Omni search", {
             q,
-            chats: chatRows.length,
-            messages: messageHits.length,
-            assets: assetHits.length,
-            characters: characterRows.length,
+            chats: chatTask.rows.length,
+            messages: messageTask.rows.length,
+            assets: assetTask.rows.length,
+            characters: characterTask.rows.length,
           },);
 
-          return jsonResponse({
-            query: q,
-            chats: chatRows.map((row,) => ({
-              chatId: row.chatId,
-              chatName: row.chatName,
-              characterName: row.characterName ?? "",
-              characterAvatar: row.characterAvatar ?? null,
-            })),
-            messages: messageHits.map((hit,) => ({
-              messageId: hit.payload.messageId,
-              chatId: hit.payload.chatId,
-              snippet: hit.payload.snippet ?? "",
-            })),
-            assets: assetHits.map((hit,) => ({
-              assetId: hit.payload.assetId,
-              filename: hit.payload.filename,
-              matchScore: hit.score,
-            })),
-            characters: characterRows.map((row,) => ({
-              characterId: row.characterId,
-              name: row.name,
-              avatarAssetId: row.avatarAssetId ?? null,
-            })),
-          },);
+          return jsonResponse(
+            buildResponse({
+              query: q,
+              chats: chatTask.rows,
+              messages: messageTask.rows,
+              assets: assetTask.rows,
+              characters: characterTask.rows,
+              notices,
+            },),
+          );
         },
         {
           query: OmniSearchQuery,
