@@ -119,6 +119,16 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
     expect(fetchCalls[0]!.url,).toContain(`q=${encodeURIComponent("酒場",)}`,);
   });
 
+  // X-9: in-chat search sends plain terms only; DSL is not parsed client-side.
+  test("passes DSL-shaped query through verbatim as q", async () => {
+    mockFetch(200, { messages: [], },);
+    const ctx = searchCtx({ _msgSearchQuery: "in:messages from:me hello", },);
+    await messageSearch.runMessageSearch!.call(ctx,);
+    const url = fetchCalls[0]!.url;
+    expect(url,).toContain(`q=${encodeURIComponent("in:messages from:me hello",)}`,);
+    expect(url,).not.toContain("from=me",);
+  });
+
   // Regression: an older query's response landing after a newer one used to
   // overwrite the matches with its stale result set.
   test("drops a stale response when a newer query supersedes it", async () => {

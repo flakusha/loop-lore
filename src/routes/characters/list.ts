@@ -43,8 +43,27 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
         const userId = ctx.userId as string | null;
         const userRole = ctx.userRole as string | null;
         if (userId) {
-          countQuery = countQuery.where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,));
-          listQuery = listQuery.where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,));
+          // N1 (DECISIONS Addendum E): the detail-read rule (`read.ts:47-48`)
+          // plus the owned arm. The old `owner_id IS NULL` arm leaked other
+          // users' personas and null-owner private rows. Admin/solo sees
+          // everything, exactly like the single-actor read.
+          if (!can(userRole, "admin.character",)) {
+            countQuery = countQuery.where((eb,) =>
+              eb.or([
+                eb("visibility", "=", ActorVisibility.Public,),
+                eb("user_id", "=", userId,),
+                eb("owner_id", "=", userId,),
+              ],)
+            );
+
+            listQuery = listQuery.where((eb,) =>
+              eb.or([
+                eb("visibility", "=", ActorVisibility.Public,),
+                eb("user_id", "=", userId,),
+                eb("owner_id", "=", userId,),
+              ],)
+            );
+          }
         } else if (can(userRole, "character.view",)) {
           // Guest tier: an account-less visitor sees exactly the set the
           // single-actor read admits (GET /api/actors/:actorId) — PUBLIC

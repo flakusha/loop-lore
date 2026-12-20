@@ -20,7 +20,7 @@ export type DslSurface = "assets" | "chats" | "messages" | "characters";
 /** Every surface, in fan-out order. */
 export const DSL_SURFACES: readonly DslSurface[] = ["assets", "chats", "messages", "characters",];
 
-/** Parser caps (plan A §3). The 200-char `q` cap stays in the route schema. */
+/** Parser caps (plan A §3). The `q` maxLength cap lives in the route schema (OD-21: 500). */
 export const DSL_MAX_FIELD_CLAUSES = 8;
 export const DSL_MAX_CLAUSES = 16;
 export const DSL_MAX_VALUE_LENGTH = 100;
@@ -41,7 +41,8 @@ export type DslNoticeCode =
   | "bad-range"
   | "malformed"
   | "clause-cap"
-  | "unresolved-value";
+  | "unresolved-value"
+  | "conflicting-scope";
 
 /** One per-surface registry entry. */
 export interface DslSurfaceSupport {
@@ -456,12 +457,31 @@ function buildClause(
 }
 
 /**
+ * X-5: duplicate `in:` axes conflict — the LAST one wins, earlier ones are
+ * dropped in place, and the caller is told instead of getting a silent
+ * intersection of every scope clause.
+ * @param clauses - parsed clauses, mutated in place
+ * @param notices - additive notice sink
+ */
+function dedupeScopeClauses(clauses: DslClause[], notices: DslNotice[],): void {
+  const scopeClauses = clauses.filter((clause,) => clause.field === "in");
+  if (scopeClauses.length < 2) { return; }
+
+  notices.push({ code: "conflicting-scope", field: "in", },);
+  const winner = scopeClauses[scopeClauses.length - 1];
+  for (let index = clauses.length - 1; index >= 0; index -= 1) {
+    const clause = clauses[index];
+    if (clause?.field === "in" && clause !== winner) { clauses.splice(index, 1,); }
+  }
+}
+
+/**
  * Parse an omni-search query into free-text terms, field clauses and notices.
  *
  * Pure and total: never throws, never signals a 400. `mode` is `"plain"` unless
  * at least one allowlisted field clause survived, in which case the caller may
  * strip the clauses and fan out per {@link DslParseResult.surfaces}.
- * @param q - raw query text (the route's 200-char cap is enforced upstream)
+ * @param q - raw query text (the route's maxLength cap is enforced upstream)
  * @returns terms, clauses, surfaces and notices
  */
 export function parseDsl(q: string,): DslParseResult {
@@ -531,6 +551,8 @@ export function parseDsl(q: string,): DslParseResult {
   }
 
   if (capHit) { notices.push({ code: "clause-cap", },); }
+
+  dedupeScopeClauses(clauses, notices,);
 
   for (const clause of clauses) {
     if (clause.field !== "in") { continue; }

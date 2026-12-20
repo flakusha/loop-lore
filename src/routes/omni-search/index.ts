@@ -13,8 +13,11 @@
 // degrades to the remaining surfaces (Promise.allSettled).
 import { type Context, Elysia, } from "elysia";
 import { type Kysely, type RawBuilder, sql, } from "kysely";
+import { createHash, } from "node:crypto";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { canAccessNsfw, } from "../../middleware/nsfw-gate";
+import { NSFW_RATINGS, } from "../../middleware/nsfw-gate/constants";
 import { rateLimitHeaders, } from "../../middleware/rate-limit";
 import { searchAssets, searchMessages, } from "../../search";
 import { DSL_FIELDS, type DslClause, type DslNotice, type DslSurface, parseDsl, } from "../../search/dsl";
@@ -86,6 +89,85 @@ function negatePredicate(predicate: RawBuilder<boolean>, negated: boolean,): Raw
   return negated ? sql<boolean>`NOT COALESCE((${predicate}), 0)` : predicate;
 }
 
+/** Caller identity + gate state the U0 actor arms need. */
+interface ActorAccess {
+  userId: string;
+  isAdmin: boolean;
+  nsfwAllowed: boolean;
+}
+
+/** Live moderation ban/block for this user on this chat (O-1 / canonical access.ts). */
+function chatModerationBlockedPredicate(userId: string, nowIso: string,): RawBuilder<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM moderation_actions ma
+    WHERE ma.target_user_id = ${userId}
+      AND ma.deleted_at IS NULL
+      AND ma.action_type IN ('ban', 'block')
+      AND (ma.scope = 'global' OR (ma.scope = 'chat' AND ma.scope_id = chats.id))
+      AND (ma.expires_at IS NULL OR ma.expires_at > ${nowIso})
+  )`;
+}
+
+/**
+ * U0/N4 + O-1/O-2 — `checkChatAccess` parity: participant/owner/creator ∪
+ * public/unlisted, minus banned/blocked participants. Admin bypasses.
+ */
+function visibleChatsPredicate(userId: string, isAdmin: boolean,): RawBuilder<boolean> {
+  if (isAdmin) { return sql<boolean>`1 = 1`; }
+  const nowIso = new Date().toISOString();
+  const blocked = chatModerationBlockedPredicate(userId, nowIso,);
+  return sql<boolean>`(
+    chats.created_by = ${userId}
+    OR chats.id IN (SELECT chat_id FROM chat_owners WHERE user_id = ${userId})
+    OR (
+      chats.id IN (SELECT chat_id FROM chat_participants WHERE actor_id = ${userId})
+      AND NOT ${blocked}
+    )
+    OR (
+      chats.visibility IN ('public', 'unlisted')
+      AND NOT EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = chats.id AND cp.actor_id = ${userId})
+    )
+  )`;
+}
+
+/**
+ * U0/N1 — the detail-read rule (`characters/read.ts:47-48`) plus the owned
+ * arm; the old `owner_id = caller OR owner_id IS NULL` arm is gone.
+ */
+function actorVisibilityPredicate(access: ActorAccess,): RawBuilder<boolean> {
+  if (access.isAdmin) { return sql<boolean>`1 = 1`; }
+  return sql<boolean>`(
+    actors.visibility = 'public' OR actors.user_id = ${access.userId} OR actors.owner_id = ${access.userId}
+  )`;
+}
+
+/** U0/N2 — personas (incl. the caller's own) never surface in the characters group. */
+function personaExclusionPredicate(): RawBuilder<boolean> {
+  return sql<boolean>`actors.actor_type != 'user'`;
+}
+
+/** U0/N3 — mirror of the list route's NSFW rating filter; own actors always pass. */
+function actorNsfwPredicate(userId: string,): RawBuilder<boolean> {
+  const ratings = sql.join(NSFW_RATINGS.map((rating,) => sql`${rating}`), sql`, `,);
+  return sql<boolean>`(
+    actors.content_rating IS NULL
+    OR actors.content_rating NOT IN (${ratings})
+    OR actors.owner_id = ${userId}
+  )`;
+}
+
+/** Every U0 actor arm, in AND order; shared by the group query and value resolution. */
+function actorAccessPredicates(access: ActorAccess,): RawBuilder<boolean>[] {
+  const predicates = [actorVisibilityPredicate(access,), personaExclusionPredicate(),];
+  if (!access.nsfwAllowed) { predicates.push(actorNsfwPredicate(access.userId,),); }
+  return predicates;
+}
+
+/** OD-20/X-1 — the route log records the length and a hash of `q`, never the query. */
+function redactQuery(q: string,): { qLength: number; qHash: string } {
+  return { qLength: q.length, qHash: createHash("sha256",).update(q,).digest("hex",).slice(0, 16,), };
+}
+
 function datePredicate(column: string, clause: DslClause,): RawBuilder<boolean> {
   const expr = sql<string>`substr(${sql.ref(column,)}, 1, 10)`;
   const first = clause.values[0]?.date ?? "";
@@ -117,14 +199,18 @@ function clausesForSurface(clauses: DslClause[], surface: DslSurface,): DslClaus
   },);
 }
 
-async function resolveChatOwners(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
+async function resolveChatOwners(
+  database: Kysely<DB>,
+  callerId: string,
+  isAdmin: boolean,
+  value: string,
+): Promise<string[]> {
   if (value === "me") { return [callerId,]; }
   const rows = await database
     .selectFrom("chats",)
-    .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
     .select("chats.created_by as ownerId",)
     .distinct()
-    .where("chat_participants.actor_id", "=", callerId,)
+    .where(visibleChatsPredicate(callerId, isAdmin,),)
     .where("chats.is_pinned", "!=", "archived",)
     .where(
       sql<boolean>`chats.created_by = ${value} OR chats.created_by IN (SELECT id FROM users WHERE username = ${value})`,
@@ -134,24 +220,36 @@ async function resolveChatOwners(database: Kysely<DB>, callerId: string, value: 
   return rows.map((row,) => row.ownerId);
 }
 
-async function resolveActorOwners(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
-  if (value === "me") { return [callerId,]; }
-  const rows = await database
+async function resolveActorOwners(
+  database: Kysely<DB>,
+  access: ActorAccess,
+  value: string,
+): Promise<string[]> {
+  if (value === "me") { return [access.userId,]; }
+  let query = database
     .selectFrom("actors",)
     .select("actors.owner_id as ownerId",)
     .distinct()
-    .where((eb,) => eb("actors.owner_id", "=", callerId,).or("actors.owner_id", "is", null,))
     .where(
-      sql<boolean>`actors.owner_id = ${value} OR actors.owner_id IN (SELECT id FROM users WHERE username = ${value})`,
-    )
-    .execute();
+      sql<boolean>`(actors.owner_id = ${value} OR actors.owner_id IN (SELECT id FROM users WHERE username = ${value}))`,
+    );
 
+  // Same U0 arms as the group query: an owner the caller cannot see resolves
+  // exactly like a nonexistent one (no existence oracle).
+  for (const predicate of actorAccessPredicates(access,)) { query = query.where(predicate,); }
+
+  const rows = await query.execute();
   return rows
     .map((row,) => row.ownerId)
     .filter((id,): id is string => id !== null);
 }
 
-async function resolveChatParticipants(database: Kysely<DB>, callerId: string, value: string,): Promise<string[]> {
+async function resolveChatParticipants(
+  database: Kysely<DB>,
+  callerId: string,
+  isAdmin: boolean,
+  value: string,
+): Promise<string[]> {
   const rows = await database
     .selectFrom("actors",)
     .innerJoin("chat_participants", "chat_participants.actor_id", "actors.id",)
@@ -160,11 +258,7 @@ async function resolveChatParticipants(database: Kysely<DB>, callerId: string, v
     .select("actors.id as actorId",)
     .distinct()
     .where("chats.is_pinned", "!=", "archived",)
-    .where(
-      sql<
-        boolean
-      >`EXISTS (SELECT 1 FROM chat_participants viewer WHERE viewer.chat_id = chats.id AND viewer.actor_id = ${callerId})`,
-    )
+    .where(visibleChatsPredicate(callerId, isAdmin,),)
     .where(
       value === "me"
         ? sql<boolean>`(actors.id = ${callerId} OR actors.user_id = ${callerId})`
@@ -181,6 +275,7 @@ async function compileChatClauses(
   database: Kysely<DB>,
   clauses: DslClause[],
   userId: string,
+  isAdmin: boolean,
 ): Promise<CompiledFilters> {
   const predicates: RawBuilder<boolean>[] = [];
   const notices: DslNotice[] = [];
@@ -208,7 +303,7 @@ async function compileChatClauses(
     }
 
     if (clause.field === "created-by") {
-      const ids = await resolveChatOwners(database, userId, value,);
+      const ids = await resolveChatOwners(database, userId, isAdmin, value,);
       if (ids.length === 0) {
         notices.push({ code: "unresolved-value", field: clause.field, surface: "chats", },);
         predicates.push(sql<boolean>`1 = 0`,);
@@ -220,7 +315,7 @@ async function compileChatClauses(
     }
 
     if (clause.field === "participant") {
-      const ids = await resolveChatParticipants(database, userId, value,);
+      const ids = await resolveChatParticipants(database, userId, isAdmin, value,);
       if (ids.length === 0) {
         notices.push({ code: "unresolved-value", field: clause.field, surface: "chats", },);
         predicates.push(sql<boolean>`1 = 0`,);
@@ -242,7 +337,7 @@ async function compileChatClauses(
 async function compileCharacterClauses(
   database: Kysely<DB>,
   clauses: DslClause[],
-  userId: string,
+  access: ActorAccess,
 ): Promise<CompiledFilters> {
   const predicates: RawBuilder<boolean>[] = [];
   const notices: DslNotice[] = [];
@@ -266,7 +361,7 @@ async function compileCharacterClauses(
     }
 
     if (clause.field === "owner" || clause.field === "created-by") {
-      const ids = await resolveActorOwners(database, userId, value,);
+      const ids = await resolveActorOwners(database, access, value,);
       if (ids.length === 0) {
         notices.push({ code: "unresolved-value", field: clause.field, surface: "characters", },);
         predicates.push(sql<boolean>`1 = 0`,);
@@ -338,6 +433,15 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const query = ctx.query as typeof OmniSearchQuery.static;
           const q = query.q.trim();
           const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 10,),), 50,);
+          const chatAdmin = can(userRole, "admin.chat",);
+          const characterAdmin = can(userRole, "admin.character",);
+          // U0/N3: explicit NSFW ratings are gated like the actors list route;
+          // an absent config fails closed instead of defaulting to allow.
+          const nsfwAllowed = opts.config === undefined
+            ? false
+            : (await canAccessNsfw(database, opts.config, userId,)).allowed;
+
+          const actorAccess: ActorAccess = { userId, isAdmin: characterAdmin, nsfwAllowed, };
 
           if (q === "") {
             return jsonResponse({ query: q, chats: [], messages: [], assets: [], characters: [], },);
@@ -346,18 +450,34 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const parsed = parseDsl(q,);
           if (parsed.mode === "plain") {
             const like = `%${escapeLike(q,)}%`;
+            const plainActors = async () => {
+              let actorsQuery = database
+                .selectFrom("actors",)
+                .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],)
+                .where(sql`display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),);
+
+              for (const predicate of actorAccessPredicates(actorAccess,)) {
+                actorsQuery = actorsQuery.where(predicate,);
+              }
+
+              return actorsQuery.orderBy("display_name", "asc",).limit(limit,).execute();
+            };
+
             const [chats, messages, assets, characters,] = await Promise.allSettled([
               database
                 .selectFrom("chats",)
-                .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
-                .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+                .leftJoin("chat_participants", (join,) =>
+                  join
+                    .onRef("chat_participants.chat_id", "=", "chats.id",)
+                    .on("chat_participants.actor_id", "=", userId,),)
+                .leftJoin("actors", "actors.id", "chat_participants.actor_id",)
                 .select([
                   "chats.id as chatId",
                   "chats.name as chatName",
                   "actors.display_name as characterName",
                   "actors.avatar_asset_id as characterAvatar",
                 ],)
-                .where("chat_participants.actor_id", "=", userId,)
+                .where(visibleChatsPredicate(userId, chatAdmin,),)
                 .where("chats.is_pinned", "!=", "archived",)
                 .where((eb,) =>
                   eb.or([
@@ -376,14 +496,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
                 isAdmin: can(userRole, "admin.chat",),
               },),
               searchAssets(database, q, { userId, userRole, topK: limit, },),
-              database
-                .selectFrom("actors",)
-                .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],)
-                .where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,))
-                .where(sql`display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),)
-                .orderBy("display_name", "asc",)
-                .limit(limit,)
-                .execute(),
+              plainActors(),
             ],);
 
             const chatRows = chats.status === "fulfilled" ? chats.value : [];
@@ -392,7 +505,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             const characterRows = characters.status === "fulfilled" ? characters.value : [];
 
             getLogger().child({ module: "omni-search", },).info("Omni search", {
-              q,
+              ...redactQuery(q,),
               chats: chatRows.length,
               messages: messageHits.length,
               assets: assetHits.length,
@@ -415,7 +528,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const freeQuery = parsed.terms.join(" ",);
 
           const runChats = async () => {
-            const compiled = await compileChatClauses(database, parsed.clauses, userId,);
+            const compiled = await compileChatClauses(database, parsed.clauses, userId, chatAdmin,);
             const predicates = [...compiled.predicates,];
             if (freeQuery.length > 0) {
               const like = `%${escapeLike(freeQuery,)}%`;
@@ -426,15 +539,18 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             let chatsQuery = database
               .selectFrom("chats",)
-              .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
-              .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+              .leftJoin("chat_participants", (join,) =>
+                join
+                  .onRef("chat_participants.chat_id", "=", "chats.id",)
+                  .on("chat_participants.actor_id", "=", userId,),)
+              .leftJoin("actors", "actors.id", "chat_participants.actor_id",)
               .select([
                 "chats.id as chatId",
                 "chats.name as chatName",
                 "actors.display_name as characterName",
                 "actors.avatar_asset_id as characterAvatar",
               ],)
-              .where("chat_participants.actor_id", "=", userId,)
+              .where(visibleChatsPredicate(userId, chatAdmin,),)
               .where("chats.is_pinned", "!=", "archived",);
 
             for (const predicate of predicates) { chatsQuery = chatsQuery.where(predicate,); }
@@ -448,11 +564,16 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           };
 
           const runCharacters = async () => {
-            const compiled = await compileCharacterClauses(database, parsed.clauses, userId,);
+            const compiled = await compileCharacterClauses(database, parsed.clauses, actorAccess,);
             let actorsQuery = database
               .selectFrom("actors",)
-              .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],)
-              .where((eb,) => eb("owner_id", "=", userId,).or("owner_id", "is", null,));
+              .select(["id as characterId", "display_name as name", "avatar_asset_id as avatarAssetId",],);
+
+            for (const predicate of actorAccessPredicates(actorAccess,)) {
+              actorsQuery = actorsQuery.where(
+                predicate,
+              );
+            }
 
             if (freeQuery.length > 0) {
               const like = `%${escapeLike(freeQuery,)}%`;
@@ -516,6 +637,11 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           const notices = [
             ...parsed.notices,
+            // X-5: `chatId` is a messages-only axis; with `in:` excluding
+            // messages it is ignored WITH a notice, never silently dropped.
+            ...(query.chatId !== undefined && !allowedSurfaces.has("messages",)
+              ? [{ code: "conflicting-scope" as const, field: "chatId", },]
+              : []),
             ...chatTask.notices,
             ...messageTask.notices,
             ...assetTask.notices,
@@ -523,7 +649,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           ];
 
           getLogger().child({ module: "omni-search", },).info("Omni search", {
-            q,
+            ...redactQuery(q,),
             chats: chatTask.rows.length,
             messages: messageTask.rows.length,
             assets: assetTask.rows.length,

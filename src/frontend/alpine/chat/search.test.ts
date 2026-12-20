@@ -93,6 +93,17 @@ describeOrSkip("chatSearch.searchChats", () => {
     await chatSearch.searchChats!.call(ctx, "酒場",);
     expect(fetchCalls[0]!.url,).toContain(encodeURIComponent("酒場",),);
   });
+
+  // X-9: sidebar chat discovery stays plain-term; DSL is not parsed client-side.
+  test("passes DSL-shaped query through verbatim as q", async () => {
+    mockFetch(200, { chats: [], },);
+    const ctx = searchCtx();
+    const q = "in:chats type:group tavern";
+    await chatSearch.searchChats!.call(ctx, q,);
+    const url = fetchCalls[0]!.url;
+    expect(url,).toContain(`q=${encodeURIComponent(q,)}`,);
+    expect(url,).not.toContain("type=group",);
+  });
 },);
 
 describeOrSkip("chatSearch.loadJoinableChats", () => {

@@ -93,7 +93,13 @@ beforeAll(async () => {
   await insertChats(db, "Tavern Tales", userId, { id: chatId, mode: "story", } as never,);
   await insertChatParticipants(db, chatId, userId, {},);
   barkeepId = uid();
-  await insertActors(db, "Barkeep", { id: barkeepId, actor_type: "character", } as never,);
+  await insertActors(db, "Barkeep", {
+    id: barkeepId,
+    actor_type: "character",
+    user_id: userId,
+    owner_id: userId,
+    visibility: "private",
+  } as never,);
 
   await insertMessages(db, chatId, userId, "user", "a round of tavern ale", {
     id: uid(),
@@ -247,7 +253,8 @@ describe("omniSearchRoutes — GET /api/search", () => {
 
     expect(negated.status,).toBe(200,);
     const negatedBody = (await negated.json()) as OmniBody;
-    expect(negatedBody.characters.map((c,) => c.name),).toEqual(["Test User Actor",],);
+    // N2: personas (actor_type user) are excluded from the characters group.
+    expect(negatedBody.characters.map((c,) => c.name),).toEqual([],);
 
     const named = await get(
       app(userId,),
@@ -299,7 +306,8 @@ describe("omniSearchRoutes — GET /api/search", () => {
 
     expect(owner.status,).toBe(200,);
     const ownerBody = (await owner.json()) as OmniBody;
-    expect(ownerBody.characters.map((c,) => c.name),).toEqual(["Test User Actor",],);
+    // N1: owner arm keeps owned characters; N2 excludes the user persona.
+    expect(ownerBody.characters.map((c,) => c.name),).toEqual(["Barkeep",],);
   });
 
   test("DSL participant resolves visible actors and reports unresolved values", async () => {

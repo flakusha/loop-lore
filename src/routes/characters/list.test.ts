@@ -119,9 +119,10 @@ describe("GET /api/actors — listing visibility", () => {
     expect(ids,).toContain(privateActorId,);
   });
 
-  test("the owner's actors are invisible to a stranger's list", async () => {
+  // N1: public visibility is visible to authenticated strangers; private is not.
+  test("a stranger's list shows public actors but not private ones", async () => {
     const ids = await listedIds(appWithAuth(db, strangerId, "user",),);
     expect(ids,).not.toContain(privateActorId,);
-    expect(ids,).not.toContain(publicActorId,);
+    expect(ids,).toContain(publicActorId,);
   });
 });

@@ -62,7 +62,7 @@ export function standaloneSurface(opts: RegisterPluginsOpts,) {
       .use(gameStateRoutes(handleOpts, prefix,),)
       .use(storyOrchestrationRoutes(handleOpts, prefix,),)
       .use(configMenuRoutes({ database: handleOpts.database, }, prefix,),)
-      .use(omniSearchRoutes({ database: handleOpts.database, }, prefix,),)
+      .use(omniSearchRoutes({ database: handleOpts.database, config, }, prefix,),)
       .use(createFacadeRoutes(handleOpts, prefix,),)
       .use(createMcpRoutes(handleOpts, prefix,),)
       .use(createMcpHttpRoutes(handleOpts, { prefix, },),)

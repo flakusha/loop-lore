@@ -217,6 +217,10 @@ export async function listAssets(
       listQuery = listQuery.where("asset_links.label", "=", options.label,);
     }
 
+    // N5 parity with omni asset search: archived rows are excluded by default.
+    countQuery = countQuery.where("assets.archived_at", "is", null,);
+    listQuery = listQuery.where("assets.archived_at", "is", null,);
+
     // Apply visibility filter (admin sees all)
     if (!isAdmin) {
       countQuery = countQuery.where((eb,) => visibleAssetFilter(eb, actorId, "assets.",));
@@ -242,6 +246,10 @@ export async function listAssets(
   let listQuery = database
     .selectFrom("assets",)
     .selectAll();
+
+  // N5 parity with omni asset search: archived rows are excluded by default.
+  countQuery = countQuery.where("archived_at", "is", null,);
+  listQuery = listQuery.where("archived_at", "is", null,);
 
   if (!isAdmin) {
     countQuery = countQuery.where((eb,) => visibleAssetFilter(eb, actorId,));

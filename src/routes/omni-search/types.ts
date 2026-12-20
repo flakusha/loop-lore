@@ -5,14 +5,23 @@
  * Omni-search — shared route options + validation schemas.
  */
 import { t, } from "elysia";
+import type { Config, } from "../../config/schema";
 import { DSL_FIELDS, } from "../../search/dsl";
-export type { HandlerOpts, } from "../http-utils/handler-context";
+import type { HandlerOpts as BaseHandlerOpts, } from "../http-utils/handler-context";
+
+/**
+ * Route options. `config` carries the NSFW section the actors arm gates on
+ * (U0/N3); an absent config fails closed — NSFW-rated actors stay hidden.
+ */
+export interface HandlerOpts extends BaseHandlerOpts {
+  config?: Config;
+}
 
 /** */
 
 export const OmniSearchQuery = t.Object({
-  /** Raw query fanned out to every surface (required). */
-  q: t.String({ minLength: 1, maxLength: 200, },),
+  /** Raw query fanned out to every surface (required). OD-21 raised the cap 200 → 500. */
+  q: t.String({ minLength: 1, maxLength: 500, },),
   /** Per-surface cap. */
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50, default: 10, },),),
   /** Scope message hits to one chat (in-chat search). */
@@ -59,6 +68,7 @@ export const OmniSearchNotice = t.Object({
     t.Literal("malformed",),
     t.Literal("clause-cap",),
     t.Literal("unresolved-value",),
+    t.Literal("conflicting-scope",),
   ],),
   field: t.Optional(t.String(),),
   surface: t.Optional(OmniSurface,),

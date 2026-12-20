@@ -204,13 +204,34 @@ export function buildMessageDslPredicates(filter: MessageDslFilter,): RawBuilder
   return predicates;
 }
 
+/** Live moderation ban/block for this user on this chat (O-1 / canonical access.ts). */
+function chatModerationBlockedSql(userId: string, nowIso: string,): RawBuilder<boolean> {
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM moderation_actions ma
+    WHERE ma.target_user_id = ${userId}
+      AND ma.deleted_at IS NULL
+      AND ma.action_type IN ('ban', 'block')
+      AND (ma.scope = 'global' OR (ma.scope = 'chat' AND ma.scope_id = chats.id))
+      AND (ma.expires_at IS NULL OR ma.expires_at > ${nowIso})
+  )`;
+}
+
 function visibleChatsSql(userId: string | null, isAdmin: boolean,): RawBuilder<boolean> {
   if (isAdmin) { return sql<boolean>`1 = 1`; }
   if (userId === null) { return sql<boolean>`1 = 0`; }
+  const nowIso = new Date().toISOString();
+  const blocked = chatModerationBlockedSql(userId, nowIso,);
   return sql<boolean>`(
-    chats.id IN (SELECT chat_id FROM chat_participants WHERE actor_id = ${userId})
-    OR chats.created_by = ${userId}
+    chats.created_by = ${userId}
     OR chats.id IN (SELECT chat_id FROM chat_owners WHERE user_id = ${userId})
+    OR (
+      chats.id IN (SELECT chat_id FROM chat_participants WHERE actor_id = ${userId})
+      AND NOT ${blocked}
+    )
+    OR (
+      chats.visibility IN ('public', 'unlisted')
+      AND NOT EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = chats.id AND cp.actor_id = ${userId})
+    )
   )`;
 }
 
@@ -394,21 +415,43 @@ export async function compileMessageClauses(
 
 /**
  * Build the access predicate shared by all message tiers: the row's chat
- * must be visible to the searching user (participant, creator, co-owner, or
- * admin), optionally pinned to one chat, and archived/hidden rows are
- * excluded by default.
+ * must be visible to the searching user (participant/owner/creator/admin, or
+ * public/unlisted per O-2) and not moderation-blocked for participants (O-1),
+ * optionally pinned to one chat, and archived/hidden rows are excluded by
+ * default.
  * @param scope
  */
 function accessWhere(scope: Extract<SearchScope, { kind: "messages" }>,): RawBuilder<boolean> {
   const parts: RawBuilder<boolean>[] = [];
   if (scope.isAdmin !== true) {
-    parts.push(sql<boolean>`m.chat_id IN (
-      SELECT chat_id FROM chat_participants WHERE actor_id = ${scope.userId}
-      UNION
-      SELECT id FROM chats WHERE created_by = ${scope.userId}
-      UNION
-      SELECT chat_id FROM chat_owners WHERE user_id = ${scope.userId}
-    )`,);
+    if (scope.userId === null) {
+      parts.push(sql<boolean>`1 = 0`,);
+    } else {
+      const nowIso = new Date().toISOString();
+      parts.push(sql<boolean>`EXISTS (
+        SELECT 1 FROM chats c
+        WHERE c.id = m.chat_id
+          AND (
+            c.created_by = ${scope.userId}
+            OR c.id IN (SELECT chat_id FROM chat_owners WHERE user_id = ${scope.userId})
+            OR (
+              c.id IN (SELECT chat_id FROM chat_participants WHERE actor_id = ${scope.userId})
+              AND NOT EXISTS (
+                SELECT 1 FROM moderation_actions ma
+                WHERE ma.target_user_id = ${scope.userId}
+                  AND ma.deleted_at IS NULL
+                  AND ma.action_type IN ('ban', 'block')
+                  AND (ma.scope = 'global' OR (ma.scope = 'chat' AND ma.scope_id = c.id))
+                  AND (ma.expires_at IS NULL OR ma.expires_at > ${nowIso})
+              )
+            )
+            OR (
+              c.visibility IN ('public', 'unlisted')
+              AND NOT EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = c.id AND cp.actor_id = ${scope.userId})
+            )
+          )
+      )`,);
+    }
   }
 
   if (scope.chatId !== undefined) { parts.push(sql<boolean>`m.chat_id = ${scope.chatId}`,); }
