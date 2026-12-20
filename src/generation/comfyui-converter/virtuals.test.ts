@@ -202,6 +202,36 @@ describe("Get/Set rewiring", () => {
     expect(report.prunedDangling,).toEqual([],);
   });
 
+  it("prunes Gets of an unlinked Set carrying only a named extra widget (M2)", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        {
+          id: 2,
+          type: "SetNode",
+          widgets_values: ["constval",],
+          widgets_values_named: { constant: 55, },
+          inputs: [{ name: "*", type: "INT", link: null, },],
+        },
+        {
+          id: 3,
+          type: "GetNode",
+          widgets_values: ["constval",],
+          outputs: [{ name: "*", type: "INT", links: [12,], },],
+        },
+        {
+          id: 1,
+          type: "Consumer",
+          inputs: [{ name: "seed", type: "INT", link: 12, },],
+        },
+      ],
+      links: [[12, 3, 0, 1, 0, "INT",],],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, SNAPSHOT,);
+    expect(graph["1"]?.inputs["seed"],).toBeUndefined();
+    expect(report.prunedDangling,).toEqual([{ node: "1", input: "seed", from: "3", },],);
+  });
+
   it("prunes consumers of a GetNode with no matching SetNode", () => {
     const workflow: UiWorkflow = {
       nodes: [

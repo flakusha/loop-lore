@@ -21,8 +21,8 @@
  * - Duplicate live `SetNode` names in one scope fail closed — the
  *   frontend treats them as a user error and picks none; a fabricated
  *   first-wins pick would hide the mistake.
- * - A `SetNode` with no linked input but an extra widget value stores
- *   that constant; `GetNode` consumers receive it inline (the same
+ * - A `SetNode` with no linked input but a second positional widget
+ *   stores that constant; `GetNode` consumers receive it inline (the same
  *   literal `wire.ts` writes for widget inputs), not via a synthetic
  *   Primitive node.
  * - Only live-mode (0/1/3) Get/Set nodes register. Muted Gets/Sets are
@@ -104,17 +104,12 @@ export function virtualName(node: UiNode,): string | undefined {
 }
 
 /**
- * Constant stored by an unlinked `SetNode`: a named widget that is not the
- * variable-name widget, else the second positional widget (the first holds
- * the name). Undefined when the Set carries no constant.
+ * Constant stored by an unlinked `SetNode`: the second positional widget
+ * (the first holds the variable name). Named widgets are never mined for
+ * a constant — an unlinked Set carrying only named extras has no constant
+ * (review M2: guessing one could inline a wrong value silently).
  */
 function setConstantValue(node: UiNode,): unknown {
-  const named = node.widgets_values_named ?? {};
-  for (const [key, value,] of Object.entries(named,)) {
-    if ((NAME_WIDGET_KEYS as readonly string[]).includes(key,) || value === undefined) { continue; }
-    return value;
-  }
-
   return node.widgets_values?.[1];
 }
 
