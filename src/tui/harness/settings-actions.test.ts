@@ -15,6 +15,7 @@ import {
   type SettingsProfile,
   type SettingsView,
 } from "./api";
+import { addSettingsProfile, } from "./api-actions";
 import { HarnessSettingsActions, } from "./settings-actions";
 
 const PROFILE: SettingsProfile = {
@@ -101,6 +102,16 @@ describe("profile CRUD routes", () => {
     expect(calls[0]!.method,).toBe("PUT",);
     expect(calls[0]!.url,).toContain("/api/v1/harness/settings/profiles/omp-main",);
     expect(calls[0]!.body,).toEqual({ action: "edit", name: "omp-main", changes: { enabled: false, }, },);
+    expect(result,).toEqual({ ok: true, data: VIEW, },);
+  });
+
+  it("adds a profile with a POST to the profiles route", async () => {
+    const calls = stubWrites(VIEW,);
+    const result = await addSettingsProfile("new-prof", { flavor: "omp", }, "tok",);
+
+    expect(calls[0]!.method,).toBe("POST",);
+    expect(calls[0]!.url,).toContain("/api/v1/harness/settings/profiles",);
+    expect(calls[0]!.body,).toEqual({ action: "add", name: "new-prof", changes: { flavor: "omp", }, },);
     expect(result,).toEqual({ ok: true, data: VIEW, },);
   });
 

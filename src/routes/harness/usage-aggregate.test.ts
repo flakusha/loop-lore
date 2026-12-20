@@ -15,7 +15,7 @@ import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../inte
 import { resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertHarnessQueueTurns, insertHarnessRuns, } from "../../test-utils/insert-helpers";
-import { harnessUsageAggregateRoutes, } from "./usage-aggregate";
+import { aggregateHarnessUsage, harnessUsageAggregateRoutes, } from "./usage-aggregate";
 
 let fixture: TestDb;
 let userId: string;
@@ -305,6 +305,27 @@ describe("harnessUsageAggregateRoutes", () => {
         errors: 0,
         lastUsedAt: "2026-01-04T00:00:02.000Z",
       },
+    ],);
+  });
+
+  it("falls back to the default flavor when no profile maps one", async () => {
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings({ enabled: true, profiles: [], },);
+    await insertRun("r-fallback", {
+      profile: "ghost-prof",
+      flavor: null,
+      tokensIn: 1,
+      tokensOut: 2,
+      costUsd: 0.001,
+      latencyMs: 10,
+      turnId: "t-fallback",
+      sessionId: "s-fallback",
+      startedAt: "2026-02-01T00:00:00.000Z",
+    },);
+
+    const rows = await aggregateHarnessUsage(fixture.db, LOCAL,);
+    expect(rows,).toEqual([
+      expect.objectContaining({ profile: "ghost-prof", flavor: "omp", runs: 1, },),
     ],);
   });
 });

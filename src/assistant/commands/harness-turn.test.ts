@@ -84,6 +84,7 @@ async function waitForBufferDone(chatId: string,): Promise<void> {
 const testConfig = {
   encryption: { compressThreshold: 1000, compressAlgorithm: "none", },
 } as unknown as NonNullable<CommandContext["config"]>;
+
 beforeEach(async () => {
   tag = `c${++idCounter}`;
   userId = `user-harness-command-${tag}`;

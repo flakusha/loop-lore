@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-442 of 1169 operations have no `summary`/`description` in the spec; those rows render as `—`.
+443 of 1170 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -698,6 +698,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/harness/transcripts/sessions | — |
 | GET | /api/v1/harness/transcripts/sources | — |
 | GET | /api/v1/harness/usage | — |
+| GET | /api/v1/harness/usage/aggregate | — |
 | GET | /api/v1/health | Health check |
 | PATCH | /api/v1/i18n/locale | Set user locale |
 | GET | /api/v1/i18n/locales | List supported locales |
