@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-441 of 1168 operations have no `summary`/`description` in the spec; those rows render as `—`.
+442 of 1169 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -357,6 +357,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/{id}/archive | — |
 | GET | /api/v1/assets/{id}/compressed | — |
 | GET | /api/v1/assets/{id}/download | — |
+| GET | /api/v1/assets/{id}/face-anchor | — |
 | GET | /api/v1/assets/{id}/links | — |
 | POST | /api/v1/assets/{id}/links | — |
 | DELETE | /api/v1/assets/{id}/links/{linkId} | — |
@@ -380,9 +381,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/{id}/tags | Add an asset tag |
 | POST | /api/v1/assets/{id}/tags/rename | Rename an asset tag |
 | GET | /api/v1/assets/{id}/thumb | — |
-| GET | /api/v1/assets/{id}/transform | Framing metadata; `?context=` selects the context and `explicit=1` skips the default-row fallback |
-| PUT | /api/v1/assets/{id}/transform | Upsert framing metadata (owner only) |
-| GET | /api/v1/assets/{id}/face-anchor | Vision-model face-center suggestion (owner only; 503 when unconfigured) |
+| GET | /api/v1/assets/{id}/transform | — |
+| PUT | /api/v1/assets/{id}/transform | — |
 | POST | /api/v1/assets/batch-delete | — |
 | POST | /api/v1/assets/batch-download | — |
 | POST | /api/v1/assets/download-all | — |
