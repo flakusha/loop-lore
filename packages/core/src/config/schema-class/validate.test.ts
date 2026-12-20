@@ -10,6 +10,7 @@
 import { describe, expect, test, } from "bun:test";
 import { createConfigSchema, } from "./index";
 import { validate, } from "./validate";
+import { validateComfyUIModels, } from "./validate-comfyui";
 
 /**
  * A mutable clone of the default config.
@@ -268,7 +269,7 @@ describe("validate — ComfyUI video model pins", () => {
   });
 
   test("rejects an incompatible extension", () => {
-    expect(() => validate(videoConfig({ clip: "notes.json", },),)).toThrow(
+    expect(() => validateComfyUIModels(videoConfig({ clip: "notes.json", },),)).toThrow(
       /Invalid ComfyUI clip model/,
     );
   });

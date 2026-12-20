@@ -6,7 +6,6 @@
 // src/config/schema-class/validate.ts — config validation
 import { AUTOROUTE_SCENARIOS, type Config, PROVIDER_AUTH_MODES, type ProviderInstanceConfig, } from "../schema";
 import { FEATURE_PROFILES, } from "../schema/features";
-import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "../schema/providers";
 import { validateAcpProfiles, validateHarnessTranscripts, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
 import {
@@ -15,6 +14,15 @@ import {
   RECOMMENDED_CONTEXT_AUTO,
   RECOMMENDED_CONTEXT_BOUNDS,
 } from "../sections/prompt";
+
+import { validateRagConfig, } from "../sections/rag";
+import { validateComfyUIModels, } from "./validate-comfyui";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 267
+// Measured 267 code lines (2026-12-20): config validation rules share one pass.
+// src/config/schema-class/validate.ts — config validation
 
 function validateByoKey(config: Config,): void {
   const secret = config.byoKey?.encryptionKey;
@@ -40,34 +48,6 @@ function validateRecommendedContextTokens(value: number | undefined | null,): vo
     );
   }
 }
-
-/**
- * @param config - Fully merged config to check, after defaults are applied.
- * @throws {Error} If a pinned ComfyUI model name is incompatible with its slot.
- */
-function validateComfyUIModels(config: Config,): void {
-  const providers = [
-    ...(config.generation.providers.video ?? []).map((provider,) => ({ provider, kind: "video", })),
-    ...(config.generation.providers.sd ?? []).map((provider,) => ({ provider, kind: "image", })),
-  ];
-  for (const { provider, kind, } of providers) {
-    const models = provider.models;
-    if (!models) { continue; }
-    if (models.noVae && models.vae) {
-      throw new Error(`${kind} provider ${provider.name} sets models.noVae and models.vae — pick one`,);
-    }
-
-    for (const role of Object.keys(COMFYUI_MODEL_EXTENSIONS,) as (keyof typeof COMFYUI_MODEL_EXTENSIONS)[]) {
-      const name = models[role];
-      if (name !== undefined && !isComfyUIModelName(role, name,)) {
-        throw new Error(
-          `Invalid ComfyUI ${role} model "${name}" on ${kind} provider ${provider.name}`,
-        );
-      }
-    }
-  }
-}
-
 /**
  * Feature profiles gate surfaces; an explicit unknown value is boot-rot.
  * @param config - Merged config to check.
