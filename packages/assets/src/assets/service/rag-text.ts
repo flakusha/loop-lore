@@ -70,6 +70,30 @@ export async function resolveAssetRagScope(
 }
 
 /**
+ * Re-stamp an asset_text document's scope from current links (link/unlink
+ * paths): scope-only update, no re-embed. No-op when no document exists.
+ * @param database - request-scoped Kysely handle
+ * @param asset - asset identity fields
+ */
+export async function restampAssetRagScope(
+  database: Kysely<DB>,
+  asset: Pick<AssetRecord, "id" | "owner_id">,
+): Promise<void> {
+  const scope = await resolveAssetRagScope(database, asset,);
+  await database
+    .updateTable("rag_documents",)
+    .set({
+      scope_user_id: scope.userId ?? null,
+      scope_world_id: scope.worldId ?? null,
+      scope_chat_id: scope.chatId ?? null,
+      updated_at: Date.now(),
+    },)
+    .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,)
+    .where("source_id", "=", asset.id,)
+    .execute();
+}
+
+/**
  * Sync one asset into the RAG store (ingest current text, or remove the
  * document when no text remains). Throws on store failure — callers wrap
  * best-effort (create/update/delete sites log and continue).

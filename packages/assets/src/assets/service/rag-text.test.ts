@@ -20,7 +20,7 @@ import { describePristine, } from "../../../../../src/test-utils/pristine";
 import { makeMinimalPng, } from "../test-helpers";
 import { createAsset, } from "./create";
 import { deleteAsset, } from "./delete";
-import { linkAsset, } from "./links";
+import { deleteAssetLink, linkAsset, unlinkAsset, } from "./links";
 import { assetRagText, syncAssetRagText, } from "./rag-text";
 import { updateAssetMetadata, } from "./shares";
 
@@ -96,6 +96,10 @@ describeReal("asset_text RAG producer", () => {
         assetId: asset.id,
         link: { entityType: AssetLinkEntity.World, entityId: worldId, },
       },);
+      // linkAsset itself re-stamps scope (no manual sync needed).
+      const restamped = await ragDocFor(db, asset.id,);
+      expect(restamped?.scope_world_id,).toBe(worldId,);
+
       const stored = await db.selectFrom("assets",).selectAll().where("id", "=", asset.id,).executeTakeFirstOrThrow();
       await syncAssetRagText(db, stored, embed,);
 
@@ -117,6 +121,24 @@ describeReal("asset_text RAG producer", () => {
       const joined = afterUpdate.map((c,) => c.content).join("\n",);
       expect(joined,).toContain("a rainy dock",);
       expect(joined,).not.toContain("a cozy tavern hall",);
+
+      // Unlink re-stamps scope back to owner-only; relink + deleteAssetLink too.
+      await unlinkAsset({
+        database: db,
+        assetId: asset.id,
+        entityType: AssetLinkEntity.World,
+        entityId: worldId,
+      },);
+      expect((await ragDocFor(db, asset.id,))?.scope_world_id,).toBeNull();
+
+      await linkAsset({
+        database: db,
+        assetId: asset.id,
+        link: { entityType: AssetLinkEntity.World, entityId: worldId, },
+      },);
+      expect((await ragDocFor(db, asset.id,))?.scope_world_id,).toBe(worldId,);
+      expect(await deleteAssetLink({ database: db, assetId: asset.id, linkId: worldId, },),).toBe(true,);
+      expect((await ragDocFor(db, asset.id,))?.scope_world_id,).toBeNull();
 
       // Delete removes the RAG document with the asset row.
       expect(await deleteAsset({ database: db, assetId: asset.id, uploadDir, },),).toBe(true,);

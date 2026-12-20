@@ -337,12 +337,45 @@ describe("reembedOpenWebUiKnowledgeIntoRag (production composition)", () => {
     const plan = await reembedOpenWebUiKnowledgeIntoRag(sourceDb, root, {
       db: fixture.db,
       embed: fake.embed,
+      scope: { userId: "loop-user-1", },
     },);
 
     expect(plan.counts.ingested,).toBe(0,);
     const docs = await fixture.db.selectFrom("rag_documents",).select("id",).execute();
     expect(docs,).toHaveLength(0,);
     expect(fake.texts,).toHaveLength(0,);
+
+    sourceDb.close();
+  });
+
+  test("without caller scope it throws instead of ingesting unscoped", async () => {
+    const sourceDb = makeCompositionSourceDb();
+    try {
+      await expect(reembedOpenWebUiKnowledgeIntoRag(sourceDb, root, {
+        db: fixture.db,
+        optIn: true,
+      },),).rejects.toThrow("requires a caller scope",);
+    } finally {
+      sourceDb.close();
+    }
+  });
+
+  test("scope resolver returning no scope fails the record and ingests nothing", async () => {
+    writeSource("uploads/a.txt", "alpha knowledge body ".repeat(20,),);
+    const sourceDb = makeCompositionSourceDb();
+    const fake = fakeEmbed();
+
+    const plan = await reembedOpenWebUiKnowledgeIntoRag(sourceDb, root, {
+      db: fixture.db,
+      embed: fake.embed,
+      optIn: true,
+      scope: () => undefined,
+    },);
+
+    expect(plan.counts.ingested,).toBe(0,);
+    expect(plan.counts.failed,).toBeGreaterThan(0,);
+    const docs = await fixture.db.selectFrom("rag_documents",).select("id",).execute();
+    expect(docs,).toHaveLength(0,);
 
     sourceDb.close();
   });

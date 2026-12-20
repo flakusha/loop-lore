@@ -7,10 +7,29 @@
 import type { Kysely, } from "kysely";
 import type { AssetLinkEntity, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
+import { getChildLogger, } from "../../../../../src/logger";
+import { restampAssetRagScope, } from "./rag-text";
 import type { DeleteAssetLinkOpts, LinkAssetOpts, UnlinkAssetOpts, } from "./types";
 
 /** Thrown when a link names an entity that does not exist (FK violation). */
 export class LinkTargetNotFoundError extends Error {}
+
+/** Best-effort asset_text scope re-stamp after a link change (F5 residual): the link write already committed, so a restamp failure only logs. */
+async function restampAfterLinkChange(database: Kysely<DB>, assetId: string,): Promise<void> {
+  try {
+    const asset = await database
+      .selectFrom("assets",)
+      .select("owner_id",)
+      .where("id", "=", assetId,)
+      .executeTakeFirst();
+    if (asset) { await restampAssetRagScope(database, { id: assetId, owner_id: asset.owner_id, },); }
+  } catch (error: unknown) {
+    getChildLogger("assets/service/links",)?.warn("asset rag scope restamp failed", {
+      assetId,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+  }
+}
 
 /**
  * Link an asset to an entity. Re-linking the same asset/entity pair is an
@@ -45,6 +64,8 @@ export async function linkAsset({ database, assetId, link, }: LinkAssetOpts,): P
 
     throw error;
   }
+
+  await restampAfterLinkChange(database, assetId,);
 }
 
 /**
@@ -68,6 +89,8 @@ export async function unlinkAsset({
     .where("entity_type", "=", entityType,)
     .where("entity_id", "=", entityId,)
     .execute();
+
+  await restampAfterLinkChange(database, assetId,);
 }
 
 /**
@@ -119,7 +142,10 @@ export async function deleteAssetLink({
     .where("entity_id", "=", linkId,)
     .executeTakeFirst();
 
-  return Number(result.numDeletedRows,) === 1;
+  const deleted = Number(result.numDeletedRows,) === 1;
+  if (deleted) { await restampAfterLinkChange(database, assetId,); }
+
+  return deleted;
 }
 
 /**

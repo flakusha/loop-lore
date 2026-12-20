@@ -308,6 +308,18 @@ export async function reembedOpenWebUiKnowledgeIntoRag(
   sourceRoot: string,
   options: ReembedOpenWebUiKnowledgeIntoRagOptions,
 ): Promise<OpenWebUiKnowledgeReembedPlan> {
+  const hasScope = (scope: RagScope | undefined,): boolean =>
+    scope !== undefined && (scope.userId !== undefined || scope.worldId !== undefined || scope.chatId !== undefined);
+
+  // Refuse unscoped ingest: all-NULL-scope documents match any retrieval
+  // (RD-3a), so a caller scope is mandatory here. No production caller
+  // exists yet; the low-level create fn keeps its unscoped behaviour.
+  if (options.scope === undefined || (typeof options.scope !== "function" && !hasScope(options.scope,))) {
+    throw new Error(
+      "reembedOpenWebUiKnowledgeIntoRag requires a caller scope: unscoped documents match any retrieval (RD-3a)",
+    );
+  }
+
   const ingestRecord = createOpenWebUiKnowledgeIngestFn({
     db: options.db,
     sourceRoot,
@@ -324,6 +336,11 @@ export async function reembedOpenWebUiKnowledgeIntoRag(
     ...(options.userId !== undefined ? { userId: options.userId, } : {}),
     ...(options.homePath !== undefined ? { homePath: options.homePath, } : {}),
     ingest: async (record,) => {
+      const resolvedScope = typeof options.scope === "function" ? options.scope(record,) : options.scope;
+      if (!hasScope(resolvedScope,)) {
+        return { status: "failed", error: "unscoped_record: scope resolver returned no scope", };
+      }
+
       const result = await ingestRecord(record,);
       return {
         status: result.status,
