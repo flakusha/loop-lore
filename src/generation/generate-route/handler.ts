@@ -38,7 +38,7 @@ import type { ResolvedProvider, } from "../providers/registry";
 import { layerTraceFromAssembly, } from "../quality";
 import { getQuotaEngine, QuotaExceededError, } from "../quota-engine";
 import { callWithResource, } from "../resource-provider";
-import { INTERACTIVE_TURN, type TaskSignal, } from "../routing/task-signal";
+import { estimateTokensForPrompt, INTERACTIVE_TURN, type TaskSignal, } from "../routing/task-signal";
 import { appendStylePrompt, buildStylePrompt, } from "../smart-regen";
 import type { GenerationMessage, } from "../types";
 import { buildPrompt, } from "./build-prompt";
@@ -205,7 +205,15 @@ export async function handleGenerate({
   // candidate, no rescue; unpinned ⇒ ToS pool filter truncates the chain
   // at the restricted boundary before ranking. A named pool/pin error
   // fails the turn cleanly as 422.
-  const turnSignal: TaskSignal = { ...INTERACTIVE_TURN, requiresCapabilities: ["text",], };
+  // D5 prognosis estimate: raw request prompt chars (ceil(chars/4)) — a
+  // lower bound, since the assembled prompt (buildPrompt below) is larger;
+  // candidates under this estimate still fail via the provider 429-fold.
+  const turnSignal: TaskSignal = {
+    ...INTERACTIVE_TURN,
+    requiresCapabilities: ["text",],
+    estimatedTokens: estimateTokensForPrompt(input.prompt ?? [],),
+  };
+
   let failoverList: { name: string; provider: ResolvedProvider["provider"] }[];
   try {
     failoverList = buildFailoverList(resolved.resolvedProviderName, cfg, turnSignal, { pinned: target.pinned, },);

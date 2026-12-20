@@ -14,7 +14,8 @@ import {
   instanceRestriction,
   parseChatPin,
 } from "./pool";
-import { AUTO_GEN, INTERACTIVE_TURN, } from "./task-signal";
+import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, } from "./task-signal";
+import { INSTANCE_POOL, TokenLedger, } from "./token-ledger";
 
 function instance(partial: Partial<ProviderInstanceConfig>,): ProviderInstanceConfig {
   return {
@@ -131,5 +132,121 @@ describe("parseChatPin", () => {
     expect(parseChatPin("not json",),).toEqual({},);
     expect(parseChatPin(undefined,),).toEqual({},);
     expect(parseChatPin(null,),).toEqual({},);
+  });
+
+  describe("buildCandidatePool — D4 tokensPerDay cap", () => {
+    const NOW = 1_700_000_000_000;
+    function capCfg() {
+      return cfgWith([
+        instance({ name: "cap-a", apiKey: "k", tokensPerDay: 1000, },),
+        instance({ name: "cap-b", apiKey: "k", tokensPerDay: 1000, },),
+        instance({ name: "api-p", apiKey: "k", },),
+      ],);
+    }
+    function ledgerWith(rows: [string, number,][],) {
+      const ledger = new TokenLedger(() => NOW);
+      for (const [provider, tokens,] of rows) {
+        ledger.record({ scope: INSTANCE_POOL, provider, model: "m1", tokens, },);
+      }
+      return ledger;
+    }
+    const optsFor = (ledger: TokenLedger,) => ({ ledger, scope: INSTANCE_POOL, modelFor: () => "m1", });
+
+    test("cap-exhausted candidate drops; absent cap admits regardless of usage", () => {
+      const ledger = ledgerWith([["cap-a", 1000,], ["api-p", 999_999,],],);
+      const pool = buildCandidatePool(
+        AUTO_GEN,
+        [{ name: "cap-a", }, { name: "api-p", },],
+        capCfg(),
+        {},
+        optsFor(ledger,),
+      );
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["api-p",],);
+    });
+
+    test("cap exhaustion may empty the pool without throwing (downstream failure path)", () => {
+      const ledger = ledgerWith([["cap-a", 1500,],],);
+      const pool = buildCandidatePool(AUTO_GEN, [{ name: "cap-a", },], capCfg(), {}, optsFor(ledger,),);
+      expect(pool.admitted,).toEqual([],);
+    });
+
+    test("background surface is not cap-filtered", () => {
+      const ledger = ledgerWith([["cap-a", 1500,],],);
+      const pool = buildCandidatePool(
+        { taskType: "background", },
+        [{ name: "cap-a", },],
+        capCfg(),
+        {},
+        optsFor(ledger,),
+      );
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+    });
+  });
+
+  describe("buildCandidatePool — D5 prognosis", () => {
+    const NOW = 1_700_000_000_000;
+    function progCfg() {
+      return cfgWith([
+        instance({ name: "cap-a", apiKey: "k", tokensPerDay: 1000, },),
+        instance({ name: "cap-b", apiKey: "k", tokensPerDay: 1000, },),
+        instance({ name: "api-p", apiKey: "k", },),
+      ],);
+    }
+    function progLedger() {
+      const ledger = new TokenLedger(() => NOW);
+      ledger.record({ scope: INSTANCE_POOL, provider: "cap-a", model: "m1", tokens: 600, },);
+      ledger.record({ scope: INSTANCE_POOL, provider: "cap-b", model: "m1", tokens: 100, },);
+      return ledger;
+    }
+    const signal = { taskType: "interactive-turn" as const, estimatedTokens: 500, };
+
+    test("interactive: candidate with headroom below estimate drops before ranking; uncapped stays", () => {
+      const pool = buildCandidatePool(
+        signal,
+        [{ name: "cap-a", }, { name: "cap-b", }, { name: "api-p", },],
+        progCfg(),
+        {},
+        { ledger: progLedger(), scope: INSTANCE_POOL, modelFor: () => "m1", },
+      );
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-b", "api-p",],);
+    });
+
+    test("prognosis that would empty the pool falls back to the unfiltered pool", () => {
+      const pool = buildCandidatePool(signal, [{ name: "cap-a", },], progCfg(), {}, {
+        ledger: progLedger(),
+        scope: INSTANCE_POOL,
+        modelFor: () => "m1",
+      },);
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+    });
+
+    test("non-interactive surface ignores the estimate", () => {
+      const pool = buildCandidatePool(
+        { taskType: "auto-gen", estimatedTokens: 500, },
+        [{ name: "cap-a", },],
+        progCfg(),
+        {},
+        { ledger: progLedger(), scope: INSTANCE_POOL, modelFor: () => "m1", },
+      );
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+    });
+
+    test("pinned candidate is exempt from cap and prognosis filters", () => {
+      const ledger = progLedger();
+      ledger.record({ scope: INSTANCE_POOL, provider: "cap-a", model: "m1", tokens: 500, },);
+      const pool = buildCandidatePool(signal, [{ name: "cap-a", },], progCfg(), {}, {
+        ledger,
+        scope: INSTANCE_POOL,
+        modelFor: () => "m1",
+        pinnedName: "cap-a",
+      },);
+      expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+    });
+
+    test("estimateTokensForPrompt is ceil(chars/4)", () => {
+      expect(estimateTokensForPrompt([{ content: "12345678", },],),).toBe(2,);
+      expect(estimateTokensForPrompt([{ content: "12345", },],),).toBe(2,);
+      expect(estimateTokensForPrompt([],),).toBe(0,);
+    });
   });
 });

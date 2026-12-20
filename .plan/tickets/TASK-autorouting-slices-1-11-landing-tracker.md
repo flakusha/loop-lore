@@ -40,3 +40,4 @@ Tracked in branch autorouting-gaps-234:
 - Slice 11 test renamed to its reorder-only semantics (media-history ordering) — done in the residuals lane.
 - Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.
 - `.plan/tickets/index.json` regeneration deferred to post-merge (linked-worktree convention).
+- **Operator decisions pending:** C2 (BYO subscription credentials) is blocked-by-construction — the BYO pool requires an API key and `ProviderInstanceConfig` has no subscription-sign-in field; decision needed: whether/when to add a subscription credential type to instance config (new field + auth path) or keep API-key-only permanently. T3 (SIWC partner) remains unresolved; decision needed: whether to pursue an SIWC partner integration at all, and if so which partner/protocol and entitlement proof. No code for either in the D4/D5 lane.

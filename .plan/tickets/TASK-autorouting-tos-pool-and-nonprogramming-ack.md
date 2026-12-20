@@ -32,3 +32,4 @@ Tracked in branch autorouting-gaps-234:
 - Non-admin provider-restriction endpoint exposing `instanceRestriction` — done in the residuals lane.
 - Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.
 - Sibling slices for items 6/7/8 land separately in the same branch.
+- **Operator decisions pending:** C2 (BYO subscription credentials) is blocked-by-construction — the BYO pool requires an API key and `ProviderInstanceConfig` has no subscription-sign-in field; decision needed: whether/when to add a subscription credential type to instance config (new field + auth path) or keep API-key-only permanently. T3 (SIWC partner) remains unresolved; decision needed: whether to pursue an SIWC partner integration at all, and if so which partner/protocol and entitlement proof. No code for either in the D4/D5 lane.

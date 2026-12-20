@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 259
-// Measured 259 code lines (2026-12-19): config validation rules share one pass.
+// size-allow: 267
+// Measured 267 code lines (2026-12-20): config validation rules share one pass.
 
 // src/config/schema-class/validate.ts — config validation
 import { AUTOROUTE_SCENARIOS, type Config, } from "../schema";
@@ -233,6 +233,15 @@ export const validate = (config: Config,): void => {
   for (const p of config.generation.providers.openaiCompatible) {
     if (!p.baseUrl) { throw new Error(`Provider "${p.name}" missing baseUrl`,); }
     if (!p.model) { throw new Error(`Provider "${p.name}" missing model`,); }
+    if (p.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
+      throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
+    }
+  }
+
+  for (const p of [config.generation.providers.anthropic, config.generation.providers.ollamaNative,]) {
+    if (p?.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
+      throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
+    }
   }
 
   if (config.generation.providers.anthropic && !config.generation.providers.anthropic.apiKey) {

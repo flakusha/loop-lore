@@ -146,6 +146,26 @@ export class TokenLedger {
   }
 
   /**
+   * Remaining tokens under an optional rolling tokensPerDay cap
+   * (cap − used in the last 24h, clamped at 0; no cap = unbounded).
+   * @param opts - pool scope, provider name, model id, optional cap
+   * @returns tokens left today, or Infinity when no cap is set
+   */
+  remainingTokens(opts: {
+    scope: TokenPoolScope;
+    provider: string;
+    model: string;
+    tokensPerDay?: number;
+  },): number {
+    if (opts.tokensPerDay === undefined) { return Number.POSITIVE_INFINITY; }
+    const entry = this.entries.get(keyOf(opts.scope, opts.provider, opts.model,),);
+    if (!entry) { return opts.tokensPerDay; }
+    this.prune(entry, this.clock(),);
+    const used = entry.tokens.reduce((sum, [, t,],) => sum + t, 0,);
+    return Math.max(0, opts.tokensPerDay - used,);
+  }
+
+  /**
    * Read entries without creating any (insertion order). With no scope
    * argument, every pool is reported.
    * @param scope - restrict to one pool, when given

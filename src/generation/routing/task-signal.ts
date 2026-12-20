@@ -49,6 +49,20 @@ export interface TaskSignal extends RoutingConstraints {
   budgetTokens?: number;
 }
 
+/**
+ * Rough token estimate for a prompt: ceil(chars / 4) over message
+ * contents. Honest only at a call site that already holds the prompt
+ * text; callers with only a raw request prompt get a lower-bound
+ * estimate (assembled prompts are larger — provider 429s remain the
+ * backstop).
+ * @param messages - prompt messages (content-only view)
+ * @returns estimated tokens for the prompt
+ */
+export function estimateTokensForPrompt(messages: readonly { content: string }[],): number {
+  let chars = 0;
+  for (const m of messages) { chars += m.content.length; }
+  return Math.ceil(chars / 4,);
+}
 /** User-facing chat turn (generate route). Latency-sensitive. */
 export const INTERACTIVE_TURN: TaskSignal = Object.freeze({ taskType: "interactive-turn", },);
 

@@ -321,25 +321,24 @@ export function buildFailoverList(
   const entryId = (entry: FailoverEntry,): string =>
     entry.model === undefined ? entry.name : `${entry.name}|${entry.model}`;
 
-  // ToS pool filter before ranking (non-programming surfaces only; no-op
-  // for harness/background). Throws the named empty-pool error when every
-  // candidate is excluded.
+  // Pool filters before ranking (non-programming surfaces only; no-op
+  // for harness/background): ToS (throws the named empty-pool error),
+  // then shared-ledger exhaustion at each instance tokensPerDay cap
+  // (Slice 8 + D4; absent cap = quota-only), then D5 prognosis for
+  // interactive turns. Pinned lists returned above, so strict pins —
+  // incl. BYO — are unaffected; BYO turns debit the user pool and never
+  // exhaust the instance pool.
   if (signal) {
-    const pool = buildCandidatePool(signal, result, config, getNonprogrammingTosAcks(),);
+    const pool = buildCandidatePool(signal, result, config, getNonprogrammingTosAcks(), {
+      ledger: sharedTokenLedger,
+      scope: INSTANCE_POOL,
+      modelFor: entryModel,
+    },);
+
     result = pool.admitted;
     if (pool.excluded.length > 0) {
       log?.debug("failover pool ToS-filtered", { taskType: signal.taskType, excluded: pool.excluded, },);
     }
-  }
-
-  // Shared-ledger instance-pool exhaustion (Slice 8): an exhausted
-  // (provider, model) is excluded from AUTO (unpinned) chat routing.
-  // Pinned lists returned above, so strict pins — incl. BYO — are unaffected;
-  // BYO turns debit the user pool and never exhaust the instance pool.
-  if (signal && (signal.taskType === "interactive-turn" || signal.taskType === "auto-gen")) {
-    result = result.filter((entry,) =>
-      !sharedTokenLedger.isExhausted({ scope: INSTANCE_POOL, provider: entry.name, model: entryModel(entry,), },)
-    );
   }
 
   const routing = config?.generation?.routing;

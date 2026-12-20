@@ -30,6 +30,7 @@ import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/p
 import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
 import { jsonParseOr, } from "../../utils";
 import type { TaskSignal, TaskType, } from "./task-signal";
+import { INSTANCE_POOL, sharedTokenLedger, type TokenLedger, type TokenPoolScope, } from "./token-ledger";
 
 /** Surface class for the ToS pool rule. */
 export type SurfaceClass = "programming" | "non-programming";
@@ -53,6 +54,24 @@ export function isNonProgrammingSurface(taskType: TaskType,): boolean {
   return surfaceClass(taskType,) === "non-programming";
 }
 
+function findInstanceConfig(name: string, cfg?: Config,) {
+  const providers = cfg?.generation?.providers;
+  return providers?.openaiCompatible?.find((i,) => i.name === name) ??
+    (providers?.anthropic?.name === name ? providers.anthropic : undefined) ??
+    (providers?.ollamaNative?.name === name ? providers.ollamaNative : undefined);
+}
+
+/**
+ * Instance `tokensPerDay` cap for one registry name, or undefined when
+ * the instance is unconfigured or sets no cap (no cap = quota-only).
+ * @param name - registry provider/instance name
+ * @param cfg - server config, when available
+ * @returns the rolling 24h token cap, when configured
+ */
+export function instanceTokensPerDay(name: string, cfg?: Config,): number | undefined {
+  return findInstanceConfig(name, cfg,)?.tokensPerDay;
+}
+
 function isLocalUrl(baseUrl: string | undefined,): boolean {
   if (!baseUrl) { return false; }
   try {
@@ -73,10 +92,8 @@ function isLocalUrl(baseUrl: string | undefined,): boolean {
  * @returns the restriction, or undefined for unclassifiable endpoint names
  */
 export function instanceRestriction(name: string, cfg?: Config,): TosRestriction | undefined {
-  const providers = cfg?.generation?.providers;
-  if (providers?.ollamaNative?.name === name) { return "local"; }
-  const instance = providers?.openaiCompatible?.find((i,) => i.name === name) ??
-    (providers?.anthropic?.name === name ? providers.anthropic : undefined);
+  if (cfg?.generation?.providers?.ollamaNative?.name === name) { return "local"; }
+  const instance = findInstanceConfig(name, cfg,);
 
   if (instance) {
     return isLocalUrl(instance.baseUrl,) ? "local" : "unrestricted-api";
@@ -131,14 +148,41 @@ export interface CandidatePool<T,> {
   excluded: string[];
 }
 
+/** Optional ledger/model seams for {@link buildCandidatePool}. */
+export interface BuildCandidatePoolOpts<T,> {
+  /** Token ledger to probe; defaults to the shared ledger. */
+  ledger?: TokenLedger;
+  /** Ledger pool scope; defaults to the instance pool. */
+  scope?: TokenPoolScope;
+  /** Per-candidate ledger model; defaults to candidate.model, then the instance default model. */
+  modelFor?: (candidate: T,) => string;
+  /** Candidate name treated as pinned: exempt from cap and prognosis filters. */
+  pinnedName?: string;
+}
+
 /**
  * Build the candidate pool for one signal: ToS-filter BEFORE ranking, never
  * score-then-filter. Throws a named error when a non-empty candidate set is
  * emptied by the filter. Slice 7 (aux) entry point — same signature.
+ *
+ * Filter precedence (hard before soft; a pinned candidate is exempt from
+ * both ledger filters):
+ * 1. ToS restriction (throws the named empty-pool error when it empties).
+ * 2. D4 budget cap: an instance with `tokensPerDay` configured drops
+ *    candidates whose shared-ledger entry is exhausted at that cap
+ *    (instance pool; BYO user-pool debits never count toward it). This
+ *    may empty the pool — admitted `[]` flows to the downstream failure
+ *    path, with no fallback and no throw here.
+ * 3. D5 prognosis (interactive-turn only, when the signal carries
+ *    `estimatedTokens`): candidates whose remaining cap headroom is
+ *    below the estimate drop BEFORE ranking; if that would empty the
+ *    pool, the cap-filtered pool stands (provider 429-fold is the
+ *    backstop) — prognosis never empties the pool.
  * @param signal - caller-declared task signal
  * @param candidates - pool members (each carries its registry `name`)
  * @param cfg - server config for auth-mode proof, when available
  * @param acks - admin non-programming ack map; absent = no acks in force
+ * @param opts - ledger/scope/model/pin seams; defaults = shared ledger, instance pool
  * @returns admitted members plus exclusion codes
  * @throws {Error} named empty-pool error when the ToS filter excludes
  * every candidate from a non-empty candidate set
@@ -148,6 +192,7 @@ export function buildCandidatePool<T extends { name: string },>(
   candidates: readonly T[],
   cfg?: Config,
   acks: Readonly<Record<string, boolean>> = {},
+  opts: BuildCandidatePoolOpts<T> = {},
 ): CandidatePool<T> {
   if (!isNonProgrammingSurface(signal.taskType,) || candidates.length === 0) {
     return { admitted: [...candidates,], excluded: [], };
@@ -170,7 +215,35 @@ export function buildCandidatePool<T extends { name: string },>(
     );
   }
 
-  return { admitted, excluded, };
+  const ledger = opts.ledger ?? sharedTokenLedger;
+  const scope = opts.scope ?? INSTANCE_POOL;
+  const modelFor = opts.modelFor ??
+    ((c: T,): string => (c as { model?: string }).model ?? findInstanceConfig(c.name, cfg,)?.model ?? "");
+
+  const isPinned = (c: T,): boolean => opts.pinnedName !== undefined && c.name === opts.pinnedName;
+
+  let pool = admitted.filter((c,) =>
+    isPinned(c,) || !ledger.isExhausted({
+      scope,
+      provider: c.name,
+      model: modelFor(c,),
+      tokensPerDay: instanceTokensPerDay(c.name, cfg,),
+    },)
+  );
+
+  if (signal.taskType === "interactive-turn" && signal.estimatedTokens !== undefined && pool.length > 0) {
+    const estimate = signal.estimatedTokens;
+    const kept = pool.filter((c,) => {
+      if (isPinned(c,)) { return true; }
+      const cap = instanceTokensPerDay(c.name, cfg,);
+      if (cap === undefined) { return true; }
+      return ledger.remainingTokens({ scope, provider: c.name, model: modelFor(c,), tokensPerDay: cap, },) >= estimate;
+    },);
+
+    if (kept.length > 0) { pool = kept; }
+  }
+
+  return { admitted: pool, excluded, };
 }
 
 /** A per-chat provider/model pin read from `chats.gm_config`. */

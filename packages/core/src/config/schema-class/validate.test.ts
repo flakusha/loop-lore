@@ -280,6 +280,30 @@ describe("validate — ComfyUI video model pins", () => {
   });
 });
 
+describe("validate — provider tokensPerDay cap", () => {
+  function capConfig(tokensPerDay: number,) {
+    const cfg = defaults();
+    cfg.generation.providers.openaiCompatible = [{
+      name: "cap-p",
+      label: "Cap",
+      baseUrl: "https://api.example.com/v1",
+      model: "m1",
+      timeout: 1000,
+      retries: 0,
+      allowUserApiKey: true,
+      models: {},
+      tokensPerDay,
+    },];
+    return cfg;
+  }
+
+  test("accepts a positive cap and rejects zero/negative", () => {
+    expect(() => validate(capConfig(1000,),)).not.toThrow();
+    expect(() => validate(capConfig(0,),)).toThrow(/tokensPerDay/,);
+    expect(() => validate(capConfig(-5,),)).toThrow(/tokensPerDay/,);
+  });
+});
+
 describe("validate — rag caps", () => {
   test("accepts the default rag section", () => {
     expect(() => {

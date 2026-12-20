@@ -48,6 +48,13 @@ export interface ProviderInstanceConfig {
   allowedHosts?: string[];
   /** Known models (name → limits) */
   models: Record<string, ModelLimits>;
+  /**
+   * Rolling 24h token cap for auto-routed calls against this instance
+   * (shared token ledger, instance pool). Absent = no cap (quota-only).
+   * Applied uniformly per instance; BYO-key turns debit the per-user
+   * ledger pool and do not count toward this instance cap.
+   */
+  tokensPerDay?: number;
 }
 
 /** */

@@ -92,6 +92,18 @@ describe("shared token ledger", () => {
     expect(ledger.snapshot(INSTANCE_POOL,)[0]?.quotaResetAt,).toBeNull();
   });
 
+  test("remainingTokens reports cap headroom and unbounded without a cap", () => {
+    const ledger = new TokenLedger(() => 1_700_000_000_000);
+    const probe = { scope: INSTANCE_POOL, provider: "p", model: "m", };
+    expect(ledger.remainingTokens(probe,),).toBe(Number.POSITIVE_INFINITY,);
+    expect(ledger.remainingTokens({ ...probe, tokensPerDay: 1000, },),).toBe(1000,);
+    ledger.record({ ...probe, tokens: 600, },);
+    expect(ledger.remainingTokens({ ...probe, tokensPerDay: 1000, },),).toBe(400,);
+    ledger.record({ ...probe, tokens: 500, },);
+    expect(ledger.remainingTokens({ ...probe, tokensPerDay: 1000, },),).toBe(0,);
+    expect(ledger.isExhausted({ ...probe, tokensPerDay: 1000, },),).toBe(true,);
+  });
+
   test("BYO turn debits user pool not instance pool", async () => {
     registerProvider(BYO_PROVIDER, new MockLLMProvider(),);
     const req: GenerateRequest = {
