@@ -64,7 +64,7 @@ function makeApp(opts: {
   const queue = createWorktreeSlotQueue();
   return new Elysia({ name: `test-agent-worktree-${crypto.randomUUID()}`, },).use(worktreeRoutes({
     database: db,
-    repoRoot: "/tmp/loop-lore-agent-worktree",
+    repoRoot: "/tmp/loop-lore/agent-worktree",
     perTokenLimiter: createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     globalLimiter: createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     spawnWorktree: opts.spawn ?? (async () => {

@@ -581,7 +581,7 @@ describeOrSkip("start", () => {
       server: {
         port,
         host: "127.0.0.1",
-        tls: { key: "/tmp/loop-lore-test/key.pem", cert: "/tmp/loop-lore-test/cert.pem", },
+        tls: { key: "/tmp/loop-lore/start-test/key.pem", cert: "/tmp/loop-lore/start-test/cert.pem", },
       },
     };
 
@@ -599,7 +599,7 @@ describeOrSkip("start", () => {
       server: {
         port,
         host: "127.0.0.1",
-        tls: { key: "/tmp/loop-lore-test/key.pem", cert: "/tmp/loop-lore-test/cert.pem", },
+        tls: { key: "/tmp/loop-lore/start-test/key.pem", cert: "/tmp/loop-lore/start-test/cert.pem", },
       },
     };
 

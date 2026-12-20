@@ -22,8 +22,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
+import { appTmpRoot, } from "../src/test-utils/tmp-root";
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 
@@ -285,7 +285,7 @@ export function ensureBuilt(root: string, source: BuiltSource, dryRun: boolean, 
       `would download ${built.url} (sha256 ${built.sha256}) and extract ${built.files.length} file(s) into vendor/${source.name}`,
     );
   }
-  const temp = mkdtempSync(join(tmpdir(), `loop-lore-vendor-${source.name}-`,),);
+  const temp = mkdtempSync(join(appTmpRoot("vendor",), `built-${source.name}-`,),);
   let stage: string | undefined;
   try {
     const archive = join(temp, `release.${built.archive}`,);

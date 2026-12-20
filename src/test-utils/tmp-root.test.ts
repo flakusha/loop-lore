@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
-import { appTmpRoot, } from "./tmp-root";
+import { appTmpBase, appTmpRoot, } from "./tmp-root";
 
 describe("appTmpRoot", () => {
   test("creates an isolated subsystem directory under the configured base", () => {
@@ -27,6 +27,15 @@ describe("appTmpRoot", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
     }
+  });
+
+  test("every subsystem shares one loop-lore parent and appTmpBase is pure", () => {
+    const subsystem = `tmp-root-pure-${crypto.randomUUID()}`;
+    const sibling = `tmp-root-sibling-${crypto.randomUUID()}`;
+    const root = appTmpBase(subsystem,);
+    expect(path.basename(path.dirname(root,),),).toBe("loop-lore",);
+    expect(path.dirname(appTmpBase(sibling,),),).toBe(path.dirname(root,),);
+    expect(existsSync(root,),).toBe(false,);
   });
 
   test("honors an override and rejects a symlink escape", () => {

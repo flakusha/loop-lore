@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { appTmpBase, } from "../src/test-utils/tmp-root";
 import { type CommandRunner, planBuild, resolveSource, runBuild, } from "./vendor-build.js";
 import { parseManifest, } from "./vendor.js";
 
@@ -39,7 +40,7 @@ function recorder(calls: string[][],): CommandRunner {
 
 function planFor(label: string, name: string, platform?: NodeJS.Platform,) {
   const plan = planBuild(root(label,), sourcesFor(name,), { name, platform, },);
-  tempRoots.push(join(tmpdir(), `loop-lore-vendor-${name}`,),);
+  tempRoots.push(join(appTmpBase("vendor",), name,),);
   return plan;
 }
 
@@ -129,8 +130,8 @@ describe("vendor build planning", () => {
       } else { expect(plan.argv[0],).toContain(`-DCMAKE_INSTALL_RPATH=${rpath}`,); }
       expect(plan.argv[1],).toEqual(["cmake", "--build", plan.buildDir, "--config", "Release", "--parallel",],);
       expect(plan.argv[2],).toEqual(["cmake", "--install", plan.buildDir,],);
-      expect(plan.buildDir.startsWith(join(tmpdir(),),),).toBe(true,);
-      expect(plan.stagingDir.startsWith(join(tmpdir(),),),).toBe(true,);
+      expect(plan.buildDir.startsWith(join(appTmpBase("vendor",), plan.name,),),).toBe(true,);
+      expect(plan.stagingDir.startsWith(join(appTmpBase("vendor",), plan.name,),),).toBe(true,);
       expect(plan.sourceDir,).toBe(join(plan.targetDir,),);
       expect(plan.targetBinary,).toBe(
         join(plan.targetDir, "bin", platform === "win32" ? "llama-server.exe" : "llama-server",),

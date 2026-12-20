@@ -289,7 +289,7 @@ describe("safeModeResponse", () => {
 describe("default integrity paths", () => {
   test("uses the per-instance state dir and the published filenames", () => {
     const env = {
-      LOOP_LORE_STATE_DIR: "/tmp/loop-lore-integrity-paths",
+      LOOP_LORE_STATE_DIR: "/tmp/loop-lore/integrity-paths",
       LOOP_LORE_INSTANCE: "test-instance",
     };
 

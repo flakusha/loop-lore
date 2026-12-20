@@ -2,18 +2,31 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Shared machine-temp root: every temp artifact lives under one app-owned dir.
- * @param subsystem - child bucket (test, honkbox, fake-acp, db-schema)
+ * Pure machine-temp root resolution: every temp artifact lives under one
+ * app-owned dir. Performs no filesystem writes.
+ * @param subsystem - child bucket (test, honkbox, fake-acp, db-schema, vendor)
  * @returns honored LOOP_LORE_TMP_ROOT (trimmed) or tmpdir(), joined with loop-lore/<subsystem>
  */
 import fs from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, resolve, sep, } from "node:path";
 
-export function appTmpRoot(subsystem: string,): string {
+export function appTmpBase(subsystem: string,): string {
   const override = process.env.LOOP_LORE_TMP_ROOT?.trim();
   const base = override ? override : tmpdir();
-  const root = resolve(join(base, "loop-lore", subsystem,),);
+  return resolve(join(base, "loop-lore", subsystem,),);
+}
+
+/**
+ * Shared machine-temp root, created on demand.
+ * @param subsystem - child bucket under loop-lore/
+ * @returns absolute path to the created subsystem directory.
+ * @throws {Error} When the resolved root is a symlink or escapes the temp base.
+ */
+export function appTmpRoot(subsystem: string,): string {
+  const root = appTmpBase(subsystem,);
+  const override = process.env.LOOP_LORE_TMP_ROOT?.trim();
+  const base = override ? override : tmpdir();
   fs.mkdirSync(root, { recursive: true, mode: 0o700, },);
   if (fs.lstatSync(root,).isSymbolicLink()) {
     throw new Error(`appTmpRoot escaped base: ${root}`,);

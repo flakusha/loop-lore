@@ -11,9 +11,9 @@
 // vendor/<name> bin/ plus lib64/. No symlinks, no PATH mutation, no network.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, } from "node:fs";
-import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { choice, flag, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
+import { appTmpBase, } from "../src/test-utils/tmp-root";
 import { parseManifest, type VendorSource, } from "./vendor.js";
 
 export type Backend = "vulkan" | "metal" | "cpu";
@@ -97,7 +97,7 @@ export function planBuild(root: string, sources: VendorSource[], options: BuildO
   if (!BACKENDS.includes(backend,)) {
     throw new Error(`invalid backend ${JSON.stringify(backend,)} (expected ${BACKENDS.join("|",)})`,);
   }
-  const tempRoot = join(tmpdir(), `loop-lore-vendor-${source.name}`,);
+  const tempRoot = join(appTmpBase("vendor",), source.name,);
   const buildDir = join(tempRoot, "build",);
   const stagingDir = join(tempRoot, "install",);
   const rpath = platform === "linux"

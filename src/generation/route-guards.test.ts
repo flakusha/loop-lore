@@ -39,7 +39,7 @@ const { cancelledGenerationResponse, refuseIfStorageFull, } = await import("./ro
 
 const fitOpts = {
   database: {} as never,
-  uploadDir: "/tmp/loop-lore-guards",
+  uploadDir: "/tmp/loop-lore/guards",
   estimatedBytes: 10,
   assetType: AssetType.Image,
 };
