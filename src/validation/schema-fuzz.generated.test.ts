@@ -438,6 +438,13 @@ describe("AdminFederationClassCell", () => {
     checkJsonRoundTrip(validation_responsesFederation.AdminFederationClassCell,));
 });
 
+describe("AdminFederationInstance", () => {
+  test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationInstance,));
+
+  test("survives a JSON round-trip", async () =>
+    checkJsonRoundTrip(validation_responsesFederation.AdminFederationInstance,));
+});
+
 describe("AdminFederationMatrix", () => {
   test("accepts generated values", async () => checkAllValid(validation_responsesFederation.AdminFederationMatrix,));
 
@@ -3445,4 +3452,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 536 schemas discovered across 654 module(s).
+// 537 schemas discovered across 654 module(s).
