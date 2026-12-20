@@ -8,7 +8,9 @@ import type { Kysely, } from "kysely";
 import { AssetVisibility, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import { getChildLogger, } from "../../../../../src/logger";
+import type { EmbedFn, } from "../../../../../src/rag/ingest/types";
 import { uid, } from "../../../../../src/utils";
+import { syncAssetRagText, } from "./rag-text";
 import type { AssetRecord, ShareAssetOpts, ShareRecord, UnshareAssetOpts, UpdateVisibilityOpts, } from "./types";
 
 /**
@@ -44,6 +46,7 @@ export async function updateAssetMetadata({
   alt_text,
   license,
   attribution,
+  ragEmbed,
 }: {
   database: Kysely<DB>;
   assetId: string;
@@ -51,6 +54,7 @@ export async function updateAssetMetadata({
   alt_text?: string | null;
   license?: string | null;
   attribution?: string | null;
+  ragEmbed?: EmbedFn;
 },): Promise<AssetRecord | null> {
   const asset = await database.selectFrom("assets",).selectAll().where("id", "=", assetId,).executeTakeFirst();
   if (!asset) { return null; }
@@ -62,6 +66,20 @@ export async function updateAssetMetadata({
   if (Object.keys(patch,).length === 0) { return asset as AssetRecord; }
   await database.updateTable("assets",).set(patch,).where("id", "=", assetId,).execute();
   const updated = await database.selectFrom("assets",).selectAll().where("id", "=", assetId,).executeTakeFirst();
+
+  // Keep the asset_text RAG document in step with alt_text edits.
+  // Best-effort: the metadata write already committed.
+  if (alt_text !== undefined && updated) {
+    try {
+      await syncAssetRagText(database, updated as AssetRecord, ragEmbed,);
+    } catch (error: unknown) {
+      getChildLogger("assets/service/shares",)?.warn("asset rag sync failed", {
+        assetId,
+        error: error instanceof Error ? error.message : String(error,),
+      },);
+    }
+  }
+
   return (updated as AssetRecord | undefined) ?? null;
 }
 

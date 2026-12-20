@@ -15,6 +15,7 @@ import type {
   StorageBackend,
 } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
+import type { EmbedFn, } from "../../../../../src/rag/ingest/types";
 
 /** */
 export interface AssetRecord {
@@ -86,6 +87,8 @@ export interface CreateAssetOpts {
   uploadDir: string;
   /** Compute a perceptual hash for image uploads (opt-in, best-effort; never part of the dedup key). */
   perceptualHash?: boolean;
+  /** Embedder for the asset_text RAG producer (defaults to the shared provider). */
+  ragEmbed?: EmbedFn;
 }
 
 /** */

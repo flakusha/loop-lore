@@ -13,6 +13,7 @@ import type { AnyColumn, } from "kysely";
 import { encryptAssetBlob, } from "../../../../../src/crypto/asset-encryption";
 import { AssetVisibility, StorageBackend, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
+import { getChildLogger, } from "../../../../../src/logger";
 import { scheduleAssetUploadBackup, } from "../../../../../src/resource/backup-scheduler";
 import { uid, } from "../../../../../src/utils";
 import { isEncryptedAsset, } from "../encryption";
@@ -20,6 +21,7 @@ import { extractImageMetadata, } from "../metadata";
 import { initialAlphaStatus, } from "./alpha-status";
 import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
 import { computePerceptualHash, } from "./phash";
+import { syncAssetRagText, } from "./rag-text";
 import { writeThumbnail, } from "./thumbnail";
 import { seedBaseTransform, } from "./transforms";
 import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
@@ -84,7 +86,7 @@ export function hashBuffer(buffer: Buffer,): string {
  * @throws {Error} when a non-public encryption tier lacks chat key material, or the row insert fails
  */
 export async function createAsset(
-  { database, input, perceptualHash, uploadDir, }: CreateAssetOpts,
+  { database, input, perceptualHash, ragEmbed, uploadDir, }: CreateAssetOpts,
 ): Promise<CreateAssetResult> {
   // Content hash for idempotent upload detection. Callers that already hashed
   // the bytes (persist-generated keys the on-disk filename on it) pass it in
@@ -343,6 +345,16 @@ export async function createAsset(
         ...quota,
       },);
 
+      // Best-effort asset_text RAG sync for the winning row (idempotent).
+      try {
+        await syncAssetRagText(database, existing as AssetRecord, ragEmbed,);
+      } catch (error: unknown) {
+        getChildLogger("assets/service/create",)?.warn("asset rag sync failed", {
+          assetId: existing.id,
+          error: error instanceof Error ? error.message : String(error,),
+        },);
+      }
+
       return { asset: existing, duplicate: true, };
     }
 
@@ -436,6 +448,17 @@ export async function createAsset(
     sizeBytes: asset.size_bytes,
     ...freshQuota,
   },);
+
+  // Best-effort asset_text RAG sync: a RAG/embed failure must not fail
+  // the upload (the row is committed; retrieval is a derivative).
+  try {
+    await syncAssetRagText(database, asset, ragEmbed,);
+  } catch (error: unknown) {
+    getChildLogger("assets/service/create",)?.warn("asset rag sync failed", {
+      assetId: asset.id,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+  }
 
   return { asset, duplicate: reusedLocalCopy, };
 }

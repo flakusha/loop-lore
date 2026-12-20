@@ -16,6 +16,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **RAG producers for assets and OpenWebUI knowledge (F5):** uploaded assets now mirror their alt text and filename into the RAG store as a user-scoped document (world/chat scope stamped only from active asset links, removed on asset delete, refreshed on alt-text edits), the dropped free-text note source kind is gone (RQ-2), and the OpenWebUI knowledge re-embed gains a production caller that ingests record text with rebuilt embeddings under an explicit opt-in (source vectors are never imported).
+
 - **Opt-in perceptual hash for image assets:** `assets.perceptualHash` (`ASSETS_PERCEPTUALHASH`, default off) stores a versioned 8x8 dHash (`dhash8x8:v1:<hex>`) on uploaded image assets as a similarity signal only - never part of the SHA-256 dedup key - skipping encrypted assets and backfilling a NULL hash on a dedupe hit, while a decode failure or the bounded timeout leaves the upload intact with a NULL value.
 - **Admin audit-log export and 365-day retention purge:** `GET /api/admin/audit/export?format=json|csv` (admin.system only, plus the NSFW capability for nsfw.gate.* filters) exports an explicit field allowlist with inline secrets/PII scrubbed and raw payload columns (meta, user/session/request ids) never selected; `runAuditRetentionPurge` in `src/logger/audit-retention.ts` purges audit rows older than 365 days via the chunked log-retention pass.
 

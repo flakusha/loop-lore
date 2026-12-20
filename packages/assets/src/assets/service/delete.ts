@@ -16,6 +16,7 @@ import { MATTING_SOURCE_LABEL, } from "../../../../../src/generation/matting/ser
 import { getChildLogger, } from "../../../../../src/logger";
 import { discardAssetBackups, } from "../../../../../src/resource/asset-backup-cleanup";
 import { deleteFile, } from "./file-system";
+import { removeAssetRagText, } from "./rag-text";
 import { deleteAssetTags, } from "./tags";
 import type { DeleteAssetOpts, } from "./types";
 
@@ -117,6 +118,18 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
     await deleteAssetTags(trx, assetId,);
     await trx.deleteFrom("assets",).where("id", "=", assetId,).execute();
   },);
+
+  // Best-effort: drop the asset_text RAG document with the row. A failure
+  // here leaves a stale searchable doc, never a failed delete.
+  try {
+    await removeAssetRagText(database, assetId,);
+  } catch (error: unknown) {
+    getLog()?.warn("asset rag cleanup failed", {
+      assetId,
+      ownerId: asset.owner_id,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+  }
 
   // Best-effort: cancel scheduled asset backups and drop the rows already
   // stored. Asset-upload backups live in backup_records (resource_type='asset')

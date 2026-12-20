@@ -23,7 +23,7 @@ import { jsonStringifyOr, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
 import { chunkText, } from "./chunk";
 import { hashText, } from "./hash";
-import type { EmbedFn, IngestOptions, IngestResult, RagDocumentInput, } from "./types";
+import type { EmbedFn, IngestOptions, IngestResult, RagDocumentInput, RagSourceKind, } from "./types";
 
 const encoder = new TextEncoder();
 
@@ -63,11 +63,28 @@ export async function ingestRagDocument(
 
   const existing = await db
     .selectFrom("rag_documents",)
-    .select(["content_hash", "status", "chunk_count",],)
+    .select(["content_hash", "status", "chunk_count", "scope_user_id", "scope_world_id", "scope_chat_id",],)
     .where("id", "=", documentId,)
     .executeTakeFirst();
 
   if (existing?.content_hash === contentHash && existing.status === "ready") {
+    // Identical content: no chunk/embed writes. Scope is document state,
+    // though — a producer re-stamp (e.g. an asset gaining a world link)
+    // refreshes the scope columns in place.
+    const scopeUserId = input.scope?.userId ?? null;
+    const scopeWorldId = input.scope?.worldId ?? null;
+    const scopeChatId = input.scope?.chatId ?? null;
+    if (
+      existing.scope_user_id !== scopeUserId ||
+      existing.scope_world_id !== scopeWorldId ||
+      existing.scope_chat_id !== scopeChatId
+    ) {
+      await db.updateTable("rag_documents",)
+        .set({ scope_user_id: scopeUserId, scope_world_id: scopeWorldId, scope_chat_id: scopeChatId, },)
+        .where("id", "=", documentId,)
+        .execute();
+    }
+
     return { documentId, status: "unchanged", chunks: existing.chunk_count, embeddingIds: [], };
   }
 
@@ -181,4 +198,25 @@ export async function ingestRagDocument(
   },);
 
   return { documentId, status: "ingested", chunks: chunks.length, embeddingIds, };
+}
+
+/**
+ * Remove the stored document for one source identity (chunks, embeddings
+ * and FTS rows cascade). Idempotent: false when nothing was stored.
+ * @param db - Database handle.
+ * @param sourceKind - document source kind
+ * @param sourceId - document source id (trimmed like ingest)
+ * @returns true when a document row was deleted
+ */
+export async function removeRagDocument(
+  db: Kysely<DB>,
+  sourceKind: RagSourceKind,
+  sourceId: string,
+): Promise<boolean> {
+  const trimmed = sourceId.trim();
+  if (!trimmed) { return false; }
+
+  const documentId = `ragdoc_${hashText(`${sourceKind}\u0000${trimmed}`,)}`;
+  const result = await db.deleteFrom("rag_documents",).where("id", "=", documentId,).executeTakeFirst();
+  return Number(result.numDeletedRows,) > 0;
 }

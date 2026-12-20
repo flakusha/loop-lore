@@ -9,7 +9,6 @@
 export type RagSourceKind =
   | "openwebui_knowledge"
   | "asset_text"
-  | "note"
   | "manual";
 
 /** Optional ownership scope stored on the document row. */

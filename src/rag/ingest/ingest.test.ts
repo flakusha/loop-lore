@@ -124,6 +124,25 @@ describe("ingestRagDocument", () => {
     expect(await chunkIds(first.documentId,),).toEqual(before,);
   });
 
+  test("identical content with a new scope refreshes scope columns only", async () => {
+    const base = doc({ scope: { userId: "user-1", }, },);
+    const first = await ingestRagDocument(db, fakeEmbed, base,);
+    const before = await chunkIds(first.documentId,);
+
+    const second = await ingestRagDocument(db, fakeEmbed, {
+      ...base,
+      scope: { userId: "user-1", worldId: "world-2", },
+    },);
+    expect(second.status,).toBe("unchanged",);
+    expect(await chunkIds(first.documentId,),).toEqual(before,);
+
+    const row = await db.selectFrom("rag_documents",).select(["scope_user_id", "scope_world_id",],)
+      .where("id", "=", first.documentId,).executeTakeFirst();
+
+    expect(row?.scope_user_id,).toBe("user-1",);
+    expect(row?.scope_world_id,).toBe("world-2",);
+  });
+
   test("normalises line endings so CRLF and LF are the same content", async () => {
     const sourceId = `src-${crypto.randomUUID()}`;
     const lf = await ingestRagDocument(db, fakeEmbed, doc({ sourceId, text: "line one\nline two", },),);

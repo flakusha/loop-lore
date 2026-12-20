@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { Database, } from "bun:sqlite";
 import type { Kysely, } from "kysely";
 import fs from "node:fs";
 import path from "node:path";
 import type { DB, } from "../db/schema";
+import {
+  type OpenWebUiKnowledgeReembedPlan,
+  reembedOpenWebUiKnowledgeFromDb,
+} from "../integrations/openwebui-import/knowledge-reembed";
 import { embedText, } from "../memory/embed-provider";
 import { hashText, } from "./ingest/hash";
 import { ingestRagDocument, } from "./ingest/ingest";
-import type { EmbedFn, IngestOptions, RagDocumentInput, } from "./ingest/types";
+import type { EmbedFn, IngestOptions, RagDocumentInput, RagScope, } from "./ingest/types";
 
 /**
  * Structural mirror of S7's `OpenWebUiKnowledgeSourceRecord`
@@ -57,6 +62,12 @@ export interface CreateOpenWebUiKnowledgeIngestOptions {
   db: Kysely<DB>;
   sourceRoot: string;
   embed?: EmbedFn;
+  /**
+   * Retrieval scope for ingested documents: a constant, or a per-record
+   * resolver (e.g. mapping the OpenWebUI source user to a loop-lore user).
+   * Omitted = unscoped documents (previous behaviour).
+   */
+  scope?: RagScope | ((record: OpenWebUiKnowledgeSourceRecord,) => RagScope | undefined);
   /** Maximum source file size in bytes. Defaults to 1 MiB. */
   maxBytes?: number;
   model?: string;
@@ -233,8 +244,12 @@ export function createOpenWebUiKnowledgeIngestFn(
         sourceFileId: textValue(record.sourceFileId,),
         openwebuiSourceId: textValue(record.sourceId,),
         filename: textValue(record.filename,),
+        sourceUserId: textValue(record.sourceUserId,),
       },
     };
+
+    const scope = typeof options.scope === "function" ? options.scope(record,) : options.scope;
+    if (scope !== undefined) { input.scope = scope; }
 
     if (typeof record.mimeType === "string" && record.mimeType.trim() !== "") {
       input.mimeType = record.mimeType.trim();
@@ -261,4 +276,59 @@ export function createOpenWebUiKnowledgeIngestFn(
       return { status: "failed", reason: `unexpected_error: ${safeMessage}`, };
     }
   };
+}
+
+/** Options for {@link reembedOpenWebUiKnowledgeIntoRag}. */
+export interface ReembedOpenWebUiKnowledgeIntoRagOptions
+  extends Omit<CreateOpenWebUiKnowledgeIngestOptions, "sourceRoot">
+{
+  /** Explicit opt-in. Must be true to ingest; otherwise a no-op plan (existing enable flag). */
+  optIn?: boolean;
+  /** Restrict to one OpenWebUI user id (best-effort, when column exists). */
+  userId?: string;
+  /** Home path to redact from warning strings. Pass null to disable. */
+  homePath?: string | null;
+}
+
+/**
+ * Production caller: run the OpenWebUI knowledge re-embed against an open
+ * source DB and ingest each record text into the loop-lore RAG store via
+ * {@link createOpenWebUiKnowledgeIngestFn}. Source vectors are never
+ * imported (text only, rebuilt embeddings); without optIn no source file
+ * is read and no ingest happens. Per-record failures degrade to failed
+ * counts + warnings inside the re-embed loop, never a batch abort.
+ * Caller owns the source DB/snapshot lifecycle.
+ * @param sourceDb - read-only OpenWebUI source database
+ * @param sourceRoot - OpenWebUI source root confining record paths
+ * @param options - RAG store, embedder, scope resolver and opt-in knobs
+ * @returns the re-embed plan with per-record ingest outcomes
+ */
+export async function reembedOpenWebUiKnowledgeIntoRag(
+  sourceDb: Database,
+  sourceRoot: string,
+  options: ReembedOpenWebUiKnowledgeIntoRagOptions,
+): Promise<OpenWebUiKnowledgeReembedPlan> {
+  const ingestRecord = createOpenWebUiKnowledgeIngestFn({
+    db: options.db,
+    sourceRoot,
+    ...(options.embed !== undefined ? { embed: options.embed, } : {}),
+    ...(options.scope !== undefined ? { scope: options.scope, } : {}),
+    ...(options.model !== undefined ? { model: options.model, } : {}),
+    ...(options.maxBytes !== undefined ? { maxBytes: options.maxBytes, } : {}),
+    ...(options.maxChunkChars !== undefined ? { maxChunkChars: options.maxChunkChars, } : {}),
+    ...(options.overlapChars !== undefined ? { overlapChars: options.overlapChars, } : {}),
+  },);
+
+  return reembedOpenWebUiKnowledgeFromDb(sourceDb, sourceRoot, {
+    ...(options.optIn !== undefined ? { optIn: options.optIn, } : {}),
+    ...(options.userId !== undefined ? { userId: options.userId, } : {}),
+    ...(options.homePath !== undefined ? { homePath: options.homePath, } : {}),
+    ingest: async (record,) => {
+      const result = await ingestRecord(record,);
+      return {
+        status: result.status,
+        ...(result.reason !== undefined ? { error: result.reason, } : {}),
+      };
+    },
+  },);
 }

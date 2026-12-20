@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,6 +11,7 @@ import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import {
   createOpenWebUiKnowledgeIngestFn,
   type OpenWebUiKnowledgeSourceRecord,
+  reembedOpenWebUiKnowledgeIntoRag,
 } from "./openwebui";
 
 let fixture: TestDb;
@@ -262,5 +264,86 @@ describe("createOpenWebUiKnowledgeIngestFn", () => {
     expect(docs[0]!.source_id,).toBe("file-good.md",);
     const chunks = await fixture.db.selectFrom("rag_chunks",).selectAll().execute();
     expect(chunks.every((chunk,) => chunk.content.includes("good knowledge text",)),).toBe(true,);
+  });
+});
+
+describe("reembedOpenWebUiKnowledgeIntoRag (production composition)", () => {
+  function makeCompositionSourceDb(): Database {
+    const db = new Database(path.join(root, "webui.db",),);
+    db.exec(`
+      CREATE TABLE knowledge (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, description TEXT, data TEXT);
+      CREATE TABLE knowledge_file (id TEXT PRIMARY KEY, knowledge_id TEXT, file_id TEXT, user_id TEXT);
+      CREATE TABLE file (id TEXT PRIMARY KEY, user_id TEXT, filename TEXT, path TEXT, hash TEXT, data TEXT, meta TEXT);
+    `,);
+
+    db.prepare("INSERT INTO knowledge (id, user_id, name, description, data) VALUES (?, ?, ?, ?, ?)",)
+      .run("k1", "u1", "Docs", null, null,);
+
+    db.prepare("INSERT INTO file (id, user_id, filename, path, hash, data, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",)
+      .run("f1", "u1", "a.txt", "uploads/a.txt", null, null, null,);
+
+    db.prepare("INSERT INTO knowledge_file (id, knowledge_id, file_id, user_id) VALUES (?, ?, ?, ?)",)
+      .run("kf1", "k1", "f1", "u1",);
+
+    return db;
+  }
+
+  test("opted-in composition ingests scoped text with rebuilt embeddings", async () => {
+    writeSource("uploads/a.txt", "alpha knowledge body ".repeat(20,),);
+    const sourceDb = makeCompositionSourceDb();
+    const fake = fakeEmbed();
+
+    const plan = await reembedOpenWebUiKnowledgeIntoRag(sourceDb, root, {
+      db: fixture.db,
+      embed: fake.embed,
+      model: "fake-model",
+      optIn: true,
+      scope: (record,) => record.sourceUserId === "u1" ? { userId: "loop-user-1", } : undefined,
+    },);
+
+    expect(plan.counts.ingested,).toBe(1,);
+    expect(plan.counts.failed,).toBe(0,);
+
+    const doc = await fixture.db.selectFrom("rag_documents",).selectAll()
+      .where("source_kind", "=", "openwebui_knowledge",).executeTakeFirst();
+
+    expect(doc?.scope_user_id,).toBe("loop-user-1",);
+
+    const chunks = await fixture.db.selectFrom("rag_chunks",).select("content",)
+      .where("document_id", "=", doc!.id,).execute();
+
+    expect(chunks.map((c,) => c.content).join("\n",),).toContain("alpha knowledge body",);
+
+    // Rebuilt embeddings only: fake model/dimensions, never source vectors.
+    const embeddings = await fixture.db
+      .selectFrom("rag_chunk_embeddings",)
+      .innerJoin("rag_chunks", "rag_chunks.id", "rag_chunk_embeddings.chunk_id",)
+      .select(["rag_chunk_embeddings.model", "rag_chunk_embeddings.dimensions",],)
+      .where("rag_chunks.document_id", "=", doc!.id,)
+      .execute();
+
+    expect(embeddings.length,).toBeGreaterThan(0,);
+    expect(embeddings[0]?.model,).toBe("fake-model",);
+    expect(embeddings[0]?.dimensions,).toBe(2,);
+
+    sourceDb.close();
+  });
+
+  test("without opt-in the composition is a no-op", async () => {
+    writeSource("uploads/a.txt", "alpha knowledge body ".repeat(20,),);
+    const sourceDb = makeCompositionSourceDb();
+    const fake = fakeEmbed();
+
+    const plan = await reembedOpenWebUiKnowledgeIntoRag(sourceDb, root, {
+      db: fixture.db,
+      embed: fake.embed,
+    },);
+
+    expect(plan.counts.ingested,).toBe(0,);
+    const docs = await fixture.db.selectFrom("rag_documents",).select("id",).execute();
+    expect(docs,).toHaveLength(0,);
+    expect(fake.texts,).toHaveLength(0,);
+
+    sourceDb.close();
   });
 });

@@ -379,7 +379,7 @@ describe("retrieveRagContext", () => {
   test("createRagService applies default hooks and exposes ingest", async () => {
     const service = createRagService({ db: fixture.db, embed: embedQuery, model: MODEL, },);
     const result = await service.ingest(
-      { sourceKind: "note", sourceId: "svc-1", text: "alpha service", scope: SCOPE, },
+      { sourceKind: "manual", sourceId: "svc-1", text: "alpha service", scope: SCOPE, },
       {
         maxChunkChars: 100,
         overlapChars: 0,

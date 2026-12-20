@@ -11,7 +11,7 @@ import type { DB, } from "../db";
 import { embedText, } from "../memory/embed-provider";
 import { backfillRagEmbeddings, } from "./ingest/backfill";
 import type { RagBackfillOptions, RagBackfillSummary, } from "./ingest/backfill";
-import { ingestRagDocument, } from "./ingest/ingest";
+import { ingestRagDocument, removeRagDocument, } from "./ingest/ingest";
 import { reindexRagDocument, } from "./ingest/reindex";
 import type { ReindexOptions, } from "./ingest/reindex";
 import type {
@@ -40,6 +40,7 @@ export interface RagServiceOptions {
 export interface RagService {
   retrieve(query: string, opts?: RetrieveOpts,): Promise<RetrievedChunk[]>;
   ingest(input: RagDocumentInput, options?: IngestOptions,): Promise<IngestResult>;
+  remove(sourceKind: RagDocumentInput["sourceKind"], sourceId: string,): Promise<boolean>;
   reindex(documentId: string, options?: ReindexOptions,): Promise<IngestResult>;
   backfill(options?: RagBackfillOptions,): Promise<RagBackfillSummary>;
 }
@@ -64,6 +65,9 @@ export function createRagService(options: RagServiceOptions,): RagService {
     return ingestRagDocument(options.db, options.embed ?? embedText, input, merged,);
   };
 
+  const remove = (sourceKind: RagDocumentInput["sourceKind"], sourceId: string,) =>
+    removeRagDocument(options.db, sourceKind, sourceId,);
+
   const reindex = (documentId: string, reindexOptions: ReindexOptions = {},): Promise<IngestResult> => {
     const merged: ReindexOptions = { ...reindexOptions, };
     if (merged.model === undefined && options.model !== undefined) { merged.model = options.model; }
@@ -76,5 +80,5 @@ export function createRagService(options: RagServiceOptions,): RagService {
     return backfillRagEmbeddings(options.db, options.embed ?? embedText, merged,);
   };
 
-  return { retrieve, ingest, reindex, backfill, };
+  return { retrieve, ingest, remove, reindex, backfill, };
 }
