@@ -14,10 +14,14 @@
 // submit/chip clicks with `replaceState`. `in` (surface) is distinct from
 // federation `scope` (instance) — they compose and are never merged.
 
+import { DSL_FIELDS, DSL_SURFACES, } from "../../search/dsl";
+import type { DslFieldSpec, } from "../../search/dsl";
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
 import { applySuggestion, computeSuggestions, type SuggestResult, } from "./omni-suggest";
 import type {
+  OmniHelpField,
+  OmniNoticeGroup,
   OmniSearchNotice,
   OmniSearchResults,
   OmniSearchState,
@@ -26,6 +30,8 @@ import type {
 
 const EMPTY_RESULTS: OmniSearchResults = { chats: [], messages: [], assets: [], characters: [], };
 const SURFACES: readonly OmniSearchSurface[] = ["chats", "messages", "assets", "characters",];
+/** Surfaces that browse when a chip is selected with an empty query (X-3). */
+const BROWSE_SURFACES: readonly OmniSearchSurface[] = ["assets", "messages",];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -36,12 +42,142 @@ function isSurface(value: string,): value is OmniSearchSurface {
   return value === "everywhere" || (SURFACES as readonly string[]).includes(value,);
 }
 
+/**
+ * @param spec - field registry entry
+ * @returns Surfaces where this field is supported (not `missing`).
+ */
+function supportedSurfaces(spec: DslFieldSpec,): string[] {
+  return DSL_SURFACES.filter((surface,) => {
+    const support = spec.surfaces[surface];
+    return support !== undefined && support.status !== "missing";
+  },);
+}
+
+/** DSL help fields generated from the single-source registry (X-7). */
+const HELP_FIELDS: readonly OmniHelpField[] = Object.entries(DSL_FIELDS,)
+  .map(([name, spec,],): OmniHelpField | null => {
+    const surfaces = supportedSurfaces(spec,);
+    if (surfaces.length === 0) { return null; }
+    return { name, kind: spec.kind, detail: `${spec.kind} · ${surfaces.join(", ",)}`, };
+  },)
+  .filter((field,): field is OmniHelpField => field !== null);
+
+/** Example queries shown next to the generated field list (A3: hard-coded once). */
+const HELP_EXAMPLES: readonly string[] = [
+  "in:assets type:image width:>=1024",
+  "in:messages role:assistant created:>=2026-01-01",
+  "in:chats participant:alice",
+];
+
+/**
+ * Run-completion announcement text for the polite live region (X-6).
+ * @param results - grouped results from the last successful run
+ * @returns Localized summary text
+ */
+function announcementFor(results: OmniSearchResults,): string {
+  const total = results.chats.length + results.messages.length + results.assets.length +
+    results.characters.length;
+
+  if (total === 0) { return t("search.announce.noResults",); }
+
+  const summary = [
+    `${t("search.chats",)} ${results.chats.length}`,
+    `${t("search.messages",)} ${results.messages.length}`,
+    `${t("search.assets",)} ${results.assets.length}`,
+    `${t("search.characters",)} ${results.characters.length}`,
+  ].join(", ",);
+
+  return t("search.announce.results", { count: total, summary, },);
+}
+
+/**
+ * Localized label for a notice code; unknown codes render raw (U4b).
+ * @param code - notice code from the backend
+ * @returns localized label or the raw code
+ */
+function noticeLabel(code: string,): string {
+  switch (code) {
+    case "unknown-field":
+      return t("search.notice.unknownField",);
+    case "unsupported-field":
+      return t("search.notice.unsupportedField",);
+    case "bad-range":
+      return t("search.notice.badRange",);
+    case "malformed":
+      return t("search.notice.malformed",);
+    case "clause-cap":
+      return t("search.notice.clauseCap",);
+    case "unresolved-value":
+      return t("search.notice.unresolvedValue",);
+    case "conflicting-scope":
+      return t("search.notice.conflictingScope",);
+    default:
+      return code;
+  }
+}
+
+/**
+ * Render one notice as a localized line with its field appended when present.
+ * @param notice - backend DSL notice
+ * @returns localized notice text
+ */
+function noticeText(notice: OmniSearchNotice,): string {
+  const code = typeof notice.code === "string" ? notice.code : String(notice.code ?? "",);
+  const base = noticeLabel(code,);
+  const field = typeof notice.field === "string" && notice.field.length > 0 ? notice.field : "";
+  return field ? `${base}: ${field}` : base;
+}
+
+/**
+ * Localized group label for a notice surface; unknown surfaces render raw.
+ * @param surface - notice surface ("" = general)
+ * @returns localized label or raw surface string
+ */
+function noticeSurfaceLabel(surface: string,): string {
+  switch (surface) {
+    case "chats":
+      return t("search.chats",);
+    case "messages":
+      return t("search.messages",);
+    case "assets":
+      return t("search.assets",);
+    case "characters":
+      return t("search.characters",);
+    case "":
+      return t("search.notices.general",);
+    default:
+      return surface;
+  }
+}
+
+/**
+ * Group backend notices by surface, preserving first-seen group order.
+ * No-surface notices group under "" (general).
+ * @param notices - backend DSL notices
+ * @returns grouped notice sections
+ */
+function groupNotices(notices: readonly OmniSearchNotice[],): OmniNoticeGroup[] {
+  const groups = new Map<string, OmniNoticeGroup>();
+  for (const notice of notices) {
+    if (typeof notice !== "object" || notice === null) { continue; }
+    const surface = typeof notice.surface === "string" ? notice.surface : "";
+    let group = groups.get(surface,);
+    if (!group) {
+      group = { surface, label: noticeSurfaceLabel(surface,), notices: [], };
+      groups.set(surface, group,);
+    }
+
+    group.notices.push(noticeText(notice,),);
+  }
+
+  return [...groups.values(),];
+}
+
 globalThis.omniSearch = function(): OmniSearchState {
   // Monotonic request id: a slow earlier response must never overwrite a
   // newer one (typing fast past a long query).
   let requestSeq = 0;
   let initialized = false;
-  let scope = "";
   let popHandler: (() => void) | null = null;
   let suggestResult: SuggestResult | null = null;
 
@@ -59,6 +195,9 @@ globalThis.omniSearch = function(): OmniSearchState {
     suggestions: [],
     suggestOpen: false,
     suggestIndex: 0,
+    announcement: "",
+    helpFields: HELP_FIELDS.map((field,) => ({ ...field, })),
+    helpExamples: [...HELP_EXAMPLES,],
 
     /**
      * Read entry state from the current URL (`q`, `in`, `chatId`, `scope`).
@@ -91,8 +230,17 @@ globalThis.omniSearch = function(): OmniSearchState {
         this.chatId = "";
         this.invalidChatId = rawChatId !== null && rawChatId !== "";
       }
+    },
 
-      scope = params.get("scope",) ?? "";
+    /**
+     * Update the polite live region only when the text changed (same
+     * dedupe discipline as the battle panel announcer).
+     * @param text - announcement text
+     * @returns {void}
+     */
+    announce(text: string,) {
+      if (this.announcement === text) { return; }
+      this.announcement = text;
     },
 
     /**
@@ -105,13 +253,21 @@ globalThis.omniSearch = function(): OmniSearchState {
         ? globalThis.location.pathname
         : "/views/search";
 
+      const search = typeof globalThis.location?.search === "string" ? globalThis.location.search : "";
+      const params = new URLSearchParams(search,);
+
       const q = this.q.trim();
-      const parts: string[] = [];
-      if (q !== "") { parts.push(`q=${encodeURIComponent(q,)}`,); }
-      if (this.surface !== "everywhere") { parts.push(`in=${this.surface}`,); }
-      if (this.chatId !== "") { parts.push(`chatId=${encodeURIComponent(this.chatId,)}`,); }
-      if (scope !== "") { parts.push(`scope=${encodeURIComponent(scope,)}`,); }
-      const url = parts.length > 0 ? `${pathname}?${parts.join("&",)}` : pathname;
+      if (q !== "") { params.set("q", q,); }
+      else { params.delete("q",); }
+
+      if (this.surface !== "everywhere") { params.set("in", this.surface,); }
+      else { params.delete("in",); }
+
+      if (this.chatId !== "") { params.set("chatId", this.chatId,); }
+      else { params.delete("chatId",); }
+
+      const queryString = params.toString();
+      const url = queryString.length > 0 ? `${pathname}?${queryString}` : pathname;
 
       this.invalidIn = false;
       this.invalidChatId = false;
@@ -137,7 +293,7 @@ globalThis.omniSearch = function(): OmniSearchState {
         globalThis.addEventListener("popstate", popHandler,);
       }
 
-      if (this.q.trim() !== "") { await this.run(); }
+      if (this.q.trim() !== "" || BROWSE_SURFACES.includes(this.surface,)) { await this.run(); }
     },
 
     /**
@@ -164,6 +320,36 @@ globalThis.omniSearch = function(): OmniSearchState {
       }
 
       return parts.join(" · ",);
+    },
+
+    /**
+     * Frontend-raised invalid-param notices only (not backend notices[]).
+     * @returns {string}
+     */
+    localNoticesText() {
+      const parts: string[] = [];
+      if (this.invalidIn) { parts.push(t("search.invalidScope",),); }
+      if (this.invalidChatId) { parts.push(t("search.invalidChat",),); }
+      return parts.join(" · ",);
+    },
+
+    /**
+     * Malformed-DSL notice text rendered next to the input (OD-8).
+     * @returns {string}
+     */
+    malformedText() {
+      return this.notices
+        .filter((notice,) => notice?.code === "malformed")
+        .map((notice,) => noticeText(notice,))
+        .join(" · ",);
+    },
+
+    /**
+     * Backend DSL notices grouped by surface; no-surface notices are general.
+     * @returns {OmniNoticeGroup[]}
+     */
+    noticeGroups() {
+      return groupNotices(this.notices,);
     },
 
     /**
@@ -318,19 +504,26 @@ globalThis.omniSearch = function(): OmniSearchState {
       const q = this.q.trim();
       const seq = requestSeq + 1;
       requestSeq = seq;
+      const browse = q === "" && BROWSE_SURFACES.includes(this.surface,);
 
-      if (q === "") {
+      if (q === "" && !browse) {
         this.loading = false;
         this.error = false;
         this.queried = "";
         this.results = { ...EMPTY_RESULTS, };
         this.notices = [];
+        this.announce("",);
         return;
       }
 
       // Surface axis → DSL token. The server owns DSL parsing; the frontend
       // only prepends the single `in:<surface>` token when not `everywhere`.
-      const sentQ = this.surface !== "everywhere" ? `in:${this.surface} ${q}` : q;
+      // Chip + empty q is DSL-only browse (`in:assets` / `in:messages`, X-3).
+      let sentQ = q;
+      if (this.surface !== "everywhere") {
+        sentQ = q === "" ? `in:${this.surface}` : `in:${this.surface} ${q}`;
+      }
+
       let url = `/api/v1/search?q=${encodeURIComponent(sentQ,)}`;
       if (this.chatId !== "") { url += `&chatId=${encodeURIComponent(this.chatId,)}`; }
 
@@ -354,12 +547,14 @@ globalThis.omniSearch = function(): OmniSearchState {
         };
 
         this.notices = Array.isArray(data.notices,) ? data.notices : [];
+        this.announce(announcementFor(this.results,),);
       } catch {
         if (seq !== requestSeq) { return; }
         this.error = true;
         this.queried = "";
         this.results = { ...EMPTY_RESULTS, };
         this.notices = [];
+        this.announce(t("search.error",),);
       } finally {
         if (seq === requestSeq) { this.loading = false; }
       }

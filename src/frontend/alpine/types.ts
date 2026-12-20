@@ -229,11 +229,25 @@ export interface OmniSearchResults {
 /** Search-page surface filter (`?in=`); distinct from federation `?scope=`. */
 export type OmniSearchSurface = "everywhere" | "chats" | "messages" | "assets" | "characters";
 
-/** Additive DSL notice returned by the unified search route in DSL mode. */
+/**
+ * Additive DSL notice returned by the unified search route in DSL mode.
+ * `code` and `surface` are widened to `string`: future backend codes/surfaces
+ * must never break the frontend build or render (unknown codes render raw).
+ */
 export interface OmniSearchNotice {
-  code: "unknown-field" | "unsupported-field" | "bad-range" | "malformed" | "clause-cap" | "unresolved-value";
+  code: string;
   field?: string;
-  surface?: Exclude<OmniSearchSurface, "everywhere">;
+  surface?: string;
+}
+
+/** One surface-grouped section of the backend notices strip (U4b). */
+export interface OmniNoticeGroup {
+  /** Notified surface, or "" for the general (no-surface) section. */
+  surface: string;
+  /** Localized surface label (or raw surface / localized "General"). */
+  label: string;
+  /** Localized notice lines in arrival order. */
+  notices: string[];
 }
 
 /** One static-vocabulary item in the omni-search suggestion popover. */
@@ -243,6 +257,13 @@ export interface OmniSuggestItem {
   value?: string;
   label: string;
   insertText: string;
+}
+
+/** One registry-generated field row in the omni-search DSL help block. */
+export interface OmniHelpField {
+  name: string;
+  kind: string;
+  detail: string;
 }
 
 /** Omni-search page component (`/views/search`, unified cross-surface search). */
@@ -268,7 +289,14 @@ export interface OmniSearchState {
   suggestOpen: boolean;
   /** Highlighted suggestion index. */
   suggestIndex: number;
+  /** Polite live-region text for the last completed run ("" before first run). */
+  announcement: string;
+  /** Registry-derived DSL help fields (generated from DSL_FIELDS). */
+  helpFields: OmniHelpField[];
+  /** Example DSL queries shown in the help block. */
+  helpExamples: string[];
   updateSuggestions: (event: Event,) => void;
+  announce: (text: string,) => void;
   acceptSuggestionAt: (index: number,) => boolean;
   suggestActiveId: () => string | null;
   handleSuggestKeydown: (event: KeyboardEvent,) => void;
@@ -277,6 +305,9 @@ export interface OmniSearchState {
   init: () => Promise<void>;
   destroy: () => void;
   noticesText: () => string;
+  localNoticesText: () => string;
+  malformedText: () => string;
+  noticeGroups: () => OmniNoticeGroup[];
   selectSurface: (surface: OmniSearchSurface,) => Promise<void>;
   submit: () => Promise<void>;
   total: () => number;

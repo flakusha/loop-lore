@@ -7,7 +7,8 @@
 // leaked stub would hijack every other suite in this worker.
 import "./i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import type { OmniSearchNotice, OmniSearchResults, OmniSearchSurface, } from "./types";
+import { DSL_FIELDS, } from "../../search/dsl";
+import type { OmniNoticeGroup, OmniSearchNotice, OmniSearchResults, OmniSearchSurface, } from "./types";
 import "./omni-search";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
@@ -49,6 +50,10 @@ interface SearchState {
   }>;
   suggestOpen: boolean;
   suggestIndex: number;
+  announcement: string;
+  helpFields: Array<{ name: string; kind: string; detail: string }>;
+  helpExamples: string[];
+  announce(text: string,): void;
   updateSuggestions(event: Event,): void;
   acceptSuggestionAt(index: number,): boolean;
   suggestActiveId(): string | null;
@@ -58,6 +63,9 @@ interface SearchState {
   init(): Promise<void>;
   destroy(): void;
   noticesText(): string;
+  localNoticesText(): string;
+  malformedText(): string;
+  noticeGroups(): OmniNoticeGroup[];
   selectSurface(surface: OmniSearchSurface,): Promise<void>;
   submit(): Promise<void>;
   total(): number;
@@ -573,5 +581,211 @@ describe("omniSearch static-vocab suggestions (U7)", () => {
     expect(s.q,).toBe("in:",);
     expect(s.suggestOpen,).toBe(true,);
     expect(calls,).toEqual([],);
+  });
+});
+
+describe("omniSearch chip+empty browse (X-3)", () => {
+  test("assets and messages chips browse with an in:<surface> token when q is empty", async () => {
+    const s = fresh();
+    s.surface = "assets";
+    await s.run();
+
+    const m = fresh();
+    m.surface = "messages";
+    await m.run();
+
+    expect(calls,).toEqual([
+      "/api/v1/search?q=in%3Aassets",
+      "/api/v1/search?q=in%3Amessages",
+    ],);
+  });
+
+  test("everywhere with empty q keeps the empty state and sends nothing", async () => {
+    const s = fresh();
+    s.q = "   ";
+    s.surface = "everywhere";
+    await s.run();
+    expect(calls,).toEqual([],);
+    expect(s.queried,).toBe("",);
+    expect(s.loading,).toBe(false,);
+  });
+
+  test("deep-linked chip with empty q browses on init and chip switch browses", async () => {
+    locationState.search = "?in=assets&scope=federation";
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+
+    await s.init();
+    expect(s.surface,).toBe("assets",);
+    expect(calls,).toEqual(["/api/v1/search?q=in%3Aassets",],);
+    expect(replaceCalls,).toEqual([],);
+
+    await s.selectSurface("messages",);
+    expect(calls[1],).toBe("/api/v1/search?q=in%3Amessages",);
+    expect(replaceCalls[0]!.url,).toBe("/views/search?in=messages&scope=federation",);
+    s.destroy();
+  });
+});
+
+describe("omniSearch URL writer preservation (X-5)", () => {
+  test("submit and chip switch preserve unknown params", async () => {
+    locationState.search = `?scope=federation&origin=peer&utm=abc&q=old&in=messages&chatId=${CHAT_ID}`;
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    s.readUrl();
+
+    s.q = "tavern";
+    await s.submit();
+    expect(replaceCalls[0]!.url,).toBe(
+      `/views/search?scope=federation&origin=peer&utm=abc&q=tavern&in=messages&chatId=${CHAT_ID}`,
+    );
+
+    await s.selectSurface("assets",);
+    expect(replaceCalls[1]!.url,).toBe(
+      `/views/search?scope=federation&origin=peer&utm=abc&q=tavern&in=assets&chatId=${CHAT_ID}`,
+    );
+
+    s.q = "";
+    await s.submit();
+    expect(replaceCalls[2]!.url,).toBe(
+      `/views/search?scope=federation&origin=peer&utm=abc&in=assets&chatId=${CHAT_ID}`,
+    );
+  });
+});
+
+describe("omniSearch run-completion announcer (X-6)", () => {
+  test("announces per-surface counts on hit completion and dedupes repeats", async () => {
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    s.q = "tavern";
+    await s.run();
+    expect(s.announcement,).toBe("4 results: Chats 1, Messages 1, Assets 1, Characters 1",);
+
+    s.announce("same",);
+    s.announce("same",);
+    expect(s.announcement,).toBe("same",);
+  });
+
+  test("announces zero hits and errors, and stays silent while typing", async () => {
+    const s = fresh();
+    typeIn(s, "nothing",);
+    expect(s.announcement,).toBe("",);
+
+    handler = async () => Response.json({ chats: [], messages: [], assets: [], characters: [], },);
+    await s.run();
+    expect(s.announcement,).toBe("No results.",);
+
+    handler = async () => Response.json({ error: "boom", }, { status: 500, },);
+    await s.run();
+    expect(s.announcement,).toBe("Something went wrong while searching. Try again.",);
+  });
+});
+
+describe("omniSearch registry-generated DSL help (X-7)", () => {
+  test("help fields mirror DSL_FIELDS and exclude all-missing fields", () => {
+    const s = fresh();
+    const expected = Object.entries(DSL_FIELDS,)
+      .filter(([, spec,],) =>
+        Object.values(spec.surfaces,).some((support,) => {
+          return support !== undefined && support.status !== "missing";
+        },)
+      )
+      .map(([name,],) => name);
+
+    expect(s.helpFields.map((field,) => field.name),).toEqual(expected,);
+    expect(s.helpFields.length,).toBe(expected.length,);
+    expect(expected,).toContain("co-linked",);
+    expect(expected,).not.toContain("edited-by",);
+    const size = s.helpFields.find((field,) => field.name === "size");
+    expect(size?.detail,).toBe("number · assets",);
+  });
+
+  test("examples are 2-3 queries using only registry fields", () => {
+    const s = fresh();
+    expect(s.helpExamples.length,).toBeGreaterThanOrEqual(2,);
+    expect(s.helpExamples.length,).toBeLessThanOrEqual(3,);
+    for (const example of s.helpExamples) {
+      for (const token of example.split(" ",)) {
+        const field = token.split(":",)[0] ?? "";
+        expect(Object.hasOwn(DSL_FIELDS, field,),).toBe(true,);
+      }
+    }
+  });
+});
+
+describe("omniSearch notice strip (U4b)", () => {
+  test("groups backend notices by surface with localized text and fields", () => {
+    const s = fresh();
+    s.notices = [
+      { code: "unknown-field", field: "bogus", surface: "chats", },
+      { code: "unsupported-field", field: "mime", surface: "assets", },
+      { code: "conflicting-scope", surface: "chats", },
+    ];
+
+    const groups = s.noticeGroups();
+    expect(groups.map((group,) => [group.surface, group.label,]),).toEqual([
+      ["chats", "Chats",],
+      ["assets", "Assets",],
+    ],);
+
+    expect(groups[0]!.notices,).toEqual([
+      "Unknown field: bogus",
+      "Conflicting scope — last surface filter wins",
+    ],);
+
+    expect(groups[1]!.notices,).toEqual(["Field not supported on this surface: mime",],);
+  });
+
+  test("a notice without surface lands in the general section", () => {
+    const s = fresh();
+    s.notices = [{ code: "clause-cap", },];
+    expect(s.noticeGroups(),).toEqual([
+      { surface: "", label: "General", notices: ["Too many clauses — extra clauses dropped",], },
+    ],);
+  });
+
+  test("malformed notice renders near the input and also in the strip", async () => {
+    handler = async () => Response.json({ ...body(), notices: [{ code: "malformed", },], },);
+    const s = fresh();
+    s.q = "role:";
+    await s.run();
+    expect(s.malformedText(),).toBe("Malformed query — searched as plain text",);
+    expect(s.noticeGroups(),).toEqual([
+      { surface: "", label: "General", notices: ["Malformed query — searched as plain text",], },
+    ],);
+
+    s.notices = [{ code: "unknown-field", field: "x", }, { code: "malformed", },];
+    expect(s.malformedText(),).toBe("Malformed query — searched as plain text",);
+  });
+
+  test("unknown notice codes render raw without throwing", () => {
+    const s = fresh();
+    s.notices = [{ code: "brand-new-code", surface: "future-surface", },];
+    expect(() => s.noticeGroups()).not.toThrow();
+    expect(s.noticeGroups(),).toEqual([
+      { surface: "future-surface", label: "future-surface", notices: ["brand-new-code",], },
+    ],);
+
+    expect(s.noticesText(),).toBe("brand-new-code",);
+  });
+
+  test("no notices key renders nothing; local invalid-param notices still work", async () => {
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    s.q = "tavern";
+    await s.run();
+    expect(s.noticeGroups(),).toEqual([],);
+    expect(s.malformedText(),).toBe("",);
+    expect(s.localNoticesText(),).toBe("",);
+
+    locationState.search = "?q=tavern&in=bogus&chatId=not-a-uuid";
+    const t = fresh();
+    await t.init();
+    expect(t.localNoticesText(),).toBe(
+      "Unknown search filter — searching everywhere instead. · Ignoring an invalid chat filter.",
+    );
+
+    expect(t.noticeGroups(),).toEqual([],);
+    t.destroy();
   });
 });

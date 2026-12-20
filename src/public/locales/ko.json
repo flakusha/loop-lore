@@ -3260,7 +3260,28 @@
     },
     "invalidScope": "Unknown search filter — searching everywhere instead.",
     "invalidChat": "Ignoring an invalid chat filter.",
-    "suggestions": "Suggestions"
+    "suggestions": "Suggestions",
+    "help": {
+      "summary": "Search syntax and fields",
+      "fieldsLabel": "Fields",
+      "examplesLabel": "Examples"
+    },
+    "announce": {
+      "results": "{count} results: {summary}",
+      "noResults": "No results."
+    },
+    "notices": {
+      "general": "General"
+    },
+    "notice": {
+      "unknownField": "Unknown field",
+      "unsupportedField": "Field not supported on this surface",
+      "badRange": "Invalid range value",
+      "malformed": "Malformed query — searched as plain text",
+      "clauseCap": "Too many clauses — extra clauses dropped",
+      "unresolvedValue": "Unresolved value",
+      "conflictingScope": "Conflicting scope — last surface filter wins"
+    }
   },
   "npc": {
     "relationshipsTab": "Relationships",
