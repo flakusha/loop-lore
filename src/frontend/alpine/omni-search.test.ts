@@ -280,7 +280,7 @@ describe("omniSearch entry state (U4)", () => {
     await s.selectSurface("assets",);
     expect(replaceCalls,).toHaveLength(1,);
     expect(replaceCalls[0]!.url,).toBe(
-      `/views/search?q=tavern&in=assets&chatId=${CHAT_ID}&scope=federation`,
+      `/views/search?q=tavern&in=assets&scope=federation`,
     );
 
     s.destroy();
@@ -317,6 +317,14 @@ describe("omniSearch entry state (U4)", () => {
     expect(calls[2],).toBe("/api/v1/search?q=tavern",);
     expect(replaceCalls[2]!.url,).toBe("/views/search?q=tavern",);
     s.destroy();
+  });
+
+  test("does not double-prepend when the query already starts with an in: token", async () => {
+    const s = fresh();
+    s.surface = "messages";
+    s.q = "in:assets castle";
+    await s.run();
+    expect(calls,).toEqual([`/api/v1/search?q=${encodeURIComponent("in:assets castle",)}`,],);
   });
 
   test("invalid in falls back to everywhere with a notice", async () => {
@@ -647,13 +655,13 @@ describe("omniSearch URL writer preservation (X-5)", () => {
 
     await s.selectSurface("assets",);
     expect(replaceCalls[1]!.url,).toBe(
-      `/views/search?scope=federation&origin=peer&utm=abc&q=tavern&in=assets&chatId=${CHAT_ID}`,
+      `/views/search?scope=federation&origin=peer&utm=abc&q=tavern&in=assets`,
     );
 
     s.q = "";
     await s.submit();
     expect(replaceCalls[2]!.url,).toBe(
-      `/views/search?scope=federation&origin=peer&utm=abc&in=assets&chatId=${CHAT_ID}`,
+      `/views/search?scope=federation&origin=peer&utm=abc&in=assets`,
     );
   });
 });

@@ -265,7 +265,7 @@ globalThis.omniSearch = function(): OmniSearchState {
       if (this.surface !== "everywhere") { params.set("in", this.surface,); }
       else { params.delete("in",); }
 
-      if (this.chatId !== "") { params.set("chatId", this.chatId,); }
+      if (this.chatId !== "" && this.surface === "messages") { params.set("chatId", this.chatId,); }
       else { params.delete("chatId",); }
 
       const queryString = params.toString();
@@ -578,10 +578,11 @@ globalThis.omniSearch = function(): OmniSearchState {
       }
 
       // Surface axis → DSL token. The server owns DSL parsing; the frontend
-      // only prepends the single `in:<surface>` token when not `everywhere`.
+      // only prepends the single `in:<surface>` token when not `everywhere`
+      // and the query does not already carry one (no duplicate `in:`).
       // Chip + empty q is DSL-only browse (`in:assets` / `in:messages`, X-3).
       let sentQ = q;
-      if (this.surface !== "everywhere") {
+      if (this.surface !== "everywhere" && !q.startsWith("in:",)) {
         sentQ = q === "" ? `in:${this.surface}` : `in:${this.surface} ${q}`;
       }
 

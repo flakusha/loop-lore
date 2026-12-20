@@ -882,6 +882,24 @@ describeOrSkip("connectGenerationSSE", () => {
     genHandler = null;
   });
 
+  test("persisted cursor equal to the server lastSeq does not drop the next frame", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: 2, generation: null, },);
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "2",);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    await settle();
+
+    const es = FakeEventSource.instances[0]!;
+    es.emit("stream-update", "fresh", "2",);
+    expect(host._streamContent,).toBe("fresh",);
+    host._cleanupSSE();
+    genHandler = null;
+  });
   test("clears the persisted cursor on terminal stream frames", () => {
     stubGlobals(null,);
     const host = genHost();

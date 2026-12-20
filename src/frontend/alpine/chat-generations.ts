@@ -394,9 +394,11 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
           if (isSuperseded()) { return; }
           const serverSeq = data && typeof data.lastSeq === "number" ? data.lastSeq : null;
-          // No buffer or a behind cursor means the buffer was evicted/recreated;
-          // drop the stale cursor so fresh ids are not rejected as duplicates.
-          if (serverSeq === null || serverSeq < lastEventId) {
+          // No buffer or a cursor at/behind the persisted one means the buffer
+          // was evicted/recreated (lastSeq is the NEXT id, so equality would
+          // reject that frame); drop the stale cursor so fresh ids are not
+          // rejected as duplicates.
+          if (serverSeq === null || serverSeq <= lastEventId) {
             lastEventId = null;
             clearSseLastSeq(chatId,);
           }

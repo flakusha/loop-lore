@@ -18,6 +18,8 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { setConfig, } from "../admin/config";
+import { isSecretConfigKeyName, } from "../admin/config-keys";
+import { buildConfigMenu, } from "../config/sections/menu";
 import type { DB, } from "../db/schema";
 import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { configMenuRoutes, } from "./config-menu";
@@ -218,5 +220,37 @@ describe("config-menu routes", () => {
     expect(secretField?.default,).toBe("***REDACTED***",);
     expect(portField,).toBeDefined();
     expect(portField?.default,).toBe(3456,);
+  });
+
+  test("GET masks every persisted secret-bearing field, whatever its type", async () => {
+    // Cover the whole secret surface, not one key: a regression that masks only
+    // string fields, or that drops the key-name fallback for catalog fields not
+    // flagged `secret` (e.g. db.url), still passes a tui.sessionToken-only test.
+    const secretFields = buildConfigMenu(true,)
+      .flatMap((s,) => s.fields)
+      .filter((f,) => f.secret || isSecretConfigKeyName(f.key,));
+
+    const sentinels = new Map<string, string>();
+    for (const f of secretFields) {
+      const sentinel = `sentinel-${f.key}-${crypto.randomUUID()}`;
+      sentinels.set(f.key, sentinel,);
+      await setConfig(db, f.key, sentinel,);
+    }
+
+    const app = makeApp(db, "admin",);
+    const get = await app.handle(new Request("http://localhost/api/v1/config-menu",),);
+    expect(get.status,).toBe(200,);
+
+    const raw = await get.text();
+    const body = JSON.parse(raw,) as {
+      sections: { fields: { key: string; default?: unknown }[] }[];
+    };
+
+    const fields = body.sections.flatMap((s,) => s.fields);
+
+    for (const [key, sentinel,] of sentinels) {
+      expect(raw,).not.toContain(sentinel,);
+      expect(fields.find((f,) => f.key === key)?.default,).toBe("***REDACTED***",);
+    }
   });
 });
