@@ -191,6 +191,7 @@
     "bench:ci": "bun run scripts/run-benchmarks.ts",
     "bench:smoke": "bun run scripts/run-benchmarks.ts smoke",
     "eval:prompts": "bun run src/aux-pipeline/eval/cli.ts",
+    "eval:rag": "bun run src/rag/eval/cli.ts",
     "deno:config": "bun run scripts/gen-deno-config.ts",
     "deno:config:check": "bun run scripts/gen-deno-config.ts --check",
     "deno:audit": "bun run scripts/audit-runtime-compat.ts",

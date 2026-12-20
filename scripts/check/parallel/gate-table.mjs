@@ -275,6 +275,11 @@ export const checks = {
   // ADVISORY: reports drift; does not block normal flows.
   "giwt - pin coherence": "bun run scripts/check/giwt-pin-check.mjs",
 
+  // RAG eval baseline (F7/RQ-4): runs the synthetic known-answer set vs the
+  // recorded baseline. ADVISORY: synthetic-only never hard-gates; the
+  // >=20-real-pair hard rule lives in the CLI exit code for operator runs.
+  "rag - eval baseline": "bun run eval:rag",
+
   // Branch hygiene: classify local branches vs a base ref (delete vs review).
   // ADVISORY. The verdict depends on the branch topology of the moment — a
   // branch that reads REVIEW today becomes PATCH-EQ once dev lands its work,
@@ -326,6 +331,8 @@ export const ADVISORY_GATES = new Set([
   "config - surface manifest",
   // Giwt pin drift: lock vs installed provenance; informational local HEAD.
   "giwt - pin coherence",
+  // RAG eval baseline: synthetic-only in the pipeline, advisory by RQ-4.
+  "rag - eval baseline",
   // e2e - browser (qa subset) is BLOCKING (see its entry in `checks`).
 ],);
 
