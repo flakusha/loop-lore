@@ -5,6 +5,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { storyItemDefinitionsRoutes, } from "./definitions";
+import { storyItemGenerateRoutes, } from "./generate";
 import { storyItemInstanceRoutes, } from "./instances";
 
 /**
@@ -19,5 +20,6 @@ import { storyItemInstanceRoutes, } from "./instances";
 export function storyItemsRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",): Elysia {
   return new Elysia({ name: "story-items", },)
     .use(storyItemInstanceRoutes({ database, }, prefix,),)
-    .use(storyItemDefinitionsRoutes({ database, }, prefix,),);
+    .use(storyItemDefinitionsRoutes({ database, }, prefix,),)
+    .use(storyItemGenerateRoutes({ database, }, prefix,),);
 }
