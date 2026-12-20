@@ -186,6 +186,18 @@ describe("syncAssetTexts", () => {
     expect(fts.c,).toBe(0,);
   });
 
+  test("pages past the batch limit so newer assets are indexed", async () => {
+    const ids = [
+      await asset("page-1.png",),
+      await asset("page-2.png",),
+      await asset("page-3.png",),
+    ];
+
+    await syncAssetTexts(db, { embed: fakeEmbed, limit: 2, },);
+
+    for (const id of ids) { expect(await docFor(id,),).toBeDefined(); }
+  });
+
   test("unavailable embedder degrades to a lexical document without throwing", async () => {
     const id = await asset("offline.png",);
     const failed = await syncAssetTexts(db, { embed: failingEmbed, },);

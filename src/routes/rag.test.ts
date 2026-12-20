@@ -405,6 +405,29 @@ describe("rag routes", () => {
       limiter.destroy();
     }
   });
+
+  test("stamps uploadedBy over any client-supplied meta value", async () => {
+    const app = appAs(ownerId,);
+    const response = await uploadJson(app, {
+      worldId,
+      sourceId: "meta-forge",
+      text: "tide notes",
+      meta: { uploadedBy: otherId, tag: "keep", },
+    },);
+
+    expect(response.status,).toBe(201,);
+    const uploaded = await response.json() as { documentId: string };
+    const row = await db
+      .selectFrom("rag_documents",)
+      .select("meta_json",)
+      .where("id", "=", uploaded.documentId,)
+      .executeTakeFirstOrThrow();
+
+    const meta = JSON.parse(row.meta_json,) as Record<string, unknown>;
+
+    expect(meta.uploadedBy,).toBe(ownerId,);
+    expect(meta.tag,).toBe("keep",);
+  });
 });
 
 describe("rag route PDF upload (F5b)", () => {

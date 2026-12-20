@@ -47,7 +47,7 @@ export interface RagAssetSyncSummary {
 
 /** Options for {@link syncAssetTexts}. */
 export interface RagAssetSyncOptions {
-  /** Maximum assets processed in this run. */
+  /** Assets processed per page; the sweep always pages through every asset. */
   limit?: number;
   /** Embedding function; without one documents are stored lexically only. */
   embed?: EmbedFn;
@@ -128,74 +128,83 @@ export async function syncAssetTexts(
     summary.removed = orphans.length;
   }
 
-  const assets = await db
-    .selectFrom("assets",)
-    .select(["id", "owner_id", "filename", "alt_text",],)
-    .orderBy("created_at", "asc",)
-    .orderBy("id", "asc",)
-    .limit(opts.limit ?? RAG_ASSET_SYNC_BATCH,)
-    .execute();
-
-  if (assets.length === 0) { return summary; }
-
-  const ids = assets.map((asset,) => asset.id);
-  const links = await db
-    .selectFrom("asset_links",)
-    .select(["asset_id", "entity_type", "entity_id",],)
-    .where("asset_id", "in", ids,)
-    .where("archived_at", "is", null,)
-    .execute();
-
-  const linksByAsset = new Map<string, AssetLink[]>();
-  for (const link of links) {
-    const list = linksByAsset.get(link.asset_id,) ?? [];
-    list.push({ entity_type: link.entity_type, entity_id: link.entity_id, },);
-    linksByAsset.set(link.asset_id, list,);
-  }
-
-  const chatIds = links
-    .filter((link,) => link.entity_type === AssetLinkEntity.Chat)
-    .map((link,) => link.entity_id);
-
-  const chatWorlds = new Map<string, string | null>();
-  if (chatIds.length > 0) {
-    const chats = await db
-      .selectFrom("chats",)
-      .select(["id", "world_id",],)
-      .where("id", "in", chatIds,)
+  // Page through every asset: a bare LIMIT would re-scan only the oldest
+  // batch on every run and newer assets would never be indexed. The
+  // content-hash short-circuit in ingest keeps unchanged assets cheap.
+  const batchSize = Math.max(1, Math.floor(opts.limit ?? RAG_ASSET_SYNC_BATCH,),);
+  for (let offset = 0;; offset += batchSize) {
+    const assets = await db
+      .selectFrom("assets",)
+      .select(["id", "owner_id", "filename", "alt_text",],)
+      .orderBy("created_at", "asc",)
+      .orderBy("id", "asc",)
+      .limit(batchSize,)
+      .offset(offset,)
       .execute();
 
-    for (const chat of chats) { chatWorlds.set(chat.id, chat.world_id,); }
-  }
+    if (assets.length === 0) { break; }
 
-  const unavailable: EmbedFn = () => Promise.reject(new Error("rag embeddings unavailable",),);
-  const embed = opts.embed ?? unavailable;
+    const ids = assets.map((asset,) => asset.id);
+    const links = await db
+      .selectFrom("asset_links",)
+      .select(["asset_id", "entity_type", "entity_id",],)
+      .where("asset_id", "in", ids,)
+      .where("archived_at", "is", null,)
+      .execute();
 
-  for (const asset of assets) {
-    const input: RagDocumentInput = {
-      sourceKind: ASSET_TEXT_SOURCE_KIND,
-      sourceId: asset.id,
-      title: asset.filename,
-      text: assetText(asset.filename, asset.alt_text,),
-      scope: assetScope(asset.owner_id, linksByAsset.get(asset.id,) ?? [], chatWorlds,),
-      meta: { filename: asset.filename, hasAltText: Boolean(asset.alt_text?.trim(),), },
-    };
-
-    try {
-      const result = await ingestRagDocument(db, embed, input, {
-        ...(opts.embed === undefined ? { embeddings: false, } : {}),
-      },);
-
-      if (result.status === "ingested") { summary.indexed++; }
-      else if (result.status === "unchanged") { summary.unchanged++; }
-      else { summary.failed++; }
-    } catch (error) {
-      summary.failed++;
-      logger.debug("rag asset text sync failed", {
-        assetId: asset.id,
-        err: error instanceof Error ? error.message : String(error,),
-      },);
+    const linksByAsset = new Map<string, AssetLink[]>();
+    for (const link of links) {
+      const list = linksByAsset.get(link.asset_id,) ?? [];
+      list.push({ entity_type: link.entity_type, entity_id: link.entity_id, },);
+      linksByAsset.set(link.asset_id, list,);
     }
+
+    const chatIds = links
+      .filter((link,) => link.entity_type === AssetLinkEntity.Chat)
+      .map((link,) => link.entity_id);
+
+    const chatWorlds = new Map<string, string | null>();
+    if (chatIds.length > 0) {
+      const chats = await db
+        .selectFrom("chats",)
+        .select(["id", "world_id",],)
+        .where("id", "in", chatIds,)
+        .execute();
+
+      for (const chat of chats) { chatWorlds.set(chat.id, chat.world_id,); }
+    }
+
+    const unavailable: EmbedFn = () => Promise.reject(new Error("rag embeddings unavailable",),);
+    const embed = opts.embed ?? unavailable;
+
+    for (const asset of assets) {
+      const input: RagDocumentInput = {
+        sourceKind: ASSET_TEXT_SOURCE_KIND,
+        sourceId: asset.id,
+        title: asset.filename,
+        text: assetText(asset.filename, asset.alt_text,),
+        scope: assetScope(asset.owner_id, linksByAsset.get(asset.id,) ?? [], chatWorlds,),
+        meta: { filename: asset.filename, hasAltText: Boolean(asset.alt_text?.trim(),), },
+      };
+
+      try {
+        const result = await ingestRagDocument(db, embed, input, {
+          ...(opts.embed === undefined ? { embeddings: false, } : {}),
+        },);
+
+        if (result.status === "ingested") { summary.indexed++; }
+        else if (result.status === "unchanged") { summary.unchanged++; }
+        else { summary.failed++; }
+      } catch (error) {
+        summary.failed++;
+        logger.debug("rag asset text sync failed", {
+          assetId: asset.id,
+          err: error instanceof Error ? error.message : String(error,),
+        },);
+      }
+    }
+
+    if (assets.length < batchSize) { break; }
   }
 
   return summary;
