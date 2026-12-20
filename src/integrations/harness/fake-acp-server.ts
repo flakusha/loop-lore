@@ -117,10 +117,10 @@ const runPromptFlow = async (promptId) => {
   if (!process.env.FAKE_NO_USAGE) { result.usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15 }; }
   send({ jsonrpc: "2.0", id: promptId, result });
   if (process.env.FAKE_LATE_USAGE) {
-    send({ jsonrpc: "2.0", method: "session/update", params: {
-      sessionId: activeSession,
-      update: JSON.parse(process.env.FAKE_LATE_USAGE),
-    } });
+    const lateUpdate = JSON.parse(process.env.FAKE_LATE_USAGE);
+    const sendLate = () => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: activeSession, update: lateUpdate } });
+    const lateDelayMs = Number(process.env.FAKE_LATE_USAGE_DELAY_MS ?? "");
+    if (Number.isFinite(lateDelayMs) && lateDelayMs > 0) { setTimeout(sendLate, lateDelayMs); } else { sendLate(); }
   }
 };
 process.stdin.setEncoding("utf8");
@@ -307,6 +307,8 @@ export interface FakeAcpEnv {
   FAKE_READ_FILE_LIMIT?: string;
   /** JSON `usage_update` payload the child sends AFTER the prompt response. */
   FAKE_LATE_USAGE?: string;
+  /** Delay (ms) before FAKE_LATE_USAGE is sent; unset/0 sends immediately. */
+  FAKE_LATE_USAGE_DELAY_MS?: string;
   /** When set, the session/prompt reply waits for `session/cancel`; stopReason then defaults to "cancelled". */
   FAKE_AWAIT_CANCEL?: string;
   /** JSON array of ACP `session/update` payloads emitted before the reply chunk. */

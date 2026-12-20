@@ -177,4 +177,35 @@ describe("GenericAcpAdapter usage cost (fake ACP fixture)", () => {
 
     expect(turn.costUsd,).toBe(0.25,);
   });
+
+  it("carries context fill reported after the response on a later costless turn", async () => {
+    // Turn 1 establishes the session as costless (no cost ever reported) but
+    // the harness DOES report context fill: pre-response 111/1000, then a
+    // late post-response 222/2000. Turn 2 repeats the same order; its late
+    // fill must be drained too, not dropped behind the costless gate.
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_EVENTS: JSON.stringify([
+        { sessionUpdate: "usage_update", used: 111, size: 1000, },
+      ],),
+      FAKE_LATE_USAGE: JSON.stringify({
+        sessionUpdate: "usage_update",
+        used: 222,
+        size: 2000,
+      },),
+      FAKE_LATE_USAGE_DELAY_MS: "20",
+    },);
+
+    const adapter = adapterFor(server,);
+
+    const first = await adapter.prompt("hi",);
+    expect(first.costUsd,).toBeNull();
+    expect(first.contextUsed,).toBe(222,);
+    expect(first.contextSize,).toBe(2000,);
+
+    const second = await adapter.prompt("hi again",);
+    expect(second.costUsd,).toBeNull();
+    expect(second.contextUsed,).toBe(222,);
+    expect(second.contextSize,).toBe(2000,);
+  });
 });

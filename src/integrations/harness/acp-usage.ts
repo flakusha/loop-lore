@@ -17,7 +17,7 @@ export interface RawUsage {
  * How long a turn waits for a `usage_update` the harness sends AFTER the
  * prompt response. The cost rides a SESSION notification, so the response can
  * overtake it; the wait is bounded and only runs when the harness has shown
- * it reports costs (or has not been probed yet).
+ * it reports costs or context fill (or has not been probed yet).
  */
 const USAGE_DRAIN_MS = 250;
 

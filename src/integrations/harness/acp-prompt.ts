@@ -43,8 +43,14 @@ export abstract class AcpPrompt extends AcpSessionControl {
       // waits - bounded - for that report instead of dropping it. The wait
       // runs only while the harness may still report one: a harness that
       // reported a cost keeps being waited for, one that was probed and never
-      // reported a cost is not waited for again.
-      if (this.turnCostUsd === null && this.usageState !== "costless") {
+      // reported a cost is not waited for again - UNLESS it reports context
+      // fill (used/size), which rides the same notification and is likewise
+      // learned per session: once any fill has been reported (session values
+      // non-null, including one arriving pre-response this turn), a costless
+      // turn keeps draining so a late fill-only update is not dropped.
+      // Harnesses that never reported fill keep the costless fast path.
+      const reportsContext = this.sessionContextUsed !== null || this.sessionContextSize !== null;
+      if (this.turnCostUsd === null && (this.usageState !== "costless" || reportsContext)) {
         await this.drainUsage();
         if (this.usageState === "unknown") { this.usageState = "costless"; }
       }

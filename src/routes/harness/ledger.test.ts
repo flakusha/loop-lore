@@ -110,6 +110,8 @@ describe("harnessLedgerRoutes", () => {
         dispatchesInWindow: number;
         tokensInDay: number;
         quotaResetAt: number | null;
+        contextUsed: number | null;
+        contextSize: number | null;
       }>;
     };
 
