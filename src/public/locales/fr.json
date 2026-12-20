@@ -192,6 +192,14 @@
       "save": "Enregistrer la note",
       "effective": "Effectif :"
     },
+    "pin": {
+      "provider": "Fournisseur épinglé",
+      "model": "Modèle épinglé",
+      "hint": "Laissez les deux champs vides pour le routage automatique. Épingler un fournisseur/modèle n'accorde aucune acceptation des conditions d'utilisation (ToS).",
+      "tosWarning": "Avertissement : ce fournisseur est limité à un usage codage par son forfait pour les surfaces non-programmation, selon ses conditions d'utilisation. La génération peut échouer sauf si un administrateur a accordé l'acceptation pour l'usage non-programmation.",
+      "tosAck": "Je comprends que ce fournisseur est limité par son forfait pour un usage hors chat et je souhaite enregistrer l'épinglage malgré tout.",
+      "tosBlocked": "Confirmez la restriction du forfait pour le fournisseur épinglé avant d'enregistrer."
+    },
     "convertToGroup": {
       "label": "Type de chat",
       "description": "Convertis ce chat solo en chat de groupe pour que davantage de participants puissent rejoindre. Le personnage existant reste et l'historique est conservé. Action irréversible.",
@@ -201,6 +209,14 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+  },
+
+  "actor": {
+    "pin": {
+      "provider": "Fournisseur épinglé",
+      "model": "Modèle épinglé",
+      "hint": "Laissez les deux champs vides pour ne pas épingler d'acteur : le routage retombe sur l'épinglage du chat, puis sur Automatique."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -2855,7 +2871,9 @@
       "title": "Accepter les conditions du fournisseur",
       "body": "Activer l'ACP harness utilisera des profils harness sur abonnement (connexions aux plans ChatGPT ou Claude) comme fournisseurs loop-lore pour le RPG et d'autres fonctions hors chat. Cela peut contredire les conditions du fournisseur et exige votre confirmation explicite. Les profils locaux et API ne sont pas concernés et restent sans restriction.",
       "confirm": "J'accepte — activer",
-      "decline": "Annuler"
+      "decline": "Annuler",
+      "nonprogrammingLabel": "Confirmer également l'usage hors programmation (chat/RPG/appels généraux en dehors d'une tâche de codage)",
+      "nonprogrammingBody": "Confirmer l'usage hors programmation revient à accepter le risque lié aux conditions d'utilisation pour le titulaire du compte d'abonnement : les conditions du fournisseur peuvent toujours interdire l'usage par des tiers ou via un intermédiaire ainsi que la mise en commun entre utilisateurs, et cette confirmation ne vaut pas autorisation du fournisseur. Elle peut entraîner la suspension du compte titulaire. Les profils par clé API et locaux ne sont pas concernés."
     },
     "usage": {
       "subscription-backed": "Basé sur abonnement",

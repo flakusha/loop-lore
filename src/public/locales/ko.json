@@ -192,6 +192,14 @@
       "save": "노트 저장",
       "effective": "적용 중:"
     },
+    "pin": {
+      "provider": "고정 프로바이더",
+      "model": "고정 모델",
+      "hint": "자동 라우팅을 사용하려면 둘 다 비워 두세요. 프로바이더/모델을 고정해도 서비스 약관(ToS)에 대한 승인에는 해당하지 않습니다.",
+      "tosWarning": "경고: 이 프로바이더는 플랜 서비스 약관에 따라 비프로그래밍 화면에서는 코딩 플랜으로 제한됩니다. 관리자가 비프로그래밍 사용 승인을 부여하지 않은 경우 생성이 실패할 수 있습니다.",
+      "tosAck": "이 프로바이더가 채팅이 아닌 용도에 플랜 제한이 있음을 이해하며, 그래도 핀을 저장하겠습니다.",
+      "tosBlocked": "저장하기 전에 고정 프로바이더에 대한 플랜 제한을 확인하세요."
+    },
     "convertToGroup": {
       "label": "채팅 유형",
       "description": "이 1:1 채팅을 그룹 채팅으로 변환하여 더 많은 참가자가 참여할 수 있게 합니다. 기존 캐릭터는 유지되며 기록도 보존됩니다. 되돌릴 수 없습니다.",
@@ -201,6 +209,14 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+  },
+
+  "actor": {
+    "pin": {
+      "provider": "고정 프로바이더",
+      "model": "고정 모델",
+      "hint": "액터 핀을 사용하지 않으려면 둘 다 비워 두세요: 라우팅은 채팅 핀으로, 그다음 자동으로 폴백됩니다."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -2855,7 +2871,9 @@
       "title": "공급자 약관 확인",
       "body": "Harness ACP를 활성화하면 구독 기반 Harness 프로파일(ChatGPT 또는 Claude 플랜 로그인)을 RPG 및 기타 비채팅 기능용 loop-lore 공급자로 사용합니다. 이는 공급자 약관과 충돌할 수 있으며 명시적인 확인이 필요합니다. 로컬 및 API 프로파일은 영향을 받지 않고 제한도 없습니다.",
       "confirm": "확인했습니다 — 활성화",
-      "decline": "취소"
+      "decline": "취소",
+      "nonprogrammingLabel": "비프로그래밍 사용도 확인 (코딩 작업이 아닌 채팅/RPG/일반 호출)",
+      "nonprogrammingBody": "비프로그래밍 사용을 확인하면 구독 계정 소유자가 서비스 약관 위험을 수용하는 것입니다: 프로바이더 약관은 여전히 제3자 또는 중개 사용과 사용자 간 공유를 금지할 수 있으며, 이 확인은 프로바이더의 허가가 아닙니다. 소유 계정이 정지될 수 있습니다. API 키 및 로컬 프로필은 영향을 받지 않습니다."
     },
     "usage": {
       "subscription-backed": "구독 기반",

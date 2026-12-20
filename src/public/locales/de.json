@@ -192,6 +192,14 @@
       "save": "Notiz speichern",
       "effective": "Wirksam:"
     },
+    "pin": {
+      "provider": "Festgelegter Anbieter",
+      "model": "Festgelegtes Modell",
+      "hint": "Beide leer lassen für Auto-Routing. Das Festlegen von Anbieter/Modell gewährt keine ToS-Bestätigung.",
+      "tosWarning": "Warnung: Dieser Anbieter ist laut den Bedingungen seines Plans für Nicht-Programmierungsoberflächen auf Coding-Pläne beschränkt. Die Generierung kann fehlschlagen, wenn ein Administrator nicht die Bestätigung für die Nicht-Programmierungsnutzung erteilt hat.",
+      "tosAck": "Ich verstehe, dass dieser Anbieter für die Nicht-Chat-Nutzung planbeschränkt ist, und möchte die Festlegung trotzdem speichern.",
+      "tosBlocked": "Bestätige die Planbeschränkung für den festgelegten Anbieter, bevor du speicherst."
+    },
     "convertToGroup": {
       "label": "Chat-Typ",
       "description": "Konvertiere diesen Solo-Chat in einen Gruppenchat, damit mehr Teilnehmende beitreten können. Die bestehende Figur bleibt erhalten und der Verlauf wird bewahrt. Dies kann nicht rückgängig gemacht werden.",
@@ -201,6 +209,14 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+  },
+
+  "actor": {
+    "pin": {
+      "provider": "Festgelegter Anbieter",
+      "model": "Festgelegtes Modell",
+      "hint": "Beide leer lassen für keinen Actor-Pin: Das Routing fällt auf den Chat-Pin und dann auf Auto zurück."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -2855,7 +2871,9 @@
       "title": "Anbieterbedingungen bestätigen",
       "body": "Das Aktivieren von Harness-ACP nutzt abonnementgebundene Harness-Profile (ChatGPT- oder Claude-Abos) als loop-lore-Anbieter für RPG- und andere Nicht-Chat-Funktionen. Das kann mit den Bedingungen des Anbieters kollidieren und erfordert deine ausdrückliche Bestätigung. Lokale und API-gestützte Profile sind nicht betroffen und bleiben ungated.",
       "confirm": "Ich bestätige — aktivieren",
-      "decline": "Abbrechen"
+      "decline": "Abbrechen",
+      "nonprogrammingLabel": "Auch die Nicht-Programmierungsnutzung bestätigen (Chat/RPG/allgemeine Aufrufe außerhalb einer Coding-Aufgabe)",
+      "nonprogrammingBody": "Die Bestätigung der Nicht-Programmierungsnutzung akzeptiert das ToS-Risiko für den Inhaber des Abonnementkontos: Die Bedingungen des Anbieters können Drittnutzung oder vermittelte Nutzung sowie die Bündelung über Nutzer hinweg weiterhin verbieten, und die Bestätigung ist keine Anbietererlaubnis. Sie kann zur Sperrung des Inhaberkontos führen. API-Schlüssel- und lokale Profile sind nicht betroffen."
     },
     "usage": {
       "subscription-backed": "Abo-basiert",

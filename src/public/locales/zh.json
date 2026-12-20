@@ -192,6 +192,14 @@
       "save": "保存备注",
       "effective": "生效："
     },
+    "pin": {
+      "provider": "固定提供商",
+      "model": "固定模型",
+      "hint": "两者留空即为自动路由。固定提供商/模型并不构成任何服务条款确认。",
+      "tosWarning": "警告：根据其套餐服务条款，该提供商在非编程场景下受限于编程套餐。未经管理员授予非编程使用确认，生成可能失败。",
+      "tosAck": "我理解该提供商的套餐限制了聊天以外的用途，仍要保存此固定。",
+      "tosBlocked": "保存前请确认已固定提供商的套餐限制。"
+    },
     "convertToGroup": {
       "label": "聊天类型",
       "description": "将此单人聊天转换为群聊，以便更多参与者加入。现有角色保留，历史记录也会保留。此操作不可撤销。",
@@ -201,6 +209,14 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+  },
+
+  "actor": {
+    "pin": {
+      "provider": "固定提供商",
+      "model": "固定模型",
+      "hint": "两者留空即不固定角色：路由将回退到聊天固定，然后再到自动。"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -2855,7 +2871,9 @@
       "title": "确认服务商条款",
       "body": "启用 Harness ACP 后，订阅型 Harness 配置文件（通过 ChatGPT 或 Claude 套餐登录）将作为 loop-lore 的服务商用于 RPG 及其他非聊天功能。这可能与服务商条款冲突，需要你明确确认。本地和 API 配置文件不受影响，保持不受限。",
       "confirm": "我已确认 — 启用",
-      "decline": "取消"
+      "decline": "取消",
+      "nonprogrammingLabel": "同时确认非编程用途（编程任务之外的聊天/RPG/通用调用）",
+      "nonprogrammingBody": "确认非编程用途意味着订阅账户所有者接受服务条款风险：提供商条款仍可能禁止第三方或经中介使用以及跨用户共享，且确认并不等于提供商的许可。这可能导致所属账户被暂停。API 密钥和本地配置文件不受影响。"
     },
     "usage": {
       "subscription-backed": "订阅驱动",

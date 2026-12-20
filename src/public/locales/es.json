@@ -192,6 +192,14 @@
       "save": "Guardar nota",
       "effective": "Efectiva:"
     },
+    "pin": {
+      "provider": "Proveedor fijado",
+      "model": "Modelo fijado",
+      "hint": "Deja ambos en blanco para el enrutamiento automático. Fijar un proveedor/modelo no otorga ninguna aceptación de los ToS.",
+      "tosWarning": "Advertencia: este proveedor está restringido por su plan de codificación para superficies que no son de programación según sus términos de servicio. La generación puede fallar a menos que un administrador haya concedido la aceptación para uso no relacionado con programación.",
+      "tosAck": "Entiendo que este proveedor está restringido por el plan para uso fuera del chat y quiero guardar la fijación de todos modos.",
+      "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar."
+    },
     "convertToGroup": {
       "label": "Tipo de chat",
       "description": "Convierte este chat individual en un chat grupal para que puedan unirse más participantes. El personaje existente permanece y el historial se conserva. Esto no se puede deshacer.",
@@ -201,6 +209,14 @@
     "duplicateCharacter": "Duplicate…",
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
+  },
+
+  "actor": {
+    "pin": {
+      "provider": "Proveedor fijado",
+      "model": "Modelo fijado",
+      "hint": "Deja ambos en blanco para no fijar ningún actor: el enrutamiento pasa a la fijación del chat y luego a Automático."
+    }
   },
   "settings": {
     "title": "Settings",
@@ -2855,7 +2871,9 @@
       "title": "Aceptar los términos del proveedor",
       "body": "Activar el ACP de harness usará perfiles de harness con suscripción (sesiones de planes ChatGPT o Claude) como proveedores de loop-lore para RPG y otras funciones ajenas al chat. Esto puede entrar en conflicto con los términos del proveedor y requiere tu confirmación explícita. Los perfiles locales y de API no se ven afectados y siguen sin restricciones.",
       "confirm": "Lo acepto — activar",
-      "decline": "Cancelar"
+      "decline": "Cancelar",
+      "nonprogrammingLabel": "Reconocer también el uso no relacionado con programación (chat/RPG/llamadas generales fuera de una tarea de codificación)",
+      "nonprogrammingBody": "Reconocer el uso no relacionado con programación acepta el riesgo de ToS para el propietario de la cuenta de suscripción: los términos del proveedor pueden seguir prohibiendo el uso por terceros o intermediado y la puesta en común entre usuarios, y el reconocimiento no es permiso del proveedor. Puede provocar la suspensión de la cuenta propietaria. Los perfiles con clave API y locales no se ven afectados."
     },
     "usage": {
       "subscription-backed": "Basado en suscripción",
