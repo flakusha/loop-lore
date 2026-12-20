@@ -2,14 +2,14 @@
   "1": {
     "inputs": {
       "filename_prefix": "comfyui/anima/anima-%date:yyyy-MM-dd-hh-mm-ss%",
-      "images": [
-        "2",
-        0
-      ],
       "format": "png",
       "format.bit_depth": "8-bit",
       "format.input_color_space": "sRGB",
-      "format.channels": "auto"
+      "format.channels": "auto",
+      "images": [
+        "2",
+        0
+      ]
     },
     "class_type": "SaveImageAdvanced",
     "_meta": {

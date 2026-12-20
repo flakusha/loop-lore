@@ -138,13 +138,13 @@
   },
   "48": {
     "inputs": {
+      "resize_type": "scale to multiple",
+      "resize_type.multiple": 32,
       "scale_method": "area",
       "input": [
         "56",
         0
-      ],
-      "resize_type": "scale to multiple",
-      "resize_type.multiple": 32
+      ]
     },
     "class_type": "ResizeImageMaskNode",
     "_meta": {
@@ -165,13 +165,13 @@
   },
   "56": {
     "inputs": {
+      "resize_type": "scale total pixels",
+      "resize_type.megapixels": 4,
       "scale_method": "area",
       "input": [
         "45",
         0
-      ],
-      "resize_type": "scale total pixels",
-      "resize_type.megapixels": 4
+      ]
     },
     "class_type": "ResizeImageMaskNode",
     "_meta": {

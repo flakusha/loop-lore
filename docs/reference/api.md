@@ -202,6 +202,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/admin/comfyui-workflows/{id} | — |
 | POST | /api/v1/admin/comfyui-workflows/{id}/default | — |
 | POST | /api/v1/admin/comfyui-workflows/{id}/enabled | — |
+| GET | /api/v1/admin/comfyui-workflows/folder | — |
+| PUT | /api/v1/admin/comfyui-workflows/folder | — |
+| POST | /api/v1/admin/comfyui-workflows/folder/seed | — |
 | GET | /api/v1/admin/config-schema | — |
 | GET | /api/v1/admin/cron/jobs | — |
 | POST | /api/v1/admin/cron/jobs/{name}/run | — |

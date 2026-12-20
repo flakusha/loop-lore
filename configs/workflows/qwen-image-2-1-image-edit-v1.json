@@ -2,14 +2,14 @@
   "461": {
     "inputs": {
       "filename_prefix": "comfyui/qwen2-1/qwen2-1-%date:yyyy-MM-dd-hh-mm-ss%",
-      "images": [
-        "506",
-        0
-      ],
       "format": "png",
       "format.bit_depth": "8-bit",
       "format.input_color_space": "sRGB",
-      "format.channels": "auto"
+      "format.channels": "auto",
+      "images": [
+        "506",
+        0
+      ]
     },
     "class_type": "SaveImageAdvanced",
     "_meta": {
