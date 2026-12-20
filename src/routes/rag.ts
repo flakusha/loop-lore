@@ -331,13 +331,22 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         .where("id", "=", ctx.params.id,)
         .executeTakeFirst();
 
-      if (!row || !row.scope_world_id || row.status !== "ready") {
+      if (!row || row.status !== "ready") {
         return notFoundResponse("Document not found",);
       }
 
       const { userRole, } = requestAuth(ctx,);
-      const denied = await requireWorldAccess(database, row.scope_world_id, userId, userRole,);
-      if (denied) { return denied; }
+      if (row.scope_chat_id) {
+        // Chat scope is the sharing boundary (R2-1): world access alone must
+        // not expose another chat document by id.
+        const access = await checkChatAccess(database, row.scope_chat_id, userId, userRole,);
+        if (!access.ok) { return notFoundResponse("Document not found",); }
+      } else if (row.scope_world_id) {
+        const denied = await requireWorldAccess(database, row.scope_world_id, userId, userRole,);
+        if (denied) { return denied; }
+      } else {
+        return notFoundResponse("Document not found",);
+      }
 
       const chunks = await database
         .selectFrom("rag_chunks",)
@@ -411,7 +420,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       }
 
       try {
-        const chunks = await service.retrieve(query, { scope: { worldId, }, topK, },);
+        const chunks = await service.retrieve(query, { scope: { worldId, userId, }, topK, },);
         return jsonResponse({ chunks, },);
       } catch {
         return jsonError({

@@ -122,6 +122,11 @@ export function normalizeRetrieveScope(scope: RetrieveScope | undefined,): Norma
 
 /**
  * Build the SQL predicate that filters documents to the normalized scope.
+ * RD-3a NULL-tolerant AND: a provided dimension matches on equality OR NULL
+ * (world docs carry NULL user/chat and must surface in prompts). R2-1: chat
+ * scope is the sharing boundary when provided. R2-2: `public` docs match
+ * instance-wide, still ANDed with the world dimension when provided.
+ * Non-default visibility tiers keep exact-tier matching (NULL-tolerant dims).
  * @param scope
  * @param table - `rag_documents` reference (alias or table name; default `d`)
  * @returns SQL fragment for the WHERE clause
@@ -130,21 +135,27 @@ export function buildRetrieveScopeClause(
   scope: NormalizedRetrieveScope,
   table = "d",
 ): RawBuilder<unknown> {
-  const clauses: RawBuilder<unknown>[] = [
-    sql`${sql.ref(`${table}.visibility`,)} = ${scope.visibility}`,
-  ];
+  const column = (name: string,) => sql.ref(`${table}.${name}`,);
+  const dimension = (name: string, value: string | undefined,): RawBuilder<unknown> | undefined =>
+    value === undefined ? undefined : sql`(${column(name,)} = ${value} OR ${column(name,)} IS NULL)`;
+  const dimensions = [
+    dimension("scope_user_id", scope.userId,),
+    dimension("scope_world_id", scope.worldId,),
+    dimension("scope_chat_id", scope.chatId,),
+  ].filter((clause,): clause is RawBuilder<unknown> => clause !== undefined);
 
-  if (scope.userId !== undefined) {
-    clauses.push(sql`${sql.ref(`${table}.scope_user_id`,)} = ${scope.userId}`,);
+  if (scope.visibility !== RAG_DEFAULT_VISIBILITY) {
+    return sql.join([sql`${column("visibility",)} = ${scope.visibility}`, ...dimensions,], sql` AND `,);
   }
 
-  if (scope.worldId !== undefined) {
-    clauses.push(sql`${sql.ref(`${table}.scope_world_id`,)} = ${scope.worldId}`,);
-  }
+  const privateBranch = sql.join(
+    [sql`${column("visibility",)} = ${scope.visibility}`, ...dimensions,],
+    sql` AND `,
+  );
+  const publicClauses: RawBuilder<unknown>[] = [sql`${column("visibility",)} = ${"public"}`,];
+  const worldDimension = dimension("scope_world_id", scope.worldId,);
+  if (worldDimension !== undefined) { publicClauses.push(worldDimension,); }
+  const publicBranch = sql.join(publicClauses, sql` AND `,);
 
-  if (scope.chatId !== undefined) {
-    clauses.push(sql`${sql.ref(`${table}.scope_chat_id`,)} = ${scope.chatId}`,);
-  }
-
-  return sql.join(clauses, sql` AND `,);
+  return sql`(${privateBranch} OR ${publicBranch})`;
 }

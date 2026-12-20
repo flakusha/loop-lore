@@ -148,6 +148,50 @@ describe("retrieveRagContext", () => {
     ).toEqual([],);
   });
 
+  test("NULL-tolerant scope: world docs surface in prompts, public docs cross users, other chat docs stay hidden", async () => {
+    const worldDoc = await ingestDoc({
+      sourceId: "f2-world",
+      text: "alpha world",
+      vector: [1, 0,],
+      scope: { worldId: "world-1", },
+    },);
+    const otherChatDoc = await ingestDoc({
+      sourceId: "f2-other-chat",
+      text: "alpha theirs",
+      vector: [1, 0,],
+      scope: { userId: "user-2", worldId: "world-1", chatId: "chat-2", },
+    },);
+    const publicDoc = await ingestDoc({
+      sourceId: "f2-public",
+      text: "alpha public",
+      vector: [1, 0,],
+      scope: { userId: "user-2", worldId: "world-1", },
+    },);
+    await fixture.db.updateTable("rag_documents",).set({ visibility: "public", },).where(
+      "id",
+      "=",
+      publicDoc.documentId,
+    ).execute();
+
+    const promptScope = { userId: "user-1", worldId: "world-1", chatId: "chat-1", };
+    const hits = await retrieveRagContext(fixture.db, "alpha", {
+      scope: promptScope,
+      model: MODEL,
+      embed: embedQuery,
+    },);
+    const ids = hits.map((chunk,) => chunk.documentId);
+    expect(ids,).toContain(worldDoc.documentId,);
+    expect(ids,).toContain(publicDoc.documentId,);
+    expect(ids,).not.toContain(otherChatDoc.documentId,);
+
+    const otherWorld = await retrieveRagContext(fixture.db, "alpha", {
+      scope: { ...promptScope, worldId: "world-2", },
+      model: MODEL,
+      embed: embedQuery,
+    },);
+    expect(otherWorld.map((chunk,) => chunk.documentId),).not.toContain(publicDoc.documentId,);
+  });
+
   test("honours topK", async () => {
     await ingestDoc({ sourceId: "top-1", text: "alpha one", vector: [1, 0,], },);
     await ingestDoc({ sourceId: "top-2", text: "alpha two", vector: [0.8, 0.6,], },);

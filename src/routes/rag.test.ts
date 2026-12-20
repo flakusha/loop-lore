@@ -274,6 +274,30 @@ describe("rag routes", () => {
     }
   });
 
+  test("hides chat-scoped documents from non-participants on GET document", async () => {
+    const chatId = `chat-${crypto.randomUUID()}`;
+    await db.insertInto("chats",).values({ id: chatId, name: "Chat", created_by: ownerId, world_id: worldId, },)
+      .execute();
+    await db.insertInto("chat_owners",).values({ chat_id: chatId, user_id: ownerId, },).execute();
+
+    const ownerApp = appAs(ownerId,);
+    const upload = await uploadJson(ownerApp, {
+      chatId,
+      sourceId: "chat-doc",
+      title: "Chat Doc",
+      text: "Chat tide notes.",
+    },);
+    expect(upload.status,).toBe(201,);
+    const uploaded = await upload.json() as { documentId: string };
+
+    const mine = await send(ownerApp, `/api/rag/documents/${uploaded.documentId}`,);
+    expect(mine.status,).toBe(200,);
+
+    const otherApp = appAs(otherId,);
+    const theirs = await send(otherApp, `/api/rag/documents/${uploaded.documentId}`,);
+    expect(theirs.status,).toBe(404,);
+  });
+
   test("stores embeddings and embeds the retrieval query when an embedder is configured", async () => {
     const embedded: string[] = [];
     const embed: EmbedFn = async (text,) => {

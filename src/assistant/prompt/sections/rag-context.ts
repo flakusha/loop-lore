@@ -16,6 +16,7 @@ import type { RetrievedChunk, RetrieveScope, } from "../../../rag/retrieve/types
 import { createRagService, } from "../../../rag/service";
 import { wrapSection, } from "../../xml-utils";
 import type { AssembleContext, SectionBuilder, } from "../types";
+import { wrapUntrusted, } from "./system";
 
 /** Cap on injected chunks; the service's token budget bounds the rest. */
 const MAX_RESULTS = 5;
@@ -79,9 +80,12 @@ export const ragContextSection: SectionBuilder = {
       const chunks = await service.retrieve(query, { scope: retrievalScope(ctx,), topK: MAX_RESULTS, },);
       if (chunks.length === 0) { return []; }
       const header = "Sources retrieved for this turn. Cite them as [N] when you use them.";
+      // Y-3: chunk text is user-uploaded content. Neutralize forged sandbox
+      // closers, then wrap as data-only untrusted content (recent-events pattern).
+      const scoped = renderChunks(chunks,).replace(/<\/?untrusted_user_content\b/gi, (tag,) => tag.replace("<", "‹",),);
       return [{
         role: "system",
-        content: wrapSection("retrieved_context", `${header}\n\n${renderChunks(chunks,)}`,),
+        content: `${wrapSection("retrieved_context", header,)}\n\n${wrapUntrusted("rag.retrieved_chunks", scoped,)}`,
       },];
     } catch (err) {
       getLogger().warn("rag context section: retrieval skipped", {

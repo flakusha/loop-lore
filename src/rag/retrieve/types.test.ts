@@ -48,7 +48,8 @@ describe("buildRetrieveScopeClause", () => {
       expect(scope,).not.toBeNull();
       const compiled = buildRetrieveScopeClause(scope!, "d",).compile(db,);
       expect(compiled.sql,).toContain('"d"."visibility"',);
-      expect(compiled.parameters,).toEqual(["private", "u1", "c1",],);
+      expect(compiled.sql,).toContain("IS NULL",);
+      expect(compiled.parameters,).toEqual(["private", "u1", "c1", "public",],);
     } finally {
       await db.destroy();
     }
@@ -62,7 +63,7 @@ describe("buildRetrieveScopeClause", () => {
     try {
       const scope = normalizeRetrieveScope({ worldId: "w1", },);
       const compiled = buildRetrieveScopeClause(scope!,).compile(db,);
-      expect(compiled.parameters,).toEqual(["private", "w1",],);
+      expect(compiled.parameters,).toEqual(["private", "w1", "public", "w1",],);
     } finally {
       await db.destroy();
     }

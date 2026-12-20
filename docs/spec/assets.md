@@ -16,6 +16,10 @@ Status: core implemented (upload, linking, serving, visibility, sharing, signed 
 - Storage — local UUID-derived paths (`data/assets/raw/<2-char-prefix>/`, `variant-path.ts`); limits via `config.assets.maxFileSize` and the MIME allowlist in `src/assets/service/validate.ts` (no `ASSET_MAX_*`/`ASSET_ALLOWED_*` env vars exist).
 - Media & labels — images JPEG/PNG/WebP/AVIF, audio Ogg/Opus/MP3/FLAC, video WebM/MP4; documented labels: avatar, portrait, bgm, scene, attachment, lore_image, voice_sample.
 
+## RAG retrieval scope
+
+RAG documents (`src/rag/`, migration `053_rag_chunks`) carry nullable `scope_user_id`/`scope_world_id`/`scope_chat_id` plus a `visibility` tier. Retrieval (`buildRetrieveScopeClause`, `src/rag/retrieve/types.ts`) is NULL-tolerant AND: a provided dimension matches on equality or NULL, so world-scoped docs surface in prompts scoped by user+world+chat, while another tenant stamped dimension excludes. Chat scope is the sharing boundary (any chat participant, R2-1); `public` docs match instance-wide, still ANDed with the world dimension when provided (R2-2). Empty scope is default-deny. Retrieved chunks enter prompts wrapped as untrusted data (`wrapUntrusted`, source `rag.retrieved_chunks`) with forged closers neutralized. `GET /api/v1/rag/documents/:id` gates chat-scoped docs on chat access, world-scoped docs on world access. The upload-route chunk budget and producer wiring beyond manual upload are later slices (F4/F5).
+
 ## Not implemented / aspirational
 
 - Asset versioning (`asset_versions` table, update flow, version selector UI) — design sketch only, no code.

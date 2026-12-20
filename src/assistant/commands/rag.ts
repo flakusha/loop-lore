@@ -132,10 +132,11 @@ async function retrieveHits(
   db: Kysely<DB>,
   query: string,
   worldId: string,
+  userId: string | null,
 ): Promise<RetrievalResult> {
   try {
     const hits = await createRagService({ db, },).retrieve(query, {
-      scope: { worldId, },
+      scope: { worldId, ...(userId !== null ? { userId, } : {}), },
       topK: RAG_COMMAND_TOP_K,
     },);
 
@@ -150,9 +151,15 @@ async function retrieveHits(
 /** An error result that answers the RAG command outright. */
 type RagContextFail = { error: CommandResult; db?: undefined; config?: undefined; worldId?: undefined };
 /** A resolved rag-search context (no config needed). */
-type RagContextSearch = { error?: undefined; db: Kysely<DB>; config?: undefined; worldId: string };
+type RagContextSearch = {
+  error?: undefined;
+  db: Kysely<DB>;
+  config?: undefined;
+  worldId: string;
+  userId: string | null;
+};
 /** A resolved rag-ask context (config guaranteed present). */
-type RagContextAsk = { error?: undefined; db: Kysely<DB>; config: Config; worldId: string };
+type RagContextAsk = { error?: undefined; db: Kysely<DB>; config: Config; worldId: string; userId: string | null };
 type RagContext = RagContextFail | RagContextSearch | RagContextAsk;
 
 /**
@@ -214,16 +221,16 @@ async function resolveRagContext(
     return { error: { systemMessage: "**Access denied:** cannot search documents in this world.", handled: true, }, };
   }
 
-  return { db, ...(config !== undefined ? { config, } : {}), worldId, };
+  return { db, ...(config !== undefined ? { config, } : {}), worldId, userId: ctx.userId ?? null, };
 }
 
 registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
   const query = args.join(" ",).trim();
   const resolved = await resolveRagContext("rag-search", args, ctx, false,);
   if (resolved.error) { return resolved.error; }
-  const { db, worldId, } = resolved;
+  const { db, worldId, userId, } = resolved;
 
-  const retrieved = await retrieveHits(db, query, worldId,);
+  const retrieved = await retrieveHits(db, query, worldId, userId,);
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
@@ -247,9 +254,9 @@ registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
   const query = args.join(" ",).trim();
   const resolved = await resolveRagContext("rag-ask", args, ctx, true,);
   if (resolved.error) { return resolved.error; }
-  const { db, config, worldId, } = resolved;
+  const { db, config, worldId, userId, } = resolved;
 
-  const retrieved = await retrieveHits(db, query, worldId,);
+  const retrieved = await retrieveHits(db, query, worldId, userId,);
   if (retrieved.error) { return retrieved.error; }
   const hits = retrieved.hits;
   if (hits.length === 0) {
