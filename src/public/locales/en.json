@@ -3223,7 +3223,6 @@
       "fileSize": "Size",
       "profile": "Profile",
       "flavor": "Harness",
-      "authMode": "Auth mode",
       "usageClass": "Usage class",
       "tosNote": "Provider ToS note",
       "ack": "Acknowledged",
