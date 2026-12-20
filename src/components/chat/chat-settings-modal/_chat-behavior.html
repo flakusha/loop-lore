@@ -194,6 +194,16 @@
   </small>
 </div>
 
+<div class="form-group" x-show="chatPinNeedsTosAck()">
+  <small style="color: var(--warning); display: block; margin-bottom: var(--space-1)" x-text="t('chat.pin.tosWarning')">
+    This provider is coding-plan-restricted for non-programming surfaces under its plan terms.
+  </small>
+  <label style="display: flex; gap: var(--space-2); align-items: start">
+    <input type="checkbox" x-model="_chatPinTosAck" data-testid="settings-chat-pin-tos-ack" />
+    <span x-text="t('chat.pin.tosAck')">I understand this restriction.</span>
+  </label>
+</div>
+
 <div class="form-group" x-show="currentChat?.mode === 'story' && !_chatOnline">
   <label class="form-label" for="settings-gm-temperature">
     GM Temperature (<span x-text="_gmTemperature"></span>)

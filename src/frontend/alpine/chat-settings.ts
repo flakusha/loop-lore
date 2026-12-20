@@ -6,7 +6,12 @@ import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
 import { convertActions, } from "./chat-settings/convert";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
-import { buildChatPin, presentationGmConfig, } from "./chat-settings/gm-config-presentation";
+import {
+  buildChatPin,
+  chatPinTosBlocked,
+  isChatPinRestricted,
+  presentationGmConfig,
+} from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
 import { ownershipActions, } from "./chat-settings/ownership";
 import { personaActions, } from "./chat-settings/persona";
@@ -42,6 +47,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _gmProvider: "",
   _chatPinProvider: "",
   _chatPinModel: "",
+  _chatPinTosAck: false,
   _gmTemperature: 0.7,
   _gmMaxTokens: 2000,
   _assistantTemperature: null as number | null,
@@ -80,6 +86,9 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _chatContentLanguage: "",
   toggleDebugView() {
     this._debugView = !this._debugView;
+  },
+  chatPinNeedsTosAck() {
+    return isChatPinRestricted(this._chatPinProvider,);
   },
 
   async openChatSettings() {
@@ -122,6 +131,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._gmProvider = fields.gmProvider;
     this._chatPinProvider = fields.chatPinProvider;
     this._chatPinModel = fields.chatPinModel;
+    this._chatPinTosAck = false;
     this._gmTemperature = fields.gmTemperature;
     this._gmMaxTokens = fields.gmMaxTokens;
     this._assistantTemperature = fields.assistantTemperature ?? null;
@@ -169,6 +179,11 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   async saveChatSettings() {
     log.info("saveChatSettings", { chatId: this.activeChat, },);
     if (!this.activeChat || !this._chatSettingsName.trim()) { return; }
+    if (chatPinTosBlocked(this._chatPinProvider, this._chatPinTosAck,)) {
+      this.$dispatch?.("show-toast", { type: "error", message: t("chat.pin.tosBlocked",), },);
+      return;
+    }
+
     try {
       const activeChatObj = this.chats.find((c,) => c.id === this.activeChat);
       const existing = activeChatObj?.gm_config

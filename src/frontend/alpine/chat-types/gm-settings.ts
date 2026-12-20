@@ -18,6 +18,8 @@ export interface ChatCoreGmSettingsState {
   // Per-chat generation pin (gm_config.provider/model); "" = Auto routing.
   _chatPinProvider: string;
   _chatPinModel: string;
+  /** In-session ToS click-through for a restricted pin; never persisted. */
+  _chatPinTosAck: boolean;
   _gmTemperature: number;
   _gmMaxTokens: number;
   _assistantTemperature: number | null;

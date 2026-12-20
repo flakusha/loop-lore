@@ -554,6 +554,21 @@ describe("chatSettings.saveChatSettings", () => {
     expect(gm.model,).toBe("pin-model",);
   });
 
+  test("blocks saving a restricted pin until the ToS click-through is acknowledged", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "codex";
+    host._chatPinModel = "gpt-x";
+    host._chatPinTosAck = false;
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "codex", model: "gpt-x", },);
+  });
+
   test("sends null chat pin fields when cleared (Auto)", async () => {
     const host = saveHost();
     host._chatSettingsName = "New name";

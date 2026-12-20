@@ -7,6 +7,8 @@
  * Online-safe `gmConfig` sub-keys split from `gm-config.ts` to keep it
  * under the file-size guard.
  */
+import { providerTosInfo, providerTosRestriction, } from "../../../integrations/harness/provider-tos";
+
 export const GM_CONFIG_PRESENTATION_KEYS = [
   "renderingOverride",
   "visualNovel",
@@ -90,4 +92,35 @@ export function applyChatPin(
   else { delete gmConfig.model; }
 
   delete gmConfig.modelId;
+}
+
+/**
+ * Whether a picked pin provider is coding-plan-restricted for
+ * non-programming surfaces by flavor default. Unknown names (generation
+ * instances, harness profile names) are not flagged client-side: the
+ * backend `instanceRestriction` admits them unless an instance/profile
+ * proof says otherwise, and the admin ack remains the dispatch gate.
+ * @param provider - the picked pin provider name
+ * @returns true when the pick-time ToS warning + click-through apply
+ */
+export function isChatPinRestricted(provider: string,): boolean {
+  const name = provider.trim();
+  if (!name) { return false; }
+  try {
+    providerTosInfo(name,);
+  } catch {
+    return false;
+  }
+
+  return providerTosRestriction(name,) === "coding-plan-restricted";
+}
+
+/**
+ * Whether saving a restricted pin is blocked pending the click-through ack.
+ * @param provider - the picked pin provider name
+ * @param acknowledged - the in-session click-through state (never persisted)
+ * @returns true when the save must stop until the user acknowledges
+ */
+export function chatPinTosBlocked(provider: string, acknowledged: boolean,): boolean {
+  return isChatPinRestricted(provider,) && !acknowledged;
 }

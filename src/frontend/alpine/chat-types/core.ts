@@ -129,6 +129,7 @@ export interface ChatCoreState
   updateVnMode(): void;
   applyAvatarBubbleGap(): void;
   saveChatSettings(): Promise<void>;
+  chatPinNeedsTosAck(): boolean;
   isChatPaused(chat: any,): boolean;
   readonly currentChat: ChatRow | null;
   checkGenerationStatus(chatId: string,): Promise<void>;

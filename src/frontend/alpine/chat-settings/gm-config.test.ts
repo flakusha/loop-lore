@@ -15,6 +15,8 @@ import {
   GM_CONFIG_PRESENTATION_KEYS,
   presentationGmConfig,
   buildChatPin,
+  isChatPinRestricted,
+  chatPinTosBlocked,
 } from "./gm-config-presentation";
 import {
   ASSISTANT_TUNING_DEFAULTS,
@@ -285,6 +287,24 @@ describe("chat pin", () => {
   test("provider/model survive the presentation round trip (online-safe keys)", () => {
     const out = presentationGmConfig({ provider: "pin-prov", model: "pin-model", },);
     expect(out,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+  });
+});
+
+describe("chat pin ToS click-through", () => {
+  test("restricted flavor pin warns and blocks save until acknowledged", () => {
+    expect(isChatPinRestricted("codex",),).toBe(true,);
+    expect(isChatPinRestricted(" cursor ",),).toBe(true,);
+    expect(chatPinTosBlocked("codex", false,),).toBe(true,);
+    expect(chatPinTosBlocked("codex", true,),).toBe(false,);
+  });
+
+  test("unrestricted, blank, and unknown instance pins never warn or block", () => {
+    expect(isChatPinRestricted("omp",),).toBe(false,);
+    expect(isChatPinRestricted("",),).toBe(false,);
+    expect(isChatPinRestricted("   ",),).toBe(false,);
+    expect(isChatPinRestricted("my-instance",),).toBe(false,);
+    expect(chatPinTosBlocked("omp", false,),).toBe(false,);
+    expect(chatPinTosBlocked("", false,),).toBe(false,);
   });
 });
 describe("buildActorModels", () => {
