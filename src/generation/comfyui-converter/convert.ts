@@ -30,6 +30,7 @@ import type {
   UiWorkflow,
 } from "./types";
 import { ConverterError, } from "./types";
+import { collectVirtuals, convertPrimitiveNode, virtualKind, } from "./virtuals";
 import { emptyWireState, type LiveSet, wireNode, wireReport, } from "./wire";
 
 /** Upstream node modes; 0/1/3 execute, 2 mutes, 4 bypasses. */
@@ -64,6 +65,7 @@ function selectLiveNodes(
   const bypassedDropped: string[] = [];
   const bypassedById = new Map<string, FlatNode>();
   const notesSkipped: string[] = [];
+  const virtuals = collectVirtuals(nodes,);
   for (const flat of nodes) {
     const mode = flat.node.mode ?? 0;
     if (mode === MUTE_MODE) {
@@ -97,6 +99,21 @@ function selectLiveNodes(
       continue;
     }
 
+    // Frontend-only virtuals: Get/Set register in `virtuals` (wire.ts
+    // rewires their consumers, never emits them); PrimitiveNode becomes
+    // its concrete server primitive when the snapshot carries that class.
+    const vkind = virtualKind(flat.node.type,);
+    if (vkind === "primitive") {
+      const converted = convertPrimitiveNode(flat, snapshot,);
+      if (converted !== null) {
+        live.push(converted,);
+        byId.set(flat.flatId, converted,);
+        continue;
+      }
+    } else if (vkind !== null) {
+      continue;
+    }
+
     if (lookupClass(snapshot, flat.node.type,) === undefined) {
       if (isSubgraphReference(flat.node.type, workflow, globals,) || looksLikeDefinitionId(flat.node.type,)) {
         throw new ConverterError({ kind: "missing-subgraph", node: flat.flatId, definition: flat.node.type, },);
@@ -109,7 +126,7 @@ function selectLiveNodes(
     byId.set(flat.flatId, flat,);
   }
 
-  return { nodes: live, byId, mutedDropped, bypassedDropped, bypassedById, notesSkipped, };
+  return { nodes: live, byId, mutedDropped, bypassedDropped, bypassedById, notesSkipped, virtuals, };
 }
 
 /** Promoted container values per flattened node: flat id → input → value. */

@@ -25,7 +25,8 @@ import type {
   UiNode,
   UnresolvedInput,
 } from "./types";
-import { linkedInputNames, mapWidgets, } from "./widgets";
+import { resolveVirtualSource, type VirtualRegistry, } from "./virtuals";
+import { apiWidgetValue, linkedInputNames, mapWidgets, } from "./widgets";
 
 /** Nodes that survived pruning, by flattened id. */
 export interface LiveSet {
@@ -36,6 +37,8 @@ export interface LiveSet {
   /** Mode-4 nodes by flattened id; consumers rewire through them. */
   readonly bypassedById: ReadonlyMap<string, FlatNode>;
   readonly notesSkipped: string[];
+  /** Live Get/Set registry; absent on hand-built sets (no virtual rewiring). */
+  readonly virtuals?: VirtualRegistry;
 }
 
 export interface WireState {
@@ -104,6 +107,44 @@ function resolveBypassOrigin(
 }
 
 /**
+ * Resolve a live `GetNode` consumer input to its API value: the Set source
+ * link (through bypass passthrough when needed) or the Set widget constant
+ * inlined. Null prunes (reported by the caller); a bypassed dead-end into a
+ * terminal sink throws like an ordinary bypass origin.
+ * @throws {ConverterError} When a bypassed Set source has no passthrough into a terminal sink
+ */
+function virtualInputValue(
+  getId: string,
+  consumerId: string,
+  consumerType: string,
+  inputName: string,
+  linkType: string,
+  linksById: Map<number, FlatLink>,
+  registry: VirtualRegistry,
+  live: LiveSet,
+): unknown {
+  const source = resolveVirtualSource(getId, linksById, registry,);
+  if (source?.kind === "value") { return apiWidgetValue(source.value,); }
+  if (source?.kind !== "link" || source.id === consumerId) { return null; }
+  if (live.byId.has(source.id,)) { return [source.id, source.slot,]; }
+  const rewired = resolveBypassOrigin(source.id, source.slot, linkType, linksById, live, new Set(),);
+  if (rewired !== null) { return rewired; }
+  if (
+    live.bypassedById.has(source.id,) && TERMINAL_SINK_CLASSES.has(consumerType,) &&
+    !UNREFERENCED_LIVE_CLASSES.has(consumerType,)
+  ) {
+    throw new ConverterError({
+      kind: "bypass-no-passthrough",
+      node: source.id,
+      consumer: consumerId,
+      input: inputName,
+    },);
+  }
+
+  return null;
+}
+
+/**
  * Wire one node: widgets, promoted overrides, then link inputs.
  * @throws {ConverterError} When a bypassed origin has no passthrough into a terminal sink
  */
@@ -134,6 +175,18 @@ export function wireNode(
     const link = linksById.get(slot?.link ?? -1,);
     if (link === undefined || boundaryIds.has(link.originId,)) {
       state.pruned.push({ node: flatId, input: name, from: link === undefined ? "unknown" : link.originId, },);
+      continue;
+    }
+
+    const virtuals = live.virtuals;
+    if (virtuals?.gets.has(link.originId,)) {
+      const resolved = virtualInputValue(link.originId, flatId, node.type, name, link.type, linksById, virtuals, live,);
+      if (resolved !== null) {
+        inputs[name] = resolved;
+        continue;
+      }
+
+      state.pruned.push({ node: flatId, input: name, from: link.originId, },);
       continue;
     }
 
