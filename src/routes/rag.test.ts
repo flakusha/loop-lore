@@ -410,6 +410,97 @@ describe("rag routes", () => {
   });
 });
 
+describe("rag route PDF upload (F5b)", () => {
+  function appWithExtractor(extractPdf: (bytes: Uint8Array,) => Promise<string>,): Elysia {
+    return new Elysia({ name: "test-rag-pdf", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(ragRoutes({ database: db, extractPdf, }, "/api",),) as unknown as Elysia;
+  }
+
+  function uploadFile(app: Elysia, file: File,): Promise<Response> {
+    const form = new FormData();
+    form.set("worldId", worldId,);
+    form.set("file", file,);
+    return send(app, "/api/rag/documents", { method: "POST", body: form, },);
+  }
+
+  const pdfBytes = new TextEncoder().encode("%PDF-1.4 fake body",);
+
+  test("PDF upload extracts text via the injected extractor and ingests chunks", async () => {
+    const app = appWithExtractor(async () => "extracted drowned city chronicle ".repeat(10,));
+    const response = await uploadFile(app, new File([pdfBytes,], "chronicle.pdf", { type: "application/pdf", },),);
+    expect(response.status,).toBe(201,);
+    const uploaded = await response.json() as { documentId: string; status: string };
+    expect(uploaded.status,).toBe("ingested",);
+
+    const readResponse = await send(app, `/api/rag/documents/${uploaded.documentId}`,);
+    expect(readResponse.status,).toBe(200,);
+    const read = await readResponse.json() as { chunks: Array<{ content: string }> };
+    expect(read.chunks.map((c,) => c.content).join("\n",),).toContain("extracted drowned city chronicle",);
+  });
+
+  test("extractor loud rejection surfaces as 422 with its reason", async () => {
+    const { RagExtractError: ExtractError, } = await import("../rag/ingest/extract");
+    const app = appWithExtractor(async () => {
+      throw new ExtractError("PDF contains no extractable text and OCR yielded nothing",);
+    },);
+
+    const response = await uploadFile(app, new File([pdfBytes,], "blank.pdf", { type: "application/pdf", },),);
+    expect(response.status,).toBe(422,);
+    expect(await response.text(),).toContain("no extractable text",);
+  });
+
+  test("PDF bytes declared text/plain are rejected as MIME mismatch before extraction", async () => {
+    let calls = 0;
+    const app = appWithExtractor(async () => {
+      calls += 1;
+      return "should not run";
+    },);
+
+    const response = await uploadFile(app, new File([pdfBytes,], "fake.txt", { type: "text/plain", },),);
+    expect(response.status,).toBe(422,);
+    expect(calls,).toBe(0,);
+  });
+
+  test("text bytes declared application/pdf are rejected as MIME mismatch", async () => {
+    const app = appWithExtractor(async () => "unused");
+    const response = await uploadFile(
+      app,
+      new File(["just text",], "fake.pdf", { type: "application/pdf", },),
+    );
+
+    expect(response.status,).toBe(422,);
+  });
+
+  test("non-PDF binary uploads are loud-rejected (PDF-only v1)", async () => {
+    const app = appWithExtractor(async () => "unused");
+    const response = await uploadFile(
+      app,
+      new File([new Uint8Array([0x00, 0x9f, 0x00, 0x01,],),], "data.bin", { type: "application/octet-stream", },),
+    );
+
+    expect(response.status,).toBe(422,);
+  });
+
+  test("plain text file uploads still ingest through the text path", async () => {
+    const app = appWithExtractor(async () => "unused");
+    const response = await uploadFile(
+      app,
+      new File(["the tide comes in over the drowned city gates",], "notes.txt", { type: "text/plain", },),
+    );
+
+    expect(response.status,).toBe(201,);
+  });
+
+  test("PDF uploads over the 10 MiB binary cap are rejected before extraction", async () => {
+    const app = appWithExtractor(async () => "unused");
+    const big = new Uint8Array(10 * 1024 * 1024 + 1,);
+    big.set(pdfBytes,);
+    const response = await uploadFile(app, new File([big,], "huge.pdf", { type: "application/pdf", },),);
+    expect(response.status,).toBe(422,);
+  });
+});
+
 describe("rag query API (F6)", () => {
   function queryJson(app: Elysia, body: Record<string, unknown>,): Promise<Response> {
     return send(app, "/api/rag/query", {

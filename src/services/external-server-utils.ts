@@ -37,6 +37,10 @@ export const BINARY_CANDIDATES = {
   blender: ["blender",],
   /** PATH names only — venv interpreters arrive via explicit `spec.venvPath`, never glob discovery. */
   python: ["python3", "python",],
+  /** RAG PDF extraction system tools (F5b); PATH names only. */
+  pdftotext: ["pdftotext",],
+  pdftoppm: ["pdftoppm",],
+  tesseract: ["tesseract",],
 } as const;
 
 /** Static build/install guidance; no runtime values, discovery, or secrets. */
@@ -53,6 +57,12 @@ const BINARY_RESOLUTION_HINTS: Record<keyof typeof BINARY_CANDIDATES, string> = 
     "Install Blender from upstream (no build required), then put blender on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
   python:
     "Install Python 3 from your OS package manager (no build required), then put python3 (or python, as on Windows) on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
+  pdftotext:
+    "Install poppler-utils from your OS package manager so pdftotext is on PATH; PDF uploads are rejected loudly while it is missing.",
+  pdftoppm:
+    "Install poppler-utils from your OS package manager so pdftoppm is on PATH; scanned-PDF OCR uploads are rejected loudly while it is missing.",
+  tesseract:
+    "Install tesseract-ocr from your OS package manager so tesseract is on PATH; scanned-PDF OCR uploads are rejected loudly while it is missing.",
 };
 
 /**

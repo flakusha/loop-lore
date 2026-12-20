@@ -27,12 +27,14 @@ RUN bun run build:frontend
 
 FROM oven/bun:1-debian-slim AS runtime
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates openssl \
+ && apt-get install -y --no-install-recommends git ca-certificates openssl poppler-utils tesseract-ocr \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # git: bun install --production resolves the giwt git dependency.
 # openssl: dev self-signed cert fallback in src/config/cert.ts (unused
 # behind Caddy, harmless to have present).
+# poppler-utils + tesseract-ocr: RAG PDF text extraction / OCR fallback
+# (src/rag/ingest/extract.ts probes them at runtime; missing = loud reject).
 COPY package.json bun.lock bunfig.toml ./
 RUN bun install --frozen-lockfile --production
 COPY --from=build /app/dist/public ./dist/public

@@ -17,6 +17,12 @@ import type { Config, } from "../config/schema";
 import { resolveRagConfig, } from "../config/sections/rag";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
 import { createRagService, } from "../rag";
+import {
+  extractPdfText,
+  MAX_PDF_UPLOAD_BYTES,
+  RagExtractError,
+  resolveRagUploadKind,
+} from "../rag/ingest/extract";
 import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 import {
@@ -32,11 +38,11 @@ import {
   ErrorCode,
   HttpStatus,
   jsonError,
+  jsonNoContent,
   jsonPaginated,
   jsonResponse,
   notFoundResponse,
   requireUserId,
-  jsonNoContent,
   routeSpec,
 } from "./http-utils";
 import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
@@ -49,6 +55,9 @@ const DEFAULT_LIST_PAGE = 1;
 const DEFAULT_LIST_PAGE_SIZE = 20;
 const MAX_LIST_PAGE_SIZE = 100;
 
+/** PDF text extractor seam (F5b); production defaults to the binary-backed extractor. */
+export type RagPdfExtractor = (bytes: Uint8Array,) => Promise<string>;
+
 /**
  * Per-user query budget (RQ-5 pin: 60 queries/min/user, shared by POST
  * /query and /query/stream). ponytail: fixed constants until the F4
@@ -57,9 +66,10 @@ const MAX_LIST_PAGE_SIZE = 100;
 const QUERY_LIMIT_WINDOW_MS = 60_000;
 const QUERY_LIMIT_MAX_REQUESTS = 60;
 
-/** Route options: database plus optional embed hook and query limiter. */
+/** Route options: database plus optional embed / PDF-extraction hooks. */
 export interface RagRouteOpts extends HandlerOpts {
   embed?: EmbedFn;
+  extractPdf?: RagPdfExtractor;
   config?: Config;
   /** Per-user upload limiter; defaults to the module singleton below. */
   uploadLimiter?: RateLimiter;
@@ -95,7 +105,11 @@ function tooLargeResponse(): Response {
   },);
 }
 
-async function parseRagUpload(request: Request, maxBytes: number,): Promise<ParsedUpload | Response> {
+async function parseRagUpload(
+  request: Request,
+  maxBytes: number,
+  extractPdf: RagPdfExtractor,
+): Promise<ParsedUpload | Response> {
   const contentType = (request.headers.get("content-type",) ?? "").toLowerCase();
 
   if (contentType.includes("application/json",)) {
@@ -174,6 +188,7 @@ async function parseRagUpload(request: Request, maxBytes: number,): Promise<Pars
     const fileValue = form.get("file",);
     const file = fileValue instanceof File ? fileValue : null;
     if (file && file.size > maxBytes) { return tooLargeResponse(); }
+    if (file && file.size > MAX_PDF_UPLOAD_BYTES) { return tooLargeResponse(); }
     const formText = file ? undefined : stringField(form.get("text",),);
     if (!file && !formText) {
       return jsonError({
@@ -183,7 +198,51 @@ async function parseRagUpload(request: Request, maxBytes: number,): Promise<Pars
       },);
     }
 
-    const text = file ? await file.text() : formText!;
+    // File kind is sniffed from the bytes, never the declared MIME alone:
+    // PDFs go through text extraction (F5b), UTF-8 text passes through,
+    // mismatches and other binaries are loud 422 rejects.
+    let text: string;
+    let fileMimeType = file?.type || "text/plain";
+    if (file) {
+      const bytes = new Uint8Array(await file.arrayBuffer(),);
+      let kind: "pdf" | "text";
+      try {
+        kind = resolveRagUploadKind(bytes, file.type,);
+      } catch (error: unknown) {
+        if (error instanceof RagExtractError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.UnprocessableEntity,
+            code: ErrorCode.ValidationError,
+          },);
+        }
+
+        throw error;
+      }
+
+      if (kind === "pdf") {
+        try {
+          text = await extractPdf(bytes,);
+        } catch (error: unknown) {
+          if (error instanceof RagExtractError) {
+            return jsonError({
+              message: error.message,
+              status: HttpStatus.UnprocessableEntity,
+              code: ErrorCode.ValidationError,
+            },);
+          }
+
+          throw error;
+        }
+
+        fileMimeType = "application/pdf";
+      } else {
+        text = await file.text();
+      }
+    } else {
+      text = formText!;
+    }
+
     if (!text.trim()) {
       return jsonError({ message: "text is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
     }
@@ -204,7 +263,7 @@ async function parseRagUpload(request: Request, maxBytes: number,): Promise<Pars
       ...(chatId !== undefined ? { chatId, } : {}),
       text,
       sourceKey: stringField(form.get("sourceId",),) ?? file?.name ?? randomUUID(),
-      mimeType: file?.type || "text/plain",
+      mimeType: fileMimeType,
       ...(title !== undefined ? { title, } : {}),
       ...(sourceUri !== undefined ? { sourceUri, } : {}),
     };
@@ -299,7 +358,7 @@ function parsePositiveInt(raw: string | null, fallback: number,): number | null 
  * @returns Elysia plugin with upload/read/retrieve endpoints
  */
 export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
-  const { database, embed, queryLimiter, } = opts;
+  const { database, embed, extractPdf, queryLimiter, } = opts;
   const limiter = queryLimiter ?? createRateLimiter({
     windowMs: QUERY_LIMIT_WINDOW_MS,
     maxRequests: QUERY_LIMIT_MAX_REQUESTS,
@@ -444,7 +503,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         return new Response(base.body, { status: base.status, headers, },);
       }
 
-      const parsed = await parseRagUpload(ctx.request, rag.uploadMaxBytes,);
+      const parsed = await parseRagUpload(ctx.request, rag.uploadMaxBytes, extractPdf ?? extractPdfText,);
       if (parsed instanceof Response) { return parsed; }
 
       const { userRole, } = requestAuth(ctx,);

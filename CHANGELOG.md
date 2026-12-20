@@ -15,6 +15,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **RAG PDF upload extraction (F5b):** multipart PDF uploads now extract embedded text with the system pdftotext (poppler) and fall back to OCR (pdftoppm + tesseract) for scanned PDFs, with magic-byte sniffing, MIME-mismatch rejection, a 10 MiB binary cap and loud errors when extraction tooling is missing or yields nothing; other binaries stay rejected in v1 and the deploy image ships poppler-utils + tesseract-ocr.
+
 - **RAG producers for assets and OpenWebUI knowledge (F5):** uploaded assets now mirror their alt text and filename into the RAG store as a user-scoped document (world/chat scope stamped only from active asset links, removed on asset delete, refreshed on alt-text edits), the dropped free-text note source kind is gone (RQ-2), and the OpenWebUI knowledge re-embed gains a production caller that ingests record text with rebuilt embeddings under an explicit opt-in (source vectors are never imported).
 
 - **Opt-in perceptual hash for image assets:** `assets.perceptualHash` (`ASSETS_PERCEPTUALHASH`, default off) stores a versioned 8x8 dHash (`dhash8x8:v1:<hex>`) on uploaded image assets as a similarity signal only - never part of the SHA-256 dedup key - skipping encrypted assets and backfilling a NULL hash on a dedupe hit, while a decode failure or the bounded timeout leaves the upload intact with a NULL value.
