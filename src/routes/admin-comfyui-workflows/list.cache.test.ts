@@ -11,9 +11,12 @@
 import { afterAll, describe, expect, test, } from "bun:test";
 import { clearCachedDiscovery, } from "../../generation/discovery-cache";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
+import { createLogger, } from "../../logger";
 import { installedNodeClasses, } from "./list";
 import { cachedNodeInfo, NODE_INFO_KEY, } from "./shared";
 import { liveSnapshot, } from "./ui-ingest";
+
+createLogger({ level: "error", },);
 
 /** Minimal /object_info payload: one node class. */
 const K_SAMPLER: ComfyUINodeInfo = {
