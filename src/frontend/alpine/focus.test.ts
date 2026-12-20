@@ -19,8 +19,10 @@ import {
   handleEscapeKey,
   isInViewport,
   onEscapeKey,
+  registerFocusDirectives,
   trapFocus,
 } from "./focus";
+import type { FocusDirectiveRegistry, FocusDirectiveUtilities, } from "./focus";
 
 describe("focus.ts exports", () => {
   it("exports getFirstFocusable as function", () => {
@@ -540,6 +542,77 @@ describe("focus.ts logic (fake DOM)", () => {
       expect(prev.focused,).toBe(false,);
       portal.exit();
       expect(prev.focused,).toBe(true,);
+    });
+  });
+
+  describe("registerFocusDirectives", () => {
+    function registerHandlers() {
+      const handlers = new Map<string, Parameters<FocusDirectiveRegistry["directive"]>[1]>();
+      const fakeAlpine: FocusDirectiveRegistry = {
+        directive(name, handler,) {
+          handlers.set(name, handler,);
+        },
+      };
+
+      registerFocusDirectives(fakeAlpine,);
+      return handlers;
+    }
+
+    it("registers trap and trap-return directives", () => {
+      const handlers = registerHandlers();
+      expect(handlers.has("trap",),).toBe(true,);
+      expect(handlers.has("trap-return",),).toBe(true,);
+    });
+
+    it("traps Tab, closes on Escape, and restores trigger focus", () => {
+      const handlers = registerHandlers();
+      const trigger = new FakeElement("button",);
+      selectorRegistry.set("#modal-trigger", trigger,);
+      fakeDocument.activeElement = trigger;
+      const first = new FakeElement("button",);
+      const last = new FakeElement("button",);
+      const modal = containerWith([first, last,],);
+
+      const noopUtilities: FocusDirectiveUtilities = {
+        effect: (callback,) => callback(),
+        cleanup: () => {},
+        evaluate: () => undefined,
+        evaluateLater: () => (callback,) => callback(false,),
+      };
+
+      handlers.get("trap-return",)!(
+        modal as unknown as HTMLElement,
+        { expression: "#modal-trigger", },
+        noopUtilities,
+      );
+
+      let assignment = "";
+      let open = true;
+      const utilities: FocusDirectiveUtilities = {
+        effect: (callback,) => callback(),
+        cleanup: () => {},
+        evaluate: (expression,) => {
+          assignment = expression;
+          open = false;
+          return undefined;
+        },
+        evaluateLater: () => (callback,) => callback(open,),
+      };
+
+      handlers.get("trap",)!(
+        modal as unknown as HTMLElement,
+        { expression: "showModal", },
+        utilities,
+      );
+
+      expect(first.focused,).toBe(true,);
+      const { prevented, } = keydown(modal, last, false,);
+      expect(prevented,).toBe(true,);
+      expect(first.focused,).toBe(true,);
+
+      handleEscapeKey();
+      expect(assignment,).toBe("showModal = false",);
+      expect(trigger.focused,).toBe(true,);
     });
   });
 

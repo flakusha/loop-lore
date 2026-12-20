@@ -282,12 +282,35 @@ describeReal("maybeAutoReply — asyncStore forwarding (BUG-register-plugins-dis
     };
   }
 
-  test("calls asyncStore.track() when requestId header + asyncStore are both supplied", async () => {
+  test("calls asyncStore.track() when derived requestId + asyncStore are both supplied", async () => {
     const store = makeAsyncStoreMock();
     const requestId = "req-test-123";
+    const request = new Request("http://localhost/", { method: "POST", },);
+
+    await maybeAutoReply(
+      db,
+      testConfig,
+      chatId,
+      actorId,
+      parentMessageId,
+      "hello",
+      request,
+      store,
+      requestId,
+    );
+
+    expect(store.tracks,).toHaveLength(1,);
+    expect(store.tracks[0]?.id,).toBe(requestId,);
+    expect(store.tracks[0]?.method,).toBe("POST",);
+    expect(store.tracks[0]?.routePattern,).toBe(`/api/chats/${chatId}/messages`,);
+    expect(store.tracks[0]?.userId,).toBe(actorId,);
+  });
+
+  test("ignores an x-request-id header when no derived requestId is passed", async () => {
+    const store = makeAsyncStoreMock();
     const request = new Request("http://localhost/", {
       method: "POST",
-      headers: { "x-request-id": requestId, },
+      headers: { "x-request-id": "req-header-only", },
     },);
 
     await maybeAutoReply(
@@ -301,11 +324,7 @@ describeReal("maybeAutoReply — asyncStore forwarding (BUG-register-plugins-dis
       store,
     );
 
-    expect(store.tracks,).toHaveLength(1,);
-    expect(store.tracks[0]?.id,).toBe(requestId,);
-    expect(store.tracks[0]?.method,).toBe("POST",);
-    expect(store.tracks[0]?.routePattern,).toBe(`/api/chats/${chatId}/messages`,);
-    expect(store.tracks[0]?.userId,).toBe(actorId,);
+    expect(store.tracks,).toEqual([],);
   });
 
   test("does NOT call asyncStore.track() when asyncStore is undefined (defensive)", async () => {
@@ -313,11 +332,7 @@ describeReal("maybeAutoReply — asyncStore forwarding (BUG-register-plugins-dis
     // wiring). The test guards against regressing that — if the optional
     // chain ever becomes a hard call, this will throw at the unstubbed
     // store.track reference.
-    const requestId = "req-test-456";
-    const request = new Request("http://localhost/", {
-      method: "POST",
-      headers: { "x-request-id": requestId, },
-    },);
+    const request = new Request("http://localhost/", { method: "POST", },);
 
     const result = await maybeAutoReply(
       db,
@@ -800,10 +815,7 @@ describeReal("maybeAutoReply — initial job_status row (TASK-harness-inflight-j
 
   test("posts the pending job_status row keyed by the tracked request id", async () => {
     const requestId = `req-${uid()}`;
-    const request = new Request("http://localhost/", {
-      method: "POST",
-      headers: { "x-request-id": requestId, },
-    },);
+    const request = new Request("http://localhost/", { method: "POST", },);
 
     await maybeAutoReply(
       db,
@@ -814,6 +826,7 @@ describeReal("maybeAutoReply — initial job_status row (TASK-harness-inflight-j
       "hello",
       request,
       makeAsyncStoreMock(),
+      requestId,
     );
 
     // The pending row is awaited BEFORE triggerAutoGeneration is kicked off,

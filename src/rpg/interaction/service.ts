@@ -13,6 +13,7 @@ import { getAbilityModifier, parseInteractionModifiers, } from "./modifiers";
 import { awardSkillUsageXp, } from "./skill-usage-xp.js";
 import type {
   InteractionContext,
+  InteractionModifier,
   InteractionResolution,
   InteractionService,
   InteractionSummary,
@@ -24,6 +25,57 @@ import type {
 const formatOutcome = (outcome: InteractionResolution["outcome"],): string => outcome.replaceAll("_", " ",);
 
 /**
+ * Classify one modifier as an advantage/disadvantage source. An explicit
+ * semantic `type` is authoritative: a non-advantage type such as `bonus`
+ * never falls back to the source label. Legacy modifiers without `type`
+ * match only the exact canonical source names, so negative/immunity labels
+ * like `no_advantage` cannot misfire.
+ */
+function modifierAdvantageMode(modifier: InteractionModifier,): AdvantageMode | null {
+  const type = modifier.type?.trim().toLowerCase();
+  if (type) {
+    if (type === AdvantageMode.Advantage) { return AdvantageMode.Advantage; }
+    if (type === AdvantageMode.Disadvantage) { return AdvantageMode.Disadvantage; }
+    return null;
+  }
+
+  const source = modifier.source.trim().toLowerCase();
+  if (source === AdvantageMode.Advantage) { return AdvantageMode.Advantage; }
+  if (source === AdvantageMode.Disadvantage) { return AdvantageMode.Disadvantage; }
+  return null;
+}
+
+/**
+ * Resolve canonical D&D 5e advantage/disadvantage cancellation. Any
+ * advantage source plus any disadvantage source cancels to normal and
+ * appends a `system.cancel` marker to the persisted modifier list.
+ */
+function resolveAdvantageMode(
+  requested: AdvantageMode,
+  modifiers: InteractionModifier[],
+): AdvantageMode {
+  let hasAdvantage = requested === AdvantageMode.Advantage;
+  let hasDisadvantage = requested === AdvantageMode.Disadvantage;
+  for (const modifier of modifiers) {
+    const mode = modifierAdvantageMode(modifier,);
+    if (mode === AdvantageMode.Disadvantage) {
+      hasDisadvantage = true;
+    } else if (mode === AdvantageMode.Advantage) {
+      hasAdvantage = true;
+    }
+  }
+
+  if (hasAdvantage && hasDisadvantage) {
+    modifiers.push({ source: "system.cancel", value: 0, },);
+    return AdvantageMode.Normal;
+  }
+
+  if (hasAdvantage) { return AdvantageMode.Advantage; }
+  if (hasDisadvantage) { return AdvantageMode.Disadvantage; }
+  return AdvantageMode.Normal;
+}
+
+/**
  * @param {Kysely<DB>} database
  * @param {ResolveInteractionParams} params
  * @returns {Promise<InteractionResolution>}
@@ -32,9 +84,9 @@ export async function resolveInteraction(
   database: Kysely<DB>,
   params: ResolveInteractionParams,
 ): Promise<InteractionResolution> {
-  const advantage = params.advantage ?? AdvantageMode.Normal;
   const abilityModifiers = await getAbilityModifier(database, params.actorId, params.skill,);
   const modifiers = [...abilityModifiers, ...(params.modifiers ?? []),];
+  const advantage = resolveAdvantageMode(params.advantage ?? AdvantageMode.Normal, modifiers,);
   const context: InteractionContext = {
     actorId: params.actorId,
     chatId: params.chatId,

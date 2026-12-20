@@ -84,7 +84,7 @@ export async function sendProactiveHandler(
       parentMessageId: lastMsg?.id ?? null,
       userId,
       _cascadeActorId: actorId,
-      requestId: ctx.request.headers.get("x-request-id",) ?? undefined,
+      requestId: "requestId" in ctx && typeof ctx.requestId === "string" ? ctx.requestId : undefined,
     },);
 
     await svc().recordSent(chatId, actorId,);

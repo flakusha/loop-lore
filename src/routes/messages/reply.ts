@@ -51,6 +51,7 @@ export { isSwipeIndexUniqueViolation, } from "../../utils/swipe-retry";
  * @param userMessage
  * @param request
  * @param asyncStore
+ * @param requestId - Elysia-derived request id; undefined for unkeyed callers.
  * @throws {Error}
  * @returns {Promise<{ replied: boolean; response?: Response | undefined; }>}
  */
@@ -63,6 +64,7 @@ export async function maybeAutoReply(
   userMessage: string,
   request: Request,
   asyncStore?: AsyncStore,
+  requestId?: string,
 ): Promise<{ replied: boolean; response?: Response }> {
   // ── Story pause gate (BUG-single-chat-pause-not-gating-autoreply) ────
   // A paused chat accepts user messages but generates no replies. Mirrors
@@ -79,10 +81,10 @@ export async function maybeAutoReply(
     return { replied: false, };
   }
 
-  // If the request carries a request id and an async store is wired, register
-  // it now so the frontend can poll /api/requests/:id/status while generation
-  // runs. The id is the same one auto-reply passes through to triggerAutoGeneration.
-  const requestId = request.headers.get("x-request-id",) ?? undefined;
+  // If the caller carries a derived request id and an async store is wired,
+  // register it now so the frontend can poll /api/requests/:id/status while
+  // generation runs. The id is the same one auto-reply passes through to
+  // triggerAutoGeneration.
   if (requestId !== undefined && asyncStore !== undefined) {
     asyncStore.track({
       id: requestId,
@@ -113,7 +115,7 @@ export async function maybeAutoReply(
       parentMessageId,
       userId: actorId,
       userMessage,
-      requestId: request.headers.get("x-request-id",) ?? undefined,
+      requestId,
       asyncStore,
     },).catch((error: unknown,) => {
       // Fire-and-forget: surface failures via the structured logger instead

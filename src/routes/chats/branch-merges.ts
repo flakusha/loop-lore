@@ -214,6 +214,7 @@ function handleContinue(database: Kysely<DB>, config: Config,) {
           responderId: actorId,
         },
         request: (ctx as { request: Request }).request,
+        requestId: "requestId" in ctx && typeof ctx.requestId === "string" ? ctx.requestId : undefined,
       },);
     },
   );

@@ -24,6 +24,7 @@ import { initAlpineStores, } from "./stores";
 // Each import registers a globalThis.* function that Alpine picks up as x-data.
 import "./alpine/index";
 import "./alpine/game-canvas";
+import { registerFocusDirectives, } from "./alpine/focus";
 
 // ── 9. UI utilities (sidebar, toast, modal) ─────────────────────
 import "./ui";
@@ -64,6 +65,7 @@ import {
 const g = globalThis as Record<string, unknown>;
 g.htmx = htmx;
 g.Alpine = Alpine;
+registerFocusDirectives(Alpine,);
 // TASK-025: text effects reachable as window.applyFx / window.isFxActive.
 g.applyFx = applyFx;
 g.isFxActive = isFxActive;

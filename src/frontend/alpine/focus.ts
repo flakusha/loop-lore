@@ -203,6 +203,16 @@ export class FocusPortal {
 
 // Global keyboard navigation helpers
 let escapeKeyHandler: (() => void) | null = null;
+let activeTrapClose: (() => void) | null = null;
+
+function registerTrapClose(close: () => void,): () => void {
+  activeTrapClose = close;
+  return () => {
+    if (activeTrapClose === close) {
+      activeTrapClose = null;
+    }
+  };
+}
 
 /**
  * Register an escape key handler for closing modals/sidebars.
@@ -231,9 +241,103 @@ export function handleEscapeKey(): void {
     return;
   }
 
+  if (activeTrapClose) {
+    activeTrapClose();
+    return;
+  }
+
   if (escapeKeyHandler) {
     escapeKeyHandler();
   }
+}
+
+// Global focus-trap directives (x-trap / x-trap-return) for modal dialogs.
+type TrapEvaluate = (expression: string,) => unknown;
+type TrapEvaluateLater = (expression: string,) => (callback: (value: unknown,) => void,) => void;
+
+export interface FocusDirectiveUtilities {
+  effect: (callback: () => void,) => void;
+  cleanup: (callback: () => void,) => void;
+  evaluate: TrapEvaluate;
+  evaluateLater: TrapEvaluateLater;
+}
+
+type FocusDirectiveHandler = (
+  el: HTMLElement,
+  binding: { expression?: string },
+  utilities: FocusDirectiveUtilities,
+) => void;
+
+export interface FocusDirectiveRegistry {
+  directive(name: string, handler: FocusDirectiveHandler,): void;
+}
+
+const trapReturnTargets = new WeakMap<HTMLElement, HTMLElement | null>();
+
+/**
+ * Register the x-trap and x-trap-return Alpine directives.
+ * x-trap: `<div x-trap="showModal">` traps Tab focus while the expression is
+ * truthy, closes on Escape, and restores focus to the trigger.
+ * x-trap-return: `<div x-trap-return="#modal-trigger">` names the element to
+ * focus when the trap closes; defaults to the element active before opening.
+ * @param alpine - Alpine registry (globalThis.Alpine in the browser)
+ */
+export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
+  alpine.directive("trap-return", (el, binding,) => {
+    const raw = binding.expression?.trim() ?? "";
+    const selector = raw.replace(/^['"]|['"]$/g, "",);
+    const target = selector ? document.querySelector<HTMLElement>(selector,) : null;
+    trapReturnTargets.set(el, target,);
+  },);
+
+  alpine.directive("trap", (el, binding, utilities,) => {
+    const expression = binding.expression?.trim() ?? "";
+    const evaluateOpen = utilities.evaluateLater(expression || "false",);
+    let cleanupTrap: (() => void) | null = null;
+    let unregisterClose: (() => void) | null = null;
+    let returnTarget: HTMLElement | null = null;
+    let active = false;
+
+    const deactivate = (restoreFocus: boolean,) => {
+      if (!active) { return; }
+      active = false;
+      cleanupTrap?.();
+      cleanupTrap = null;
+      unregisterClose?.();
+      unregisterClose = null;
+      const target = returnTarget;
+      returnTarget = null;
+      if (restoreFocus) { target?.focus(); }
+    };
+
+    const close = () => {
+      deactivate(true,);
+      if (expression) { utilities.evaluate(`${expression} = false`,); }
+    };
+
+    const activate = () => {
+      if (active) { return; }
+      active = true;
+      const explicit = trapReturnTargets.get(el,);
+      const activeElement = document.activeElement as HTMLElement | null;
+      returnTarget = explicit ?? activeElement;
+      cleanupTrap = trapFocus(el,);
+      getFirstFocusable(el,)?.focus();
+      unregisterClose = registerTrapClose(close,);
+    };
+
+    utilities.effect(() => {
+      evaluateOpen((value,) => {
+        if (value) {
+          activate();
+        } else {
+          deactivate(true,);
+        }
+      },);
+    },);
+
+    utilities.cleanup(() => deactivate(true,));
+  },);
 }
 
 // Auto-register escape key listener if not already done

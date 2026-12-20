@@ -32,6 +32,7 @@ export interface ContinueFromMergeOptions {
     responderId?: string;
   };
   request: Request;
+  requestId?: string;
   asyncStore?: unknown;
 }
 
@@ -51,7 +52,7 @@ export type ContinueFromMergeResult =
 export async function continueFromMerge(
   options: ContinueFromMergeOptions,
 ): Promise<ContinueFromMergeResult> {
-  const { database, config, params, request, asyncStore, } = options;
+  const { database, config, params, request, requestId, asyncStore, } = options;
   const { chatId, mergeId, actorId, userRole, prompt, responderId, } = params;
 
   const access = await checkChatAccess(database, chatId, actorId, userRole,);
@@ -123,6 +124,7 @@ export async function continueFromMerge(
       prompt,
       request,
       asyncStore as never,
+      requestId,
     );
 
     return {

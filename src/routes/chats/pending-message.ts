@@ -28,6 +28,7 @@ import type { HandlerOpts, } from "./types";
 interface PendingMessageCtx extends Context {
   userId?: string | null;
   userRole?: string | null;
+  requestId?: string;
 }
 
 /** Route options plus narrow test seams (no module mocks, no second contract). */
@@ -57,6 +58,7 @@ async function authorize(
     userId,
     (ctx as { userRole?: string | null }).userRole ?? null,
   );
+
   if (!access.ok) { return { error: serviceErrorToResponse(access.error,), }; }
   return { userId, };
 }
@@ -120,6 +122,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
           chatId: result.chatId,
           body: { content: result.steer, idempotencyKey: `pending-message:${result.askId}`, },
           request: ctx.request as Request,
+          requestId: identity.requestId,
         },);
       },
       { params: ChatParams, body: AnswerBody, },

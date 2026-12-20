@@ -86,9 +86,9 @@ export const ChatHistoryOutputSchema: FacadeOutputSchema = {
 };
 
 /**
- * Synthetic request for the pipeline steps that only read headers
- * (maybeAutoReply x-request-id, detectLocale Accept-Language). A headerless
- * POST behaves exactly like an HTTP call without those headers.
+ * Synthetic request for pipeline steps that inspect the request object
+ * (locale detection reads Accept-Language; auto-reply uses the method). A
+ * headerless POST behaves exactly like an HTTP call without those headers.
  * @param opName - the facade op, for a stable pseudo-URL
  * @returns the synthetic Request
  */
@@ -173,6 +173,7 @@ export function registerChatOps(registry: FacadeRegistry, deps: ChatFacadeDeps,)
             chatId,
             body: messageBody,
             request: syntheticRequest("chat.send",),
+            requestId: ctx.requestId,
           },),
         );
       },

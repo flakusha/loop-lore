@@ -45,10 +45,12 @@ export interface SendMessageParams {
   /** Server-issued principal for worktree-scoped tools; absent = no tools. */
   principal?: RepoAccessPrincipal;
   /**
-   * The caller's request — `maybeAutoReply` reads `x-request-id` off its
-   * headers. The facade supplies a synthetic POST; route callers pass theirs.
+   * The caller's request — `maybeAutoReply` uses its method for async
+   * tracking. The facade supplies a synthetic POST; route callers pass theirs.
    */
   request: Request;
+  /** Elysia-derived request id; threaded into auto-reply tracking/status. */
+  requestId?: string;
 }
 
 /**
@@ -63,7 +65,18 @@ export interface SendMessageParams {
  * @returns the route's Response (201 created, replay, or a mapped error)
  */
 export async function sendUserMessage(params: SendMessageParams,): Promise<Response> {
-  const { database, config, asyncStore, userId: actorId, userRole, chatId, body, principal, request, } = params;
+  const {
+    database,
+    config,
+    asyncStore,
+    userId: actorId,
+    userRole,
+    chatId,
+    body,
+    principal,
+    request,
+    requestId,
+  } = params;
 
   const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, principal, },);
   if (!intake.ok) { return intake.response; }
@@ -172,6 +185,7 @@ export async function sendUserMessage(params: SendMessageParams,): Promise<Respo
     effectiveContent,
     request,
     asyncStore,
+    requestId,
   );
 
   return await createResponse(reply, id, context,);

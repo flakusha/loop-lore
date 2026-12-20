@@ -32,9 +32,14 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, } = ctx.params as { id: string };
         const body = ctx.body as typeof MessageCreateBody.static;
-        // credentialId is attached by the auth derive but not modeled in AuthFields.
-        const derived = ctx as { credentialId?: string | null };
-        const credentialId = derived.credentialId ?? null;
+        // credentialId/requestId are attached by derives but not modeled in AuthFields.
+        const credentialId = "credentialId" in ctx && typeof ctx.credentialId === "string"
+          ? ctx.credentialId
+          : null;
+
+        const requestId = "requestId" in ctx && typeof ctx.requestId === "string"
+          ? ctx.requestId
+          : undefined;
 
         // ponytail: no server-side JWT-user → worktree assignment exists here,
         // so `user` principals stay fail-closed; only the server-minted
@@ -58,6 +63,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           body,
           principal,
           request: ctx.request as Request,
+          requestId,
         },);
       },
       {
