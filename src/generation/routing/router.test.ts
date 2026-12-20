@@ -10,6 +10,7 @@ import { QUALITY_PRIOR, } from "./quality";
 import {
   cachedInputTokensFor,
   clearCachedInputTokens,
+  hasRoutingConstraints,
   ModelRouter,
   noteCachedInputTokens,
   type RoutableModel,
@@ -19,26 +20,6 @@ import type { GenerationRoutingConfig, } from "./routing-config";
 import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
 
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Router tests: one per strategy, capability filtering, determinism, the
- * unknown-metadata rule, and the config-rule / fallback-cap knobs.
- */
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Router tests: one per strategy, capability filtering, determinism, the
- * unknown-metadata rule, and the config-rule / fallback-cap knobs.
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * Router tests: one per strategy, capability filtering, determinism, the
- * unknown-metadata rule, and the config-rule / fallback-cap knobs.
- */
 
 /** A candidate with no cost/latency annotations — the common case. */
 function bare(name: string,): RoutableModel {
@@ -544,5 +525,21 @@ describe("cache residency tie-break", () => {
       .toEqual(["a", "b", "c",],);
 
     expect(cachedInputTokensFor("a", "a-model",),).toBeUndefined();
+  });
+});
+
+describe("hasRoutingConstraints", () => {
+  it("is false when neither config nor signal constrains the route", () => {
+    expect(hasRoutingConstraints(undefined, INTERACTIVE_TURN,),).toBe(false,);
+  });
+
+  it("is true when the config carries a constraint", () => {
+    expect(hasRoutingConstraints({ strategy: "capability-match", maxCostPer1kTokens: 1, }, undefined,),)
+      .toBe(true,);
+  });
+
+  it("is true when only the signal carries a constraint", () => {
+    const signal: TaskSignal = { ...INTERACTIVE_TURN, denyProviders: ["local",], };
+    expect(hasRoutingConstraints(undefined, signal,),).toBe(true,);
   });
 });
