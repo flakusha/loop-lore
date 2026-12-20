@@ -6,7 +6,7 @@
  *
  * Structured error types for character import/export operations.
  * Provides machine-readable error codes and user-friendly messages.
- * Every concrete class carries a literal `tag` (see `src/errors/tagged.ts`)
+ * Every concrete class carries a literal `tag` (see `packages/core/src/errors/tagged.ts`)
  * and {@link CHARACTERS_ERROR_STATUS} maps the family union onto HTTP
  * statuses exhaustively — adding a variant without a status entry is a
  * compile error, so the old silent `default: return 500` miss is impossible.

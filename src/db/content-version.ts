@@ -11,10 +11,10 @@
  * service-layer hooks AND by migration `up()` bodies that add tracked columns.
  * Idempotent on duplicate `(table, content_version)` registrations.
  *
- * Why this lives in src/db/ and not src/hash/:
+ * Why this lives in src/db/ and not packages/core/src/hash/:
  *   - The registry is consumed by `runBatchRefresh` which talks to the
  *     database. It is an orchestration concern, not a pure-hash concern.
- *   - src/hash/record-hash.ts is pure (no I/O); src/db/content-version.ts
+ *   - packages/core/src/hash/record-hash.ts is pure (no I/O); src/db/content-version.ts
  *     performs SQL I/O via `Kysely<DB>`. Separation lets the pure
  *     helper stay side-effect-free and testable without a DB.
  * @see TASK-middleware-migration-compaction-data-version-hash.md
