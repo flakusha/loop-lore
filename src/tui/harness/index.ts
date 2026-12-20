@@ -342,7 +342,7 @@ export class HarnessView implements Component, Focusable {
 
         if (this.settings.getView() !== null) {
           lines.push(
-            `{gray-fg}[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
+            `{gray-fg}[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
           );
         }
 

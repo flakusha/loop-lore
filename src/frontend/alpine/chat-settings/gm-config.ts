@@ -13,6 +13,7 @@
 import type { OutputStylePreset, } from "../../../chat/output-style";
 import { jsonParseOr, safeJsonStringify, } from "../json";
 import type { GmConfig, } from "../types";
+import { applyChatPin, } from "./gm-config-presentation";
 import { clampAssistantMaxTokens, clampAssistantTemperature, readAssistantTuning, } from "./gm-config-tuning";
 
 /** Flat view of the GM/VN settings a user can edit in the chat settings modal. */
@@ -107,8 +108,7 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
 }
 
 /**
- * Build the gm_config payload to persist, merging edited fields onto any
- * existing config and pruning sections that no longer apply.
+ * Build the gm_config payload to persist, merging edited fields onto any existing config and pruning sections that no longer apply.
  * @param existing
  * @param fields
  * @param actorModels
@@ -149,7 +149,8 @@ export function buildGmConfig(
   } else {
     delete gmConfig.llmConfig;
   }
-  // The chat pin (chatPinProvider/chatPinModel) rides the separate chatPin PUT field sent by saveChatSettings; the backend applies it after this blob.
+
+  applyChatPin(gmConfig, fields,);
 
   const filteredActorModels = buildActorModels(actorModels,);
   if (Object.keys(filteredActorModels,).length > 0) {

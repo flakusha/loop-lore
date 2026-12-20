@@ -33,6 +33,8 @@ export interface FakeAdapterSpec {
   rejectModels?: string[];
   /** Text returned by prompt(). */
   reply?: string;
+  /** Prompt result carries no usage (adapter reported none) when true. */
+  omitUsage?: boolean;
   /** Reports returned by fetchUsageReports(). */
   usageReports?: HarnessUsageReport[] | null;
   /** The quota surface the fake adapter declares (default "none"). */
@@ -85,7 +87,7 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
       const result: HarnessTurnResult = {
         text,
         stopReason: "end_turn",
-        usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, },
+        usage: spec.omitUsage ? null : { inputTokens: 10, outputTokens: 5, totalTokens: 15, },
         costUsd: null,
         acpSessionId: "fake-session",
         transcript: { text, thinking: [], modes: [], toolCalls: [], toolResults: [], },

@@ -308,9 +308,11 @@ describe("ProfileSelector generationProvider debit", () => {
     const p = cfg("hd-pin", "hdprov/good", "hdgen/hd-fast-model", {
       generationProvider: "hd-gen-prov",
     },);
+
     const { selector, factory, } = makeSelector([p,], {
       "hd-pin": { models: ["hdprov/good", "hdgen/hd-fast-model",], },
     },);
+
     const turn = await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
     expect(turn.profile,).toBe("hd-pin",);
     const row = sharedTokenLedger.snapshot(INSTANCE_POOL,).find((r,) => r.provider === "hd-gen-prov");
@@ -319,11 +321,27 @@ describe("ProfileSelector generationProvider debit", () => {
     expect(row?.callsInWindow,).toBe(1,);
   });
 
+  it("writes no shared row when the adapter reports no usage", async () => {
+    const p = cfg("hd-nousage", "hdprov3/good", "hdgen3/hd-fast-model", {
+      generationProvider: "hd-gen-prov-3",
+    },);
+
+    const { selector, factory, } = makeSelector([p,], {
+      "hd-nousage": { models: ["hdprov3/good", "hdgen3/hd-fast-model",], omitUsage: true, },
+    },);
+
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(
+      sharedTokenLedger.snapshot(INSTANCE_POOL,).some((r,) => r.provider === "hd-gen-prov-3"),
+    ).toBe(false,);
+  });
+
   it("does not debit the shared token ledger without generationProvider", async () => {
     const p = cfg("hd-nopin", "hdprov2/good", "hdgen2/hd-fast-model",);
     const { selector, factory, } = makeSelector([p,], {
       "hd-nopin": { models: ["hdprov2/good", "hdgen2/hd-fast-model",], },
     },);
+
     await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
     expect(
       sharedTokenLedger.snapshot(INSTANCE_POOL,).some((r,) => r.model === "hdgen2/hd-fast-model"),

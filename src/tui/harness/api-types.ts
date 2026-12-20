@@ -63,6 +63,7 @@ export interface QueueTurnInput {
 export interface HarnessSettingsPatch {
   enabled?: boolean;
   acknowledgements?: Record<string, boolean>;
+  nonprogrammingAcknowledgements?: Record<string, boolean>;
   repoAccessEnabled?: boolean;
 }
 

@@ -21,6 +21,7 @@ const MAX_VISIBLE = 5;
 export interface HarnessSettingsPatchDraft {
   enabled?: boolean;
   acknowledgements?: Record<string, boolean>;
+  nonprogrammingAcknowledgements?: Record<string, boolean>;
   repoAccessEnabled?: boolean;
 }
 
@@ -29,6 +30,7 @@ export class HarnessSettings {
   private view: SettingsView | null = null;
   private draftEnabled = false;
   private draftAcks: Record<string, boolean> = {};
+  private draftNonprogrammingAcks: Record<string, boolean> = {};
   /** Repo-access draft, delete confirmation and metrics scrape. */
   private readonly actions: HarnessSettingsActions;
   /** Last load failure, rendered as a message, never thrown. */
@@ -114,6 +116,11 @@ export class HarnessSettings {
       return;
     }
 
+    if (data === "n") {
+      this.toggleSelectedNonprogrammingAck();
+      return;
+    }
+
     this.menu.handleInput(data,);
   }
 
@@ -130,6 +137,15 @@ export class HarnessSettings {
     if (!profile) { return; }
     const current = this.draftAcks[profile.name] ?? profile.tosGrayzoneAcknowledged;
     this.draftAcks[profile.name] = !current;
+  }
+
+  /** Flip selected restricted profile non-programming ack in local draft. */
+  toggleSelectedNonprogrammingAck(): void {
+    if (this.view === null) { return; }
+    const profile = this.view.profiles[this.menu.getCursor()];
+    if (!profile || profile.restriction !== "coding-plan-restricted") { return; }
+    const current = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
+    this.draftNonprogrammingAcks[profile.name] = !current;
   }
 
   /** Build a patch containing only changed fields. */
@@ -155,6 +171,18 @@ export class HarnessSettings {
       patch.acknowledgements = acknowledgements;
     }
 
+    const nonprogrammingAcknowledgements: Record<string, boolean> = {};
+    for (const profile of this.view.profiles) {
+      const next = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
+      if (next !== (profile.nonprogrammingTosAcknowledged ?? false)) {
+        nonprogrammingAcknowledgements[profile.name] = next;
+      }
+    }
+
+    if (Object.keys(nonprogrammingAcknowledgements,).length > 0) {
+      patch.nonprogrammingAcknowledgements = nonprogrammingAcknowledgements;
+    }
+
     return patch;
   }
 
@@ -162,7 +190,7 @@ export class HarnessSettings {
   hasPendingChanges(): boolean {
     const patch = this.buildPatch();
     return patch.enabled !== undefined || patch.acknowledgements !== undefined ||
-      patch.repoAccessEnabled !== undefined;
+      patch.nonprogrammingAcknowledgements !== undefined || patch.repoAccessEnabled !== undefined;
   }
 
   /** Arm the two-step save confirmation; true when a confirm is now pending. */
@@ -229,8 +257,10 @@ export class HarnessSettings {
     this.actions.reset();
     this.draftEnabled = this.view?.enabled ?? false;
     this.draftAcks = {};
+    this.draftNonprogrammingAcks = {};
     for (const profile of this.view?.profiles ?? []) {
       this.draftAcks[profile.name] = profile.tosGrayzoneAcknowledged;
+      this.draftNonprogrammingAcks[profile.name] = profile.nonprogrammingTosAcknowledged ?? false;
     }
   }
 
@@ -289,7 +319,7 @@ export class HarnessSettings {
         }? y: confirm | n: cancel${repoNote}`
         : `Save settings? y: confirm | n: cancel${repoNote}`
       : focused
-      ? "[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
+      ? "[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
       : "[Tab] switch list";
 
     lines.push(`{gray-fg}${hint}{/gray-fg}`,);
@@ -298,8 +328,11 @@ export class HarnessSettings {
   }
 
   private rows(): string[] {
-    return (this.view?.profiles ?? []).map((profile,) =>
-      formatSettingRow(profile, this.draftAcks[profile.name] ?? profile.tosGrayzoneAcknowledged,)
-    );
+    return (this.view?.profiles ?? []).map((profile,) => {
+      const row = formatSettingRow(profile, this.draftAcks[profile.name] ?? profile.tosGrayzoneAcknowledged,);
+      if (profile.restriction !== "coding-plan-restricted") { return row; }
+      const nonprog = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
+      return `${row}  nonprog ${nonprog ? "[x]" : "[ ]"}`;
+    },);
   }
 }

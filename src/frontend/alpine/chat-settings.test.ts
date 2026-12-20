@@ -549,6 +549,9 @@ describe("chatSettings.saveChatSettings", () => {
     await methods.saveChatSettings.call(host,);
     const body = bodyOf("/api/v1/chats/chat-1",);
     expect(body.chatPin,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.provider,).toBe("pin-prov",);
+    expect(gm.model,).toBe("pin-model",);
   });
 
   test("sends null chat pin fields when cleared (Auto)", async () => {
@@ -559,6 +562,10 @@ describe("chatSettings.saveChatSettings", () => {
     await methods.saveChatSettings.call(host,);
     const body = bodyOf("/api/v1/chats/chat-1",);
     expect(body.chatPin,).toEqual({ provider: null, model: null, },);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect("provider" in gm,).toBe(false,);
+    expect("model" in gm,).toBe(false,);
+    expect("modelId" in gm,).toBe(false,);
   });
 
   test("an online chat sends only the presentation subset", async () => {

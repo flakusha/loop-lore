@@ -261,6 +261,27 @@ describe("chat pin", () => {
     },);
   });
 
+  test("buildGmConfig writes the trimmed pin into the blob and it round-trips", () => {
+    const existing = { provider: "old-p", model: "old-m", modelId: "old-id", } as unknown as GmConfig;
+    const fields = { ...fullFields, chatPinProvider: "  prov-x  ", chatPinModel: " model-y ", };
+    const out = buildGmConfig(existing, fields, {},);
+    expect(out.provider,).toBe("prov-x",);
+    expect(out.model,).toBe("model-y",);
+    expect("modelId" in out,).toBe(false,);
+    const roundTripped = readGmSettings(out as unknown as GmConfig,);
+    expect(roundTripped.chatPinProvider,).toBe("prov-x",);
+    expect(roundTripped.chatPinModel,).toBe("model-y",);
+  });
+
+  test("buildGmConfig prunes provider/model/modelId from the blob when cleared", () => {
+    const existing = { provider: "old-p", model: "old-m", modelId: "old-id", } as unknown as GmConfig;
+    const fields = { ...fullFields, chatPinProvider: "  ", chatPinModel: "", };
+    const out = buildGmConfig(existing, fields, {},);
+    expect("provider" in out,).toBe(false,);
+    expect("model" in out,).toBe(false,);
+    expect("modelId" in out,).toBe(false,);
+  });
+
   test("provider/model survive the presentation round trip (online-safe keys)", () => {
     const out = presentationGmConfig({ provider: "pin-prov", model: "pin-model", },);
     expect(out,).toEqual({ provider: "pin-prov", model: "pin-model", },);

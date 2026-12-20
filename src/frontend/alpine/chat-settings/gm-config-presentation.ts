@@ -67,3 +67,27 @@ export function buildChatPin(
     model: fields.chatPinModel.trim() || null,
   };
 }
+
+/**
+ * Write the chat pin into a gmConfig blob in place: trimmed provider/model
+ * when set, keys pruned when cleared (Auto back to routing). The legacy
+ * modelId alias is pruned too — the backend deletes it whenever
+ * chatPin.model is present (always sent by saveChatSettings) — so the blob
+ * alone yields the final state regardless of backend merge order.
+ * @param gmConfig - blob being built (mutated)
+ * @param fields - pin fields off the settings form
+ */
+export function applyChatPin(
+  gmConfig: Record<string, unknown>,
+  fields: { chatPinProvider: string; chatPinModel: string },
+): void {
+  const pinProvider = fields.chatPinProvider.trim();
+  const pinModel = fields.chatPinModel.trim();
+  if (pinProvider) { gmConfig.provider = pinProvider; }
+  else { delete gmConfig.provider; }
+
+  if (pinModel) { gmConfig.model = pinModel; }
+  else { delete gmConfig.model; }
+
+  delete gmConfig.modelId;
+}

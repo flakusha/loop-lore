@@ -34,6 +34,8 @@ const BROKEN: SettingsProfile = {
   subscriptionBacked: false,
   noteKey: "harness.tos.note.codex",
   tosGrayzoneAcknowledged: false,
+  restriction: "coding-plan-restricted",
+  nonprogrammingTosAcknowledged: false,
   availability: { available: false, reason: "binary not found", },
 };
 
@@ -119,7 +121,7 @@ describe("HarnessSettings", () => {
     expect(rows,).toContain("available omp 1.2",);
     expect(rows,).toContain("unavailable binary not found",);
     expect(rows,).toContain(
-      "[e] enable [r] repo access [space] ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
+      "[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
     );
 
     expect(calls,).toEqual([],);
@@ -153,6 +155,22 @@ describe("HarnessSettings", () => {
     const rows = settings.render(80, true,).join("\n",);
     expect(rows,).toContain("[x] ack (acknowledged)  unavailable binary not found",);
     expect(rows,).not.toContain("repoAccessEnabled",);
+  });
+
+  it("n toggles the non-programming ack only for a restricted profile", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    settings.handleInput("n",); // omp-main carries no restriction: no-op
+    expect(settings.buildPatch(),).toEqual({},);
+
+    settings.handleInput("\x1b[B",); // select codex (restricted)
+    settings.handleInput("n",);
+
+    expect(settings.hasPendingChanges(),).toBe(true,);
+    expect(settings.buildPatch(),).toEqual({ nonprogrammingAcknowledgements: { codex: true, }, },);
+    expect(settings.render(80, true,).join("\n",),).toContain("nonprog [x]",);
   });
 
   it("includes repoAccessEnabled only after the repo-access draft changes", async () => {

@@ -732,16 +732,19 @@ export class ProfileSelector {
         this.breaker.onSuccess(candidate.profile, threadId,);
         this.ledger.record(candidate.profile, result.usage?.totalTokens ?? 0,);
         // Shared-ledger debit only when the profile names a generation
-        // instance (generationProvider); absent = harness ledger only.
+        // instance (generationProvider) and usage is known (> 0); unknown
+        // usage writes no shared row (harness ledger above still records).
         const generationProvider = this.registry.config(candidate.profile,)?.generationProvider;
-        if (generationProvider) {
+        const totalTokens = result.usage?.totalTokens ?? 0;
+        if (generationProvider && totalTokens > 0) {
           sharedTokenLedger.record({
             scope: INSTANCE_POOL,
             provider: generationProvider,
             model: candidate.model,
-            tokens: result.usage?.totalTokens ?? 0,
+            tokens: totalTokens,
           },);
         }
+
         log()?.debug("harness turn selected", {
           profile: candidate.profile,
           tier: candidate.tier,
