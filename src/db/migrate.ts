@@ -4,8 +4,6 @@
 import { type Kysely, sql, } from "kysely";
 import type { Migration, } from "kysely/migration";
 import { Migrator, } from "kysely/migration";
-import { readdirSync, } from "node:fs";
-import path from "node:path";
 import { APP_VERSION, } from "../config/constants";
 import { loadConfig, } from "../config/load";
 import { resolveDbPath, } from "../config/state-dir";
@@ -13,6 +11,7 @@ import { createLogger, getLogger, } from "../logger";
 import { parseIntOr, } from "../utils/parse-number";
 import { getDatabase, } from "./index";
 import { assertNoMigrationDrift, collectMigrationHashMismatches, recordMigrationHash, } from "./migration-hash";
+import { schemaMigrations, } from "./migrations/registry";
 
 // Re-exported so boot code (src/server/start.ts) imports both migration
 // phases from one module and stays under the file-size gate.
@@ -58,34 +57,12 @@ export function compareMigrationNames(a: string, b: string,): number {
 }
 
 /**
- * Load schema migrations from src/db/migrations/ (filename = migration name).
+ * Load schema migrations from the static registry (bundle-safe).
  * Exported for testing — production callers should use {@link runMigrations}.
  * @returns map of migration name → `Migration` instance, in declared order.
  */
 export async function getMigrationFiles(): Promise<Record<string, Migration>> {
-  const migrationsDirectory = path.join(__dirname, "migrations",);
-  const matched: string[] = [];
-  // Filter: only `NNN_name.ts` (three-digit numeric prefix) registration
-  // files. Stray `.ts` (helpers, README siblings, `.test.ts` colocated)
-  // would otherwise register as migrations. Two filters stacked:
-  //   1. Strict `NNN_name.ts` shape excludes README, helpers, tests.
-  //   2. Numeric comparator below guarantees deterministic order across
-  //      locales (replaces the previous `localeCompare`).
-  for (const f of readdirSync(migrationsDirectory,)) {
-    if (!MIGRATION_FILENAME.test(f,)) { continue; }
-    matched.push(f,);
-  }
-
-  const files = matched.toSorted(compareMigrationNames,);
-  const migrations: Record<string, Migration> = {};
-  for (const file of files) {
-    const module = await import(path.join(migrationsDirectory, file,));
-    const name = file.replace(/\.ts$/, "",);
-
-    migrations[name] = module.default ?? module;
-  }
-
-  return migrations;
+  return { ...schemaMigrations, };
 }
 
 /**

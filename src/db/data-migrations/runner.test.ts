@@ -7,9 +7,6 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import type { DB, } from "../schema";
@@ -287,52 +284,10 @@ describe("runDataMigrations", () => {
 });
 
 describe("discoverMigrations", () => {
-  test("orders v10 after v2 numerically and skips files without a migration export", async () => {
-    const { mkdtempSync, mkdirSync, writeFileSync, rmSync, } = await import("node:fs");
-    const { join, } = await import("node:path");
-    const { tmpdir, } = await import("node:os");
-
-    const base = mkdtempSync(join(tmpdir(), "cv-discover-",),);
-    try {
-      const tableDir = join(base, "actors",);
-      mkdirSync(tableDir, { recursive: true, },);
-      const body = (to: number,) =>
-        `export const migration = { table: "actors", fromVersion: ${
-          to - 1
-        }, toVersion: ${to}, description: "d${to}", up: async () => {} };`;
-
-      // Deliberately written in the order localeCompare would mis-sort.
-      writeFileSync(join(tableDir, "v10_second.ts",), body(10,),);
-      writeFileSync(join(tableDir, "v2_first.ts",), body(2,),);
-      // No `migration` export → must be skipped (with a warning), not crash.
-      writeFileSync(join(tableDir, "v3_bad.ts",), "export const broken = true;",);
-
-      const discovered = await discoverMigrations(base,);
-      expect(discovered.map((m,) => m.toVersion),).toEqual([2, 10,],);
-    } finally {
-      rmSync(base, { recursive: true, force: true, },);
-    }
-  });
-
-  test("skips filenames that do not match v<N>_description.ts", async () => {
-    const base = mkdtempSync(join(tmpdir(), "dm-filenames-",),);
-    try {
-      const tableDir = join(base, "actors",);
-      mkdirSync(tableDir, { recursive: true, },);
-      const body =
-        `export const migration = { table: "actors", fromVersion: 11, toVersion: 12, description: "valid", up: async () => {} };`;
-
-      // Malformed names must be ignored even when they export a plausible migration.
-      for (const name of ["vbad.ts", "v12.ts", "v12_name.js", "not_v12_name.ts",]) {
-        writeFileSync(join(tableDir, name,), body,);
-      }
-
-      writeFileSync(join(tableDir, "v12_valid.ts",), body,);
-
-      const discovered = await discoverMigrations(base,);
-      expect(discovered.map((m,) => m.toVersion),).toEqual([12,],);
-    } finally {
-      rmSync(base, { recursive: true, force: true, },);
-    }
+  test("returns the static registry in stable table/version order", async () => {
+    const discovered = await discoverMigrations();
+    const keys = discovered.map((m,) => `${m.table}\0${m.fromVersion}\0${m.toVersion}`);
+    const sorted = [...keys,].sort((a, b,) => (a < b ? -1 : a > b ? 1 : 0));
+    expect(keys,).toEqual(sorted,);
   });
 });

@@ -240,9 +240,19 @@ function pruneRemovedAssets(
 export async function initAssetCompression(logger: Logger,): Promise<void> {
   const roots = resolveAssetRoots();
   const destinationPublicDirectory = roots.publicDir;
+  const compiled = import.meta.dir.includes("$bunfs",);
 
   // ── Auto-build frontend JS if missing ────────────────────
   if (!frontendBundlePresent(destinationPublicDirectory,)) {
+    if (compiled) {
+      logger.error({
+        message:
+          "Frontend assets missing in compiled runtime — provide prebuilt assets (set LOOP_LORE_ASSET_OUTPUT_DIR to a directory containing public/ with the frontend bundle)",
+      },);
+
+      return;
+    }
+
     logger.info({ message: "Frontend JS not built — auto-building...", },);
     const status = await buildFrontend(roots.repoRoot, roots.baseDir,);
 
@@ -251,6 +261,11 @@ export async function initAssetCompression(logger: Logger,): Promise<void> {
     } else {
       logger.error({ message: "Frontend build failed — some features unavailable", },);
     }
+  }
+
+  if (compiled) {
+    logger.info({ message: "Compiled runtime: skipping source asset sync", },);
+    return;
   }
 
   const sourcePublicDirectory = join(roots.repoRoot, "src", "public",);
