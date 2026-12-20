@@ -16,6 +16,7 @@ import {
   insertChatParticipants,
   insertChats,
   insertMessages,
+  insertModerationActions,
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -213,6 +214,18 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(body.messages,).toEqual([],);
     expect(body.assets,).toEqual([],);
     expect(body.characters,).toEqual([],);
+    expect(body.notices,).toBeUndefined();
+  });
+
+  test("DSL in:messages keeps scope token out of FTS and searches message text only", async () => {
+    const res = await get(app(userId,), `/api/search?q=${encodeURIComponent("in:messages tavern",)}`,);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats,).toEqual([],);
+    expect(body.assets,).toEqual([],);
+    expect(body.characters,).toEqual([],);
+    expect(body.messages.length,).toBeGreaterThan(0,);
+    expect(body.messages.every((m,) => m.snippet.toLowerCase().includes("tavern",)),).toBe(true,);
     expect(body.notices,).toBeUndefined();
   });
 
@@ -623,5 +636,163 @@ describe("omniSearchRoutes — GET /api/search", () => {
       field: "belongs-to",
       surface: "assets",
     },);
+  });
+  test("O-1: banned/blocked participant cannot see chat/message hits for that chat", async () => {
+    const owner = uid();
+    const bannedUser = uid();
+    await insertUsers(db, `u-${owner}`, "Owner O1", { id: owner, } as never,);
+    await insertActors(db, "Owner O1 Actor", {
+      id: owner,
+      actor_type: "user",
+      user_id: owner,
+      owner_id: owner,
+    } as never,);
+    await insertUsers(db, `u-${bannedUser}`, "Banned O1", { id: bannedUser, } as never,);
+    await insertActors(db, "Banned O1 Actor", {
+      id: bannedUser,
+      actor_type: "user",
+      user_id: bannedUser,
+      owner_id: bannedUser,
+    } as never,);
+
+    const publicChatId = uid();
+    await insertChats(db, "Open Tavern O1", owner, {
+      id: publicChatId,
+      mode: "story",
+      visibility: "public",
+    } as never,);
+    await insertChatParticipants(db, publicChatId, bannedUser, {},);
+    const msgId = uid();
+    await insertMessages(db, publicChatId, owner, "user", "open tavern secret", {
+      id: msgId,
+      content_plaintext: "open tavern secret",
+    },);
+
+    const beforeBan = await get(app(bannedUser,), "/api/search?q=tavern",);
+    expect(beforeBan.status,).toBe(200,);
+    const beforeBody = (await beforeBan.json()) as OmniBody;
+    expect(beforeBody.chats.map((c,) => c.chatId),).toContain(publicChatId,);
+    expect(beforeBody.messages.map((m,) => m.messageId),).toContain(msgId,);
+
+    await insertModerationActions(db, "ban", bannedUser, owner, "spam", "global",);
+
+    const afterBan = await get(app(bannedUser,), "/api/search?q=tavern",);
+    expect(afterBan.status,).toBe(200,);
+    const afterBody = (await afterBan.json()) as OmniBody;
+    expect(afterBody.chats.map((c,) => c.chatId),).not.toContain(publicChatId,);
+    expect(afterBody.messages.map((m,) => m.chatId),).not.toContain(publicChatId,);
+
+    // Chat-scoped block also excludes (same O-1 predicate).
+    const blockedUser = uid();
+    await insertUsers(db, `u-${blockedUser}`, "Blocked O1", { id: blockedUser, } as never,);
+    await insertActors(db, "Blocked O1 Actor", {
+      id: blockedUser,
+      actor_type: "user",
+      user_id: blockedUser,
+      owner_id: blockedUser,
+    } as never,);
+    await insertChatParticipants(db, publicChatId, blockedUser, {},);
+    await insertModerationActions(db, "block", blockedUser, owner, "spam", "chat", { scope_id: publicChatId, },);
+
+    const afterBlock = await get(app(blockedUser,), "/api/search?q=tavern",);
+    expect(afterBlock.status,).toBe(200,);
+    const afterBlockBody = (await afterBlock.json()) as OmniBody;
+    expect(afterBlockBody.chats.map((c,) => c.chatId),).not.toContain(publicChatId,);
+    expect(afterBlockBody.messages.map((m,) => m.chatId),).not.toContain(publicChatId,);
+  });
+
+  test("O-1: admin/creator moderation bypass matches canonical access.ts", async () => {
+    const owner = uid();
+    await insertUsers(db, `u-${owner}`, "Banned Owner O1", { id: owner, } as never,);
+    await insertActors(db, "Banned Owner O1 Actor", {
+      id: owner,
+      actor_type: "user",
+      user_id: owner,
+      owner_id: owner,
+    } as never,);
+    const chat = uid();
+    await insertChats(db, "Owner Tavern O1", owner, { id: chat, mode: "story", visibility: "private", } as never,);
+    await insertChatParticipants(db, chat, owner, {},);
+    await insertMessages(db, chat, owner, "user", "owner tavern secret", {
+      id: uid(),
+      content_plaintext: "owner tavern secret",
+    },);
+    await insertModerationActions(db, "ban", owner, owner, "spam", "global",);
+
+    // Creator bypass: created_by/owner branch returns before moderation check (canonical checkChatAccess).
+    const ownerRes = await get(app(owner,), "/api/search?q=tavern",);
+    expect(ownerRes.status,).toBe(200,);
+    const ownerBody = (await ownerRes.json()) as OmniBody;
+    expect(ownerBody.chats.map((c,) => c.chatId),).toContain(chat,);
+    expect(ownerBody.messages.map((m,) => m.chatId),).toContain(chat,);
+
+    // Admin bypass: admin role short-circuits (canonical checkChatAccess).
+    const adminApp = new Elysia({ name: "test-omni-search-admin-o1", },)
+      .derive(() => ({ userId: owner, userRole: "admin", }))
+      .use(omniSearchRoutes({ database: db, },),) as unknown as Elysia;
+    const adminRes = await get(adminApp, "/api/search?q=tavern",);
+    expect(adminRes.status,).toBe(200,);
+    const adminBody = (await adminRes.json()) as OmniBody;
+    expect(adminBody.chats.map((c,) => c.chatId),).toContain(chat,);
+  });
+
+  test("O-2: non-member sees public/unlisted chat/message hits (subject to O-1)", async () => {
+    const owner = uid();
+    const stranger = uid();
+    await insertUsers(db, `u-${owner}`, "Owner O2", { id: owner, } as never,);
+    await insertActors(db, "Owner O2 Actor", {
+      id: owner,
+      actor_type: "user",
+      user_id: owner,
+      owner_id: owner,
+    } as never,);
+    await insertUsers(db, `u-${stranger}`, "Stranger O2", { id: stranger, } as never,);
+
+    const pubChat = uid();
+    await insertChats(db, "Public Harbor O2", owner, { id: pubChat, mode: "story", visibility: "public", } as never,);
+    const pubMsg = uid();
+    await insertMessages(db, pubChat, owner, "user", "harbor public note", {
+      id: pubMsg,
+      content_plaintext: "harbor public note",
+    },);
+
+    const unlistedChat = uid();
+    await insertChats(db, "Unlisted Harbor O2", owner, {
+      id: unlistedChat,
+      mode: "story",
+      visibility: "unlisted",
+    } as never,);
+    const unlistedMsg = uid();
+    await insertMessages(db, unlistedChat, owner, "user", "harbor unlisted note", {
+      id: unlistedMsg,
+      content_plaintext: "harbor unlisted note",
+    },);
+
+    const res = await get(app(stranger,), "/api/search?q=harbor",);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats.map((c,) => c.chatId),).toContain(pubChat,);
+    expect(body.chats.map((c,) => c.chatId),).toContain(unlistedChat,);
+    expect(body.messages.map((m,) => m.chatId),).toContain(pubChat,);
+    expect(body.messages.map((m,) => m.chatId),).toContain(unlistedChat,);
+  });
+
+  test("U3: q maxLength 500 is enforced by schema", async () => {
+    const tooLong = "a".repeat(501,);
+    const res = await get(app(userId,), `/api/search?q=${tooLong}`,);
+    expect(res.status,).toBeGreaterThanOrEqual(400,);
+    expect(res.status,).not.toBe(401,);
+  });
+
+  test("U3: chatId with in: excluding messages emits conflicting-scope notice", async () => {
+    const res = await get(
+      app(userId,),
+      `/api/search?q=${encodeURIComponent("in:chats tavern",)}&chatId=${otherChatId}`,
+    );
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
+    expect(body.messages,).toEqual([],);
+    expect(body.notices,).toContainEqual({ code: "conflicting-scope", field: "chatId", },);
   });
 });
