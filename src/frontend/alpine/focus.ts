@@ -39,15 +39,6 @@ export function getLastFocusable(container: Element,): HTMLElement | null {
  * @returns {() => void}
  */
 export function trapFocus(container: Element,): () => void {
-  const first = getFirstFocusable(container,);
-  const last = getLastFocusable(container,);
-
-  if (!first && !last) {
-    // No focusable elements — return a no-op cleanup.
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    return () => {};
-  }
-
   const handleKeyDown = (e: Event,) => {
     // Duck-type key/shiftKey: real KeyboardEvents carry them, and the fake
     // DOM in unit tests (no KeyboardEvent global) fires plain objects.
@@ -57,17 +48,24 @@ export function trapFocus(container: Element,): () => void {
     const target = eventTarget(e,);
     if (!target || !container.contains(target,)) { return; }
 
+    // Recompute per keypress: modal content is often rendered or fetched
+    // after activation, so a snapshot taken here would trap against stale
+    // (possibly removed) boundary elements.
+    const first = getFirstFocusable(container,);
+    const last = getLastFocusable(container,);
+    if (!first || !last) { return; }
+
     if (keyEvent.shiftKey) {
       // Shift + Tab: move backward
       if (target === first) {
         e.preventDefault();
-        last?.focus();
+        last.focus();
       }
     } else {
       // Tab: move forward
       if (target === last) {
         e.preventDefault();
-        first?.focus();
+        first.focus();
       }
     }
   };

@@ -6,6 +6,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { readFileSync, } from "node:fs";
+import { join, } from "node:path";
 import {
   ensureVisibleFocus,
   focusById,
@@ -273,12 +275,36 @@ describe("focus.ts logic (fake DOM)", () => {
   });
 
   describe("trapFocus", () => {
-    it("returns a no-op cleanup when the container has no focusables", () => {
+    it("tolerates an initially empty container and traps content added later", () => {
       const container = containerWith([],);
       const cleanup = trapFocus(container,);
       expect(typeof cleanup,).toBe("function",);
-      expect(() => cleanup()).not.toThrow();
-      expect(container.listeners.has("keydown",),).toBe(false,);
+      // Listener is attached up front so content rendered after activation
+      // (async modal bodies) is trapped too.
+      expect(container.listeners.get("keydown",)?.size,).toBe(1,);
+
+      const first = new FakeElement("button",);
+      const last = new FakeElement("a",);
+      container.focusables = [first, last,];
+      container.children.push(first, last,);
+      const { prevented, } = keydown(container, last, false,);
+      expect(first.focused,).toBe(true,);
+      expect(prevented,).toBe(true,);
+      cleanup();
+    });
+
+    it("recomputes boundaries when focusables change after activation", () => {
+      const first = new FakeElement("button",);
+      const oldLast = new FakeElement("a",);
+      const container = containerWith([first, oldLast,],);
+      trapFocus(container,);
+
+      const newLast = new FakeElement("a",);
+      (container as FakeElement).focusables = [first, newLast,];
+      container.children.push(newLast,);
+      const { prevented, } = keydown(container, newLast, false,);
+      expect(first.focused,).toBe(true,);
+      expect(prevented,).toBe(true,);
     });
 
     it("wraps forward: Tab on the last element focuses the first", () => {
@@ -613,6 +639,80 @@ describe("focus.ts logic (fake DOM)", () => {
       handleEscapeKey();
       expect(assignment,).toBe("showModal = false",);
       expect(trigger.focused,).toBe(true,);
+    });
+
+    it("falls back to the previously focused element when no x-trap-return is set", () => {
+      const handlers = registerHandlers();
+      const trigger = new FakeElement("button",);
+      fakeDocument.activeElement = trigger;
+      const inside = new FakeElement("button",);
+      const modal = containerWith([inside,],);
+      let open = true;
+      const utilities: FocusDirectiveUtilities = {
+        effect: (callback,) => callback(),
+        cleanup: () => {},
+        evaluate: () => {
+          open = false;
+          return undefined;
+        },
+        evaluateLater: () => (callback,) => callback(open,),
+      };
+
+      handlers.get("trap",)!(modal as unknown as HTMLElement, { expression: "showModal", }, utilities,);
+      expect(inside.focused,).toBe(true,);
+
+      handleEscapeKey();
+      expect(trigger.focused,).toBe(true,);
+    });
+  });
+
+  describe("x-trap adoption in modal templates", () => {
+    const SRC = join(import.meta.dir, "..", "..",);
+    const read = (file: string,) => readFileSync(join(SRC, file,), "utf8",);
+    const ADOPTED: { file: string; trap: string; returnTestId?: string; triggerFile?: string }[] = [
+      { file: "components/asset-picker.html", trap: "isOpen", },
+      { file: "components/asset-preview-modal.html", trap: "isOpen", },
+      { file: "components/text-toolbar.html", trap: "confirmOpen", },
+      { file: "components/world-travel-panel.html", trap: "showTravelConfirm", returnTestId: "travel-confirm-open", },
+      { file: "components/modals/settings.html", trap: "open", },
+      {
+        file: "components/chat/chat-settings-modal.html",
+        trap: "$store.ui.showChatSettings",
+        returnTestId: "toggle-chat-settings",
+        triggerFile: "components/chat/chat-header.html",
+      },
+      { file: "views/layout.html", trap: "open", },
+      { file: "components/chat/input-area.html", trap: "_emojiPickerOpen", returnTestId: "emoji-picker-button", },
+      {
+        file: "components/chat/party-split-panel.html",
+        trap: "$store.ui.showPartySplit",
+        returnTestId: "party-split-toggle",
+        triggerFile: "components/chat/chat-header.html",
+      },
+      { file: "components/chat/branch-merge-modal.html", trap: "$store.ui.mergeModalOpen", },
+      { file: "components/chat/message-list/_flag-dialog.html", trap: "_flagDialog.open", },
+      { file: "components/chat/message-list/_variants-browser.html", trap: "_variantsOpen", },
+      { file: "components/admin/integration-tokens-panel.html", trap: "tokenModalOpen", },
+      { file: "components/harness/admin-harness-panel.html", trap: "harnessAckModalOpen", },
+      { file: "components/admin/system-panel.html", trap: "confirmOpen", },
+    ];
+
+    it("every adopted modal carries x-trap wired to its open expression", () => {
+      for (const { file, trap, } of ADOPTED) {
+        expect(read(file,),).toContain(`x-trap="${trap}"`,);
+      }
+    });
+
+    it("x-trap-return selectors point at real triggers and init first", () => {
+      for (const { file, returnTestId, triggerFile, } of ADOPTED) {
+        if (!returnTestId) { continue; }
+        const html = read(file,);
+        expect(html,).toContain(`x-trap-return="[data-testid='${returnTestId}']"`,);
+        // Alpine initialises directives in attribute order: the return target
+        // must be registered before x-trap activates.
+        expect(html.indexOf("x-trap-return",),).toBeLessThan(html.indexOf("x-trap=",),);
+        expect(read(triggerFile ?? file,),).toContain(`data-testid="${returnTestId}"`,);
+      }
     });
   });
 
