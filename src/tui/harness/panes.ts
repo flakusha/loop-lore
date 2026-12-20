@@ -45,7 +45,8 @@ export const PANE_HINTS: Record<PaneFocus, string> = {
   queue: "[n] enqueue  [x] cancel  [p] bump  [P] exact  [/] filter  [Tab]",
   escalations: "[a] approve  [d] deny  [Tab] next",
   models: "[Tab] next",
-  settings: "[e] enable  [space] ack  [s] save  [Tab] next",
+  settings:
+    "[e] enable  [r] repo access  [space] ack  [d] delete  [t] profile on/off  [m] metrics  [s] save  [Tab] next",
   ledger: "[Tab] next",
   reports: "[Tab] next",
   tail: "[Tab] next",
