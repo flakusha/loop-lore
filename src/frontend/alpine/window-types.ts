@@ -14,6 +14,7 @@ import type {
   NotificationCenterState,
   NotificationPrefsState,
   OmniSearchState,
+  RagPanelState,
   WorldEditState,
 } from "./types";
 // Imported from the component (not the types barrel): the barrel is part of the
@@ -53,6 +54,7 @@ declare global {
     notificationPrefs: () => NotificationPrefsState;
     notificationCenter: () => NotificationCenterState;
     omniSearch: () => OmniSearchState;
+    ragPanel: () => RagPanelState;
     characterSources: () => CharacterSourcesState;
     chatState: () => AlpineState<ChatState>;
     worldEditState: () => AlpineState<WorldEditState>;
@@ -96,6 +98,7 @@ declare global {
   var notificationPrefs: Window["notificationPrefs"];
   var notificationCenter: Window["notificationCenter"];
   var omniSearch: Window["omniSearch"];
+  var ragPanel: Window["ragPanel"];
   var characterSources: Window["characterSources"];
   var __USER_ID: string | undefined;
   var __SESSION_ID: string | undefined;

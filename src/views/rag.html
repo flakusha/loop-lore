@@ -1,0 +1,231 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+<!-- RAG knowledge panel: document status list, scoped query search, text upload, ephemeral history -->
+<div x-data="ragPanel()" x-init="init()">
+  <header
+    id="header-slot"
+    class="main-header"
+    data-page="rag"
+    data-testid="rag-header"
+  >
+    <button
+      class="hamburger"
+      x-on:click="window.toggleSidebar()"
+      data-testid="hamburger"
+      aria-label="{{{t('accessibility.toggleSidebar')}}}"
+    >
+      ☰
+    </button>
+    <h1 class="title">{{{t("rag.title")}}}</h1>
+  </header>
+
+  <div class="app-layout" data-testid="rag-page">
+    <main class="main-content">
+      <div class="chat-area" style="max-width: 760px; margin: 0 auto; width: 100%">
+        <!-- Scope (worldId) — every RAG route is scope-gated server-side -->
+        <div class="list-toolbar">
+          <input
+            id="rag-world-input"
+            class="form-input"
+            type="text"
+            x-model="worldId"
+            x-bind:placeholder="$t('rag.scopePlaceholder')"
+            x-bind:aria-label="$t('rag.scopeLabel')"
+            x-on:keydown.enter.prevent="loadDocuments(1)"
+            style="flex: 1; min-width: 200px"
+            data-testid="rag-world-input"
+          />
+          <button
+            class="btn btn-secondary"
+            type="button"
+            x-on:click="loadDocuments(1)"
+            data-testid="rag-load-documents"
+          >
+            {{{t("rag.load")}}}
+          </button>
+        </div>
+
+        <!-- Documents -->
+        <section data-testid="rag-documents">
+          <h2 class="section-title">{{{t("rag.documents")}}}</h2>
+
+          <div class="empty-state" x-show="docsLoading" data-testid="rag-documents-loading">
+            <span class="icon">⌛</span>
+            <div class="description">{{{t("rag.searching")}}}</div>
+          </div>
+
+          <div class="empty-state" x-show="docsError && !docsLoading" data-testid="rag-documents-error">
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.docsError")}}}</div>
+          </div>
+
+          <div
+            class="empty-state"
+            x-show="docsLoaded && !docsLoading && !docsError && documents.length === 0"
+            data-testid="rag-documents-empty"
+          >
+            <span class="icon">📚</span>
+            <div class="description">{{{t("rag.noDocuments")}}}</div>
+          </div>
+
+          <template x-for="doc in documents" :key="doc.id">
+            <div class="list-item" data-testid="rag-document-row">
+              <span x-text="doc.title ?? doc.sourceId"></span>
+              <span x-text="`(${doc.status} · ${doc.chunkCount})`"></span>
+            </div>
+          </template>
+
+          <div
+            class="list-toolbar"
+            x-show="docsLoaded && totalPages > 0"
+            data-testid="rag-documents-pagination"
+          >
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="!canPrevPage()"
+              x-on:click="loadDocuments(page - 1)"
+              data-testid="rag-documents-prev"
+            >
+              {{{t("rag.previous")}}}
+            </button>
+            <span x-text="pageLabel()"></span>
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="!canNextPage()"
+              x-on:click="loadDocuments(page + 1)"
+              data-testid="rag-documents-next"
+            >
+              {{{t("rag.next")}}}
+            </button>
+          </div>
+        </section>
+
+        <!-- Search -->
+        <section data-testid="rag-search">
+          <h2 class="section-title">{{{t("rag.search")}}}</h2>
+
+          <div class="list-toolbar">
+            <input
+              id="rag-query-input"
+              class="form-input"
+              type="search"
+              x-model="q"
+              x-bind:placeholder="$t('rag.queryPlaceholder')"
+              x-bind:aria-label="$t('rag.queryPlaceholder')"
+              x-on:keydown.enter.prevent="runQuery()"
+              style="flex: 1; min-width: 200px"
+              data-testid="rag-query-input"
+            />
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="queryLoading"
+              x-on:click="runQuery()"
+              data-testid="rag-query-submit"
+            >
+              {{{t("rag.search")}}}
+            </button>
+          </div>
+
+          <div class="empty-state" x-show="queryLoading" data-testid="rag-query-loading">
+            <span class="icon">⌛</span>
+            <div class="description">{{{t("rag.searching")}}}</div>
+          </div>
+
+          <div class="empty-state" x-show="queryError && !queryLoading" data-testid="rag-query-error">
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.queryError")}}}</div>
+          </div>
+
+          <div
+            class="empty-state"
+            x-show="queried && !queryLoading && !queryError && chunks.length === 0"
+            data-testid="rag-query-empty"
+          >
+            <span class="icon">🔍</span>
+            <div class="title" x-text="noResultsLabel()"></div>
+          </div>
+
+          <template x-for="hit in chunks" :key="hit.chunkId">
+            <div class="list-item" data-testid="rag-query-hit">
+              <span x-text="hit.title ?? hit.sourceId"></span>
+              <span x-text="hit.content"></span>
+            </div>
+          </template>
+        </section>
+
+        <!-- Upload -->
+        <section data-testid="rag-upload">
+          <h2 class="section-title">{{{t("rag.upload")}}}</h2>
+
+          <div class="list-toolbar">
+            <input
+              id="rag-upload-title"
+              class="form-input"
+              type="text"
+              x-model="uploadTitle"
+              x-bind:placeholder="$t('rag.uploadTitlePlaceholder')"
+              x-bind:aria-label="$t('rag.uploadTitlePlaceholder')"
+              style="flex: 1; min-width: 200px"
+              data-testid="rag-upload-title"
+            />
+          </div>
+          <textarea
+            id="rag-upload-text"
+            class="form-input"
+            rows="4"
+            x-model="uploadText"
+            x-bind:placeholder="$t('rag.uploadTextPlaceholder')"
+            x-bind:aria-label="$t('rag.uploadTextPlaceholder')"
+            data-testid="rag-upload-text"
+          ></textarea>
+          <div class="list-toolbar">
+            <button
+              class="btn btn-secondary"
+              type="button"
+              x-bind:disabled="uploading"
+              x-on:click="upload()"
+              data-testid="rag-upload-submit"
+            >
+              {{{t("rag.upload")}}}
+            </button>
+          </div>
+
+          <div class="empty-state" x-show="uploadDone" data-testid="rag-upload-done">
+            <span class="icon">✅</span>
+            <div class="description">{{{t("rag.uploadDone")}}}</div>
+          </div>
+          <div class="empty-state" x-show="uploadError" data-testid="rag-upload-error">
+            <span class="icon">⚠️</span>
+            <div class="description">{{{t("rag.uploadError")}}}</div>
+          </div>
+        </section>
+
+        <!-- History (ephemeral server-side, RQ-1; query text is never stored) -->
+        <section data-testid="rag-history">
+          <h2 class="section-title">{{{t("rag.history")}}}</h2>
+
+          <div
+            class="empty-state"
+            x-show="historyLoaded && history.length === 0"
+            data-testid="rag-history-empty"
+          >
+            <span class="icon">🕘</span>
+            <div class="description">{{{t("rag.noHistory")}}}</div>
+          </div>
+
+          <template x-for="item in history" :key="item.timestamp">
+            <div class="list-item" data-testid="rag-history-row">
+              <span x-text="item.timestamp"></span>
+              <span x-text="item.surface"></span>
+              <span x-text="item.hitCount"></span>
+            </div>
+          </template>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>

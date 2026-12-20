@@ -322,3 +322,73 @@ export interface OmniSearchState {
   openAsset: (assetId: string,) => void;
   openCharacter: (characterId: string,) => void;
 }
+
+/** Metadata-only document row from GET /rag/documents (never chunk text). */
+export interface RagDocumentSummary {
+  id: string;
+  sourceKind: string;
+  sourceId: string;
+  sourceUri: string | null;
+  title?: string;
+  mimeType: string;
+  byteSize: number;
+  worldId: string | null;
+  chatId: string | null;
+  status: string;
+  chunkCount: number;
+  tokenCount: number;
+  updatedAt: string;
+}
+
+/** One retrieved chunk hit from POST /rag/query. */
+export interface RagChunkHit {
+  chunkId: string;
+  documentId: string;
+  sourceKind: string;
+  sourceId: string;
+  title?: string;
+  sourceUri?: string;
+  content: string;
+  score: number;
+  chunkIndex: number;
+}
+
+/** One metadata-only history row from GET /rag/history (never query text). */
+export interface RagHistoryItem {
+  timestamp: string;
+  surface: string;
+  hitCount: number;
+}
+
+/** RAG knowledge panel component (`/views/rag`, F6 minimal panel). */
+export interface RagPanelState {
+  worldId: string;
+  documents: RagDocumentSummary[];
+  page: number;
+  totalPages: number;
+  docsLoading: boolean;
+  docsError: boolean;
+  docsLoaded: boolean;
+  q: string;
+  queryLoading: boolean;
+  queryError: boolean;
+  /** Query the current `chunks` belong to ("" until a search succeeded). */
+  queried: string;
+  chunks: RagChunkHit[];
+  history: RagHistoryItem[];
+  historyLoaded: boolean;
+  uploadTitle: string;
+  uploadText: string;
+  uploading: boolean;
+  uploadError: boolean;
+  uploadDone: boolean;
+  init: () => Promise<void>;
+  loadDocuments: (page?: number,) => Promise<void>;
+  canPrevPage: () => boolean;
+  canNextPage: () => boolean;
+  pageLabel: () => string;
+  runQuery: () => Promise<void>;
+  noResultsLabel: () => string;
+  loadHistory: () => Promise<void>;
+  upload: () => Promise<void>;
+}

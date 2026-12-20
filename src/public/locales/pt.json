@@ -3458,5 +3458,30 @@
   "pwa": {
     "install": "Instalar aplicativo",
     "dismiss": "Dispensar convite de instalação"
+  },
+
+  "rag": {
+    "title": "Knowledge",
+    "scopeLabel": "World scope",
+    "scopePlaceholder": "World ID",
+    "load": "Load",
+    "documents": "Documents",
+    "noDocuments": "No documents indexed in this scope yet.",
+    "docsError": "Could not load documents. Check the world ID and try again.",
+    "searching": "Loading…",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {total}",
+    "search": "Search",
+    "queryPlaceholder": "Ask over indexed documents…",
+    "queryError": "Something went wrong while searching. Try again.",
+    "noResults": "No results for \"{query}\"",
+    "upload": "Upload text",
+    "uploadTitlePlaceholder": "Title (optional)",
+    "uploadTextPlaceholder": "Document text…",
+    "uploadError": "Upload failed. Add a world ID and document text, then try again.",
+    "uploadDone": "Document indexed.",
+    "history": "History",
+    "noHistory": "No query history is stored."
   }
 }

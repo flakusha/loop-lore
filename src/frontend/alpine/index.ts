@@ -64,6 +64,7 @@ import "./outbox-badge";
 import "./personas";
 import "./planning-kanban";
 import "./professions";
+import "./rag";
 import "./response-length";
 import "./rpg-questions";
 import "./rpg-stats";
