@@ -155,3 +155,77 @@ describe("probe DaSiWaH3ClipAssemble video matcher", () => {
     expect(result.ok,).toBe(true,);
   });
 });
+
+describe("probe L3: dotted dynamic-branch inputs", () => {
+  function dynamicGraph(controller: string,): { graph: ApiGraph; snapshot: ObjectInfoSnapshot } {
+    const graph: ApiGraph = {
+      "1": {
+        class_type: "DynSaver",
+        inputs: { format: controller, "format.branchinput": "literal.safetensors", },
+      },
+      "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
+    };
+
+    const snapshot: ObjectInfoSnapshot = {
+      DynSaver: {
+        input: {
+          required: {
+            format: ["COMFY_DYNAMICCOMBO_V3", {
+              options: [
+                { key: "png", inputs: { required: { branchinput: [[],], }, }, },
+                { key: "jpg", inputs: { required: { branchinput: [["x.safetensors",],], }, }, },
+              ],
+            },],
+          },
+        },
+        input_order: { required: ["format",], },
+      },
+      SaveImage: {
+        input: { required: { images: ["IMAGE",], }, },
+        input_order: { required: ["images",], },
+      },
+    };
+
+    return { graph, snapshot, };
+  }
+
+  it("fires empty-combo for a selected branch input with no options", () => {
+    const { graph, snapshot, } = dynamicGraph("png",);
+    const result = runAcceptanceProbe({
+      workflowId: "dyn-empty",
+      graph,
+      derived: NO_PARAMS,
+      snapshot,
+      expectedOutputKind: "image",
+    },);
+
+    expect(result.errors,).toContain("empty-combo: 1.format.branchinput (DynSaver)",);
+  });
+
+  it("skips when the selected branch options are populated", () => {
+    const { graph, snapshot, } = dynamicGraph("jpg",);
+    const result = runAcceptanceProbe({
+      workflowId: "dyn-populated",
+      graph,
+      derived: NO_PARAMS,
+      snapshot,
+      expectedOutputKind: "image",
+    },);
+
+    expect(result.errors.some((error,) => error.includes("empty-combo",)),).toBe(false,);
+    expect(result.ok,).toBe(true,);
+  });
+
+  it("skips on an unknown controller value instead of guessing", () => {
+    const { graph, snapshot, } = dynamicGraph("{{format}}",);
+    const result = runAcceptanceProbe({
+      workflowId: "dyn-unknown",
+      graph,
+      derived: NO_PARAMS,
+      snapshot,
+      expectedOutputKind: "image",
+    },);
+
+    expect(result.errors.some((error,) => error.includes("empty-combo",)),).toBe(false,);
+  });
+});

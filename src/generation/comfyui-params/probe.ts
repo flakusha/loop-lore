@@ -25,8 +25,8 @@
  * @module comfyui-params/probe
  */
 import { type Brand, brand, } from "../../utils/brands";
-import { lookupClass, } from "../comfyui-converter/object-info";
-import type { ApiGraph, ObjectInfoSnapshot, } from "../comfyui-converter/types";
+import { dynamicComboOptions, lookupClass, } from "../comfyui-converter/object-info";
+import type { ApiGraph, ObjectInfoClass, ObjectInfoSnapshot, } from "../comfyui-converter/types";
 import { findUnresolvedPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
 import { ParameterDerivationError, } from "./errors";
 import { type InjectedPlaceholder, injectPlaceholders, } from "./inject";
@@ -85,6 +85,40 @@ function bindingsOf(derived: DeriveResult,): InjectedPlaceholder[] {
 }
 
 /**
+ * Spec of a possibly dotted (`controller.branch_input`) graph input.
+ * Walks dynamic-combo branches keyed by the graph\u0027s own controller
+ * values (recursively, for nested chains); any unknown controller value
+ * or malformed branch spec resolves to undefined — the sweep skips
+ * rather than guesses (fail-closed elsewhere at conversion).
+ * @param info - Snapshot class info
+ * @param inputs - The node\u0027s graph inputs (controller values live here)
+ * @param dotted - Graph input name, possibly dotted
+ * @returns The resolved spec, or undefined when unresolvable
+ */
+function dottedSpecOf(
+  info: ObjectInfoClass,
+  inputs: Readonly<Record<string, unknown>>,
+  dotted: string,
+): readonly unknown[] | undefined {
+  const parts = dotted.split(".",);
+  let spec: unknown = specOf(info, parts[0] as string,);
+  let prefix = parts[0] as string;
+  for (let index = 1; index < parts.length; index += 1) {
+    const branches = dynamicComboOptions(spec,);
+    if (branches === undefined) { return undefined; }
+    const branch = branches.find((candidate,) => candidate.key === inputs[prefix]);
+    if (branch === undefined) { return undefined; }
+    const part = parts[index] as string;
+    const found = branch.inputs.find((candidate,) => candidate.name === part);
+    if (found === undefined) { return undefined; }
+    spec = found.spec;
+    prefix = `${prefix}.${part}`;
+  }
+
+  return Array.isArray(spec,) ? spec as readonly unknown[] : undefined;
+}
+
+/**
  * Empty-COMBO and select-membership failures for combo inputs.
  *
  * Empty fires for every COMBO widget input present in the graph whose
@@ -132,13 +166,14 @@ export function comboErrors(options: {
   // L1 widening: unbound COMBO widgets with an empty option list fail the
   // same way — the server would 400 on the literal value at submit time.
   // Link `[node, slot]` values are sockets, not widget values, so they skip.
+  // Dotted dynamic-branch inputs resolve via `dottedSpecOf` (L3).
   for (const [nodeId, node,] of Object.entries(options.graph,)) {
     const info = lookupClass(options.snapshot, node.class_type,);
     if (info === undefined) { continue; }
     for (const [inputName, value,] of Object.entries(node.inputs,)) {
       const key = `${nodeId}.${inputName}`;
       if (reported.has(key,) || Array.isArray(value,)) { continue; }
-      const spec = specOf(info, inputName,);
+      const spec = dottedSpecOf(info, node.inputs, inputName,);
       if (specTagOf(spec,) !== "COMBO") { continue; }
       const combo = staticOptions(spec,);
       if (combo === null || combo.length > 0) { continue; }

@@ -262,6 +262,14 @@ async function readUiPayload(
   // spec-merged final set. Re-run combo membership against
   // payload.parameters so a spec-declared select default outside its
   // combo options skips by name instead of seeding unchecked.
+  // Reachability today: UI files cannot co-occur with a spec —
+  // `loadWorkflowBindings` rejects the whole config when a spec id\u0027s
+  // graph is not API-valid, so `spec` is undefined on this path until
+  // the loader admits UI graphs. Also note `spec.bindings` rules whose
+  // parameter has no `{{}}` placeholder in the body never enter the
+  // binding list below (built from `placeholderOverrides` only), so
+  // their defaults stay unchecked here — placeholder binding itself is
+  // still validated by `validateWorkflowPayload` downstream.
   if (spec !== undefined) {
     const bindings = [...overrides,].flatMap(([nodeId, fields,],) =>
       Object.entries(fields,).map(([inputName, token,],) => ({
