@@ -11,19 +11,34 @@
 // assets — visibleAssetFilter via searchAssets (public/owned/shared, admins
 // see all). TOCTOU: last-committed snapshot per surface; per-surface failure
 // degrades to the remaining surfaces (Promise.allSettled).
-import { Elysia, } from "elysia";
+import { type Context, Elysia, } from "elysia";
 import { type Kysely, type RawBuilder, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
+import { rateLimitHeaders, } from "../../middleware/rate-limit";
 import { searchAssets, searchMessages, } from "../../search";
 import { DSL_FIELDS, type DslClause, type DslNotice, type DslSurface, parseDsl, } from "../../search/dsl";
 import { compileAssetClauses, } from "../../search/providers/assets";
 import { compileMessageClauses, } from "../../search/providers/messages";
 import { escapeLike, } from "../../search/query";
+import { suggestRateLimiter, suggestValues, } from "../../search/suggest";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { extractAuth, jsonResponse, requireUserId, } from "../http-utils";
-import { type HandlerOpts, OmniSearchQuery, OmniSearchResponse, } from "./types";
+import {
+  ErrorCode,
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  requireUserId,
+} from "../http-utils";
+import {
+  type HandlerOpts,
+  OmniSearchQuery,
+  OmniSearchResponse,
+  OmniSuggestQuery,
+  OmniSuggestResponse,
+} from "./types";
 
 export type { HandlerOpts, } from "./types";
 
@@ -541,5 +556,83 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           },
         },
       )
+      .use(omniSuggestRoutes(opts, prefix,),)
   );
+}
+
+interface SuggestAuthContext {
+  userId: string | null;
+  userRole: string | null;
+}
+
+type SuggestCtx = Context & SuggestAuthContext;
+
+/**
+ * Suggest endpoint (slice U8). Mounted inside {@link omniSearchRoutes} so it
+ * answers under the same live prefix; a separate plugin instance so its 400
+ * mapping and failsoft codes never touch `/search`.
+ *
+ * OD-11: this path logs NOTHING — not counts, not terms, not errors.
+ * @param opts
+ * @param prefix
+ * @returns Elysia plugin carrying GET `<prefix>/search/suggest`.
+ */
+export function omniSuggestRoutes(opts: HandlerOpts, prefix = "/api",) {
+  const { database, } = opts;
+
+  return new Elysia({ name: "omni-suggest", },)
+    .onError((ctx,) => {
+      const status = ctx.code === "VALIDATION" ? 400 : 500;
+      ctx.set.status = status;
+      return {
+        error: status === 400 ? "Validation failed" : "Internal server error",
+        code: status === 400 ? "VALIDATION_ERROR" : "SERVER_ERROR",
+      };
+    },)
+    .get(
+      `${prefix}/search/suggest`,
+      async (ctx,) => {
+        const auth = ctx as unknown as SuggestCtx;
+        const userId = requireUserId(auth,);
+        if (typeof userId !== "string") { return userId; }
+
+        // Suggest-only budget (120/min/user); `/search` is deliberately unlimited.
+        const verdict = suggestRateLimiter.consume(userId,);
+        if (!verdict.allowed) {
+          const body = jsonError("Rate limit exceeded", HttpStatus.TooManyRequests, ErrorCode.TooManyRequests,);
+          const headers = new Headers(body.headers,);
+          for (const [name, value,] of Object.entries(rateLimitHeaders(verdict, verdict.resetSec,),)) {
+            headers.set(name, value,);
+          }
+
+          return new Response(body.body, { status: body.status, headers, },);
+        }
+
+        const query = ctx.query as typeof OmniSuggestQuery.static;
+        const suggestions = await suggestValues(database, {
+          userId,
+          isAdmin: can(auth.userRole, "admin.character",),
+          field: query.field,
+          surface: query.surface,
+          q: query.q ?? "",
+          limit: query.limit ?? 8,
+        },);
+
+        return jsonResponse({ suggestions, },);
+      },
+      {
+        query: OmniSuggestQuery,
+        response: {
+          200: OmniSuggestResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          429: ErrorResponse,
+        },
+        detail: {
+          summary: "Search suggestions",
+          description: "Visibility-scoped DSL value suggestions. Never logged, never federated.",
+          tags: ["Search",],
+        },
+      },
+    );
 }

@@ -5,6 +5,7 @@
  * Omni-search — shared route options + validation schemas.
  */
 import { t, } from "elysia";
+import { DSL_FIELDS, } from "../../search/dsl";
 export type { HandlerOpts, } from "../http-utils/handler-context";
 
 /** */
@@ -17,6 +18,13 @@ export const OmniSearchQuery = t.Object({
   /** Scope message hits to one chat (in-chat search). */
   chatId: t.Optional(t.String({ format: "uuid", },),),
 },);
+
+const OmniSurface = t.Union([
+  t.Literal("assets",),
+  t.Literal("chats",),
+  t.Literal("messages",),
+  t.Literal("characters",),
+],);
 
 export const OmniChatHit = t.Object({
   chatId: t.String(),
@@ -53,12 +61,7 @@ export const OmniSearchNotice = t.Object({
     t.Literal("unresolved-value",),
   ],),
   field: t.Optional(t.String(),),
-  surface: t.Optional(t.Union([
-    t.Literal("assets",),
-    t.Literal("chats",),
-    t.Literal("messages",),
-    t.Literal("characters",),
-  ],),),
+  surface: t.Optional(OmniSurface,),
 },);
 
 export const OmniSearchResponse = t.Object({
@@ -68,4 +71,35 @@ export const OmniSearchResponse = t.Object({
   assets: t.Array(OmniAssetHit,),
   characters: t.Array(OmniCharacterHit,),
   notices: t.Optional(t.Array(OmniSearchNotice,),),
+},);
+
+const SUGGEST_FIELD_NAMES = Object.keys(DSL_FIELDS,);
+const suggestFieldLiterals = SUGGEST_FIELD_NAMES.map((name,) => t.Literal(name,));
+
+/** Query params of `GET <prefix>/search/suggest` (slice U8). */
+export const OmniSuggestQuery = t.Object({
+  /** Typed prefix; under 2 chars the endpoint answers an empty list (OD-12). */
+  q: t.Optional(t.String({ maxLength: 100, },),),
+  /** Canonical registry field — an unknown value is a 400, never a 500. */
+  field: t.Union(
+    suggestFieldLiterals as [
+      typeof suggestFieldLiterals[number],
+      ...(typeof suggestFieldLiterals)[number][],
+    ],
+  ),
+  /** Existing four groups; must match the field's own surface or the list is empty. */
+  surface: t.Optional(OmniSurface,),
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 15, default: 8, },),),
+},);
+
+export const OmniSuggestItem = t.Object({
+  text: t.String(),
+  kind: t.Literal("value",),
+  surface: OmniSurface,
+  /** Full `field:value` token, quoted per the DSL grammar — the client never escapes. */
+  insertText: t.String(),
+},);
+
+export const OmniSuggestResponse = t.Object({
+  suggestions: t.Array(OmniSuggestItem,),
 },);
