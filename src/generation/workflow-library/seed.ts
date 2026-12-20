@@ -44,13 +44,13 @@ import { sniffWorkflowFormat, } from "../comfyui-params/ingest";
 import { comboErrors, runAcceptanceProbe, } from "../comfyui-params/probe";
 import type { DeriveResult, } from "../comfyui-params/types";
 import type { WorkflowPayload, } from "../template-types";
+import { configureWorkflowLoaderDirs, } from "../workflow-loader/loader";
 import { findDeadNodes, isValidWorkflow, } from "../workflow-loader/workflow-validation";
 import { BINDINGS_FILE, loadWorkflowBindings, parametersForSpec, } from "./binding-config";
 import type { WorkflowBindingConfig, WorkflowBindingSpec, } from "./bindings";
+import { resolveWorkflowDirs, } from "./folder";
 import { baseWorkflowId, deriveParameters, repairParameters, } from "./seed-parameters";
 import { CATEGORIES, validateWorkflowPayload, } from "./validate";
-
-const DEFAULT_DIR = "configs/workflows";
 
 /**
  * Sinks that make a graph a video workflow. The image-edit library has no
@@ -385,30 +385,23 @@ function convertedExemption(payloadText: string, probeStatus: string,): string[]
  * Never throws for a single bad file: a malformed workflow is logged and
  * skipped so one bad JSON cannot stop the server from booting.
  * @param database - Kysely handle
- * @param dir - Directory to scan; defaults to configs/workflows
+ * @param dir - Single directory to scan (tests/one-off); omit to scan the
+ *   resolved dirs: operator folder (env/system_config) first, then the
+ *   shipped configs/workflows corpus (see ./folder.ts)
  * @returns {Promise<SeedOutcome>}
  */
 export async function seedWorkflowLibrary(
   database: Kysely<DB>,
-  dir: string = DEFAULT_DIR,
+  dir?: string,
 ): Promise<SeedOutcome> {
   const log = getLogger().child({ module: "workflow-library-seed", },);
   const outcome: SeedOutcome = { imported: [], repaired: [], skipped: [], };
 
-  let entries: string[];
-  try {
-    entries = await readdir(dir,);
-  } catch (error) {
-    log.info("no workflow directory to seed", { dir, reason: String(error,), },);
-    return outcome;
-  }
-
-  const loaded = await loadWorkflowBindings(dir,);
-  if (!loaded.ok) {
-    log.warn(`ignoring invalid bindings config: ${join(dir, BINDINGS_FILE,)}`, { dir, errors: loaded.errors, },);
-  }
-
-  const config = loaded.ok ? loaded.config : null;
+  const dirs = await resolveWorkflowDirs(database, dir === undefined ? {} : { explicit: dir, },);
+  // The resolved scan also points the file loader at the same dirs, so the
+  // folder-based engines see the operator's exports. Explicit-dir calls
+  // (tests) must not move the process-global loader.
+  if (dir === undefined) { configureWorkflowLoaderDirs(dirs,); }
 
   const owner = await resolveOwner(database,);
   if (owner === null) {
@@ -424,75 +417,99 @@ export async function seedWorkflowLibrary(
     return pinnedSnapshot;
   };
 
-  for (const entry of entries.toSorted()) {
-    if (extname(entry,) !== ".json" || entry === BINDINGS_FILE) { continue; }
-    const id = entry.replace(/\.json$/, "",);
+  const seedDirectory = async (scanDir: string,): Promise<void> => {
+    let entries: string[];
+    try {
+      entries = await readdir(scanDir,);
+    } catch (error) {
+      log.info("no workflow directory to seed", { dir: scanDir, reason: String(error,), },);
+      return;
+    }
 
-    const existing = await database
-      .selectFrom("prompt_templates",)
-      .select(["id", "payload", "probe_status",],)
-      .where("id", "=", id,)
-      .executeTakeFirst();
+    const loaded = await loadWorkflowBindings(scanDir,);
+    if (!loaded.ok) {
+      log.warn(`ignoring invalid bindings config: ${join(scanDir, BINDINGS_FILE,)}`, {
+        dir: scanDir,
+        errors: loaded.errors,
+      },);
+    }
 
-    if (existing) {
-      // Already in the library — the DB wins, always. Not an error, unless
-      // the row still has the broken shape the seed used to write: no
-      // declared parameters while its body carries placeholders. That row can
-      // never be built, so the missing parameters are derived and written
-      // back. A row the operator edited declares its own parameters and is
-      // left alone. A probe-passing row revalidates in converted mode: its
-      // graph came from the converter.
-      const converted = convertedExemption(existing.payload, existing.probe_status,);
-      if (await repairParameters(database, existing, id, { unreferencedLive: converted, },)) {
-        outcome.repaired.push(id,);
-        log.info("repaired workflow parameters", { id, },);
+    const config = loaded.ok ? loaded.config : null;
+
+    for (const entry of entries.toSorted()) {
+      if (extname(entry,) !== ".json" || entry === BINDINGS_FILE) { continue; }
+      const id = entry.replace(/\.json$/, "",);
+
+      const existing = await database
+        .selectFrom("prompt_templates",)
+        .select(["id", "payload", "probe_status",],)
+        .where("id", "=", id,)
+        .executeTakeFirst();
+
+      if (existing) {
+        // Already in the library — the DB wins, always. Not an error, unless
+        // the row still has the broken shape the seed used to write: no
+        // declared parameters while its body carries placeholders. That row can
+        // never be built, so the missing parameters are derived and written
+        // back. A row the operator edited declares its own parameters and is
+        // left alone. A probe-passing row revalidates in converted mode: its
+        // graph came from the converter.
+        const converted = convertedExemption(existing.payload, existing.probe_status,);
+        if (await repairParameters(database, existing, id, { unreferencedLive: converted, },)) {
+          outcome.repaired.push(id,);
+          log.info("repaired workflow parameters", { id, },);
+          continue;
+        }
+
+        outcome.skipped.push({ id, reason: "already in library", },);
         continue;
       }
 
-      outcome.skipped.push({ id, reason: "already in library", },);
-      continue;
-    }
-
-    const read = await readPayload(
-      join(dir, entry,),
-      id,
-      config?.workflows[id],
-      config?.bindingPolicy ?? "augment",
-      loadSnapshot,
-    );
-
-    if (!read.ok) {
-      log.warn(`skipping workflow file: ${join(dir, entry,)}`, { id, reason: read.reason, },);
-      outcome.skipped.push({ id, reason: read.reason, },);
-      continue;
-    }
-
-    const validated = validateWorkflowPayload(
-      read.payload,
-      read.unreferencedLive === undefined ? {} : { unreferencedLive: read.unreferencedLive, },
-    );
-
-    if (!validated.ok) {
-      log.warn("skipping invalid workflow", { id, errors: validated.errors, },);
-      outcome.skipped.push({ id, reason: validated.errors.join("; ",), },);
-      continue;
-    }
-
-    await database
-      .insertInto("prompt_templates",)
-      .values({
+      const read = await readPayload(
+        join(scanDir, entry,),
         id,
-        owner_id: owner,
-        modality: "workflow",
-        name: id,
-        description: null,
-        model_family: null,
-        payload: jsonStringifyOr(validated.payload,),
-      },)
-      .execute();
+        config?.workflows[id],
+        config?.bindingPolicy ?? "augment",
+        loadSnapshot,
+      );
 
-    outcome.imported.push(id,);
-    log.info("imported workflow into library", { id, },);
+      if (!read.ok) {
+        log.warn(`skipping workflow file: ${join(scanDir, entry,)}`, { id, reason: read.reason, },);
+        outcome.skipped.push({ id, reason: read.reason, },);
+        continue;
+      }
+
+      const validated = validateWorkflowPayload(
+        read.payload,
+        read.unreferencedLive === undefined ? {} : { unreferencedLive: read.unreferencedLive, },
+      );
+
+      if (!validated.ok) {
+        log.warn("skipping invalid workflow", { id, errors: validated.errors, },);
+        outcome.skipped.push({ id, reason: validated.errors.join("; ",), },);
+        continue;
+      }
+
+      await database
+        .insertInto("prompt_templates",)
+        .values({
+          id,
+          owner_id: owner,
+          modality: "workflow",
+          name: id,
+          description: null,
+          model_family: null,
+          payload: jsonStringifyOr(validated.payload,),
+        },)
+        .execute();
+
+      outcome.imported.push(id,);
+      log.info("imported workflow into library", { id, },);
+    }
+  };
+
+  for (const scanDir of dirs) {
+    await seedDirectory(scanDir,);
   }
 
   return outcome;

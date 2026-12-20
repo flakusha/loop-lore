@@ -18,6 +18,9 @@
  *   DELETE /api/admin/comfyui-workflows/:id          — delete
  *   POST   /api/admin/comfyui-workflows/:id/default   — set default
  *   POST   /api/admin/comfyui-workflows/:id/enabled  — toggle enabled
+ *   GET    /api/admin/comfyui-workflows/folder       — folder pointer + pending files
+ *   PUT    /api/admin/comfyui-workflows/folder       — set/clear folder, then seed
+ *   POST   /api/admin/comfyui-workflows/folder/seed  — re-seed all scan dirs
  * @module routes/admin-comfyui-workflows
  */
 import { Elysia, } from "elysia";
@@ -25,6 +28,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createRoutes, } from "./create";
 import { flagRoutes, } from "./flags";
+import { folderRoutes, } from "./folder";
 import { listRoutes, } from "./list";
 import { removeRoutes, } from "./remove";
 import { updateRoutes, } from "./update";
@@ -41,6 +45,8 @@ export function adminComfyuiWorkflowRoutes(
 ) {
   return (
     new Elysia({ name: "admin-comfyui-workflows", },)
+      // Folder routes first: `folder` must not be captured by `/:id`.
+      .use(folderRoutes(opts, prefix,),)
       .use(listRoutes(opts, prefix,),)
       .use(createRoutes(opts, prefix,),)
       .use(updateRoutes(opts, prefix,),)

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { readdir, readFile, stat, } from "node:fs/promises";
-import { extname, join, } from "node:path";
+import { extname, isAbsolute, join, } from "node:path";
 import { getLogger, } from "../../logger";
 import { NotFoundError, } from "../../routes/http-utils/status";
 import { jsonParseOr, } from "../../utils";
@@ -15,6 +15,8 @@ import {
 import type { LoadWorkflowOptions, } from "./types";
 import { findDeadNodes, isValidWorkflow, } from "./workflow-validation";
 
+import { DEFAULT_WORKFLOWS_DIR, WORKFLOWS_DIR_ENV, } from "../workflow-library/folder";
+
 /** Workflow metadata parsed from filename */
 interface WorkflowMeta {
   /** Workflow name (filename without extension) */
@@ -25,20 +27,31 @@ interface WorkflowMeta {
   mtime: number;
 }
 
-/** Default workflows directory (relative to project root) */
-const DEFAULT_WORKFLOWS_DIR = "configs/workflows";
+/** Loader dirs when none are configured: env operator folder, then shipped. */
+function defaultLoaderDirs(): string[] {
+  const fromEnv = process.env[WORKFLOWS_DIR_ENV]?.trim();
+  return fromEnv ? [fromEnv, DEFAULT_WORKFLOWS_DIR,] : [DEFAULT_WORKFLOWS_DIR,];
+}
 
 /** */
 class WorkflowLoader {
-  private workflowsDir: string;
+  private workflowsDirs: string[];
   private cache = new Map<string, { meta: WorkflowMeta; workflow: ComfyUIWorkflow }>();
-  private dirMtime = 0;
+  private dirMtimes = new Map<string, number>();
+  private loadedDirsKey = "";
 
   /**
-   * @param workflowsDir
+   * @param workflowsDir - One directory, or several best-first (operator
+   *   folder before the shipped corpus; on a name collision the later
+   *   directory loaded wins, so the operator folder shadows shipped ids)
    */
-  constructor(workflowsDir: string = DEFAULT_WORKFLOWS_DIR,) {
-    this.workflowsDir = workflowsDir;
+  constructor(workflowsDir: string | string[] = defaultLoaderDirs(),) {
+    this.workflowsDirs = Array.isArray(workflowsDir,) ? workflowsDir : [workflowsDir,];
+  }
+
+  /** The directories this loader scans, best first. */
+  workflowDirs(): readonly string[] {
+    return this.workflowsDirs;
   }
 
   /**
@@ -93,7 +106,8 @@ class WorkflowLoader {
    */
   async reload(): Promise<void> {
     this.cache.clear();
-    this.dirMtime = 0;
+    this.dirMtimes.clear();
+    this.loadedDirsKey = "";
     await this.ensureLoaded();
   }
 
@@ -114,29 +128,39 @@ class WorkflowLoader {
    * @returns {Promise<void>}
    */
   private async ensureLoaded(): Promise<void> {
-    const dirPath = this.resolveWorkflowsDir();
+    const dirs = this.workflowsDirs.map((dir,) => this.resolveWorkflowsDir(dir,));
+    const dirsKey = dirs.join("\n",);
+    if (dirsKey !== this.loadedDirsKey) {
+      this.cache.clear();
+      this.dirMtimes.clear();
+      this.loadedDirsKey = dirsKey;
+    }
 
-    try {
-      const fileStat = await stat(dirPath,);
-      const currentMtime = fileStat.mtimeMs;
-
-      // Skip reload if the directory and every cached file are unchanged.
-      // A directory stat alone misses in-place overwrites of a workflow file.
-      if (
-        currentMtime <= this.dirMtime &&
-        this.cache.size > 0 &&
-        !(await this.invalidateStaleEntries())
-      ) {
-        return;
+    const existing: string[] = [];
+    let changed = false;
+    for (const dir of dirs) {
+      try {
+        const fileStat = await stat(dir,);
+        existing.push(dir,);
+        if (fileStat.mtimeMs > (this.dirMtimes.get(dir,) ?? 0)) { changed = true; }
+        this.dirMtimes.set(dir, fileStat.mtimeMs,);
+      } catch {
+        // Missing directory: skipped, the remaining dirs still load.
       }
+    }
 
-      this.dirMtime = currentMtime;
-    } catch {
-      // Directory doesn't exist or can't be stat'd — skip
+    if (existing.length === 0) { return; }
+
+    // Skip reload if every directory and cached file are unchanged. A
+    // directory stat alone misses in-place overwrites of a workflow file.
+    if (!changed && this.cache.size > 0 && !(await this.invalidateStaleEntries())) {
       return;
     }
 
-    await this.loadFromDisk(dirPath,);
+    // Load worst-first so the best (operator) directory wins name collisions.
+    for (const dir of [...existing,].reverse()) {
+      await this.loadFromDisk(dir,);
+    }
   }
 
   /**
@@ -234,10 +258,8 @@ class WorkflowLoader {
   /**
    * @returns {string}
    */
-  private resolveWorkflowsDir(): string {
-    // Resolve relative to project root
-    const root = process.cwd();
-    return join(root, this.workflowsDir,);
+  private resolveWorkflowsDir(dir: string,): string {
+    return isAbsolute(dir,) ? dir : join(process.cwd(), dir,);
   }
 }
 
@@ -249,12 +271,31 @@ let _instance: WorkflowLoader | null = null;
  * @param workflowsDir - Optional custom workflows directory
  * @returns {WorkflowLoader}
  */
-export function getWorkflowLoader(workflowsDir?: string,): WorkflowLoader {
+export function getWorkflowLoader(workflowsDir?: string | string[],): WorkflowLoader {
   if (!_instance) {
     _instance = new WorkflowLoader(workflowsDir,);
   }
 
   return _instance;
+}
+
+/**
+ * Point the singleton loader at a new set of scan directories (the boot
+ * seed and the admin folder pointer call this). A no-op when the loader
+ * already scans exactly these dirs, so repeat seeds stay cheap.
+ * @param dirs - Directories best-first, as resolveWorkflowDirs returns
+ */
+export function configureWorkflowLoaderDirs(dirs: string[],): void {
+  if (!_instance) {
+    getWorkflowLoader(dirs,);
+    return;
+  }
+
+  const current = _instance.workflowDirs();
+  const same = current.length === dirs.length && current.every((dir, i,) => dir === dirs[i]);
+  if (!same) {
+    _instance = new WorkflowLoader(dirs,);
+  }
 }
 
 /**

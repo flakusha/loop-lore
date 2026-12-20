@@ -15,7 +15,9 @@ import { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
 import { Kysely, } from "kysely";
-import { readFile, } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
 import { validateWorkflowPayload, } from "../../generation/workflow-library/validate";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -98,6 +100,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.deleteFrom("prompt_templates",).execute();
+  await db.deleteFrom("system_config",).execute();
 },);
 
 describe("admin ComfyUI workflow routes — authz", () => {
@@ -563,5 +566,131 @@ describe("write fences", () => {
     expect(paramsReviewedValue(undefined, 1,),).toBe(1,);
     expect(paramsReviewedValue(true, 0,),).toBe(1,);
     expect(paramsReviewedValue(false, 1,),).toBe(0,);
+  });
+});
+
+describe("admin ComfyUI workflow routes — folder pointer", () => {
+  const FOLDER = `${BASE}/folder`;
+
+  /** A tmp operator folder holding one API graph and one UI graph. */
+  async function operatorFolder(): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), "wf-route-folder-",),);
+    await writeFile(join(dir, "folder-api.json",), JSON.stringify(GRAPH,),);
+    await writeFile(
+      join(dir, "folder-ui.json",),
+      JSON.stringify({
+        nodes: [
+          { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "{{prompt}}", }, },
+          {
+            id: 2,
+            type: "SaveImage",
+            inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+            widgets_values_named: { filename_prefix: "out", },
+          },
+        ],
+        links: [[10, 1, 0, 2, 0, "IMAGE",],],
+      },),
+    );
+
+    return dir;
+  }
+
+  /** PUT a folder body as an admin; returns status + parsed JSON. */
+  async function putFolder(body: unknown,): Promise<{ status: number; json: Record<string, any> }> {
+    const res = await appFor("admin",).handle(
+      new Request(`http://localhost${FOLDER}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text,) : {}, };
+  }
+
+  it("refuses non-admins on read and write", async () => {
+    const read = await appFor("user",).handle(new Request(`http://localhost${FOLDER}`,),);
+    expect(read.status,).toBe(403,);
+    const res = await appFor("user",).handle(
+      new Request(`http://localhost${FOLDER}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ dir: null, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  it("lists unseeded folder files with their format before seeding", async () => {
+    const dir = await operatorFolder();
+    try {
+      await db.insertInto("system_config",)
+        .values({ key: "comfyui.workflows_dir", value: dir, },).execute();
+
+      const res = await appFor("admin",).handle(new Request(`http://localhost${FOLDER}`,),);
+      expect(res.status,).toBe(200,);
+      const json = await res.json() as Record<string, any>;
+      expect(json.dir,).toBe(dir,);
+      const pending = (json.pending as { id: string; file: string; dir: string; format: string }[])
+        .filter((entry,) => entry.id.startsWith("folder-",));
+
+      expect(pending,).toEqual([
+        { id: "folder-api", file: "folder-api.json", dir, format: "api", },
+        { id: "folder-ui", file: "folder-ui.json", dir, format: "ui", },
+      ],);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("rejects a missing folder and a file path without storing either", async () => {
+    const missing = await putFolder({ dir: join(tmpdir(), "wf-route-gone-", String(Date.now(),),), },);
+    expect(missing.status,).toBe(400,);
+    const file = join(tmpdir(), `wf-route-file-${String(Date.now(),)}.json`,);
+    await writeFile(file, "{}",);
+    try {
+      const asFile = await putFolder({ dir: file, },);
+      expect(asFile.status,).toBe(400,);
+    } finally {
+      await rm(file, { force: true, },);
+    }
+
+    const row = await db.selectFrom("system_config",).selectAll()
+      .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
+  it("stores the folder, seeds it (UI converts), and reports the outcome", async () => {
+    const dir = await operatorFolder();
+    try {
+      const { status, json, } = await putFolder({ dir, },);
+      expect(status,).toBe(200,);
+      expect(json.dir,).toBe(dir,);
+      expect(json.seed.imported,).toEqual(expect.arrayContaining(["folder-api", "folder-ui",],),);
+      expect(await rowById("folder-api",),).toBeTruthy();
+      expect(await rowById("folder-ui",),).toBeTruthy();
+      const stored = await db.selectFrom("system_config",).selectAll()
+        .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+      expect(stored?.value,).toBe(dir,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("clears the pointer with a null dir", async () => {
+    await db.insertInto("system_config",)
+      .values({ key: "comfyui.workflows_dir", value: tmpdir(), },).execute();
+
+    const { status, json, } = await putFolder({ dir: null, },);
+    expect(status,).toBe(200,);
+    expect(json.dir,).toBeNull();
+    const row = await db.selectFrom("system_config",).selectAll()
+      .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 });

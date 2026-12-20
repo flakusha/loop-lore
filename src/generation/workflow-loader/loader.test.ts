@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, rm, stat, utimes, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createLogger, } from "../../logger/index.js";
 import { NotFoundError, } from "../../routes/http-utils/status";
-import { getWorkflowLoader, resetWorkflowLoaderForTests, } from "./loader.js";
+import { configureWorkflowLoaderDirs, getWorkflowLoader, resetWorkflowLoaderForTests, } from "./loader.js";
 
 /** The fixture dir of this run. It is per-run (mkdtemp), so a leftover file
  * of an earlier run cannot poison the exact-set assertion and two parallel
@@ -166,5 +166,33 @@ describe("getWorkflowLoader", () => {
 
     expect(caught,).toBeInstanceOf(NotFoundError,);
     expect((caught as Error).message,).toContain("not found",);
+  });
+});
+
+describe("multi-dir loader (operator folder + shipped corpus)", () => {
+  it("merges dirs, shadows same-name workflows from the best dir, and reconfigures", async () => {
+    resetWorkflowLoaderForTests();
+    const operator = await mkdtemp(join(".tmp", "wf-loader-operator-",),);
+    try {
+      const shadow = JSON.parse(JSON.stringify(WORKFLOW,),) as typeof WORKFLOW;
+      shadow["5"].inputs.text = "operator";
+      await writeFile(join(operator, "txt2img.json",), JSON.stringify(shadow,),);
+      await writeFile(join(operator, "operator-only.json",), JSON.stringify(WORKFLOW,),);
+
+      const loader = getWorkflowLoader([operator, DIR,],);
+      expect(await loader.listWorkflows(),).toContain("operator-only",);
+      const raw = await loader.getRawWorkflow("txt2img",);
+      expect(inputOf(raw, "5",).text,).toBe("operator",);
+
+      configureWorkflowLoaderDirs([operator, DIR,],);
+      expect(getWorkflowLoader(),).toBe(loader,);
+      configureWorkflowLoaderDirs([DIR,],);
+      expect(getWorkflowLoader().workflowDirs(),).toEqual([DIR,],);
+      const shipped = await getWorkflowLoader().getRawWorkflow("txt2img",);
+      expect(inputOf(shipped, "5",).text,).toBe("{{prompt}}",);
+    } finally {
+      await rm(operator, { recursive: true, force: true, },);
+      resetWorkflowLoaderForTests();
+    }
   });
 });
