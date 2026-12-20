@@ -24,6 +24,11 @@
  *
  * Filenames stay ids, so `configs/workflows/txt2img.json` imports as
  * `txt2img` and the existing loader's names remain valid.
+ *
+ * A UI-format file dropped in the scanned directory is converted against
+ * the pinned object-info snapshot at seed time (no live server) and lands
+ * as the same row shape an API-format file produces; see `readUiPayload`
+ * for the loss/dead-node policy. API-format files are unchanged.
  */
 import type { Kysely, } from "kysely";
 import { readdir, readFile, } from "node:fs/promises";
@@ -32,6 +37,12 @@ import type { DB, } from "../../db/schema";
 import type { ImageEditCategory, } from "../../image-edit/types";
 import { getLogger, } from "../../logger";
 import { jsonParseOr, jsonStringifyOr, } from "../../utils";
+import { convertWorkflow, } from "../comfyui-converter/index";
+import { loadPinnedObjectInfo, } from "../comfyui-converter/schema-authority";
+import { type ObjectInfoSnapshot, type UiWorkflow, UNREFERENCED_LIVE_CLASSES, } from "../comfyui-converter/types";
+import { sniffWorkflowFormat, } from "../comfyui-params/ingest";
+import { runAcceptanceProbe, } from "../comfyui-params/probe";
+import type { DeriveResult, } from "../comfyui-params/types";
 import type { WorkflowPayload, } from "../template-types";
 import { findDeadNodes, isValidWorkflow, } from "../workflow-loader/workflow-validation";
 import { BINDINGS_FILE, loadWorkflowBindings, parametersForSpec, } from "./binding-config";
@@ -124,6 +135,124 @@ async function resolveOwner(database: Kysely<DB>,): Promise<string | null> {
   return ownerId;
 }
 
+/** Output kind for a UI file, from its node types (top level plus subgraph definitions). */
+function outputKindForUi(workflow: UiWorkflow,): string {
+  const types: string[] = [];
+
+  for (const node of workflow.nodes ?? []) { types.push(node.type,); }
+  for (const definition of workflow.definitions?.subgraphs ?? []) {
+    for (const node of definition.nodes ?? []) { types.push(node.type,); }
+  }
+
+  if (types.some((type,) => VIDEO_SINK_CLASSES.has(type,))) { return "video"; }
+  if (types.some((type,) => AUDIO_SINK_CLASSES.has(type,))) { return "audio"; }
+  return "image";
+}
+
+/** Probe overrides for a converted body: node.input -> its first {{placeholder}}. */
+function placeholderOverrides(body: WorkflowPayload["body"],): DeriveResult["overrides"] {
+  const overrides = new Map<string, Record<string, string>>();
+
+  for (const [nodeId, node,] of Object.entries(body,)) {
+    for (const [input, value,] of Object.entries(node.inputs,)) {
+      if (typeof value !== "string") { continue; }
+      const match = /\{\{([^}]+)\}\}/.exec(value,);
+      if (!match) { continue; }
+      const fields = overrides.get(nodeId,) ?? {};
+      fields[input] = `{{${match[1]}}}`;
+      overrides.set(nodeId, fields,);
+    }
+  }
+
+  return overrides;
+}
+
+/**
+ * Convert one UI-format file against the pinned snapshot into a payload.
+ *
+ * Seed-time conversion policy (P4): conversion losses gate exactly like
+ * ingest (P2) — any unresolved/pruned input skips the row, named; there
+ * is no seed allowlist. Dead auxiliary nodes are pruned and logged
+ * (file-loader plan §3.5) instead of rejecting the row; no-sink-at-all
+ * still rejects. Parameters come from the body placeholders via the same
+ * derivation the API path uses, so a converted row has the API row shape.
+ * The acceptance probe (including the empty-combo check) must be green.
+ */
+async function readUiPayload(
+  workflow: UiWorkflow,
+  id: string,
+  spec: WorkflowBindingSpec | undefined,
+  policy: WorkflowBindingConfig["bindingPolicy"],
+  loadSnapshot: () => Promise<ObjectInfoSnapshot>,
+): Promise<{ ok: true; payload: WorkflowPayload; unreferencedLive: string[] } | { ok: false; reason: string }> {
+  let snapshot: ObjectInfoSnapshot;
+  try {
+    snapshot = await loadSnapshot();
+  } catch (error) {
+    return { ok: false, reason: `pinned object-info snapshot unavailable: ${String(error,)}`, };
+  }
+
+  let converted;
+  try {
+    converted = convertWorkflow(workflow, snapshot,);
+  } catch (error) {
+    return { ok: false, reason: `conversion failed: ${error instanceof Error ? error.message : String(error,)}`, };
+  }
+
+  const losses = [
+    ...converted.report.unresolvedInputs.map((loss,) => `unresolved input: ${loss.node}.${loss.input}`),
+    ...converted.report.prunedDangling.map((loss,) =>
+      `pruned dangling input: ${loss.node}.${loss.input} (from ${loss.from})`
+    ),
+  ];
+
+  if (losses.length > 0) { return { ok: false, reason: losses.join("; ",), }; }
+
+  const body = { ...converted.graph, } as WorkflowPayload["body"];
+  if (Object.keys(body,).length === 0) {
+    return { ok: false, reason: "converted workflow has no nodes (placeholder graph, not a workflow)", };
+  }
+
+  // Prune-and-log dead auxiliary nodes; converter-live control nodes stay
+  // (the editor submits them) and ride the converted-mode exemption.
+  const dead = findDeadNodes(body,);
+  const pruned = dead.filter((nodeId,) => !UNREFERENCED_LIVE_CLASSES.has(body[nodeId]?.class_type ?? "",));
+  for (const nodeId of pruned) { delete body[nodeId]; }
+  if (pruned.length > 0) {
+    getLogger().child({ module: "workflow-library-seed", },).warn(
+      "pruned dead auxiliary nodes from converted workflow",
+      { id, pruned, },
+    );
+  }
+
+  const unreferencedLive = dead.filter((nodeId,) => !pruned.includes(nodeId,));
+
+  const derived = deriveParameters(id, body,);
+  const payload: WorkflowPayload = {
+    body,
+    category: categoryFor(id,),
+    parameters: parametersForSpec(spec, derived, policy,),
+    ...(spec === undefined ? {} : { bindings: spec, }),
+    requiredNodes: [...new Set(Object.values(body,).map((node,) => node.class_type),),].toSorted(),
+  };
+
+  try {
+    const probe = runAcceptanceProbe({
+      workflowId: id,
+      graph: body,
+      derived: { parameters: derived, overrides: placeholderOverrides(body,), },
+      snapshot,
+      expectedOutputKind: outputKindForUi(workflow,),
+    },);
+
+    if (!probe.ok) { return { ok: false, reason: probe.errors.join("; ",), }; }
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error,), };
+  }
+
+  return { ok: true, payload, unreferencedLive, };
+}
+
 /**
  * Read one workflow file into a storable payload, or explain why not.
  *
@@ -136,12 +265,24 @@ async function resolveOwner(database: Kysely<DB>,): Promise<string | null> {
 async function readPayload(
   path: string,
   id: string,
-  spec?: WorkflowBindingSpec,
-  policy: WorkflowBindingConfig["bindingPolicy"] = "augment",
-): Promise<{ ok: true; payload: WorkflowPayload } | { ok: false; reason: string }> {
+  spec: WorkflowBindingSpec | undefined,
+  policy: WorkflowBindingConfig["bindingPolicy"],
+  loadSnapshot: () => Promise<ObjectInfoSnapshot>,
+): Promise<{ ok: true; payload: WorkflowPayload; unreferencedLive?: string[] } | { ok: false; reason: string }> {
   const text = await readFile(path, "utf8",);
   const graph = jsonParseOr<unknown>(text, undefined,);
   if (graph === undefined) { return { ok: false, reason: "not valid JSON", }; }
+  let format: string | undefined;
+  try {
+    format = sniffWorkflowFormat(graph,);
+  } catch {
+    format = undefined;
+  }
+
+  if (format === "ui") {
+    return readUiPayload(graph as UiWorkflow, id, spec, policy, loadSnapshot,);
+  }
+
   if (!isValidWorkflow(graph,)) {
     return { ok: false, reason: "not a loadable ComfyUI graph (needs a real output sink)", };
   }
@@ -229,6 +370,14 @@ export async function seedWorkflowLibrary(
     return outcome;
   }
 
+  // Pinned snapshot, loaded lazily once and only if a UI-format file is
+  // seeded — API-format seeding never touches it (back-compat).
+  let pinnedSnapshot: ObjectInfoSnapshot | undefined;
+  const loadSnapshot = async (): Promise<ObjectInfoSnapshot> => {
+    pinnedSnapshot ??= await loadPinnedObjectInfo();
+    return pinnedSnapshot;
+  };
+
   for (const entry of entries.toSorted()) {
     if (extname(entry,) !== ".json" || entry === BINDINGS_FILE) { continue; }
     const id = entry.replace(/\.json$/, "",);
@@ -263,6 +412,7 @@ export async function seedWorkflowLibrary(
       id,
       config?.workflows[id],
       config?.bindingPolicy ?? "augment",
+      loadSnapshot,
     );
 
     if (!read.ok) {
@@ -271,7 +421,11 @@ export async function seedWorkflowLibrary(
       continue;
     }
 
-    const validated = validateWorkflowPayload(read.payload,);
+    const validated = validateWorkflowPayload(
+      read.payload,
+      read.unreferencedLive === undefined ? {} : { unreferencedLive: read.unreferencedLive, },
+    );
+
     if (!validated.ok) {
       log.warn("skipping invalid workflow", { id, errors: validated.errors, },);
       outcome.skipped.push({ id, reason: validated.errors.join("; ",), },);

@@ -12,7 +12,7 @@ import { Database, } from "bun:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { mkdtemp, readdir, rm, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
@@ -252,6 +252,148 @@ describe("seedWorkflowLibrary", () => {
       const graph = await Bun.file(join(SHIPPED_DIR, `${id}.json`,),).json() as Record<string, { class_type: string }>;
       const classes = Object.values(graph,).map((node,) => node.class_type);
       expect(classes.some((classType,) => classType !== "Note"),).toBe(true,);
+    }
+  });
+
+  it("converts a UI-format file at seed time to the API seed payload shape", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-",),);
+    try {
+      await writeFile(
+        join(dir, "api-image.json",),
+        JSON.stringify({
+          "1": { class_type: "CLIPTextEncode", inputs: { text: "hello", }, },
+          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], filename_prefix: "out", }, },
+        },),
+      );
+
+      await writeFile(
+        join(dir, "ui-image.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "hello", }, },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual(expect.arrayContaining(["api-image", "ui-image",],),);
+
+      const apiPayload = JSON.parse((await workflowRowById("api-image",)).payload,) as WorkflowPayload;
+      const uiPayload = JSON.parse((await workflowRowById("ui-image",)).payload,) as WorkflowPayload;
+      // Converter nodes carry an empty `_meta` annotation the API file
+      // lacks; everything else (classes, inputs) must match exactly.
+      const uiBody = Object.fromEntries(
+        Object.entries(uiPayload.body,).map(([nodeId, node,],) => {
+          const { _meta: _ignored, ...rest } = node as typeof node & { _meta?: unknown };
+          return [nodeId, rest,];
+        },),
+      );
+
+      expect(uiBody,).toEqual(apiPayload.body,);
+      expect(uiPayload.category,).toBe(apiPayload.category,);
+      expect(uiPayload.parameters,).toEqual(apiPayload.parameters,);
+      expect(uiPayload.requiredNodes,).toEqual(apiPayload.requiredNodes,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("seeds a UI video-sink graph and prunes dead auxiliary nodes", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-video-",),);
+    try {
+      await writeFile(
+        join(dir, "ui-video.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "hello", }, },
+            { id: 3, type: "LoadImage", widgets_values_named: { image: "unused.png", }, },
+            {
+              id: 2,
+              type: "SaveVideo",
+              inputs: [{ name: "video", type: "VIDEO", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "VIDEO",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toContain("ui-video",);
+
+      const row = await workflowRowById("ui-video",);
+      const payload = JSON.parse(row.payload,) as WorkflowPayload;
+      expect(Object.values(payload.body,).some((node,) => node.class_type === "SaveVideo"),).toBe(true,);
+      expect(Object.values(payload.body,).some((node,) => node.class_type === "LoadImage"),).toBe(false,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("rejects Note-only UI placeholders and unknown-class UI graphs by name", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-bad-",),);
+    try {
+      await writeFile(
+        join(dir, "ui-noteonly.json",),
+        JSON.stringify({
+          nodes: [{ id: 1, type: "Note", widgets_values: ["PLACEHOLDER",], },],
+          links: [],
+        },),
+      );
+
+      await writeFile(
+        join(dir, "ui-unknown.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "PrimitiveNode", widgets_values_named: {}, },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual([],);
+
+      const reasons = Object.fromEntries(outcome.skipped.map((s,) => [s.id, s.reason,]),);
+      expect(reasons["ui-noteonly"],).toContain("no nodes",);
+      expect(reasons["ui-unknown"],).toContain("conversion failed",);
+      expect(reasons["ui-unknown"],).toMatch(/PrimitiveNode|unknown-class/,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("seed-converts a shipped UI original by path", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-original-",),);
+    try {
+      const original = await Bun.file(join(SHIPPED_DIR, "originals", "minimax-h3-image-t2i-wf.json",),).text();
+      await writeFile(join(dir, "ui-t2i-original.json",), original,);
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toContain("ui-t2i-original",);
+
+      const payload = JSON.parse((await workflowRowById("ui-t2i-original",)).payload,) as WorkflowPayload;
+      expect(Object.values(payload.body,).some((node,) => node.class_type === "SaveImage"),).toBe(true,);
+      expect(payload.parameters.length,).toBeGreaterThan(0,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
     }
   });
 
