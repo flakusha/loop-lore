@@ -57,6 +57,7 @@ describe("cron default jobs", () => {
       "models.global-import",
       "models.shadow-grade",
       "rsi.failure-cluster-mining",
+      "rag-extract.cleanup",
     ],);
 
     for (const job of jobs) {

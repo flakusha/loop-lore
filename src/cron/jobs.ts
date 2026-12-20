@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 409
+// size-allow: 430
 // Single built-in job catalog for the cron scheduler.
 // src/cron/jobs.ts — Built-in job catalog for the cron scheduler.
 //
@@ -484,6 +484,20 @@ export function defaultJobs(): CronJobDef[] {
         } catch (error) {
           logger.warn("failure cluster mining failed", { module: "cron", error: String(error,), },);
         }
+      },
+    },),
+    defineJob({
+      name: "rag-extract.cleanup",
+      schedule: "15 * * * *",
+      enabled: true,
+      run: async ({ logger, },) => {
+        const { pruneRagExtractTemp, } = await import("../rag/extract-retention");
+        const summary = pruneRagExtractTemp();
+        if (summary.pruned > 0) {
+          logger.info("rag-extract cleanup complete", { module: "cron", ...summary, },);
+        }
+
+        return summary;
       },
     },),
   ];
