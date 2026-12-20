@@ -6,26 +6,27 @@
 // resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
-import type { Kysely, } from "kysely";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
-import { getChildLogger, } from "../../logger";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
-import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
-import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
+import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
+import type { Kysely, } from "kysely";
 import type { TaskSignal, } from "../routing/task-signal";
-import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { AnthropicProvider, } from "./anthropic";
-import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
+import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
+import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
+import { circuitBreaker, } from "./circuit-breaker";
+import { getChildLogger, } from "../../logger";
+import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
+import { orderByGenerationHistory, } from "../routing/generation-history";
+import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -348,8 +349,13 @@ export function buildFailoverList(
   if (signal || constraintsActive) {
     const candidates = result.map((entry,) => {
       const model = entryModel(entry,);
-      // Per-model limits are the only metadata a models map proves;
-      // cost/capability stay unknown (router sorts unknown last).
+      // Per-model limits are the only metadata a models map proves:
+      // `InstanceModelSource.models` is
+      // `Record<string, { contextLimit: number; maxOutput: number }>`
+      // and the config schema carries no per-model cost/latency field,
+      // so per-model entries stay unknown-neutral for cost/latency
+      // (overridden below, never fabricated from instance capabilities).
+      // The instance-default entry keeps the instance-declared cost.
       const limits = entry.model === undefined ? undefined : findInstance(entry.name,)?.models?.[entry.model];
       return {
         // Composite identity travels on entryId (provider|model for
@@ -367,6 +373,7 @@ export function buildFailoverList(
         // `capabilities`; restating them per field is a copy that can drift.
         ...entry.provider.capabilities,
         ...(limits === undefined ? {} : { contextWindow: limits.contextLimit, maxOutputTokens: limits.maxOutput, }),
+        ...(entry.model === undefined ? {} : { costPer1kTokens: undefined, avgLatencyMs: undefined, }),
         cachedInputTokens: cachedInputTokensFor(entry.name, model,),
       };
     },);
@@ -448,6 +455,15 @@ export function buildFailoverList(
       },);
     }
   }
+
+  // Performed-history prior (Slice 6): stable-partition failure-dominated
+  // entries behind the rest. Runs AFTER every hard filter (ToS pool and
+  // shared-ledger exhaustion above; router capability eligibility inside
+  // route()) and after router ordering, so it outranks cost/scenario/
+  // advisory tie-breaks while preserving router order within each
+  // partition; it never re-admits an excluded entry and never excludes.
+  // Pinned lists returned above, so strict pins are unaffected.
+  ordered = orderByGenerationHistory(ordered, (entry,) => ({ provider: entry.name, model: entry.model, }),);
 
   // No scan yet → empty cache → unchanged chain. All-unhealthy → [] so dispatch
   // fails closed instead of falling back onto a provider we know is bad.

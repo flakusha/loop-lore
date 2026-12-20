@@ -28,6 +28,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/profile-admission";
 import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
+import { jsonParseOr, } from "../../utils";
 import type { TaskSignal, TaskType, } from "./task-signal";
 
 /** Surface class for the ToS pool rule. */
@@ -105,6 +106,8 @@ export function isExcludedFromNonProgramming(
  * @param name - pinned provider/profile name
  * @param cfg - server config, when available
  * @param acks - admin non-programming ack map (profile/instance name → bool)
+ * @throws {Error} named hard-block error when the pinned provider is
+ * coding-plan-restricted without the admin non-programming ack
  */
 export function assertPinnedAdmissible(
   name: string,
@@ -137,6 +140,8 @@ export interface CandidatePool<T,> {
  * @param cfg - server config for auth-mode proof, when available
  * @param acks - admin non-programming ack map; absent = no acks in force
  * @returns admitted members plus exclusion codes
+ * @throws {Error} named empty-pool error when the ToS filter excludes
+ * every candidate from a non-empty candidate set
  */
 export function buildCandidatePool<T extends { name: string },>(
   signal: TaskSignal,
@@ -186,11 +191,7 @@ export interface ChatPin {
 export function parseChatPin(settings: unknown,): ChatPin {
   let value: unknown = settings;
   if (typeof settings === "string") {
-    try {
-      value = JSON.parse(settings,) as unknown;
-    } catch {
-      return {};
-    }
+    value = jsonParseOr<unknown>(settings, undefined,);
   }
 
   if (!value || typeof value !== "object") { return {}; }

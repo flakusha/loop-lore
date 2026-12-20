@@ -33,6 +33,8 @@ const BASE: EditFormValues = {
   voiceSampleAssetId: "",
   voiceSampleMimeType: null,
   voiceSampleFilename: null,
+  actorPinProvider: "pin-prov",
+  actorPinModel: "pin-model",
 };
 
 describe("views/character-edit-form", () => {
@@ -69,6 +71,15 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain('id="char-voice-remove"',);
     expect(html,).toContain("clearVoiceSample",);
     expect(html,).toContain('accept="audio/*"',);
+  });
+
+  test("renders actor pin inputs with current values, escaped", () => {
+    const html = buildEditFormHtml({ ...BASE, actorPinProvider: "prov-<x>", actorPinModel: "mod-&-y", },);
+    expect(html,).toContain('id="edit-actor-pin-provider"',);
+    expect(html,).toContain('value="prov-&lt;x&gt;"',);
+    expect(html,).toContain('id="edit-actor-pin-model"',);
+    expect(html,).toContain('value="mod-&amp;-y"',);
+    expect(html,).not.toContain("prov-<x>",);
   });
 
   test("renders content rating selector with current rating selected", () => {

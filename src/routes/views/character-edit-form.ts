@@ -128,6 +128,9 @@ export interface EditFormValues {
   voiceSampleAssetId: string;
   voiceSampleMimeType: string | null;
   voiceSampleFilename: string | null;
+  /** Per-actor autorouting pin from actors.settings (blank = no actor pin). */
+  actorPinProvider: string;
+  actorPinModel: string;
 }
 
 /**
@@ -180,6 +183,12 @@ ${avatarFocusSection(v,)}
       : ""
   }
         </div>
+        <div class="form-group"><label class="form-label" for="edit-actor-pin-provider">{{{t("actor.pin.provider")}}}Pinned Provider</label><input class="form-input" type="text" id="edit-actor-pin-provider" data-testid="edit-actor-pin-provider" placeholder="Auto" value="${
+    escapeHtml(v.actorPinProvider,)
+  }" /></div>
+        <div class="form-group"><label class="form-label" for="edit-actor-pin-model">{{{t("actor.pin.model")}}}Pinned Model</label><input class="form-input" type="text" id="edit-actor-pin-model" data-testid="edit-actor-pin-model" placeholder="Auto" value="${
+    escapeHtml(v.actorPinModel,)
+  }" /><p class="form-hint" style="color:var(--text-secondary)">{{{t("actor.pin.hint")}}}Leave both blank for Auto routing; falls through to the chat pin when set.</p></div>
         <a class="btn btn-ghost btn-sm open-in-editor" data-editor-path="src/routes/views/character-edit-form.ts" data-editor-line="152" href="#" hidden>Open in $EDITOR</a>
         <div class="form-group"><label class="form-label" for="edit-name">Display Name</label><input class="form-input" type="text" id="edit-name" value="${
     escapeHtml(v.name,)

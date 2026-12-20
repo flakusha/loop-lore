@@ -13,6 +13,7 @@ import { createFocalLoader, makeExplicitRowFetcher, } from "../avatar-focal";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
+import { buildActorPin, } from "./actor-pin";
 
 /**
  * @param id - form field element id
@@ -104,6 +105,15 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     // Explicit removal flag; undefined drops out of the JSON so untouched
     // forms keep the current sample.
     removeVoiceSample: editField("char-voice-remove",) === "1" || undefined,
+    // Per-actor autorouting pin; always sent when the pin inputs render
+    // so blank fields clear the stored pin (nulls). Omitted entirely
+    // when the inputs are absent (older cached form markup).
+    actorPin: document.querySelector("#edit-actor-pin-provider",)
+      ? buildActorPin({
+        actorPinProvider: editField("edit-actor-pin-provider",),
+        actorPinModel: editField("edit-actor-pin-model",),
+      },)
+      : undefined,
     // CHAR-1 optimistic concurrency: version captured when the form loaded.
     contentVersion: editNumberField("char-data-version",),
   },);

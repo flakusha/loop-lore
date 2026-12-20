@@ -62,6 +62,14 @@ export const ActorUpdateBody = t.Object({
   // Constrained JSON object — matches project convention (e.g. character-relations metadata).
   // Rejects top-level arrays/primitives while preserving freeform values.
   settings: t.Optional(t.Record(t.String(), t.Any(),),),
+  // Per-actor provider/model pin (mirrors chatPin in chat.ts); null/empty
+  // field clears that pin half from actors.settings.
+  actorPin: t.Optional(
+    t.Object({
+      provider: t.Optional(t.Union([t.String({ maxLength: 128, },), t.Null(),],),),
+      model: t.Optional(t.Union([t.String({ maxLength: 256, },), t.Null(),],),),
+    },),
+  ),
   /** Author growth toggle (epic-character-growth D1); dynamic (default) or static. */
   growthMode: t.Optional(t.Union([t.Literal("dynamic",), t.Literal("static",),],),),
   /** Opt-in LLM-assist pass (epic-character-growth D6); off by default. */

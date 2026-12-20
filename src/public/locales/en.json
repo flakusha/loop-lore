@@ -293,6 +293,14 @@
       "confirm": "Convert this solo chat into a group chat? The chat type cannot be reverted, though its history is kept."
     }
   },
+
+  "actor": {
+    "pin": {
+      "provider": "Pinned Provider",
+      "model": "Pinned Model",
+      "hint": "Leave both blank for no actor pin: routing falls through to the chat pin, then Auto."
+    }
+  },
   "settings": {
     "title": "Settings",
     "preferences": "Preferences",
@@ -3215,6 +3223,7 @@
       "fileSize": "Size",
       "profile": "Profile",
       "flavor": "Harness",
+      "authMode": "Auth mode",
       "usageClass": "Usage class",
       "tosNote": "Provider ToS note",
       "ack": "Acknowledged",

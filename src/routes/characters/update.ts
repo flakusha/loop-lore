@@ -28,6 +28,14 @@ import {
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 260
 
+import { type ActorPinPayload, settingsWithActorPin, } from "./actor-pin";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
+
 /**
  * @param opts - handler options (database)
  * @param prefix - route prefix
@@ -148,6 +156,21 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (voiceDescription !== undefined) {
           const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
           const merged = settingsWithVoiceDescription(currentSettings, voiceDescription,);
+          if (!merged) {
+            return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
+          }
+
+          updates.settings = merged;
+        }
+
+        // Per-actor provider/model pin (autorouting write path): merged
+        // into actors.settings through the same seam as the voice
+        // description. Trimmed non-empty strings set the pin; null/empty
+        // clears it (falls through to the chat pin, then Auto).
+        const actorPin = (ctx.body as { actorPin?: ActorPinPayload }).actorPin;
+        if (actorPin !== undefined) {
+          const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
+          const merged = settingsWithActorPin(currentSettings, actorPin,);
           if (!merged) {
             return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
           }

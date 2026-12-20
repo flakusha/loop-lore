@@ -56,6 +56,7 @@ export const CORE_CHARACTER_FIELDS = [
   "llmAssistEnabled",
   "avatarAssetId",
   "settings",
+  "actorPin",
 ] as const;
 
 /**

@@ -176,6 +176,49 @@ describeOrSkip("saveCharacterEdit", () => {
     expect(assignedUrls,).toEqual(["/views/characters",],);
   });
 
+  test("sends the trimmed actor pin on save", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "  pin-prov ",
+      "edit-actor-pin-model": "pin-model",
+    },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect(body["actorPin"],).toEqual({ provider: "pin-prov", model: "pin-model", },);
+  });
+
+  test("sends null actor pin halves when the pin inputs are blank (clears the pin)", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "",
+      "edit-actor-pin-model": "   ",
+    },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect(body["actorPin"],).toEqual({ provider: null, model: null, },);
+  });
+
+  test("omits actorPin when the pin inputs are absent", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", "char-data-version": "3", },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect("actorPin" in body,).toBe(false,);
+  });
+
   test("toasts when the avatar_circle transform write fails", async () => {
     await import("./characters-edit-form");
     seedForm({

@@ -18,6 +18,7 @@ import {
   recordRefusalClassification,
 } from "../refusal-classifier";
 import type { RefusalCounterRecord, } from "../refusal-classifier";
+import { recordGenerationOutcome, } from "../routing/generation-history";
 import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
 import { poolScopeFor, sharedTokenLedger, } from "../routing/token-ledger";
@@ -165,6 +166,7 @@ export async function callWithFailover(
         : await prov.complete(attempt,);
 
       circuitBreaker.onSuccess(breakerKey,);
+      recordGenerationOutcome({ provider: name, model: entryModel, ok: true, },);
       // Shared token ledger (Slice 8): BYO attempt (per-attempt apiKey +
       // ledgerUserId) debits the user pool, never the instance pool; aux
       // dispatches funnel through here too, so this is the single debit point.
@@ -234,6 +236,7 @@ export async function callWithFailover(
       }
 
       circuitBreaker.onFailure(breakerKey, err.retryAfter ? err.retryAfter * 1000 : undefined,);
+      recordGenerationOutcome({ provider: name, model: entryModel, ok: false, },);
       const limitReason = classifyLimitHit(error,);
       if (limitReason !== undefined && harness !== undefined) {
         emitLimitHitEvent(harness.limitHitSink, {

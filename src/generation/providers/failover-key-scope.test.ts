@@ -19,6 +19,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import { QuotaEngine, } from "../quota-engine";
 import { callWithResource, } from "../resource-provider";
+import { clearGenerationHistory, } from "../routing/generation-history";
 import { callWithFailover, } from "./call-with-failover";
 import { buildFailoverList, registerProvider, resolveProvider, unregisterProvider, } from "./registry";
 import type { GenerateRequest, LLMProvider, } from "./types";
@@ -55,6 +56,9 @@ function installChain(
 ): void {
   unregisterProvider(primary,);
   unregisterProvider(fallback,);
+  // Performed-history prior is process-wide: a prior test's recorded
+  // primary failure would demote it before this test's chain is built.
+  clearGenerationHistory();
   registerProvider(
     primary,
     recordingProvider((key,) => {

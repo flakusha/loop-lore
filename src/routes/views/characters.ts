@@ -5,6 +5,7 @@ import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { parseChatPin, } from "../../generation/routing/pool";
 import { getNonce, } from "../../middleware/csp-nonce";
 import { escapeLike, } from "../../search/query";
 import { sqliteUtcToIso, } from "../../utils/date";
@@ -180,6 +181,7 @@ async function serveCharacterEditForm(
   const rawNonce = request ? getNonce(request,) : null;
   const cspNonce = rawNonce ?? undefined;
   const voice = await readVoiceBinding({ database, actorId: characterId, },);
+  const actorPin = parseChatPin(actor.settings,);
   return htmlResponse(applyI18n(
     buildEditFormHtml({
       name,
@@ -213,6 +215,8 @@ async function serveCharacterEditForm(
       voiceSampleAssetId: voice.sampleAssetId ?? "",
       voiceSampleMimeType: voice.sampleMimeType,
       voiceSampleFilename: voice.sampleFilename,
+      actorPinProvider: actorPin.provider ?? "",
+      actorPinModel: actorPin.model ?? "",
     }, { cspNonce, },),
     t,
   ),);
