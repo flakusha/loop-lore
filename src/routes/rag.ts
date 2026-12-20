@@ -60,8 +60,8 @@ export type RagPdfExtractor = (bytes: Uint8Array,) => Promise<string>;
 
 /**
  * Per-user query budget (RQ-5 pin: 60 queries/min/user, shared by POST
- * /query and /query/stream). ponytail: fixed constants until the F4
- * config section lands; RagRouteOpts.queryLimiter overrides in tests.
+ * /query and /query/stream). Constant by Y-6: the F4 rag config section
+ * landed without it; RagRouteOpts.queryLimiter overrides in tests.
  */
 const QUERY_LIMIT_WINDOW_MS = 60_000;
 const QUERY_LIMIT_MAX_REQUESTS = 60;
