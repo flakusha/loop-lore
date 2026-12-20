@@ -22,8 +22,14 @@ import {
   jsonError,
   jsonResponse,
   requirePermissionUserId,
+  requireUserId,
 } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+
+import { instanceRestriction, } from "../../generation/routing/pool";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
  * @param opts
@@ -57,6 +63,34 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
         detail: {
           summary: "List active providers",
           description: "Returns available providers for the settings dropdown. Requires the admin.system permission.",
+          tags: ["Providers",],
+        },
+      },)
+      // ── Provider restriction (any authenticated user) ──────
+      // Chat-settings picker truth: resolves the same instanceRestriction
+      // proof the candidate pool uses and returns only the classification.
+      .get(`${prefix}/providers/:name/restriction`, (ctx: any,) => {
+        const userId = requireUserId(ctx,);
+        if (typeof userId !== "string") { return userId; }
+        const name = ctx.params.name as string;
+        return jsonResponse({ name, restriction: instanceRestriction(name, opts.config,) ?? null, },);
+      }, {
+        params: t.Object({ name: t.String({ minLength: 1, },), },),
+        response: {
+          200: t.Object({
+            name: t.String(),
+            restriction: t.Union([
+              t.Literal("unrestricted-api",),
+              t.Literal("coding-plan-restricted",),
+              t.Literal("local",),
+              t.Null(),
+            ],),
+          },),
+        },
+        detail: {
+          summary: "Resolve a provider name's ToS restriction",
+          description:
+            "Returns {name, restriction} using the server instanceRestriction resolution. Requires an authenticated user; no config or credential material is exposed.",
           tags: ["Providers",],
         },
       },)

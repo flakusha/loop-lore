@@ -221,7 +221,7 @@ class HarnessAdminSettingsStore {
     return {
       name,
       flavor: override?.flavor ?? base?.harness ?? "omp",
-      authMode: base?.authMode,
+      authMode: override?.authMode ?? base?.authMode,
       transport: override?.transport ?? base?.transport ?? "acp",
       tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
       nonprogrammingTosAcknowledged: this.state.nonprogrammingAcks[name] ?? false,

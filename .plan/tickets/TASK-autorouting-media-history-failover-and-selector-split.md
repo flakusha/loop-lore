@@ -24,3 +24,12 @@ Media generation consults recent media history for ordering/cache hints (`src/ge
 - [ ] Landed on dev (flip to Done with landing SHA)
 
 **Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker.
+
+## Residuals/Follow-ups
+
+Tracked in branch autorouting-gaps-234:
+
+- Slice 11 test overclaim fixed in the residuals lane: renamed to "image failover orders by performed history (healthy first, unhealthy still attempted)" to match the reorder-only semantics (no behavior change).
+- Sibling slices for items 6/7/8 land separately in the same branch.
+- Non-admin provider-restriction endpoint + admin `authMode` form control — done in the residuals lane.
+- Pre-existing `pool.ts` lint errors — still open; fix before the landing lint gate.

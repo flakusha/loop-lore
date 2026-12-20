@@ -29,3 +29,14 @@ Umbrella tracker for the untracked autorouting branch work (Slices 5-11 plus res
 - [ ] Post-merge `.plan/tickets/index.json` regeneration (deferred per linked-worktree convention; not regenerated in the worktree)
 
 **Dependencies:** none for filing; landing depends on the grouped tickets and on the stacked `autorouting-gaps-234` follow-ups (picker ToS click-through, harness `authMode`).
+
+## Residuals/Follow-ups
+
+Tracked in branch autorouting-gaps-234:
+
+- Non-admin provider-restriction endpoint + chat-settings picker server-truth wiring — done in the residuals lane (profile-named restricted pins such as `codex-sub` now warn at pick time).
+- Admin `authMode` form control on the harness profile add/edit form — done in the residuals lane (form, schema, CRUD save path).
+- Sibling slices for items 6/7/8 land separately in the same branch.
+- Slice 11 test renamed to its reorder-only semantics (media-history ordering) — done in the residuals lane.
+- Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.
+- `.plan/tickets/index.json` regeneration deferred to post-merge (linked-worktree convention).

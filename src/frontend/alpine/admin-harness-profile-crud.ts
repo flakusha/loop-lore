@@ -49,6 +49,7 @@ export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): Ha
   return profiles.map((p,) => ({
     name: p.name,
     flavor: p.flavor,
+    authMode: p.authMode ?? "",
     usageBadges: p.usageClasses.map((value,) => ({
       value,
       label: t(`harness.usage.${value}`,),
@@ -69,6 +70,7 @@ export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): Ha
 interface HarnessProfileFormChanges {
   flavor?: string;
   transport?: "acp";
+  authMode?: string;
   tiers?: Record<string, { model: string; capabilities: string[] }>;
 }
 
@@ -135,6 +137,7 @@ export function openHarnessProfileAdd(state: HarnessSettingsState,): void {
   state.harnessProfileEditingName = "";
   state.harnessProfileFormName = "";
   state.harnessProfileFormFlavor = "omp";
+  state.harnessProfileFormAuthMode = "";
   state.harnessProfileFormModel = "";
   state.harnessProfileFormError = "";
   state.harnessProfileFormOpen = true;
@@ -153,6 +156,7 @@ export function openHarnessProfileEdit(state: HarnessSettingsState, name: string
   state.harnessProfileEditingName = name;
   state.harnessProfileFormName = name;
   state.harnessProfileFormFlavor = row.flavor;
+  state.harnessProfileFormAuthMode = row.authMode;
   state.harnessProfileFormModel = "";
   state.harnessProfileFormError = "";
   state.harnessProfileFormOpen = true;
@@ -186,6 +190,8 @@ export async function saveHarnessProfileForm(state: HarnessSettingsState,): Prom
   const changes: HarnessProfileFormChanges = {};
   const flavor = state.harnessProfileFormFlavor.trim();
   if (flavor !== "") { changes.flavor = flavor; }
+  const authMode = state.harnessProfileFormAuthMode.trim();
+  if (authMode !== "") { changes.authMode = authMode; }
   if (!editing) { changes.transport = "acp"; }
   const model = state.harnessProfileFormModel.trim();
   if (model !== "") { changes.tiers = { good: { model, capabilities: ["tools",], }, }; }

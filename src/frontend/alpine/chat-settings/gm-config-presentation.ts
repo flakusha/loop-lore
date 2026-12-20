@@ -96,14 +96,25 @@ export function applyChatPin(
 
 /**
  * Whether a picked pin provider is coding-plan-restricted for
- * non-programming surfaces by flavor default. Unknown names (generation
- * instances, harness profile names) are not flagged client-side: the
- * backend `instanceRestriction` admits them unless an instance/profile
- * proof says otherwise, and the admin ack remains the dispatch gate.
+ * non-programming surfaces. Server truth wins when present: the
+ * authenticated restriction endpoint resolves the same
+ * `instanceRestriction` proof the pool uses (flavor, harness profile
+ * authMode, generation instance), so profile-named pins warn too.
+ * Without a server verdict the client flavor matrix is the fallback:
+ * unknown names are not flagged, mirroring the backend admitting
+ * unclassifiable endpoint names.
  * @param provider - the picked pin provider name
+ * @param serverRestriction - server verdict for this exact name, when fetched
  * @returns true when the pick-time ToS warning + click-through apply
  */
-export function isChatPinRestricted(provider: string,): boolean {
+export function isChatPinRestricted(
+  provider: string,
+  serverRestriction?: string | null,
+): boolean {
+  if (serverRestriction !== undefined && serverRestriction !== null) {
+    return serverRestriction === "coding-plan-restricted";
+  }
+
   const name = provider.trim();
   if (!name) { return false; }
   try {
@@ -121,6 +132,10 @@ export function isChatPinRestricted(provider: string,): boolean {
  * @param acknowledged - the in-session click-through state (never persisted)
  * @returns true when the save must stop until the user acknowledges
  */
-export function chatPinTosBlocked(provider: string, acknowledged: boolean,): boolean {
-  return isChatPinRestricted(provider,) && !acknowledged;
+export function chatPinTosBlocked(
+  provider: string,
+  acknowledged: boolean,
+  serverRestriction?: string | null,
+): boolean {
+  return isChatPinRestricted(provider, serverRestriction,) && !acknowledged;
 }

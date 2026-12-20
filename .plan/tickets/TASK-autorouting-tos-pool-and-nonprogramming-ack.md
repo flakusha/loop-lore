@@ -23,3 +23,12 @@ Non-programming surfaces (chat/RPG/general/aux) must exclude `coding-plan-restri
 - [ ] Landed on dev (flip to Done with landing SHA)
 
 **Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker. Follow-up stacked separately: harness profile `authMode` proof so `providerTosRestriction(flavor, authMode)`'s unrestricted branch is reachable for harness profiles.
+
+## Residuals/Follow-ups
+
+Tracked in branch autorouting-gaps-234:
+
+- Admin `authMode` form control — done in the residuals lane (select on the profile add/edit form, CRUD schema/record/save path, override-wins settings view).
+- Non-admin provider-restriction endpoint exposing `instanceRestriction` — done in the residuals lane.
+- Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.
+- Sibling slices for items 6/7/8 land separately in the same branch.

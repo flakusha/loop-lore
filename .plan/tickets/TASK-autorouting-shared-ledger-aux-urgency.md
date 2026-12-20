@@ -23,3 +23,11 @@ Generation and harness turns debit one shared token ledger (`src/generation/rout
 - [ ] Landed on dev (flip to Done with landing SHA)
 
 **Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker; ledger debit joins on the `generationProvider` field from TASK-autorouting-per-chat-pin-and-picker.
+
+## Residuals/Follow-ups
+
+Tracked in branch autorouting-gaps-234:
+
+- Sibling slices for items 6/7/8 (aux/ledger-adjacent) land separately in the same branch; this ticket's acceptance above is unaffected.
+- Non-admin provider-restriction endpoint + admin `authMode` form control — done in the residuals lane (pool resolution now reachable from picker and admin form).
+- Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.

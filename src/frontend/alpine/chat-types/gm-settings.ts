@@ -20,6 +20,8 @@ export interface ChatCoreGmSettingsState {
   _chatPinModel: string;
   /** In-session ToS click-through for a restricted pin; never persisted. */
   _chatPinTosAck: boolean;
+  /** Server restriction verdict for the current pin name (null = none fetched). */
+  _chatPinServerRestriction: string | null;
   _gmTemperature: number;
   _gmMaxTokens: number;
   _assistantTemperature: number | null;

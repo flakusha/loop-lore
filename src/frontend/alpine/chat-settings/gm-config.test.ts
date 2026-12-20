@@ -306,6 +306,14 @@ describe("chat pin ToS click-through", () => {
     expect(chatPinTosBlocked("omp", false,),).toBe(false,);
     expect(chatPinTosBlocked("", false,),).toBe(false,);
   });
+
+  test("server verdict warns for profile-named pins and overrides flavor defaults", () => {
+    expect(isChatPinRestricted("codex-sub", "coding-plan-restricted",),).toBe(true,);
+    expect(chatPinTosBlocked("codex-sub", false, "coding-plan-restricted",),).toBe(true,);
+    expect(chatPinTosBlocked("codex-sub", true, "coding-plan-restricted",),).toBe(false,);
+    expect(isChatPinRestricted("codex", "unrestricted-api",),).toBe(false,);
+    expect(isChatPinRestricted("codex", null,),).toBe(true,);
+  });
 });
 describe("buildActorModels", () => {
   test("trims values and drops blank models", () => {

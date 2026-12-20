@@ -13,6 +13,7 @@ import { recordToolCallAudit, } from "../../assistant/guard/audit";
 import type {
   AcpProfileConfig,
   HarnessAcpConfig,
+  HarnessAuthMode,
   HarnessCapability,
   HarnessFlavor,
   HarnessTierId,
@@ -62,6 +63,8 @@ export interface HarnessProfileChanges {
   flavor?: HarnessFlavor;
   /** Transport driving the profile (only ACP stdio is implemented). */
   transport?: HarnessTransport;
+  /** Proven entitlement auth mode; absent keeps the stored/file value. */
+  authMode?: HarnessAuthMode;
   /** Tier → concrete model and capabilities. */
   tiers?: Partial<Record<HarnessTierId, { model: string; capabilities: HarnessCapability[] }>>;
   /** Admin activation intent; a draft cannot be enabled. */
@@ -141,6 +144,7 @@ function addedRecords(
     name,
     flavor: changes.flavor ?? base?.harness ?? "omp",
     transport: changes.transport ?? base?.transport ?? "acp",
+    ...((changes.authMode ?? base?.authMode) !== undefined ? { authMode: changes.authMode ?? base?.authMode, } : {}),
     tiers: changes.tiers ?? inheritedTiers(base,),
     enabled: fileBacked ? (changes.enabled ?? true) : false,
   },];
@@ -165,6 +169,7 @@ function editedRecords(
     ...base,
     ...(changes.flavor !== undefined ? { flavor: changes.flavor, } : {}),
     ...(changes.transport !== undefined ? { transport: changes.transport, } : {}),
+    ...(changes.authMode !== undefined ? { authMode: changes.authMode, } : {}),
     ...(changes.tiers !== undefined ? { tiers: changes.tiers, } : {}),
     ...(changes.enabled !== undefined ? { enabled: changes.enabled, } : {}),
   };
@@ -205,6 +210,7 @@ function validatedConfig(records: HarnessProfileOverride[], acks: Record<string,
       ...base,
       harness: record.flavor,
       transport: record.transport,
+      ...(record.authMode !== undefined ? { authMode: record.authMode, } : {}),
       tiers: record.tiers,
     };
 
@@ -219,6 +225,7 @@ function validatedConfig(records: HarnessProfileOverride[], acks: Record<string,
       command: [...FILE_COMMAND_SENTINEL,],
       harness: record.flavor,
       transport: record.transport,
+      ...(record.authMode !== undefined ? { authMode: record.authMode, } : {}),
       tiers: record.tiers,
       fs: false,
       tosGrayzoneAcknowledged: acks[record.name] ?? false,

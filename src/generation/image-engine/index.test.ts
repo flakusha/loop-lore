@@ -167,7 +167,7 @@ describe("generateImagesWithFailover", () => {
     expect((outcome as ImageGenFailure).error,).toContain("Invalid image provider URL",);
   },);
 
-  itRealDispatch("image failover skips unhealthy provider by performed history", async () => {
+  itRealDispatch("image failover orders by performed history (healthy first, unhealthy still attempted)", async () => {
     // gen-a failed twice on earlier requests: this request tries the
     // healthy gen-b first, but gen-a is still attempted (never excluded).
     recordMediaOutcome({ kind: "image", provider: "gen-a", ok: false, },);

@@ -9,10 +9,12 @@
  * unknown keys (including credential shapes) make the whole row malformed.
  */
 import {
+  HARNESS_AUTH_MODES,
   HARNESS_CAPABILITIES,
   HARNESS_FLAVORS,
   HARNESS_TIERS,
   HARNESS_TRANSPORTS,
+  type HarnessAuthMode,
   type HarnessCapability,
   type HarnessFlavor,
   type HarnessTierId,
@@ -27,6 +29,8 @@ export interface HarnessProfileOverride {
   flavor: HarnessFlavor;
   /** Only ACP stdio is implemented. */
   transport: HarnessTransport;
+  /** Proven entitlement auth mode; absent = flavor default. */
+  authMode?: HarnessAuthMode;
   /** Tier → concrete model and capabilities; no argv, env or credentials. */
   tiers: Partial<Record<HarnessTierId, { model: string; capabilities: HarnessCapability[] }>>;
   /** Admin intent; false for a draft until a file-backed command exists. */
@@ -38,6 +42,7 @@ const PROFILE_KEYS: Record<string, true> = {
   name: true,
   flavor: true,
   transport: true,
+  authMode: true,
   tiers: true,
   enabled: true,
 };
@@ -92,6 +97,13 @@ export function parseStoredProfiles(value: unknown,): HarnessProfileOverride[] |
     if (typeof item.name !== "string" || item.name.trim() === "" || typeof item.enabled !== "boolean") { return null; }
     if (typeof item.flavor !== "string" || !HARNESS_FLAVORS.includes(item.flavor as HarnessFlavor,)) { return null; }
     if (typeof item.transport !== "string" || !HARNESS_TRANSPORTS.includes(item.transport as HarnessTransport,)) {
+      return null;
+    }
+
+    if (
+      item.authMode !== undefined &&
+      (typeof item.authMode !== "string" || !HARNESS_AUTH_MODES.includes(item.authMode as HarnessAuthMode,))
+    ) {
       return null;
     }
 

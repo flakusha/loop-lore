@@ -224,6 +224,7 @@ export const adminHarness = {
   harnessProfileEditingName: "",
   harnessProfileFormName: "",
   harnessProfileFormFlavor: "omp",
+  harnessProfileFormAuthMode: "",
   harnessProfileFormModel: "",
   harnessProfileFormError: "",
   harnessProfileDeleteName: "",

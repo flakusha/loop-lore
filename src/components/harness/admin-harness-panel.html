@@ -434,6 +434,20 @@
         aria-label="Harness flavor"
         data-testid="harness-profile-form-flavor"
       />
+      <select
+        class="form-input"
+        style="font-size: 12px; width: 180px"
+        x-model="harnessProfileFormAuthMode"
+        aria-label="Auth mode"
+        data-testid="harness-profile-form-auth-mode"
+      >
+        <option value="">—</option>
+        <option value="api-key">api-key</option>
+        <option value="byok">byok</option>
+        <option value="local">local</option>
+        <option value="subscription">subscription</option>
+        <option value="subscription-signin">subscription-signin</option>
+      </select>
       <input
         class="form-input"
         style="font-size: 12px; width: 200px"

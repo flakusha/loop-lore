@@ -23,6 +23,10 @@ import { log as rootLog, } from "./logger";
 import type { ChatState, GmConfig, } from "./types";
 
 const log = rootLog.child({ module: "chat-settings", },);
+
+// In-session cache of server ToS restriction verdicts by pin name.
+const chatPinRestrictionCache = new Map<string, string | null>();
+let chatPinRestrictionTimer: ReturnType<typeof setTimeout> | undefined;
 export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   ...ownershipActions,
   ...ownersActions,
@@ -48,6 +52,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _chatPinProvider: "",
   _chatPinModel: "",
   _chatPinTosAck: false,
+  _chatPinServerRestriction: null as string | null,
   _gmTemperature: 0.7,
   _gmMaxTokens: 2000,
   _assistantTemperature: null as number | null,
@@ -88,7 +93,30 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._debugView = !this._debugView;
   },
   chatPinNeedsTosAck() {
-    return isChatPinRestricted(this._chatPinProvider,);
+    return isChatPinRestricted(this._chatPinProvider, this._chatPinServerRestriction ?? undefined,);
+  },
+  onChatPinProviderInput() {
+    const name = this._chatPinProvider.trim();
+    if (chatPinRestrictionCache.has(name,)) {
+      this._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
+      return;
+    }
+
+    this._chatPinServerRestriction = null;
+    if (chatPinRestrictionTimer !== undefined) { clearTimeout(chatPinRestrictionTimer,); }
+    if (name === "") { return; }
+    chatPinRestrictionTimer = setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
+        if (!res.ok) { return; }
+        const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
+        const restriction = typeof body?.restriction === "string" ? body.restriction : null;
+        chatPinRestrictionCache.set(name, restriction,);
+        if (this._chatPinProvider.trim() === name) { this._chatPinServerRestriction = restriction; }
+      } catch {
+        /* server verdict unavailable: client flavor matrix remains the fallback */
+      }
+    }, 300,);
   },
 
   async openChatSettings() {
@@ -132,6 +160,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._chatPinProvider = fields.chatPinProvider;
     this._chatPinModel = fields.chatPinModel;
     this._chatPinTosAck = false;
+    this._chatPinServerRestriction = null;
+    this.onChatPinProviderInput();
     this._gmTemperature = fields.gmTemperature;
     this._gmMaxTokens = fields.gmMaxTokens;
     this._assistantTemperature = fields.assistantTemperature ?? null;
@@ -179,7 +209,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   async saveChatSettings() {
     log.info("saveChatSettings", { chatId: this.activeChat, },);
     if (!this.activeChat || !this._chatSettingsName.trim()) { return; }
-    if (chatPinTosBlocked(this._chatPinProvider, this._chatPinTosAck,)) {
+    if (chatPinTosBlocked(this._chatPinProvider, this._chatPinTosAck, this._chatPinServerRestriction ?? undefined,)) {
       this.$dispatch?.("show-toast", { type: "error", message: t("chat.pin.tosBlocked",), },);
       return;
     }

@@ -37,6 +37,7 @@ import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
 function decorateProfile(p: HarnessProfileSettingsView,): {
   name: string;
   flavor: string;
+  authMode?: string;
   transport: "acp";
   usageClasses: string[];
   subscriptionBacked: boolean;
@@ -51,6 +52,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   return {
     name: p.name,
     flavor: p.flavor,
+    ...(p.authMode !== undefined ? { authMode: p.authMode, } : {}),
     transport: p.transport,
     usageClasses: [...tos.usageClasses,],
     subscriptionBacked: tos.subscriptionBacked,

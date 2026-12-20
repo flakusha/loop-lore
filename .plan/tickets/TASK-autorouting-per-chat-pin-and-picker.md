@@ -24,3 +24,12 @@ A chat can pin a generation provider/model (`gm_config.provider`/`model`, writte
 - [ ] Landed on dev (flip to Done with landing SHA)
 
 **Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker; builds on TASK-autorouting-tos-pool-and-nonprogramming-ack (pinned restricted providers hard-error at generation time). Follow-up stacked separately: pick-time ToS warning + click-through in the picker.
+
+## Residuals/Follow-ups
+
+Tracked in branch autorouting-gaps-234:
+
+- Pick-time ToS click-through — shipped client-side in `e93111129` with the flavor-matrix compromise.
+- Non-admin provider-restriction endpoint + picker server-truth wiring — done in the residuals lane: authenticated `GET /providers/:name/restriction` returns only `{name, restriction}` from the server `instanceRestriction` resolution; the picker fetches it debounced (cached per name in-session) and falls back to the client flavor matrix on failure. Profile-named restricted pins (e.g. `codex-sub`) now warn.
+- Admin `authMode` form control — done in the residuals lane.
+- Sibling slices for items 6/7/8 land separately in the same branch.

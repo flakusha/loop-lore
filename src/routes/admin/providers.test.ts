@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } f
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getWatchdogHealth, resetHealthCache, scanAllProviders, } from "../../admin/provider-health";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { LLMProvider, } from "../../generation/providers/types";
@@ -39,6 +40,19 @@ function makeAppWithRole(database: Kysely<DB>, userRole: string | null,) {
   }));
 
   return app.use(providersRoutes({ database, },),);
+}
+
+/**
+ * @param database
+ * @param config
+ */
+function makeAppWithConfig(database: Kysely<DB>, config: Config, userRole: string | null = "user",) {
+  const app = new Elysia({ name: "test-providers-config", },);
+  app.derive((): { userId: string | null; userRole: string | null } => ({
+    userId: userRole ? `test-user-${userRole}` : null,
+    userRole,
+  }));
+  return app.use(providersRoutes({ database, config, },),);
 }
 
 /** */
@@ -129,6 +143,54 @@ describe("providers routes", () => {
         // Public endpoint should NOT expose models array or capabilities
         expect(p.models,).toBeUndefined();
       }
+    });
+  });
+
+  describe("GET /api/providers/:name/restriction", () => {
+    const profileCfg = {
+      generation: { providers: { openaiCompatible: [], }, defaultProvider: "", defaultModels: {}, },
+      harness: {
+        acp: {
+          enabled: true,
+          profiles: [
+            { name: "codex-api", harness: "codex", authMode: "api-key", },
+            { name: "codex-sub", harness: "codex", },
+          ],
+        },
+      },
+    } as unknown as Config;
+
+    test("known restricted flavor resolves coding-plan-restricted for a non-admin user", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex/restriction",),
+      );
+      expect(res.status,).toBe(200,);
+      expect(await res.json(),).toMatchObject({ name: "codex", restriction: "coding-plan-restricted", },);
+    });
+
+    test("harness profile names resolve by authMode proof", async () => {
+      const app = makeAppWithConfig(db, profileCfg,);
+      const sub = await app.handle(new Request("http://localhost/api/providers/codex-sub/restriction",),);
+      expect(await sub.json(),).toMatchObject({ name: "codex-sub", restriction: "coding-plan-restricted", },);
+      const api = await app.handle(new Request("http://localhost/api/providers/codex-api/restriction",),);
+      expect(await api.json(),).toMatchObject({ name: "codex-api", restriction: "unrestricted-api", },);
+    });
+
+    test("unknown names return a null restriction without config leakage", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/no-such-provider/restriction",),
+      );
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as Record<string, unknown>;
+      expect(body,).toMatchObject({ name: "no-such-provider", restriction: null, },);
+      expect(Object.keys(body,).sort(),).toEqual(["meta", "name", "restriction",],);
+    });
+
+    test("anonymous callers are refused", async () => {
+      const res = await makeAppWithConfig(db, profileCfg, null,).handle(
+        new Request("http://localhost/api/providers/codex/restriction",),
+      );
+      expect(res.status,).toBe(401,);
     });
   });
 

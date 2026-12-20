@@ -50,6 +50,8 @@ export interface HarnessUsageClassBadge {
 export interface HarnessProfileRow {
   name: string;
   flavor: string;
+  /** Proven auth mode from the wire ("" = flavor default). */
+  authMode: string;
   /** Badge per usage class, in matrix order. */
   usageBadges: HarnessUsageClassBadge[];
   /** Locale key of the provider ToS note (rendered via `t(noteKey)`). */
@@ -93,6 +95,7 @@ export interface HarnessSettingsState {
   harnessProfileEditingName: string;
   harnessProfileFormName: string;
   harnessProfileFormFlavor: string;
+  harnessProfileFormAuthMode: string;
   harnessProfileFormModel: string;
   harnessProfileFormError: string;
   /** Name waiting for an explicit delete confirmation (empty = none). */
@@ -119,6 +122,7 @@ export function emptyHarnessSettingsState(): HarnessSettingsState {
     harnessProfileEditingName: "",
     harnessProfileFormName: "",
     harnessProfileFormFlavor: "omp",
+    harnessProfileFormAuthMode: "",
     harnessProfileFormModel: "",
     harnessProfileFormError: "",
     harnessProfileDeleteName: "",

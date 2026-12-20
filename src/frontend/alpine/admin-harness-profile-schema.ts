@@ -15,6 +15,13 @@ export const HarnessProfileCrudBody = Type.Object({
   changes: Type.Optional(Type.Object({
     flavor: Type.Optional(Type.String({ minLength: 1, },),),
     transport: Type.Optional(Type.Literal("acp",),),
+    authMode: Type.Optional(Type.Union([
+      Type.Literal("api-key",),
+      Type.Literal("byok",),
+      Type.Literal("local",),
+      Type.Literal("subscription",),
+      Type.Literal("subscription-signin",),
+    ],),),
     tiers: Type.Optional(Type.Record(
       Type.String(),
       Type.Object({

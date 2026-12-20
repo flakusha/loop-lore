@@ -214,6 +214,8 @@ export const HarnessProfileSettingsSchema = Type.Object({
   flavor: Type.String(),
   /** Transport driving the profile (only ACP stdio is implemented). */
   transport: Type.Literal("acp",),
+  /** Proven auth mode from file/override config; optional for cached clients. */
+  authMode: Type.Optional(Type.String(),),
   usageClasses: Type.Array(Type.String(),),
   subscriptionBacked: Type.Boolean(),
   /** Non-programming entitlement restriction (flavor x auth-mode); optional for cached clients. */
