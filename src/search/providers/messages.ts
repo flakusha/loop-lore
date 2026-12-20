@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 483
+// Cohesive message-tier provider: exact/keyword/token share one FTS query builder and row shape.
 /**
  * Message tier providers — DB-backed `exact`, `keyword`, and `token`.
  *

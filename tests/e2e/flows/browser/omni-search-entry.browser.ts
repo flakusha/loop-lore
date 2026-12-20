@@ -30,6 +30,7 @@ function trackSearchRequests(page: Page,): string[] {
   page.on("request", (request,) => {
     if (new URL(request.url(),).pathname === SEARCH_PATH) { urls.push(request.url(),); }
   },);
+
   return urls;
 }
 
@@ -42,6 +43,7 @@ function trackChatPosts(page: Page,): string[] {
       posts.push(`${request.method()} ${path}`,);
     }
   },);
+
   return posts;
 }
 
@@ -62,6 +64,7 @@ describe("Omni-search entry surfaces", () => {
         waitUntil: "domcontentloaded",
         timeout: 30_000,
       },);
+
       await waitForAlpineState(page, "[x-data='chatState()']", (s,) => s.activeChat === SEED.soloChat.id,);
       await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
       await page.fill("[data-testid='message-input']", `${needle} anchor message`,);
@@ -77,6 +80,7 @@ describe("Omni-search entry surfaces", () => {
       .where("chat_id", "=", SEED.soloChat.id,)
       .where("content_plaintext", "like", `${needle}%`,)
       .executeTakeFirstOrThrow();
+
     messageId = row.id;
   }, 120_000,);
 
@@ -89,6 +93,7 @@ describe("Omni-search entry surfaces", () => {
     const errors = trackPageErrors(page, {
       allowlist: [/Failed to load resource/,],
     },);
+
     const searches = trackSearchRequests(page,);
 
     try {
@@ -112,7 +117,7 @@ describe("Omni-search entry surfaces", () => {
 
       // The chip rewrites the URL in place (replaceState) and re-runs.
       const historyLength = await page.evaluate(() => history.length);
-      await page.click("[data-testid='omni-scope-chats']",);
+      await page.click("[data-testid='omni-search-chip-chats']",);
       const chipped = await waitForAlpineState<{ surface: string; loading: boolean; queried: string }>(
         page,
         "[x-data='omniSearch()']",
@@ -147,6 +152,7 @@ describe("Omni-search entry surfaces", () => {
         "[x-data='omniSearch()']",
         (s,) => s.surface === "messages" && !s.loading,
       );
+
       expect(restored.surface,).toBe("messages",);
     } finally {
       errors.assert();
@@ -175,6 +181,7 @@ describe("Omni-search entry surfaces", () => {
           new MouseEvent("click", { bubbles: true, },),
         );
       },);
+
       await page.locator(".chat-list-search",).waitFor({ state: "visible", timeout: 10_000, },);
       await page.keyboard.press("Control+k",);
       expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.className ?? ""),).toContain(
@@ -191,6 +198,7 @@ describe("Omni-search entry surfaces", () => {
       await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.id ?? "")).toBe(
         "omni-search-input",
       );
+
       expect(page.url(),).toBe(urlBefore,);
     } finally {
       errors.assert();
@@ -204,6 +212,7 @@ describe("Omni-search entry surfaces", () => {
     const errors = trackPageErrors(page, {
       allowlist: [/Failed to load resource/,],
     },);
+
     const posts = trackChatPosts(page,);
 
     try {
@@ -211,6 +220,7 @@ describe("Omni-search entry surfaces", () => {
         waitUntil: "domcontentloaded",
         timeout: 30_000,
       },);
+
       await waitForAlpineState(page, "[x-data='chatState()']", (s,) => s.activeChat === SEED.soloChat.id,);
       await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 
@@ -263,6 +273,7 @@ describe("Omni-search entry surfaces", () => {
         state: "attached",
         timeout: 20_000,
       },);
+
       await page.locator(`#message-list [data-message-id='${messageId}'].search-match`,).waitFor({
         state: "attached",
         timeout: 20_000,
@@ -279,6 +290,7 @@ describe("Omni-search entry surfaces", () => {
     const errors = trackPageErrors(page, {
       allowlist: [/Failed to load resource/,],
     },);
+
     const searches = trackSearchRequests(page,);
 
     try {
@@ -289,6 +301,7 @@ describe("Omni-search entry surfaces", () => {
         "[x-data='omniSearch()']",
         (s,) => !s.loading,
       );
+
       expect(state.q,).toBe("",);
       expect(state.queried,).toBe("",);
       expect(await page.inputValue("[data-testid='omni-search-input']",),).toBe("",);
@@ -315,6 +328,7 @@ describe("Harness queue text filter", () => {
     priority: 0,
     status: "queued",
   } as const;
+
   const turns = [
     { ...turnBase, id: "turn-alpha", prompt: "alpha queue prompt", },
     { ...turnBase, id: "turn-beta", prompt: "beta queue prompt", },
@@ -336,6 +350,7 @@ describe("Harness queue text filter", () => {
       (res,) => res.url().includes("/api/v1/auth/login",) && res.request().method() === "POST",
       { timeout: 30_000, },
     );
+
     await page.click("[data-testid='login-submit']",);
     await loginRes;
     await page.waitForURL((url,) => url.pathname === "/views/chat", { timeout: 30_000, },);
@@ -369,6 +384,7 @@ describe("Harness queue text filter", () => {
           queueRequests.push(`${request.method()} ${request.url()}`,);
         }
       },);
+
       await page.route("**/api/v1/harness/queue**", async (route,) => {
         await route.fulfill({
           status: 200,

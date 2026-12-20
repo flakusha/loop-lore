@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 667
+// Cohesive route surface: search + suggest share auth, DSL parse and response shaping.
 // src/routes/omni-search/
 //
 // Unified cross-surface search (GAP ticket TASK-1-0-0-gap-...): one route
@@ -703,7 +705,7 @@ type SuggestCtx = Context & SuggestAuthContext;
  * @param prefix
  * @returns Elysia plugin carrying GET `<prefix>/search/suggest`.
  */
-export function omniSuggestRoutes(opts: HandlerOpts, prefix = "/api",) {
+function omniSuggestRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
 
   return new Elysia({ name: "omni-suggest", },)

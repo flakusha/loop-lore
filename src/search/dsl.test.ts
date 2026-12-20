@@ -6,8 +6,13 @@ import {
   DSL_MAX_FIELD_CLAUSES,
   DSL_MAX_VALUE_LENGTH,
   DSL_SURFACES,
+  type DslClause,
+  type DslNotice,
   parseDsl,
 } from "./dsl";
+import { buildClause, dedupeScopeClauses, } from "./dsl/clause";
+import { parseOperand, } from "./dsl/operand";
+import { tokenize, } from "./dsl/tokenizer";
 
 describe("search/dsl (plain detection — hard invariant)", () => {
   it("keeps operator-free queries plain with no clauses and no notices", () => {
@@ -264,5 +269,72 @@ describe("search/dsl (registry)", () => {
   it("rejects a malformed dims value", () => {
     expect(parseDsl("dims:1024x768",).clauses[0]?.values[0]?.raw,).toBe("1024x768",);
     expect(parseDsl("dims:wide",).notices,).toEqual([{ code: "unresolved-value", field: "dims", },],);
+  });
+});
+
+describe("search/dsl (tokenizer)", () => {
+  it("splits bare and quoted segments and joins adjacent ones", () => {
+    expect(tokenize('type:"my video" tag:x',),).toEqual([
+      { negated: false, segments: [{ text: "type:", quoted: false, }, { text: "my video", quoted: true, },], },
+      { negated: false, segments: [{ text: "tag:x", quoted: false, },], },
+    ],);
+  });
+
+  it("returns null for an unterminated quote", () => {
+    expect(tokenize('type:"open',),).toBeNull();
+  });
+
+  it("marks a leading negation and drops the bare minus segment", () => {
+    expect(tokenize("-type:image",)?.[0]?.negated,).toBe(true,);
+    expect(tokenize('-"quoted"',)?.[0]?.negated,).toBe(true,);
+    expect(tokenize("plain",)?.[0]?.negated,).toBe(false,);
+  });
+});
+
+describe("search/dsl (operands)", () => {
+  it("applies unit multipliers and ratios", () => {
+    expect(parseOperand(DSL_FIELDS.size!, "10kb",)?.number,).toBe(10 * 1024,);
+    expect(parseOperand(DSL_FIELDS.aspect!, "16/9",)?.number,).toBeCloseTo(16 / 9,);
+  });
+
+  it("rejects impossible dates and unknown units", () => {
+    expect(parseOperand(DSL_FIELDS.created!, "2026-02-30",),).toBeNull();
+    expect(parseOperand(DSL_FIELDS.size!, "10zb",),).toBeNull();
+  });
+});
+
+describe("search/dsl (clause builder)", () => {
+  it("rejects a reversed numeric range", () => {
+    expect(buildClause(DSL_FIELDS.size!, "size", false, "10..1", undefined,),).toEqual({
+      code: "bad-range",
+      field: "size",
+    },);
+  });
+
+  it("canonicalizes enum values and honors compare prefixes", () => {
+    expect(buildClause(DSL_FIELDS.role!, "role", false, "USER", undefined,),).toEqual({
+      field: "role",
+      negated: false,
+      operator: "eq",
+      values: [{ raw: "user", },],
+    },);
+
+    expect(buildClause(DSL_FIELDS.created!, "created", false, ">=2026-01-02", undefined,),).toMatchObject({
+      operator: "gte",
+    },);
+  });
+});
+
+describe("search/dsl (scope dedupe)", () => {
+  it("keeps the last in: clause and reports the conflict", () => {
+    const notices: DslNotice[] = [];
+    const clauses: DslClause[] = [
+      { field: "in", negated: false, operator: "eq", values: [{ raw: "chats", },], },
+      { field: "in", negated: false, operator: "eq", values: [{ raw: "assets", },], },
+    ];
+
+    dedupeScopeClauses(clauses, notices,);
+    expect(clauses.map((c,) => c.values[0]?.raw),).toEqual(["assets",],);
+    expect(notices,).toEqual([{ code: "conflicting-scope", field: "in", },],);
   });
 });

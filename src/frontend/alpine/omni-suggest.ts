@@ -6,7 +6,7 @@
  *
  * Completes DSL field names and their static enum values while typing in the
  * search input. Zero network traffic: the vocabulary is derived directly from
- * the server field registry (`src/search/dsl.ts`), so it cannot drift. The
+ * the server field registry (`src/search/dsl/`), so it cannot drift. The
  * server still owns DSL parsing — this module only proposes tokens and builds
  * insert-ready text matching the grammar's quoting rule.
  */

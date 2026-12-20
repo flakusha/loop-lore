@@ -2460,6 +2460,12 @@ describe("OmniMessageHit", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniMessageHit,));
 });
 
+describe("OmniSearchNotice", () => {
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSearchNotice,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchNotice,));
+});
+
 describe("OmniSearchQuery", () => {
   test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSearchQuery,));
 
@@ -2470,6 +2476,24 @@ describe("OmniSearchResponse", () => {
   test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSearchResponse,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSearchResponse,));
+});
+
+describe("OmniSuggestItem", () => {
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSuggestItem,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSuggestItem,));
+});
+
+describe("OmniSuggestQuery", () => {
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSuggestQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSuggestQuery,));
+});
+
+describe("OmniSuggestResponse", () => {
+  test("accepts generated values", async () => checkAllValid(routes_omniSearch_types.OmniSuggestResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_omniSearch_types.OmniSuggestResponse,));
 });
 
 describe("OptionalId", () => {
@@ -3452,4 +3476,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 537 schemas discovered across 654 module(s).
+// 541 schemas discovered across 654 module(s).

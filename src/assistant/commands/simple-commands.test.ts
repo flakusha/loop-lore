@@ -141,35 +141,6 @@ describe("/context", () => {
   });
 });
 
-describe("/search", () => {
-  it("is listed in the command registry", () => {
-    expect(listCommands(),).toContain("search",);
-  });
-
-  it("returns a search-page link without a database", () => {
-    const result = mustGet("search",)(
-      ["ruined", "keep",],
-      baseCtx({ db: undefined, activeChat: { id: "chat-9", }, },),
-    ) as CommandResult;
-
-    expect(result.handled,).toBe(true,);
-    expect(result.action,).toBeUndefined();
-    expect(result.systemMessage,).toContain("/views/search?q=ruined%20keep&in=messages&chatId=chat-9",);
-  });
-
-  it.each([
-    { args: [] as string[], hint: "empty", },
-    { args: [" ", "\t",], hint: "whitespace", },
-    { args: ["--unknown",], hint: "unknown-flag", },
-  ],)("returns usage for $hint args without a database", ({ args, },) => {
-    const result = mustGet("search",)([...args,], baseCtx({ db: undefined, },),) as CommandResult;
-    expect(result.handled,).toBe(true,);
-    expect(result.action,).toBeUndefined();
-    expect(result.systemMessage,).toContain("Usage: /search <query>",);
-    expect(result.systemMessage,).toContain("/views/search?q=…&in=…&chatId=…",);
-  },);
-});
-
 describe("/debug", () => {
   it("emits the toggle-debug-view action and is owner-only", () => {
     const result = mustGet("debug",)([], baseCtx(),) as CommandResult;

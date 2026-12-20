@@ -28,8 +28,8 @@ import {
 import { uid, } from "../../utils";
 import { searchAssets, searchMessages, } from "../convenience";
 import { parseDsl, } from "../dsl";
-import { compileAssetClauses, } from "./assets";
-import { compileMessageClauses, } from "./messages";
+import { buildAssetDslPredicates, compileAssetClauses, } from "./assets";
+import { buildMessageDslPredicates, compileMessageClauses, } from "./messages";
 
 interface Fixture {
   db: Kysely<DB>;
@@ -367,5 +367,33 @@ describe("message DSL compile + provider", () => {
     const badHas = parseDsl("has:bogus",);
     const badHasCompiled = await compileMessageClauses(f.db, badHas.clauses, f.ownerId,);
     expect(badHasCompiled.notices.map((n,) => n.code),).toEqual(["unresolved-value",],);
+  });
+});
+
+describe("DSL predicate builders (raw SQL pushdown)", () => {
+  test("asset predicates match the same visibility scope as the provider filter", async () => {
+    const parsed = parseDsl("tag:tavern",);
+    const { filter, } = await compileAssetClauses(f.db, parsed.clauses, f.ownerId,);
+    const predicates = buildAssetDslPredicates(filter, f.ownerId,);
+    expect(predicates.length,).toBe(filter.conditions.length,);
+
+    let query = f.db.selectFrom("assets",).select("id",);
+    for (const predicate of predicates) { query = query.where(predicate,); }
+    const ids = (await query.execute()).map((row,) => row.id);
+    expect(ids,).toContain(f.taggedGlobalId,);
+    expect(ids,).toContain(f.taggedOwnId,);
+    expect(ids,).not.toContain(f.taggedOtherId,);
+  });
+
+  test("message predicates select the rows the provider filter describes", async () => {
+    const parsed = parseDsl("role:assistant",);
+    const { filter, } = await compileMessageClauses(f.db, parsed.clauses, f.ownerId,);
+    expect(filter,).toBeDefined();
+    const predicates = buildMessageDslPredicates(filter!,);
+    expect(predicates.length,).toBe(filter!.conditions.length,);
+
+    const clause = sql.join(predicates, sql` AND `,);
+    const { rows, } = await sql`SELECT m.id AS id FROM messages m WHERE ${clause}`.execute(f.db,);
+    expect(rows.map((row,) => (row as { id: string }).id),).toContain(f.actionMessageId,);
   });
 });

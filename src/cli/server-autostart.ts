@@ -8,7 +8,7 @@
  * Remote API bases are never spawned, and opt-out is honoured everywhere.
  */
 import { spawn, } from "node:child_process";
-import { readFileSync, } from "node:fs";
+import fs from "node:fs";
 import { constants as osConstants, } from "node:os";
 import { fileURLToPath, } from "node:url";
 import { ensureTlsCerts, type TlsFiles, } from "../config/cert";
@@ -221,7 +221,7 @@ function prepareDefaultLoopbackTls(apiBase: string,): LoopbackTls {
 
   let certPem: string;
   try {
-    certPem = readFileSync(tlsFiles.cert, "utf8",);
+    certPem = fs.readFileSync(tlsFiles.cert, "utf8",);
   } catch (error) {
     throw tlsCertificateError(apiBase, `certificate file ${tlsFiles.cert} is unreadable: ${errorDetail(error,)}`,);
   }

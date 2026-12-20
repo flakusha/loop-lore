@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 551
+// Cohesive Alpine component: entry state, suggestions and result rendering for one page.
 // src/frontend/alpine/omni-search.ts
 //
 // Omni-search page (`/views/search`): one debounced query fans out to the

@@ -811,7 +811,7 @@ describe("omniSearch active-category empty / degraded-empty (M2/M12)", () => {
     expect(s.isDegradedEmpty(),).toBe(false,);
 
     await s.selectSurface("everywhere",);
-    expect(s.surface,).toBe("everywhere",);
+    expect(s.surface,).toBe<OmniSearchSurface>("everywhere",);
     expect(s.isActiveCategoryEmpty(),).toBe(false,);
   });
 

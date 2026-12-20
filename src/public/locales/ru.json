@@ -3405,7 +3405,8 @@
     "pausedTitle": "Generation paused",
     "pausedBanner": "The operator paused new generation starts. Enqueue is disabled; queued turns stay queued and run after resume. Running turns continue.",
     "pausedEnqueue": "Enqueue is disabled while generation is paused.",
-    "paused": "Generation is paused by the operator - try again later."
+    "paused": "Generation is paused by the operator - try again later.",
+    "filterPlaceholder": "Filter turns…"
   },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",

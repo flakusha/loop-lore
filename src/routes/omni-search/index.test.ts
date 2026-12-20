@@ -637,6 +637,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       surface: "assets",
     },);
   });
+
   test("O-1: banned/blocked participant cannot see chat/message hits for that chat", async () => {
     const owner = uid();
     const bannedUser = uid();
@@ -647,6 +648,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       user_id: owner,
       owner_id: owner,
     } as never,);
+
     await insertUsers(db, `u-${bannedUser}`, "Banned O1", { id: bannedUser, } as never,);
     await insertActors(db, "Banned O1 Actor", {
       id: bannedUser,
@@ -661,6 +663,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       mode: "story",
       visibility: "public",
     } as never,);
+
     await insertChatParticipants(db, publicChatId, bannedUser, {},);
     const msgId = uid();
     await insertMessages(db, publicChatId, owner, "user", "open tavern secret", {
@@ -691,6 +694,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       user_id: blockedUser,
       owner_id: blockedUser,
     } as never,);
+
     await insertChatParticipants(db, publicChatId, blockedUser, {},);
     await insertModerationActions(db, "block", blockedUser, owner, "spam", "chat", { scope_id: publicChatId, },);
 
@@ -710,6 +714,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       user_id: owner,
       owner_id: owner,
     } as never,);
+
     const chat = uid();
     await insertChats(db, "Owner Tavern O1", owner, { id: chat, mode: "story", visibility: "private", } as never,);
     await insertChatParticipants(db, chat, owner, {},);
@@ -717,6 +722,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       id: uid(),
       content_plaintext: "owner tavern secret",
     },);
+
     await insertModerationActions(db, "ban", owner, owner, "spam", "global",);
 
     // Creator bypass: created_by/owner branch returns before moderation check (canonical checkChatAccess).
@@ -730,6 +736,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
     const adminApp = new Elysia({ name: "test-omni-search-admin-o1", },)
       .derive(() => ({ userId: owner, userRole: "admin", }))
       .use(omniSearchRoutes({ database: db, },),) as unknown as Elysia;
+
     const adminRes = await get(adminApp, "/api/search?q=tavern",);
     expect(adminRes.status,).toBe(200,);
     const adminBody = (await adminRes.json()) as OmniBody;
@@ -746,6 +753,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       user_id: owner,
       owner_id: owner,
     } as never,);
+
     await insertUsers(db, `u-${stranger}`, "Stranger O2", { id: stranger, } as never,);
 
     const pubChat = uid();
@@ -762,6 +770,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       mode: "story",
       visibility: "unlisted",
     } as never,);
+
     const unlistedMsg = uid();
     await insertMessages(db, unlistedChat, owner, "user", "harbor unlisted note", {
       id: unlistedMsg,
@@ -789,6 +798,7 @@ describe("omniSearchRoutes — GET /api/search", () => {
       app(userId,),
       `/api/search?q=${encodeURIComponent("in:chats tavern",)}&chatId=${otherChatId}`,
     );
+
     expect(res.status,).toBe(200,);
     const body = (await res.json()) as OmniBody;
     expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);

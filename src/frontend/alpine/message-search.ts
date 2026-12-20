@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 253
+// Cohesive Alpine slice: in-chat search highlight, bounded older-page navigation and keyboard flow.
 // ── In-chat message search — highlight + keyboard navigation ──
 //
 // Adds a search toggle to the chat header (🔍). When opened, a search bar
@@ -13,6 +15,7 @@
 // highlights are applied by toggling CSS classes on those elements.
 import { safeResponseJson, } from "../../utils";
 import { callChatStateAction, } from "./chat-state-global";
+import type { SearchNavOutcome, } from "./chat-types/message-search-state";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
@@ -27,13 +30,6 @@ const SEARCH_LIMIT = 50;
  * "Load older and continue" instead of fetching unboundedly.
  */
 export const SEARCH_NAV_MAX_OLDER_PAGES = 10;
-
-/**
- * Outcome of one bounded navigation step: the match was reached, older
- * history remains to load (the bar offers an explicit continue), the walk
- * gave up because nothing older exists, or a newer action superseded it.
- */
-export type SearchNavOutcome = "landed" | "needs-older" | "exhausted" | "superseded";
 
 /**
  * Message search state + methods, spread into the chat page component
@@ -299,9 +295,7 @@ export async function focusMessageById(state: ChatState, messageId: string,): Pr
   state._msgSearchIndex = 0;
   state._msgSearchNeedsOlder = false;
   state.applyMessageSearchHighlights();
-  // The state slice types this as Promise<void>; the implementation reports
-  // the richer outcome, which tells a gave-up walk from a needs-older one.
-  const outcome = await state.scrollToSearchMatch(0,) as void | SearchNavOutcome;
+  const outcome = await state.scrollToSearchMatch(0,);
   // Stale/unknown anchor: nothing rendered and nothing older to load. Drop the
   // seeded match state so the chat opens plainly. A superseding action keeps
   // its own state.

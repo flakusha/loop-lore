@@ -3072,6 +3072,7 @@
     "streamRun": "Live: {profile} · {result}",
     "streamJobs": "Live: {count} pending asks",
     "statusAll": "All statuses",
+    "filterPlaceholder": "Filter turns…",
     "interrupt": "Interrupt",
     "invalidPriority": "Priority must be an integer.",
     "priorityUpdated": "Priority updated.",

@@ -653,6 +653,7 @@ test("text filter narrows loaded rows and clears to all without a request", () =
   state.filterText = "";
   expect(state.filteredGroups().flatMap((group,) => group.turns),).toHaveLength(2,);
 });
+
 test("every offered status filter round-trips into the queue query", async () => {
   for (const status of HARNESS_QUEUE_STATUSES) {
     await withFetch(async () => Response.json({ items: [], },), async (calls,) => {

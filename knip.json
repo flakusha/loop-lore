@@ -347,6 +347,7 @@
     "tests/e2e/flows/browser/navigation.browser.ts",
     "tests/e2e/flows/browser/notifications-flow.browser.ts",
     "tests/e2e/flows/browser/nsfw-moderation-flow.browser.ts",
+    "tests/e2e/flows/browser/omni-search-entry.browser.ts",
     "tests/e2e/flows/browser/personas-flow.browser.ts",
     "tests/e2e/flows/browser/quests-flow.browser.ts",
     "tests/e2e/flows/browser/redirection.browser.ts",

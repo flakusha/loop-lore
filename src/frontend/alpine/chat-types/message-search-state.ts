@@ -2,6 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Message search (message-search.ts) ──────────────────
+
+/**
+ * Outcome of one bounded navigation step: the match was reached, older
+ * history remains to load (the bar offers an explicit continue), the walk
+ * gave up because nothing older exists, or a newer action superseded it.
+ */
+export type SearchNavOutcome = "landed" | "needs-older" | "exhausted" | "superseded";
 /** Alpine.js state for message search UI. */
 export interface ChatMessageSearchState {
   _msgSearchOpen: boolean;
@@ -20,7 +27,7 @@ export interface ChatMessageSearchState {
   runMessageSearch(): Promise<void>;
   applyMessageSearchHighlights(): void;
   applySearchMatchActive(): void;
-  scrollToSearchMatch(index: number,): Promise<void>;
+  scrollToSearchMatch(index: number,): Promise<SearchNavOutcome>;
   continueSearchLoadOlder(): void;
   nextMessageMatch(): void;
   prevMessageMatch(): void;
