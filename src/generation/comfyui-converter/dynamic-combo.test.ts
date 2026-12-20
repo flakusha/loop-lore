@@ -329,6 +329,29 @@ describe("dynamic-combo positional mapping", () => {
     expect(graph["1"]?.inputs,).toEqual({ filename_prefix: "out", format: "tiff", },);
     expect(report.unresolvedInputs,).toEqual([{ node: "1", input: "widgets[2]", },],);
   });
+
+  it("truncates instead of shifting when the controller is serialize-false", () => {
+    const workflow: UiWorkflow = {
+      nodes: [{
+        id: 1,
+        type: "DynSave",
+        widgets_values: ["out", "png", "8-bit", "sRGB", "auto", "s",],
+      },],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, DYN_SAVE, {
+      serializeFalseWidgets: { DynSave: ["format",], },
+    },);
+
+    expect(graph["1"]?.inputs,).toEqual({ filename_prefix: "out", },);
+    expect(report.unresolvedInputs,).toEqual([
+      { node: "1", input: "widgets[1]", },
+      { node: "1", input: "widgets[2]", },
+      { node: "1", input: "widgets[3]", },
+      { node: "1", input: "widgets[4]", },
+      { node: "1", input: "widgets[5]", },
+    ],);
+  });
 });
 
 describe("dynamic widget regressions", () => {

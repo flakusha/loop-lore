@@ -139,7 +139,15 @@ export function mapWidgets(
   const walked: string[] = [];
   let truncated = false;
   const visit = (dotted: string, spec: unknown,): void => {
-    if (truncated || dropped.has(dotted,)) { return; }
+    if (truncated) { return; }
+    if (dropped.has(dotted,)) {
+      // A serialize-false dynamic controller drops its whole branch
+      // subtree positionally; without truncation the branch values would
+      // silently shift onto later inputs. Fail closed instead.
+      if (isDynamicComboSpec(spec,)) { truncated = true; }
+      return;
+    }
+
     walked.push(dotted,);
     const branches = dynamicComboOptions(spec,);
     if (branches === undefined) {
