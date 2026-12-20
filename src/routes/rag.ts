@@ -221,10 +221,13 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     ...(embed !== undefined ? { embed, } : {}),
   },);
 
-  // Shared scope gate for the lifecycle routes (F3): chat-scoped docs follow
-  // chat access; world-scoped docs allow the world owner or the uploader
-  // (meta.uploadedBy stamped at upload); user-scoped docs allow their owner
-  // or uploader. Every deny is the same 404 envelope as a missing document.
+  // Shared scope gate for the lifecycle routes (F3): manage rights are
+  // the uploader (meta.uploadedBy server-stamped at upload, or the stamped
+  // scope_user_id), the world owner/admin (requireWorldOwner), or — for
+  // user-scoped docs — the document owner. Director-directed hardening
+  // (2026-12-20 residuals): chat-scoped docs are NOT deletable by any chat
+  // participant; read sharing (R2-1) is unchanged. Every deny is the same
+  // 404 envelope as a missing document.
   const authorizeDocumentManage = async (
     documentId: string,
     userId: string,
@@ -238,28 +241,32 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
 
     if (!row) { return notFoundResponse("Document not found",); }
 
-    if (row.scope_chat_id) {
-      const access = await checkChatAccess(database, row.scope_chat_id, userId, userRole,);
-      if (!access.ok) { return notFoundResponse("Document not found",); }
-      return { id: row.id, };
-    }
-
     const metaParsed = safeJsonParse<unknown>(row.meta_json,);
     const meta = metaParsed.ok ? metaParsed.value : null;
     const uploader = meta !== null && typeof meta === "object" && !Array.isArray(meta,)
       ? (meta as Record<string, unknown>).uploadedBy
       : undefined;
 
-    const isUploader = uploader === userId;
+    const isUploader = uploader === userId || row.scope_user_id === userId;
 
-    if (row.scope_world_id) {
-      if (isUploader) { return { id: row.id, }; }
-      const denied = await requireWorldOwner(database, row.scope_world_id, userId, userRole,);
-      if (denied) { return notFoundResponse("Document not found",); }
-      return { id: row.id, };
+    if (isUploader) { return { id: row.id, }; }
+
+    let worldId = row.scope_world_id;
+    if (!worldId && row.scope_chat_id) {
+      const chat = await database
+        .selectFrom("chats",)
+        .select("world_id",)
+        .where("id", "=", row.scope_chat_id,)
+        .executeTakeFirst();
+
+      worldId = chat?.world_id ?? null;
     }
 
-    if (row.scope_user_id === userId || isUploader) { return { id: row.id, }; }
+    if (worldId) {
+      const denied = await requireWorldOwner(database, worldId, userId, userRole,);
+      if (!denied) { return { id: row.id, }; }
+    }
+
     return notFoundResponse("Document not found",);
   };
 
@@ -457,7 +464,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         response: { 204: t.Void(), },
         summary: "Delete a RAG document",
         description:
-          "Scope-gated delete (chat access, world owner or uploader, or document owner); every deny answers the 404 document envelope.",
+          "Scope-gated delete (uploader, world owner or admin; chat participants cannot manage); every deny answers the 404 document envelope.",
         tags: ["RAG",],
       },),
     },)

@@ -512,17 +512,48 @@ describe("rag document lifecycle routes (F3)", () => {
     expect(row?.model,).not.toBe("old-model",);
   });
 
-  test("chat-scoped document follows chat access", async () => {
+  // Director-directed hardening (2026-12-20 residuals): read sharing for
+  // chat participants is unchanged, but manage rights are uploader /
+  // world owner / admin only — a plain participant gets the 404 envelope.
+  test("chat doc manage: participant denied, uploader and world owner allowed", async () => {
     const chatId = crypto.randomUUID();
+    const participantId = `participant-${crypto.randomUUID()}`;
+    await insertUsers(db, participantId, "Participant", { id: participantId, },);
     await insertChats(db, "Lifecycle Chat", ownerId, { id: chatId, } as never,);
     await insertActors(db, "Lifecycle Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
     await insertChatParticipants(db, chatId, ownerId, { role_in_chat: "owner", },);
-    const docId = await seedDocRow({ scope_chat_id: chatId, scope_user_id: ownerId, uploadedBy: ownerId, },);
+    await insertActors(
+      db,
+      "Lifecycle Participant",
+      { id: participantId, user_id: participantId, owner_id: participantId, } as never,
+    );
+    await insertChatParticipants(db, chatId, participantId, { role_in_chat: "member", },);
 
-    const denied = await send(appAs(otherId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    const docId = await seedDocRow({
+      scope_chat_id: chatId,
+      scope_world_id: worldId,
+      scope_user_id: ownerId,
+      uploadedBy: ownerId,
+    },);
+
+    const denied = await send(appAs(participantId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
     expect(denied.status,).toBe(404,);
-    const res = await send(appAs(ownerId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
-    expect(res.status,).toBe(204,);
+    expect(await docGone(docId,),).toBe(false,);
+
+    const uploaderRes = await send(appAs(ownerId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(uploaderRes.status,).toBe(204,);
     expect(await docGone(docId,),).toBe(true,);
+
+    // World owner who is not the uploader can still manage a chat doc.
+    const docId2 = await seedDocRow({
+      scope_chat_id: chatId,
+      scope_world_id: worldId,
+      scope_user_id: otherId,
+      uploadedBy: otherId,
+    },);
+
+    const ownerRes = await send(appAs(ownerId,), `/api/rag/documents/${docId2}`, { method: "DELETE", },);
+    expect(ownerRes.status,).toBe(204,);
+    expect(await docGone(docId2,),).toBe(true,);
   });
 });
