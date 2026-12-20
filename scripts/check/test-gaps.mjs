@@ -6,7 +6,7 @@
 
 /**
  * test-gap ratchet — the static half of "auto generate the coverage": it
- * finds exported symbols under `src/` that no test can actually reach, and
+ * finds exported symbols under `src/` and the package src trees that no test can actually reach, and
  * fails only when that gap set GROWS past the committed baseline.
  *
  * Usage:
@@ -45,7 +45,7 @@
  *
  * Resource contract — the check runner fires gates concurrently
  * (Promise.allSettled over a JOBS chunk, scripts/check/parallel/runner.mjs):
- * - Gate mode owns NO resource: it reads `src/**` and the baseline and writes
+ * - Gate mode owns NO resource: it reads the walked source trees and the baseline and writes
  *   nothing — no temp dir, port, DB, or global state. Every run is pure, so
  *   simultaneous runs give byte-identical stdout. The shared EXPORT_PATTERNS
  *   are safe because `String.matchAll` clones the regex rather than advancing
@@ -72,6 +72,8 @@ const PROJECT_ROOT = path.resolve(import.meta.dir, "..", "..",);
 const SRC_DIR = path.join(PROJECT_ROOT, "src",);
 const CORE_SRC_DIR = path.join(PROJECT_ROOT, "packages", "core", "src",);
 const ASSETS_SRC_DIR = path.join(PROJECT_ROOT, "packages", "assets", "src",);
+const PLUGINS_SRC_DIR = path.join(PROJECT_ROOT, "packages", "plugins", "src",);
+const I18N_SRC_DIR = path.join(PROJECT_ROOT, "packages", "i18n", "src",);
 const DEFAULT_BASELINE = path.join(import.meta.dir, "test-gaps-baseline.json",);
 
 /**
@@ -401,7 +403,7 @@ function parseArgs() {
 
   return runScript(parser, {
     programName: "test:gaps",
-    brief: "Fail when the set of src/ exports no test reaches grows past the committed baseline.",
+    brief: "Fail when the set of src/ + packages/*/src/ exports no test reaches grows past the committed baseline.",
     help: "option",
   },);
 }
@@ -441,7 +443,11 @@ function main() {
   // packages/assets/src; the src shims are pure re-exports, so walking only
   // src/ would lose their reachability edges to src/ exports.
   const assetsFiles = existsSync(ASSETS_SRC_DIR,) ? walk(ASSETS_SRC_DIR,) : [];
-  const fresh = collectGaps([...walk(SRC_DIR,), ...coreFiles, ...assetsFiles,],);
+  // Plugins + i18n cuts: same shim rationale as core/assets — src re-export
+  // shims define nothing, so their defining package files carry the debt.
+  const pluginsFiles = existsSync(PLUGINS_SRC_DIR,) ? walk(PLUGINS_SRC_DIR,) : [];
+  const i18nFiles = existsSync(I18N_SRC_DIR,) ? walk(I18N_SRC_DIR,) : [];
+  const fresh = collectGaps([...walk(SRC_DIR,), ...coreFiles, ...assetsFiles, ...pluginsFiles, ...i18nFiles,],);
 
   if (args.write) {
     const known = readBaselineIfPresent(baselinePath,);

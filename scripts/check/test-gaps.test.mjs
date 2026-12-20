@@ -401,6 +401,21 @@ test("core exports are scanned; a src re-export shim is not double-charged", () 
   expect(err,).not.toContain("| src/thing.ts#",);
 });
 
+test("plugin and i18n package exports are scanned like core", () => {
+  const { code, err, } = scanFixture({
+    "packages/plugins/src/thing.ts": fn("pluginCoveredFn",) + fn("pluginUncoveredFn",),
+    "packages/plugins/src/thing.test.ts": 'import { pluginCoveredFn, } from "./thing";\npluginCoveredFn();\n',
+    "packages/i18n/src/thing.ts": fn("i18nCoveredFn",) + fn("i18nUncoveredFn",),
+    "packages/i18n/src/thing.test.ts": 'import { i18nCoveredFn, } from "./thing";\ni18nCoveredFn();\n',
+    "src/empty.ts": "export {};\n",
+  },);
+  expect(code,).toBe(1,);
+  expect(err,).toContain("| packages/plugins/src/thing.ts#pluginUncoveredFn |",);
+  expect(err,).not.toContain("#pluginCoveredFn |",);
+  expect(err,).toContain("| packages/i18n/src/thing.ts#i18nUncoveredFn |",);
+  expect(err,).not.toContain("#i18nCoveredFn |",);
+});
+
 test("a first write with no baseline on disk is not treated as accepting debt", () => {
   const { code, written, } = scanFixture({ "src/thing.ts": fn("lonely",), }, {
     args: ["--write-baseline",],

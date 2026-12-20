@@ -251,4 +251,24 @@ export const WAIVERS = {
     reason:
       "pre-existing debt surfaced by two-dot stale diff (branch delta vs dev is zero; 7.1 measured under diff-files, schema-class construction not imported by scoped env tests); TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
   },
+  // pkg-wave-1220: per-package coverage buckets (lcov.mjs moduleBucket) split
+  // the old flat buckets; these mirror the flat waiver floors above so the
+  // split does not silently un-waive pre-existing debt.
+  "core:native": {
+    floor: 77,
+    reason: "mirror of \"native\" waiver for packages/core/src/native bucket (pkg-wave-1220 lcov split)",
+  },
+  "core:(root)": { floor: 75, reason: "mirror of \"(root)\" waiver for packages/core/src bucket", },
+  "assets:(root)": { floor: 75, reason: "mirror of \"(root)\" waiver for packages/assets/src bucket", },
+  "plugins:(root)": { floor: 75, reason: "mirror of \"(root)\" waiver for packages/plugins/src bucket", },
+  "i18n:(root)": { floor: 75, reason: "mirror of \"(root)\" waiver for packages/i18n/src bucket", },
+  "plugins:plugins": {
+    floor: 65,
+    reason: "mirror of \"plugins\" waiver for packages/plugins/src/plugins bucket (pkg-wave-1220 lcov split)",
+  },
+  "assets:image-edit": { floor: 45, reason: "mirror of \"image-edit\" waiver for packages/assets/src/image-edit bucket (pkg-wave-1220 lcov split)", },
+  "core:config:packages/core/src/config/schema-class/env-schema.ts": {
+    floor: 5,
+    reason: "mirror of \"config:packages/core/src/config/schema-class/env-schema.ts\" waiver under core:config bucket (pkg-wave-1220 lcov split); TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
+  },
 };

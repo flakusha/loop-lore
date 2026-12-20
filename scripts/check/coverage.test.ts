@@ -159,15 +159,19 @@ describe("coverage.mjs", () => {
 });
 
 describe("aggregateModules", () => {
-  test("buckets packages/core/src modules by their core module, not `packages`", () => {
+  test("buckets packages/core/src modules per-package, not flat or `packages`", () => {
     const modules = aggregateModules([
       "SF:src/chat/service.ts\nLF:2\nLH:1\n",
       "SF:packages/core/src/config/schema.ts\nLF:4\nLH:2\n",
       "SF:packages/core/src/index.ts\nLF:1\nLH:1\n",
     ],) as Record<string, { lf: number; lh: number }>;
     expect(modules.chat,).toEqual({ lf: 2, lh: 1, },);
-    expect(modules.config,).toEqual({ lf: 4, lh: 2, },);
-    expect(modules["(root)"],).toEqual({ lf: 1, lh: 1, },);
+    // Core buckets are namespaced: they must not merge into src `config`
+    // or the src `(root)` bucket, and never bucket as plain `packages`.
+    expect(modules["core:config"],).toEqual({ lf: 4, lh: 2, },);
+    expect(modules["core:(root)"],).toEqual({ lf: 1, lh: 1, },);
+    expect(modules.config,).toBeUndefined();
+    expect(modules["(root)"],).toBeUndefined();
     expect(modules.packages,).toBeUndefined();
   });
 });

@@ -12,14 +12,14 @@
  * Validation failures throw the tagged {@link InvalidTransformError} so the
  * controller can classify them (400 with the validation message) without
  * leaking unexpected internal error text (DB failures, invariant violations
- * → sanitized 500). See `src/errors/tagged.ts` for the carrier convention.
+ * → sanitized 500). See `packages/core/src/errors/tagged.ts` for the carrier convention.
  */
+import { TaggedError, } from "@loop-lore/core/errors/tagged";
 import type { Kysely, } from "kysely";
 import { TransformContext, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import type { AssetTransforms, } from "../../../../../src/db/schema-core";
 import { upsertByUnique, } from "../../../../../src/db/upsert-helpers";
-import { TaggedError, } from "../../../../../src/errors/tagged";
 
 export type { AssetTransforms, };
 

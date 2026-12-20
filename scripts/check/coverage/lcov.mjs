@@ -24,9 +24,31 @@ export function parseRecords(lcovPath,) {
 }
 
 /**
- * Aggregate LF/LH per module (top-level dir under any workspace's `src/`;
- * core keeps its flat name, other workspaces are prefixed; top-level files
- * bucket under `(root)`).
+ * Module bucket for one SF path. Package files bucket per package as
+ * `<pkg>:<top-level dir under that package src>` (top-level files under
+ * `<pkg>:(root)`), so a package module can never merge into a same-named
+ * src bucket: `packages/core/src/config` is not `src/config`, and a
+ * package root file is not the src `(root)` bucket. The `(?:^|/)` anchor
+ * also catches `./packages/...` spellings. Non-package paths keep the
+ * shared `moduleName` bucketing (src top-level dir, `(root)`, ...).
+ * @param sf
+ * @returns {string}
+ */
+function moduleBucket(sf,) {
+  const norm = sf.trim().replace(/\\/g, "/",);
+  const pkg = norm.match(/(?:^|\/)packages\/([^/]+)\/src\/(.*)$/,);
+  if (pkg) {
+    const seg = pkg[2].split("/",)[0];
+    const base = !seg || seg.includes(".",) ? "(root)" : seg;
+    return `${pkg[1]}:${base}`;
+  }
+  return moduleName(norm,);
+}
+
+/**
+ * Aggregate LF/LH per module (see moduleBucket: src files bucket by their
+ * top-level dir, package files by `<pkg>:<dir>`; top-level files bucket
+ * under `(root)` / `<pkg>:(root)`).
  * @param records
  */
 export function aggregateModules(records,) {
@@ -36,7 +58,7 @@ export function aggregateModules(records,) {
     const sf = r.match(/SF:(.+)/,)?.[1];
 
     if (!sf) { continue; }
-    const mod = moduleName(sf,);
+    const mod = moduleBucket(sf,);
     const lf = parseInt(r.match(/LF:(\d+)/,)?.[1] || "0", 10,);
 
     const lh = parseInt(r.match(/LH:(\d+)/,)?.[1] || "0", 10,);
