@@ -7,11 +7,15 @@
  * pure admission rules live here, orchestration stays in the selector.
  */
 import type { AcpProfileConfig, HarnessCapability, } from "../../config/schema/harness";
-import { type HarnessAdminSettingsView, readFreeTierTosAck, } from "./admin-settings";
+import {
+  getNonprogrammingTosAcks,
+  type HarnessAdminSettingsView,
+  readFreeTierTosAck,
+} from "./admin-settings";
 import { evaluateFreeTierTos, FREE_TIER_TOS_VERSION, } from "./free-tier-tos";
 import type { ProfileRegistry, } from "./profile-registry";
 import type { TurnRequirement, } from "./profile-selector";
-import { providerTosGated, } from "./provider-tos";
+import { providerTosGated, providerTosRestriction, type TosAuthMode, } from "./provider-tos";
 
 /**
  * The profiles this requirement may run on: the pinned one (the isolation
@@ -42,6 +46,53 @@ export function tosDenied(cfg: AcpProfileConfig, effective: HarnessAdminSettings
   const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
   const acknowledged = viewProfile?.tosGrayzoneAcknowledged ?? cfg.tosGrayzoneAcknowledged === true;
   return providerTosGated(cfg.harness,) && !acknowledged;
+}
+
+/** Denial code prefix for non-programming pools (mirror of `tos_unacknowledged`). */
+export const NONPROGRAMMING_TOS_UNACKNOWLEDGED = "tos_nonprogramming_unacknowledged";
+
+/**
+ * Whether this profile is denied from NON-programming surfaces (chat /
+ * RPG / general / aux pools) for ToS reasons: its flavor x auth-mode
+ * entitlement is `coding-plan-restricted` and no admin non-programming
+ * acknowledgement for THIS profile is in force. The effective view wins
+ * (explicit false revokes); an unseeded view falls back to the stored ack
+ * map; never an implicit true. `unrestricted-api`/`local` profiles are
+ * never denied here.
+ * @param cfg - the profile file config
+ * @param effective - the effective admin-settings view, or null (file/store fallback)
+ * @param authMode - proven auth mode, when the caller can prove one
+ * @returns true when denied with `tos_nonprogramming_unacknowledged:<profile>`.
+ */
+export function nonprogrammingTosDenied(
+  cfg: AcpProfileConfig,
+  effective: HarnessAdminSettingsView | null,
+  authMode?: TosAuthMode,
+): boolean {
+  if (providerTosRestriction(cfg.harness, authMode,) !== "coding-plan-restricted") { return false; }
+  const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
+  const acknowledged = viewProfile?.nonprogrammingTosAcknowledged ??
+    getNonprogrammingTosAcks()[cfg.name] ?? false;
+
+  return !acknowledged;
+}
+
+/**
+ * The named denial code for a non-programming pool exclusion, or null when
+ * admitted. Slices 5-6 pool builders surface this verbatim in pool errors.
+ * @param cfg - the profile file config
+ * @param effective - the effective admin-settings view, or null
+ * @param authMode - proven auth mode, when the caller can prove one
+ * @returns `tos_nonprogramming_unacknowledged:<profile>` or null.
+ */
+export function nonprogrammingTosDenialCode(
+  cfg: AcpProfileConfig,
+  effective: HarnessAdminSettingsView | null,
+  authMode?: TosAuthMode,
+): string | null {
+  return nonprogrammingTosDenied(cfg, effective, authMode,)
+    ? `${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:${cfg.name}`
+    : null;
 }
 
 /**

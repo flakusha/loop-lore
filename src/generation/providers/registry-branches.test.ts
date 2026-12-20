@@ -618,6 +618,33 @@ describe("resolveProvider", () => {
     expect(resolved.resolvedModel,).toBe("fb-model",);
   });
 
+  test("resolveProvider ignores unset chat settings and falls to server default", async () => {
+    // No chats.settings/actors.settings pin reader exists in resolveProvider
+    // (Slice 1 audit): with no explicit provider the server default wins.
+    registerMock("sm-cov-res-default",);
+    const config = emptyConfig();
+    config.generation.defaultProvider = "sm-cov-res-default";
+    config.generation.defaultModels = { "sm-cov-res-default": "default-model", };
+    const resolved = await resolveProvider({ config, },);
+    expect(resolved.resolvedProviderName,).toBe("sm-cov-res-default",);
+    expect(resolved.resolvedModel,).toBe("default-model",);
+  });
+
+  test("resolveProvider honors explicit provider argument over server default", async () => {
+    registerMock("sm-cov-res-explicit",);
+    registerMock("sm-cov-res-server-default",);
+    const config = emptyConfig();
+    config.generation.defaultProvider = "sm-cov-res-server-default";
+    config.generation.defaultModels = {
+      "sm-cov-res-server-default": "server-model",
+      "sm-cov-res-explicit": "explicit-model",
+    };
+
+    const resolved = await resolveProvider({ provider: "sm-cov-res-explicit", config, },);
+    expect(resolved.resolvedProviderName,).toBe("sm-cov-res-explicit",);
+    expect(resolved.resolvedModel,).toBe("explicit-model",);
+  });
+
   test("throws for a provider that is not registered", async () => {
     await expect(resolveProvider({
       provider: "sm-cov-no-such-provider",

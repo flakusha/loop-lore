@@ -3264,7 +3264,9 @@
       "title": "Acknowledge provider terms",
       "body": "Enabling harness ACP will drive subscription-backed harness profiles (ChatGPT or Claude plan sign-ins) as loop-lore providers for RPG and other non-chat functionality. This may conflict with the provider's terms of service and requires your explicit acknowledgement. Local and API-backed profiles are unaffected and stay ungated.",
       "confirm": "I acknowledge — enable",
-      "decline": "Cancel"
+      "decline": "Cancel",
+      "nonprogrammingLabel": "Also acknowledge non-programming use (chat/RPG/general calls outside a coding task)",
+      "nonprogrammingBody": "Acknowledging non-programming use accepts the ToS risk for the subscription account owner: provider terms may still bar third-party or intermediated use and pooling across users, and acknowledgement is not provider permission. It may result in suspension of the owning account. API-key and local profiles are unaffected."
     },
     "escalations": {
       "title": "Pending escalation requests",

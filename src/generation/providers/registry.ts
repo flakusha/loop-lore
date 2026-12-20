@@ -3,26 +3,26 @@
 // src/generation/providers/registry.ts — Provider registry + resolveProvider
 //
 // Central registry for LLM provider instances. Providers register at startup.
-// resolveProvider() handles resolution order: user BYO key → chat → server default.
+// resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
-import type { Kysely, } from "kysely";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { getChildLogger, } from "../../logger";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
-import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
+import type { Kysely, } from "kysely";
+import type { LLMProvider, UserApiKeyResolver, } from "./types";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
-import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
+import { circuitBreaker, } from "./circuit-breaker";
+import { getChildLogger, } from "../../logger";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
+import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -93,9 +93,12 @@ export interface ResolvedProvider {
  *
  * Resolution order:
  * 1. User BYO API key (user_api_keys table)
- * 2. Chat default (chats.settings.provider/model)
- * 3. Actor default (actors.settings.provider/model)
- * 4. Server default (config.generation.defaultProvider + defaultModels)
+ * 2. Explicit provider/model arguments (per-turn; per-chat pin once threaded by callers)
+ * 3. Server default (config.generation.defaultProvider + defaultModels)
+ *
+ * NOTE: no reader of `chats.settings`/`actors.settings` provider/model pins
+ * exists in this module (audited 2026-12-20) — pin threading is caller work
+ * (autorouting Slice 5), not done here.
  */
 export interface ResolveProviderOpts {
   provider?: string;

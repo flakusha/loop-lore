@@ -27,6 +27,27 @@ export const HARNESS_USAGE_CLASSES = ["subscription-backed", "local", "api",] as
 /** One usage class: `subscription-backed`, `local`, or `api`. */
 export type HarnessUsageClass = (typeof HARNESS_USAGE_CLASSES)[number];
 
+/**
+ * Entitlement restriction for NON-programming surfaces (chat/RPG/general),
+ * keyed flavor × auth-mode — never flavor alone (same vendor, different
+ * entitlement): an API-key codex profile is unrestricted while a
+ * ChatGPT-sign-in codex profile is restricted.
+ */
+export const TOS_RESTRICTIONS = ["unrestricted-api", "coding-plan-restricted", "local",] as const;
+
+/** One entitlement restriction: unrestricted API, coding-plan restricted, or local. */
+export type TosRestriction = (typeof TOS_RESTRICTIONS)[number];
+
+/**
+ * How a profile/instance proves its entitlement. `api-key`/`byok` prove an
+ * unrestricted API entitlement; `local` proves a self-hosted endpoint;
+ * subscription sign-ins (incl. OAuth) are coding-plan restricted. Any other
+ * value — including undefined, i.e. auth mode NOT provable from the profile
+ * (AcpProfileConfig carries no auth-mode field; credentials ride argv and
+ * are never read) — fails closed to the flavor default below.
+ */
+export type TosAuthMode = "api-key" | "byok" | "local" | "subscription" | "subscription-signin" | (string & {});
+
 /** Provider ToS metadata for one harness flavor. */
 export interface HarnessProviderTosInfo {
   /** Usage classes this flavor's profiles can run under. Never empty. */
@@ -36,6 +57,13 @@ export interface HarnessProviderTosInfo {
    * grayzone): enabling such a profile requires explicit acknowledgement.
    */
   subscriptionBacked: boolean;
+  /**
+   * Default non-programming restriction when the auth mode is not proven
+   * (see `providerTosRestriction`). Subscription-capable flavors default
+   * fail-closed to `coding-plan-restricted`; documented api/local-only
+   * generic clients default to `unrestricted-api`.
+   */
+  restriction: TosRestriction;
   /** Locale key (`harness.tos.note.*`) of the provider ToS note text. */
   noteKey: string;
 }
@@ -57,21 +85,25 @@ export const HARNESS_PROVIDER_TOS: Record<HarnessFlavor, HarnessProviderTosInfo>
   omp: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.omp",
   },
   opencode: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.opencode",
   },
   codex: {
     usageClasses: ["subscription-backed", "api",],
     subscriptionBacked: true,
+    restriction: "coding-plan-restricted",
     noteKey: "harness.tos.note.codex",
   },
   "claude-code": {
     usageClasses: ["subscription-backed", "api",],
     subscriptionBacked: true,
+    restriction: "coding-plan-restricted",
     noteKey: "harness.tos.note.claude-code",
   },
   // [INFERENCE confirmed against upstream docs] hermes runs on the operator's
@@ -83,6 +115,7 @@ export const HARNESS_PROVIDER_TOS: Record<HarnessFlavor, HarnessProviderTosInfo>
   hermes: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.hermes",
   },
   // [INFERENCE confirmed against upstream docs] openclaw acts as a Gateway-
@@ -92,6 +125,7 @@ export const HARNESS_PROVIDER_TOS: Record<HarnessFlavor, HarnessProviderTosInfo>
   openclaw: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.openclaw",
   },
   // Antigravity signs in with a Google account and Google collects
@@ -101,34 +135,46 @@ export const HARNESS_PROVIDER_TOS: Record<HarnessFlavor, HarnessProviderTosInfo>
   antigravity: {
     usageClasses: ["subscription-backed", "api",],
     subscriptionBacked: true,
+    restriction: "coding-plan-restricted",
     noteKey: "harness.tos.note.antigravity",
   },
-  // [INFERENCE] No subscription tier is established for the five
-  // operator-requested flavors; until a profile proves otherwise they mirror
-  // omp/opencode/hermes: api + local, ungated. Credentials stay in the CLI.
+  // Gemini CLI consumer entitlement (Login with Google / Code Assist for
+  // individuals) is DEAD since 2026-06-18: a consumer profile classifies
+  // restricted (health gate excludes it anyway); only a proven API-key
+  // mode flips it unrestricted via providerTosRestriction.
   "gemini-cli": {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "coding-plan-restricted",
     noteKey: "harness.tos.note.gemini-cli",
   },
   cline: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.cline",
   },
+  // Cursor subscription explicitly bans automated access / billing
+  // circumvention (ToS research §2): subscription mode is restricted;
+  // BYOK (proven api-key/byok auth) is unrestricted. The flavor-level
+  // `subscriptionBacked` flag stays false — the PROGRAMMING ack gate is
+  // unchanged; only the non-programming restriction closes the under-gate.
   cursor: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "coding-plan-restricted",
     noteKey: "harness.tos.note.cursor",
   },
   goose: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.goose",
   },
   kiro: {
     usageClasses: ["api", "local",],
     subscriptionBacked: false,
+    restriction: "unrestricted-api",
     noteKey: "harness.tos.note.kiro",
   },
 };
@@ -165,4 +211,42 @@ export function providerTosGated(flavor?: string,): boolean {
   } catch {
     return true;
   }
+}
+
+/**
+ * Resolve the NON-programming entitlement restriction for a flavor x
+ * auth-mode pair. Fail-closed: an unknown flavor or an unprovable/unknown
+ * auth mode yields the flavor default, `coding-plan-restricted` for every
+ * subscription-capable flavor (codex, claude-code, antigravity, gemini-cli
+ * consumer, cursor subscription). A proven api-key/byok mode is
+ * `unrestricted-api` for any known flavor (fixes the codex+API-key
+ * over-gate); a proven local mode is `local`. This resolves the
+ * non-programming axis ONLY; `providerTosGated` (programming ack) is
+ * unchanged.
+ * @param flavor - the profile harness value, when set
+ * @param authMode - proven auth mode, when the caller can prove one
+ * @returns the entitlement restriction for non-programming pools.
+ */
+export function providerTosRestriction(flavor?: string, authMode?: TosAuthMode,): TosRestriction {
+  let info: HarnessProviderTosInfo;
+  try {
+    info = providerTosInfo(flavor,);
+  } catch {
+    return "coding-plan-restricted";
+  }
+
+  const mode = authMode?.trim().toLowerCase();
+  if (mode === "api-key" || mode === "apikey" || mode === "api_key" || mode === "byok") {
+    return "unrestricted-api";
+  }
+
+  if (mode === "local") { return "local"; }
+  if (
+    mode === "subscription" || mode === "subscription-signin" || mode === "oauth" ||
+    mode === "sign-in" || mode === "signin" || mode === "chatgpt-signin"
+  ) {
+    return "coding-plan-restricted";
+  }
+
+  return info.restriction;
 }

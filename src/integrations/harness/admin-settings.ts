@@ -64,6 +64,15 @@ export const HARNESS_SETTINGS_ACKS_KEY = "harness.acp.tos_acknowledgements";
  */
 export const HARNESS_SETTINGS_FREE_TIER_ACKS_KEY = "harness.acp.free_tier_tos_acknowledgements";
 
+/**
+ * system_config key holding per-profile NON-programming ToS
+ * acknowledgements as a JSON object: `{ "<profile name>": boolean }`.
+ * Second key beside the programming grayzone acks above — existing rows
+ * must not silently widen to chat/RPG/general surfaces. Explicit `false`
+ * revokes; absent falls back to false (no file-layer flag exists).
+ */
+export const HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY = "harness.acp.nonprogramming_tos_acknowledgements";
+
 /** system_config key holding the redacted admin profile CRUD records as JSON. */
 export const HARNESS_SETTINGS_PROFILES_KEY = "harness.acp.profiles";
 
@@ -81,6 +90,8 @@ export interface HarnessProfileSettingsView {
   /** Transport driving the profile; defaults to acp when omitted in file config. */
   transport: HarnessTransport;
   tosGrayzoneAcknowledged: boolean;
+  /** Non-programming (chat/RPG/general) ToS acknowledgement in force. */
+  nonprogrammingTosAcknowledged: boolean;
   /** Admin intent; a DB-only profile stays disabled until a file command exists. */
   enabled: boolean;
   /** True when the name has no file-backed argv — dispatch must refuse it. */
@@ -98,6 +109,7 @@ interface HarnessSettingsPatch {
   enabled?: boolean;
   acks?: Record<string, boolean>;
   freeTierAcks?: Record<string, boolean>;
+  nonprogrammingAcks?: Record<string, boolean>;
   profiles?: HarnessProfileOverride[];
 }
 
@@ -107,6 +119,7 @@ interface HarnessSettingsStoreState {
   enabledOverride: boolean | null;
   acks: Record<string, boolean>;
   freeTierAcks: Record<string, boolean>;
+  nonprogrammingAcks: Record<string, boolean>;
   profiles: HarnessProfileOverride[];
 }
 
@@ -118,6 +131,7 @@ function emptySettingsState(): HarnessSettingsStoreState {
     enabledOverride: null,
     acks: {},
     freeTierAcks: {},
+    nonprogrammingAcks: {},
     profiles: [],
   };
 }
@@ -137,6 +151,10 @@ class HarnessAdminSettingsStore {
     if (patch.enabled !== undefined) { this.state.enabledOverride = patch.enabled; }
     if (patch.acks !== undefined) { this.state.acks = { ...patch.acks, }; }
     if (patch.freeTierAcks !== undefined) { this.state.freeTierAcks = { ...patch.freeTierAcks, }; }
+    if (patch.nonprogrammingAcks !== undefined) {
+      this.state.nonprogrammingAcks = { ...patch.nonprogrammingAcks, };
+    }
+
     if (patch.profiles !== undefined) { this.state.profiles = [...patch.profiles,]; }
   }
 
@@ -163,6 +181,11 @@ class HarnessAdminSettingsStore {
   /** Free-tier acks keyed by `version:flavor:model`. */
   getFreeTierAcks(): Readonly<Record<string, boolean>> {
     return this.state.freeTierAcks;
+  }
+
+  /** Non-programming acks keyed by profile name. */
+  getNonprogrammingAcks(): Readonly<Record<string, boolean>> {
+    return this.state.nonprogrammingAcks;
   }
 
   /** Redacted CRUD records in insertion order (read-only snapshot). */
@@ -198,6 +221,7 @@ class HarnessAdminSettingsStore {
       flavor: override?.flavor ?? base?.harness ?? "omp",
       transport: override?.transport ?? base?.transport ?? "acp",
       tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
+      nonprogrammingTosAcknowledged: this.state.nonprogrammingAcks[name] ?? false,
       enabled: fileBacked ? (override?.enabled ?? true) : (override?.enabled ?? false),
       fileCommandRequired: !fileBacked,
     };
@@ -273,12 +297,18 @@ export async function applyStoredHarnessSettings(db: Kysely<DB>,): Promise<void>
     if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.freeTierAcks = parsed.value; }
   }
 
+  const nonprogrammingRaw = await getConfigValue(db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,);
+  if (nonprogrammingRaw !== undefined) {
+    const parsed = safeJsonParse<unknown>(nonprogrammingRaw,);
+    if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.nonprogrammingAcks = parsed.value; }
+  }
+
   const profiles = await readStoredProfiles(db,);
   if (profiles !== undefined) { patch.profiles = profiles; }
 
   if (
     patch.enabled !== undefined || patch.acks !== undefined || patch.freeTierAcks !== undefined ||
-    patch.profiles !== undefined
+    patch.nonprogrammingAcks !== undefined || patch.profiles !== undefined
   ) {
     harnessAdminSettings.update(patch,);
   }
@@ -317,9 +347,13 @@ export function isHarnessProfileDraft(name: string,): boolean {
 const ENABLED_DESCRIPTION = "Enable the ACP harness integration (admin harness panel)";
 const ACKS_DESCRIPTION = "Per-profile harness ToS greyzone acknowledgements (JSON object)";
 const FREE_TIER_ACKS_DESCRIPTION = "Free-tier ToS acknowledgements keyed by version:flavor:model (JSON object)";
+const NONPROGRAMMING_ACKS_DESCRIPTION = "Per-profile harness non-programming ToS acknowledgements (JSON object)";
 
 /** Audit tool name for free-tier acknowledgements (structured tags, no secrets). */
 export const FREE_TIER_TOS_AUDIT_TOOL = "harness.free-tier-tos-ack";
+
+/** Audit tool name for non-programming acknowledgements (structured tags, no secrets). */
+export const NONPROGRAMMING_TOS_AUDIT_TOOL = "harness.nonprogramming-tos-ack";
 
 /**
  * Persist an admin settings patch through the existing config save path
@@ -440,6 +474,92 @@ export async function saveFreeTierTosAck(
     tags: freeTierAckAuditTags(input,),
     durationMs: 0,
   },);
+}
+
+/** Read the stored non-programming acks (profile name -> boolean). */
+export function getNonprogrammingTosAcks(): Readonly<Record<string, boolean>> {
+  return harnessAdminSettings.getNonprogrammingAcks();
+}
+
+/**
+ * Persist one profile non-programming ToS acknowledgement and audit it.
+ * An explicit `false` revokes. Unknown profiles are refused before
+ * anything is written. The audit row carries profile+flavor tags only —
+ * no prompt or credential text.
+ * @param db - database handle
+ * @param input - profile name and whether the admin acknowledged
+ * @returns {Promise<void>}
+ * @throws {Error} When the profile is not configured.
+ */
+export async function saveNonprogrammingTosAck(
+  db: Kysely<DB>,
+  input: { profile: string; acknowledged: boolean },
+): Promise<void> {
+  const viewProfile = harnessAdminSettings.get().profiles.find((p,) => p.name === input.profile);
+  if (viewProfile === undefined) {
+    throw new Error(
+      `harness.acp.nonprogramming_tos_acknowledgements: no configured profile named "${input.profile}"`,
+    );
+  }
+
+  const merged = { ...harnessAdminSettings.getNonprogrammingAcks(), [input.profile]: input.acknowledged, };
+  const json = safeJsonStringify(merged,);
+  if (!json.ok) {
+    throw new Error("harness.nonprogramming_tos_acknowledgements: values are not JSON-serializable",);
+  }
+
+  await setConfig(db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY, json.value, NONPROGRAMMING_ACKS_DESCRIPTION,);
+  harnessAdminSettings.update({ nonprogrammingAcks: merged, },);
+  await recordToolCallAudit(db, {
+    tool: NONPROGRAMMING_TOS_AUDIT_TOOL,
+    chatId: "",
+    userId: "",
+    verdict: input.acknowledged ? "allowed" : "denied",
+    rationale: `non-programming ToS acknowledgement ${
+      input.acknowledged ? "recorded" : "revoked"
+    } for profile ${input.profile}`,
+    escalationAttempt: false,
+    requiredRole: null,
+    tags: [
+      "nonprogramming-tos-ack",
+      `profile=${input.profile}`,
+      `flavor=${viewProfile.flavor}`,
+      `ack=${input.acknowledged}`,
+    ],
+    durationMs: 0,
+  },);
+}
+
+/**
+ * Persist a batch of non-programming acks. Every name/value is validated
+ * UP FRONT (unknown profile or non-boolean refuses) so a refused batch
+ * writes nothing; then each entry saves with its own audit row.
+ * @param db - database handle
+ * @param acks - profile name -> acknowledged
+ * @returns {Promise<void>}
+ * @throws {Error} When a name is unknown or a value is not boolean.
+ */
+export async function saveNonprogrammingTosAcks(
+  db: Kysely<DB>,
+  acks: Record<string, boolean>,
+): Promise<void> {
+  assertNoCredentialMaterial(acks,);
+  const known = new Set(harnessAdminSettings.get().profiles.map((p,) => p.name),);
+  for (const [name, value,] of Object.entries(acks,)) {
+    if (!known.has(name,)) {
+      throw new Error(
+        `harness.acp.nonprogramming_tos_acknowledgements: no configured profile named "${name}"`,
+      );
+    }
+
+    if (typeof value !== "boolean") {
+      throw new Error(`harness.acp.nonprogramming_tos_acknowledgements["${name}"]: expected boolean`,);
+    }
+  }
+
+  for (const [profile, acknowledged,] of Object.entries(acks,)) {
+    await saveNonprogrammingTosAck(db, { profile, acknowledged, },);
+  }
 }
 
 // Credential/ack guards live in ./admin-settings-validation.ts.

@@ -72,6 +72,7 @@ describe("tosDenied", () => {
         flavor: "codex",
         transport: "acp",
         tosGrayzoneAcknowledged: true,
+        nonprogrammingTosAcknowledged: false,
         enabled: true,
         fileCommandRequired: false,
       },],

@@ -20,7 +20,11 @@ import {
   type HarnessProfileSettingsView,
 } from "../../integrations/harness/admin-settings";
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
-import { HARNESS_PROVIDER_TOS, providerTosInfo, } from "../../integrations/harness/provider-tos";
+import {
+  HARNESS_PROVIDER_TOS,
+  providerTosInfo,
+  providerTosRestriction,
+} from "../../integrations/harness/provider-tos";
 import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
 
 /**
@@ -36,8 +40,10 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   transport: "acp";
   usageClasses: string[];
   subscriptionBacked: boolean;
+  restriction: string;
   noteKey: string;
   tosGrayzoneAcknowledged: boolean;
+  nonprogrammingTosAcknowledged: boolean;
   enabled: boolean;
   fileCommandRequired: boolean;
 } {
@@ -48,8 +54,10 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     transport: p.transport,
     usageClasses: [...tos.usageClasses,],
     subscriptionBacked: tos.subscriptionBacked,
+    restriction: providerTosRestriction(p.flavor,),
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
+    nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
     enabled: p.enabled,
     fileCommandRequired: p.fileCommandRequired,
   };

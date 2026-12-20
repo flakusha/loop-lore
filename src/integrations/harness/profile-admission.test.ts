@@ -2,7 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { freeTierTosDenied, } from "./profile-admission";
+import type { AcpProfileConfig, HarnessFlavor, } from "../../config/schema/harness";
+import type { HarnessAdminSettingsView, } from "./admin-settings";
+import {
+  freeTierTosDenied,
+  NONPROGRAMMING_TOS_UNACKNOWLEDGED,
+  nonprogrammingTosDenialCode,
+  nonprogrammingTosDenied,
+} from "./profile-admission";
 
 describe("freeTierTosDenied", () => {
   test("a free id without an ack denies fail-closed", () => {
@@ -19,5 +26,55 @@ describe("freeTierTosDenied", () => {
     expect(freeTierTosDenied({ flavor: "coverage-probe-flavor", model: "coverage-probe-model", free: null, },),).toBe(
       false,
     );
+  });
+});
+
+function profileCfg(name: string, harness?: HarnessFlavor,): AcpProfileConfig {
+  return { name, command: ["noop",], tiers: {}, harness, };
+}
+
+function effectiveWith(
+  name: string,
+  flavor: string,
+  nonprogrammingTosAcknowledged: boolean,
+): HarnessAdminSettingsView {
+  return {
+    enabled: true,
+    profiles: [{
+      name,
+      flavor,
+      transport: "acp",
+      tosGrayzoneAcknowledged: false,
+      nonprogrammingTosAcknowledged,
+      enabled: true,
+      fileCommandRequired: false,
+    },],
+  };
+}
+
+describe("nonprogrammingTosDenied", () => {
+  test("non-programming pool excludes unacknowledged restricted profile with tos_nonprogramming_unacknowledged; acknowledged restricted admitted; unrestricted/local admitted without ack", () => {
+    const codex = profileCfg("codex-sub", "codex",);
+    const unacked = effectiveWith("codex-sub", "codex", false,);
+    expect(nonprogrammingTosDenied(codex, unacked,),).toBe(true,);
+    expect(nonprogrammingTosDenialCode(codex, unacked,),).toBe(
+      `${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:codex-sub`,
+    );
+
+    expect(NONPROGRAMMING_TOS_UNACKNOWLEDGED,).toBe("tos_nonprogramming_unacknowledged",);
+
+    const acked = effectiveWith("codex-sub", "codex", true,);
+    expect(nonprogrammingTosDenied(codex, acked,),).toBe(false,);
+    expect(nonprogrammingTosDenialCode(codex, acked,),).toBeNull();
+
+    // Unrestricted (proven API-key codex) and local admitted without ack.
+    expect(nonprogrammingTosDenied(codex, unacked, "api-key",),).toBe(false,);
+    expect(nonprogrammingTosDenied(profileCfg("omp-local", "omp",), null, "local",),).toBe(false,);
+    expect(nonprogrammingTosDenied(profileCfg("omp-main", "omp",), null,),).toBe(false,);
+
+    // Cursor subscription (previously ungated) is denied without ack.
+    const cursor = profileCfg("cursor-sub", "cursor",);
+    expect(nonprogrammingTosDenied(cursor, effectiveWith("cursor-sub", "cursor", false,),),).toBe(true,);
+    expect(nonprogrammingTosDenied(cursor, null, "byok",),).toBe(false,);
   });
 });

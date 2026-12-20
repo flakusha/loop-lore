@@ -329,8 +329,10 @@ describe("harnessRoutes", () => {
             transport: "acp";
             usageClasses: string[];
             subscriptionBacked: boolean;
+            restriction: string;
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
+            nonprogrammingTosAcknowledged: boolean;
             enabled: boolean;
             fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
@@ -346,8 +348,10 @@ describe("harnessRoutes", () => {
         flavor: "omp",
         usageClasses: ["api", "local",],
         subscriptionBacked: false,
+        restriction: "unrestricted-api",
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
+        nonprogrammingTosAcknowledged: false,
         enabled: true,
         fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },

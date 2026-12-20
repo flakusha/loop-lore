@@ -14,6 +14,7 @@ import {
   HARNESS_USAGE_CLASSES,
   providerTosGated,
   providerTosInfo,
+  providerTosRestriction,
 } from "./provider-tos";
 
 describe("HARNESS_PROVIDER_TOS matrix", () => {
@@ -114,5 +115,33 @@ describe("providerTosGated (fail-closed dispatch gate input)", () => {
 
   it("deny-by-default: an unknown flavor is GATED, never auto-allowed", () => {
     expect(providerTosGated("bedrock",),).toBe(true,);
+  });
+
+  describe("providerTosRestriction (flavor x auth-mode, fail-closed)", () => {
+    it("classifies flavor×auth-mode entitlements; unknown flavor/auth fails closed restricted; API-key codex is unrestricted while ChatGPT-sign-in codex is restricted; cursor subscription restricted, BYOK cursor unrestricted", () => {
+      expect(providerTosRestriction("codex", "api-key",),).toBe("unrestricted-api",);
+      expect(providerTosRestriction("codex", "subscription-signin",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("codex", "subscription",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("cursor", "subscription",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("cursor", "byok",),).toBe("unrestricted-api",);
+      expect(providerTosRestriction("cursor", "api-key",),).toBe("unrestricted-api",);
+      expect(providerTosRestriction("bedrock", "api-key",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("codex",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("codex", "mystery-mode",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("omp", "local",),).toBe("local",);
+    });
+
+    it("gemini-cli consumer profile classified restricted (deprecated entitlement)", () => {
+      expect(providerTosRestriction("gemini-cli",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("gemini-cli", "subscription",),).toBe("coding-plan-restricted",);
+      expect(providerTosRestriction("gemini-cli", "api-key",),).toBe("unrestricted-api",);
+    });
+
+    it("cursor subscription profile no longer ungated", () => {
+      expect(providerTosRestriction("cursor",),).not.toBe("unrestricted-api",);
+      expect(providerTosRestriction("cursor", "subscription",),).toBe("coding-plan-restricted",);
+      // Programming gate unchanged: cursor stays ungated there.
+      expect(providerTosGated("cursor",),).toBe(false,);
+    });
   });
 });

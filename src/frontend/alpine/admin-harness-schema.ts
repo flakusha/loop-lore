@@ -216,9 +216,13 @@ export const HarnessProfileSettingsSchema = Type.Object({
   transport: Type.Literal("acp",),
   usageClasses: Type.Array(Type.String(),),
   subscriptionBacked: Type.Boolean(),
+  /** Non-programming entitlement restriction (flavor x auth-mode); optional for cached clients. */
+  restriction: Type.Optional(Type.String(),),
   /** Locale key (`harness.tos.note.*`) of the provider ToS note. */
   noteKey: Type.String(),
   tosGrayzoneAcknowledged: Type.Boolean(),
+  /** Admin non-programming ToS acknowledgement in force; optional for cached clients. */
+  nonprogrammingTosAcknowledged: Type.Optional(Type.Boolean(),),
   /** Admin activation intent; a DB-only profile stays disabled. */
   enabled: Type.Optional(Type.Boolean(),),
   /** True when the name has no file-backed command — draft, never dispatchable. */

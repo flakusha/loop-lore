@@ -217,6 +217,7 @@ export const adminHarness = {
   harnessSettingsError: "",
   harnessToggleIntent: false,
   harnessAckModalOpen: false,
+  harnessNonprogrammingAckIntent: false,
   savingHarnessSettings: false,
   // Profile CRUD form state (owned by ./admin-harness-settings).
   harnessProfileFormOpen: false,

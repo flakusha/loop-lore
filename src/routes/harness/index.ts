@@ -27,7 +27,10 @@ import {
 import { getRun, listRuns, stats, } from "../../harness/query";
 import type { HarnessResult, HarnessTaskType, } from "../../harness/types";
 import { HARNESS_RESULTS, HARNESS_TASK_TYPES, toDetail, toSummary, } from "../../harness/types";
-import { saveHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import {
+  saveHarnessAdminSettings,
+  saveNonprogrammingTosAcks,
+} from "../../integrations/harness/admin-settings";
 import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
@@ -252,10 +255,15 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
           const body = ctx.body as {
             enabled?: boolean;
             acknowledgements?: Record<string, boolean>;
+            nonprogrammingAcknowledgements?: Record<string, boolean>;
             repoAccessEnabled?: boolean;
           };
 
           try {
+            if (body.nonprogrammingAcknowledgements !== undefined) {
+              await saveNonprogrammingTosAcks(database, body.nonprogrammingAcknowledgements,);
+            }
+
             await saveHarnessAdminSettings(database, {
               enabled: body.enabled,
               acknowledgements: body.acknowledgements,
@@ -283,6 +291,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
           body: t.Object({
             enabled: t.Optional(t.Boolean({},),),
             acknowledgements: t.Optional(t.Record(t.String(), t.Boolean(),),),
+            nonprogrammingAcknowledgements: t.Optional(t.Record(t.String(), t.Boolean(),),),
             repoAccessEnabled: t.Optional(t.Boolean({},),),
           },),
           response: { 200: HarnessSettingsResponse, ...denied, },

@@ -55,7 +55,11 @@ export interface HarnessProfileRow {
   /** Locale key of the provider ToS note (rendered via `t(noteKey)`). */
   noteKey: string;
   subscriptionBacked: boolean;
+  /** Non-programming restriction from the wire (absent = unrestricted). */
+  restriction: string;
   acknowledged: boolean;
+  /** Non-programming ToS acknowledgement currently in force. */
+  nonprogrammingAcknowledged: boolean;
   /** Binary availability verdict from the canonical settings wire type. */
   availability: HarnessAvailabilityView;
   /** Admin activation intent; drafts stay disabled until a file command exists. */
@@ -80,6 +84,8 @@ export interface HarnessSettingsState {
   harnessToggleIntent: boolean;
   /** Whether the ToS confirmation modal is visible. */
   harnessAckModalOpen: boolean;
+  /** Modal checkbox: also grant non-programming use on confirm (default off). */
+  harnessNonprogrammingAckIntent: boolean;
   /** True while a settings save is in flight (confirm button disabled). */
   savingHarnessSettings: boolean;
   /** Add/edit form state — redacted fields only, never a command or credential. */
@@ -107,6 +113,7 @@ export function emptyHarnessSettingsState(): HarnessSettingsState {
     harnessSettingsError: "",
     harnessToggleIntent: false,
     harnessAckModalOpen: false,
+    harnessNonprogrammingAckIntent: false,
     savingHarnessSettings: false,
     harnessProfileFormOpen: false,
     harnessProfileEditingName: "",
@@ -221,6 +228,7 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
   const turningOn = !state.harnessSettingsEnabled;
   if (turningOn && hasSubscriptionBacked(state,)) {
     state.harnessToggleIntent = true;
+    state.harnessNonprogrammingAckIntent = false;
     state.harnessAckModalOpen = true;
     modalFocusCancel = scheduleModalFocus(() => state.harnessAckModalOpen, "harness-ack-modal",);
     return;
@@ -238,13 +246,23 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
  */
 export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<void> {
   const acks: Record<string, boolean> = {};
+  const nonprogrammingAcks: Record<string, boolean> = {};
   for (const row of state.harnessProfileRows) {
     if (row.subscriptionBacked) { acks[row.name] = true; }
+    if (state.harnessNonprogrammingAckIntent && row.restriction === "coding-plan-restricted") {
+      nonprogrammingAcks[row.name] = true;
+    }
   }
 
-  await applyHarnessSettings(state, { enabled: state.harnessToggleIntent, acknowledgements: acks, },);
+  await applyHarnessSettings(state, {
+    enabled: state.harnessToggleIntent,
+    acknowledgements: acks,
+    ...(Object.keys(nonprogrammingAcks,).length > 0 ? { nonprogrammingAcknowledgements: nonprogrammingAcks, } : {}),
+  },);
+
   releaseModalTrap();
   state.harnessAckModalOpen = false;
+  state.harnessNonprogrammingAckIntent = false;
 }
 
 /**
@@ -260,6 +278,7 @@ export function declineHarnessAck(state: HarnessSettingsState,): void {
   if (!state.harnessAckModalOpen) { return; }
   releaseModalTrap();
   state.harnessAckModalOpen = false;
+  state.harnessNonprogrammingAckIntent = false;
   state.harnessToggleIntent = false;
   state.harnessSettingsEnabled = false;
 }
@@ -318,6 +337,7 @@ export async function applyHarnessSettings(
   patch: {
     enabled?: boolean;
     acknowledgements?: Record<string, boolean>;
+    nonprogrammingAcknowledgements?: Record<string, boolean>;
     repoAccessEnabled?: boolean;
   },
 ): Promise<void> {
