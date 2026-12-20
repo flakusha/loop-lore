@@ -5,7 +5,7 @@ import { safeResponseJson, } from "../../../utils";
 import type { MediaVariantsState, } from "../chat-actions/media-variants";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
-import type { ChatState, } from "../types";
+import type { ChatState, GalleryAsset, } from "../types";
 import { chatUtilsGalleryBatch, } from "./gallery-batch";
 
 /** Bubble-variant preview state owned by media-variants, reset here. */
@@ -18,7 +18,7 @@ export type ChatUtilsGallery = Partial<ChatState> & PreviewVariantState & ThisTy
 export const chatUtilsGallery: ChatUtilsGallery = {
   ...chatUtilsGalleryBatch,
 
-  getMediaStyle(asset: any, totalCount: number,): Record<string, string> {
+  getMediaStyle(asset: GalleryAsset, totalCount: number,): Record<string, string> {
     const style: Record<string, string> = {};
     // Media sizing follows the chat detailLevel: "Basic" renders media more
     // compactly; "Immersion" and "Detailed" share the default sizing.
@@ -48,10 +48,13 @@ export const chatUtilsGallery: ChatUtilsGallery = {
     return style;
   },
 
-  openMediaPreview(asset: any,) {
-    if (asset.type === "image") {
-      window.open(asset.url, "_blank", "noopener,noreferrer",);
-    }
+  /**
+   * Open an image asset in a new tab. Audio and video previews are unsupported
+   * here and intentionally do not open a window.
+   */
+  openMediaPreview(asset: GalleryAsset,): void {
+    if (asset.type !== "image") { return; }
+    window.open(asset.url, "_blank", "noopener,noreferrer",);
   },
 
   openAssetPreview(

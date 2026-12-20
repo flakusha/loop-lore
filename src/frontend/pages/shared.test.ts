@@ -133,12 +133,14 @@ function installDocument(doc: FakeDoc,): void {
 // ── pure helpers ────────────────────────────────────────────
 
 describeOrSkip("formatSize", () => {
-  test("formats bytes, KB, and MB; empty for zero", async () => {
+  test("formats bytes, KB, MB, GB, and TB", async () => {
     const { formatSize, } = await import("./shared");
-    expect(formatSize(0,),).toBe("",);
+    expect(formatSize(0,),).toBe("0 B",);
     expect(formatSize(512,),).toBe("512 B",);
     expect(formatSize(2048,),).toBe("2.0 KB",);
     expect(formatSize(3_145_728,),).toBe("3.0 MB",);
+    expect(formatSize(2_147_483_648,),).toBe("2.0 GB",);
+    expect(formatSize(1_099_511_627_776,),).toBe("1.0 TB",);
   });
 },);
 

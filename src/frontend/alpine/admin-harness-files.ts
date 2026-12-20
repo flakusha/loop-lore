@@ -12,6 +12,7 @@
  * helper against the server-seeded `__EDITOR_FILE_ROOT__`.
  */
 import { safeResponseJson, } from "../../utils";
+import { formatSize, } from "../../utils/format-size";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { editorUrl, joinEditorPath, } from "../open-in-editor";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, RUNS_URL, } from "./admin-harness-detail";
@@ -41,31 +42,12 @@ export interface SandboxFileRow extends SandboxEntry {
 }
 
 /**
- * Format a byte count for a table cell (dirs are listed with size 0).
- * @param bytes - file size in bytes.
- * @returns compact human string, e.g. `12 B` / `3.4 KB`.
- */
-export function formatBytes(bytes: number,): string {
-  if (!Number.isFinite(bytes,) || bytes < 0) { return "\u2014"; }
-  if (bytes < 1024) { return `${bytes} B`; }
-  const units = ["KB", "MB", "GB", "TB",];
-  let value = bytes;
-  let unit = -1;
-  do {
-    value /= 1024;
-    unit++;
-  } while (value >= 1024 && unit < units.length - 1);
-
-  return `${value.toFixed(1,)} ${units[unit]}`;
-}
-
-/**
  * Shape the wire entries into table rows.
  * @param body - decoded `/files` body.
  * @returns rows with pre-formatted sizes, so markup does no formatting.
  */
 export function buildFileRows(body: SandboxFilesBody,): SandboxFileRow[] {
-  return body.entries.map((entry,) => ({ ...entry, sizeLabel: formatBytes(entry.size,), }));
+  return body.entries.map((entry,) => ({ ...entry, sizeLabel: formatSize(entry.size,), }));
 }
 
 /**

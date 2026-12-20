@@ -13,12 +13,12 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { formatSize, } from "../../utils/format-size";
 import type { ApiFetchMock, } from "../tests/test-types";
 import {
   buildFileRows,
   classifySandboxFileRead,
   editorFileRoot,
-  formatBytes,
   type HarnessFilesState,
   loadHarnessFile,
   loadHarnessFiles,
@@ -95,26 +95,26 @@ function filesState(runId = "run-1",): HarnessFilesState {
   };
 }
 
-describe("formatBytes", () => {
+describe("formatSize", () => {
   test("bytes read in bytes", () => {
-    expect(formatBytes(0,),).toBe("0 B",);
-    expect(formatBytes(512,),).toBe("512 B",);
-    expect(formatBytes(1023,),).toBe("1023 B",);
+    expect(formatSize(0,),).toBe("0 B",);
+    expect(formatSize(512,),).toBe("512 B",);
+    expect(formatSize(1023,),).toBe("1023 B",);
   });
 
   test("larger sizes read in the biggest unit that fits", () => {
-    expect(formatBytes(1024,),).toBe("1.0 KB",);
-    expect(formatBytes(1024 * 1024,),).toBe("1.0 MB",);
-    expect(formatBytes(1024 ** 3,),).toBe("1.0 GB",);
-    expect(formatBytes(1024 ** 4,),).toBe("1.0 TB",);
+    expect(formatSize(1024,),).toBe("1.0 KB",);
+    expect(formatSize(1024 * 1024,),).toBe("1.0 MB",);
+    expect(formatSize(1024 ** 3,),).toBe("1.0 GB",);
+    expect(formatSize(1024 ** 4,),).toBe("1.0 TB",);
     // Past the largest unit the scale stops at TB.
-    expect(formatBytes(1024 ** 5,),).toBe("1024.0 TB",);
+    expect(formatSize(1024 ** 5,),).toBe("1024.0 TB",);
   });
 
   test("an impossible size renders a dash", () => {
-    expect(formatBytes(-1,),).toBe("—",);
-    expect(formatBytes(Number.NaN,),).toBe("—",);
-    expect(formatBytes(Number.POSITIVE_INFINITY,),).toBe("—",);
+    expect(formatSize(-1,),).toBe("—",);
+    expect(formatSize(Number.NaN,),).toBe("—",);
+    expect(formatSize(Number.POSITIVE_INFINITY,),).toBe("—",);
   });
 });
 

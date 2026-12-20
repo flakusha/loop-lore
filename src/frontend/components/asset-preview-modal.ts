@@ -8,6 +8,7 @@
  */
 
 import { safeResponseJson, } from "../../utils";
+import { formatSize, } from "../../utils/format-size";
 import { feFetch, } from "../fe-fetch";
 
 export interface PreviewAssetLike {
@@ -60,17 +61,6 @@ let previewSeq = 0;
 // Same monotonic idiom for the similar-assets search: opening or closing the
 // preview bumps it so a slow earlier response cannot write into a newer asset.
 let similarSeq = 0;
-
-/**
- * @param bytes
- */
-function formatSize(bytes: number,): string {
-  if (bytes == null) { return ""; }
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1024 * 1024) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  if (bytes < 1024 * 1024 * 1024) { return `${(bytes / 1024 / 1024).toFixed(1,)} MB`; }
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2,)} GB`;
-}
 
 /**
  * Open the asset preview modal with focus management.

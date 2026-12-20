@@ -11,6 +11,7 @@
  * @module alpine/model-manager
  */
 
+import { formatSize as sharedFormatSize, } from "../../utils/format-size";
 import { downloadCatalogEntry as runCatalogDownload, filenameFromUrl, } from "./catalog-download";
 import { detectLocalInferenceSupport, } from "./local-inference";
 import { type CatalogModel, fetchCapability, fetchCatalog, type LocalInferenceCapability, } from "./model-catalog";
@@ -225,10 +226,7 @@ export function createModelManager(deps: ModelManagerDeps = {},): ModelManagerSt
     },
 
     formatSize(bytes: number,): string {
-      if (bytes < 1024) { return `${bytes} B`; }
-      if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-      if (bytes < 1_073_741_824) { return `${(bytes / 1_048_576).toFixed(1,)} MB`; }
-      return `${(bytes / 1_073_741_824).toFixed(2,)} GB`;
+      return sharedFormatSize(bytes,);
     },
   };
 

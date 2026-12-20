@@ -30,16 +30,7 @@ export async function fetchPartial(path: string,): Promise<string | null> {
 // Re-exported from the canonical helper so callers in this module tree and
 // the chat renderers share one implementation.
 
-/**
- * @param bytes
- * @returns {string}
- */
-export function formatSize(bytes: number,): string {
-  if (!bytes) { return ""; }
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / 1_048_576).toFixed(1,)} MB`;
-}
+export { formatSize, } from "../../utils/format-size";
 
 // ── Card grid filtering ─────────────────────────────────────
 // Shared by character/world/asset list pages. Each page supplies its own

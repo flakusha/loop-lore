@@ -497,7 +497,7 @@ describe("openMediaPreview", () => {
     expect(opened,).toEqual([["https://x/y.png", "_blank", "noopener,noreferrer",],],);
   });
 
-  test("does nothing for non-image assets", () => {
+  test("leaves audio and video previews unsupported without opening a window", () => {
     const opened: unknown[][] = [];
     (globalThis as any).window = {
       open: (...args: unknown[]) => {
@@ -506,6 +506,7 @@ describe("openMediaPreview", () => {
     };
 
     (chatUtilsGallery as any).openMediaPreview({ type: "video", url: "https://x/v.mp4", },);
+    (chatUtilsGallery as any).openMediaPreview({ type: "audio", url: "https://x/a.mp3", },);
     expect(opened,).toEqual([],);
   });
 });
