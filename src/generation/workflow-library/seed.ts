@@ -171,10 +171,10 @@ function placeholderOverrides(body: WorkflowPayload["body"],): DeriveResult["ove
  * Convert one UI-format file against the pinned snapshot into a payload.
  *
  * Seed-time conversion policy (P4): conversion losses gate exactly like
- * ingest (P2) — any unresolved/pruned input skips the row, named; there
- * is no seed allowlist. Dead auxiliary nodes are pruned and logged
- * (file-loader plan §3.5) instead of rejecting the row; no-sink-at-all
- * still rejects. Parameters come from the body placeholders via the same
+ * ingest (P2) — any unresolved/pruned input on a surviving node skips
+ * the row, named; there is no seed allowlist. Dead auxiliary nodes are
+ * pruned and logged FIRST (file-loader plan §3.5), so losses recorded
+ * only on pruned nodes do not gate; no-sink-at-all still rejects. Parameters come from the body placeholders via the same
  * derivation the API path uses, so a converted row has the API row shape.
  * The acceptance probe (including the empty-combo check) must be green.
  */
@@ -199,22 +199,17 @@ async function readUiPayload(
     return { ok: false, reason: `conversion failed: ${error instanceof Error ? error.message : String(error,)}`, };
   }
 
-  const losses = [
-    ...converted.report.unresolvedInputs.map((loss,) => `unresolved input: ${loss.node}.${loss.input}`),
-    ...converted.report.prunedDangling.map((loss,) =>
-      `pruned dangling input: ${loss.node}.${loss.input} (from ${loss.from})`
-    ),
-  ];
-
-  if (losses.length > 0) { return { ok: false, reason: losses.join("; ",), }; }
-
   const body = { ...converted.graph, } as WorkflowPayload["body"];
   if (Object.keys(body,).length === 0) {
     return { ok: false, reason: "converted workflow has no nodes (placeholder graph, not a workflow)", };
   }
 
-  // Prune-and-log dead auxiliary nodes; converter-live control nodes stay
-  // (the editor submits them) and ride the converted-mode exemption.
+  // Prune-and-log dead auxiliary nodes BEFORE the loss gate: a loss on a
+  // node that does not survive into the row must not block it (§3.5).
+  // findDeadNodes already excludes TERMINAL_SINK_CLASSES, which spreads
+  // UNREFERENCED_LIVE_CLASSES, so the live-class filter/exemption below
+  // is defensive (vacuous today) — kept so a future findDeadNodes change
+  // cannot silently prune editor-live control nodes.
   const dead = findDeadNodes(body,);
   const pruned = dead.filter((nodeId,) => !UNREFERENCED_LIVE_CLASSES.has(body[nodeId]?.class_type ?? "",));
   for (const nodeId of pruned) { delete body[nodeId]; }
@@ -226,6 +221,18 @@ async function readUiPayload(
   }
 
   const unreferencedLive = dead.filter((nodeId,) => !pruned.includes(nodeId,));
+
+  // Loss gate (P2 semantics): losses naming surviving nodes skip the row.
+  const losses = [
+    ...converted.report.unresolvedInputs
+      .filter((loss,) => Object.hasOwn(body, loss.node,))
+      .map((loss,) => `unresolved input: ${loss.node}.${loss.input}`),
+    ...converted.report.prunedDangling
+      .filter((loss,) => Object.hasOwn(body, loss.node,))
+      .map((loss,) => `pruned dangling input: ${loss.node}.${loss.input} (from ${loss.from})`),
+  ];
+
+  if (losses.length > 0) { return { ok: false, reason: losses.join("; ",), }; }
 
   const derived = deriveParameters(id, body,);
   const payload: WorkflowPayload = {
@@ -248,6 +255,19 @@ async function readUiPayload(
     if (!probe.ok) { return { ok: false, reason: probe.errors.join("; ",), }; }
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error,), };
+  }
+
+  // M1(a): a converted video/audio row whose id names no image-edit
+  // category lands under the txt2img fallback (CATEGORIES has no
+  // video/audio member) — category drives provider dispatch, so make
+  // the mislabel loud in the log. (b) defaults-membership gating and
+  // (c) taxonomy widening are operator-policy follow-ups, deferred.
+  const outputKind = outputKindForUi(workflow,);
+  if (outputKind !== "image" && !CATEGORIES.includes(baseWorkflowId(id,) as ImageEditCategory,)) {
+    getLogger().child({ module: "workflow-library-seed", },).warn(
+      "converted non-image workflow seeded under txt2img category fallback",
+      { id, outputKind, category: payload.category, },
+    );
   }
 
   return { ok: true, payload, unreferencedLive, };

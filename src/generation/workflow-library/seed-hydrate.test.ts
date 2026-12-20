@@ -339,6 +339,133 @@ describe("seedWorkflowLibrary", () => {
     }
   });
 
+  it("does not let losses on pruned dead nodes gate, but live-node losses still skip", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-loss-",),);
+    try {
+      // Unresolved widget only on the dead aux node (id 3): pruned first,
+      // so the loss must not block the row.
+      await writeFile(
+        join(dir, "ui-loss-dead.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "hello", }, },
+            { id: 3, type: "LoadImage", widgets_values_named: { image: "unused.png", bogus_widget: "x", }, },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      // Same bogus widget on the surviving sink node: still gates.
+      await writeFile(
+        join(dir, "ui-loss-live.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "hello", }, },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", bogus_widget: "x", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toContain("ui-loss-dead",);
+      expect(outcome.imported,).not.toContain("ui-loss-live",);
+
+      const payload = JSON.parse((await workflowRowById("ui-loss-dead",)).payload,) as WorkflowPayload;
+      expect(Object.values(payload.body,).some((node,) => node.class_type === "LoadImage"),).toBe(false,);
+
+      const reasons = Object.fromEntries(outcome.skipped.map((s,) => [s.id, s.reason,]),);
+      expect(reasons["ui-loss-live"],).toContain("unresolved input: 2.bogus_widget",);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("seeds a UI audio-sink graph", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-audio-",),);
+    try {
+      await writeFile(
+        join(dir, "ui-audio.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "hello", }, },
+            {
+              id: 2,
+              type: "SaveAudio",
+              inputs: [{ name: "audio", type: "AUDIO", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "AUDIO",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toContain("ui-audio",);
+
+      const payload = JSON.parse((await workflowRowById("ui-audio",)).payload,) as WorkflowPayload;
+      expect(Object.values(payload.body,).some((node,) => node.class_type === "SaveAudio"),).toBe(true,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("skips a UI empty-combo workflow by name and inserts no row", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-ui-empty-combo-",),);
+    try {
+      await writeFile(
+        join(dir, "ui-empty-combo.json",),
+        JSON.stringify({
+          nodes: [
+            {
+              id: 1,
+              type: "ControlNetLoader",
+              widgets_values_named: { control_net_name: "{{control_net_name}}", },
+            },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual([],);
+
+      const reasons = Object.fromEntries(outcome.skipped.map((s,) => [s.id, s.reason,]),);
+      expect(reasons["ui-empty-combo"],).toContain("empty-combo",);
+      expect(reasons["ui-empty-combo"],).toContain("1.control_net_name (ControlNetLoader)",);
+
+      const row = await db
+        .selectFrom("prompt_templates",)
+        .select("id",)
+        .where("id", "=", "ui-empty-combo",)
+        .executeTakeFirst();
+
+      expect(row,).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
   it("rejects Note-only UI placeholders and unknown-class UI graphs by name", async () => {
     await mkdir(".tmp", { recursive: true, },);
     const dir = await mkdtemp(join(".tmp", "wf-seed-ui-bad-",),);

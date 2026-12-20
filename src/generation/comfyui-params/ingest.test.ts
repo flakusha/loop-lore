@@ -86,6 +86,57 @@ describe("ingestWorkflow", () => {
     expect("row" in result,).toBe(false,);
   });
 
+  it("returns no row for a bound empty-combo input", () => {
+    const snapshot: ObjectInfoSnapshot = {
+      ControlNetLoader: {
+        input: { required: { control_net_name: [[],], }, },
+        input_order: { required: ["control_net_name",], },
+      },
+      SaveImage: {
+        input: {
+          required: { images: ["IMAGE",], },
+          optional: { filename_prefix: ["STRING",], },
+        },
+        input_order: { required: ["images",], optional: ["filename_prefix",], },
+      },
+    };
+
+    const workflow = {
+      nodes: [
+        {
+          id: 1,
+          type: "ControlNetLoader",
+          title: "[p] control",
+          inputs: [{ name: "control_net_name", type: "COMBO", link: null, widget: { name: "control_net_name", }, },],
+          widgets_values_named: { control_net_name: "model.safetensors", },
+        },
+        {
+          id: 2,
+          type: "SaveImage",
+          inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+          widgets_values_named: { filename_prefix: "out", },
+        },
+      ],
+      links: [[10, 1, 0, 2, 0, "IMAGE",],],
+    } as unknown as UiWorkflow;
+
+    const result = ingestWorkflow({
+      workflow,
+      workflowId: "empty-combo",
+      snapshot,
+      expectedOutputKind: "image",
+      category: "txt2img",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    expect("row" in result,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.probe.errors.some((error,) =>
+      error.includes("empty-combo",) &&
+      error.includes("1.control_net_name (ControlNetLoader)",)
+    ),).toBe(true,);
+  });
+
   it("keeps operator labels on idempotent re-ingest", () => {
     const first = ingestWorkflow({
       workflow: markedWorkflow(),

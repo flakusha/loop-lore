@@ -173,6 +173,10 @@ describe("runAcceptanceProbe", () => {
       error.includes("empty-combo",) &&
       error.includes("1.control_net_name",) && error.includes("ControlNetLoader",)
     ),).toBe(true,);
+
+    const withOpts = runAcceptanceProbe(comboOptions([[], { tooltip: "no models installed", },], parameter,),);
+    expect(withOpts.ok,).toBe(false,);
+    expect(withOpts.errors.some((error,) => error.includes("empty-combo",)),).toBe(true,);
   });
 
   it("does not fail a bare-tag combo (options unknown, not empty)", () => {
