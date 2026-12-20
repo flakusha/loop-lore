@@ -27,7 +27,11 @@ interface WorkflowMeta {
   mtime: number;
 }
 
-/** Loader dirs when none are configured: env operator folder, then shipped. */
+/**
+ * Loader dirs when none are configured: env operator folder (cwd-relative
+ * when relative — see workflow-library/folder.ts), then the shipped
+ * corpus via the same anchored constant the seed resolves.
+ */
 function defaultLoaderDirs(): string[] {
   const fromEnv = process.env[WORKFLOWS_DIR_ENV]?.trim();
   return fromEnv ? [fromEnv, DEFAULT_WORKFLOWS_DIR,] : [DEFAULT_WORKFLOWS_DIR,];

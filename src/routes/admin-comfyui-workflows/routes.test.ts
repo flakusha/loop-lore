@@ -19,10 +19,13 @@ import { mkdtemp, readFile, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
+import { WORKFLOWS_DIR_ENV, } from "../../generation/workflow-library/folder";
 import { validateWorkflowPayload, } from "../../generation/workflow-library/validate";
+import { resetWorkflowLoaderForTests, } from "../../generation/workflow-loader/loader";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { adminSurface, } from "../v1/admin-surface";
+import { runFolderSeed, } from "./folder";
 import { adminComfyuiWorkflowRoutes, } from "./index";
 import { licenseValue, paramsReviewedValue, } from "./shared";
 
@@ -678,6 +681,50 @@ describe("admin ComfyUI workflow routes — folder pointer", () => {
       expect(stored?.value,).toBe(dir,);
     } finally {
       await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("refuses non-admins on POST /folder/seed", async () => {
+    const res = await appFor("user",).handle(
+      new Request(`http://localhost${FOLDER}/seed`, {
+        method: "POST",
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  it("refuses PUT set and clear while the env override is set", async () => {
+    const prev = process.env[WORKFLOWS_DIR_ENV];
+    process.env[WORKFLOWS_DIR_ENV] = tmpdir();
+    try {
+      const set = await putFolder({ dir: tmpdir(), },);
+      expect(set.status,).toBe(400,);
+      expect(String(set.json.error,),).toContain("unset it to change the workflows folder from the UI",);
+      const clear = await putFolder({ dir: null, },);
+      expect(clear.status,).toBe(400,);
+      const row = await db.selectFrom("system_config",).selectAll()
+        .where("key", "=", "comfyui.workflows_dir",).executeTakeFirst();
+
+      expect(row,).toBeUndefined();
+    } finally {
+      if (prev === undefined) { delete process.env[WORKFLOWS_DIR_ENV]; }
+      else { process.env[WORKFLOWS_DIR_ENV] = prev; }
+    }
+  });
+
+  it("runFolderSeed reports seed_error instead of throwing when the DB fails", async () => {
+    const broken = {
+      selectFrom: () => {
+        throw new Error("db gone",);
+      },
+    } as unknown as Kysely<DB>;
+
+    try {
+      const result = await runFolderSeed(broken,);
+      expect("seed_error" in result && result.seed_error,).toContain("db gone",);
+    } finally {
+      resetWorkflowLoaderForTests();
     }
   });
 

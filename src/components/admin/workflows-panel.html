@@ -52,6 +52,7 @@
           <input
             class="form-input"
             style="font-size: 13px; flex: 1; min-width: 240px"
+            aria-label="Operator ComfyUI workflows folder path"
             x-model="workflowFolderDir"
             placeholder="Absolute path to your ComfyUI export folder, e.g. /home/me/comfyui/workflows"
           />
@@ -84,6 +85,22 @@
           <ul style="margin: 0; padding-left: var(--space-5); font-size: 12px; color: var(--color-danger, #dc3545)">
             <template x-for="(message, index) in workflowFolderErrors" :key="index">
               <li x-text="message"></li>
+            </template>
+          </ul>
+        </div>
+        <div
+          x-show="workflowSeedError"
+          style="margin-top: var(--space-3); font-size: 12px; color: var(--color-danger, #dc3545)"
+        >
+          Seed failed: <span x-text="workflowSeedError"></span>
+        </div>
+        <div x-show="seedSkippedWorkflows.length > 0" style="margin-top: var(--space-3)">
+          <div style="font-size: 12px; font-weight: 600">
+            <span x-text="seedSkippedWorkflows.length"></span> workflow(s) skipped by the last seed
+          </div>
+          <ul style="margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: 12px; color: var(--text-secondary)">
+            <template x-for="skipped in seedSkippedWorkflows" :key="skipped.id">
+              <li><code x-text="skipped.id"></code> — <span x-text="skipped.reason"></span></li>
             </template>
           </ul>
         </div>

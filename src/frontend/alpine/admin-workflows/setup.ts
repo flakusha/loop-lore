@@ -22,6 +22,8 @@ function applyFolder(state: AdminWorkflows, data: WorkflowFolder,): void {
   state.workflowFolder = data;
   state.workflowFolderDir = data.dir ?? "";
   state.pendingWorkflows = data.pending;
+  state.seedSkippedWorkflows = data.seed?.skipped ?? [];
+  state.workflowSeedError = data.seed_error ?? "";
 }
 
 export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflows> = {
@@ -32,6 +34,8 @@ export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflo
   savingWorkflowFolder: false,
   seedingWorkflows: false,
   pendingWorkflows: [],
+  seedSkippedWorkflows: [],
+  workflowSeedError: "",
 
   /**
    * @returns {Promise<void>}

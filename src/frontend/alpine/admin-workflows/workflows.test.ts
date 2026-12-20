@@ -45,6 +45,9 @@ afterEach(() => {
   adminWorkflows.workflowForm = emptyWorkflowForm();
   adminWorkflows.workflowFormErrors = [];
   adminWorkflows.savingWorkflow = false;
+  adminWorkflows.workflowExposure = [];
+  adminWorkflows.seedSkippedWorkflows = [];
+  adminWorkflows.workflowSeedError = "";
 },);
 
 const row = {
@@ -258,13 +261,28 @@ describe("adminWorkflows.openWorkflowEdit", () => {
     expect(JSON.parse(adminWorkflows.workflowForm.parametersJson,)[0].name,).toBe("steps",);
   });
 
-  test("keeps the form open and shows the error when the row is gone", async () => {
+  test("clears the previous row and shows the error when the row is gone", async () => {
     handler = async () =>
       Response.json({ error: "Workflow wf1 not found", code: "NOT_FOUND", meta: {}, }, { status: 404, },);
+
+    adminWorkflows.workflowForm = { ...emptyWorkflowForm(), id: "stale-id", name: "Stale row", };
+    adminWorkflows.workflowExposure = [{
+      name: "steps",
+      type: "number",
+      label: "Steps",
+      binding: "—",
+      defaultText: "20",
+      optionsText: "—",
+    },];
 
     await adminWorkflows.openWorkflowEdit("wf1",);
     expect(adminWorkflows.showWorkflowForm,).toBe(true,);
     expect(adminWorkflows.workflowFormErrors,).toEqual(["Workflow wf1 not found",],);
+    // A failed load must not leave the previous row's id/name behind:
+    // Save would otherwise update the wrong workflow.
+    expect(adminWorkflows.workflowForm.id,).toBe("",);
+    expect(adminWorkflows.workflowForm.name,).toBe("",);
+    expect(adminWorkflows.workflowExposure,).toEqual([],);
   });
 });
 
@@ -314,7 +332,11 @@ describe("adminWorkflows folder pointer", () => {
         ? Response.json({
           ...folderBody,
           pending: [],
-          seed: { imported: ["folder-ui",], repaired: [], skipped: [], },
+          seed: {
+            imported: ["folder-ui",],
+            repaired: [],
+            skipped: [{ id: "folder-bad", reason: "dead node(s) not linked into the graph: 9", },],
+          },
         },)
         : Response.json({ workflows: [], total: 0, comfyui_reachable: false, },);
 
@@ -322,5 +344,8 @@ describe("adminWorkflows folder pointer", () => {
     expect(calls[0]!.url,).toBe("/api/v1/admin/comfyui-workflows/folder/seed",);
     expect(calls[0]!.opts.method,).toBe("POST",);
     expect(adminWorkflows.pendingWorkflows,).toEqual([],);
+    expect(adminWorkflows.seedSkippedWorkflows,).toEqual([
+      { id: "folder-bad", reason: "dead node(s) not linked into the graph: 9", },
+    ],);
   });
 });

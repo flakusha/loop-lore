@@ -10,6 +10,7 @@
 import { Database, } from "bun:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Kysely, } from "kysely";
+import { existsSync, } from "node:fs";
 import { mkdtemp, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, resolve, } from "node:path";
@@ -103,6 +104,20 @@ describe("resolveWorkflowDirs", () => {
   it("drops a missing operator folder instead of throwing (boot invariant)", async () => {
     await setRow(join(tmpdir(), "wf-folder-gone-", String(Date.now(),),),);
     expect(await resolveWorkflowDirs(db, { env: {}, },),).toEqual([resolve(DEFAULT_WORKFLOWS_DIR,),],);
+  });
+
+  it("anchors the shipped corpus to the repo, independent of cwd", async () => {
+    const prev = process.cwd();
+    const foreign = await mkdtemp(join(tmpdir(), "wf-cwd-",),);
+    process.chdir(foreign,);
+    try {
+      const dirs = await resolveWorkflowDirs(db, { env: {}, },);
+      expect(dirs,).toEqual([DEFAULT_WORKFLOWS_DIR,],);
+      expect(existsSync(join(DEFAULT_WORKFLOWS_DIR, "sdxl-v1.json",),),).toBe(true,);
+    } finally {
+      process.chdir(prev,);
+      await rm(foreign, { recursive: true, force: true, },);
+    }
   });
 
   it("an explicit directory is the only scan dir", async () => {

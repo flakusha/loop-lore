@@ -47,6 +47,16 @@ export const PendingWorkflowSchema = Type.Object({
   format: Type.String(),
 },);
 
+/** One seed outcome, as SeedOutcome in workflow-library/seed.ts serves it. */
+export const SeedOutcomeSchema = Type.Object({
+  imported: Type.Array(Type.String(),),
+  repaired: Type.Array(Type.String(),),
+  skipped: Type.Array(Type.Object({
+    id: Type.String(),
+    reason: Type.String(),
+  },),),
+},);
+
 /** `GET|PUT /api/v1/admin/comfyui-workflows/folder` body (seed optional). */
 export const WorkflowFolderResponseSchema = Type.Object({
   dir: Type.Union([Type.String(), Type.Null(),],),
@@ -54,7 +64,8 @@ export const WorkflowFolderResponseSchema = Type.Object({
   effective_dirs: Type.Array(Type.String(),),
   default_dir: Type.String(),
   pending: Type.Array(PendingWorkflowSchema,),
-  seed: Type.Optional(Type.Unknown(),),
+  seed: Type.Optional(SeedOutcomeSchema,),
+  seed_error: Type.Optional(Type.String(),),
 },);
 
 /** `GET /api/v1/admin/comfyui-workflows` body. */

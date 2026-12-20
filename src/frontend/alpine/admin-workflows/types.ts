@@ -89,6 +89,8 @@ export interface AdminWorkflows {
   savingWorkflowFolder: boolean;
   seedingWorkflows: boolean;
   pendingWorkflows: WorkflowFolder["pending"];
+  seedSkippedWorkflows: { id: string; reason: string }[];
+  workflowSeedError: string;
 
   // ── Editor state ────────────────────────────────────
   workflowExposure: ExposedParameterRow[];

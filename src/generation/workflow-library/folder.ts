@@ -20,8 +20,12 @@ import { getLogger, } from "../../logger";
 export const WORKFLOWS_DIR_KEY = "comfyui.workflows_dir";
 /** Env override; wins over the system_config row. */
 export const WORKFLOWS_DIR_ENV = "LOOP_LORE_COMFYUI_WORKFLOWS_DIR";
-/** Shipped corpus directory (relative to the project root). */
-export const DEFAULT_WORKFLOWS_DIR = "configs/workflows";
+/**
+ * Shipped corpus directory, anchored to this file — never cwd-relative,
+ * so the seed and loader find it whatever directory the server was
+ * launched from (precedent: workflow-selection.ts getWorkflowDefaults).
+ */
+export const DEFAULT_WORKFLOWS_DIR = resolve(import.meta.dir, "../../../configs/workflows",);
 /** Where a configured operator folder came from. */
 export type WorkflowsDirSource = "env" | "system_config";
 /** A configured operator folder plus its provenance. */
@@ -42,6 +46,11 @@ async function isDirectory(path: string,): Promise<boolean> {
 /**
  * The operator folder from env or system_config, or null when unset.
  * Never throws: a missing table or row degrades to "unset".
+ *
+ * Relative env/setting values resolve against the process cwd by design
+ * (the operator launches the server from the project root). Values
+ * stored through the admin PUT are already absolutized by
+ * validateWorkflowsDir, and the shipped default is anchored above.
  * @param database - Kysely handle; omit to consult env only
  * @param env - Environment snapshot (injectable for tests)
  * @returns {Promise<ConfiguredWorkflowsDir | null>}

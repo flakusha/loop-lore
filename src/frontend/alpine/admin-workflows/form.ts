@@ -215,6 +215,10 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
    * @returns {Promise<void>}
    */
   async openWorkflowEdit(id: string,) {
+    // Reset before fetching: a failed load must never leave a previous
+    // row's id in the form, or Save would target the wrong workflow.
+    this.workflowForm = emptyWorkflowForm();
+    this.workflowExposure = [];
     this.workflowFormErrors = [];
     this.showWorkflowForm = true;
     try {

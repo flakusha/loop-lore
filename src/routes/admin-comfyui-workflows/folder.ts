@@ -22,8 +22,10 @@ import {
   DEFAULT_WORKFLOWS_DIR,
   resolveConfiguredWorkflowsDir,
   resolveWorkflowDirs,
+  type SeedOutcome,
   seedWorkflowLibrary,
   validateWorkflowsDir,
+  WORKFLOWS_DIR_ENV,
   WORKFLOWS_DIR_KEY,
 } from "../../generation/workflow-library";
 import { jsonParseOr, } from "../../utils";
@@ -85,9 +87,29 @@ async function pendingWorkflows(database: Kysely<DB>, dirs: string[],): Promise<
  * @param seed - Seed outcome to echo, when this call ran the seed
  * @returns {Promise<Record<string, unknown>>}
  */
+/** The seed half of a folder response: the outcome, or why it failed. */
+export type FolderSeedResult = { seed: SeedOutcome } | { seed_error: string };
+
+/**
+ * Run the seed without letting a failure mask a committed folder write:
+ * the system_config write has already landed by the time this runs, so a
+ * seed throw becomes a `seed_error` field on the folder state, not a 500.
+ * @param database - Kysely handle
+ * @returns {Promise<FolderSeedResult>}
+ */
+export async function runFolderSeed(database: Kysely<DB>,): Promise<FolderSeedResult> {
+  try {
+    return { seed: await seedWorkflowLibrary(database,), };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error,);
+    log().error("workflows seed failed after folder write", error instanceof Error ? error : undefined,);
+    return { seed_error: reason, };
+  }
+}
+
 async function folderState(
   database: Kysely<DB>,
-  seed?: Awaited<ReturnType<typeof seedWorkflowLibrary>>,
+  seedResult?: FolderSeedResult,
 ): Promise<Record<string, unknown>> {
   const configured = await resolveConfiguredWorkflowsDir(database,);
   const dirs = await resolveWorkflowDirs(database,);
@@ -97,7 +119,7 @@ async function folderState(
     effective_dirs: dirs,
     default_dir: DEFAULT_WORKFLOWS_DIR,
     pending: await pendingWorkflows(database, dirs,),
-    ...(seed === undefined ? {} : { seed, }),
+    ...(seedResult === undefined ? {} : seedResult),
   };
 }
 
@@ -131,6 +153,16 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
               const { dir, } = ctx.body;
+              // The env override wins over the stored row at resolution
+              // time, so a UI write here would be silently shadowed.
+              // Refuse both set and clear while it is set.
+              const envDir = process.env[WORKFLOWS_DIR_ENV]?.trim();
+              if (envDir) {
+                return workflowInvalid([
+                  `${WORKFLOWS_DIR_ENV} is set (${envDir}); unset it to change the workflows folder from the UI`,
+                ],);
+              }
+
               if (dir === null) {
                 await deleteConfig(database, WORKFLOWS_DIR_KEY,);
                 log().info("cleared operator workflows folder", { by: userId, },);
@@ -141,8 +173,7 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
                 log().info("set operator workflows folder", { by: userId, dir: checked.dir, },);
               }
 
-              const outcome = await seedWorkflowLibrary(database,);
-              return jsonResponse(await folderState(database, outcome,),);
+              return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
             },
             {
               body: FolderBody,
@@ -160,8 +191,7 @@ export function folderRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
             async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
-              const outcome = await seedWorkflowLibrary(database,);
-              return jsonResponse(await folderState(database, outcome,),);
+              return jsonResponse(await folderState(database, await runFolderSeed(database,),),);
             },
             { response: { 200: t.Unknown(), 401: ErrorResponse, 403: ErrorResponse, }, },
           ),)
