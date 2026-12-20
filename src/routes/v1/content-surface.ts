@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * v1 contentSurface barrel (split out: one Elysia chain per file keeps TS2589 away).
  */
-import { Elysia, } from "elysia";
-import { loraRoutes, } from "../../../src/generation/lora/routes";
 import type { RegisterPluginsOpts, } from "../../app/register-plugins";
-import { assetRoutes, } from "../../assets/controller";
-import { mattingRoutes, } from "../../assets/matting-routes";
-import { featuresForOpts, } from "../../features/surface";
-import { generationRoutes, } from "../../generation/controller";
-import { imageEditRoutes, } from "../../image-edit/routes";
-import { personaRoutes, } from "../../personas/controller";
+import { Elysia, } from "elysia";
 import { activityRoutes, } from "../activity";
 import { activityStreamRoutes, } from "../activity-stream";
 import { analyticsRoutes, } from "../analytics";
 import { assetFaceAnchorRoutes, } from "../asset-face-anchor";
 import { assetReviewRoutes, } from "../asset-reviews";
+import { assetRoutes, } from "../../assets/controller";
 import { assetTagRoutes, } from "../asset-tags";
 import { assetsRoutes, } from "../assets";
 import { blogRoutes, } from "../blog";
 import { comfyuiBuilderRoutes, } from "../comfyui-builder";
 import { comparisonsExportRoutes, } from "../comparisons-export";
+import { embedText, } from "../../memory/embed-provider";
+import { featuresForOpts, } from "../../features/surface";
 import { generationCompareRoutes, } from "../generation/compare";
+import { generationRoutes, } from "../../generation/controller";
 import { gifSearchRoutes, } from "../gifs/search";
-import { modelComparisonsRoutes, } from "../model-comparisons";
+import { imageEditRoutes, } from "../../image-edit/routes";
+import { loraRoutes, } from "../../../src/generation/lora/routes";
+import { mattingRoutes, } from "../../assets/matting-routes";
 import { modelComparisonsAnalyticsRoutes, } from "../model-comparisons-analytics";
+import { modelComparisonsRoutes, } from "../model-comparisons";
 import { notificationsRoutes, } from "../notifications";
-import { nsfwRoutes, } from "../nsfw";
 import { nsfwModerationRoutes, } from "../nsfw-moderation";
+import { nsfwRoutes, } from "../nsfw";
+import { personaRoutes, } from "../../personas/controller";
 import { proactiveMessagingRoutes, } from "../proactive-messaging";
-import { ragRoutes, } from "../rag";
 import { promptTemplateRoutes, } from "../templates";
+import { ragRoutes, } from "../rag";
 
 /**
  * @param {RegisterPluginsOpts} opts
@@ -76,7 +76,7 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
     .use(modelComparisonsAnalyticsRoutes({ database, }, prefix,),)
     .use(comparisonsExportRoutes({ database, }, prefix,),)
     .use(promptTemplateRoutes({ database, }, prefix,),)
-    .use(ragRoutes({ database, }, prefix,),);
+    .use(ragRoutes({ database, embed: embedText, }, prefix,),);
 
   return app;
 }

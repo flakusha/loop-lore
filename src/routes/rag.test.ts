@@ -6,6 +6,7 @@ import { Elysia, } from "elysia";
 import { type Kysely, sql, } from "kysely";
 import { WorldVisibility, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
+import type { EmbedFn, } from "../rag/ingest/types";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import { ragRoutes, } from "./rag";
@@ -18,10 +19,10 @@ let otherId: string;
 let worldId: string;
 let otherWorldId: string;
 
-function appAs(userId: string | null,): Elysia {
+function appAs(userId: string | null, embed?: EmbedFn,): Elysia {
   return new Elysia({ name: "test-rag", },)
     .derive(() => ({ userId, userRole: "user", }))
-    .use(ragRoutes({ database: db, }, "/api",),) as unknown as Elysia;
+    .use(ragRoutes({ database: db, ...(embed !== undefined ? { embed, } : {}), }, "/api",),) as unknown as Elysia;
 }
 
 function send(app: Elysia, path: string, init?: RequestInit,): Promise<Response> {
@@ -264,5 +265,35 @@ describe("rag routes", () => {
     } finally {
       await destroyTestDb(broken,);
     }
+  });
+
+  test("stores embeddings and embeds the retrieval query when an embedder is configured", async () => {
+    const embedded: string[] = [];
+    const embed: EmbedFn = async (text,) => {
+      embedded.push(text,);
+      return new Float32Array([1, 0,],);
+    };
+
+    const app = appAs(ownerId, embed,);
+    const response = await uploadJson(app, {
+      worldId,
+      sourceId: "tide-vector",
+      title: "Tide Vector",
+      text: "The tide gate opens at dusk.",
+    },);
+
+    expect(response.status,).toBe(201,);
+    const uploaded = await response.json() as { documentId: string; embeddingIds: string[] };
+    expect(uploaded.embeddingIds,).toHaveLength(1,);
+    const stored = await db.selectFrom("rag_chunk_embeddings",).select("chunk_id",).execute();
+    expect(stored.map((row,) => row.chunk_id),).toEqual(uploaded.embeddingIds,);
+
+    embedded.length = 0;
+    const retrieved = await send(app, `/api/rag/retrieve?q=tide%20gate&worldId=${worldId}`,);
+    expect(retrieved.status,).toBe(200,);
+    expect(embedded,).toEqual(["tide gate",],);
+
+    const body = await retrieved.json() as { chunks: Array<{ documentId: string }> };
+    expect(body.chunks.map((chunk,) => chunk.documentId),).toContain(uploaded.documentId,);
   });
 });
