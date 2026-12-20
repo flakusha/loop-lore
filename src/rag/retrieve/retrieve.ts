@@ -32,6 +32,19 @@ import {
 } from "./types";
 import { scanVectorCandidates, } from "./vector";
 
+import { recordRagRetrieve, } from "../../observability/rag-counters";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Hybrid RAG retrieval: scoped FTS + exact cosine candidates, fused, then
+ * optionally reranked and packed into a token budget.
+ *
+ * Every query is scope-filtered before ranking (default deny) and returns
+ * citation-ready chunk records. Empty queries, missing scope, or no hits
+ * return `[]` instead of throwing.
+ */
+
 /** Candidate pool = requested results × this multiplier. */
 const CANDIDATE_MULTIPLIER = 4;
 /** Floor for the candidate pool so tiny topK values still fuse meaningfully. */
@@ -163,20 +176,30 @@ export async function retrieveRagContext(
   query: string,
   opts: RetrieveOpts = {},
 ): Promise<RetrievedChunk[]> {
+  const startedAt = performance.now();
   const timeoutMs = opts.timeoutMs;
-  if (timeoutMs === undefined || !Number.isFinite(timeoutMs,) || timeoutMs <= 0) {
-    return retrieveRagContextInner(db, query, opts,);
-  }
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const timeout = new Promise<never>((_, reject,) => {
-      timer = setTimeout(() => reject(new Error(`rag retrieval exceeded time cap of ${timeoutMs}ms`,),), timeoutMs,);
-    },);
+    if (timeoutMs === undefined || !Number.isFinite(timeoutMs,) || timeoutMs <= 0) {
+      const direct = await retrieveRagContextInner(db, query, opts,);
+      recordRagRetrieve(performance.now() - startedAt, direct.length,);
+      return direct;
+    }
 
-    return await Promise.race([retrieveRagContextInner(db, query, opts,), timeout,],);
-  } finally {
-    clearTimeout(timer,);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject,) => {
+        timer = setTimeout(() => reject(new Error(`rag retrieval exceeded time cap of ${timeoutMs}ms`,),), timeoutMs,);
+      },);
+
+      const results = await Promise.race([retrieveRagContextInner(db, query, opts,), timeout,],);
+      recordRagRetrieve(performance.now() - startedAt, results.length,);
+      return results;
+    } finally {
+      clearTimeout(timer,);
+    }
+  } catch (err) {
+    recordRagRetrieve(performance.now() - startedAt, 0,);
+    throw err;
   }
 }
 

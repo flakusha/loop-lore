@@ -25,8 +25,25 @@ import type { RagRerankFn, RetrievedChunk, RetrieveOpts, } from "./retrieve/type
 
 export * from "./ingest/ingest";
 
-import { recordRagEmbedFailure, recordRagIngest, recordRagRetrieve, } from "../observability/rag-counters";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * RAG service facade: one small object for routes, prompt sections, and the
+ * OpenWebUI ingest adapter. No DI framework - callers pass the db and the
+ * optional embed/rerank hooks once.
+ */
+export * from "./ingest/ingest";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * RAG service facade: one small object for routes, prompt sections, and the
+ * OpenWebUI ingest adapter. No DI framework - callers pass the db and the
+ * optional embed/rerank hooks once.
+ */
+export * from "./ingest/ingest";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -62,41 +79,18 @@ export interface RagService {
  * @returns retrieve/ingest facade
  */
 export function createRagService(options: RagServiceOptions,): RagService {
-  const retrieve = async (query: string, opts: RetrieveOpts = {},): Promise<RetrievedChunk[]> => {
+  const retrieve = (query: string, opts: RetrieveOpts = {},): Promise<RetrievedChunk[]> => {
     const merged: RetrieveOpts = { ...opts, };
     if (merged.embed === undefined && options.embed !== undefined) { merged.embed = options.embed; }
     if (merged.rerankFn === undefined && options.rerank !== undefined) { merged.rerankFn = options.rerank; }
     if (merged.model === undefined && options.model !== undefined) { merged.model = options.model; }
-    // Counts-only observation for the opt-in /metrics RAG families: latency
-    // and hit/no-hit, never the query text (RD-9).
-    const startedAt = performance.now();
-    try {
-      const chunks = await retrieveRagContext(options.db, query, merged,);
-      recordRagRetrieve(performance.now() - startedAt, chunks.length,);
-      return chunks;
-    } catch (err) {
-      recordRagRetrieve(performance.now() - startedAt, 0,);
-      throw err;
-    }
+    return retrieveRagContext(options.db, query, merged,);
   };
 
-  const ingest = async (input: RagDocumentInput, ingestOptions: IngestOptions = {},): Promise<IngestResult> => {
+  const ingest = (input: RagDocumentInput, ingestOptions: IngestOptions = {},): Promise<IngestResult> => {
     const merged: IngestOptions = { ...ingestOptions, };
     if (merged.model === undefined && options.model !== undefined) { merged.model = options.model; }
-    const embed = options.embed ?? embedText;
-    // Count embed failures without swallowing them: the ingest still fails.
-    const countingEmbed: EmbedFn = async (text,) => {
-      try {
-        return await embed(text,);
-      } catch (err) {
-        recordRagEmbedFailure();
-        throw err;
-      }
-    };
-
-    const result = await ingestRagDocument(options.db, countingEmbed, input, merged,);
-    if (result.status === "ingested") { recordRagIngest(result.chunks,); }
-    return result;
+    return ingestRagDocument(options.db, options.embed ?? embedText, input, merged,);
   };
 
   const remove = (sourceKind: RagDocumentInput["sourceKind"], sourceId: string,) =>

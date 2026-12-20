@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db";
+import { ragCounterSamples, resetRagCounters, } from "../../observability/rag-counters";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { chunkText, } from "./chunk";
 import { ingestRagDocument, } from "./ingest";
@@ -279,5 +280,29 @@ describe("ingestRagDocument", () => {
       .executeTakeFirst();
 
     expect(row,).toBeUndefined();
+  });
+});
+
+describe("ingest metric counters", () => {
+  const counter = (name: string,): number => new Map(ragCounterSamples(),).get(name,) ?? -1;
+
+  test("counts one ingested document and its chunks exactly once", async () => {
+    resetRagCounters();
+    const result = await ingestRagDocument(db, fakeEmbed, doc(), { model: "fake-model", },);
+
+    expect(result.status,).toBe("ingested",);
+    expect(counter("loop_lore_rag_documents_ingested_total",),).toBe(1,);
+    expect(counter("loop_lore_rag_chunks_stored_total",),).toBe(result.chunks,);
+  });
+
+  test("counts one embed failure and keeps the failed-result contract", async () => {
+    resetRagCounters();
+    const failing: EmbedFn = () => Promise.reject(new Error("provider unavailable",),);
+    const result = await ingestRagDocument(db, failing, doc(), { model: "fake-model", },);
+
+    expect(result.status,).toBe("failed",);
+    expect(result.reason,).toStartWith("embedding_failed:",);
+    expect(counter("loop_lore_rag_embed_failures_total",),).toBe(1,);
+    expect(counter("loop_lore_rag_documents_ingested_total",),).toBe(0,);
   });
 });

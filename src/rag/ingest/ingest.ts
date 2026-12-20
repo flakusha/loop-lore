@@ -19,6 +19,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db";
 import { resolveEmbedModel, } from "../../memory/embed-provider";
+import { recordRagEmbedFailure, recordRagIngest, } from "../../observability/rag-counters";
 import { jsonStringifyOr, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
 import { chunkText, } from "./chunk";
@@ -104,6 +105,7 @@ export async function ingestRagDocument(
     try {
       for (const chunk of chunks) { vectors.push(await embed(chunk.content,),); }
     } catch (error) {
+      recordRagEmbedFailure();
       const message = error instanceof Error ? error.message : String(error,);
       return failed(`embedding_failed: ${message}`, documentId,);
     }
@@ -197,6 +199,7 @@ export async function ingestRagDocument(
     }
   },);
 
+  recordRagIngest(chunks.length,);
   return { documentId, status: "ingested", chunks: chunks.length, embeddingIds, };
 }
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+import type { EmbedFn, RagScope, } from "../ingest/types";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { createRagService, } from "../service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { ingestRagDocument, } from "../ingest/ingest";
-import type { EmbedFn, RagScope, } from "../ingest/types";
-import { createRagService, } from "../service";
+import { ragRetrieveLatency, ragRetrieveResultSamples, resetRagCounters, } from "../../observability/rag-counters";
 import { retrieveRagContext, } from "./retrieve";
 
 const MODEL = "fake-embed";
@@ -391,5 +391,26 @@ describe("retrieveRagContext", () => {
     const chunks = await service.retrieve("alpha", { scope: SCOPE, },);
     expect(chunks,).toHaveLength(1,);
     expect(chunks[0]!.sourceId,).toBe("svc-1",);
+  });
+});
+
+describe("retrieve metric counters", () => {
+  test("counts each direct retrieval once as hit or no-hit", async () => {
+    resetRagCounters();
+    await ingestDoc({ sourceId: "counted", text: "tide bell", vector: [1, 0,], },);
+
+    await retrieveRagContext(fixture.db, "tide bell", { scope: SCOPE, model: MODEL, embed: embedQuery, },);
+    await retrieveRagContext(fixture.db, "tide bell", {
+      scope: { userId: "user-2", },
+      model: MODEL,
+      embed: embedQuery,
+    },);
+
+    const results = new Map(ragRetrieveResultSamples(),);
+    const latency = ragRetrieveLatency();
+    expect(results.get("hit",),).toBe(1,);
+    expect(results.get("no_hit",),).toBe(1,);
+    expect(latency.count,).toBe(2,);
+    expect(latency.buckets.at(-1,),).toEqual(["+Inf", 2,],);
   });
 });

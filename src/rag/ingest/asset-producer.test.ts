@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db";
 import { AssetLinkEntity, AssetType, } from "../../db/enums-content";
+import { ragCounterSamples, resetRagCounters, } from "../../observability/rag-counters";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertAssetLinks,
@@ -199,5 +200,18 @@ describe("syncAssetTexts", () => {
 
     const again = await syncAssetTexts(db,);
     expect(again.unchanged,).toBeGreaterThan(0,);
+  });
+});
+
+describe("asset producer metric counters", () => {
+  test("counts each ingested asset document exactly once", async () => {
+    await asset("counted.png",);
+    resetRagCounters();
+    const summary = await syncAssetTexts(db, { embed: fakeEmbed, },);
+    const counters = new Map(ragCounterSamples(),);
+
+    expect(summary.indexed,).toBeGreaterThan(0,);
+    expect(counters.get("loop_lore_rag_documents_ingested_total",),).toBe(summary.indexed,);
+    expect(counters.get("loop_lore_rag_chunks_stored_total",),).toBeGreaterThan(0,);
   });
 });
