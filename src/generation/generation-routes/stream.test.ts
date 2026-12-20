@@ -203,7 +203,6 @@ describe("handleGenerationStream", () => {
     const body = await readAll(res,);
     expect(body,).toContain("retry: 3000",);
     expect(body,).toContain("id: 0\nevent: stream-error",);
-    expect(body,).toContain("event: stream-error",);
     expect(body,).toContain("data: No active generation",);
   }, 20_000,);
 
@@ -235,7 +234,6 @@ describe("handleGenerationStream", () => {
     const body = chunks.join("",);
     expect(body,).toContain("retry: 3000",);
     expect(body,).toContain("id: 1\nevent: stream-update",);
-    expect(body,).toContain("event: stream-update",);
     expect(body,).toContain("data: <p>live</p>",);
     const doneBlock = body.split("\n\n",).find((block,) => block.includes("event: stream-done",));
     expect(doneBlock,).toContain("id: 2\nevent: stream-done",);
@@ -267,7 +265,6 @@ describe("handleGenerationStream", () => {
     await consume;
     const body = chunks.join("",);
     expect(body,).toContain("id: 0\nevent: stream-error",);
-    expect(body,).toContain("event: stream-error",);
     expect(body,).toContain('data: {"error":"provider blew up"}',);
   });
 
