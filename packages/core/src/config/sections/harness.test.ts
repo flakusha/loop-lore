@@ -225,6 +225,19 @@ describe("harness.acp config section", () => {
     expect((plain as { tosGrayzoneAcknowledged?: boolean }).tosGrayzoneAcknowledged,).toBeUndefined();
   });
 
+  it("accepts a non-empty generationProvider", () => {
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: "my-instance", },),],),)).not.toThrow();
+  });
+
+  it("rejects an empty or non-string generationProvider", () => {
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: "", },),],),)).toThrow(
+      /generationProvider must be a non-empty string/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ generationProvider: 1, },),],),)).toThrow(
+      /generationProvider must be a non-empty string/,
+    );
+  });
+
   it("accepts a sandboxRoot that is an existing directory", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: process.cwd(), },),],),)).not.toThrow();
   });

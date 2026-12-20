@@ -300,6 +300,15 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
       `harness.acp.profiles["${p.name}"].tosGrayzoneAcknowledged must be a boolean`,
     );
   }
+
+  if (
+    p.generationProvider !== undefined &&
+    (typeof p.generationProvider !== "string" || p.generationProvider.trim() === "")
+  ) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"].generationProvider must be a non-empty string`,
+    );
+  }
 }
 
 /**
@@ -506,6 +515,11 @@ export const harnessMeta = {
                 default: false,
                 description:
                   "Explicit acknowledgement that harness-as-provider use of this profile for RPG/other non-chat functionalities may conflict with the provider's ToS when the profile is subscription-backed. Local execution and direct API access are unaffected. Absent/false: the profile keeps flowing exactly as today (this flag records consent only; runtime gating lives in the dispatch guard)",
+              },
+              generationProvider: {
+                type: "string",
+                description:
+                  "Generation provider instance name (a config.generation.providers key) this profile's turns debit in the shared token ledger. Join key for the shared token ledger debit only. Absent = no shared-ledger debit",
               },
               health: {
                 type: "object",

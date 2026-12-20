@@ -173,6 +173,12 @@ export interface AcpProfileConfig {
    * and gates subscription-backed flavors at dispatch via the profile selector.
    */
   tosGrayzoneAcknowledged?: boolean;
+  /**
+   * Generation provider instance name (a `config.generation.providers` key)
+   * this profile's turns debit in the shared token ledger. Join key for the
+   * shared token ledger debit only. Absent = no shared-ledger debit.
+   */
+  generationProvider?: string;
 }
 
 /** `harness.acp` sub-config. */

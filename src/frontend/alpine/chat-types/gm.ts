@@ -92,6 +92,10 @@ export interface GmConfig {
    * Per-actor model overrides for multi-LLM story mode. Keyed by actor id.
    * Mirrors `GameMasterConfig.actorModels` from `src/story/types.ts`.
    */
+  /** Per-chat generation pin (top-level gm_config.provider); absent/empty = Auto routing. */
+  provider?: string | null;
+  /** Per-chat pinned generation model id (top-level gm_config.model); absent/empty = Auto. */
+  model?: string | null;
   actorModels?: Record<string, { model: string; provider: string }>;
   /** Response length preset: short, medium, long, or custom. */
   responseLengthPreset?: "short" | "medium" | "long" | "custom";

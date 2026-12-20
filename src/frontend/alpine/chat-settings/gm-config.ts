@@ -38,6 +38,10 @@ export interface GmSettingsFields {
   gmEscalationThreshold: number;
   gmModel: string;
   gmProvider: string;
+  /** Per-chat generation pin provider (gm_config.provider); "" = Auto routing. */
+  chatPinProvider: string;
+  /** Per-chat generation pin model (gm_config.model); "" = Auto routing. */
+  chatPinModel: string;
   gmTemperature: number;
   gmMaxTokens: number;
   /**
@@ -88,6 +92,8 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
     gmEscalationThreshold: config.escalationThreshold ?? 0.5,
     gmModel: config.llmConfig?.model ?? "",
     gmProvider: config.llmConfig?.provider ?? "",
+    chatPinProvider: config.provider ?? "",
+    chatPinModel: config.model ?? "",
     gmTemperature: config.llmConfig?.temperature ?? 0.7,
     gmMaxTokens: config.llmConfig?.maxTokens ?? 2000,
     assistantTemperature: tuning.temperature,
@@ -143,6 +149,7 @@ export function buildGmConfig(
   } else {
     delete gmConfig.llmConfig;
   }
+  // The chat pin (chatPinProvider/chatPinModel) rides the separate chatPin PUT field sent by saveChatSettings; the backend applies it after this blob.
 
   const filteredActorModels = buildActorModels(actorModels,);
   if (Object.keys(filteredActorModels,).length > 0) {

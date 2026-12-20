@@ -6,7 +6,7 @@ import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
 import { convertActions, } from "./chat-settings/convert";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
-import { presentationGmConfig, } from "./chat-settings/gm-config-presentation";
+import { buildChatPin, presentationGmConfig, } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
 import { ownershipActions, } from "./chat-settings/ownership";
 import { personaActions, } from "./chat-settings/persona";
@@ -40,6 +40,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _gmEscalationThreshold: 0.5,
   _gmModel: "",
   _gmProvider: "",
+  _chatPinProvider: "",
+  _chatPinModel: "",
   _gmTemperature: 0.7,
   _gmMaxTokens: 2000,
   _assistantTemperature: null as number | null,
@@ -118,6 +120,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._gmEscalationThreshold = fields.gmEscalationThreshold;
     this._gmModel = fields.gmModel;
     this._gmProvider = fields.gmProvider;
+    this._chatPinProvider = fields.chatPinProvider;
+    this._chatPinModel = fields.chatPinModel;
     this._gmTemperature = fields.gmTemperature;
     this._gmMaxTokens = fields.gmMaxTokens;
     this._assistantTemperature = fields.assistantTemperature ?? null;
@@ -191,6 +195,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         gmEscalationThreshold: this._gmEscalationThreshold,
         gmModel: this._gmModel,
         gmProvider: this._gmProvider,
+        chatPinProvider: this._chatPinProvider,
+        chatPinModel: this._chatPinModel,
         gmTemperature: this._gmTemperature,
         gmMaxTokens: this._gmMaxTokens,
         assistantTemperature: this._assistantTemperature,
@@ -210,6 +216,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         thinkingVisibility: this._chatSettingsThinkingVisibility,
         outputStylePreset: this._outputStylePreset,
         customInstructions: this._customInstructions.trim() || null,
+        chatPin: buildChatPin({ chatPinProvider: this._chatPinProvider, chatPinModel: this._chatPinModel, },),
       };
 
       // Key mechanics (mode, turnStrategy, full gmConfig) are immutable once the

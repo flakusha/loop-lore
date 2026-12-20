@@ -37,6 +37,7 @@ import { rankByCharacteristics, } from "../../generation/routing/characteristics
 import { recordRoutingDecision, } from "../../generation/routing/decision-record";
 import { emitLimitHit, limitHitReasonFromLedger, } from "../../generation/routing/limit-hit";
 import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../../generation/routing/token-ledger";
 import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { asError, safeJsonStringify, } from "../../utils";
@@ -730,6 +731,17 @@ export class ProfileSelector {
         // bounds every principal that spends it.
         this.breaker.onSuccess(candidate.profile, threadId,);
         this.ledger.record(candidate.profile, result.usage?.totalTokens ?? 0,);
+        // Shared-ledger debit only when the profile names a generation
+        // instance (generationProvider); absent = harness ledger only.
+        const generationProvider = this.registry.config(candidate.profile,)?.generationProvider;
+        if (generationProvider) {
+          sharedTokenLedger.record({
+            scope: INSTANCE_POOL,
+            provider: generationProvider,
+            model: candidate.model,
+            tokens: result.usage?.totalTokens ?? 0,
+          },);
+        }
         log()?.debug("harness turn selected", {
           profile: candidate.profile,
           tier: candidate.tier,

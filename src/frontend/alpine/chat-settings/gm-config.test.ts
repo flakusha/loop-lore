@@ -14,6 +14,7 @@ import {
 import {
   GM_CONFIG_PRESENTATION_KEYS,
   presentationGmConfig,
+  buildChatPin,
 } from "./gm-config-presentation";
 import {
   ASSISTANT_TUNING_DEFAULTS,
@@ -43,6 +44,8 @@ const fullFields = {
   gmEscalationThreshold: 0.8,
   gmModel: "glm-5",
   gmProvider: "zai",
+  chatPinProvider: "pin-prov",
+  chatPinModel: "pin-model",
   gmTemperature: 0.3,
   gmMaxTokens: 4096,
   assistantTemperature: 1.2,
@@ -97,6 +100,8 @@ describe("readGmSettings", () => {
       gmEscalationThreshold: 0.5,
       gmModel: "",
       gmProvider: "",
+      chatPinProvider: "",
+      chatPinModel: "",
       gmTemperature: 0.7,
       gmMaxTokens: 2000,
       assistantTemperature: null,
@@ -232,6 +237,35 @@ describe("buildGmConfig", () => {
   });
 });
 
+describe("chat pin", () => {
+  test("load populates pin fields from top-level gm_config provider/model", () => {
+    const fields = readGmSettings({ provider: "pin-prov", model: "pin-model", },);
+    expect(fields.chatPinProvider,).toBe("pin-prov",);
+    expect(fields.chatPinModel,).toBe("pin-model",);
+    // Distinct from the GM llmConfig provider/model.
+    expect(fields.gmProvider,).toBe("",);
+    expect(fields.gmModel,).toBe("",);
+  });
+
+  test("buildChatPin trims a set pin", () => {
+    expect(buildChatPin({ chatPinProvider: "  prov-x  ", chatPinModel: " model-y ", },),).toEqual({
+      provider: "prov-x",
+      model: "model-y",
+    },);
+  });
+
+  test("buildChatPin clears to nulls when blank (Auto)", () => {
+    expect(buildChatPin({ chatPinProvider: "", chatPinModel: "   ", },),).toEqual({
+      provider: null,
+      model: null,
+    },);
+  });
+
+  test("provider/model survive the presentation round trip (online-safe keys)", () => {
+    const out = presentationGmConfig({ provider: "pin-prov", model: "pin-model", },);
+    expect(out,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+  });
+});
 describe("buildActorModels", () => {
   test("trims values and drops blank models", () => {
     expect(buildActorModels({

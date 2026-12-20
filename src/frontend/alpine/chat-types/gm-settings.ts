@@ -15,6 +15,9 @@ export interface ChatCoreGmSettingsState {
   // GM LLM settings + per-actor overrides (multi-LLM story mode) — persisted to gm_config.
   _gmModel: string;
   _gmProvider: string;
+  // Per-chat generation pin (gm_config.provider/model); "" = Auto routing.
+  _chatPinProvider: string;
+  _chatPinModel: string;
   _gmTemperature: number;
   _gmMaxTokens: number;
   _assistantTemperature: number | null;

@@ -28,6 +28,11 @@ export const GM_CONFIG_PRESENTATION_KEYS = [
   // Chat-level behavior the backend permits online (mirrors access.ts).
   "assistantTuning",
   "contentLanguage",
+  // Per-chat pin keys (mirrors access.ts); values ride the separate chatPin
+  // PUT field, cleared with nulls back to Auto.
+  "provider",
+  "model",
+  "modelId",
 ] as const;
 
 /**
@@ -46,4 +51,19 @@ export function presentationGmConfig(
   }
 
   return out;
+}
+
+/**
+ * Chat-pin payload for the PUT /api/chats/:id update. Nulls clear the pin
+ * back to Auto routing (the backend deletes the gm_config keys).
+ * @param fields
+ * @returns {provider: string | null, model: string | null}
+ */
+export function buildChatPin(
+  fields: { chatPinProvider: string; chatPinModel: string },
+): { provider: string | null; model: string | null } {
+  return {
+    provider: fields.chatPinProvider.trim() || null,
+    model: fields.chatPinModel.trim() || null,
+  };
 }

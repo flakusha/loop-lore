@@ -36,6 +36,7 @@ import {
   getRoutingDecisions,
   ROUTING_DECISION_OBSERVABILITY_ENV,
 } from "../../generation/routing/decision-record";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../../generation/routing/token-ledger";
 import { type HonkboxModelsResult, } from "../honkbox/models";
 import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
@@ -299,6 +300,34 @@ describe("ProfileSelector.select", () => {
 
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
     expect(picks.map((c,) => c.profile),).toEqual(["a", "b",],);
+  });
+});
+
+describe("ProfileSelector generationProvider debit", () => {
+  it("debits the shared token ledger under generationProvider on a successful turn", async () => {
+    const p = cfg("hd-pin", "hdprov/good", "hdgen/hd-fast-model", {
+      generationProvider: "hd-gen-prov",
+    },);
+    const { selector, factory, } = makeSelector([p,], {
+      "hd-pin": { models: ["hdprov/good", "hdgen/hd-fast-model",], },
+    },);
+    const turn = await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(turn.profile,).toBe("hd-pin",);
+    const row = sharedTokenLedger.snapshot(INSTANCE_POOL,).find((r,) => r.provider === "hd-gen-prov");
+    expect(row?.model,).toBe("hdgen/hd-fast-model",);
+    expect(row?.tokensInDay,).toBe(15,);
+    expect(row?.callsInWindow,).toBe(1,);
+  });
+
+  it("does not debit the shared token ledger without generationProvider", async () => {
+    const p = cfg("hd-nopin", "hdprov2/good", "hdgen2/hd-fast-model",);
+    const { selector, factory, } = makeSelector([p,], {
+      "hd-nopin": { models: ["hdprov2/good", "hdgen2/hd-fast-model",], },
+    },);
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(
+      sharedTokenLedger.snapshot(INSTANCE_POOL,).some((r,) => r.model === "hdgen2/hd-fast-model"),
+    ).toBe(false,);
   });
 });
 

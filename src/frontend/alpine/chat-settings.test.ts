@@ -220,6 +220,8 @@ describe("chatSettings.openChatSettings", () => {
     humanGM: { actorId: "actor-1", },
     escalationThreshold: 0.8,
     llmConfig: { model: "model-x", provider: "prov-y", temperature: 0.3, maxTokens: 1234, },
+    provider: "pin-prov",
+    model: "pin-model",
     assistantTuning: { temperature: 0.5, maxTokens: 900, },
     responseLengthPreset: "custom",
     responseLengthCustom: 300,
@@ -265,6 +267,8 @@ describe("chatSettings.openChatSettings", () => {
     expect(host._gmEscalationThreshold,).toBe(0.8,);
     expect(host._gmModel,).toBe("model-x",);
     expect(host._gmProvider,).toBe("prov-y",);
+    expect(host._chatPinProvider,).toBe("pin-prov",);
+    expect(host._chatPinModel,).toBe("pin-model",);
     expect(host._gmTemperature,).toBe(0.3,);
     expect(host._gmMaxTokens,).toBe(1234,);
     expect(host._assistantTemperature,).toBe(0.5,);
@@ -535,6 +539,26 @@ describe("chatSettings.saveChatSettings", () => {
     const gm = body.gmConfig as Record<string, unknown>;
     expect(gm.type,).toBe("llm",);
     expect(gm.llmConfig,).toMatchObject({ model: "model-x", },);
+  });
+
+  test("sends the chat pin when set", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "  pin-prov ";
+    host._chatPinModel = "pin-model";
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "pin-prov", model: "pin-model", },);
+  });
+
+  test("sends null chat pin fields when cleared (Auto)", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "";
+    host._chatPinModel = "   ";
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: null, model: null, },);
   });
 
   test("an online chat sends only the presentation subset", async () => {

@@ -278,6 +278,11 @@
       "save": "Save Note",
       "effective": "Effective:"
     },
+    "pin": {
+      "provider": "Pinned Provider",
+      "model": "Pinned Model",
+      "hint": "Leave both blank for Auto routing. Pinning a provider/model does not grant any ToS acknowledgement."
+    },
     "convertToGroup": {
       "label": "Chat Type",
       "description": "Convert this solo chat into a group chat so more participants can join. The existing character stays, and the history is preserved. This cannot be undone.",
