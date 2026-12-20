@@ -23,7 +23,7 @@ import { toHarnessTaskType, } from "../routing/task-signal";
 import { poolScopeFor, sharedTokenLedger, } from "../routing/token-ledger";
 import { circuitBreaker, } from "./circuit-breaker";
 import { RerouteBudgetExhaustedError, } from "./reroute-budget";
-import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
+import type { ChunkEvent, FailoverEntry, GenerateRequest, GenerateResponse, } from "./types";
 import { ProviderRateLimitError, } from "./types";
 
 /**
@@ -59,7 +59,7 @@ export function getRefusalCounters(): RefusalCounterRecord {
  * @returns {Promise<GenerateResponse>}
  */
 export async function callWithFailover(
-  providers: { name: string; provider: LLMProvider }[],
+  providers: FailoverEntry[],
   req: GenerateRequest,
   handler?: (chunk: ChunkEvent,) => void,
 ): Promise<GenerateResponse> {
@@ -90,6 +90,8 @@ export async function callWithFailover(
       result: "ok" | "error" | "cancelled";
       error: string | null;
       usage?: GenerateResponse["usage"];
+      /** Entry model actually dispatched; defaults to the request model. */
+      model?: string;
     },
   ): void => {
     const { name, result, error, usage, } = opts;
@@ -98,7 +100,7 @@ export async function callWithFailover(
       taskType: harness.taskType === undefined
         ? "other"
         : toHarnessTaskType(harness.taskType,),
-      model: req.model,
+      model: opts.model ?? req.model,
       runMs: Date.now() - startedAt,
       result,
       usage: usage === undefined ? undefined : {
@@ -119,9 +121,14 @@ export async function callWithFailover(
     },);
   };
 
-  for (const { name, provider: prov, } of providers) {
-    if (!circuitBreaker.allowRequest(name,)) {
-      const state = circuitBreaker.getState(name,);
+  for (const { name, provider: prov, model: entryModel, } of providers) {
+    // Per-model candidates get their own breaker lane (provider|model);
+    // the instance-default entry keeps the plain provider key so
+    // existing breaker state and diagnostics keyed by name are preserved.
+    const breakerKey = entryModel === undefined ? name : `${name}|${entryModel}`;
+    const attemptModel = entryModel ?? req.model;
+    if (!circuitBreaker.allowRequest(breakerKey,)) {
+      const state = circuitBreaker.getState(breakerKey,);
       const remaining = state?.cooldownRemainingMs ?? 0;
       errors.push(`${name}: circuit open (${Math.ceil(remaining / 1000,)}s cooldown remaining)`,);
       continue;
@@ -137,7 +144,7 @@ export async function callWithFailover(
           availableAtMs: admission.availableAtMs,
         },);
 
-        logRun({ name, result: "error", error: stopped.message, },);
+        logRun({ name, result: "error", error: stopped.message, model: attemptModel, },);
         // A fresh quota report is as final as a spent cap: no other candidate
         // gets admitted on this turn.
         throw stopped;
@@ -147,23 +154,24 @@ export async function callWithFailover(
     // Per-attempt credential: a BYO key resolved once for the primary must
     // never travel to another vendor's HTTP endpoint. Without a resolver the
     // request is dispatched verbatim (server keys are legitimately shared).
+    const withEntryModel = entryModel === undefined ? req : { ...req, model: entryModel, };
     const attempt = req.resolveApiKey === undefined
-      ? req
-      : { ...req, apiKey: await req.resolveApiKey(name,), };
+      ? withEntryModel
+      : { ...withEntryModel, apiKey: await req.resolveApiKey(name,), };
 
     try {
       const response = trackedHandler
         ? await prov.stream(attempt, trackedHandler,)
         : await prov.complete(attempt,);
 
-      circuitBreaker.onSuccess(name,);
+      circuitBreaker.onSuccess(breakerKey,);
       // Shared token ledger (Slice 8): BYO attempt (per-attempt apiKey +
       // ledgerUserId) debits the user pool, never the instance pool; aux
       // dispatches funnel through here too, so this is the single debit point.
       sharedTokenLedger.record({
         scope: poolScopeFor(req.ledgerUserId, attempt.apiKey,),
         provider: name,
-        model: req.model,
+        model: attemptModel,
         tokens: (response.usage?.promptTokens ?? 0) + (response.usage?.completionTokens ?? 0),
       },);
 
@@ -176,12 +184,12 @@ export async function callWithFailover(
         refusalCounters = recordRefusalClassification(
           refusalCounters,
           name,
-          req.model,
+          attemptModel,
           classifyRefusal(response.content,),
         );
       }
 
-      logRun({ name, result: "ok", error: null, usage: response.usage, },);
+      logRun({ name, result: "ok", error: null, usage: response.usage, model: attemptModel, },);
       return response;
     } catch (error) {
       const err = error as Error & { retryable?: boolean; retryAfter?: number; statusCode?: number };
@@ -193,7 +201,7 @@ export async function callWithFailover(
         // A user cancel is a real outcome worth a log line, but it is NOT a
         // provider failure — never count it against the circuit breaker and
         // never restart the request on a fallback provider.
-        logRun({ name, result: "cancelled", error: err.message, },);
+        logRun({ name, result: "cancelled", error: err.message, model: attemptModel, },);
         const reason: unknown = req.signal.reason;
         if (reason instanceof GenerationCancelledError) { throw reason; }
         throw new GenerationCancelledError(CancelReason.UserCancel, CancelSource.User, err.message, {
@@ -205,7 +213,7 @@ export async function callWithFailover(
         emitLimitHit({
           reason: "rate_limited",
           provider: name,
-          model: req.model,
+          model: attemptModel,
           task: req.harness?.taskType ?? "other",
           ...(req.harness?.turnId === undefined ? {} : { turnId: req.harness.turnId, }),
           resetAtMs: err.retryAfter === undefined ? null : Date.now() + err.retryAfter * 1000,
@@ -217,7 +225,7 @@ export async function callWithFailover(
         sharedTokenLedger.applyUsageReports({
           scope: poolScopeFor(req.ledgerUserId, attempt.apiKey,),
           provider: name,
-          model: req.model,
+          model: attemptModel,
           reports: [{
             status: "exhausted",
             resetsAt: err.retryAfter === undefined ? null : toDate(Date.now() + err.retryAfter * 1000,).toISOString(),
@@ -225,13 +233,13 @@ export async function callWithFailover(
         },);
       }
 
-      circuitBreaker.onFailure(name, err.retryAfter ? err.retryAfter * 1000 : undefined,);
+      circuitBreaker.onFailure(breakerKey, err.retryAfter ? err.retryAfter * 1000 : undefined,);
       const limitReason = classifyLimitHit(error,);
       if (limitReason !== undefined && harness !== undefined) {
         emitLimitHitEvent(harness.limitHitSink, {
           reason: limitReason,
           provider: name,
-          model: req.model,
+          model: attemptModel,
           task: harness.task ?? name,
           turnId: harness.turnId,
           resetAt: limitHitResetAt(error,),
@@ -240,7 +248,7 @@ export async function callWithFailover(
 
       if (emitted) {
         // The caller owns the partial output; a fallback would duplicate it.
-        logRun({ name, result: "error", error: err.message, },);
+        logRun({ name, result: "error", error: err.message, model: attemptModel, },);
         throw error;
       }
 

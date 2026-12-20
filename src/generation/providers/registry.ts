@@ -25,7 +25,7 @@ import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -187,6 +187,35 @@ export async function resolveProvider({
   };
 }
 
+/** Structural slice of a provider-instance config this module reads. */
+interface InstanceModelSource {
+  name: string;
+  model?: string;
+  models?: Record<string, { contextLimit: number; maxOutput: number }>;
+}
+
+/**
+ * Push one instance-default entry (model-less: dispatches the request
+ * model) plus one per-model entry per non-default `models` key. The
+ * instance default is skipped twice over: its own declared `model`
+ * and the generation-level `defaultModels[name]` the default entry
+ * dispatches in the common resolution path.
+ */
+function pushInstanceEntries(
+  result: FailoverEntry[],
+  name: string,
+  provider: LLMProvider,
+  instance: InstanceModelSource | undefined,
+  defaultModel: string | undefined,
+): void {
+  result.push({ name, provider, },);
+  if (instance?.models === undefined) { return; }
+  for (const model of Object.keys(instance.models,)) {
+    if (model === instance.model || model === defaultModel) { continue; }
+    result.push({ name, provider, model, },);
+  }
+}
+
 /**
  * Build an ordered failover list of providers for callWithFailover().
  *
@@ -207,14 +236,21 @@ export async function resolveProvider({
  * @param config
  * @param signal
  * @param opts - `{ pinned: true }` for strict-select single-candidate lists
- * @returns {{ name: string; provider: LLMProvider; }[]}
+ * Per-model expansion (unpinned only): each instance also contributes
+ * one entry per NON-default key of its configured `models` map
+ * (`{model}` set, dispatched with that model by callWithFailover);
+ * the instance-default entry remains model-less and dispatches the
+ * request model. `models` maps carry only context/output limits —
+ * candidates get unknown cost/capability beyond those limits (never
+ * fabricated), so they sort last among equals but are never excluded.
+ * @returns {FailoverEntry[]}
  */
 export function buildFailoverList(
   primaryName: string,
   config?: Config,
   signal?: TaskSignal,
   opts?: { pinned?: boolean },
-): { name: string; provider: LLMProvider }[] {
+): FailoverEntry[] {
   const primary = getProvider(primaryName,);
   if (!primary) { return []; }
 
@@ -224,30 +260,49 @@ export function buildFailoverList(
     return [{ name: primaryName, provider: primary, },];
   }
 
-  let result: { name: string; provider: LLMProvider }[] = [{ name: primaryName, provider: primary, },];
+  const providers = config?.generation?.providers;
+  const defaultModelFor = (name: string,): string | undefined => config?.generation?.defaultModels?.[name];
+  const findInstance = (name: string,): InstanceModelSource | undefined =>
+    (providers?.openaiCompatible ?? []).find((i,) => i.name === name) ??
+      (providers?.anthropic?.name === name ? providers.anthropic : undefined) ??
+      (providers?.ollamaNative?.name === name ? providers.ollamaNative : undefined);
 
-  // Add other configured providers as fallbacks (skip primary).
-  // Only providers actually registered in the registry are included.
+  // Primary first (with its per-model entries), then other configured
+  // providers as fallbacks. Only providers actually registered in the
+  // registry are included.
   //
   // The whole path is optional-chained: callers legitimately pass a partial
   // Config (tests build a stub, `callAux` forwards whatever it was handed).
   // A missing `generation.providers` must degrade to the primary-only list,
   // never throw — a throw here aborts the dispatch it was meant to describe.
-  const providers = config?.generation?.providers;
+  let result: FailoverEntry[] = [];
+  pushInstanceEntries(result, primaryName, primary, findInstance(primaryName,), defaultModelFor(primaryName,),);
   for (const instance of providers?.openaiCompatible ?? []) {
     if (instance.name !== primaryName && registry.has(instance.name,)) {
-      result.push({ name: instance.name, provider: registry.get(instance.name,)!, },);
+      pushInstanceEntries(
+        result,
+        instance.name,
+        registry.get(instance.name,)!,
+        instance,
+        defaultModelFor(instance.name,),
+      );
     }
   }
 
   const anthropic = providers?.anthropic;
   if (anthropic && anthropic.name !== primaryName && registry.has(anthropic.name,)) {
-    result.push({ name: anthropic.name, provider: registry.get(anthropic.name,)!, },);
+    pushInstanceEntries(
+      result,
+      anthropic.name,
+      registry.get(anthropic.name,)!,
+      anthropic,
+      defaultModelFor(anthropic.name,),
+    );
   }
 
   const ollama = providers?.ollamaNative;
   if (ollama && ollama.name !== primaryName && registry.has(ollama.name,)) {
-    result.push({ name: ollama.name, provider: registry.get(ollama.name,)!, },);
+    pushInstanceEntries(result, ollama.name, registry.get(ollama.name,)!, ollama, defaultModelFor(ollama.name,),);
   }
 
   // Translation-only providers (deepl/libretranslate/googleTranslate) are
@@ -255,6 +310,15 @@ export function buildFailoverList(
   // modality gate, so a chat-generation failover into a translation API
   // would return a bare translation as a chat turn. They remain registered
   // and reachable through the translation path (model-roles "translator").
+
+  // Effective model per entry: per-model entries dispatch their own
+  // model; the instance-default entry dispatches the resolved request
+  // model, approximated here by the generation default for ranking /
+  // ledger-keying purposes (its ledger debit keys the request model
+  // at dispatch).
+  const entryModel = (entry: FailoverEntry,): string => entry.model ?? defaultModelFor(entry.name,) ?? "";
+  const entryId = (entry: FailoverEntry,): string =>
+    entry.model === undefined ? entry.name : `${entry.name}|${entry.model}`;
 
   // ToS pool filter before ranking (non-programming surfaces only; no-op
   // for harness/background). Throws the named empty-pool error when every
@@ -272,10 +336,9 @@ export function buildFailoverList(
   // Pinned lists returned above, so strict pins — incl. BYO — are unaffected;
   // BYO turns debit the user pool and never exhaust the instance pool.
   if (signal && (signal.taskType === "interactive-turn" || signal.taskType === "auto-gen")) {
-    result = result.filter((entry,) => {
-      const model = config?.generation?.defaultModels?.[entry.name] ?? "";
-      return !sharedTokenLedger.isExhausted({ scope: INSTANCE_POOL, provider: entry.name, model, },);
-    },);
+    result = result.filter((entry,) =>
+      !sharedTokenLedger.isExhausted({ scope: INSTANCE_POOL, provider: entry.name, model: entryModel(entry,), },)
+    );
   }
 
   const routing = config?.generation?.routing;
@@ -284,14 +347,26 @@ export function buildFailoverList(
   const policyActive = routingReorders(routing,) || constraintsActive;
   if (signal || constraintsActive) {
     const candidates = result.map((entry,) => {
-      const model = config?.generation?.defaultModels?.[entry.name] ?? "";
+      const model = entryModel(entry,);
+      // Per-model limits are the only metadata a models map proves;
+      // cost/capability stay unknown (router sorts unknown last).
+      const limits = entry.model === undefined ? undefined : findInstance(entry.name,)?.models?.[entry.model];
       return {
+        // Composite identity travels on entryId (provider|model for
+        // per-model entries, plain provider name for the default
+        // entry): the router's catalog tie-break identity is
+        // (name, model), so `name` stays the provider instance name
+        // and same-instance entries map back via entryId below —
+        // they must not collapse into one another.
         name: entry.name,
+        entryId: entryId(entry,),
+        provider: entry.name,
         model,
         capabilities: entry.provider.capabilities,
         // The router's scoring fields (cost/latency/window) already live on
         // `capabilities`; restating them per field is a copy that can drift.
         ...entry.provider.capabilities,
+        ...(limits === undefined ? {} : { contextWindow: limits.contextLimit, maxOutputTokens: limits.maxOutput, }),
         cachedInputTokens: cachedInputTokensFor(entry.name, model,),
       };
     },);
@@ -317,8 +392,8 @@ export function buildFailoverList(
       if (routed.reason === "routing_constraints_excluded_all") {
         ordered = [];
       } else if (routed.primary !== null) {
-        const byName = new Map(result.map((entry,) => [entry.name, entry,] as const),);
-        ordered = [routed.primary, ...routed.fallbacks,].map((m,) => byName.get(m.name,)).filter((e,) =>
+        const byId = new Map(candidates.map((c, i,) => [c.entryId, result[i]!,] as const),);
+        ordered = [routed.primary, ...routed.fallbacks,].map((m,) => byId.get(m.entryId,)).filter((e,) =>
           e !== undefined
         );
       }
@@ -344,9 +419,9 @@ export function buildFailoverList(
           ? routingPolicySource(routing, signal,)
           : "cache-hint",
         candidates: candidates.map((candidate, order,) => ({
-          id: candidate.name,
+          id: candidate.entryId,
           model: candidate.model,
-          provider: candidate.name,
+          provider: candidate.provider,
           order,
         })),
         skips: routed.skips ?? [],
@@ -361,9 +436,9 @@ export function buildFailoverList(
         strategy: routing?.strategy ?? "config-order",
         policySource: "not-consulted",
         candidates: candidates.map((candidate, order,) => ({
-          id: candidate.name,
+          id: candidate.entryId,
           model: candidate.model,
-          provider: candidate.name,
+          provider: candidate.provider,
           order,
         })),
         skips: [],

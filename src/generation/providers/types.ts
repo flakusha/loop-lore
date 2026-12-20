@@ -49,6 +49,21 @@ export interface ProviderCapabilities {
   maxOutputTokens?: number;
 }
 
+/**
+ * One ordered failover candidate: a registered provider instance plus,
+ * for per-model candidates (buildFailoverList expansion), the concrete
+ * model this attempt must dispatch. Absent `model` = dispatch the
+ * request model verbatim (the instance-default entry; aux role
+ * candidates and pinned lists rely on this).
+ */
+export interface FailoverEntry {
+  /** Provider instance name (registry key). */
+  name: string;
+  provider: LLMProvider;
+  /** Concrete model for this attempt; absent = request model. */
+  model?: string;
+}
+
 // ── Request / Response ────────────────────────────────────
 
 /** */
