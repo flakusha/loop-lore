@@ -38,6 +38,8 @@ export interface WizardLocation {
 export interface WizardPrefill {
   name?: unknown;
   description?: unknown;
+  systemPrompt?: unknown;
+  system_prompt?: unknown;
   kind?: unknown;
   style?: unknown;
   visibility?: unknown;
@@ -51,6 +53,7 @@ export interface WorldCreateWizardState {
   step: number;
   name: string;
   description: string;
+  systemPrompt: string;
   kind: string;
   style: string;
   visibility: string;
@@ -118,6 +121,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
     step: 0,
     name: "",
     description: "",
+    systemPrompt: "",
     kind: "rpg",
     style: "fantasy",
     visibility: "private",
@@ -148,6 +152,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
       this.editWorldId = worldId;
       this.name = str(world.name, "",);
       this.description = str(world.description, "",);
+      this.systemPrompt = str(world.systemPrompt ?? world.system_prompt, "",);
       const kind = str(world.kind, "rpg",);
       this.kind = kind === "chat" ? "chat" : "rpg";
       this.style = str(world.style, "fantasy",);
@@ -214,6 +219,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,
@@ -279,6 +285,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           body: jsonBody({
             name: this.name.trim(),
             description: this.description,
+            ...(this.systemPrompt.trim() ? { systemPrompt: this.systemPrompt.trim(), } : {}),
             kind: this.kind,
             visibility: this.visibility,
             rpgEnabled: this.kind === "rpg" && this.rpgEnabled,

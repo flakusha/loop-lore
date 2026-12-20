@@ -128,6 +128,7 @@ export interface Worlds extends AuditColumns {
   stat_min: Generated<number>;
   stat_max: Generated<number>;
   prompt_budget_ratio: Generated<number>;
+  system_prompt: string | null;
 }
 
 // ── world_timescale ────────────────────────────────────────────
@@ -325,6 +326,8 @@ export interface Quests extends AuditColumns {
   rewards: Generated<string>;
   narrative_hooks: Generated<string>;
   completed_at: string | null;
+  giver_actor_id: string | null;
+  assignee_actor_id: string | null;
 }
 
 // ── quest_reward_ledger ────────────────────────────────────────────

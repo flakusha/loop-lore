@@ -3438,6 +3438,7 @@ export const SCHEMA = new SchemaManifest()
     stat_min: col("integer", { notNull: true, hasDefault: true, },),
     stat_max: col("integer", { notNull: true, hasDefault: true, },),
     prompt_budget_ratio: col("real", { notNull: true, hasDefault: true, },),
+    system_prompt: col("text",),
   },)
   // ── Generation & Prompts ──────────────────────────────────────────────
   .table("model_capabilities", {

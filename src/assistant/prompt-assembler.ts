@@ -255,6 +255,7 @@ export class PromptAssembler {
     // base actor setup; the base value is untouched.
     let effectiveActor = actor;
     let worldSystemPromptOverride: string | null = null;
+    let worldSystemPrompt: string | null = null;
     if (chat.world_id) {
       const setup = await this.db
         .selectFrom("character_world_setup",)
@@ -272,6 +273,16 @@ export class PromptAssembler {
 
         worldSystemPromptOverride = setup.system_prompt_override;
       }
+
+      // World-level global directive (migration 060): precedence below the
+      // chat override, above the per-(character,world) setup override.
+      const worldRow = await this.db
+        .selectFrom("worlds",)
+        .select(["system_prompt",],)
+        .where("id", "=", chat.world_id,)
+        .executeTakeFirst();
+
+      worldSystemPrompt = worldRow?.system_prompt ?? null;
     }
 
     // Per-chat prompt override — highest precedence, above world-setup and
@@ -335,6 +346,7 @@ export class PromptAssembler {
         ...chat,
         prompt_override: chat.prompt_override ?? null,
         world_system_prompt_override: worldSystemPromptOverride,
+        world_system_prompt: worldSystemPrompt,
       },
       params: efParams,
       tokenBudget,

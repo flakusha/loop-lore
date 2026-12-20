@@ -108,7 +108,7 @@ export function wrapSteering(source: string, content: string,): string {
 }
 
 /** Where a resolved system prompt came from (precedence order). */
-export type SystemPromptSource = "override" | "chat" | "world" | "actor" | "registry";
+export type SystemPromptSource = "override" | "chat" | "worldDirective" | "world" | "actor" | "registry";
 
 /** Explicit system-prompt sources, consulted in declaration order. */
 export interface SystemPromptSources {
@@ -116,6 +116,8 @@ export interface SystemPromptSources {
   systemPromptOverride?: string | null;
   /** Per-chat override (untrusted). */
   chatPromptOverride?: string | null;
+  /** World-level global directive, `worlds.system_prompt` (untrusted). */
+  worldSystemPrompt?: string | null;
   /** Per-world character override (untrusted). */
   worldSystemPromptOverride?: string | null;
   /** Character contract (trusted unless model-authored). */
@@ -136,6 +138,7 @@ export interface ResolvedSystemPrompt {
 /** Untrusted sources by resolved origin (for the sandbox marker). */
 const UNTRUSTED_SOURCES: Partial<Record<SystemPromptSource, string>> = {
   chat: "chat.prompt_override",
+  worldDirective: "world.system_prompt",
   world: "world.system_prompt_override",
   actor: "actor.system_prompt",
 };
@@ -144,7 +147,8 @@ const UNTRUSTED_SOURCES: Partial<Record<SystemPromptSource, string>> = {
  * Resolve one system prompt from its candidate sources.
  *
  * Explicit sources beat the registry default: caller override > per-chat
- * override > per-world override > character contract > registry default.
+ * override > world directive (`worlds.system_prompt`) > per-world
+ * (character_world_setup) override > character contract > registry default.
  * @param sources - candidate prompt strings and actor provenance
  * @returns the winning prompt, or null when every source is empty
  */
@@ -155,6 +159,10 @@ export function resolveSystemPromptSource(sources: SystemPromptSources,): Resolv
 
   if (sources.chatPromptOverride) {
     return { content: sources.chatPromptOverride, source: "chat", trusted: false, };
+  }
+
+  if (sources.worldSystemPrompt) {
+    return { content: sources.worldSystemPrompt, source: "worldDirective", trusted: false, };
   }
 
   if (sources.worldSystemPromptOverride) {
@@ -183,6 +191,7 @@ function systemSources(ctx: AssembleContext,): SystemPromptSources {
   return {
     systemPromptOverride: ctx.params.systemPromptOverride,
     chatPromptOverride: ctx.chat.prompt_override,
+    worldSystemPrompt: ctx.chat.world_system_prompt,
     worldSystemPromptOverride: ctx.chat.world_system_prompt_override,
     actorSystemPrompt: ctx.actor.system_prompt,
     actorImportSpec: ctx.actor.import_spec,

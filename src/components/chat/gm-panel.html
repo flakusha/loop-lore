@@ -112,6 +112,13 @@
           placeholder="When to activate (optional, free-form)..."
         />
       </div>
+      <div class="gm-form-group">
+        <label class="form-label">Visibility</label>
+        <select class="form-input" x-model="newShadowVisibility" data-testid="gm-shadow-visibility">
+          <option value="user_visible">Shared (visible to players)</option>
+          <option value="hidden">GM only (hidden from players)</option>
+        </select>
+      </div>
       <button class="btn btn-primary btn-sm gm-full-width" @click="addShadowNote()">Add Shadow Note</button>
 
       <div class="gm-count"><span x-text="shadowNotes.length"></span> shadow note(s)</div>

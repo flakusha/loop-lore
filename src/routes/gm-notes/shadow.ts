@@ -69,7 +69,7 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
             type: body.type as never,
             content: body.content,
             status: ShadowNoteStatus.Hidden,
-            visibility: ShadowNoteVisibility.UserVisible,
+            visibility: (body.visibility ?? ShadowNoteVisibility.UserVisible) as never,
             created_at: now,
             // author_type is optional in the body; the DB column defaults
             // to "user" for legacy callers. We forward the explicit value

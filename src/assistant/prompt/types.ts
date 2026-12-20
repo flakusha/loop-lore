@@ -278,6 +278,12 @@ export interface AssembleChat {
    * `system.ts` can wrap it.
    */
   world_system_prompt_override?: string | null;
+  /**
+   * World-level global directive (`worlds.system_prompt`, migration 060),
+   * resolved by the assembler; sits below `prompt_override` and above the
+   * per-(character,world) setup override in system precedence.
+   */
+  world_system_prompt?: string | null;
   /** Per-story custom instructions (story tier of the two-tier steering). */
   custom_instructions?: string | null;
   /** Chat-level LLM prompt template override (FEAT-065-LLM). */

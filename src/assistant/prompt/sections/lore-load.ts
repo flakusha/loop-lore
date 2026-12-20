@@ -40,6 +40,10 @@ export interface LoadedLore {
   scanDepth: number | null;
   /** Lorebook envelope token budget (`worlds.token_budget`); null = unset. */
   tokenBudget: number | null;
+  /** World bible description (`worlds.description`); null when unset. */
+  worldDescription: string | null;
+  /** World bible lore (`worlds.lore`); null when unset. */
+  worldLore: string | null;
 }
 
 /**
@@ -188,12 +192,20 @@ export async function loadLore(
       ? ctx.db
         .selectFrom("worlds",)
         // rules: lifecycle config; scan_depth/token_budget: the imported
-        // lorebook envelope, honoured by the lore section as a cap/budget.
-        .select(["rules", "scan_depth", "token_budget",],)
+        // lorebook envelope, honoured by the lore section as a cap/budget;
+        // description/lore: the world bible, admitted as a budgeted
+        // constant block by the lore section (gap 1.1).
+        .select(["rules", "scan_depth", "token_budget", "description", "lore",],)
         .where("id", "=", chat.world_id,)
         .executeTakeFirst()
       : Promise.resolve(
-        undefined as { rules: string | null; scan_depth: number | null; token_budget: number | null } | undefined,
+        undefined as {
+          rules: string | null;
+          scan_depth: number | null;
+          token_budget: number | null;
+          description: string | null;
+          lore: string | null;
+        } | undefined,
       ),
   ],);
 
@@ -216,6 +228,8 @@ export async function loadLore(
     lifecycleConfig: resolveLifecycleConfig(parsedRules,),
     scanDepth: worldRowR.value?.scan_depth ?? null,
     tokenBudget: worldRowR.value?.token_budget ?? null,
+    worldDescription: worldRowR.value?.description ?? null,
+    worldLore: worldRowR.value?.lore ?? null,
     actorIdentity: identityR.value,
     timelineEvents: await loadRevealTimelineEvents(
       ctx.db,

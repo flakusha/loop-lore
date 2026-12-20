@@ -1198,6 +1198,7 @@ export async function insertWorlds(
     stat_min?: number;
     stat_max?: number;
     prompt_budget_ratio?: number;
+    system_prompt?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -4047,6 +4048,8 @@ export async function insertQuests(
     completed_at?: string | null;
     content_version?: number;
     record_hash?: string;
+    giver_actor_id?: string | null;
+    assignee_actor_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

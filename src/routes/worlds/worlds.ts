@@ -123,6 +123,7 @@ export async function handleCreateWorld(database: Kysely<DB>, body: Record<strin
       name,
       description: (body.description as string | undefined) ?? null,
       lore: (body.lore as string | undefined) ?? null,
+      system_prompt: (body.systemPrompt as string | undefined) ?? null,
       publication_status: PublicationStatus.Draft,
       kind: (body.kind as WorldKind | undefined) ?? WorldKind.Rpg,
       visibility: (body.visibility as WorldVisibility | undefined) ?? WorldVisibility.Private,
@@ -189,6 +190,7 @@ export async function handleUpdateWorld(
   if (body.name != null) { updates.name = body.name; }
   if (body.description != null) { updates.description = body.description; }
   if (body.lore != null) { updates.lore = body.lore; }
+  if (body.systemPrompt !== undefined) { updates.system_prompt = body.systemPrompt ?? null; }
   if (body.scanDepth != null) { updates.scan_depth = body.scanDepth; }
   if (body.tokenBudget != null) { updates.token_budget = body.tokenBudget; }
   // Per-world context-share ratio (theme-4 AC5): scales the prompt lore/memory

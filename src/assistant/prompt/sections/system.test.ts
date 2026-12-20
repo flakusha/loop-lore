@@ -16,6 +16,7 @@ function makeCtx(overrides: {
   paramsSystemPromptOverride?: string | null;
   paramsSystemPromptFallback?: string | null;
   chatPromptOverride?: string | null;
+  worldSystemPrompt?: string | null;
   worldSystemPromptOverride?: string | null;
 },) {
   return {
@@ -43,6 +44,7 @@ function makeCtx(overrides: {
       response_length_preset: null,
       response_length_custom: null,
       prompt_override: overrides.chatPromptOverride ?? null,
+      world_system_prompt: overrides.worldSystemPrompt ?? null,
       world_system_prompt_override: overrides.worldSystemPromptOverride ?? null,
     },
     params: {
@@ -190,6 +192,32 @@ describe("systemSection prompt-injection hardening", () => {
     expect(out,).toHaveLength(1,);
     expect(out[0]!.content,).toContain('<untrusted_user_content source="world.system_prompt_override">',);
     expect(out[0]!.content,).toContain("world override",);
+  });
+
+  test("world directive (worlds.system_prompt) is wrapped and beats world setup + actor", async () => {
+    const ctx = makeCtx({
+      actorSystemPrompt: "trusted base",
+      worldSystemPrompt: "Standing orders for this world.",
+      worldSystemPromptOverride: "per-character setup override",
+    },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out[0]!.content,).toContain('<untrusted_user_content source="world.system_prompt">',);
+    expect(out[0]!.content,).toContain("Standing orders for this world.",);
+    expect(out[0]!.content,).not.toContain("per-character setup override",);
+    expect(out[0]!.content,).not.toContain("trusted base",);
+    expect(resolveSystemPromptSource({ worldSystemPrompt: "x", },)?.source,).toBe("worldDirective",);
+  });
+
+  test("chat prompt_override beats the world directive", async () => {
+    const ctx = makeCtx({
+      chatPromptOverride: "chat wins",
+      worldSystemPrompt: "world directive",
+    },);
+
+    const out = await systemSection.build(ctx,);
+    expect(out[0]!.content,).toContain('<untrusted_user_content source="chat.prompt_override">',);
+    expect(out[0]!.content,).not.toContain("world directive",);
   });
 
   test("returns empty when no source is set (all null)", async () => {

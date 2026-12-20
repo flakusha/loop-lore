@@ -25,6 +25,7 @@ export interface GmPanel {
   newShadowContent: string;
   newShadowType: ShadowNote["type"];
   newShadowTrigger: string;
+  newShadowVisibility: ShadowNote["visibility"];
   newWhiteneoteContent: string;
   newWhiteneoteType: Whiteneote["type"];
   newWhiteneotePriority: number;
@@ -47,6 +48,7 @@ export interface GmPanel {
     newShadowContent: "",
     newShadowType: "foreshadowing" as ShadowNote["type"],
     newShadowTrigger: "",
+    newShadowVisibility: "user_visible" as ShadowNote["visibility"],
     newWhiteneoteContent: "",
     newWhiteneoteType: "narrative_direction" as Whiteneote["type"],
     newWhiteneotePriority: 5,
@@ -100,6 +102,7 @@ export interface GmPanel {
             type: this.newShadowType,
             content: this.newShadowContent.trim(),
             triggerCondition: this.newShadowTrigger.trim() || null,
+            visibility: this.newShadowVisibility,
           },),
         },);
 

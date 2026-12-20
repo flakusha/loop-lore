@@ -142,6 +142,33 @@ describe("loreSection — audience-constrained world-lore injection", () => {
       sqlite.close();
     }
   });
+
+  test("injects worlds.description/lore as budgeted constant bible, reserving budget before entries", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { worldId, humanId, } = await setupWorld(db,);
+      const bible = Array.from({ length: 80, }, () => "bibleword",).join(" ",);
+      await db.updateTable("worlds",).set({ description: bible, lore: "BIBLE_LORE_SENTINEL", token_budget: 30, },)
+        .where("id", "=", worldId,).execute();
+
+      // Non-constant, non-selective entry: admitted normally, but must lose
+      // the budget pass once the (pinned) bible reserves the whole envelope.
+      await insertWorldLoreEntries(db, worldId, "COMPETITOR_ENTRY_SENTINEL", {
+        enabled,
+        constant: 0,
+        position: beforeChar,
+        cooldown_seconds: noCooldown,
+      },);
+
+      const messages = await loreSection.build(ctxFor(db, worldId, humanId, "Human",),);
+      const text = messages.map((m,) => m.content).join("\n",);
+      expect(text,).toContain("bibleword",);
+      expect(text,).toContain("BIBLE_LORE_SENTINEL",);
+      expect(text,).not.toContain("COMPETITOR_ENTRY_SENTINEL",);
+    } finally {
+      sqlite.close();
+    }
+  });
 });
 
 /**

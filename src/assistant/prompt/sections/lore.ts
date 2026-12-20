@@ -302,13 +302,24 @@ export const loreSection: SectionBuilder = {
 
     const timelineTokens = timelineLines.reduce((sum, line,) => sum + estimateTokens(line,), 0,);
 
+    // World bible (gap 1.1): worlds.description/lore admitted as a constant
+    // block. Its tokens are reserved before selective admission so entries
+    // compete only for what is left; the bible itself is pinned like a
+    // constant entry (never dropped by the budget pass).
+    const bibleParts = [loaded.worldDescription, loaded.worldLore,]
+      .map((t,) => t?.trim())
+      .filter((t,): t is string => Boolean(t,));
+
+    const bibleText = bibleParts.join("\n\n",);
+    const bibleTokens = bibleText ? estimateTokens(bibleText,) : 0;
+
     const sectionBudget = await resolveSectionBudget(ctx, "lore",);
     const envelopeBudget = loaded.tokenBudget;
     const maxTokens = envelopeBudget && envelopeBudget > 0 ? Math.min(sectionBudget, envelopeBudget,) : sectionBudget;
     // Reserve the timeline lines' tokens so total lore text stays within the
     // budget; entries get whatever is left. Pinned constants may still exceed
     // it by design - they are never dropped.
-    const entryBudget = Math.max(0, maxTokens - timelineTokens,);
+    const entryBudget = Math.max(0, maxTokens - timelineTokens - bibleTokens,);
     const budgeted = selectWithinBudget(
       Array.from(relevantEntries, (entry,) => ({
         entry,
@@ -381,6 +392,7 @@ export const loreSection: SectionBuilder = {
     // column flagged) are wrapped in `<disputed>` so downstream consumers can
     // surface them with reduced trust. Non-disputed entries stay plain.
     const parts: string[] = [];
+    if (bibleText) { parts.push(bibleText,); }
     const undisputedList: string[] = [];
     const disputedList: string[] = [];
     for (const entry of relevantEntries) {

@@ -576,7 +576,7 @@ export const QualityDimensionSchema = t.UnionEnum([
 export const QualityLevelSchema = t.UnionEnum(["poor", "common", "uncommon", "rare", "epic", "legendary",],);
 export const QuestCategorySchema = t.UnionEnum(["main", "side", "bounty", "daily",],);
 export const QuestProgressStatusSchema = t.UnionEnum(["active", "completed", "failed", "ignored",],);
-export const QuestStatusSchema = t.UnionEnum(["active", "completed", "failed", "abandoned",],);
+export const QuestStatusSchema = t.UnionEnum(["offered", "active", "completed", "failed", "abandoned",],);
 export const QuestTypeSchema = t.UnionEnum([
   "time",
   "collection",
@@ -1327,6 +1327,7 @@ export const WorldsSchema = t.Object({
   stat_min: t.Optional(t.Number(),),
   stat_max: t.Optional(t.Number(),),
   prompt_budget_ratio: t.Optional(t.Number(),),
+  system_prompt: t.Optional(t.String(),),
 },);
 
 // ── playthroughs ────────────────────────────────────────────
@@ -2818,6 +2819,8 @@ export const QuestsSchema = t.Object({
   completed_at: t.Optional(t.String(),),
   content_version: t.Optional(t.Number(),),
   record_hash: t.Optional(t.String(),),
+  giver_actor_id: t.Optional(t.String(),),
+  assignee_actor_id: t.Optional(t.String(),),
 },);
 
 // ── crafting_attempts ────────────────────────────────────────────

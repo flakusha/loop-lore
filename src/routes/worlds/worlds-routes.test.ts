@@ -293,6 +293,34 @@ describe("worldRoutes — RPG opt-in flags", () => {
     const flags = await readFlags(app, id,);
     expect(Object.values(flags,).every((v,) => v === 0),).toBe(true,);
   });
+
+  test("create/update persist systemPrompt as worlds.system_prompt", async () => {
+    const app = appWithAuth(db, ownerId, "user",);
+    const res = await app.handle(
+      new Request(`${BASE}/api/worlds`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ name: "Directive World", systemPrompt: "Always rain.", },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const { id, } = (await res.json()) as { id: string };
+    const row1 = await db.selectFrom("worlds",).select(["system_prompt",],).where("id", "=", id,).executeTakeFirst();
+    expect(row1?.system_prompt,).toBe("Always rain.",);
+
+    const upd = await app.handle(
+      new Request(`${BASE}/api/worlds/${id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ systemPrompt: null, },),
+      },),
+    );
+
+    expect(upd.status,).toBe(200,);
+    const row2 = await db.selectFrom("worlds",).select(["system_prompt",],).where("id", "=", id,).executeTakeFirst();
+    expect(row2?.system_prompt,).toBeNull();
+  });
 });
 
 describe("worldRoutes — list visibility + delete", () => {

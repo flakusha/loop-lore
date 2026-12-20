@@ -90,6 +90,7 @@ export const WORLD_OVERLAY_FIELDS = [
   "name",
   "description",
   "lore",
+  "systemPrompt",
   "locationCount",
   "kind",
   "visibility",
