@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!-- Omni-search view: unified cross-surface search (chats + messages + assets) -->
-<div x-data="omniSearch()">
+<div x-data="omniSearch()" x-init="init(); $nextTick(() => $refs.input?.focus())">
   <header
     id="header-slot"
     class="main-header"
@@ -23,21 +23,94 @@
   <div class="app-layout" data-testid="omni-search-page">
     <main class="main-content">
       <div class="chat-area" style="max-width: 760px; margin: 0 auto; width: 100%">
+        <!-- Surface filter chips (?in=; distinct from federation ?scope=) -->
+        <div
+          class="omni-surface-chips"
+          role="group"
+          aria-label="{{{t('search.title')}}}"
+          data-testid="omni-search-chips"
+          style="display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3)"
+        >
+          <button
+            type="button"
+            class="btn"
+            x-bind:class="surface === 'everywhere' ? 'btn-primary' : 'btn-secondary'"
+            x-bind:aria-pressed="surface === 'everywhere'"
+            x-on:click="selectSurface('everywhere')"
+            data-testid="omni-search-chip-everywhere"
+          >
+            {{{t("search.scope.everywhere")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            x-bind:class="surface === 'chats' ? 'btn-primary' : 'btn-secondary'"
+            x-bind:aria-pressed="surface === 'chats'"
+            x-on:click="selectSurface('chats')"
+            data-testid="omni-search-chip-chats"
+          >
+            {{{t("search.chats")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            x-bind:class="surface === 'messages' ? 'btn-primary' : 'btn-secondary'"
+            x-bind:aria-pressed="surface === 'messages'"
+            x-on:click="selectSurface('messages')"
+            data-testid="omni-search-chip-messages"
+          >
+            {{{t("search.messages")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            x-bind:class="surface === 'assets' ? 'btn-primary' : 'btn-secondary'"
+            x-bind:aria-pressed="surface === 'assets'"
+            x-on:click="selectSurface('assets')"
+            data-testid="omni-search-chip-assets"
+          >
+            {{{t("search.assets")}}}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            x-bind:class="surface === 'characters' ? 'btn-primary' : 'btn-secondary'"
+            x-bind:aria-pressed="surface === 'characters'"
+            x-on:click="selectSurface('characters')"
+            data-testid="omni-search-chip-characters"
+          >
+            {{{t("search.characters")}}}
+          </button>
+        </div>
+
         <!-- Search input (Ctrl+K focuses .list-search inputs app-wide) -->
         <div class="list-toolbar">
           <input
             id="omni-search-input"
             class="form-input list-search"
             type="search"
+            x-ref="input"
             x-model="q"
             x-bind:placeholder="$t('search.placeholder')"
             x-bind:aria-label="$t('search.placeholder')"
             x-on:input.debounce.300ms="run()"
-            x-on:keydown.enter.prevent="run()"
+            x-on:keydown.enter.prevent="submit()"
             style="flex: 1; min-width: 200px"
             data-testid="omni-search-input"
           />
         </div>
+
+        <!-- Additive notices: backend DSL notices + invalid URL params -->
+        <template x-if="noticesText()">
+          <div
+            class="omni-search-notices"
+            role="status"
+            x-text="noticesText()"
+            data-testid="omni-search-notices"
+            style="font-size: 12px; color: var(--text-secondary); margin: 0 0 var(--space-2)"
+          >
+          </div>
+        </template>
 
         <!-- Loading state -->
         <div class="empty-state" x-show="loading" data-testid="omni-search-loading">

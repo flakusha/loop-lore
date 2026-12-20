@@ -2774,7 +2774,12 @@
     "characters": "Characters",
     "openChat": "Open chat",
     "openAsset": "Preview asset",
-    "openCharacter": "Open character"
+    "openCharacter": "Open character",
+    "scope": {
+      "everywhere": "Everywhere"
+    },
+    "invalidScope": "Unknown search filter — searching everywhere instead.",
+    "invalidChat": "Ignoring an invalid chat filter."
   },
   "reminders": {
     "menu": "Remind me",

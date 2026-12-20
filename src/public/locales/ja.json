@@ -3254,7 +3254,12 @@
     "characters": "キャラクター",
     "openCharacter": "キャラクターを開く",
     "openChat": "Open chat",
-    "openAsset": "Preview asset"
+    "openAsset": "Preview asset",
+    "scope": {
+      "everywhere": "Everywhere"
+    },
+    "invalidScope": "Unknown search filter — searching everywhere instead.",
+    "invalidChat": "Ignoring an invalid chat filter."
   },
   "npc": {
     "relationshipsTab": "Relationships",

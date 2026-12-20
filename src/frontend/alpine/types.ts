@@ -226,14 +226,40 @@ export interface OmniSearchResults {
   characters: OmniCharacterHit[];
 }
 
+/** Search-page surface filter (`?in=`); distinct from federation `?scope=`. */
+export type OmniSearchSurface = "everywhere" | "chats" | "messages" | "assets" | "characters";
+
+/** Additive DSL notice returned by the unified search route in DSL mode. */
+export interface OmniSearchNotice {
+  code: "unknown-field" | "unsupported-field" | "bad-range" | "malformed" | "clause-cap" | "unresolved-value";
+  field?: string;
+  surface?: Exclude<OmniSearchSurface, "everywhere">;
+}
+
 /** Omni-search page component (`/views/search`, unified cross-surface search). */
 export interface OmniSearchState {
   q: string;
+  /** Active `?in=` surface filter (default `everywhere`). */
+  surface: OmniSearchSurface;
+  /** Validated `?chatId=` forwarded to the search route ("" when absent/invalid). */
+  chatId: string;
   loading: boolean;
   error: boolean;
   /** Query the current `results` belong to ("" until a search succeeded). */
   queried: string;
   results: OmniSearchResults;
+  notices: OmniSearchNotice[];
+  /** Invalid `?in=` fell back to `everywhere`. */
+  invalidIn: boolean;
+  /** Invalid `?chatId=` was ignored. */
+  invalidChatId: boolean;
+  readUrl: () => void;
+  writeUrl: () => void;
+  init: () => Promise<void>;
+  destroy: () => void;
+  noticesText: () => string;
+  selectSurface: (surface: OmniSearchSurface,) => Promise<void>;
+  submit: () => Promise<void>;
   total: () => number;
   noResultsLabel: () => string;
   run: () => Promise<void>;

@@ -3254,7 +3254,12 @@
     "characters": "角色",
     "openCharacter": "打开角色",
     "openChat": "Open chat",
-    "openAsset": "Preview asset"
+    "openAsset": "Preview asset",
+    "scope": {
+      "everywhere": "Everywhere"
+    },
+    "invalidScope": "Unknown search filter — searching everywhere instead.",
+    "invalidChat": "Ignoring an invalid chat filter."
   },
   "npc": {
     "relationshipsTab": "Relationships",
