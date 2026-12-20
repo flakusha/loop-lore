@@ -71,6 +71,9 @@ declare global {
   var submitSelectedForReview: typeof import("./pages/characters").submitSelectedForReview;
   var exportCharacter: typeof import("./pages/characters").exportCharacter;
   var saveCharacterEdit: (characterId: string,) => Promise<void>;
+  var initActorPinTosWarning: () => void;
+  var onActorPinProviderInput: () => void;
+  var onActorPinTosAckChange: (input: HTMLInputElement,) => void;
   var initJournalKeyphrases: (characterId: string,) => Promise<void>;
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
   var updateAvatarFocusPreview: (event?: Event,) => void;

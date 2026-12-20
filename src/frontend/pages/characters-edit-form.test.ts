@@ -68,10 +68,11 @@ interface FakeEl {
   innerHTML: string;
   textContent: string;
   style: Record<string, string>;
+  checked: boolean;
 }
 
 function makeEl(value = "",): FakeEl {
-  return { value, innerHTML: "", textContent: "", style: {}, };
+  return { value, innerHTML: "", textContent: "", style: {}, checked: false, };
 }
 
 const host = globalThis as unknown as {
@@ -85,6 +86,9 @@ let els: Map<string, FakeEl>;
 let assignedUrls: string[];
 
 const page = globalThis as unknown as {
+  initActorPinTosWarning: () => void;
+  onActorPinProviderInput: () => void;
+  onActorPinTosAckChange: (input: { checked: boolean },) => void;
   saveCharacterEdit: (characterId: string,) => Promise<void>;
   uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
   uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
@@ -601,5 +605,86 @@ describeOrSkip("saveCharacterEdit voice removal", () => {
 
     const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
     expect("removeVoiceSample" in body,).toBe(false,);
+  });
+},);
+
+describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
+  const sleep = async (ms: number,): Promise<void> => {
+    await new Promise((resolve,) => {
+      setTimeout(resolve, ms,);
+    },);
+  };
+
+  test("restricted pin warns, blocks save until acked, and form re-open resets ack", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "tos-restricted-prov",
+      "edit-actor-pin-model": "pin-model",
+      "edit-actor-pin-tos-warning": "",
+      "edit-actor-pin-tos-warning-text": "",
+      "edit-actor-pin-tos-ack": "",
+    },);
+    feHandler = (url,) =>
+      url.includes("/restriction",)
+        ? new Response(
+          JSON.stringify({ name: "tos-restricted-prov", restriction: "coding-plan-restricted", },),
+          { status: 200, },
+        )
+        : new Response("{}", { status: 200, },);
+
+    page.onActorPinProviderInput();
+    await sleep(350,);
+
+    const warning = els.get("edit-actor-pin-tos-warning",)!;
+    expect(warning.style["display"],).toBe("",);
+    expect(els.get("edit-actor-pin-tos-warning-text",)!.textContent,).toContain("coding-plan-restricted",);
+
+    const fetchesBefore = fetchCalls.length;
+    await page.saveCharacterEdit("actor-aria",);
+    expect(fetchCalls.length,).toBe(fetchesBefore,);
+    expect(toastCalls,).toEqual([{
+      type: "error",
+      message: "Acknowledge the plan restriction for the pinned provider before saving.",
+    },],);
+
+    const ack = els.get("edit-actor-pin-tos-ack",)!;
+    ack.checked = true;
+    page.onActorPinTosAckChange(ack,);
+    await page.saveCharacterEdit("actor-aria",);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+
+    // Form re-open resets the ack (cached restricted verdict warns again).
+    toastCalls = [];
+    page.initActorPinTosWarning();
+    expect(ack.checked,).toBe(false,);
+    await page.saveCharacterEdit("actor-aria",);
+    expect(toastCalls[0]!.type,).toBe("error",);
+  });
+
+  test("unrestricted pin shows no warning and saves", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "tos-plain-prov",
+      "edit-actor-pin-model": "pin-model",
+      "edit-actor-pin-tos-warning": "",
+      "edit-actor-pin-tos-warning-text": "",
+      "edit-actor-pin-tos-ack": "",
+    },);
+    feHandler = (url,) =>
+      url.includes("/restriction",)
+        ? new Response(JSON.stringify({ name: "tos-plain-prov", restriction: null, },), { status: 200, },)
+        : new Response("{}", { status: 200, },);
+
+    page.onActorPinProviderInput();
+    await sleep(350,);
+
+    expect(els.get("edit-actor-pin-tos-warning",)!.style["display"],).toBe("none",);
+    await page.saveCharacterEdit("actor-aria",);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);
   });
 },);

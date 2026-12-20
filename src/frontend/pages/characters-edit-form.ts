@@ -13,7 +13,34 @@ import { createFocalLoader, makeExplicitRowFetcher, } from "../avatar-focal";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
-import { buildActorPin, } from "./actor-pin";
+import { type ActorPinTosGuard, buildActorPin, createActorPinTosGuard, } from "./actor-pin";
+
+let actorPinTosGuard: ActorPinTosGuard | undefined;
+
+/** Show/hide the pick-time ToS warning for the current guard verdict. */
+function renderActorPinTosWarning(): void {
+  const box = document.querySelector<HTMLElement>("#edit-actor-pin-tos-warning",);
+  if (!box || !actorPinTosGuard) { return; }
+  box.style.display = actorPinTosGuard.needsWarning() ? "" : "none";
+  const text = document.querySelector<HTMLElement>("#edit-actor-pin-tos-warning-text",);
+  if (text) {
+    text.textContent = t("chat.pin.tosWarning", { name: actorPinTosGuard.provider(), },);
+  }
+
+  const ack = document.querySelector<HTMLInputElement>("#edit-actor-pin-tos-ack",);
+  if (ack) { ack.checked = actorPinTosGuard.acknowledged(); }
+}
+
+/** Lazily create the in-session actor-pin ToS guard (server verdict lookup). */
+function ensureActorPinTosGuard(): ActorPinTosGuard {
+  actorPinTosGuard ??= createActorPinTosGuard(async (name,) => {
+    const res = await feFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
+    if (!res.ok) { throw new Error(`restriction lookup failed: ${res.status}`,); }
+    const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
+    return typeof body?.restriction === "string" ? body.restriction : null;
+  }, { onChange: renderActorPinTosWarning, },);
+  return actorPinTosGuard;
+}
 
 /**
  * @param id - form field element id
@@ -78,7 +105,33 @@ globalThis.updateAvatarFocusPreview = function(event?: Event,) {
   },);
 };
 
+/** Form-open entry: reset the ack and resolve any stored pin verdict. */
+globalThis.initActorPinTosWarning = function() {
+  if (!document.querySelector("#edit-actor-pin-provider",)) { return; }
+  ensureActorPinTosGuard().reset(editField("edit-actor-pin-provider",),);
+  renderActorPinTosWarning();
+};
+
+/** Provider input entry: debounce-fetch the restriction verdict. */
+globalThis.onActorPinProviderInput = function() {
+  if (!document.querySelector("#edit-actor-pin-provider",)) { return; }
+  ensureActorPinTosGuard().onProviderInput(editField("edit-actor-pin-provider",),);
+};
+
+/** Click-through checkbox entry: record the in-session acknowledgement. */
+globalThis.onActorPinTosAckChange = function(input: HTMLInputElement,) {
+  ensureActorPinTosGuard().setAcknowledged(input.checked,);
+};
+
 globalThis.saveCharacterEdit = async function(characterId: string,) {
+  if (document.querySelector("#edit-actor-pin-provider",)) {
+    const guard = ensureActorPinTosGuard();
+    guard.syncProvider(editField("edit-actor-pin-provider",),);
+    if (guard.isBlocked()) {
+      showToast("error", t("chat.pin.tosBlocked",),);
+      return;
+    }
+  }
   const body = jsonBody({
     displayName: editField("edit-name",),
     description: editField("edit-desc",),

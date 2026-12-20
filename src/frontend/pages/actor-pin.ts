@@ -81,3 +81,150 @@ export function applyActorPin(
 
   delete settings.modelId;
 }
+
+/**
+ * Whether a picked actor-pin provider is coding-plan-restricted per the
+ * server restriction verdict. Server-driven only: no verdict yet (fetch
+ * pending/failed) reads as unrestricted — the backend generation gate
+ * stays the hard enforcement, this is a pick-time warning.
+ * @param provider - the picked pin provider name
+ * @param serverRestriction - server verdict for this exact name, when fetched
+ * @returns true when the pick-time ToS warning + click-through apply
+ */
+export function isActorPinRestricted(
+  provider: string,
+  serverRestriction?: string | null,
+): boolean {
+  if (!provider.trim()) { return false; }
+  return serverRestriction === "coding-plan-restricted";
+}
+
+/**
+ * Whether saving a restricted actor pin is blocked pending the ack.
+ * @param provider - the picked pin provider name
+ * @param acknowledged - the in-session click-through state (never persisted)
+ * @param serverRestriction - server verdict for this exact name, when fetched
+ * @returns true when the save must stop until the user acknowledges
+ */
+export function actorPinTosBlocked(
+  provider: string,
+  acknowledged: boolean,
+  serverRestriction?: string | null,
+): boolean {
+  return isActorPinRestricted(provider, serverRestriction,) && !acknowledged;
+}
+
+/** Injected restriction lookup: resolves the server verdict for a name. */
+export type ActorPinRestrictionFetcher = (name: string,) => Promise<string | null>;
+
+/** Pick-time ToS warning state for one actor-pin form session. */
+export interface ActorPinTosGuard {
+  /** Refetch-on-input entry point (debounced, cached, stale-guarded). */
+  onProviderInput(provider: string,): void;
+  /** Adopt a provider value typed outside the input handler (save path). */
+  syncProvider(provider: string,): void;
+  /** Record the click-through checkbox state. */
+  setAcknowledged(acknowledged: boolean,): void;
+  /** True when the current provider resolved coding-plan-restricted. */
+  needsWarning(): boolean;
+  /** True when saving must stop until the restriction is acknowledged. */
+  isBlocked(): boolean;
+  /** Current click-through state. */
+  acknowledged(): boolean;
+  /** Current trimmed provider name. */
+  provider(): string;
+  /** Form-open reset: ack cleared, verdict re-derived from the cache/fetch. */
+  reset(provider: string,): void;
+}
+
+/**
+ * Create the pick-time restriction guard mirroring the chat picker
+ * (`onChatPinProviderInput`): 300ms debounce, in-session per-name cache,
+ * stale responses dropped. The ack is in-memory only and resets when the
+ * provider changes to a different name.
+ * @param fetchRestriction - resolves the server verdict (throws on failure)
+ * @param options - debounceMs (default 300) and onChange notification
+ * @returns the guard for one form session
+ */
+export function createActorPinTosGuard(
+  fetchRestriction: ActorPinRestrictionFetcher,
+  options: { debounceMs?: number; onChange?: () => void } = {},
+): ActorPinTosGuard {
+  const debounceMs = options.debounceMs ?? 300;
+  const cache = new Map<string, string | null>();
+  let current = "";
+  let restriction: string | null | undefined;
+  let acked = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const notify = (): void => {
+    options.onChange?.();
+  };
+
+  function adopt(name: string,): void {
+    if (name !== current) {
+      current = name;
+      acked = false;
+      restriction = undefined;
+    }
+  }
+
+  function onProviderInput(provider: string,): void {
+    const name = provider.trim();
+    adopt(name,);
+    if (cache.has(name,)) {
+      restriction = cache.get(name,) ?? null;
+      notify();
+      return;
+    }
+
+    restriction = undefined;
+    clearTimeout(timer,);
+    notify();
+    if (name === "") { return; }
+    timer = setTimeout(async () => {
+      try {
+        const verdict = await fetchRestriction(name,);
+        cache.set(name, verdict,);
+        if (current === name) {
+          restriction = verdict;
+          notify();
+        }
+      } catch {
+        /* fetch failure: no warning (backend gate unchanged) */
+      }
+    }, debounceMs,);
+  }
+
+  return {
+    onProviderInput,
+    syncProvider(provider,) {
+      const name = provider.trim();
+      const changed = name !== current;
+      adopt(name,);
+      if (changed && cache.has(name,)) { restriction = cache.get(name,) ?? null; }
+    },
+    setAcknowledged(acknowledged,) {
+      acked = acknowledged;
+      notify();
+    },
+    needsWarning() {
+      return isActorPinRestricted(current, restriction,);
+    },
+    isBlocked() {
+      return actorPinTosBlocked(current, acked, restriction,);
+    },
+    acknowledged() {
+      return acked;
+    },
+    provider() {
+      return current;
+    },
+    reset(provider,) {
+      acked = false;
+      restriction = undefined;
+      current = "";
+      onProviderInput(provider,);
+    },
+  };
+}

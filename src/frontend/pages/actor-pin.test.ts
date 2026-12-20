@@ -6,7 +6,14 @@
  * chat-settings/gm-config.test.ts against the actors.settings blob.
  */
 import { describe, expect, test, } from "bun:test";
-import { actorPinFieldsFromSettings, applyActorPin, buildActorPin, } from "./actor-pin";
+import {
+  actorPinFieldsFromSettings,
+  actorPinTosBlocked,
+  applyActorPin,
+  buildActorPin,
+  createActorPinTosGuard,
+  isActorPinRestricted,
+} from "./actor-pin";
 
 describe("actorPinFieldsFromSettings", () => {
   test("reflects a stored pin from a JSON settings string", () => {
@@ -76,5 +83,113 @@ describe("applyActorPin", () => {
       actorPinProvider: "prov-x",
       actorPinModel: "model-y",
     },);
+  });
+});
+
+const tick = async (): Promise<void> => {
+  await new Promise((resolve,) => {
+    setTimeout(resolve, 10,);
+  },);
+};
+
+describe("isActorPinRestricted / actorPinTosBlocked", () => {
+  test("only the coding-plan-restricted verdict warns", () => {
+    expect(isActorPinRestricted("codex", "coding-plan-restricted",),).toBe(true,);
+    expect(isActorPinRestricted("codex", "unrestricted-api",),).toBe(false,);
+    expect(isActorPinRestricted("codex", null,),).toBe(false,);
+    expect(isActorPinRestricted("codex", undefined,),).toBe(false,);
+    expect(isActorPinRestricted("", "coding-plan-restricted",),).toBe(false,);
+    expect(isActorPinRestricted("  ", "coding-plan-restricted",),).toBe(false,);
+  });
+
+  test("blocked only while restricted and unacknowledged", () => {
+    expect(actorPinTosBlocked("codex", false, "coding-plan-restricted",),).toBe(true,);
+    expect(actorPinTosBlocked("codex", true, "coding-plan-restricted",),).toBe(false,);
+    expect(actorPinTosBlocked("codex", false, null,),).toBe(false,);
+  });
+});
+
+describe("createActorPinTosGuard", () => {
+  test("restricted verdict warns and blocks until acknowledged", async () => {
+    const guard = createActorPinTosGuard(async () => "coding-plan-restricted", { debounceMs: 1, },);
+    guard.onProviderInput("  restricted-prov  ",);
+    await tick();
+    expect(guard.provider(),).toBe("restricted-prov",);
+    expect(guard.needsWarning(),).toBe(true,);
+    expect(guard.isBlocked(),).toBe(true,);
+    guard.setAcknowledged(true,);
+    expect(guard.acknowledged(),).toBe(true,);
+    expect(guard.isBlocked(),).toBe(false,);
+    expect(guard.needsWarning(),).toBe(true,);
+  });
+
+  test("unrestricted and null verdicts never warn", async () => {
+    for (const verdict of [null, "unrestricted-api",] as const) {
+      const guard = createActorPinTosGuard(async () => verdict, { debounceMs: 1, },);
+      guard.onProviderInput("plain-prov",);
+      await tick();
+      expect(guard.needsWarning(),).toBe(false,);
+      expect(guard.isBlocked(),).toBe(false,);
+    }
+  });
+
+  test("fetch failure falls back to no warning", async () => {
+    const guard = createActorPinTosGuard(async () => {
+      throw new Error("offline",);
+    }, { debounceMs: 1, },);
+    guard.onProviderInput("restricted-prov",);
+    await tick();
+    expect(guard.needsWarning(),).toBe(false,);
+    expect(guard.isBlocked(),).toBe(false,);
+  });
+
+  test("provider change to a different name resets the ack", async () => {
+    const guard = createActorPinTosGuard(async () => "coding-plan-restricted", { debounceMs: 1, },);
+    guard.onProviderInput("prov-a",);
+    await tick();
+    guard.setAcknowledged(true,);
+    expect(guard.isBlocked(),).toBe(false,);
+    guard.onProviderInput("prov-b",);
+    expect(guard.acknowledged(),).toBe(false,);
+    await tick();
+    expect(guard.needsWarning(),).toBe(true,);
+    expect(guard.isBlocked(),).toBe(true,);
+  });
+
+  test("reset (form open) clears the ack but keeps the cached verdict", async () => {
+    let calls = 0;
+    const guard = createActorPinTosGuard(async () => {
+      calls += 1;
+      return "coding-plan-restricted";
+    }, { debounceMs: 1, },);
+    guard.onProviderInput("prov-a",);
+    await tick();
+    guard.setAcknowledged(true,);
+    guard.reset("prov-a",);
+    expect(guard.acknowledged(),).toBe(false,);
+    expect(guard.needsWarning(),).toBe(true,);
+    expect(guard.isBlocked(),).toBe(true,);
+    expect(calls,).toBe(1,);
+  });
+
+  test("stale verdicts for a previous provider are dropped", async () => {
+    let resolveSlow: ((verdict: string | null,) => void) | undefined;
+    const guard = createActorPinTosGuard(async (name,) => {
+      if (name === "slow-prov") {
+        return await new Promise<string | null>((resolve,) => {
+          resolveSlow = resolve;
+        },);
+      }
+
+      return null;
+    }, { debounceMs: 1, },);
+    guard.onProviderInput("slow-prov",);
+    await tick();
+    guard.onProviderInput("fast-prov",);
+    await tick();
+    resolveSlow?.("coding-plan-restricted",);
+    await tick();
+    expect(guard.provider(),).toBe("fast-prov",);
+    expect(guard.needsWarning(),).toBe(false,);
   });
 });

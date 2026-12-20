@@ -80,6 +80,11 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain('id="edit-actor-pin-model"',);
     expect(html,).toContain('value="mod-&amp;-y"',);
     expect(html,).not.toContain("prov-<x>",);
+    expect(html,).toContain("onActorPinProviderInput",);
+    expect(html,).toContain("initActorPinTosWarning",);
+    expect(html,).toContain("onActorPinTosAckChange",);
+    expect(html,).toContain('id="edit-actor-pin-tos-warning"',);
+    expect(html,).toContain('id="edit-actor-pin-tos-ack"',);
   });
 
   test("renders content rating selector with current rating selected", () => {

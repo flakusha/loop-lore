@@ -183,12 +183,13 @@ ${avatarFocusSection(v,)}
       : ""
   }
         </div>
-        <div class="form-group"><label class="form-label" for="edit-actor-pin-provider">{{{t("actor.pin.provider")}}}Pinned Provider</label><input class="form-input" type="text" id="edit-actor-pin-provider" data-testid="edit-actor-pin-provider" placeholder="Auto" value="${
+        <div class="form-group"><label class="form-label" for="edit-actor-pin-provider">{{{t("actor.pin.provider")}}}Pinned Provider</label><input class="form-input" type="text" id="edit-actor-pin-provider" data-testid="edit-actor-pin-provider" placeholder="Auto" x-on:input="window.onActorPinProviderInput()" value="${
     escapeHtml(v.actorPinProvider,)
   }" /></div>
         <div class="form-group"><label class="form-label" for="edit-actor-pin-model">{{{t("actor.pin.model")}}}Pinned Model</label><input class="form-input" type="text" id="edit-actor-pin-model" data-testid="edit-actor-pin-model" placeholder="Auto" value="${
     escapeHtml(v.actorPinModel,)
   }" /><p class="form-hint" style="color:var(--text-secondary)">{{{t("actor.pin.hint")}}}Leave both blank for Auto routing; falls through to the chat pin when set.</p></div>
+        <div class="form-group" id="edit-actor-pin-tos-warning" style="display:none"><small id="edit-actor-pin-tos-warning-text" style="color:var(--warning);display:block;margin-bottom:var(--space-1)">{{{t("chat.pin.tosWarning")}}}Warning: this provider is coding-plan-restricted for non-programming surfaces under its plan terms of service.</small><label style="display:flex;gap:var(--space-2);align-items:start"><input type="checkbox" id="edit-actor-pin-tos-ack" data-testid="edit-actor-pin-tos-ack" x-on:change="window.onActorPinTosAckChange($event.target)" /><span>{{{t("chat.pin.tosAck")}}}I understand this provider is plan-restricted for non-chat use and want to save the pin anyway.</span></label></div>
         <a class="btn btn-ghost btn-sm open-in-editor" data-editor-path="src/routes/views/character-edit-form.ts" data-editor-line="152" href="#" hidden>Open in $EDITOR</a>
         <div class="form-group"><label class="form-label" for="edit-name">Display Name</label><input class="form-input" type="text" id="edit-name" value="${
     escapeHtml(v.name,)
@@ -256,6 +257,7 @@ ${panelsSection(v.characterId, loadPanelBody, escapeAttr,)}
       <script${nonceAttr}>
         (async () => {
           if (typeof globalThis.updateAvatarFocusPreview === 'function') { globalThis.updateAvatarFocusPreview(); }
+          if (typeof globalThis.initActorPinTosWarning === "function") { globalThis.initActorPinTosWarning(); }
           if (typeof globalThis.loadInternalTraits === 'function') { await globalThis.loadInternalTraits('${
     escapeAttr(v.characterId,)
   }'); }
