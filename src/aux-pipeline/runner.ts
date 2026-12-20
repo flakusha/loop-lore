@@ -14,12 +14,15 @@
  * - ToS pool (Slice 7): candidates pass `buildCandidatePool` before dispatch;
  *   restricted-unacknowledged candidates are skipped to the next candidate,
  *   and null is returned only when none remain or all fail.
+ * - Model-level expansion (Item 8): unpinned role candidates fan out to
+ *   per-model instance candidates (aux-candidates.ts), ToS-filtered, then
+ *   telemetry-ordered before dispatch; a per-call pin never expands.
  *
  * Graceful degradation: any failure returns null — callers fall back.
  */
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { type ResolvedModelRole, resolveModelRole, } from "../admin/model-roles";
+import type { ResolvedModelRole, } from "../admin/model-roles";
 import type { Config, } from "../config/schema";
 import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
@@ -34,7 +37,13 @@ import { getNonprogrammingTosAcks, } from "../integrations/harness/admin-setting
 import { PriorityLevel, } from "../llm";
 import { getLogger, } from "../logger";
 import { isTelemetryEnabled, record, } from "../telemetry/service";
-import { asError, safeJsonParse, } from "../utils";
+import { asError, } from "../utils";
+import {
+  type AuxCandidate,
+  expandAuxCandidates,
+  orderByRecentTelemetry,
+  resolveAuxCandidates,
+} from "./aux-candidates";
 import { tryDecisionTransport, } from "./decision-registry";
 import { AUX_CLASSIFICATION_TASKS, } from "./template-registry";
 import type { AuxCallOptions, AuxCallResult, AuxTaskName, } from "./types";
@@ -43,8 +52,6 @@ const DEFAULT_TIMEOUT_MS = 2000;
 const DEFAULT_TEMPERATURE = 0;
 const DEFAULT_MAX_TOKENS = 100;
 const AUX_TELEMETRY_EVENT = "aux.call";
-const TELEMETRY_LOOKBACK = 200;
-
 /**
  * Module logger for the aux pipeline.
  * @returns the child logger for aux-pipeline
@@ -52,150 +59,6 @@ const TELEMETRY_LOOKBACK = 200;
 function getLog() {
   return getLogger().child({ module: "aux-pipeline", },);
 }
-
-/** One dispatchable aux candidate (a resolved role, or a per-call model pin). */
-interface AuxCandidate {
-  /** Registry provider name (also the pool member name). */
-  name: string;
-  model: string;
-  role: ModelRole;
-  source: ResolvedModelRole["source"];
-}
-
-/**
- * Resolve the ordered candidate list for an AUX call.
- *
- * Explicit opts.role wins (single candidate — role pin bypasses scoring).
- * Otherwise classifier-preferring tasks (per the task registry's
- * `preferClassifier`) try the configured classifier role first, then the
- * auxiliary role. Duplicates by provider|model collapse to the first entry.
- * @param task - Name of the calling task
- * @param explicitRole - Caller-provided role, if any
- * @param config - Application config
- * @param db - Kysely instance
- * @returns admitted-shape candidates in preference order (possibly empty)
- */
-async function resolveAuxCandidates(
-  task: AuxTaskName,
-  explicitRole: ModelRole | undefined,
-  config: Config,
-  db: Kysely<DB>,
-): Promise<AuxCandidate[]> {
-  const resolved: ResolvedModelRole[] = [];
-  if (explicitRole !== undefined) {
-    const role = await resolveModelRole(explicitRole, config, db,);
-    if (role) { resolved.push(role,); }
-  } else {
-    if (AUX_CLASSIFICATION_TASKS[task].preferClassifier) {
-      try {
-        const classifier = await resolveModelRole(ModelRole.Classifier, config, db,);
-        if (classifier && classifier.source !== "default") {
-          resolved.push(classifier,);
-        }
-      } catch {
-        // Unconfigured classifier — fall through to auxiliary
-      }
-    }
-
-    const auxiliary = await resolveModelRole(ModelRole.Auxiliary, config, db,);
-    if (auxiliary) { resolved.push(auxiliary,); }
-  }
-
-  const seen = new Set<string>();
-  const candidates: AuxCandidate[] = [];
-  for (const role of resolved) {
-    if (!role.provider || !role.model) { continue; }
-    const key = `${role.provider}\u0000${role.model}`;
-    if (seen.has(key,)) { continue; }
-    seen.add(key,);
-    candidates.push({ name: role.provider, model: role.model, role: role.role, source: role.source, },);
-  }
-
-  return candidates;
-}
-
-interface TelemetryStats {
-  successes: number;
-  total: number;
-  latencyMsSum: number;
-  latencyMsCount: number;
-}
-
-/**
- * Order candidates by recent per-task telemetry (Slice 7): best recent
- * success rate first, then lowest average latency. Candidates with no
- * telemetry keep their relative order after scored ones. Any read failure
- * (missing table in stubs) leaves the order untouched — aux never breaks
- * its triggering turn over a ranking query.
- * @param task - aux task name telemetry is keyed by
- * @param candidates - pool-admitted candidates
- * @param db - Kysely instance
- * @returns reordered candidates
- */
-async function orderByRecentTelemetry(
-  task: AuxTaskName,
-  candidates: AuxCandidate[],
-  db: Kysely<DB>,
-): Promise<AuxCandidate[]> {
-  if (candidates.length < 2) { return candidates; }
-  const stats = new Map<string, TelemetryStats>();
-  try {
-    const rows = await db
-      .selectFrom("telemetry_events",)
-      .select("event_data",)
-      .where("event_type", "=", AUX_TELEMETRY_EVENT,)
-      .orderBy("created_at", "desc",)
-      .limit(TELEMETRY_LOOKBACK,)
-      .execute();
-
-    for (const row of rows) {
-      const parsed = safeJsonParse<Record<string, unknown>>(row.event_data,);
-      const data = parsed.ok ? parsed.value : null;
-
-      if (!data || typeof data !== "object" || data.task !== task) { continue; }
-      const key = `${String(data.provider,)}\u0000${String(data.model,)}`;
-      const entry = stats.get(key,) ?? { successes: 0, total: 0, latencyMsSum: 0, latencyMsCount: 0, };
-      entry.total += 1;
-      if (data.success === true) {
-        entry.successes += 1;
-        if (typeof data.latencyMs === "number") {
-          entry.latencyMsSum += data.latencyMs;
-          entry.latencyMsCount += 1;
-        }
-      }
-
-      stats.set(key, entry,);
-    }
-  } catch {
-    return candidates;
-  }
-
-  if (stats.size === 0) { return candidates; }
-
-  const rank = (c: AuxCandidate,): { known: boolean; rate: number; latency: number } => {
-    const s = stats.get(`${c.name}\u0000${c.model}`,);
-    if (!s || s.total === 0) { return { known: false, rate: 0, latency: Number.POSITIVE_INFINITY, }; }
-    return {
-      known: true,
-      rate: s.successes / s.total,
-      latency: s.latencyMsCount > 0 ? s.latencyMsSum / s.latencyMsCount : Number.POSITIVE_INFINITY,
-    };
-  };
-
-  const decorated = candidates.map((candidate, index,) => {
-    return { candidate, index, rank: rank(candidate,), };
-  },);
-
-  decorated.sort((a, b,) => {
-    if (a.rank.known !== b.rank.known) { return a.rank.known ? -1 : 1; }
-    if (a.rank.rate !== b.rank.rate) { return b.rank.rate - a.rank.rate; }
-    if (a.rank.latency !== b.rank.latency) { return a.rank.latency - b.rank.latency; }
-    return a.index - b.index;
-  },);
-
-  return decorated.map((entry,) => entry.candidate);
-}
-
 /**
  * Call the auxiliary model with the shared AUX policy.
  *
@@ -263,6 +126,11 @@ export async function callAux(
       return null;
     }
 
+    // Item 8: expand within each resolved instance (per-model candidates);
+    // instances without a `models` list stay singletons. Pins never reach
+    // here — the isModelPin branch above dispatches exactly its own model.
+    candidates = expandAuxCandidates(candidates, config,);
+
     if (candidates.length === 0) { return null; }
 
     // ToS pool filter before dispatch (aux = non-programming): restricted
@@ -276,10 +144,10 @@ export async function callAux(
 
     if (candidates.length === 0) { return null; }
 
-    // Explicit role pins bypass the telemetry scorer (existing behavior).
-    if (role === undefined) {
-      candidates = await orderByRecentTelemetry(task, candidates, db,);
-    }
+    // Telemetry-order before dispatch: across the role chain when no
+    // explicit role was given, and across expanded models within an
+    // explicit role (a single candidate no-ops inside the scorer).
+    candidates = await orderByRecentTelemetry(task, candidates, db,);
   }
 
   for (const candidate of candidates) {
