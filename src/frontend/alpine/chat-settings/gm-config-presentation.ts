@@ -132,6 +132,21 @@ export function isChatPinRestricted(
  * @param acknowledged - the in-session click-through state (never persisted)
  * @returns true when the save must stop until the user acknowledges
  */
+/**
+ * Whether the ⓘ ToS notice bubble shows for a chat pin pick: same
+ * restriction verdict as the warning (server truth, else flavor matrix),
+ * independent of the click-through ack state.
+ * @param provider - the picked pin provider name
+ * @param serverRestriction - server verdict for this exact name, when fetched
+ * @returns true when the notice bubble is visible
+ */
+export function isChatPinTosNoticeVisible(
+  provider: string,
+  serverRestriction?: string | null,
+): boolean {
+  return isChatPinRestricted(provider, serverRestriction,);
+}
+
 export function chatPinTosBlocked(
   provider: string,
   acknowledged: boolean,

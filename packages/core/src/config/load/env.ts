@@ -4,7 +4,7 @@
 // src/config/load/env.ts — Environment variable application
 
 import { isWellFormedBcp47, } from "../../../../i18n/src/bcp47";
-import type { Config, ProviderInstanceConfig, } from "../schema";
+import { type Config, PROVIDER_AUTH_MODES, type ProviderAuthMode, type ProviderInstanceConfig, } from "../schema";
 import { coerceValue, getTypeOfPath, parseFiniteNumber, setByPath, } from "./parse";
 
 /**
@@ -117,11 +117,25 @@ export function applyProviderEnvVars(config: Config,): void {
     );
   }
 
+  const authModeRaw = process.env.LLM_PROVIDER_AUTH_MODE?.trim().toLowerCase();
+  if (authModeRaw !== undefined && !(PROVIDER_AUTH_MODES as readonly string[]).includes(authModeRaw,)) {
+    throw new Error(
+      `LLM_PROVIDER_AUTH_MODE: unknown auth mode "${authModeRaw}". Expected one of: ${PROVIDER_AUTH_MODES.join(", ",)}`,
+    );
+  }
+  const authMode = authModeRaw as ProviderAuthMode | undefined;
+  // Name only: the credential VALUE stays in the process/instance env and is
+  // resolved at provider construction (subscriptionCredentialEnv), never
+  // copied into this config object.
+  const subscriptionCredentialEnv = process.env.LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV?.trim() || undefined;
+
   const provider: ProviderInstanceConfig = {
     name: process.env.LLM_PROVIDER_NAME ?? "default",
     label: process.env.LLM_PROVIDER_LABEL ?? "Default Provider",
     baseUrl,
     apiKey: process.env.LLM_PROVIDER_API_KEY,
+    authMode,
+    subscriptionCredentialEnv,
     model: process.env.LLM_PROVIDER_MODEL ?? "default",
     timeout: parseFiniteNumber(process.env.LLM_PROVIDER_TIMEOUT ?? "", 30_000, 0,),
     retries: parseFiniteNumber(process.env.LLM_PROVIDER_RETRIES ?? "", 3, 0,),

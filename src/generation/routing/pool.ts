@@ -14,14 +14,16 @@
  * signature; aux counts as non-programming.
  *
  * Auth-mode provability for generation instances: an `openaiCompatible` /
- * `anthropic` instance is an API endpoint by construction (apiKey / apiKeyEnv
- * / per-user BYO key are all api-key auth; there is no subscription-sign-in
- * field in `ProviderInstanceConfig`), so it classifies `unrestricted-api`
- * unless its baseUrl is local (`local`). A name with no configured instance
+ * `anthropic` instance classifies `unrestricted-api` unless its baseUrl is
+ * local (`local`) or it proves subscription auth (`authMode`
+ * `subscription`/`subscription-signin`, or a `subscriptionCredentialEnv`
+ * ref — env NAME only, value resolved at provider construction and never
+ * copied into shared config/chat/actor state), which classifies
+ * `coding-plan-restricted` fail-closed. A name with no configured instance
  * falls back to the harness-flavor default via `providerTosInfo` — known
  * subscription-capable flavors (codex, claude-code, cursor, …) fail closed
  * to restricted; unknown names are admitted (registry membership implies an
- * endpoint provider; a subscription sign-in cannot be expressed in config).
+ * endpoint provider with no subscription-auth proof in config).
  */
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
@@ -96,7 +98,14 @@ export function instanceRestriction(name: string, cfg?: Config,): TosRestriction
   const instance = findInstanceConfig(name, cfg,);
 
   if (instance) {
-    return isLocalUrl(instance.baseUrl,) ? "local" : "unrestricted-api";
+    if (isLocalUrl(instance.baseUrl,)) { return "local"; }
+    // Subscription-auth instance (authMode marker, or a subscription
+    // credential env ref): coding-plan-restricted fail-closed, same proof
+    // point as harness profiles. BYO subscription turns still dispatch when
+    // pinned/acknowledged and debit the per-user pool via poolScopeFor.
+    const mode = instance.authMode ?? (instance.subscriptionCredentialEnv ? "subscription" : undefined);
+    if (mode === "subscription" || mode === "subscription-signin") { return "coding-plan-restricted"; }
+    return "unrestricted-api";
   }
 
   const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);

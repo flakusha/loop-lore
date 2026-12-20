@@ -15,6 +15,15 @@ export interface ModelLimits {
   maxOutput: number;
 }
 
+/** Proven auth modes for a generation provider instance. `subscription` /
+ * `subscription-signin` mark a plan-subscription credential (coding-plan
+ * restricted for non-programming surfaces); `api-key` proves an unrestricted
+ * API entitlement. Absent = unproven (API endpoint by construction). */
+export const PROVIDER_AUTH_MODES = ["api-key", "subscription", "subscription-signin",] as const;
+
+/** One proven auth mode for a generation provider instance. */
+export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODES)[number];
+
 /** */
 export interface ProviderInstanceConfig {
   /** Unique provider instance name (referenced in registry) */
@@ -27,6 +36,10 @@ export interface ProviderInstanceConfig {
   apiKey?: string;
   /** Env var supplying `apiKey` (read at provider construction; the value never lives in config). When set it wins over `apiKey` and must be present + non-empty in the process env. */
   apiKeyEnv?: string;
+  /** Proven auth mode for this instance (see `PROVIDER_AUTH_MODES`). Subscription modes classify the instance `coding-plan-restricted` in the routing pool and keep BYO subscription turns on the per-user ledger pool. Absent = unproven API endpoint. */
+  authMode?: ProviderAuthMode;
+  /** Env var supplying the subscription credential (read at provider construction; the value never lives in config or shared chat/actor/harness state). Name only — same convention as `apiKeyEnv`; implies subscription auth when `authMode` is absent. */
+  subscriptionCredentialEnv?: string;
   /** Default model ID */
   model: string;
   /** Connection timeout in ms */

@@ -72,27 +72,39 @@ export interface BaseProviderOptions<S extends BaseProviderState,> {
 const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
- * Resolve the effective API key: `apiKeyEnv` (env value, fail-closed when
- * the named var is malformed/missing/empty) wins over inline `apiKey`.
+ * Resolve the effective credential: `subscriptionCredentialEnv` (subscription
+ * instances) or `apiKeyEnv` (env value, fail-closed when the named var is
+ * malformed/missing/empty) wins over inline `apiKey`.
  * Error messages name the variable only — never its value.
  * @param config provider instance config
  * @throws {ProviderError} when `apiKeyEnv` is malformed or the named env var is unset/empty.
  */
 function resolveApiKey(config: ProviderInstanceConfig,): string | undefined {
-  if (!config.apiKeyEnv) { return config.apiKey; }
-  if (!ENV_VAR_NAME.test(config.apiKeyEnv,)) {
+  // Subscription credential ref wins for subscription-auth instances: the
+  // value is read here (construction) and lives only in provider state —
+  // never in the serializable config / shared chat, actor, or harness state.
+  const isSubscription = config.authMode === "subscription" || config.authMode === "subscription-signin" ||
+    config.subscriptionCredentialEnv !== undefined;
+
+  const ref = isSubscription && config.subscriptionCredentialEnv ? config.subscriptionCredentialEnv : config.apiKeyEnv;
+  const refField = ref === config.subscriptionCredentialEnv && config.subscriptionCredentialEnv
+    ? "subscriptionCredentialEnv"
+    : "apiKeyEnv";
+
+  if (!ref) { return config.apiKey; }
+  if (!ENV_VAR_NAME.test(ref,)) {
     throw new ProviderError(
-      `Invalid apiKeyEnv name for provider ${config.name}: ${config.apiKeyEnv}`,
+      `Invalid ${refField} name for provider ${config.name}: ${ref}`,
       undefined,
       400,
       false,
     );
   }
 
-  const value = process.env[config.apiKeyEnv];
+  const value = process.env[ref];
   if (!value) {
     throw new ProviderError(
-      `apiKeyEnv ${config.apiKeyEnv} for provider ${config.name} is not set (or empty) in the process environment`,
+      `${refField} ${ref} for provider ${config.name} is not set (or empty) in the process environment`,
       undefined,
       400,
       false,

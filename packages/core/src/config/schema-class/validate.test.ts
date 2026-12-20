@@ -302,6 +302,19 @@ describe("validate — provider tokensPerDay cap", () => {
     expect(() => validate(capConfig(0,),)).toThrow(/tokensPerDay/,);
     expect(() => validate(capConfig(-5,),)).toThrow(/tokensPerDay/,);
   });
+
+  test("accepts subscription authMode + credential env name; rejects unknown authMode and malformed env name", () => {
+    const cfg = capConfig(1000,);
+    const p = cfg.generation.providers.openaiCompatible[0]!;
+    p.authMode = "subscription";
+    p.subscriptionCredentialEnv = "MY_SUB_TOKEN";
+    expect(() => validate(cfg,)).not.toThrow();
+    p.authMode = "bogus-mode" as typeof p.authMode;
+    expect(() => validate(cfg,)).toThrow(/authMode/,);
+    p.authMode = "subscription";
+    p.subscriptionCredentialEnv = "not a name";
+    expect(() => validate(cfg,)).toThrow(/subscriptionCredentialEnv/,);
+  });
 });
 
 describe("validate — rag caps", () => {

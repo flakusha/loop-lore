@@ -10,6 +10,7 @@ import {
   buildChatPin,
   chatPinTosBlocked,
   isChatPinRestricted,
+  isChatPinTosNoticeVisible,
   presentationGmConfig,
 } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
@@ -56,10 +57,12 @@ function startChatPinRestrictionFetch(name: string, host: ChatPinHost,): Promise
       /* server verdict unavailable: client flavor matrix remains the fallback */
     }
   })();
+
   chatPinRestrictionInflight.set(name, task,);
   void task.then(() => {
     if (chatPinRestrictionInflight.get(name,) === task) { chatPinRestrictionInflight.delete(name,); }
   },);
+
   return task;
 }
 
@@ -79,11 +82,13 @@ async function flushChatPinRestriction(host: ChatPinHost,): Promise<void> {
       host._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
       return;
     }
+
     if (chatPinRestrictionTimer !== undefined && chatPinRestrictionTimerName === name) {
       clearTimeout(chatPinRestrictionTimer,);
       chatPinRestrictionTimer = undefined;
       chatPinRestrictionTimerName = "";
     }
+
     const task = startChatPinRestrictionFetch(name, host,);
     let bound: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -96,6 +101,7 @@ async function flushChatPinRestriction(host: ChatPinHost,): Promise<void> {
     } finally {
       clearTimeout(bound,);
     }
+
     if (host._chatPinProvider.trim() === name) { return; }
   }
 }
@@ -166,6 +172,9 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   },
   chatPinNeedsTosAck() {
     return isChatPinRestricted(this._chatPinProvider, this._chatPinServerRestriction ?? undefined,);
+  },
+  chatPinTosNoticeVisible() {
+    return isChatPinTosNoticeVisible(this._chatPinProvider, this._chatPinServerRestriction ?? undefined,);
   },
   onChatPinProviderInput() {
     const name = this._chatPinProvider.trim();

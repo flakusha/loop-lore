@@ -65,6 +65,39 @@ describe("OpenAiCompatibleProvider construction", () => {
     expect(seenAuthorization,).toBe("Bearer fake-test-key",);
   });
 
+  test("subscriptionCredentialEnv resolves the env value into the Authorization header, value never in config", async () => {
+    process.env[ENV_KEY] = "fake-subscription-credential";
+    let seenAuthorization: string | null | undefined;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit,) => {
+      const headers = input instanceof Request ? input.headers : init?.headers;
+      seenAuthorization = headers instanceof Headers
+        ? headers.get("Authorization",)
+        : (headers as Record<string, string> | undefined)?.Authorization;
+
+      return new Response(JSON.stringify({ data: [{ id: "m1", },], },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const cfg = config({ authMode: "subscription", subscriptionCredentialEnv: ENV_KEY, apiKey: "inline-ignored", },);
+    const provider = new OpenAiCompatibleProvider(cfg,);
+    await provider.listModels();
+    expect(seenAuthorization,).toBe("Bearer fake-subscription-credential",);
+    expect(JSON.stringify(cfg,),).not.toContain("fake-subscription-credential",);
+  });
+
+  test("subscriptionCredentialEnv fails closed when unset or malformed", () => {
+    delete process.env[ENV_KEY];
+    expect(() =>
+      new OpenAiCompatibleProvider(config({ authMode: "subscription", subscriptionCredentialEnv: ENV_KEY, },),)
+    ).toThrow(ENV_KEY,);
+
+    expect(() => new OpenAiCompatibleProvider(config({ subscriptionCredentialEnv: "not a name", },),)).toThrow(
+      "subscriptionCredentialEnv",
+    );
+  });
+
   test("apiKeyEnv fails closed when the env var is unset or malformed", () => {
     delete process.env[ENV_KEY];
     expect(() => new OpenAiCompatibleProvider(config({ apiKeyEnv: ENV_KEY, },),)).toThrow(ENV_KEY,);

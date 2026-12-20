@@ -195,6 +195,13 @@
   </small>
 </div>
 
+<div class="form-group" x-show="chatPinTosNoticeVisible()" role="note" data-testid="settings-chat-pin-tos-notice">
+  <small class="tos-notice-bubble" style="display: block; margin-bottom: var(--space-1)">ⓘ <span
+      x-text="t('chat.pin.tosNotice')"
+    >Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or
+      harnesses.</span></small>
+</div>
+
 <div class="form-group" x-show="chatPinNeedsTosAck()">
   <small style="color: var(--warning); display: block; margin-bottom: var(--space-1)" x-text="t('chat.pin.tosWarning')">
     This provider is coding-plan-restricted for non-programming surfaces under its plan terms.

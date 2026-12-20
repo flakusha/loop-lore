@@ -283,6 +283,7 @@
       "model": "Pinned Model",
       "hint": "Leave both blank for Auto routing. Pinning a provider/model does not grant any ToS acknowledgement.",
       "tosWarning": "Warning: this provider is coding-plan-restricted for non-programming surfaces under its plan terms of service. Generation may fail unless an admin has granted the non-programming acknowledgement for it.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "I understand this provider is plan-restricted for non-chat use and want to save the pin anyway.",
       "tosBlocked": "Acknowledge the plan restriction for the pinned provider before saving."
     },

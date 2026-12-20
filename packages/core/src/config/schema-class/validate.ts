@@ -4,7 +4,7 @@
 // Measured 267 code lines (2026-12-20): config validation rules share one pass.
 
 // src/config/schema-class/validate.ts — config validation
-import { AUTOROUTE_SCENARIOS, type Config, } from "../schema";
+import { AUTOROUTE_SCENARIOS, type Config, PROVIDER_AUTH_MODES, type ProviderInstanceConfig, } from "../schema";
 import { FEATURE_PROFILES, } from "../schema/features";
 import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "../schema/providers";
 import { validateAcpProfiles, validateHarnessTranscripts, } from "../sections/harness";
@@ -16,10 +16,6 @@ import {
   RECOMMENDED_CONTEXT_BOUNDS,
 } from "../sections/prompt";
 
-/**
- * @param config - Merged config to check.
- * @throws {Error} If an enabled BYOK store has a too-short master secret.
- */
 function validateByoKey(config: Config,): void {
   const secret = config.byoKey?.encryptionKey;
   if (config.byoKey?.enabled && secret && secret.length < 32) {
@@ -233,18 +229,21 @@ export const validate = (config: Config,): void => {
   for (const p of config.generation.providers.openaiCompatible) {
     if (!p.baseUrl) { throw new Error(`Provider "${p.name}" missing baseUrl`,); }
     if (!p.model) { throw new Error(`Provider "${p.name}" missing model`,); }
+    validateProviderAuth(p,);
     if (p.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
       throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
     }
   }
 
   for (const p of [config.generation.providers.anthropic, config.generation.providers.ollamaNative,]) {
+    if (p) { validateProviderAuth(p,); }
     if (p?.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
       throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
     }
   }
 
-  if (config.generation.providers.anthropic && !config.generation.providers.anthropic.apiKey) {
+  const anthropic = config.generation.providers.anthropic;
+  if (anthropic && !anthropic.apiKey && !anthropic.apiKeyEnv && !anthropic.subscriptionCredentialEnv) {
     throw new Error("generation.providers.anthropic requires apiKey",);
   }
 
@@ -358,3 +357,26 @@ export const validate = (config: Config,): void => {
   validateComfyUIModels(config,);
   validateComfyUIAutoStart(config,);
 };
+
+/**
+ * @param config - Merged config to check.
+ * @throws {Error} If an enabled BYOK store has a too-short master secret.
+ */
+const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * @param p - one provider instance
+ * @throws {Error} when authMode / subscriptionCredentialEnv is malformed
+ */
+function validateProviderAuth(p: ProviderInstanceConfig,): void {
+  if (p.authMode !== undefined && !(PROVIDER_AUTH_MODES as readonly string[]).includes(p.authMode,)) {
+    throw new Error(
+      `Provider "${p.name}" unknown authMode "${p.authMode}" (allowed: ${PROVIDER_AUTH_MODES.join(", ",)})`,
+    );
+  }
+  if (p.subscriptionCredentialEnv !== undefined && !ENV_VAR_NAME.test(p.subscriptionCredentialEnv,)) {
+    throw new Error(
+      `Provider "${p.name}" subscriptionCredentialEnv must be an env var name, got "${p.subscriptionCredentialEnv}"`,
+    );
+  }
+}

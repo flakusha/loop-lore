@@ -27,6 +27,11 @@ function renderActorPinTosWarning(): void {
     text.textContent = t("chat.pin.tosWarning", { name: actorPinTosGuard.provider(), },);
   }
 
+  const notice = document.querySelector<HTMLElement>("#edit-actor-pin-tos-notice",);
+  if (notice) {
+    notice.textContent = `ⓘ ${t("chat.pin.tosNotice", { name: actorPinTosGuard.provider(), },)}`;
+  }
+
   const ack = document.querySelector<HTMLInputElement>("#edit-actor-pin-tos-ack",);
   if (ack) { ack.checked = actorPinTosGuard.acknowledged(); }
 }
@@ -39,6 +44,7 @@ function ensureActorPinTosGuard(): ActorPinTosGuard {
     const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
     return typeof body?.restriction === "string" ? body.restriction : null;
   }, { onChange: renderActorPinTosWarning, },);
+
   return actorPinTosGuard;
 }
 

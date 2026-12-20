@@ -13,6 +13,10 @@ openaiCompatible = [] # list of { name, baseUrl, apiKey, models }
 # Free-tier trial: same instance with a :free model id, e.g. model = "meta-llama/llama-3.3-70b-instruct:free"
 # (no code change needed — model is free text). Or skip files entirely:
 # LLM_PROVIDER_BASE_URL=https://openrouter.ai/api/v1 LLM_PROVIDER_API_KEY=sk-or-... bun run start
+# Subscription-backed instance (coding-plan-restricted; per-user BYO turns debit the user pool):
+# { name = "sub", label = "Sub", baseUrl = "https://example.invalid/v1", authMode = "subscription", subscriptionCredentialEnv = "SUB_TOKEN", model = "m", timeout = 30000, retries = 3, allowUserApiKey = true }
+# Put SUB_TOKEN=<value> in the instance env file (<state-dir>/loop-lore/<instance>/env); only the env NAME lives in config, never the value.
+# Env-only equivalent: LLM_PROVIDER_BASE_URL=... LLM_PROVIDER_NAME=sub LLM_PROVIDER_AUTH_MODE=subscription LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV=SUB_TOKEN
 # anthropic = { name = "anthropic", label = "Anthropic", apiKey = "sk-ant-...", model = "claude-3-5-sonnet-latest", timeout = 30000, retries = 3, allowUserApiKey = true }
 # Honkbox is a Custom provider: same OpenAI-compatible shape, capabilities are
 # probed at setup (never assumed). The base URL must include /v1.

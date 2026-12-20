@@ -8,6 +8,7 @@
  * the `actors.settings` blob the autorouting reader consumes
  * (`readActorPin`: `provider` / `model` keys, `modelId` legacy alias).
  */
+import { providerTosInfo, providerTosRestriction, } from "../../integrations/harness/provider-tos";
 import { safeJsonParse, } from "../../utils";
 
 /** Form field values for the actor-pin inputs ("" = no actor pin). */
@@ -83,10 +84,10 @@ export function applyActorPin(
 }
 
 /**
- * Whether a picked actor-pin provider is coding-plan-restricted per the
- * server restriction verdict. Server-driven only: no verdict yet (fetch
- * pending/failed) reads as unrestricted — the backend generation gate
- * stays the hard enforcement, this is a pick-time warning.
+ * Whether a picked actor-pin provider is coding-plan-restricted. Server
+ * truth wins when present; without a verdict (fetch pending/failed) the
+ * client flavor matrix is the fallback, mirroring the chat picker — the
+ * backend generation gate stays the hard enforcement.
  * @param provider - the picked pin provider name
  * @param serverRestriction - server verdict for this exact name, when fetched
  * @returns true when the pick-time ToS warning + click-through apply
@@ -95,8 +96,33 @@ export function isActorPinRestricted(
   provider: string,
   serverRestriction?: string | null,
 ): boolean {
-  if (!provider.trim()) { return false; }
-  return serverRestriction === "coding-plan-restricted";
+  const name = provider.trim();
+  if (!name) { return false; }
+  if (serverRestriction !== undefined && serverRestriction !== null) {
+    return serverRestriction === "coding-plan-restricted";
+  }
+
+  try {
+    providerTosInfo(name,);
+  } catch {
+    return false;
+  }
+
+  return providerTosRestriction(name,) === "coding-plan-restricted";
+}
+
+/**
+ * Whether the ⓘ ToS notice bubble shows for an actor pin pick: same
+ * restriction verdict as the warning, independent of the ack state.
+ * @param provider - the picked pin provider name
+ * @param serverRestriction - server verdict for this exact name, when fetched
+ * @returns true when the notice bubble is visible
+ */
+export function isActorPinTosNoticeVisible(
+  provider: string,
+  serverRestriction?: string | null,
+): boolean {
+  return isActorPinRestricted(provider, serverRestriction,);
 }
 
 /**
@@ -206,10 +232,12 @@ export function createActorPinTosGuard(
         /* fetch failure: no warning (backend gate unchanged) */
       }
     })();
+
     inflight.set(name, task,);
     void task.then(() => {
       if (inflight.get(name,) === task) { inflight.delete(name,); }
     },);
+
     return task;
   }
 
@@ -219,11 +247,13 @@ export function createActorPinTosGuard(
       adopt(name,);
       if (cache.has(name,)) { restriction = cache.get(name,) ?? null; }
     }
+
     if (name === "") { return; }
     if (cache.has(name,)) {
       if (current === name) { restriction = cache.get(name,) ?? null; }
       return;
     }
+
     if (timerName === name) { clearTimer(); }
     const task = startFetch(name,);
     let bound: ReturnType<typeof setTimeout> | undefined;

@@ -13,6 +13,7 @@ import {
   buildActorPin,
   createActorPinTosGuard,
   isActorPinRestricted,
+  isActorPinTosNoticeVisible,
 } from "./actor-pin";
 
 describe("actorPinFieldsFromSettings", () => {
@@ -96,8 +97,7 @@ describe("isActorPinRestricted / actorPinTosBlocked", () => {
   test("only the coding-plan-restricted verdict warns", () => {
     expect(isActorPinRestricted("codex", "coding-plan-restricted",),).toBe(true,);
     expect(isActorPinRestricted("codex", "unrestricted-api",),).toBe(false,);
-    expect(isActorPinRestricted("codex", null,),).toBe(false,);
-    expect(isActorPinRestricted("codex", undefined,),).toBe(false,);
+    expect(isActorPinRestricted("plain-prov", null,),).toBe(false,);
     expect(isActorPinRestricted("", "coding-plan-restricted",),).toBe(false,);
     expect(isActorPinRestricted("  ", "coding-plan-restricted",),).toBe(false,);
   });
@@ -105,7 +105,15 @@ describe("isActorPinRestricted / actorPinTosBlocked", () => {
   test("blocked only while restricted and unacknowledged", () => {
     expect(actorPinTosBlocked("codex", false, "coding-plan-restricted",),).toBe(true,);
     expect(actorPinTosBlocked("codex", true, "coding-plan-restricted",),).toBe(false,);
-    expect(actorPinTosBlocked("codex", false, null,),).toBe(false,);
+    expect(actorPinTosBlocked("plain-prov", false, null,),).toBe(false,);
+  });
+
+  test("no server verdict falls back to the flavor matrix (notice bubble)", () => {
+    expect(isActorPinTosNoticeVisible("codex", null,),).toBe(true,);
+    expect(isActorPinTosNoticeVisible("codex", undefined,),).toBe(true,);
+    expect(isActorPinTosNoticeVisible("omp", null,),).toBe(false,);
+    expect(isActorPinTosNoticeVisible("codex", "unrestricted-api",),).toBe(false,);
+    expect(isActorPinTosNoticeVisible("", null,),).toBe(false,);
   });
 });
 
@@ -137,6 +145,7 @@ describe("createActorPinTosGuard", () => {
     const guard = createActorPinTosGuard(async () => {
       throw new Error("offline",);
     }, { debounceMs: 1, },);
+
     guard.onProviderInput("restricted-prov",);
     await tick();
     expect(guard.needsWarning(),).toBe(false,);
@@ -162,6 +171,7 @@ describe("createActorPinTosGuard", () => {
       calls += 1;
       return "coding-plan-restricted";
     }, { debounceMs: 1, },);
+
     guard.onProviderInput("prov-a",);
     await tick();
     guard.setAcknowledged(true,);
@@ -183,6 +193,7 @@ describe("createActorPinTosGuard", () => {
 
       return null;
     }, { debounceMs: 1, },);
+
     guard.onProviderInput("slow-prov",);
     await tick();
     guard.onProviderInput("fast-prov",);
@@ -199,6 +210,7 @@ describe("createActorPinTosGuard", () => {
       await new Promise<string | null>((resolve,) => {
         resolveFetch = resolve;
       },), { debounceMs: 60000, },);
+
     guard.onProviderInput("race-prov",);
     // Save-time flush: bypasses the 60s debounce and awaits the fetch.
     const settled = guard.whenSettled();
@@ -214,6 +226,7 @@ describe("createActorPinTosGuard", () => {
       await new Promise<string | null>((resolve,) => {
         resolveFetch = resolve;
       },), { debounceMs: 60000, },);
+
     guard.onProviderInput("race-plain-prov",);
     const settled = guard.whenSettled();
     resolveFetch?.("unrestricted-api",);
@@ -228,6 +241,7 @@ describe("createActorPinTosGuard", () => {
       await new Promise<string | null>((_resolve, reject,) => {
         rejectFetch = reject;
       },), { debounceMs: 1, },);
+
     guard.onProviderInput("race-fail-prov",);
     await tick();
     const settled = guard.whenSettled("race-fail-prov",);
@@ -242,6 +256,7 @@ describe("createActorPinTosGuard", () => {
       debounceMs: 1,
       settleTimeoutMs: 20,
     },);
+
     guard.onProviderInput("race-slow-prov",);
     await tick();
     await guard.whenSettled("race-slow-prov",);
@@ -256,8 +271,10 @@ describe("createActorPinTosGuard", () => {
           resolveSlow = resolve;
         },);
       }
+
       return "unrestricted-api";
     }, { debounceMs: 1, },);
+
     guard.onProviderInput("slow-prov",);
     await tick();
     guard.onProviderInput("fast-prov",);

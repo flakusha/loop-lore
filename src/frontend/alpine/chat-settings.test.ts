@@ -111,6 +111,7 @@ interface SettingsMethods {
   saveChatSettings(this: Host,): Promise<void>;
   onChatPinProviderInput(this: Host,): void;
   flushChatPinRestriction(this: Host,): Promise<void>;
+  chatPinTosNoticeVisible(this: Host,): boolean;
 }
 
 const methods = chatSettings as unknown as SettingsMethods;
@@ -556,6 +557,21 @@ describe("chatSettings.saveChatSettings", () => {
     expect(gm.model,).toBe("pin-model",);
   });
 
+  test("tos notice bubble visible for restricted verdicts (server and matrix fallback), hidden otherwise", () => {
+    const host = saveHost();
+    const visible = () => (methods.chatPinTosNoticeVisible as (this: typeof host,) => boolean).call(host,);
+    host._chatPinProvider = "codex";
+    host._chatPinServerRestriction = null;
+    expect(visible(),).toBe(true,); // flavor-matrix fallback
+    host._chatPinServerRestriction = "coding-plan-restricted";
+    expect(visible(),).toBe(true,); // server verdict
+    host._chatPinServerRestriction = "unrestricted-api";
+    expect(visible(),).toBe(false,); // server verdict overrides matrix
+    host._chatPinProvider = "omp";
+    host._chatPinServerRestriction = null;
+    expect(visible(),).toBe(false,);
+  });
+
   test("blocks saving a restricted pin until the ToS click-through is acknowledged", async () => {
     const host = saveHost();
     host._chatSettingsName = "New name";
@@ -581,6 +597,7 @@ describe("chatSettings.saveChatSettings", () => {
       url.includes("/restriction",)
         ? Response.json({ name: "race-restricted-prov", restriction: "coding-plan-restricted", },)
         : Response.json({},);
+
     methods.onChatPinProviderInput.call(host,);
     // No debounce wait: save must settle the pending verdict first.
     await methods.saveChatSettings.call(host,);
@@ -602,6 +619,7 @@ describe("chatSettings.saveChatSettings", () => {
       url.includes("/restriction",)
         ? Response.json({ name: "claude-code", restriction: "unrestricted-api", },)
         : Response.json({},);
+
     methods.onChatPinProviderInput.call(host,);
     await methods.saveChatSettings.call(host,);
     const body = bodyOf("/api/v1/chats/chat-1",);
@@ -618,6 +636,7 @@ describe("chatSettings.saveChatSettings", () => {
       if (url.includes("/restriction",)) { throw new Error("offline",); }
       return Response.json({},);
     };
+
     methods.onChatPinProviderInput.call(host,);
     await methods.saveChatSettings.call(host,);
     expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
@@ -641,11 +660,14 @@ describe("chatSettings.saveChatSettings", () => {
           resolveSlow = () => resolve(Response.json({ restriction: "coding-plan-restricted", },),);
         },);
       }
+
       if (url.includes("/restriction",)) {
         return Response.json({ restriction: "unrestricted-api", },);
       }
+
       return Response.json({},);
     };
+
     methods.onChatPinProviderInput.call(host,);
     // Let the 300ms debounce fire so the slow fetch is in flight.
     await new Promise((resolve,) => setTimeout(resolve, 350,));

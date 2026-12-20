@@ -31,7 +31,8 @@ const EX_A = "ledger-ex-a";
 const EX_B = "ledger-ex-b";
 const BYO_PROVIDER = "ledger-byo-provider";
 const BYO_USER = "ledger-user-1";
-
+const SUB_PROVIDER = "ledger-sub-provider";
+const SUB_USER = "ledger-sub-user";
 function instance(name: string,): ProviderInstanceConfig {
   return {
     name,
@@ -131,6 +132,40 @@ describe("shared token ledger", () => {
       .filter((r,) => r.provider === BYO_PROVIDER && r.model === "byo-model");
 
     expect(instanceRows,).toEqual([],);
+  });
+
+  test("BYO subscription turn debits user pool not instance pool", async () => {
+    registerProvider(SUB_PROVIDER, new MockLLMProvider(),);
+    try {
+      // Per-user subscription credential presented as the attempt key (the
+      // userApiKeyResolver channel) + ledgerUserId: poolScopeFor routes it
+      // to the user pool only, like any BYO credential.
+      const req: GenerateRequest = {
+        model: "sub-model",
+        messages: [{ role: "user", content: "ping", },],
+        apiKey: "user-subscription-credential",
+        ledgerUserId: SUB_USER,
+        params: {},
+      };
+
+      const response = await callWithFailover(
+        [{ name: SUB_PROVIDER, provider: new MockLLMProvider(), },],
+        req,
+      );
+
+      const tokens = response.usage.promptTokens + response.usage.completionTokens;
+      expect(tokens,).toBeGreaterThan(0,);
+      const userRows = sharedTokenLedger.snapshot({ kind: "user", userId: SUB_USER, },);
+      expect(userRows,).toHaveLength(1,);
+      expect(userRows[0]?.provider,).toBe(SUB_PROVIDER,);
+      expect(userRows[0]?.tokensInDay,).toBe(tokens,);
+      const instanceRows = sharedTokenLedger.snapshot(INSTANCE_POOL,)
+        .filter((r,) => r.provider === SUB_PROVIDER && r.model === "sub-model");
+
+      expect(instanceRows,).toEqual([],);
+    } finally {
+      unregisterProvider(SUB_PROVIDER,);
+    }
   });
 
   test("instance pool exhaustion excludes candidate from auto chat routing", () => {

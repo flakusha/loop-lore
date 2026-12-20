@@ -56,6 +56,24 @@ describe("instanceRestriction auth-mode proof", () => {
     expect(instanceRestriction("cursor", cfg,),).toBe("coding-plan-restricted",);
     expect(instanceRestriction("omp", cfg,),).toBe("unrestricted-api",);
   });
+
+  test("subscription-auth instance (authMode or credential env ref) is coding-plan-restricted; api-key authMode proves unrestricted", () => {
+    const cfg = cfgWith([
+      instance({
+        name: "sub-p",
+        baseUrl: "https://example.invalid/v1",
+        authMode: "subscription",
+        subscriptionCredentialEnv: "SUB_TOKEN",
+      },),
+      instance({ name: "sub-env-p", baseUrl: "https://example.invalid/v1", subscriptionCredentialEnv: "SUB_TOKEN", },),
+      instance({ name: "api-auth-p", baseUrl: "https://example.invalid/v1", authMode: "api-key", },),
+    ],);
+
+    expect(instanceRestriction("sub-p", cfg,),).toBe("coding-plan-restricted",);
+    expect(instanceRestriction("sub-env-p", cfg,),).toBe("coding-plan-restricted",);
+    expect(instanceRestriction("api-auth-p", cfg,),).toBe("unrestricted-api",);
+    // (Credential value itself is covered by construction tests: only the env NAME lives here.)
+  });
 });
 
 describe("instanceRestriction harness profile authMode", () => {
@@ -143,13 +161,16 @@ describe("parseChatPin", () => {
         instance({ name: "api-p", apiKey: "k", },),
       ],);
     }
+
     function ledgerWith(rows: [string, number,][],) {
       const ledger = new TokenLedger(() => NOW);
       for (const [provider, tokens,] of rows) {
         ledger.record({ scope: INSTANCE_POOL, provider, model: "m1", tokens, },);
       }
+
       return ledger;
     }
+
     const optsFor = (ledger: TokenLedger,) => ({ ledger, scope: INSTANCE_POOL, modelFor: () => "m1", });
 
     test("cap-exhausted candidate drops; absent cap admits regardless of usage", () => {
@@ -161,6 +182,7 @@ describe("parseChatPin", () => {
         {},
         optsFor(ledger,),
       );
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["api-p",],);
     });
 
@@ -179,6 +201,7 @@ describe("parseChatPin", () => {
         {},
         optsFor(ledger,),
       );
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
     });
   });
@@ -192,12 +215,14 @@ describe("parseChatPin", () => {
         instance({ name: "api-p", apiKey: "k", },),
       ],);
     }
+
     function progLedger() {
       const ledger = new TokenLedger(() => NOW);
       ledger.record({ scope: INSTANCE_POOL, provider: "cap-a", model: "m1", tokens: 600, },);
       ledger.record({ scope: INSTANCE_POOL, provider: "cap-b", model: "m1", tokens: 100, },);
       return ledger;
     }
+
     const signal = { taskType: "interactive-turn" as const, estimatedTokens: 500, };
 
     test("interactive: candidate with headroom below estimate drops before ranking; uncapped stays", () => {
@@ -208,6 +233,7 @@ describe("parseChatPin", () => {
         {},
         { ledger: progLedger(), scope: INSTANCE_POOL, modelFor: () => "m1", },
       );
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-b", "api-p",],);
     });
 
@@ -217,6 +243,7 @@ describe("parseChatPin", () => {
         scope: INSTANCE_POOL,
         modelFor: () => "m1",
       },);
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
     });
 
@@ -228,6 +255,7 @@ describe("parseChatPin", () => {
         {},
         { ledger: progLedger(), scope: INSTANCE_POOL, modelFor: () => "m1", },
       );
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
     });
 
@@ -240,6 +268,7 @@ describe("parseChatPin", () => {
         modelFor: () => "m1",
         pinnedName: "cap-a",
       },);
+
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
     });
 

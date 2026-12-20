@@ -391,6 +391,38 @@ describe("applyProviderEnvVars", () => {
     }
   });
 
+  test("subscription auth mode + credential env NAME load; credential value stays out of config", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_NAME: "sub-prov",
+      LLM_PROVIDER_AUTH_MODE: "subscription",
+      LLM_PROVIDER_SUBSCRIPTION_CREDENTIAL_ENV: "MY_SUB_TOKEN",
+      MY_SUB_TOKEN: "super-secret-sub-value",
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      const provider = config.generation.providers.openaiCompatible.find((p,) => p.name === "sub-prov");
+      expect(provider,).toMatchObject({ authMode: "subscription", subscriptionCredentialEnv: "MY_SUB_TOKEN", },);
+      expect(JSON.stringify(config.generation.providers,),).not.toContain("super-secret-sub-value",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("unknown LLM_PROVIDER_AUTH_MODE fails config load", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "bogus-mode",
+    },);
+    try {
+      const config = freshConfig();
+      expect(() => applyProviderEnvVars(config,)).toThrow(/LLM_PROVIDER_AUTH_MODE/,);
+    } finally {
+      restore();
+    }
+  });
+
   test("falls back to defaults for non-numeric TIMEOUT and RETRIES", () => {
     const restore = withEnv({
       LLM_PROVIDER_BASE_URL: "http://localhost/v1",

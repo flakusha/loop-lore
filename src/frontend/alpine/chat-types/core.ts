@@ -130,6 +130,7 @@ export interface ChatCoreState
   applyAvatarBubbleGap(): void;
   saveChatSettings(): Promise<void>;
   chatPinNeedsTosAck(): boolean;
+  chatPinTosNoticeVisible(): boolean;
   onChatPinProviderInput(): void;
   flushChatPinRestriction(): Promise<void>;
   isChatPaused(chat: any,): boolean;
