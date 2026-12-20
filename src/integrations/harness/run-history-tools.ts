@@ -15,15 +15,22 @@
 import type { ToolDefinition, ToolResult, } from "../../plugins/types";
 import { jsonStringifyOr, } from "../../utils";
 import {
+  decodeHarnessRunCursor,
   getOwnHarnessRun,
   getOwnRunLogTail,
   type HarnessOwnCall,
+  type HarnessOwnRun,
+  listOwnHarnessRuns,
+  MAX_OWN_RUN_LIST_LIMIT,
   MAX_RUN_LOG_TAIL_LINES,
 } from "./run-history-db";
 import { getOwnRunTranscript, MAX_RUN_TRANSCRIPT_ROWS, } from "./run-transcript-db";
 
 /** Canonical own-run read tool name — also a TOOL_REGISTRY row. */
 export const HARNESS_RUN_READ = "harness_run_read";
+
+/** Canonical own-run list/search tool name — also a TOOL_REGISTRY row. */
+export const HARNESS_RUN_LIST = "harness_run_list";
 
 /** Max chars kept for the free-text-ish fields (task/error). */
 export const MAX_HARNESS_RUN_TEXT_CHARS = 500;
@@ -45,6 +52,18 @@ const RUN_ID_PARAMETERS: ToolDefinition["parameters"] = {
     id: { type: "string", minLength: 1, },
   },
   required: ["id",],
+  additionalProperties: false,
+};
+
+/** Parameter schema for the own-run list/search tool (identity never comes from params). */
+const RUN_LIST_PARAMETERS: ToolDefinition["parameters"] = {
+  type: "object",
+  properties: {
+    status: { type: "string", minLength: 1, maxLength: MAX_HARNESS_RUN_FIELD_CHARS, },
+    model: { type: "string", minLength: 1, maxLength: MAX_HARNESS_RUN_FIELD_CHARS, },
+    limit: { type: "integer", minimum: 1, maximum: MAX_OWN_RUN_LIST_LIMIT, },
+    cursor: { type: "string", minLength: 1, },
+  },
   additionalProperties: false,
 };
 
@@ -76,6 +95,33 @@ function cleanField(value: string | null, cap: number,): string | null {
   return cleaned === "" ? null : cleaned;
 }
 
+/**
+ * Bounded public projection of one own harness run row (shared by read and list).
+ * @param run - raw own run row
+ * @returns the capped summary fields only (no exec-log/tool payloads)
+ */
+function boundedRun(run: HarnessOwnRun,): Record<string, unknown> {
+  return {
+    id: run.id,
+    status: cleanField(run.status, MAX_HARNESS_RUN_FIELD_CHARS,),
+    task: cleanField(run.task, MAX_HARNESS_RUN_TEXT_CHARS,),
+    taskType: cleanField(run.taskType, MAX_HARNESS_RUN_FIELD_CHARS,),
+    model: cleanField(run.model, MAX_HARNESS_RUN_FIELD_CHARS,),
+    profile: cleanField(run.profile, MAX_HARNESS_RUN_FIELD_CHARS,),
+    turnId: cleanField(run.turnId, MAX_HARNESS_RUN_FIELD_CHARS,),
+    startedAt: run.startedAt,
+    endedAt: run.endedAt,
+    latencyMs: run.latencyMs,
+    tokensIn: run.tokensIn,
+    tokensOut: run.tokensOut,
+    costUsd: run.costUsd,
+    toolCount: run.toolCount,
+    error: cleanField(run.error, MAX_HARNESS_RUN_TEXT_CHARS,),
+    gitSha: cleanField(run.gitSha, MAX_HARNESS_RUN_FIELD_CHARS,),
+    branch: cleanField(run.branch, MAX_HARNESS_RUN_FIELD_CHARS,),
+  };
+}
+
 /** Read one bounded harness_runs row owned by the executing actor+chat. */
 export const harnessRunReadTool: ToolDefinition = {
   name: HARNESS_RUN_READ,
@@ -104,25 +150,7 @@ export const harnessRunReadTool: ToolDefinition = {
     if (run === null) { return notFound(); }
 
     return {
-      content: jsonStringifyOr({
-        id: run.id,
-        status: cleanField(run.status, MAX_HARNESS_RUN_FIELD_CHARS,),
-        task: cleanField(run.task, MAX_HARNESS_RUN_TEXT_CHARS,),
-        taskType: cleanField(run.taskType, MAX_HARNESS_RUN_FIELD_CHARS,),
-        model: cleanField(run.model, MAX_HARNESS_RUN_FIELD_CHARS,),
-        profile: cleanField(run.profile, MAX_HARNESS_RUN_FIELD_CHARS,),
-        turnId: cleanField(run.turnId, MAX_HARNESS_RUN_FIELD_CHARS,),
-        startedAt: run.startedAt,
-        endedAt: run.endedAt,
-        latencyMs: run.latencyMs,
-        tokensIn: run.tokensIn,
-        tokensOut: run.tokensOut,
-        costUsd: run.costUsd,
-        toolCount: run.toolCount,
-        error: cleanField(run.error, MAX_HARNESS_RUN_TEXT_CHARS,),
-        gitSha: cleanField(run.gitSha, MAX_HARNESS_RUN_FIELD_CHARS,),
-        branch: cleanField(run.branch, MAX_HARNESS_RUN_FIELD_CHARS,),
-      },),
+      content: jsonStringifyOr(boundedRun(run,),),
       isError: false,
     };
   },
@@ -257,6 +285,83 @@ export const harnessRunLogTailTool: ToolDefinition = {
         charCap: MAX_RUN_LOG_TAIL_CHARS,
         truncated: tail.truncated || budgeted.truncated,
         lines: budgeted.lines,
+      },),
+      isError: false,
+    };
+  },
+};
+
+/** Structured refusal for harness_run_list validation and query failures. */
+function runListError(code: string, message: string,): ToolResult {
+  return { content: jsonStringifyOr({ error: code, message, },), isError: true, };
+}
+
+/** List bounded own harness_runs rows newest-first, cursor-paginated. */
+export const harnessRunListTool: ToolDefinition = {
+  name: HARNESS_RUN_LIST,
+  description:
+    "List this chat's own harness run rows newest first (bounded summary fields: status, task, model, profile, tokens, cost, latency, error). Optional exact status/model filters; cursor-paginated pages of at most 50 rows. Only rows belonging to this actor+chat are visible.",
+  parameters: RUN_LIST_PARAMETERS,
+  handler: async (params, ctx,) => {
+    if (!ctx?.db || !ctx.actorId || !ctx.chatId) {
+      return unbound(HARNESS_RUN_LIST, "run_list_unbound",);
+    }
+
+    const filters: { status?: string; model?: string } = {};
+    for (const key of ["status", "model",] as const) {
+      const raw = params[key];
+      if (raw === undefined || raw === null) { continue; }
+      if (typeof raw !== "string") {
+        return runListError("run_list_filter_invalid", `${key} must be a string`,);
+      }
+
+      const cleaned = cleanField(raw, MAX_HARNESS_RUN_FIELD_CHARS,);
+      if (cleaned !== null) { filters[key] = cleaned; }
+    }
+
+    let limit: number | undefined;
+    if (params.limit !== undefined && params.limit !== null) {
+      if (
+        typeof params.limit !== "number" || !Number.isInteger(params.limit,) ||
+        params.limit < 1 || params.limit > MAX_OWN_RUN_LIST_LIMIT
+      ) {
+        return runListError(
+          "run_list_limit_invalid",
+          `limit must be an integer 1-${MAX_OWN_RUN_LIST_LIMIT}`,
+        );
+      }
+
+      limit = params.limit;
+    }
+
+    let cursor: string | undefined;
+    if (params.cursor !== undefined && params.cursor !== null) {
+      if (typeof params.cursor !== "string" || decodeHarnessRunCursor(params.cursor,) === null) {
+        return runListError("run_list_cursor_invalid", "cursor is not a valid page cursor",);
+      }
+
+      cursor = params.cursor;
+    }
+
+    const page = await listOwnHarnessRuns(
+      ctx.db,
+      { actorId: ctx.actorId, chatId: ctx.chatId, },
+      {
+        ...filters,
+        ...(limit !== undefined ? { limit, } : {}),
+        ...(cursor !== undefined ? { cursor, } : {}),
+      },
+    );
+
+    if (page === null) {
+      return runListError("run_list_failed", "could not list runs in this chat",);
+    }
+
+    return {
+      content: jsonStringifyOr({
+        runs: page.runs.map(boundedRun,),
+        nextCursor: page.nextCursor,
+        truncated: page.truncated,
       },),
       isError: false,
     };

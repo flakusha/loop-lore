@@ -22,9 +22,11 @@ import { DISCOVER_SKILLS, discoverSkillsTool, SKILLS, skillsTool, } from "../age
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
 import {
+  HARNESS_RUN_LIST,
   HARNESS_RUN_LOG_TAIL,
   HARNESS_RUN_READ,
   HARNESS_RUN_TRANSCRIPT,
+  harnessRunListTool,
   harnessRunLogTailTool,
   harnessRunReadTool,
   harnessRunTranscriptTool,
@@ -179,6 +181,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [MEMORY_REMEMBER]: memoryRememberTool,
   [HARNESS_JOB_UPDATE]: harnessJobUpdateTool,
   [HARNESS_RUN_READ]: harnessRunReadTool,
+  [HARNESS_RUN_LIST]: harnessRunListTool,
   [HARNESS_RUN_TRANSCRIPT]: harnessRunTranscriptTool,
   [HARNESS_RUN_LOG_TAIL]: harnessRunLogTailTool,
   [ASK_USER]: askUserTool,

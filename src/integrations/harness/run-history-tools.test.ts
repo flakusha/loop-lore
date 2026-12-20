@@ -9,15 +9,24 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { MessageRole, } from "../../db/enums";
+import { ChatParticipantRole, } from "../../db/enums-core/actors";
+import { registryEntryFor, schemaFor, } from "../../harness/tool-registry";
 import type { HarnessRunRecord, } from "../../harness/types";
 import type { ToolExecutionContext, } from "../../plugins/types";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { jsonStringifyOr, } from "../../utils";
-import { getOwnHarnessRun, MAX_RUN_LOG_TAIL_LINES, } from "./run-history-db";
 import {
+  getOwnHarnessRun,
+  listOwnHarnessRuns,
+  MAX_OWN_RUN_LIST_LIMIT,
+  MAX_RUN_LOG_TAIL_LINES,
+} from "./run-history-db";
+import {
+  HARNESS_RUN_LIST,
   HARNESS_RUN_LOG_TAIL,
   HARNESS_RUN_READ,
   HARNESS_RUN_TRANSCRIPT,
+  harnessRunListTool,
   harnessRunLogTailTool,
   harnessRunReadTool,
   harnessRunTranscriptTool,
@@ -25,7 +34,7 @@ import {
   MAX_HARNESS_RUN_TEXT_CHARS,
   MAX_RUN_LOG_TAIL_CHARS,
 } from "./run-history-tools";
-import { recordHarnessCall, recordHarnessRunAndCall, } from "./run-log-db";
+import { recordHarnessCall, recordHarnessRun, recordHarnessRunAndCall, } from "./run-log-db";
 import { MAX_RUN_TRANSCRIPT_ROWS, } from "./run-transcript-db";
 
 const scope = { actorId: "actor-a", chatId: "chat-a", };
@@ -425,5 +434,361 @@ describe("harnessRunTranscriptTool / harnessRunLogTailTool (bounded own-run read
       expect(noId.isError,).toBe(true,);
       expect(noId.content,).toContain("run_id_required",);
     }
+  });
+});
+
+describe("harnessRunListTool (scoped own-run history list)", () => {
+  let fixture: TestDb;
+
+  function toolCtx(actorId: string, chatId: string,): ToolExecutionContext {
+    return { db: fixture.db, actorId, chatId, };
+  }
+
+  function parsePage(content: string,) {
+    return JSON.parse(content,) as {
+      runs: Record<string, unknown>[];
+      nextCursor: string | null;
+      truncated: boolean;
+    };
+  }
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-own", ts: "2026-12-12T00:00:00.000Z", },),
+      scope,
+    );
+
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-actor", ts: "2026-12-12T00:00:01.000Z", },),
+      { chatId: scope.chatId, actorId: "actor-b", },
+    );
+
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-chat", ts: "2026-12-12T00:00:02.000Z", },),
+      { chatId: "chat-b", actorId: scope.actorId, },
+    );
+  },);
+
+  afterEach(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  it("lists only the caller's own actor+chat rows", async () => {
+    const result = await harnessRunListTool.handler(
+      {},
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(result.isError,).not.toBe(true,);
+    expect(harnessRunListTool.name,).toBe(HARNESS_RUN_LIST,);
+    const parsed = parsePage(result.content,);
+    expect(parsed.runs.map((run,) => run.id),).toEqual(["run-own",],);
+    expect(parsed.nextCursor,).toBeNull();
+    expect(parsed.truncated,).toBe(false,);
+    expect(result.content,).not.toContain("run-foreign",);
+
+    // Same actor on the sibling chat sees only that chat's row; same chat with
+    // another actor sees only that actor's row; neither-actor-nor-chat sees nothing.
+    const otherChat = parsePage(
+      (await harnessRunListTool.handler({}, toolCtx(scope.actorId, "chat-b",),)).content,
+    );
+
+    expect(otherChat.runs.map((run,) => run.id),).toEqual(["run-foreign-chat",],);
+    const otherActor = parsePage(
+      (await harnessRunListTool.handler({}, toolCtx("actor-b", scope.chatId,),)).content,
+    );
+
+    expect(otherActor.runs.map((run,) => run.id),).toEqual(["run-foreign-actor",],);
+    const none = parsePage(
+      (await harnessRunListTool.handler({}, toolCtx("actor-b", "chat-b",),)).content,
+    );
+
+    expect(none.runs,).toEqual([],);
+  });
+
+  it("applies optional status and model filters inside the SQL scope", async () => {
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({
+        runId: "run-err",
+        ts: "2026-12-12T00:00:03.000Z",
+        result: "error",
+        model: "test/model",
+      },),
+      scope,
+    );
+
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({
+        runId: "run-other-model",
+        ts: "2026-12-12T00:00:04.000Z",
+        model: "other/model",
+      },),
+      scope,
+    );
+
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({
+        runId: "run-foreign-match",
+        ts: "2026-12-12T00:00:05.000Z",
+        result: "error",
+        model: "other/model",
+      },),
+      { chatId: scope.chatId, actorId: "actor-b", },
+    );
+
+    const byStatus = parsePage(
+      (await harnessRunListTool.handler(
+        { status: "error", },
+        toolCtx(scope.actorId, scope.chatId,),
+      )).content,
+    );
+
+    expect(byStatus.runs.map((run,) => run.id),).toEqual(["run-err",],);
+
+    const byModel = parsePage(
+      (await harnessRunListTool.handler(
+        { model: "other/model", },
+        toolCtx(scope.actorId, scope.chatId,),
+      )).content,
+    );
+
+    expect(byModel.runs.map((run,) => run.id),).toEqual(["run-other-model",],);
+
+    // The foreign row matches BOTH filters but must never surface.
+    const combined = parsePage(
+      (await harnessRunListTool.handler(
+        { status: "error", model: "other/model", },
+        toolCtx(scope.actorId, scope.chatId,),
+      )).content,
+    );
+
+    expect(combined.runs,).toEqual([],);
+
+    const blank = parsePage(
+      (await harnessRunListTool.handler(
+        { status: "   ", },
+        toolCtx(scope.actorId, scope.chatId,),
+      )).content,
+    );
+
+    expect(blank.runs.map((run,) => run.id),).toEqual([
+      "run-other-model",
+      "run-err",
+      "run-own",
+    ],);
+  });
+
+  it("paginates deterministically across equal timestamps without gaps or duplicates", async () => {
+    for (let index = 1; index <= 5; index += 1) {
+      const runId = `run-page-${index}`;
+      await recordHarnessRunAndCall(
+        fixture.db,
+        makeRecord({ runId, ts: "2026-12-15T00:00:00.000Z", },),
+        scope,
+      );
+
+      await fixture.db
+        .updateTable("harness_runs",)
+        .set({ created_at: "2026-12-15 00:00:00", },)
+        .where("id", "=", runId,)
+        .execute();
+    }
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let lastTruncated = true;
+    let pages = 0;
+    do {
+      const result = await harnessRunListTool.handler(
+        { limit: 2, ...(cursor ? { cursor, } : {}), },
+        toolCtx(scope.actorId, scope.chatId,),
+      );
+
+      expect(result.isError,).not.toBe(true,);
+      const parsed = parsePage(result.content,);
+      expect(parsed.runs.length,).toBeLessThanOrEqual(2,);
+      seen.push(...parsed.runs.map((run,) => run.id as string),);
+      cursor = parsed.nextCursor ?? undefined;
+      lastTruncated = parsed.truncated;
+      pages += 1;
+      expect(pages,).toBeLessThan(10,);
+    } while (cursor);
+
+    expect(seen,).toEqual([
+      "run-page-5",
+      "run-page-4",
+      "run-page-3",
+      "run-page-2",
+      "run-page-1",
+      "run-own",
+    ],);
+
+    expect(new Set(seen,).size,).toBe(seen.length,);
+    expect(lastTruncated,).toBe(false,);
+  });
+
+  it("refuses a foreign-scope cursor from leaking cross-scope rows", async () => {
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-own-second", ts: "2026-12-12T00:00:03.000Z", },),
+      scope,
+    );
+
+    const first = await harnessRunListTool.handler(
+      { limit: 1, },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    const page = parsePage(first.content,);
+    expect(page.nextCursor,).not.toBeNull();
+
+    const foreign = parsePage(
+      (await harnessRunListTool.handler(
+        { limit: 50, cursor: page.nextCursor ?? undefined, },
+        toolCtx("actor-b", scope.chatId,),
+      )).content,
+    );
+
+    expect(foreign.runs.map((run,) => run.id),).toEqual(["run-foreign-actor",],);
+  });
+
+  it("refuses invalid cursors, invalid limits, invalid filters and unbound contexts", async () => {
+    const validJsonWrongShape = Buffer.from(
+      JSON.stringify({ startedAt: "2026-12-12T00:00:00.000Z", },),
+      "utf8",
+    ).toString("base64url",);
+
+    for (const cursor of ["not-a-cursor", "   ", validJsonWrongShape,]) {
+      const result = await harnessRunListTool.handler(
+        { cursor, },
+        toolCtx(scope.actorId, scope.chatId,),
+      );
+
+      expect(result.isError,).toBe(true,);
+      expect(result.content,).toContain("run_list_cursor_invalid",);
+    }
+
+    for (const limit of [0, 1.5, MAX_OWN_RUN_LIST_LIMIT + 1,]) {
+      const result = await harnessRunListTool.handler(
+        { limit, },
+        toolCtx(scope.actorId, scope.chatId,),
+      );
+
+      expect(result.isError,).toBe(true,);
+      expect(result.content,).toContain("run_list_limit_invalid",);
+    }
+
+    const badFilter = await harnessRunListTool.handler(
+      { status: 5, },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(badFilter.isError,).toBe(true,);
+    expect(badFilter.content,).toContain("run_list_filter_invalid",);
+
+    const unboundResult = await harnessRunListTool.handler({},);
+    expect(unboundResult.isError,).toBe(true,);
+    expect(unboundResult.content,).toContain("run_list_unbound",);
+
+    expect(await listOwnHarnessRuns(fixture.db, scope, { cursor: "bad", },),).toBeNull();
+  });
+
+  it("returns the same bounded fields as the by-id read and enforces the 50-row cap", async () => {
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({
+        runId: "run-long-list",
+        ts: "2026-12-16T00:00:00.000Z",
+        task: "t".repeat(MAX_HARNESS_RUN_TEXT_CHARS + 50,),
+        error: "e\n".repeat(MAX_HARNESS_RUN_TEXT_CHARS,),
+        model: "m".repeat(MAX_HARNESS_RUN_FIELD_CHARS + 50,),
+      },),
+      scope,
+    );
+
+    const readResult = await harnessRunReadTool.handler(
+      { id: "run-long-list", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    const listResult = await harnessRunListTool.handler(
+      { limit: 1, },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(listResult.isError,).not.toBe(true,);
+    const listed = parsePage(listResult.content,).runs[0]!;
+    const read = JSON.parse(readResult.content,) as Record<string, unknown>;
+    expect(Object.keys(listed,).sort(),).toEqual(Object.keys(read,).sort(),);
+    expect((listed.task as string).length,).toBe(MAX_HARNESS_RUN_TEXT_CHARS,);
+    expect((listed.error as string).length,).toBe(MAX_HARNESS_RUN_TEXT_CHARS,);
+    expect(listed.error,).not.toContain("\n",);
+    expect((listed.model as string).length,).toBe(MAX_HARNESS_RUN_FIELD_CHARS,);
+    expect(listed,).not.toHaveProperty("tools",);
+    expect(listed,).not.toHaveProperty("acpSessionId",);
+
+    for (let index = 0; index < MAX_OWN_RUN_LIST_LIMIT + 2; index += 1) {
+      const suffix = String(index,).padStart(2, "0",);
+      await recordHarnessRun(
+        fixture.db,
+        makeRecord({ runId: `run-cap-${suffix}`, ts: `2026-12-17T00:00:${suffix}.000Z`, },),
+        scope,
+      );
+    }
+
+    const cappedDb = await listOwnHarnessRuns(fixture.db, scope, { limit: 999, },);
+    expect(cappedDb?.runs.length,).toBe(MAX_OWN_RUN_LIST_LIMIT,);
+    expect(cappedDb?.truncated,).toBe(true,);
+    expect(cappedDb?.nextCursor,).not.toBeNull();
+
+    const cappedTool = parsePage(
+      (await harnessRunListTool.handler(
+        { limit: MAX_OWN_RUN_LIST_LIMIT, },
+        toolCtx(scope.actorId, scope.chatId,),
+      )).content,
+    );
+
+    expect(cappedTool.runs.length,).toBe(MAX_OWN_RUN_LIST_LIMIT,);
+    expect(cappedTool.truncated,).toBe(true,);
+    expect(cappedTool.runs.some((run,) => run.id === "run-foreign-actor"),).toBe(false,);
+  });
+});
+
+describe("harness_run_list registry metadata", () => {
+  it("registers as a read-only Member jobs tool with a bounded schema", () => {
+    expect(harnessRunListTool.name,).toBe(HARNESS_RUN_LIST,);
+    expect(registryEntryFor(HARNESS_RUN_LIST,),).toEqual({
+      name: HARNESS_RUN_LIST,
+      domain: "jobs",
+      cost: "free",
+      sideEffects: "none",
+      minRole: ChatParticipantRole.Member,
+      requiresExternalTools: false,
+      discoveryOnly: false,
+      vendor: null,
+    },);
+
+    const schema = schemaFor(HARNESS_RUN_LIST,);
+    expect(schema?.name,).toBe(HARNESS_RUN_LIST,);
+    const parameters = schema?.parameters as {
+      additionalProperties: unknown;
+      properties: Record<string, unknown>;
+    };
+
+    expect(Object.keys(parameters.properties,).sort(),).toEqual([
+      "cursor",
+      "limit",
+      "model",
+      "status",
+    ],);
+
+    expect(parameters.additionalProperties,).toBe(false,);
   });
 });

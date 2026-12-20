@@ -12,6 +12,7 @@ import { DISCOVER_SKILLS, SKILLS, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { HARNESS_JOB_UPDATE, } from "../integrations/harness/job-tools";
 import {
+  HARNESS_RUN_LIST,
   HARNESS_RUN_LOG_TAIL,
   HARNESS_RUN_READ,
   HARNESS_RUN_TRANSCRIPT,
@@ -143,6 +144,16 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   },
   {
     name: HARNESS_RUN_READ,
+    domain: "jobs",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: HARNESS_RUN_LIST,
     domain: "jobs",
     cost: "free",
     sideEffects: "none",
