@@ -42,6 +42,23 @@ test("web dispositions follow catalog editability", () => {
   expect(SURFACE.keys.theme?.web,).toBe("supported",);
 });
 
+test("API-only settings carry explicit reviewed dispositions", () => {
+  for (const key of ["customInstructions", "comfyUiModels",]) {
+    const entry = SURFACE.keys[key];
+    expect(entry?.web,).toBe("api_only",);
+    expect(entry?.reason?.trim().length,).toBeGreaterThan(0,);
+    expect(entry?.owner,).toBe("web-frontend",);
+  }
+});
+
+test("an unclassified API-only allowlist key fails closed", () => {
+  for (const key of ["customInstructions", "comfyUiModels",]) {
+    const keys = Object.fromEntries(Object.entries(SURFACE.keys,).filter(([entryKey,],) => entryKey !== key),);
+    const problems = checkConfigSurface(KEYS, { version: 1, keys, },);
+    expect(hasProblem(problems, `unclassified key: ${key}`,),).toBe(true,);
+  }
+});
+
 test("tui dispositions follow config.tui.* consumption", () => {
   expect(SURFACE.keys["tui.sendTimeoutMs"]?.tui,).toBe("supported",);
   expect(SURFACE.keys["server.port"]?.tui,).toBe("not_applicable",);
@@ -91,6 +108,17 @@ test("a rationale-required disposition without rationale fails closed", () => {
   },);
   expect(hasProblem(checkConfigSurface(KEYS, missing,), "server.web: not_applicable requires a reason and owner",),)
     .toBe(true,);
+});
+
+test("an api_only disposition without reason or owner fails closed", () => {
+  const missing = withEntry("customInstructions", {
+    web: "api_only",
+    reason: undefined,
+    owner: undefined,
+  },);
+  expect(
+    hasProblem(checkConfigSurface(KEYS, missing,), "customInstructions.web: api_only requires a reason and owner",),
+  ).toBe(true,);
 });
 
 test("a local-only declaration for a server key fails closed", () => {

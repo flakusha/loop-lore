@@ -10,8 +10,8 @@
  * from the shipped builders at check time — the admin/user config-menu
  * catalogs, the settings allowlist, the tui/harness schema sections, and the
  * harness admin-settings key constants. The only hand-written rows are the
- * two browser-local keys declared below; they are never server config. No
- * committed per-key snapshot exists to go stale.
+ * two browser-local keys and the reviewed API-only settings dispositions
+ * declared below; no committed per-key snapshot exists to go stale.
  *
  * No values, secrets, or settings payloads are read — only key names.
  */
@@ -34,7 +34,14 @@ import { SettingsUpdateAllowedKeys, } from "../../src/validation/schemas/setting
 
 export const SURFACES = ["web", "tui", "egui", "harness",] as const;
 export type Surface = (typeof SURFACES)[number];
-export type Disposition = "supported" | "read_only" | "local_only" | "not_applicable" | "deferred" | "fixed";
+export type Disposition =
+  | "supported"
+  | "read_only"
+  | "local_only"
+  | "api_only"
+  | "not_applicable"
+  | "deferred"
+  | "fixed";
 export type ConfigKeySource = "schema" | "settings" | "local";
 
 export interface SurfaceEntry {
@@ -113,11 +120,12 @@ const DISPOSITIONS = new Set<Disposition>([
   "supported",
   "read_only",
   "local_only",
+  "api_only",
   "not_applicable",
   "deferred",
   "fixed",
 ],);
-const RATIONALE_REQUIRED = new Set<Disposition>(["not_applicable", "deferred", "fixed",],);
+const RATIONALE_REQUIRED = new Set<Disposition>(["api_only", "not_applicable", "deferred", "fixed",],);
 const KEY_SOURCES = new Set<ConfigKeySource>(["schema", "settings", "local",],);
 
 /** Browser-local keys: declared once here, never accepted as server config. */
@@ -141,6 +149,22 @@ const LOCAL_ONLY_KEYS: readonly LocalOnlyKey[] = [
     owner: "web-frontend",
   },
 ];
+
+/** Settings keys accepted by the API but deliberately absent from the settings page. */
+interface ApiOnlyDisposition {
+  reason: string;
+  owner: string;
+}
+const API_ONLY_KEYS: Record<string, ApiOnlyDisposition> = {
+  customInstructions: {
+    reason: "steering instructions are managed by the two-tier custom-instructions feature, not the settings page",
+    owner: "web-frontend",
+  },
+  comfyUiModels: {
+    reason: "per-model ComfyUI overrides are managed by admin local-model/ComfyUI flows, not the settings page",
+    owner: "web-frontend",
+  },
+};
 
 const TUI_PREFIX = "tui.";
 const HARNESS_PREFIX = "harness.";
@@ -246,6 +270,18 @@ function deriveEntry(key: string, sources: SurfaceSources,): SurfaceEntry | unde
   }
 
   if (sources.settingsKeys.has(key,)) {
+    const apiOnly = API_ONLY_KEYS[key];
+    if (apiOnly) {
+      return {
+        source: "settings",
+        web: "api_only",
+        tui: tuiDisposition(key, sources,),
+        egui: "deferred",
+        harness: harnessDisposition(key, sources,),
+        reason: apiOnly.reason,
+        owner: apiOnly.owner,
+      };
+    }
     const editable = sources.userFields.some((field,) => field.key === key && field.editable);
     return withRationale(
       "settings",

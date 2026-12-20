@@ -78,7 +78,7 @@ export function createOutboxBadge(deps: {
     document.dispatchEvent(new CustomEvent(OUTBOX_CHANGED_EVENT,),);
   };
 
-  let onChanged: (() => void) | null = null;
+  let controller: AbortController | null = null;
 
   return {
     depth: 0,
@@ -87,18 +87,19 @@ export function createOutboxBadge(deps: {
 
     init() {
       this.refresh();
+      // Abort-before-rebind: repeated mounts must not stack handlers on document.
+      controller?.abort();
+      const next = new AbortController();
+      controller = next;
       if (typeof document !== "undefined") {
-        onChanged = () => this.refresh();
-        document.addEventListener(OUTBOX_CHANGED_EVENT, onChanged,);
+        document.addEventListener(OUTBOX_CHANGED_EVENT, () => this.refresh(), { signal: next.signal, },);
       }
     },
 
-    /** Remove the change listener (an htmx swap must not stack dead scopes). */
+    /** Alpine teardown hook: abort the change listener (an htmx swap must not stack dead scopes). */
     destroy() {
-      if (onChanged) {
-        document.removeEventListener(OUTBOX_CHANGED_EVENT, onChanged,);
-        onChanged = null;
-      }
+      controller?.abort();
+      controller = null;
     },
 
     refresh() {

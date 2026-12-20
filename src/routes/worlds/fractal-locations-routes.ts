@@ -8,6 +8,7 @@
  */
 import { Elysia, t, } from "elysia";
 import { ActorPositionService, type LocationTreeNode, LocationTreeService, } from "../../locations";
+import { assertReachableHop, } from "../../locations/hop-validation";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
@@ -85,6 +86,20 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
         }
 
         try {
+          // Same-world + adjacency, matching the player edge-hop. The route is
+          // already world-owner/admin gated (requireWorldOwner above), which is
+          // the privilege travel() grants bypassDiscovery: the discovery latch
+          // is skipped, adjacency never is. An actor with no position yet is
+          // being placed, not moved.
+          const current = await positions.getPosition(ctx.params.actorId,);
+          await assertReachableHop(database, {
+            worldId: physLoc.world_id,
+            fromId: current?.physicalLocationId ?? null,
+            toId: ctx.body.physicalLocationId,
+            actorId: ctx.params.actorId,
+            bypassDiscovery: true,
+          },);
+
           await positions.setPosition(ctx.params.actorId, ctx.body.physicalLocationId, ctx.body.spatialLocationId,);
           return jsonResponse({ ok: true, },);
         } catch (e) {

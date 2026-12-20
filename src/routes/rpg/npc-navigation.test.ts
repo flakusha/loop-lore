@@ -13,6 +13,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
+  insertLocationEdges,
   insertLocations,
   insertNpcStates,
   insertUsers,
@@ -156,5 +157,147 @@ describe("npc navigation (auth-gated)", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+});
+
+describe("npc navigation move validation", () => {
+  let db: Kysely<DB>;
+  let userId: string;
+  let worldId: string;
+  let a: string;
+  let b: string;
+  let c: string;
+  let detached: string;
+  let gated: string;
+  let foreign: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+
+    userId = uid();
+    await insertUsers(db, `mover-${userId}`, "Mover", {
+      id: userId,
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    worldId = uid();
+    await insertWorlds(db, userId, "Move World", { id: worldId, } as never,);
+    const otherWorldId = uid();
+    await insertWorlds(db, userId, "Other World", { id: otherWorldId, } as never,);
+
+    a = await insertLocations(db, worldId, "A",);
+    b = await insertLocations(db, worldId, "B",);
+    c = await insertLocations(db, worldId, "C",);
+    detached = await insertLocations(db, worldId, "Detached",);
+    gated = await insertLocations(db, worldId, "Gated",);
+    foreign = await insertLocations(db, otherWorldId, "Foreign",);
+
+    await insertLocationEdges(db, worldId, a, b, { mode: "walk", },);
+    await insertLocationEdges(db, worldId, a, gated, { mode: "walk", requires_discovery: 1, },);
+    await db
+      .updateTable("locations",)
+      .set({ connections: JSON.stringify([c,],), },)
+      .where("id", "=", a,)
+      .execute();
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  /** NPC owned by the caller, standing at `locationId`. */
+  async function makeNpc(locationId: string | null,): Promise<string> {
+    const actorId = uid();
+    await insertActors(db, "Move NPC", { id: actorId, owner_id: userId, } as never,);
+    await insertNpcStates(db, actorId, worldId, { location_id: locationId, },);
+    return actorId;
+  }
+
+  async function locationOf(actorId: string,): Promise<string | null> {
+    const row = await db
+      .selectFrom("npc_states",)
+      .select("location_id",)
+      .where("actor_id", "=", actorId,)
+      .executeTakeFirstOrThrow();
+
+    return row.location_id;
+  }
+
+  async function move(actorId: string, targetLocationId: string,): Promise<{ success: boolean; errors: string[] }> {
+    const app = new Elysia({ name: "test-npc-nav-move", },)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId, userRole: "user", }),)
+      .use(npcNavigationRoutes({ database: db, config: {} as never, },),) as any;
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/rpg/npc-navigation/actors/${actorId}/move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ worldId, targetLocationId, },),
+      },),
+    );
+
+    return (await res.json()) as { success: boolean; errors: string[] };
+  }
+
+  test("a destination in another world is refused", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, foreign,);
+
+    expect(body.success,).toBe(false,);
+    expect(body.errors.join(" ",),).toContain("cross-world",);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a destination no edge reaches is refused", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, detached,);
+
+    expect(body.success,).toBe(false,);
+    expect(body.errors.join(" ",),).toContain("not-found",);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("an adjacent hop over a location edge moves the NPC", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, b,);
+
+    expect(body.success,).toBe(true,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("an adjacent hop over a stored connection moves the NPC", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, c,);
+
+    expect(body.success,).toBe(true,);
+    expect(await locationOf(actorId,),).toBe(c,);
+  });
+
+  test("a discovery-gated edge is refused for an NPC", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, gated,);
+
+    expect(body.success,).toBe(false,);
+    expect(body.errors.join(" ",),).toContain("not-yet-discovered",);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("re-setting the current location stays idempotent", async () => {
+    const actorId = await makeNpc(a,);
+    const body = await move(actorId, a,);
+
+    expect(body.success,).toBe(true,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("an unplaced NPC can still be placed", async () => {
+    const actorId = await makeNpc(null,);
+    const body = await move(actorId, detached,);
+
+    expect(body.success,).toBe(true,);
+    expect(await locationOf(actorId,),).toBe(detached,);
   });
 });

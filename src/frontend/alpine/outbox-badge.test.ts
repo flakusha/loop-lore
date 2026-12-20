@@ -45,8 +45,15 @@ let changeListeners: Array<() => void> = [];
 
 function recordingDocument(): void {
   globalThis.document = {
-    addEventListener: (type: string, fn: unknown,) => {
-      if (type === OUTBOX_CHANGED_EVENT) { changeListeners.push(fn as () => void,); }
+    addEventListener: (type: string, fn: unknown, options?: AddEventListenerOptions | boolean,) => {
+      if (type !== OUTBOX_CHANGED_EVENT) { return; }
+      const handler = fn as () => void;
+      const signal = typeof options === "object" && options !== null ? options.signal : undefined;
+      if (signal?.aborted) { return; }
+      changeListeners.push(handler,);
+      signal?.addEventListener("abort", () => {
+        changeListeners = changeListeners.filter((l,) => l !== handler);
+      }, { once: true, },);
     },
     removeEventListener: (type: string, fn: unknown,) => {
       if (type === OUTBOX_CHANGED_EVENT) {
@@ -174,6 +181,23 @@ describe("outbox badge change-event bridge", () => {
 
     // Idempotent: a second destroy does not throw.
     badge.destroy();
+  });
+
+  test("repeated init leaves exactly one live listener", () => {
+    recordingDocument();
+    const store = createOutbox({ storage: fakeStorage(), },);
+    const badge = createOutboxBadge({ outbox: store, confirmFn: () => true, },);
+
+    badge.init();
+    badge.init();
+    expect(changeListeners,).toHaveLength(1,);
+
+    store.enqueue({ chatId: "chat-a", idempotencyKey: "key-1", body: '{"content":"queued"}', },);
+    dispatchChanged();
+    expect(badge.depth,).toBe(1,);
+
+    badge.destroy();
+    expect(changeListeners,).toHaveLength(0,);
   });
 });
 

@@ -11,7 +11,13 @@ import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertLocations, insertWorlds, } from "../../test-utils/insert-helpers";
+import {
+  insertActorLocations,
+  insertActors,
+  insertLocationEdges,
+  insertLocations,
+  insertWorlds,
+} from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { fractalLocationsRoutes, } from "./fractal-locations-routes";
 import type { HandleOpts, } from "./types";
@@ -173,5 +179,138 @@ describe("fractalLocationsRoutes — navigation endpoints", () => {
     const res = await postPosition(foreignActorId, ownerId, "admin",);
     expect(res.status,).toBe(200,);
     expect(await positionRow(foreignActorId,),).toBeDefined();
+  });
+});
+
+describe("fractalLocationsRoutes — actor position validation", () => {
+  let db: Kysely<DB>;
+  let fixture: Awaited<ReturnType<typeof createTestDb>>;
+  let ownerId: string;
+  let worldId: string;
+  let a: string;
+  let b: string;
+  let detached: string;
+  let gated: string;
+  let foreign: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    fixture = await createTestDb();
+    db = fixture.db;
+
+    ownerId = uid();
+    await db
+      .insertInto("users",)
+      .values({
+        id: ownerId,
+        username: `user-${ownerId}`,
+        display_name: "Owner",
+        role: "solo",
+        status: "active",
+        settings: "{}",
+      },)
+      .execute();
+
+    worldId = uid();
+    await insertWorlds(db, ownerId, "Position World", {
+      id: worldId,
+      visibility: WorldVisibility.Private,
+    } as never,);
+
+    const otherWorldId = uid();
+    await insertWorlds(db, ownerId, "Other World", {
+      id: otherWorldId,
+      visibility: WorldVisibility.Private,
+    } as never,);
+
+    a = await insertLocations(db, worldId, "A",);
+    b = await insertLocations(db, worldId, "B",);
+    detached = await insertLocations(db, worldId, "Detached",);
+    gated = await insertLocations(db, worldId, "Gated",);
+    foreign = await insertLocations(db, otherWorldId, "Foreign",);
+
+    await insertLocationEdges(db, worldId, a, b, { mode: "walk", },);
+    await insertLocationEdges(db, worldId, a, gated, { mode: "walk", requires_discovery: 1, },);
+  },);
+
+  afterAll(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  async function makeActor(placedAt: string | null,): Promise<string> {
+    const actorId = await insertActors(db, "Position Actor", { user_id: ownerId, owner_id: ownerId, },);
+    if (placedAt) {
+      await insertActorLocations(db, placedAt, placedAt, { actor_id: actorId, },);
+    }
+
+    return actorId;
+  }
+
+  async function positionRow(actorId: string,) {
+    return db.selectFrom("actor_locations",).selectAll().where("actor_id", "=", actorId,).executeTakeFirst();
+  }
+
+  async function postPosition(actorId: string, physicalLocationId: string,): Promise<Response> {
+    const app = new Elysia({ name: "test-position-validation", },)
+      .derive(() => ({ userId: ownerId, userRole: "solo", }))
+      .use(
+        fractalLocationsRoutes({ database: db, config: {} as Config, } as HandleOpts, PREFIX,),
+      ) as unknown as Elysia;
+
+    return app.handle(
+      new Request(`http://localhost${PREFIX}/actors/${actorId}/position`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ physicalLocationId, spatialLocationId: physicalLocationId, },),
+      },),
+    );
+  }
+
+  test("a destination in another world is refused", async () => {
+    const actorId = await makeActor(a,);
+    const res = await postPosition(actorId, foreign,);
+
+    expect(res.status,).toBe(400,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(a,);
+  });
+
+  test("a destination no edge reaches is refused", async () => {
+    const actorId = await makeActor(a,);
+    const res = await postPosition(actorId, detached,);
+
+    expect(res.status,).toBe(400,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(a,);
+  });
+
+  test("an adjacent hop is accepted", async () => {
+    const actorId = await makeActor(a,);
+    const res = await postPosition(actorId, b,);
+
+    expect(res.status,).toBe(200,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(b,);
+  });
+
+  test("the world owner keeps the discovery-latch bypass", async () => {
+    const actorId = await makeActor(a,);
+    const res = await postPosition(actorId, gated,);
+
+    expect(res.status,).toBe(200,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(gated,);
+  });
+
+  test("re-setting the same position is idempotent", async () => {
+    const actorId = await makeActor(a,);
+    const res = await postPosition(actorId, a,);
+
+    expect(res.status,).toBe(200,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(a,);
+  });
+
+  test("an actor with no position yet can still be placed", async () => {
+    const actorId = await makeActor(null,);
+    const res = await postPosition(actorId, detached,);
+
+    expect(res.status,).toBe(200,);
+    expect((await positionRow(actorId,))?.physical_location_id,).toBe(detached,);
   });
 });

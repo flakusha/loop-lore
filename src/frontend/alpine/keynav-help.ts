@@ -137,6 +137,8 @@ export interface KeynavHelpState {
   navEnabled: boolean;
   shortcuts: ShortcutEntry[];
   init(): void;
+  /** Alpine teardown hook: aborts the toggle listener and releases any open trap. */
+  destroy(): void;
   toggle(): void;
   close(): void;
   label(key: string,): string;
@@ -149,6 +151,8 @@ export interface KeynavHelpState {
  * @returns The Alpine x-data state
  */
 export function keynavHelp(): KeynavHelpState {
+  let controller: AbortController | null = null;
+
   return {
     open: false,
     navEnabled: isKeyboardNavEnabled(),
@@ -158,8 +162,22 @@ export function keynavHelp(): KeynavHelpState {
      * @returns {void}
      */
     init() {
+      // Abort-before-rebind: repeated mounts must not stack handlers on window.
+      controller?.abort();
+      const next = new AbortController();
+      controller = next;
       // Listen for ? key dispatched by shortcuts.ts
-      window.addEventListener("keynav:toggle-help", () => this.toggle(),);
+      window.addEventListener("keynav:toggle-help", () => this.toggle(), { signal: next.signal, },);
+    },
+
+    /**
+     * Alpine teardown hook: abort the listener and release the focus trap if open.
+     * @returns {void}
+     */
+    destroy() {
+      this.close();
+      controller?.abort();
+      controller = null;
     },
 
     /**

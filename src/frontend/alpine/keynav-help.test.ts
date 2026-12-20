@@ -12,7 +12,7 @@ import { DEFAULT_KEYMAP, resetKeymapOverrides, } from "./shortcuts";
 // Serial: tests swap globalThis window/document/localStorage per test — --concurrent interleaving breaks them.
 const it = bunIt.serial;
 
-const listeners = new Map<string, () => void>();
+const listeners = new Map<string, Array<() => void>>();
 const flags = new Map<string, string>();
 
 // This file replaces the global window/document/localStorage with minimal
@@ -36,7 +36,25 @@ function installWindow(keynavFlag: string | null,): void {
   flags.clear();
   if (keynavFlag !== null) { flags.set("keynav", keynavFlag,); }
   (globalThis as { window?: unknown }).window = {
-    addEventListener: (type: string, fn: () => void,) => void listeners.set(type, fn,),
+    addEventListener: (type: string, fn: () => void, options?: AddEventListenerOptions | boolean,) => {
+      const signal = typeof options === "object" && options !== null ? options.signal : undefined;
+      if (signal?.aborted) { return; }
+      const handlers = listeners.get(type,) ?? [];
+      handlers.push(fn,);
+      listeners.set(type, handlers,);
+      signal?.addEventListener("abort", () => {
+        const current = listeners.get(type,);
+        if (!current) { return; }
+        const index = current.indexOf(fn,);
+        if (index >= 0) { current.splice(index, 1,); }
+      }, { once: true, },);
+    },
+    removeEventListener: (type: string, fn: () => void,) => {
+      const current = listeners.get(type,);
+      if (!current) { return; }
+      const index = current.indexOf(fn,);
+      if (index >= 0) { current.splice(index, 1,); }
+    },
   };
 
   (globalThis as { document?: unknown }).document = {
@@ -50,6 +68,10 @@ function installWindow(keynavFlag: string | null,): void {
     setItem: (key: string, value: string,) => void flags.set(key, String(value,),),
     removeItem: (key: string,) => void flags.delete(key,),
   };
+}
+
+function fireWindowEvent(type: string,): void {
+  for (const handler of [...(listeners.get(type,) ?? []),]) { handler(); }
 }
 
 async function freshHelp(): Promise<typeof import("./keynav-help")> {
@@ -71,13 +93,39 @@ describe("keynavHelp", () => {
     const { keynavHelp, } = await freshHelp();
     const help = keynavHelp();
     help.init();
-    expect(listeners.get("keynav:toggle-help",),).toBeDefined();
-    listeners.get("keynav:toggle-help",)!();
+    expect(listeners.get("keynav:toggle-help",),).toHaveLength(1,);
+    fireWindowEvent("keynav:toggle-help",);
     expect(help.open,).toBe(true,);
     expect(document.body.style.overflow,).toBe("hidden",);
-    listeners.get("keynav:toggle-help",)!();
+    fireWindowEvent("keynav:toggle-help",);
     expect(help.open,).toBe(false,);
     expect(document.body.style.overflow,).toBe("",);
+  });
+
+  it("destroy aborts the toggle listener and is idempotent", async () => {
+    installWindow("1",);
+    const { keynavHelp, } = await freshHelp();
+    const help = keynavHelp();
+    help.init();
+    expect(listeners.get("keynav:toggle-help",),).toHaveLength(1,);
+
+    help.destroy();
+    expect(listeners.get("keynav:toggle-help",) ?? [],).toHaveLength(0,);
+    fireWindowEvent("keynav:toggle-help",);
+    expect(help.open,).toBe(false,);
+
+    help.destroy();
+  });
+
+  it("repeated init aborts the previous listener and leaves one live handler", async () => {
+    installWindow("1",);
+    const { keynavHelp, } = await freshHelp();
+    const help = keynavHelp();
+    help.init();
+    help.init();
+    expect(listeners.get("keynav:toggle-help",),).toHaveLength(1,);
+    fireWindowEvent("keynav:toggle-help",);
+    expect(help.open,).toBe(true,);
   });
 
   it("re-reads the keymap (including overrides) on open", async () => {
