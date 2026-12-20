@@ -34679,6 +34679,20 @@
     "source": ".plan/tickets/TASK-business-extensions-gpu-relay-marketplace-voice-packs-hosted.md",
     "status": "open"
   },
+  "TASK-BYO-SUBSCRIPTION-ENV-CREDENTIALS": {
+    "hash": "4562fd4",
+    "git_issue": "4562fd4",
+    "extid": "TASK-BYO-SUBSCRIPTION-ENV-CREDENTIALS",
+    "type": "TASK",
+    "title": "BYO subscription env credentials",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-byo-subscription-env-credentials.md",
+    "status": "open"
+  },
   "TASK-BYOK-AGENT-SUBJECT-BINDING": {
     "hash": "ead0001",
     "git_issue": "ead0001",
@@ -59912,6 +59926,20 @@
     "title": "Per-model/per-provider cost attribution for LLM execution stats",
     "type": "TASK"
   },
+  "TASK-PER-MODEL-PRICING-PER-1M-TOKENS": {
+    "hash": "ea9706a",
+    "git_issue": "ea9706a",
+    "extid": "TASK-PER-MODEL-PRICING-PER-1M-TOKENS",
+    "type": "TASK",
+    "title": "Per-model pricing per 1M tokens",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-per-model-pricing-per-1m-tokens.md",
+    "status": "open"
+  },
   "TASK-PER-REPLY-EMOTION-CLASSIFY-TO-SPRITE-LOOP-ST-CLASSIFY-PATTER": {
     "hash": "a4b5ac1",
     "git_issue": "a4b5ac1",
@@ -61720,6 +61748,20 @@
     "tags": [],
     "title": "Provider transparency capability flag",
     "type": "TASK"
+  },
+  "TASK-PROVIDER-USAGE-QUOTA-DISCOVERY": {
+    "hash": "6890770",
+    "git_issue": "6890770",
+    "extid": "TASK-PROVIDER-USAGE-QUOTA-DISCOVERY",
+    "type": "TASK",
+    "title": "Provider usage quota discovery",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-provider-usage-quota-discovery.md",
+    "status": "open"
   },
   "TASK-PROVIDER-WIRING-SETTINGS-CONVENTION-FOR-BYOK-AND-RESOURCE-PR": {
     "epic": "epic-resource-provision",
@@ -69954,6 +69996,20 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/TASK-TOGETHER-AI-FINETUNE-PROVIDER-AND-EXAMPLE-CONFIG.md",
+    "status": "open"
+  },
+  "TASK-TOKENIZER-BASED-PROGNOSIS-ESTIMATE": {
+    "hash": "db0105c",
+    "git_issue": "db0105c",
+    "extid": "TASK-TOKENIZER-BASED-PROGNOSIS-ESTIMATE",
+    "type": "TASK",
+    "title": "Tokenizer-based prognosis estimate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tokenizer-based-prognosis-estimate.md",
     "status": "open"
   },
   "TASK-TOOL-CALL-USER-TEXT-SANITIZATION": {
