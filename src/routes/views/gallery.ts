@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Kysely, SelectQueryBuilder, } from "kysely";
+import type { Kysely, Selectable, SelectQueryBuilder, } from "kysely";
 import { nsfwFlaggedAssetIds, } from "../../assets/service";
 import { visibleGalleryAssetFilter, } from "../../assets/service/read";
 import { visibleTagNames, } from "../../assets/service/tag-facets";
-import { ActorType, ActorVisibility, AssetLinkEntity, AssetTagScope, } from "../../db/enums";
+import { ActorType, ActorVisibility, AssetLinkEntity, AssetTagScope, AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { ASSET_FUZZY_CANDIDATE_CAP, searchAssets, } from "../../search";
 import { can, } from "../../users/permissions";
-import { renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
+import {
+  renderGalleryCards,
+  renderGalleryErrorCard,
+  renderGalleryFacetsOob,
+  renderGalleryLoadMore,
+} from "./gallery-cards";
 import { htmlResponse, } from "./layout";
 import {
   buildGalleryGridViewModel,
+  type GalleryFacets,
   type GalleryGridViewModel,
 } from "./view-models/gallery-grid";
 export const GRID_PAGE_SIZE = 200;
@@ -147,6 +154,202 @@ async function inheritedHiddenAssetIds(
   return hidden;
 }
 
+/** Shared result of loading one gallery page for either the grid or search. */
+export interface GalleryPageData {
+  rows: GalleryAssetDbRow[];
+  tagMap: ReadonlyMap<string, string[]>;
+  nsfwIds: ReadonlySet<string>;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  facets: GalleryFacets;
+}
+
+type GalleryAssetDbRow = Selectable<DB["assets"]>;
+
+function compareGalleryText(a: string, b: string,): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function sortGalleryRows(
+  rows: GalleryAssetDbRow[],
+  sort: "name" | "newest" | "oldest",
+): GalleryAssetDbRow[] {
+  const copy = [...rows,];
+  copy.sort((a, b,) => {
+    if (sort === "name") { return compareGalleryText(a.filename, b.filename,); }
+    const dir = sort === "newest" ? -1 : 1;
+    if (a.created_at === b.created_at) { return compareGalleryText(a.filename, b.filename,); }
+    return a.created_at < b.created_at ? -dir : dir;
+  },);
+
+  return copy;
+}
+
+function buildGalleryFacets(
+  rows: readonly { id: string; asset_type: AssetType }[],
+  tagMap: ReadonlyMap<string, string[]>,
+): GalleryFacets {
+  const types: Record<string, number> = {};
+  const tags: Record<string, number> = {};
+  for (const row of rows) {
+    types[row.asset_type] = (types[row.asset_type] ?? 0) + 1;
+  }
+
+  for (const names of tagMap.values()) {
+    for (const tag of names) {
+      tags[tag] = (tags[tag] ?? 0) + 1;
+    }
+  }
+
+  return { types, tags, };
+}
+
+function filterGalleryAssetType<QB extends SelectQueryBuilder<DB, "assets", any>,>(
+  qb: QB,
+  typeParam: string | null,
+): QB {
+  if (typeParam !== null && typeParam !== "all" && Object.values(AssetType,).includes(typeParam as AssetType,)) {
+    return qb.where("asset_type", "=", typeParam as AssetType,) as QB;
+  }
+
+  return qb;
+}
+
+/**
+ * Build the URL for the next gallery page, always tagging it as an append
+ * request so the load-more response replaces the old control out-of-band.
+ * @param endpoint - `/dynamic/gallery/grid` or `/dynamic/gallery/search`
+ * @param params - current query params
+ * @param page - next 1-based page number
+ * @returns the next-page URL
+ */
+export function buildGalleryNextPageUrl(
+  endpoint: string,
+  params: URLSearchParams | undefined,
+  page: number,
+): string {
+  const next = new URLSearchParams(params,);
+  next.set("page", String(page,),);
+  next.set("append", "1",);
+  return `${endpoint}?${next.toString()}`;
+}
+
+/**
+ * Fetch and project one gallery page — the single data path behind both the
+ * htmx grid/search fragments and the JSON view-model branches.
+ * @param options
+ * @returns visible rows, media context, pager state, and facet counts
+ */
+export async function loadGalleryPage(
+  { database, params, actorId, actorRole, }: {
+    database: Kysely<DB>;
+    params?: URLSearchParams;
+    actorId?: string | null;
+    actorRole?: string | null;
+  },
+): Promise<GalleryPageData> {
+  const isAdmin = can(actorRole ?? null, "admin.character",);
+  const entityType = params?.get("entityType",) ?? null;
+  const entityId = params?.get("entityId",) ?? null;
+  const tag = params?.get("tag",) ?? null;
+  const typeParam = params?.get("type",) ?? null;
+  const query = params?.get("q",)?.toLowerCase().trim() ?? "";
+  const sortParam = params?.get("sort",) ?? null;
+  const sort = sortParam === "name" || sortParam === "newest" || sortParam === "oldest" ? sortParam : null;
+  const page = Math.max(Math.floor(Number(params?.get("page",) ?? "1",) || 1,), 1,);
+  const offset = (page - 1) * GRID_PAGE_SIZE;
+  const filters: GalleryAssetFilters = { actorId, isAdmin, entityType, entityId, tag, };
+
+  let base = applyGalleryAssetFilters(database.selectFrom("assets",), filters,);
+  base = filterGalleryAssetType(base, typeParam,);
+
+  let pageRows: GalleryAssetDbRow[];
+  let allMeta: { id: string; asset_type: AssetType }[];
+  let hasMore: boolean;
+
+  if (query) {
+    const typeValue = typeParam !== null && typeParam !== "all" &&
+        Object.values(AssetType,).includes(typeParam as AssetType,)
+      ? typeParam as AssetType
+      : undefined;
+
+    const hits = await searchAssets(database, query, {
+      userId: actorId ?? null,
+      userRole: actorRole ?? null,
+      isAdmin: true,
+      topK: ASSET_FUZZY_CANDIDATE_CAP,
+      assetType: typeValue,
+    },);
+
+    const hitIds = hits.map((h,) => h.id);
+    let matched: GalleryAssetDbRow[] = [];
+    if (hitIds.length > 0) {
+      let qb = database
+        .selectFrom("assets",)
+        .selectAll("assets",)
+        .where("id", "in", hitIds,);
+
+      qb = applyGalleryAssetFilters(qb, filters,);
+      qb = filterGalleryAssetType(qb, typeParam,);
+      const fetched = await qb.execute();
+      const byId = new Map(fetched.map((row,) => [row.id, row,] as const),);
+      matched = hitIds.map((id,) => byId.get(id,)).filter((row,): row is GalleryAssetDbRow => row !== undefined);
+      if (!isAdmin) {
+        const hidden = await inheritedHiddenAssetIds(
+          database,
+          matched.map((row,) => row.id),
+          actorId ?? null,
+          actorRole ?? null,
+        );
+
+        if (hidden.size > 0) {
+          matched = matched.filter((row,) => !hidden.has(row.id,));
+        }
+      }
+
+      if (sort !== null) {
+        matched = sortGalleryRows(matched, sort,);
+      }
+    }
+
+    allMeta = matched.map((row,) => ({ id: row.id, asset_type: row.asset_type, }));
+    pageRows = matched.slice(offset, offset + GRID_PAGE_SIZE,);
+    hasMore = offset + GRID_PAGE_SIZE < matched.length;
+  } else {
+    const rawMeta = await base.select(["id", "asset_type",],).execute();
+    let hidden = new Set<string>();
+    if (!isAdmin) {
+      hidden = await inheritedHiddenAssetIds(
+        database,
+        rawMeta.map((row,) => row.id),
+        actorId ?? null,
+        actorRole ?? null,
+      );
+    }
+
+    allMeta = hidden.size > 0 ? rawMeta.filter((row,) => !hidden.has(row.id,)) : rawMeta;
+
+    let pageQb = base.selectAll("assets",);
+    if (sort === "newest") {
+      pageQb = pageQb.orderBy("created_at", "desc",).orderBy("filename", "asc",);
+    } else if (sort === "oldest") {
+      pageQb = pageQb.orderBy("created_at", "asc",).orderBy("filename", "asc",);
+    } else {
+      pageQb = pageQb.orderBy("filename", "asc",);
+    }
+
+    const rawPage = await pageQb.limit(GRID_PAGE_SIZE,).offset(offset,).execute();
+    pageRows = hidden.size > 0 ? rawPage.filter((row,) => !hidden.has(row.id,)) : rawPage;
+    hasMore = offset + GRID_PAGE_SIZE < allMeta.length;
+  }
+
+  const tagMap = await visibleTagNames(database, allMeta.map((row,) => row.id), actorId ?? null,);
+  const nsfwIds = await nsfwFlaggedAssetIds(database, pageRows.map((row,) => row.id),);
+  const facets = buildGalleryFacets(allMeta, tagMap,);
+  return { rows: pageRows, tagMap, nsfwIds, page, pageSize: GRID_PAGE_SIZE, hasMore, facets, };
+}
+
 /**
  * Outcome of loading the gallery grid: either the view-model both
  * representations share, or the validation error the htmx view renders as an
@@ -170,57 +373,16 @@ export async function loadGalleryGridViewModel(
     actorRole?: string | null;
   },
 ): Promise<GalleryGridLoad> {
-  const isAdmin = can(actorRole ?? null, "admin.character",);
   const entityTypeParam = params?.get("entityType",) ?? null;
-  const entityId = params?.get("entityId",) ?? null;
-  const page = Math.max(Math.floor(Number(params?.get("page",) ?? "1",) || 1,), 1,);
-
-  let qb = database
-    .selectFrom("assets",)
-    .selectAll("assets",)
-    .orderBy("filename", "asc",)
-    .limit(GRID_PAGE_SIZE,)
-    .offset((page - 1) * GRID_PAGE_SIZE,);
-
-  const entityTypeValid = entityTypeParam !== null &&
-    Object.values(AssetLinkEntity,).includes(entityTypeParam as AssetLinkEntity,);
-
-  if (entityTypeParam !== null && !entityTypeValid) {
+  if (
+    entityTypeParam !== null &&
+    !Object.values(AssetLinkEntity,).includes(entityTypeParam as AssetLinkEntity,)
+  ) {
     return { ok: false, error: "Invalid entity type", };
   }
 
-  qb = applyGalleryAssetFilters(qb, {
-    actorId,
-    isAdmin,
-    entityType: entityTypeParam,
-    entityId,
-    tag: params?.get("tag",) ?? null,
-  },);
-
-  const assets = await qb.execute();
-
-  let visible = assets;
-  if (!isAdmin) {
-    // G6 visibility inheritance — hide private-owner's character assets from
-    // non-owners. When nothing is hidden (common path), reuse the query result
-    // directly and avoid allocating a second buffer.
-    const ids = Array.from(assets, (a,) => a.id,);
-    const hidden = await inheritedHiddenAssetIds(database, ids, actorId ?? null, actorRole ?? null,);
-    if (hidden.size > 0) {
-      visible = [];
-      for (const asset of assets) {
-        if (!hidden.has(asset.id,)) {
-          visible.push(asset,);
-        }
-      }
-    }
-  }
-
-  const { tagMap, nsfwIds, } = await galleryMediaContext(database, visible, actorId ?? null,);
-  return {
-    ok: true,
-    viewModel: buildGalleryGridViewModel({ rows: visible, tagMap, nsfwIds, page, pageSize: GRID_PAGE_SIZE, },),
-  };
+  const data = await loadGalleryPage({ database, params, actorId, actorRole, },);
+  return { ok: true, viewModel: buildGalleryGridViewModel(data,), };
 }
 
 /**
@@ -241,7 +403,12 @@ async function serveGalleryGrid(
     return htmlResponse(renderGalleryErrorCard(load.error,),);
   }
 
-  return htmlResponse(renderGalleryCards(load.viewModel,),);
+  const append = params?.get("append",) === "1";
+  const cards = append && load.viewModel.assets.length === 0 ? "" : renderGalleryCards(load.viewModel,);
+  const nextPageUrl = buildGalleryNextPageUrl("/dynamic/gallery/grid", params, load.viewModel.page + 1,);
+  const loadMore = renderGalleryLoadMore(load.viewModel, nextPageUrl, { append, },);
+  const facets = load.viewModel.facets ? renderGalleryFacetsOob(load.viewModel.facets,) : "";
+  return htmlResponse(`${cards}${loadMore}${facets}`,);
 }
 
 export { inheritedHiddenAssetIds, serveGalleryGrid, };

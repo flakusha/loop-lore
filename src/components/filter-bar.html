@@ -57,6 +57,7 @@
     <option value="newest">{{{t("filter.sortNewest")}}}</option>
     <option value="oldest">{{{t("filter.sortOldest")}}}</option>
   </select>
+  <div class="filter-facets" data-testid="filter-facets" aria-live="polite" style="display: contents"></div>
   <template x-if="activeChips.length > 0">
     <div class="filter-chips" data-testid="filter-chips">
       <template x-for="chip in activeChips" :key="chip.key">

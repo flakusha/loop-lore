@@ -41,18 +41,27 @@ export interface GalleryAssetItem {
   nsfw: boolean;
 }
 
+/** Type and tag facet counts over the matched, visible result set. */
+export interface GalleryFacets {
+  types: Record<string, number>;
+  tags: Record<string, number>;
+}
+
 /** The paginated grid. `page`/`pageSize` echo the request the rows came from. */
 export interface GalleryGridViewModel {
   assets: GalleryAssetItem[];
   page: number;
   pageSize: number;
+  /** True when another page exists. */
+  hasMore?: boolean;
+  /** Facet counts for the matched result set. */
+  facets?: GalleryFacets;
 }
 
 /** The paginated search result set. `page`/`pageSize` echo the request the rows came from. */
-export interface GallerySearchViewModel {
-  assets: GalleryAssetItem[];
-  page: number;
-  pageSize: number;
+export interface GallerySearchViewModel extends GalleryGridViewModel {
+  hasMore: boolean;
+  facets: GalleryFacets;
 }
 
 /** Icon + type label for an asset with no bitmap thumbnail. */
@@ -125,6 +134,10 @@ export interface GalleryBuilderArgs {
   page: number;
   /** The page size the query used. */
   pageSize: number;
+  /** True when another page exists. */
+  hasMore: boolean;
+  /** Facet counts for the matched result set. */
+  facets: GalleryFacets;
 }
 
 /**
@@ -134,7 +147,13 @@ export interface GalleryBuilderArgs {
  * @returns {GalleryGridViewModel}
  */
 export function buildGalleryGridViewModel(args: GalleryBuilderArgs,): GalleryGridViewModel {
-  return { assets: buildGalleryAssetItems(args,), page: args.page, pageSize: args.pageSize, };
+  return {
+    assets: buildGalleryAssetItems(args,),
+    page: args.page,
+    pageSize: args.pageSize,
+    hasMore: args.hasMore,
+    facets: args.facets,
+  };
 }
 
 /**
@@ -144,5 +163,11 @@ export function buildGalleryGridViewModel(args: GalleryBuilderArgs,): GalleryGri
  * @returns {GallerySearchViewModel}
  */
 export function buildGallerySearchViewModel(args: GalleryBuilderArgs,): GallerySearchViewModel {
-  return buildGalleryGridViewModel(args,);
+  return {
+    assets: buildGalleryAssetItems(args,),
+    page: args.page,
+    pageSize: args.pageSize,
+    hasMore: args.hasMore,
+    facets: args.facets,
+  };
 }

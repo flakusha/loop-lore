@@ -12,7 +12,7 @@ import type { AssetType, } from "../../db/enums";
 import { jsonStringifyOr, } from "../../utils";
 import { formatSize, } from "../../utils/format-size";
 import { escapeHtml, escapeHtmlAndJsString, } from "./escape-html";
-import type { GalleryGridViewModel, GallerySearchViewModel, } from "./view-models/gallery-grid";
+import type { GalleryFacets, GalleryGridViewModel, GallerySearchViewModel, } from "./view-models/gallery-grid";
 
 /** Options for the shared gallery card renderer. */
 export interface GalleryCardOptions {
@@ -114,6 +114,65 @@ export function renderGalleryEmptyState(variant: "grid" | "search",): string {
       <div class="title">No assets found</div>
       <div class="description">Upload images, audio, or video to get started.</div>
     </div>`;
+}
+
+/**
+ * Render one facet chip per type/tag count, ordered by name.
+ * @param facets - facet counts from the view-model
+ * @param attribute - camel-case facet attribute (type/tag)
+ * @returns escaped chip markup
+ */
+function renderFacetChips(facets: Record<string, number>, attribute: "type" | "tag",): string {
+  return Object.entries(facets,)
+    .sort(([a,], [b,],) => a.localeCompare(b,))
+    .map(([name, count,],) =>
+      `<span class="tag" data-facet-${attribute}="${escapeHtml(name,)}" data-facet-count="${count}">${
+        escapeHtml(name,)
+      } (${count})</span>`
+    )
+    .join("",);
+}
+
+/**
+ * Render the out-of-band facet counts update for the filter bar.
+ * @param facets - facet counts from the view-model
+ * @returns OOB markup targeting `.filter-facets`
+ */
+export function renderGalleryFacetsOob(facets: GalleryFacets,): string {
+  return `<div hx-swap-oob="innerHTML:.filter-facets">${renderFacetChips(facets.types, "type",)}${
+    renderFacetChips(facets.tags, "tag",)
+  }</div>`;
+}
+
+/**
+ * Render the load-more control (mirrors `src/components/load-more.html` with
+ * server-supplied data attributes). On append requests it replaces the old
+ * control via OOB so exactly one control remains after each page.
+ * @param viewModel - carries `hasMore`
+ * @param nextPageUrl - URL for the next page (with `append=1`)
+ * @param options - append marks the response as an OOB replacement
+ * @returns load-more markup, or OOB removal when there is no next page
+ */
+export function renderGalleryLoadMore(
+  viewModel: { hasMore?: boolean },
+  nextPageUrl: string,
+  options: { append?: boolean } = {},
+): string {
+  if (viewModel.hasMore !== true) {
+    return options.append ? `<div hx-swap-oob="outerHTML:.load-more"></div>` : "";
+  }
+
+  const url = escapeHtml(nextPageUrl,);
+  const oob = options.append ? ` hx-swap-oob="outerHTML:.load-more"` : "";
+  return `<div class="load-more" data-testid="load-more" data-load-more-url="${url}" data-load-more-target="#asset-grid" data-load-more-label="Load more" data-has-more="true" x-data="{ loading: false }"${oob}>
+  <button type="button" class="btn btn-secondary" style="width: 100%; justify-content: center; margin: var(--space-4) 0" x-on:click="loading = true; $nextTick(() => { const url = $el.closest(\'[data-load-more-url]\')?.dataset.loadMoreUrl; if (url) htmx.ajax(\'GET\', url, { target: $el.closest(\'[data-load-more-target]\')?.dataset.loadMoreTarget || \'#asset-grid\', swap: \'beforeend\' }); })" :disabled="loading" hx-indicator="closest .load-more .htmx-indicator">
+    <span x-show="!loading" x-text="$el.closest(\'[data-load-more-label]\')?.dataset.loadMoreLabel || \'Load more\'"></span>
+    <span x-show="loading" class="spinner"></span>
+  </button>
+  <div class="htmx-indicator" style="display: none; text-align: center; padding: var(--space-4)">
+    <span class="spinner"></span>
+  </div>
+</div>`;
 }
 
 /**
