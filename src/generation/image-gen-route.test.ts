@@ -718,11 +718,6 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     const { setConfig, } = await import("../admin/config");
     const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
     const db = await migratedDb();
-    await insertUsers(db, "test-user", "Test User", {
-      id: "test-user" as never,
-      birth_date: "1990-01-01",
-      age_gate_accepted_at: "2026-01-01T00:00:00Z",
-    },);
 
     await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
     try {
