@@ -15,10 +15,14 @@
  * `snapshotOf` projection lands in the fixture, and the sidecar records
  * host:port + server versions only (no auth material, no home paths).
  *
+ * Timeouts: `--timeout-ms` bounds the `/system_stats` fetch; `getNodeInfo()`
+ * keeps its hardcoded 10 s `/object_info` cap in the client
+ * (`providers/comfyui.ts`) regardless of the plumbed client timeout.
+ *
  * Usage: `bun run comfyui:snapshot [--base-url URL] [--api-key KEY]
  *        [--out FILE]`
  */
-import { mkdir, writeFile, } from "node:fs/promises";
+import { mkdir, rename, writeFile, } from "node:fs/promises";
 import { dirname, join, } from "node:path";
 import { integer, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
 import { snapshotOf, } from "../src/generation/comfyui-converter/object-info";
@@ -35,17 +39,56 @@ const DEFAULT_OUT = join(
 );
 
 /**
+ * Sidecar path for a fixture output path: a trailing `.json` becomes
+ * `.meta.json` (the default `object-info.json` → `object-info.meta.json`);
+ * any other suffix gets `.meta.json` appended. The result never equals
+ * `out`, so the sidecar can never overwrite the fixture.
+ * @param out - Fixture output path
+ * @returns {string}
+ */
+export function metaPathFor(out: string,): string {
+  return out.endsWith(".json",) ? `${out.slice(0, -".json".length,)}.meta.json` : `${out}.meta.json`;
+}
+
+/**
+ * Reject a degenerate capture before anything is written. The 0 floor is
+ * principled, not tuned: a real ComfyUI always registers at least one
+ * class, so an empty 200 payload means a wrong or proxied instance.
+ * @param classCount - Classes in the projected snapshot
+ * @throws {Error} When the snapshot is empty
+ */
+export function assertUsableSnapshot(classCount: number,): void {
+  if (classCount === 0) {
+    throw new Error("comfyui:snapshot: /object_info returned zero classes — refusing to overwrite the pinned fixture",);
+  }
+}
+
+/**
+ * Write via a sibling temp file + rename so a crash mid-write never
+ * leaves a truncated fixture behind.
+ * @param path - Destination path
+ * @param text - File content
+ */
+async function writeAtomic(path: string, text: string,): Promise<void> {
+  const tmp = `${path}.tmp`;
+  await writeFile(tmp, text, "utf8",);
+  await rename(tmp, path,);
+}
+
+/**
  * Best-effort `GET /system_stats` extraction for the sidecar. Stats are
  * provenance, not the payload: a failure yields nulls, never a failed
  * capture. Only version fields are read — `argv` and device detail (which
  * can carry home paths) are deliberately not copied over.
  * @param baseUrl - ComfyUI base URL (trailing slashes tolerated)
  * @param apiKey - Optional Bearer credential for proxied instances
+ * @param timeoutMs - Fetch deadline in ms
  * @returns The version fields the sidecar pins, or nulls when unavailable
  */
 async function fetchStats(
   baseUrl: string,
-  apiKey?: string,
+  apiKey: string | undefined,
+  timeoutMs: number,
 ): Promise<{
   comfyuiVersion: string | null;
   frontendVersion: string | null;
@@ -64,6 +107,7 @@ async function fetchStats(
   try {
     const response = await fetch(`${baseUrl.replace(/\/+$/, "",)}/system_stats`, {
       headers: apiKey ? { authorization: `Bearer ${apiKey}`, } : undefined,
+      signal: AbortSignal.timeout(timeoutMs,),
     },);
     if (!response.ok) { return empty; }
     const body = await response.json() as { system?: Record<string, unknown> };
@@ -112,13 +156,14 @@ export async function main(): Promise<number> {
   const snapshot = snapshotOf(info,);
   const digest = objectInfoSha256(snapshot,);
   const classCount = Object.keys(snapshot,).length;
+  assertUsableSnapshot(classCount,);
 
   const text = `${JSON.stringify(snapshot,)}\n`;
   await mkdir(dirname(args.out,), { recursive: true, },);
-  await writeFile(args.out, text, "utf8",);
+  await writeAtomic(args.out, text,);
 
-  const stats = await fetchStats(args.baseUrl, args.apiKey,);
-  const metaPath = args.out.replace(/\.json$/, ".meta.json",);
+  const stats = await fetchStats(args.baseUrl, args.apiKey, args.timeoutMs,);
+  const metaPath = metaPathFor(args.out,);
   const meta = {
     captured_at: new Date().toISOString(),
     base: new URL(args.baseUrl,).host,
@@ -133,7 +178,7 @@ export async function main(): Promise<number> {
     server_dirty: null,
     pack_manifest_sha256: null,
   };
-  await writeFile(metaPath, `${JSON.stringify(meta, null, 2,)}\n`, "utf8",);
+  await writeAtomic(metaPath, `${JSON.stringify(meta, null, 2,)}\n`,);
 
   const parseStart = performance.now();
   JSON.parse(text,);

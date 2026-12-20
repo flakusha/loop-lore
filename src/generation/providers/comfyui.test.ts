@@ -399,9 +399,11 @@ describe("ComfyUIClient", () => {
 
   describe("getNodeInfo", () => {
     test("returns the object_info payload", async () => {
+      let authorization: string | null | undefined;
       await withMockFetch(
-        async () =>
-          jsonResponse({
+        async (_url: string, init?: RequestInit,) => {
+          authorization = new Headers(init?.headers,).get("authorization",);
+          return jsonResponse({
             KSampler: {
               name: "KSampler",
               display_name: "KSampler",
@@ -410,11 +412,14 @@ describe("ComfyUIClient", () => {
               output: [],
               output_name: [],
             },
-          },),
+          },);
+        },
         async () => {
           const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
           const info = await client.getNodeInfo();
           expect(info.KSampler?.display_name,).toBe("KSampler",);
+          // No api key configured: no authorization header is sent.
+          expect(authorization,).toBeNull();
         },
       );
     });
