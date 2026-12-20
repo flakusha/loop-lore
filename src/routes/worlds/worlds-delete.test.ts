@@ -181,4 +181,43 @@ describe("handleDeleteWorld teardown", () => {
     expect(res.status,).toBe(403,);
     expect(await countWorld(db, "worlds", worldId,),).toBe(1,);
   });
+
+  test("world-scoped RAG documents are deleted with the world (Y-2/B2)", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Rag ${uid()}`,);
+    const otherWorldId = await insertWorlds(db, ownerId, `WD Rag Other ${uid()}`,);
+    const seedDoc = async (scopeWorldId: string,) => {
+      const docId = uid();
+      await db.insertInto("rag_documents",).values({
+        id: docId,
+        source_kind: "manual",
+        source_id: `doc-${docId}`,
+        content_hash: "h",
+        status: "ready",
+        scope_world_id: scopeWorldId,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      },).execute();
+      await db.insertInto("rag_chunks",).values({
+        id: uid(),
+        document_id: docId,
+        chunk_index: 0,
+        content: "chunk",
+        content_hash: "h",
+        token_estimate: 1,
+        created_at: Date.now(),
+      },).execute();
+      return docId;
+    };
+    const ownDoc = await seedDoc(worldId,);
+    const otherDoc = await seedDoc(otherWorldId,);
+
+    const res = await handleDeleteWorld(db, worldId, ownerId, "admin",);
+    expect(res.status,).toBe(204,);
+
+    const remaining = await db.selectFrom("rag_documents",).select("id",).execute();
+    expect(remaining.map((r,) => r.id),).not.toContain(ownDoc,);
+    expect(remaining.map((r,) => r.id),).toContain(otherDoc,);
+    const orphanChunks = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", ownDoc,).execute();
+    expect(orphanChunks,).toHaveLength(0,);
+  });
 });

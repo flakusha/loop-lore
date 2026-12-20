@@ -126,4 +126,42 @@ describe("manageRoutes last-admin guard", () => {
     expect([first.status, second.status,].sort(),).toEqual([204, 400,],);
     expect(admins.size,).toBe(1,);
   });
+
+  test("DELETE /api/users/:id deletes only user-scoped RAG documents (Y-2/B2)", async () => {
+    const fixture = await createTestDb();
+    try {
+      const target = await insertUsers(fixture.db, "ragtarget", "Rag Target",);
+      const otherId = await insertUsers(fixture.db, "ragother", "Rag Other",);
+      const seedDoc = async (scope: { scope_user_id?: string; scope_world_id?: string },) => {
+        const docId = crypto.randomUUID();
+        await fixture.db.insertInto("rag_documents",).values({
+          id: docId,
+          source_kind: "manual",
+          source_id: `doc-${docId}`,
+          content_hash: "h",
+          status: "ready",
+          ...scope,
+          created_at: Date.now(),
+          updated_at: Date.now(),
+        },).execute();
+        return docId;
+      };
+      const ownDoc = await seedDoc({ scope_user_id: target, },);
+      const otherDoc = await seedDoc({ scope_user_id: otherId, },);
+      const worldDoc = await seedDoc({ scope_world_id: "some-world", },);
+
+      const res = await makeApp(fixture.db,).handle(
+        new Request(`http://localhost/api/users/${target}`, { method: "DELETE", },),
+      );
+      expect(res.status,).toBe(204,);
+
+      const remaining = await fixture.db.selectFrom("rag_documents",).select("id",).execute();
+      const ids = remaining.map((r,) => r.id);
+      expect(ids,).not.toContain(ownDoc,);
+      expect(ids,).toContain(otherDoc,);
+      expect(ids,).toContain(worldDoc,);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
 });

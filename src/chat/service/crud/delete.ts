@@ -70,6 +70,10 @@ export async function deleteChatRows(trx: Transaction<DB>, chatIds: string[],): 
     .where("entity_id", "in", memoryIds,)
     .execute();
 
+  // RAG scope teardown (Y-2/B2): FK-free scope column; chunks/embeddings/
+  // FTS follow via cascade + triggers (053_rag_chunks).
+  await trx.deleteFrom("rag_documents",).where("scope_chat_id", "in", chatIds,).execute();
+
   await trx.deleteFrom("actor_memories",).where("source_chat_id", "in", chatIds,).execute();
   await trx.deleteFrom("messages",).where("chat_id", "in", chatIds,).execute();
   await trx.deleteFrom("chat_participants",).where("chat_id", "in", chatIds,).execute();

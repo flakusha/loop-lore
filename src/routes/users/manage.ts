@@ -212,6 +212,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
           // two admins and then both remove one.
           const refused = await opts.database.transaction().execute(async (trx,) => {
             if (await wouldRemoveLastAdmin(trx, targetId,)) { return true; }
+            // RAG scope teardown (Y-2/B2): only user-scoped docs go; world/
+            // chat-scoped rows (scope_user_id NULL) belong to those scopes.
+            await trx.deleteFrom("rag_documents",).where("scope_user_id", "=", targetId,).execute();
             await trx.deleteFrom("users",).where("id", "=", targetId,).execute();
             return false;
           },);

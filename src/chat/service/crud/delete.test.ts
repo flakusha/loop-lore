@@ -145,6 +145,42 @@ describe("deleteChat cascade", () => {
     ).toHaveLength(1,);
   });
 
+  test("chat-scoped RAG documents are deleted with the chat (Y-2/B2)", async () => {
+    const seedDoc = async (scopeChatId: string,) => {
+      const docId = crypto.randomUUID();
+      await db.insertInto("rag_documents",).values({
+        id: docId,
+        source_kind: "manual",
+        source_id: `doc-${docId}`,
+        content_hash: "h",
+        status: "ready",
+        scope_chat_id: scopeChatId,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      },).execute();
+      await db.insertInto("rag_chunks",).values({
+        id: crypto.randomUUID(),
+        document_id: docId,
+        chunk_index: 0,
+        content: "chunk",
+        content_hash: "h",
+        token_estimate: 1,
+        created_at: Date.now(),
+      },).execute();
+      return docId;
+    };
+    const ownDoc = await seedDoc(chatId,);
+    const otherDoc = await seedDoc(otherChatId,);
+
+    await deleteChat(db, chatId,);
+
+    const remaining = await db.selectFrom("rag_documents",).select("id",).execute();
+    expect(remaining.map((r,) => r.id),).not.toContain(ownDoc,);
+    expect(remaining.map((r,) => r.id),).toContain(otherDoc,);
+    const orphanChunks = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", ownDoc,).execute();
+    expect(orphanChunks,).toHaveLength(0,);
+  });
+
   test("deleting a chat with no related rows resolves without error", async () => {
     const emptyChatId: string = crypto.randomUUID();
     await insertChats(db, "Empty", ownerId, { id: emptyChatId, } as never,);
