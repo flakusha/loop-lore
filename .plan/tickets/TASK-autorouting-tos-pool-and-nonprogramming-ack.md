@@ -33,3 +33,14 @@ Tracked in branch autorouting-gaps-234:
 - Pre-existing `pool.ts` lint errors (2x jsdoc @throws, 1x bare JSON.parse) — still open; fix before the landing lint gate.
 - Sibling slices for items 6/7/8 land separately in the same branch.
 - **Operator decisions pending:** C2 (BYO subscription credentials) is blocked-by-construction — the BYO pool requires an API key and `ProviderInstanceConfig` has no subscription-sign-in field; decision needed: whether/when to add a subscription credential type to instance config (new field + auth path) or keep API-key-only permanently. T3 (SIWC partner) remains unresolved; decision needed: whether to pursue an SIWC partner integration at all, and if so which partner/protocol and entitlement proof. No code for either in the D4/D5 lane.
+
+## Operator decisions 2026-12-20
+
+Appended on branch `autorouting-next` (stacked on `autorouting-gaps-234` @ `c06056afb`); status unchanged — implemented on the branch stack only, NOT on dev. Detail: `.tmp/intercom/DECISIONS-autorouting-next-2026-12-20.md`.
+
+- **Landing:** handed to the finalization agent (`.tmp/intercom/FINALIZATION-autorouting-stack-2026-12-20.md`); not finalized here.
+- **C2 approved direction (OPTION B):** BYO subscription env credential keys + shared-state isolation + required ⓘ notice bubble for ToS-limited providers → TASK-byo-subscription-env-credentials.
+- **T3 replaced (option b):** SIWC partner pursuit skipped; provider usage/quota/pricing APIs + ACP harness collection → TASK-provider-usage-quota-discovery.
+- **Pricing OPTION C:** $/1M derivation where available + admin fill; missing info is not a blocker → TASK-per-model-pricing-per-1m-tokens.
+- **Prognosis:** (a) chars/4 now (assembled-prompt estimate in `c06056afb`); (b) tokenizer-based counting planned → TASK-tokenizer-based-prognosis-estimate.
+
