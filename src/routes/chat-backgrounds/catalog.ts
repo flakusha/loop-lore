@@ -23,7 +23,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chat-backgrounds-catalog", },)
       .get(
         `${prefix}/backgrounds`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const backgrounds = await database.selectFrom("chat_backgrounds",).selectAll().orderBy("name", "asc",)
@@ -45,7 +45,7 @@ export function catalogRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/backgrounds`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const body = ctx.body as {

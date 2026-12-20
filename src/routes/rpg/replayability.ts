@@ -42,7 +42,7 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
   return new Elysia({ name: "rpg-replayability", },)
     .use(replayabilityPlaythroughRoutes(svc, R,),)
     // ── New game plus ────────────────────────────────────
-    .post(`${R}/new-game-plus`, async (ctx: any,) => {
+    .post(`${R}/new-game-plus`, async (ctx,) => {
       const body = ctx.body as { playerId: string };
       const userId = requireOwnPlayer(ctx, body.playerId,);
       if (typeof userId !== "string") { return userId; }
@@ -62,7 +62,7 @@ export function replayabilityRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Meta-progression ─────────────────────────────────
-    .get(`${R}/players/:playerId/meta`, async (ctx: any,) => {
+    .get(`${R}/players/:playerId/meta`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {

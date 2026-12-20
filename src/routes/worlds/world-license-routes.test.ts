@@ -24,10 +24,10 @@ const USER_A = "user-a";
 let db: Kysely<DB>;
 
 /** Mount the license routes as an admin session (admin bypasses both gates). */
-function app(): Elysia {
+function app() {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId: USER_A, userRole: "admin", }),)
-    .use(worldLicenseRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(worldLicenseRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** A request against the license routes of world `w1`. */

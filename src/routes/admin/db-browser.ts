@@ -7,7 +7,7 @@
  *
  * GET /api/admin/db-browser/rows?table=…&limit=&offset=
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { SCHEMA, } from "../../db/schema-manifest";
@@ -15,10 +15,8 @@ import { redactCredentials, } from "../../integrations/secrets";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-type Ctx = Context & AuthContext;
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -176,12 +174,12 @@ const BrowserResponse = t.Object({
  * @returns the mounted read-only DB browser plugin
  */
 export function dbBrowserRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia {
-  const browserDb = opts.database as unknown as BrowserDb;
+  const browserDb = opts.database as BrowserDb;
 
   return new Elysia({ name: "admin-db-browser", },).get(
     `${prefix}/admin/db-browser/rows`,
     async (ctx,) => {
-      const auth = ctx as unknown as Ctx;
+      const auth = requestAuth(ctx,);
       const adminId = requireUserId(auth,);
       if (typeof adminId !== "string") { return adminId; }
       if (!can(auth.userRole, "admin.system",)) { return forbiddenResponse(); }

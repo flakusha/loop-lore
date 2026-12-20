@@ -32,6 +32,7 @@ import {
 import type { HandlerOpts, } from "./types";
 
 import { checkMechanicEnabled, RpgMechanic, } from "../../rpg/service/world-gate";
+import { requestAuth, } from "../http-utils/handler-context";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -53,8 +54,12 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
 
   return new Elysia({ name: "rpg-skills-progression", },)
     // ── Actor skills ─────────────────────────────────────
-    .get(`${R}/actors/:actorId`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -74,8 +79,12 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Actor skills by category ─────────────────────────
-    .get(`${R}/actors/:actorId/category/:category`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId/category/:category`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -100,8 +109,12 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Actor skill tree ─────────────────────────────────
-    .get(`${R}/actors/:actorId/tree`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId/tree`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -121,9 +134,13 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Check prerequisites ──────────────────────────────
-    .post(`${R}/prerequisites/check`, async (ctx: any,) => {
+    .post(`${R}/prerequisites/check`, async (ctx,) => {
       const body = ctx.body as { actorId: string; prerequisites: string[]; worldId?: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const result = await svc().checkPrerequisites(body.actorId, body.prerequisites, body.worldId,);
@@ -141,14 +158,14 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Add XP ───────────────────────────────────────────
-    .post(`${R}/:id/xp`, async (ctx: any,) => {
+    .post(`${R}/:id/xp`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -187,14 +204,14 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
       },
     },)
     // ── Specialize ───────────────────────────────────────
-    .post(`${R}/:id/specialize`, async (ctx: any,) => {
+    .post(`${R}/:id/specialize`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const existing = await svc().getSkill(ctx.params.id,);
         if (
           !existing ||
-          !(await checkActorOwnership(database, existing.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, existing.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }

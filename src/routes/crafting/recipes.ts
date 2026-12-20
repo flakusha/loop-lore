@@ -41,7 +41,7 @@ import { resolveWorldOwner, } from "./station-defs";
 export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new RecipesService(database,);
   return new Elysia({ name: "crafting-recipes", },)
-    .get(`${prefix}/worlds/:worldId/recipes`, (ctx: any,) =>
+    .get(`${prefix}/worlds/:worldId/recipes`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
@@ -72,7 +72,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         tags: ["Crafting",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/recipes`, (ctx: any,) =>
+    .post(`${prefix}/worlds/:worldId/recipes`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
@@ -114,7 +114,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx: any,) =>
+    .get(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
@@ -130,7 +130,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         tags: ["Crafting",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx: any,) =>
+    .put(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
@@ -154,7 +154,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         tags: ["Crafting",],
       },
     },)
-    .delete(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx: any,) =>
+    .delete(`${prefix}/worlds/:worldId/recipes/:recipeId`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }
@@ -170,7 +170,7 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
         tags: ["Crafting",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/recipes/:recipeId/materials`, (ctx: any,) =>
+    .put(`${prefix}/worlds/:worldId/recipes/:recipeId/materials`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
         if (denied) { return denied; }

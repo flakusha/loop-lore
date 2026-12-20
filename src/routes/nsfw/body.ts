@@ -61,7 +61,7 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-body", },)
       .get(
         `${prefix}/nsfw/body/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -78,7 +78,7 @@ export function bodyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/nsfw/body/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);

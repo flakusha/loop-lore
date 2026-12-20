@@ -113,7 +113,7 @@ export function lootWritebackRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-loot-writeback", },)
     .post(
       `${prefix}/battle/equipment/loot`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const body = ctx.body as {
             lootTable: LootTableEntry[];

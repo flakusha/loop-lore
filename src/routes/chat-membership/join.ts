@@ -10,6 +10,7 @@ import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { forbiddenResponse as forbidden, jsonCreated, jsonError, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -119,7 +120,7 @@ export function joinRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Join a chat ──────────────────────────────────────────
       .post(
         `${prefix}/chats/:id/join`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
@@ -136,7 +137,7 @@ export function joinRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError({ message: "Chat is not joinable — no world assigned", status: 400, },);
           }
 
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
 
           const gate = await checkJoinGate(
             database,

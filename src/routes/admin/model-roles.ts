@@ -25,6 +25,7 @@ import {
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -36,8 +37,8 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-model-roles", },)
       // ── Model role overrides ───────────────────────────────
-      .get(`${prefix}/admin/model-roles`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-roles`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const resolved = await resolveAllModelRoles(opts.config, opts.database,);
@@ -72,8 +73,8 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           403: ErrorResponse,
         },
       },)
-      .get(`${prefix}/admin/model-roles/:role`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/model-roles/:role`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const role = ctx.params.role as string;
@@ -97,8 +98,8 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .put(
         `${prefix}/admin/model-roles/:role`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const role = ctx.params.role as string;
             if (!(VALID_ROLES as readonly string[]).includes(role,)) {
               return jsonError({
@@ -136,8 +137,8 @@ export function modelRolesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
         },
       )
-      .delete(`${prefix}/admin/model-roles/:role`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/model-roles/:role`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const role = ctx.params.role as string;

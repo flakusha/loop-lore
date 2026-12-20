@@ -27,6 +27,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { NoteIdParams, } from "./schemas";
 import type { HandlerOpts, } from "./types";
 
@@ -78,10 +79,10 @@ export function gmNoteRoutes<Body,>(
     new Elysia({ name: config.pluginName, },)
       .get(
         base,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);
@@ -120,10 +121,10 @@ export function gmNoteRoutes<Body,>(
       )
       .post(
         base,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);
@@ -144,10 +145,10 @@ export function gmNoteRoutes<Body,>(
       )
       .delete(
         `${base}/:noteId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const { id, noteId, } = ctx.params as { id: string; noteId: string };
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);

@@ -84,7 +84,7 @@ export function battleEquipmentDurabilityRoutes(opts: HandlerOpts, prefix = "/ap
   return new Elysia({ name: "battle-equipment-durability", },)
     .post(
       `${prefix}/battle/equipment/combat-use`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as { actorId: string; damage?: number };

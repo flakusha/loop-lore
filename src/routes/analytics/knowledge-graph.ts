@@ -5,7 +5,6 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 interface Node {
   id: string;
@@ -19,7 +18,7 @@ interface Edge {
 }
 
 // GET /api/memory/knowledge-graph
-export async function knowledgeGraphHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function knowledgeGraphHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
 

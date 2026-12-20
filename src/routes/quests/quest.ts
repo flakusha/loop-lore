@@ -12,6 +12,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleAbandonQuest, handleQuest, } from "./handlers";
 
 /**
@@ -22,10 +23,10 @@ import { handleAbandonQuest, handleQuest, } from "./handlers";
  */
 export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "quests-crud", },)
-    .get(`${prefix}/quests/:id`, async (ctx: any,) => {
+    .get(`${prefix}/quests/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const { userRole, } = requestAuth(ctx,);
       return handleQuest(database, "GET", ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),
@@ -40,10 +41,10 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         tags: ["Quests",],
       },
     },)
-    .put(`${prefix}/quests/:id`, async (ctx: any,) => {
+    .put(`${prefix}/quests/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const { userRole, } = requestAuth(ctx,);
       return handleQuest(
         database,
         "PUT",
@@ -66,10 +67,10 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
         tags: ["Quests",],
       },
     },)
-    .delete(`${prefix}/quests/:id`, async (ctx: any,) => {
+    .delete(`${prefix}/quests/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const { userRole, } = requestAuth(ctx,);
       return handleAbandonQuest(database, ctx.params.id, userId, userRole,);
     }, {
       params: t.Object({ id: Id, },),

@@ -57,7 +57,7 @@ const fulfillResponse = t.Object({
 export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new CraftingOrderService(database,);
   return new Elysia({ name: "crafting-orders", },)
-    .post(`${prefix}/worlds/:worldId/crafting-orders`, (ctx: any,) =>
+    .post(`${prefix}/worlds/:worldId/crafting-orders`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const body = ctx.body as Record<string, unknown>;
         const requesterActorId = body.requesterActorId as string;
@@ -100,7 +100,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/crafting-orders`, (ctx: any,) =>
+    .get(`${prefix}/worlds/:worldId/crafting-orders`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const actorId = (ctx.query as Record<string, string | undefined>).actorId;
         if (actorId) {
@@ -122,7 +122,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
     },)
     .post(
       `${prefix}/worlds/:worldId/crafting-orders/:orderId/accept`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as { crafterActorId: string };
           const denied = await resolveActorAccess(database, body.crafterActorId, userId,);
@@ -150,7 +150,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
     )
     .post(
       `${prefix}/worlds/:worldId/crafting-orders/:orderId/fulfill`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           const result = await svc().fulfillOrder(ctx.params.orderId,);
           return jsonResponse(result,);
@@ -167,7 +167,7 @@ export function craftingOrderRoutes({ database, }: { database: Db }, prefix = "/
     )
     .post(
       `${prefix}/worlds/:worldId/crafting-orders/:orderId/cancel`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as { actorId: string };
           const denied = await resolveActorAccess(database, body.actorId, userId,);

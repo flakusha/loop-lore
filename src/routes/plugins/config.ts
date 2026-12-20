@@ -31,14 +31,16 @@ import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * Resolve the admin gate and the target plugin for a config request.
  * @param ctx - Elysia context (`userRole` + `params.name`).
  * @returns The loaded plugin, or the error Response to short-circuit with.
  */
-function resolvePlugin(ctx: any,): { plugin: LoadedPlugin } | { error: Response } {
-  if (!can(ctx.userRole, "admin.system",)) {
+function resolvePlugin(ctx: { params: { name: string }; },): { plugin: LoadedPlugin } | { error: Response } {
+  const auth = requestAuth(ctx,);
+  if (!can(auth.userRole, "admin.system",)) {
     return { error: forbidden("Admin access required",), };
   }
 
@@ -60,7 +62,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
   return new Elysia({ name: "plugin-config", },)
     .get(
       `${prefix}/plugins/:name/config`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const resolved = resolvePlugin(ctx,);
         if ("error" in resolved) { return resolved.error; }
         const stored = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
@@ -87,7 +89,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
     )
     .put(
       `${prefix}/plugins/:name/config`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const resolved = resolvePlugin(ctx,);
         if ("error" in resolved) { return resolved.error; }
         const { plugin } = resolved;

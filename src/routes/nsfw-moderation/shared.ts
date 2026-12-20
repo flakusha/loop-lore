@@ -10,6 +10,7 @@ import { getLogger, type Logger, } from "../../logger";
 import { NSFWContentRating, } from "../../schemas";
 import { can, } from "../../users/permissions";
 import { forbiddenResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @returns {Logger}
@@ -23,10 +24,10 @@ export function log(): Logger {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireAdmin(ctx: any,): string | Response {
+export function requireAdmin(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -42,10 +43,10 @@ export function requireAdmin(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireAdminUsers(ctx: any,): string | Response {
+export function requireAdminUsers(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "admin.users",)) {
+  if (!can(requestAuth(ctx,).userRole, "admin.users",)) {
     return forbiddenResponse();
   }
 
@@ -64,10 +65,10 @@ export function requireAdminUsers(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireModerationReview(ctx: any,): string | Response {
+export function requireModerationReview(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "moderation.review",) && !can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "moderation.review",) && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -87,10 +88,10 @@ export function requireModerationReview(ctx: any,): string | Response {
  * @param ctx
  * @returns {string | Response}
  */
-export function requireModerationAction(ctx: any,): string | Response {
+export function requireModerationAction(ctx: unknown,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (!can(ctx.userRole, "moderation.action",) && !can(ctx.userRole, "admin.system",)) {
+  if (!can(requestAuth(ctx,).userRole, "moderation.action",) && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 
@@ -103,10 +104,10 @@ export function requireModerationAction(ctx: any,): string | Response {
  * @param targetUserId
  * @returns {string | Response}
  */
-export function requireOwnOrAdmin(ctx: any, targetUserId: string,): string | Response {
+export function requireOwnOrAdmin(ctx: unknown, targetUserId: string,): string | Response {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  if (targetUserId !== userId && !can(ctx.userRole, "admin.system",)) {
+  if (targetUserId !== userId && !can(requestAuth(ctx,).userRole, "admin.system",)) {
     return forbiddenResponse();
   }
 

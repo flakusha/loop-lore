@@ -4,6 +4,7 @@
 import { Elysia, } from "elysia";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import {
   log,
@@ -25,7 +26,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-location", },)
       .get(
         `${prefix}/nsfw/location/:locationId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);
@@ -40,7 +41,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
               .executeTakeFirst();
 
             if (!location) { return jsonError("Location not found", 404,); }
-            const worldErr = await requireWorldAccess(database, location.world_id, userId, ctx.userRole ?? null,);
+            const worldErr = await requireWorldAccess(database, location.world_id, userId, requestAuth(ctx,).userRole,);
             if (worldErr) { return worldErr; }
             const configObj = await locationService.getConfig(ctx.params.locationId,);
             return jsonResponse(configObj,);
@@ -51,7 +52,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/nsfw/location/:locationId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);
@@ -66,7 +67,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
               .executeTakeFirst();
 
             if (!location) { return jsonError("Location not found", 404,); }
-            const worldErr = await requireWorldOwner(database, location.world_id, userId, ctx.userRole ?? null,);
+            const worldErr = await requireWorldOwner(database, location.world_id, userId, requestAuth(ctx,).userRole,);
             if (worldErr) { return worldErr; }
             const body = ctx.body as Record<string, unknown>;
             const success = await locationService.updateConfig(

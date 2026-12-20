@@ -18,6 +18,7 @@ import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { checkOwnership, } from "./entity-routes/context";
 import type { EntityConfig, } from "./entity-routes/types";
 import { forbiddenResponse, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** A stored actor-memory row (SELECT shape). */
 type MemoryRow = Selectable<ActorMemories>;
@@ -95,8 +96,7 @@ export function memoryCarryPlugin(
       async (ctx,) => {
         const params = ctx.params as { entityId: string; [key: string]: string };
         const parentId = params.actorId ?? "";
-        const userId = (ctx as unknown as { userId: string | null }).userId;
-        const userRole = (ctx as unknown as { userRole: string | null }).userRole;
+        const { userId, userRole, } = requestAuth(ctx,);
         const body = ctx.body as { chatId: string };
 
         if (!(await ownership(parentId, userId, userRole,))) { return notFound("Memory not found",); }
@@ -133,8 +133,7 @@ export function memoryCarryPlugin(
       async (ctx,) => {
         const params = ctx.params as { entityId: string; [key: string]: string };
         const parentId = params.actorId ?? "";
-        const userId = (ctx as unknown as { userId: string | null }).userId;
-        const userRole = (ctx as unknown as { userRole: string | null }).userRole;
+        const { userId, userRole, } = requestAuth(ctx,);
         const body = ctx.body as { chatId: string; excludeId: string };
 
         if (!(await ownership(parentId, userId, userRole,))) { return notFound("Actor not found",); }

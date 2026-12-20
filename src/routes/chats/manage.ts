@@ -48,10 +48,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-manage", },)
       .post(
         `${prefix}/chats/:id/migrate`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatMigrateBody.static;
 
@@ -79,7 +79,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Guest-open read: public chats admit the synthetic guest tier
           // (userId null). Mutations below keep requireUserId.
           const { userId, userRole, } = extractAuth(ctx,);
@@ -99,10 +99,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatUpdateBody.static;
 
@@ -182,10 +182,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/:id/rename`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatRenameBody.static;
 
@@ -230,12 +230,17 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/:id/convert-to-group`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const id = (ctx.params as { id: string }).id;
 
-          const result = await convertChatToGroup(database, id, userId, ctx.userRole as string | null,);
+          const result = await convertChatToGroup(
+            database,
+            id,
+            userId,
+            (ctx as { userRole?: string | null }).userRole as string | null,
+          );
           if ("code" in result) {
             const statusMap: Record<string, HttpStatusCode> = {
               not_found: HttpStatus.NotFound,
@@ -253,10 +258,10 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/chats/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           // hardDeleteChat enforces the settings-access guard and cascades to

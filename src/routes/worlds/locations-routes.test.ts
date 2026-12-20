@@ -21,10 +21,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-locations", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("locationRoutes — delete + connections validation (BUG-location-*)", () => {
@@ -78,7 +78,7 @@ describe("locationRoutes — delete + connections validation (BUG-location-*)", 
    * @param body
    */
   async function createLocationViaApi(
-    app: Elysia,
+    app: { handle: (request: Request,) => Response | Promise<Response> },
     worldId: string,
     body: Record<string, unknown>,
   ): Promise<{ status: number; body: Record<string, unknown> }> {

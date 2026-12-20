@@ -23,7 +23,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Create a section ──────────────────────────────────
       .post(
         `${prefix}/chats/:id/sections`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

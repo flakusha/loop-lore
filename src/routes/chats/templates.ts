@@ -40,7 +40,7 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-templates", },)
       .get(
         `${prefix}/chat-setup-templates`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const templates = await listChatSetupTemplates(database,);
@@ -65,11 +65,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chat-setup-templates`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const body = ctx.body as typeof ChatSetupTemplateCreateBody.static;
@@ -103,11 +106,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chat-setup-templates/:templateId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const body = ctx.body as typeof ChatSetupTemplateUpdateBody.static | undefined;
@@ -138,11 +144,14 @@ export function templatesRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/chat-setup-templates/:templateId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          if (!can(ctx.userRole, "admin.settings",)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!can((ctx as { userRole?: string | null }).userRole, "admin.settings",)) {
+            return forbidden(
+              (ctx as { t?: (key: string, params?: Record<string, unknown>,) => string }).t?.("errors.forbidden",) ??
+                "Forbidden",
+            );
           }
 
           const result = await deleteChatSetupTemplate(database, ctx.params.templateId,);

@@ -32,10 +32,10 @@ export function turnOrderRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-turn-order", },)
       .get(
         `${prefix}/chats/:id/turn-order`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);

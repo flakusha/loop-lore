@@ -3,7 +3,8 @@
 
 import { Elysia, t, } from "elysia";
 import { ErrorResponse, } from "../../validation/schemas";
-import { emotionJobNotFoundResponse, extractAuth, } from "../http-utils";
+import { emotionJobNotFoundResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { jobs, } from "./jobs";
 import type { HandlerOpts, } from "./types";
 
@@ -15,20 +16,20 @@ import type { HandlerOpts, } from "./types";
 export function statusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
   return new Elysia()
     // GET /api/export/status/:jobId — Get job status
-    .get(`${prefix}/export/status/:jobId`, (ctx: any,) => {
+    .get(`${prefix}/export/status/:jobId`, (ctx,) => {
       const jobId = ctx.params.jobId;
       const job = jobs.get(jobId,);
 
+      const { t, userId, userRole, } = requestAuth(ctx,);
       if (!job) {
-        return emotionJobNotFoundResponse(ctx.t,);
+        return emotionJobNotFoundResponse(t,);
       }
 
       // Ownership: only the owning user (or an admin) may read a job's status.
       // 404 — not 403 — so a mismatched caller cannot distinguish "no such job"
       // from "job you may not read" (IDOR: unguessable id is not authorization).
-      const { userId, userRole, } = extractAuth(ctx,);
       if (job.userId !== userId && userRole !== "admin") {
-        return emotionJobNotFoundResponse(ctx.t,);
+        return emotionJobNotFoundResponse(t,);
       }
 
       return {

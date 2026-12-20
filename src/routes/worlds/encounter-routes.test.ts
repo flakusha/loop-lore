@@ -112,7 +112,7 @@ describe("world encounter routes", () => {
       ),
     );
 
-    expect(empty.data as unknown as unknown[],).toEqual([],);
+    expect(empty.data as unknown,).toEqual([],);
 
     const created = await app.handle(
       new Request(`http://localhost/api/worlds/${worldId}/encounter-templates`, {

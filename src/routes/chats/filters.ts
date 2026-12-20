@@ -151,7 +151,7 @@ export function chatFilterRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET — the stored snapshot, or the all-clear default for a clean user.
       .get(
         `${prefix}/chats/filters`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
@@ -181,7 +181,7 @@ export function chatFilterRoutes(opts: HandlerOpts, prefix = "/api",) {
       // PUT — upsert the FULL snapshot (closed DTO; unknown keys → 422).
       .put(
         `${prefix}/chats/filters`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 

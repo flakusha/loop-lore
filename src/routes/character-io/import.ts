@@ -5,6 +5,7 @@ import { Elysia, } from "elysia";
 import type { CharacterSystemsExport, } from "../../characters/exporters/character-systems";
 import { importCharacterSystems, } from "../../characters/importers/character-systems";
 import { safeFetch, } from "../../utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 import { validateFetchUrl, } from "../../utils/url-validation";
 import {
@@ -29,25 +30,26 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "character-io-import", },)
       // ── Import Systems Data ─────────────────────────────────
-      .post(`${prefix}/actors/:actorId/systems/import`, (ctx: any,) =>
+      .post(`${prefix}/actors/:actorId/systems/import`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
-          if (!await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,)) {
+            return forbidden(requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",);
           }
 
-          if (!ctx.body?.version) {
+          const body = ctx.body as CharacterSystemsExport & { worldId?: string };
+          if (!body?.version) {
             return jsonError({
-              message: ctx.t?.("import.invalidImportData",) ?? "Invalid import data: missing version",
+              message: requestAuth(ctx,).t?.("import.invalidImportData",) ?? "Invalid import data: missing version",
               status: HttpStatus.BadRequest,
             },);
           }
 
           // Resolve an optional target world so world-scoped traits/mood/
           // relationships can be imported (matches GET/POST export ?worldId=).
-          const worldId = ctx.body?.worldId as string | undefined;
+          const worldId = body.worldId;
 
-          const result = await importCharacterSystems(database, actorId, ctx.body, worldId,);
+          const result = await importCharacterSystems(database, actorId, body, worldId,);
 
           return jsonCreated({
             success: result.errors.length === 0,
@@ -76,11 +78,11 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Import Systems Data from URL ────────────────────────
-      .post(`${prefix}/actors/:actorId/systems/import/url`, (ctx: any,) =>
+      .post(`${prefix}/actors/:actorId/systems/import/url`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
-          if (!await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,)) {
+            return forbidden(requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",);
           }
 
           const url = ctx.body.url;
@@ -116,7 +118,7 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
             }
 
             const data = fetched.data;
-            const worldId = ctx.body?.worldId as string | undefined;
+            const worldId = (ctx.body as { url: string; actor_id?: string; worldId?: string }).worldId;
             const result = await importCharacterSystems(database, actorId, data, worldId,);
 
             return jsonCreated({

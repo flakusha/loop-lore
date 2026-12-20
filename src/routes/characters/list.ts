@@ -11,6 +11,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { jsonPaginated, parsePagination, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -27,7 +28,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-list", },)
     .get(
       `${prefix}/actors`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const type = ctx.query.type;
         const { page, pageSize, } = parsePagination(new URL(ctx.request.url,).searchParams,);
         const offset = (page - 1) * pageSize;
@@ -40,8 +41,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
           listQuery = listQuery.where("actor_type", "=", type,);
         }
 
-        const userId = ctx.userId as string | null;
-        const userRole = ctx.userRole as string | null;
+        const { userId, userRole, } = requestAuth(ctx,);
         if (userId) {
           // N1 (DECISIONS Addendum E): the detail-read rule (`read.ts:47-48`)
           // plus the owned arm. The old `owner_id IS NULL` arm leaked other

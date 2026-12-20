@@ -36,10 +36,10 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-auto-translate", },)
       .patch(
         `${prefix}/chats/:id/auto-translate`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatAutoTranslateBody.static;
 
@@ -85,10 +85,10 @@ export function autoTranslateRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         { body: ChatAutoTranslateBody, params: ChatIdParams, },
       )
-      .delete(`${prefix}/chats/:id/auto-translate`, async (ctx: any,) => {
+      .delete(`${prefix}/chats/:id/auto-translate`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const id = (ctx.params as { id: string }).id;
 
         const access = await checkChatSettingsAccess(database, id, userId, userRole,);

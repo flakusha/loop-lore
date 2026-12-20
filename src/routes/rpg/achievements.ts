@@ -41,7 +41,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
 
   return new Elysia({ name: "rpg-achievements", },)
     // ── Definitions: list ────────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -65,7 +65,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: create ──────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -85,7 +85,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: get one ─────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -105,7 +105,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: update ──────────────────────────────
-    .put(`${R}/:id`, async (ctx: any,) => {
+    .put(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -126,7 +126,7 @@ export function achievementsRoutes({ database, }: HandlerOpts, prefix = "/api",)
       },
     },)
     // ── Definitions: delete ──────────────────────────────
-    .delete(`${R}/:id`, async (ctx: any,) => {
+    .delete(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {

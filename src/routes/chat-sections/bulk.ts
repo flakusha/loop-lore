@@ -23,7 +23,7 @@ export function bulkAssignRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chat-sections-bulk-assign", },)
       .post(
         `${prefix}/chats/:id/sections/:sectionId/assign-all`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

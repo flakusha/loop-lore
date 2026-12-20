@@ -108,7 +108,7 @@ export function resolveVersion(request: Request,): ApiVersion {
 export function versionResolver() {
   return new Elysia({ name: "version-resolver", },)
     .onRequest((ctx: { request: Request },) => unsupportedVersionResponse(ctx.request,))
-    .derive({ as: "global", }, (ctx: any,) => ({
+    .derive({ as: "global", }, (ctx: { request: Request },) => ({
       apiVersion: resolveVersion(ctx.request,),
     }),);
 }

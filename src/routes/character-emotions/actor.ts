@@ -12,6 +12,7 @@ import {
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const OptionalString = t.Optional(t.String(),);
@@ -46,13 +47,13 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "character-emotions-actor", },)
       // ── List emotions for an actor ─────────────────────────────
-      .get(`${prefix}/actors/:actorId/emotions`, (ctx: any,) =>
+      .get(`${prefix}/actors/:actorId/emotions`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({
-              message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+              message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -78,13 +79,13 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Get a specific emotion ─────────────────────────────────
-      .get(`${prefix}/actors/:actorId/emotions/:emotionId`, (ctx: any,) =>
+      .get(`${prefix}/actors/:actorId/emotions/:emotionId`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, emotionId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({
-              message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+              message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -98,7 +99,7 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           if (!emotion) {
             return jsonError({
-              message: ctx.t?.("characters.emotionNotFound",) ?? "Emotion not found",
+              message: requestAuth(ctx,).t?.("characters.emotionNotFound",) ?? "Emotion not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -118,13 +119,13 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Set/update an emotion for an actor ─────────────────────
-      .post(`${prefix}/actors/:actorId/emotions`, (ctx: any,) =>
+      .post(`${prefix}/actors/:actorId/emotions`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({
-              message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+              message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -142,7 +143,7 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           if (!definition) {
             return jsonError({
-              message: ctx.t?.("characters.emotionNotFound",) ?? "Emotion not found",
+              message: requestAuth(ctx,).t?.("characters.emotionNotFound",) ?? "Emotion not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -201,13 +202,13 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Delete an emotion ──────────────────────────────────────
-      .delete(`${prefix}/actors/:actorId/emotions/:emotionId`, (ctx: any,) =>
+      .delete(`${prefix}/actors/:actorId/emotions/:emotionId`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, emotionId, } = ctx.params;
 
-          if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+          if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
             return jsonError({
-              message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+              message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
               status: HttpStatus.NotFound,
             },);
           }
@@ -222,7 +223,7 @@ export function actorRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           if (Number(deleted?.numDeletedRows ?? 0n,) === 0) {
             return jsonError({
-              message: ctx.t?.("characters.emotionNotFound",) ?? "Emotion not found",
+              message: requestAuth(ctx,).t?.("characters.emotionNotFound",) ?? "Emotion not found",
               status: HttpStatus.NotFound,
             },);
           }

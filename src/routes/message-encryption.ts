@@ -23,8 +23,8 @@ import {
 import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
 import { SuccessResponse, } from "../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -43,8 +43,8 @@ export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api"
     .get(`${prefix}/chats/:id/encryption-key`, async (req,) => {
       const userId = requireUserId(req,);
       if (typeof userId !== "string") { return userId; }
-      const { userRole, } = extractAuth(req,);
-      const { params, ...rest } = req as unknown as { params: { id: string } };
+      const { userRole, t: tFn, } = requestAuth(req,);
+      const params = req.params as { id: string }; // Elysia route param :id
       const chatId = params.id;
 
       const access = await checkChatAccess(opts.database, chatId, userId, userRole,);
@@ -61,7 +61,7 @@ export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api"
 
       if (!isEncryptionEnabled()) {
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionNotEnabled",) ?? "Encryption not enabled on this server",
+          message: tFn?.("crypto.encryptionNotEnabled",) ?? "Encryption not enabled on this server",
           status: HttpStatus.NotImplemented,
         },);
       }
@@ -69,7 +69,7 @@ export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api"
       const smk = getSmk();
       if (!smk) {
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
+          message: tFn?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
           status: HttpStatus.InternalServerError,
         },);
       }
@@ -87,7 +87,7 @@ export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api"
       } catch (error) {
         log().error(`Failed to derive chat key for ${chatId}: ${String(error,)}`,);
         return jsonError({
-          message: (rest as any).t?.("crypto.encryptionKeyNotFound",) ?? "Failed to get encryption key",
+          message: tFn?.("crypto.encryptionKeyNotFound",) ?? "Failed to get encryption key",
           status: HttpStatus.InternalServerError,
         },);
       }

@@ -10,6 +10,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -23,7 +24,8 @@ export function cardRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-card", },)
     .get(
       `${prefix}/actors/:actorId/card`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const { userId, userRole, t: tr, } = requestAuth(ctx,);
         const actor = await database
           .selectFrom("actors",)
           .selectAll()
@@ -32,16 +34,16 @@ export function cardRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!actor) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         // Solo role is admin-equivalent for own actors
-        const isAdminOrSolo = can(ctx.userRole, "admin.character",);
-        if (!isAdminOrSolo && actor.visibility !== "public" && actor.user_id !== ctx.userId) {
+        const isAdminOrSolo = can(userRole, "admin.character",);
+        if (!isAdminOrSolo && actor.visibility !== "public" && actor.user_id !== userId) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }

@@ -5,7 +5,7 @@
  * IVSS fragment run route — starts one render and, for retakes, mints a
  * signed asset URL for ComfyUI boxes that cannot read the local upload dir.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { resolveSignedUrlSecret, signAssetUrl, } from "../../assets/signed-url";
 import type { Config, VideoProviderConfig, } from "../../config/schema";
@@ -28,10 +28,6 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
-
-type Ctx = Context & AuthContext;
-
 /**
  * Reject fragments outside the caller's scenarios.
  * @param opts - database, fragment id and caller id
@@ -80,8 +76,7 @@ export function ivssRunRoutes(opts: {
 
   return new Elysia({ name: "ivss-run", },)
     .post(`${prefix}/ivss/fragments/:id/run`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const userId = requireUserId(c,);
+      const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const denied = await foreignFragment({

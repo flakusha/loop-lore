@@ -35,6 +35,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 interface AuxTelemetryRow {
@@ -112,7 +113,7 @@ async function getHmacKey(configured?: string,): Promise<CryptoKey> {
     keySecret = current;
     hmacKeyPromise = crypto.subtle.importKey(
       "raw",
-      subkey as unknown as Uint8Array<ArrayBuffer>,
+      subkey as Uint8Array<ArrayBuffer>,
       { name: "HMAC", hash: "SHA-256", },
       false,
       ["sign",],
@@ -131,7 +132,7 @@ async function hashId(value: string, configured?: string,): Promise<string> {
   const sig = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(value,) as unknown as Uint8Array<ArrayBuffer>,
+    new TextEncoder().encode(value,) as Uint8Array<ArrayBuffer>,
   );
 
   return [...new Uint8Array(sig,),]
@@ -150,8 +151,8 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   const telemetrySecret = opts.config?.observability?.telemetry?.piiSecret;
 
   return new Elysia({ name: "admin-aux-telemetry", },)
-    .get(`${prefix}/admin/telemetry/aux`, async (ctx: any,) => {
-      const userId = requirePermissionUserId(ctx, "admin.system",);
+    .get(`${prefix}/admin/telemetry/aux`, async (ctx,) => {
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
       if (typeof userId !== "string") { return userId; }
 
       const aggregateOnly = ctx.query?.aggregate_only === true || ctx.query?.aggregate_only === "true";
@@ -176,7 +177,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         if (sinceMsParsed === null) {
           return jsonError({
-            message: ctx.t?.("admin.invalidSince",) ?? "Invalid `since` parameter",
+            message: requestAuth(ctx,).t?.("admin.invalidSince",) ?? "Invalid `since` parameter",
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);
@@ -184,7 +185,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         if (Date.now() - sinceMsParsed > MAX_SINCE_MS) {
           return jsonError({
-            message: ctx.t?.("admin.sinceWindowTooLarge",) ?? "`since` window exceeds 7d",
+            message: requestAuth(ctx,).t?.("admin.sinceWindowTooLarge",) ?? "`since` window exceeds 7d",
             status: HttpStatus.BadRequest,
             code: ErrorCode.BadRequest,
           },);

@@ -10,6 +10,7 @@ import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { errorMessage, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireModerationAction, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
@@ -28,14 +29,14 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-overrides", },)
-      .get(`${prefix}/nsfw/moderation/effective/:chatId`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/effective/:chatId`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const access = await checkChatAccess(
           database,
           ctx.params.chatId,
           userId,
-          (ctx.userRole as string | null) ?? null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -50,7 +51,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError(errorMessage(error,), 500,);
         }
       }, { params: t.Object({ chatId: t.String(), },), response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
-      .put(`${prefix}/nsfw/moderation/chat/:chatId`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/chat/:chatId`, async (ctx,) => {
         const auth = requireModerationAction(ctx,);
         if (typeof auth !== "string") { return auth; }
         // Chat-scoped guard: the moderator must also be able to access the
@@ -59,7 +60,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           ctx.params.chatId,
           auth,
-          (ctx.userRole as string | null) ?? null,
+          requestAuth(ctx,).userRole,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -75,7 +76,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
         body: nsfwOverrideBody,
         response: { 200: SuccessResponse, 500: ErrorResponse, },
       },)
-      .put(`${prefix}/nsfw/moderation/world/:worldId`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/world/:worldId`, async (ctx,) => {
         const auth = requireModerationAction(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {

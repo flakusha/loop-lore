@@ -37,13 +37,13 @@ import { vnQuestionRoutes, } from "./vn-questions";
 export function chatsRoutes(opts: HandlerOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "chats", },)
-      .onParse(async (ctx: any, contentType: string,) => {
+      .onParse(async (ctx: { request: Request; rawBodyText?: string }, contentType: string,) => {
         if (!contentType.includes("application/json",)) {
           return;
         }
 
         const text = await ctx.request.text();
-        (ctx as { rawBodyText?: string }).rawBodyText = text;
+        ctx.rawBodyText = text;
         const parsed = safeJsonParse(text,);
         if (!parsed.ok) { throw parsed.error; }
         return parsed.value;

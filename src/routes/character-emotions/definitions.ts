@@ -10,6 +10,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { conflictResponse, HttpStatus, jsonCreated, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const OptionalString = t.Optional(t.String(),);
@@ -36,7 +37,7 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "character-emotions-definitions", },)
       // ── List all emotion definitions ───────────────────────────
-      .get(`${prefix}/emotions`, (ctx: any,) =>
+      .get(`${prefix}/emotions`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           const emotions = await database
             .selectFrom("emotions",)
@@ -56,13 +57,20 @@ export function definitionRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Create a new emotion definition ────────────────────────
-      .post(`${prefix}/emotions`, (ctx: any,) =>
+      .post(`${prefix}/emotions`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
-          if (!can(ctx.userRole as string | null, "admin.settings",)) {
+          if (!can(requestAuth(ctx,).userRole, "admin.settings",)) {
             return jsonError({ message: "Admin access required", status: HttpStatus.Forbidden, },);
           }
 
-          const { name, displayName, category, valence, arousal, icon, } = ctx.body;
+          const { name, displayName, category, valence, arousal, icon, } = ctx.body as {
+            name: string;
+            displayName?: string;
+            category?: string;
+            valence?: number;
+            arousal?: number;
+            icon?: string | null;
+          };
 
           // `EmotionDefinitionCreateBody` declares only `name` (plus two unused
           // optionals), so Elysia strips displayName/category/valence/arousal out

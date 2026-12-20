@@ -71,12 +71,13 @@ function mergeRoute<P extends { id: string }, R extends object,>(
   envelope: (payload: R,) => Response = (payload,) => jsonCreated({ data: payload, },),
 ) {
   return async (ctx: { params: unknown; body?: unknown; [key: string]: unknown },) => {
-    const userId = requireUserId(ctx as never,);
+    const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
     const result = await run(ctx.params as P, userId, ctx,);
-    if ("code" in result) {
-      const error = result as unknown as MergeError;
-      return jsonError(error.message, mergeStatusFor(error.code,), error.code as never,);
+    if ("code" in result && "message" in result) {
+      const code = (result as { code: MergeError["code"] }).code;
+      const message = (result as { message: string }).message;
+      return jsonError(message, mergeStatusFor(code,), code as never,);
     }
 
     return envelope(result,);

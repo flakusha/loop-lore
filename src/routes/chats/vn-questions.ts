@@ -10,7 +10,7 @@
  * Mirrors chats/vn-choices.ts: same auth/access pattern, same
  * serviceErrorToResponse mapping so not_found/forbidden stay distinct.
  */
-import { Elysia, t, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { answerVnQuestion, dismissVnQuestion, listVnQuestions, } from "../../chat/service/vn-questions";
@@ -19,6 +19,8 @@ import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-uti
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
+
+type VnCtx = Context & { userRole?: string | null };
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tAnswerParams = t.Object({ id: t.String(), questionId: t.String(), },);
@@ -59,19 +61,19 @@ export function vnQuestionRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleListVnQuestions(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard: verify user has access to this chat before listing questions.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const sceneIndex = Number(ctx.query.sceneIndex,);
+    const sceneIndex = Number((ctx.query as { sceneIndex?: unknown }).sceneIndex,);
 
     if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
       return jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,);
@@ -91,19 +93,19 @@ function handleListVnQuestions(database: Kysely<DB>,) {
  * @param database
  */
 function handleAnswerVnQuestion(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard: verify user has access to this chat before answering.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const questionId = ctx.params.questionId;
+    const questionId = (ctx.params as { questionId?: string }).questionId;
     const body = ctx.body as { optionId?: unknown; freeText?: unknown };
     const optionId = typeof body.optionId === "string" ? body.optionId : "";
     const freeText = typeof body.freeText === "string" ? body.freeText : undefined;
@@ -135,20 +137,20 @@ function handleAnswerVnQuestion(database: Kysely<DB>,) {
  * @param database
  */
 function handleDismissVnQuestion(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard, same shape as answer: a question from another chat must read
     // as not_found rather than being dismissable cross-chat.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const questionId = ctx.params.questionId;
+    const questionId = (ctx.params as { questionId?: string }).questionId;
     if (!questionId) {
       return jsonError("questionId is required", HttpStatus.BadRequest,);
     }

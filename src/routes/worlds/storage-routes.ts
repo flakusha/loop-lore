@@ -51,7 +51,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-storage", },)
     .get(
       `${prefix}/worlds/:worldId/storage`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -67,7 +67,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/storage`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -75,7 +75,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
         try {
           const created = await createStorage(database, {
             worldId: ctx.params.worldId,
-            locationId: ctx.body.locationId,
+            locationId: ctx.body.locationId as Parameters<typeof createStorage>[1]["locationId"],
             name: ctx.body.name,
             capacity: ctx.body.capacity,
             security: ctx.body.security,
@@ -109,7 +109,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/storage/:storageId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -125,7 +125,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/storage/:storageId/contents`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -155,7 +155,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/storage/:storageId/deposit`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -187,7 +187,7 @@ export function storageRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/storage/:storageId/withdraw`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }

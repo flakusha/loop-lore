@@ -25,6 +25,7 @@ import {
 } from "../../rpg/bestiary";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -71,10 +72,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
 
   return new Elysia({ name: "rpg-bestiary", },)
     // ── List the bestiary ──────────────────────────────────
-    .get(`${R}/worlds/:worldId/monsters`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(await listMonsterTemplates({ db: database, worldId: ctx.params.worldId, },),);
@@ -91,10 +92,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Register a template ────────────────────────────────
-    .post(`${R}/worlds/:worldId/monsters`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const template = await registerMonsterTemplate({
@@ -121,10 +122,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Monsters at a location ────────────────────────────
-    .get(`${R}/worlds/:worldId/locations/:locationId/monsters`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/locations/:locationId/monsters`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(
@@ -147,10 +148,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Spawn a monster ───────────────────────────────────
-    .post(`${R}/worlds/:worldId/spawns`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/spawns`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as {
@@ -202,10 +203,10 @@ export function bestiaryRoutes({ database, }: HandlerOpts, prefix = "/api",): El
       },
     },)
     // ── Sweep expired spawns ──────────────────────────────
-    .post(`${R}/worlds/:worldId/despawn-expired`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/despawn-expired`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse({ despawned: await despawnExpired({ db: database, now: new Date(), },), },);

@@ -81,7 +81,7 @@ export function renderMetrics(): string {
   lines.push(
     gauge(
       "loop_lore_node_active_handles",
-      (process as unknown as { _activeHandles?: unknown[] })._activeHandles?.length ?? 0,
+      (process as NodeJS.Process & { _activeHandles?: unknown[] })._activeHandles?.length ?? 0,
       "Active libuv handles.",
     ),
   );

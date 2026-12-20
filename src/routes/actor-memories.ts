@@ -19,7 +19,7 @@ import { memoryCarryPlugin, } from "./actor-memories-carry";
 import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { memoryAuditRoutes, } from "./memory-audit";
 
 /**
@@ -158,13 +158,13 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
       const params = ctx.params as Record<string, string | undefined>;
       const actorId = params.actorId;
       const memoryId = params.entityId;
-      const userId = (ctx as unknown as { userId: string | null }).userId;
+      const { userId, } = requestAuth(ctx,);
       // Skip writes that did not actually mutate state (4xx handler returned
       // early). Handlers return raw `Response` objects, and `ctx.set.status`
       // stays 200 for those — the only truthful status lives on the returned
       // response itself (see the idempotency hook in elysia-app.ts).
-      const setStatus = (ctx as unknown as { set?: { status?: number | string } }).set?.status;
-      const response = (ctx as unknown as { response?: unknown }).response;
+      const setStatus = (ctx.set as { status?: number | string } | undefined)?.status;
+      const response = (ctx as { response?: unknown }).response;
       const status = response instanceof Response
         ? response.status
         : typeof setStatus === "number"
@@ -177,7 +177,7 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
       let action: "pin" | "unpin" | "modify" | "delete" | null = null;
       if (method === "DELETE") { action = "delete"; }
       else if (method === "PUT") {
-        const body = (ctx as unknown as { body?: Record<string, unknown> }).body ?? {};
+        const body = (ctx as { body?: Record<string, unknown> }).body ?? {};
         if (body.pinned === true || body.pinned === "pinned") { action = "pin"; }
         else if (body.pinned === false || body.pinned === "unpinned") { action = "unpin"; }
         else { action = "modify"; }

@@ -12,6 +12,7 @@ import {
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { forbiddenResponse as forbidden, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -26,11 +27,11 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "character-io-export", },)
       // ── Export Systems Data ─────────────────────────────────
-      .get(`${prefix}/actors/:actorId/systems/export`, (ctx: any,) =>
+      .get(`${prefix}/actors/:actorId/systems/export`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
-          if (!await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,)) {
+            return forbidden(requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",);
           }
 
           const worldId = ctx.query.worldId as string | undefined;
@@ -62,11 +63,11 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },)
       // ── Export Systems Data (POST for complex queries) ──────
-      .post(`${prefix}/actors/:actorId/systems/export`, (ctx: any,) =>
+      .post(`${prefix}/actors/:actorId/systems/export`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { actorId, } = ctx.params;
-          if (!await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,)) {
-            return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+          if (!await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,)) {
+            return forbidden(requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",);
           }
 
           const {

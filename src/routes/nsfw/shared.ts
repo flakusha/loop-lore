@@ -9,6 +9,7 @@ import { canAccessNsfw, } from "../../middleware/nsfw-gate/access";
 import { checkNsfwWithConsent, } from "../../middleware/nsfw-gate/consent";
 import { checkActorOwnership, } from "../actor-auth";
 import { forbiddenResponse, jsonError, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * Logger bound to the NSFW routes module namespace.
@@ -64,11 +65,12 @@ export function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRoute
 export async function requireNsfwActorAccess(
   database: Kysely<DB>,
   targetActor: string,
-  ctx: NsfwRouteAccessContext,
+  ctx: unknown,
 ): Promise<string | Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  const ok = await checkActorOwnership(database, targetActor, userId, ctx.userRole ?? null,);
+  const { userRole, } = requestAuth(ctx,);
+  const ok = await checkActorOwnership(database, targetActor, userId, userRole ?? null,);
   if (!ok) { return forbiddenResponse(); }
   return userId;
 }

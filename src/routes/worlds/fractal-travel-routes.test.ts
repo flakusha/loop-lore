@@ -67,10 +67,10 @@ describe("fractalTravelRoutes", () => {
    * @param userId - Authenticated user id, or null for an anonymous caller.
    * @param userRole - Role the caller acts with.
    */
-  function appWithAuth(userId: string | null, userRole: string | null,): Elysia {
+  function appWithAuth(userId: string | null, userRole: string | null,) {
     return new Elysia({ name: "test-worlds-travel-routes", },)
       .derive(() => ({ userId, userRole, }))
-      .use(fractalTravelRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+      .use(fractalTravelRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
   }
 
   test("lists the travel routes of a world", async () => {

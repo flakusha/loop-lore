@@ -25,6 +25,7 @@ import {
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { invalidPayloadOnError, validationRejection, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
@@ -89,8 +90,8 @@ export function sdSetupRoutes(
       // Schema violations are operator input errors, not protocol errors —
       // answer them with the same 400 the semantic validation returns.
       .onError(invalidPayloadOnError(`Invalid ${cfg.label} setup payload`,),)
-      .post(`${prefix}/admin/sd-status/${cfg.segment}/setup`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async () => {
+      .post(`${prefix}/admin/sd-status/${cfg.segment}/setup`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
           const body = ctx.body as SdSetupBody;
 
           // Probe-gate: the target must answer its native endpoint BEFORE
@@ -141,8 +142,8 @@ export function sdSetupRoutes(
           502: ErrorResponse,
         },
       },)
-      .delete(`${prefix}/admin/sd-status/${cfg.segment}/setup/:name`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/sd-status/${cfg.segment}/setup/:name`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const name = ctx.params.name as string;

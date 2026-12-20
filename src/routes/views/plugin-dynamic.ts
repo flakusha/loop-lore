@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { type ViewsViewer, } from "./access";
 import {
   loadCharactersGridViewModel,
@@ -87,8 +88,9 @@ function guardedFragment<V,>(
  * @param ctx
  * @returns the caller actor the gallery/worlds loaders scope by
  */
-function actorArgs(ctx: { userId?: unknown; userRole?: unknown },): [string | null, string | null,] {
-  return [ctx.userId as string | null, (ctx.userRole as string | null) ?? null,];
+function actorArgs(ctx: unknown,): [string | null, string | null,] {
+  const auth = requestAuth(ctx,);
+  return [auth.userId, auth.userRole,];
 }
 
 /**
@@ -96,7 +98,7 @@ function actorArgs(ctx: { userId?: unknown; userRole?: unknown },): [string | nu
  * @returns the actor fields in loader-args-object shape
  */
 function actorLoad(
-  ctx: { userId?: unknown; userRole?: unknown },
+  ctx: unknown,
 ): { actorId: string | null; actorRole: string | null } {
   const [actorId, actorRole,] = actorArgs(ctx,);
   return { actorId, actorRole, };
@@ -143,7 +145,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
 
       return await serveCharactersGrid(database, viewer,);
     }, ok200,)
-    .get("/dynamic/gallery/grid", async (ctx: any,) => {
+    .get("/dynamic/gallery/grid", async (ctx,) => {
       const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
       const { wantsJson, } = gate;
@@ -165,14 +167,14 @@ export function dynamicRoutes(database: Kysely<DB>,) {
 
       return await serveGalleryGrid(database, url.searchParams, ...actorArgs(ctx,),);
     }, ok200,)
-    .get("/dynamic/worlds/list", async (ctx: any,) => {
+    .get("/dynamic/worlds/list", async (ctx,) => {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
 
-      return await serveWorldsListDb(database, ...actorArgs(ctx,), ctx.t as ((key: string,) => string) | undefined,);
+      return await serveWorldsListDb(database, ...actorArgs(ctx,), requestAuth(ctx,).t,);
     }, ok200,)
     // HTMX search endpoints
-    .get("/dynamic/gallery/search", async (ctx: any,) => {
+    .get("/dynamic/gallery/search", async (ctx,) => {
       const gate = fragmentGate(ctx, true,);
       if (gate instanceof Response) { return gate; }
       const { wantsJson, } = gate;
@@ -200,7 +202,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
       const url = new URL(ctx.request.url,);
       return await serveCharactersSearch(database, url.searchParams, viewer,);
     }, ok200,)
-    .get("/dynamic/worlds/search", async (ctx: any,) => {
+    .get("/dynamic/worlds/search", async (ctx,) => {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
 
@@ -209,12 +211,12 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         database,
         url.searchParams,
         ...actorArgs(ctx,),
-        ctx.t as ((key: string,) => string) | undefined,
+        requestAuth(ctx,).t,
       );
     }, ok200,)
     .get("/dynamic/chats/list", chatsHandler(loadChatsListViewModel, serveChatsListDb,), ok200,)
     .get("/dynamic/chats/search", chatsHandler(loadChatsSearchViewModel, serveChatsSearch,), ok200,)
-    .get("/dynamic/worlds/:id/detail", async (ctx: any,) => {
+    .get("/dynamic/worlds/:id/detail", async (ctx,) => {
       const gate = fragmentGate(ctx, false,);
       if (gate instanceof Response) { return gate; }
 
@@ -224,7 +226,10 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         ...actorArgs(ctx,),
         // Timeline branch to scope events to (?timeline=<world_timelines.id>);
         // absent/unknown falls back to the prime branch inside the loader.
-        (ctx.query.timeline as string | undefined) ?? null,
+        (() => {
+          const query = ctx.query as { timeline?: unknown };
+          return typeof query.timeline === "string" ? query.timeline : null;
+        })(),
       );
     }, {
       query: t.Object({ timeline: t.Optional(t.String({ maxLength: 64, },),), },),
@@ -240,7 +245,7 @@ export function dynamicRoutes(database: Kysely<DB>,) {
         database,
         viewer,
         ctx.request,
-        (ctx as { t?: (key: string,) => string }).t,
+        requestAuth(ctx,).t,
       );
     }, ok200,)
     .get("/dynamic/characters/:id/chat-list", async (ctx,) => {

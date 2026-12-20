@@ -29,6 +29,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 const JobParams = Type.Object({ jobId: Type.String(), },);
 
@@ -61,12 +62,12 @@ export function builderRunRoutes(
         return jsonError({ message: "Chain has no steps", status: HttpStatus.BadRequest, },);
       }
 
-      const auth = ctx as unknown as { userRole?: string | null };
+      const { userRole, } = requestAuth(ctx,);
       const job = startChainRun({
         ownerId: userId,
         chainId: chain.id,
         steps: chain.steps,
-        auth: { database, userId, userRole: auth.userRole ?? null, },
+        auth: { database, userId, userRole, },
         linkage: { chatId: body.chatId, messageId: body.messageId, },
         executeStep,
       },);

@@ -33,10 +33,10 @@ export function ownershipRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "chats-ownership", },).post(
     `${prefix}/chats/:id/transfer-ownership`,
-    async (ctx: any,) => {
+    async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = (ctx.userRole as string | null) ?? null;
+      const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
 
       const chatId = (ctx.params as { id: string }).id;
       const body = ctx.body as { newOwnerId?: string; confirm?: boolean; reason?: string };

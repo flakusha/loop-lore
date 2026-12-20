@@ -17,6 +17,7 @@ import { listAuditLog, type MemoryAuditAction, } from "../memory/audit";
 import { parseIntOr, } from "../utils/parse-number";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * Compile-time allowlist of audit actions. Mirrors `MemoryAuditAction` in
@@ -58,7 +59,7 @@ export function memoryAuditRoutes(opts: { database: Db }, prefix = "/api/v1",): 
       const parentId = (ctx.params as Record<string, string | undefined>)[parentParam];
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = (ctx as unknown as { userRole: string | null }).userRole;
+      const { userRole, } = requestAuth(ctx,);
       if (!parentId) { return jsonError("Memory not found", 404,); }
 
       const ownershipOk = await checkOwnership(

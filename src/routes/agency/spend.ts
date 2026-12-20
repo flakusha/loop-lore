@@ -37,7 +37,7 @@ export function agencySpendRoute(
   return new Elysia({ name: "agency-spend", },)
     .post(
       `${prefix}/agency/spend`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as { actor_id: string; amount: number; reason?: string; world_id?: string | null };
         // actor_id and amount are already narrowed by the t.Object schema below
         // (t.String({minLength:1}) / t.Integer({minimum:1})) — Elysia rejects a

@@ -17,6 +17,7 @@ import {
   recordLicenseHistory,
 } from "./character-licensing-helpers";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -28,13 +29,13 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "character-licensing", },)
     // ── Get licensing for an actor ─────────────────────────────
-    .get(`${prefix}/actors/:actorId/licensing`, (ctx: any,) =>
+    .get(`${prefix}/actors/:actorId/licensing`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { actorId, } = ctx.params;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -47,7 +48,7 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!licensing) {
           return jsonError({
-            message: ctx.t?.("characters.licensingNotFound",) ?? "Licensing not found",
+            message: requestAuth(ctx,).t?.("characters.licensingNotFound",) ?? "Licensing not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -67,13 +68,13 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     },)
     // ── License change history (audit) ───────────────────────
-    .get(`${prefix}/actors/:actorId/licensing/history`, (ctx: any,) =>
+    .get(`${prefix}/actors/:actorId/licensing/history`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { actorId, } = ctx.params;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -100,15 +101,15 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     },)
     // ── Create or update licensing ─────────────────────────────
-    .post(`${prefix}/actors/:actorId/licensing`, (ctx: any,) =>
+    .post(`${prefix}/actors/:actorId/licensing`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { actorId, } = ctx.params;
         const { license_type, custom_license_text, attribution, allow_derivatives, allow_commercial, share_alike, } =
           ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -146,7 +147,7 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
         };
 
         if (existing) {
-          const effective = composeLicenseRow(existing, body,);
+          const effective = composeLicenseRow(existing, body as Parameters<typeof composeLicenseRow>[1],);
           try {
             assertValidWrite("character_licensing", { ...effective, },);
           } catch (error: unknown) {
@@ -170,7 +171,7 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
 
         const id = crypto.randomUUID();
-        const created = composeLicenseRow(undefined, body,);
+        const created = composeLicenseRow(undefined, body as Parameters<typeof composeLicenseRow>[1],);
         try {
           assertValidWrite("character_licensing", { ...created, },);
         } catch (error: unknown) {
@@ -210,13 +211,13 @@ export function characterLicensingRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     },)
     // ── Delete licensing ───────────────────────────────────────
-    .delete(`${prefix}/actors/:actorId/licensing`, (ctx: any,) =>
+    .delete(`${prefix}/actors/:actorId/licensing`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { actorId, } = ctx.params;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }

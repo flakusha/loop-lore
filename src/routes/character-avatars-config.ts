@@ -33,7 +33,7 @@ export function characterAvatarsConfigPlugin(
   const { database, } = opts;
 
   return new Elysia({ name: "character-avatars-config", },)
-    .get(`${prefix}/actors/:actorId/avatars/config`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/avatars/config`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 
@@ -60,7 +60,7 @@ export function characterAvatarsConfigPlugin(
         tags: ["Character Avatars",],
       },
     },)
-    .put(`${prefix}/actors/:actorId/avatars/config`, async (ctx: any,) => {
+    .put(`${prefix}/actors/:actorId/avatars/config`, async (ctx,) => {
       const userId = await requireActorAccess(ctx, database,);
       if (userId instanceof Response) { return userId; }
 

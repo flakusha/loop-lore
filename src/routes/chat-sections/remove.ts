@@ -20,7 +20,7 @@ export function removeRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Delete a section ──────────────────────────────────
       .delete(
         `${prefix}/chats/:id/sections/:sectionId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

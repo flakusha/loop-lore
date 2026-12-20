@@ -21,7 +21,7 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Batch chat operations ──────────────────────────────────
       .post(
         `${prefix}/chats/batch/archive`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;
@@ -33,7 +33,7 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/batch/delete`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;
@@ -45,7 +45,7 @@ export function batchRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/batch/export`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const ids = (ctx.body as { ids: string[] }).ids;

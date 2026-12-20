@@ -9,6 +9,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -20,8 +21,8 @@ export function keyRotationRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-key-rotation", },)
       // ── Manual key rotation trigger ─────────────────────────
-      .post(`${prefix}/admin/rotate-expired-keys`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .post(`${prefix}/admin/rotate-expired-keys`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const { runAutoRotation, } = await import("../../crypto/key-rotation");
@@ -29,7 +30,7 @@ export function keyRotationRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
         if (rotationDays <= 0) {
           return jsonError({
-            message: ctx.t?.("admin.autoRotationDisabled",) ??
+            message: requestAuth(ctx,).t?.("admin.autoRotationDisabled",) ??
               "Auto-rotation is disabled (keyRotationDays = 0)",
             status: HttpStatus.BadRequest,
           },);

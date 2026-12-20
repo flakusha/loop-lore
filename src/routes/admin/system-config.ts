@@ -36,6 +36,7 @@ import {
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 /**
  * @param opts
@@ -46,8 +47,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-system-config", },)
       // -- Config JSON Schema (single source: section *Meta) --
-      .get(`${prefix}/admin/config-schema`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/config-schema`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         return jsonResponse({
@@ -62,8 +63,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- Export persisted system_config rows (yaml/toml) --
-      .get(`${prefix}/admin/system-config/export`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/system-config/export`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const format = ctx.query?.format === "toml" ? "toml" : "yaml";
@@ -117,8 +118,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- System configuration -------------------------------
-      .get(`${prefix}/admin/system-config`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/system-config`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const configs = await getAllConfig(opts.database,);
@@ -136,8 +137,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .patch(
         `${prefix}/admin/system-config`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { key, value, description, } = ctx.body as { key: string; value: string; description?: string };
 
             const invalid = validateEditableConfigValue(key, value,);
@@ -167,8 +168,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // -- Import YAML/TOML config into system_config --
       .post(
         `${prefix}/admin/system-config/import`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { format, content, } = ctx.body as { format: "yaml" | "toml"; content: string };
             try {
               const results = await importConfigFromText(opts.database, content, format,);
@@ -210,8 +211,8 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
         { body: AdminSystemConfigImportBody, response: { 200: t.Any(), 400: ErrorResponse, 403: ErrorResponse, }, },
       )
-      .delete(`${prefix}/admin/system-config/:key`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/system-config/:key`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const key = ctx.params.key as string;

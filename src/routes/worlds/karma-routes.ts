@@ -39,7 +39,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-karma", },)
     .get(
       `${prefix}/worlds/:worldId/actors/:actorId/karma`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -59,7 +59,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/actors/:actorId/karma/events`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -103,7 +103,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/actors/:actorId/factions/:factionId/standing`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -134,7 +134,7 @@ export function karmaRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/actors/:actorId/factions/:factionId/standing`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }

@@ -27,6 +27,7 @@ import { asError, } from "../../utils";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireUserId, } from "../http-utils/responses";
 import { requireWorldAccess, } from "../worlds/access";
 import { tradeHistoryRoutes, } from "./history";
@@ -40,7 +41,7 @@ import { executeBody, executeResponse, } from "./shared";
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
+export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",) {
   const svc = () => new TradeService(database,);
   const opts = { database, svc, };
   return (
@@ -72,14 +73,14 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
         set.status = 500;
         return jsonError({ message: "Internal server error", status: 500, },);
       },)
-      .get(`${prefix}/worlds/:worldId/trade/balance`, async (ctx: any,) => {
+      .get(`${prefix}/worlds/:worldId/trade/balance`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireWorldAccess(
           database,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -105,14 +106,14 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/execute`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/execute`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireWorldAccess(
           database,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -158,5 +159,5 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
       .use(npcTradeRoutes(opts, prefix,),)
       .use(tradeHistoryRoutes(opts, prefix,),)
       .use(tradeOfferRoutes(opts, prefix,),)
-  ) as unknown as Elysia;
+  );
 }

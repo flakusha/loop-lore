@@ -103,7 +103,15 @@ export function uploadedUiWorkflow(body: unknown,): UiFormatUpload | null {
       typeof node.type === "string"
     );
 
-    if (shaped) { return candidate as unknown as UiFormatUpload; }
+    if (shaped) {
+      return {
+        nodes: candidate.nodes as UiFormatUpload["nodes"],
+        ...(Array.isArray(candidate.links,) ? { links: candidate.links as readonly unknown[], } : {}),
+        ...(isRecord(candidate.definitions,)
+          ? { definitions: candidate.definitions as UiFormatUpload["definitions"], }
+          : {}),
+      };
+    }
   }
 
   return null;

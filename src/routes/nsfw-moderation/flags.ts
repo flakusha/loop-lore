@@ -31,7 +31,7 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-flags", },)
-      .post(`${prefix}/nsfw/moderation/flags`, async (ctx: any,) => {
+      .post(`${prefix}/nsfw/moderation/flags`, async (ctx,) => {
         const reporterId = requireUserId(ctx,);
         if (typeof reporterId !== "string") { return reporterId; }
         try {
@@ -56,7 +56,7 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError(errorMessage(error,), 400,);
         }
       }, { body: flagBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },)
-      .get(`${prefix}/nsfw/moderation/flags`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/flags`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -77,7 +77,7 @@ export function flagsRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError(errorMessage(error,), 500,);
         }
       }, { query: flagQuery, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },)
-      .put(`${prefix}/nsfw/moderation/flags/:id`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/flags/:id`, async (ctx,) => {
         const adminId = requireModerationAction(ctx,);
         if (typeof adminId !== "string") { return adminId; }
         try {

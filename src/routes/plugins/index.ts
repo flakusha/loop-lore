@@ -29,6 +29,7 @@ import { pluginConfigRoutes, } from "./config";
 import { log, } from "./log";
 import { pluginMgmtRoutes, } from "./mgmt";
 import type { ScanAvailablePluginsOpts, } from "../../plugins/loader";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @param root0
@@ -44,8 +45,8 @@ export function pluginRoutes(
   return new Elysia({ name: "plugins", },)
     .get(
       `${prefix}/plugins`,
-      (ctx: any,) => {
-        if (!can(ctx.userRole, "admin.system",)) {
+      (ctx,) => {
+        if (!can(requestAuth(ctx).userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
@@ -75,8 +76,8 @@ export function pluginRoutes(
     )
     .get(
       `${prefix}/plugins/ui-components`,
-      (ctx: any,) => {
-        if (!can(ctx.userRole, "admin.system",)) {
+      (ctx,) => {
+        if (!can(requestAuth(ctx).userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
@@ -108,12 +109,17 @@ export function pluginRoutes(
     )
     .post(
       `${prefix}/plugins/:name/enable`,
-      async ({ params, userRole, }: any,) => {
+      async (ctx,) => {
+        const { userRole, } = requestAuth(ctx,);
         if (!can(userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
-        const name = params.name as string;
+        const params: unknown = ctx.params;
+        const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
+          ? params.name
+          : "";
+
         const plugin = registry.getPlugin(name,);
         if (!plugin) {
           return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
@@ -172,12 +178,17 @@ export function pluginRoutes(
     )
     .post(
       `${prefix}/plugins/:name/disable`,
-      async ({ params, userRole, }: any,) => {
+      async (ctx,) => {
+        const { userRole, } = requestAuth(ctx,);
         if (!can(userRole, "admin.system",)) {
           return forbidden("Admin access required",);
         }
 
-        const name = params.name as string;
+        const params: unknown = ctx.params;
+        const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
+          ? params.name
+          : "";
+
         const plugin = registry.getPlugin(name,);
         if (!plugin) {
           return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);

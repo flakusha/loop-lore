@@ -25,7 +25,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-social", },)
     .post(
       `${prefix}/battle/social/intimidate`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerLevel: number;
@@ -57,7 +57,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/taunt`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerCharisma: number;
@@ -87,7 +87,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/surrender`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             targetMorale: MoraleState;
@@ -117,7 +117,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/rally`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             leaderCharisma: number;
@@ -147,7 +147,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/inspire`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             leaderCharisma: number;
@@ -177,7 +177,7 @@ export function socialRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/social/demoralize`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackerIntimidation: number;

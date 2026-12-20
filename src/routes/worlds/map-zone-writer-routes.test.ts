@@ -39,10 +39,10 @@ let locationId: string;
 let foreignLocationId: string;
 
 /** Mount the real plugin behind an injected session identity. */
-function appFor(userId: string | null, database: Kysely<DB> = db,): Elysia {
+function appFor(userId: string | null, database: Kysely<DB> = db,) {
   return new Elysia({ name: "test-worlds-map-zone-writer", },)
     .derive({ as: "scoped", }, () => ({ userId, userRole: userId === null ? null : "user", }),)
-    .use(mapZoneRoutes({ database, config: {} as Config, } as HandleOpts, PREFIX,),) as unknown as Elysia;
+    .use(mapZoneRoutes({ database, config: {} as Config, } as HandleOpts, PREFIX,),);
 }
 
 function request(

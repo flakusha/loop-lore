@@ -30,17 +30,17 @@ let db: Kysely<DB>;
 let ownerId: string;
 let worldId: string;
 let chatId: string;
-let app: Elysia;
+let app: { handle: (request: Request,) => Response | Promise<Response> };
 
 /**
  * @param userId
  * @param userRole
  * @returns an app bound to one identity
  */
-function appAs(userId: string, userRole = "user",): Elysia {
+function appAs(userId: string, userRole = "user",) {
   return new Elysia({ name: "test-autonomy-routes", },)
     .derive(() => ({ userId, userRole, }))
-    .use(autonomyRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(autonomyRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 /**
@@ -104,7 +104,7 @@ async function readAutonomy(qs = "",): Promise<AutonomyPayload> {
  * @param action
  * @returns the raw control response
  */
-function control(action: string,): Promise<Response> {
+function control(action: string,): Response | Promise<Response> {
   return app.handle(
     new Request(CONTROL_URL(worldId,), {
       method: "POST",
@@ -251,7 +251,11 @@ const ACTOR_URL = (wid: string, actorId: string,) => `${BASE}/api/worlds/${wid}/
  * @param as an app bound to another identity, or the default owner
  * @returns the raw response
  */
-function putActor(actorId: string, body: unknown, as?: Elysia,): Promise<Response> {
+function putActor(
+  actorId: string,
+  body: unknown,
+  as?: { handle: (request: Request,) => Response | Promise<Response> },
+): Response | Promise<Response> {
   const target = as ?? app;
   return target.handle(
     new Request(ACTOR_URL(worldId, actorId,), {
@@ -270,7 +274,7 @@ function putActor(actorId: string, body: unknown, as?: Elysia,): Promise<Respons
  * @param rawSeed a JSON literal for the seed value
  * @returns the raw response
  */
-function putActorRawSeed(actorId: string, rawSeed: string,): Promise<Response> {
+function putActorRawSeed(actorId: string, rawSeed: string,): Response | Promise<Response> {
   return app.handle(
     new Request(ACTOR_URL(worldId, actorId,), {
       method: "PUT",

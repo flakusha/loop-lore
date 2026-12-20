@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
@@ -13,6 +12,7 @@ import {
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
+import { requestAuth, } from "../http-utils/handler-context";
 import { isReadablePost, } from "./post-read-policy.js";
 export const BlogRagSourcesListResponse = ListResponse(BlogPostResponse,);
 
@@ -26,11 +26,11 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-rag", },)
-    .get(`${prefix}/blog/posts/:id/sources`, async (ctx: any,) => {
+    .get(`${prefix}/blog/posts/:id/sources`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
 
       // Same post-level read policy as the rest of the blog surface: the
       // source list must not reveal a non-public post's existence nor its
@@ -55,9 +55,9 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .post(`${prefix}/blog/posts/:id/sources`, async (ctx: any,) => {
+    .post(`${prefix}/blog/posts/:id/sources`, async (ctx,) => {
       const { userRole, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "errors.forbidden", status: HttpStatus.Forbidden, t, },);
       }

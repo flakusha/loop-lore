@@ -48,7 +48,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "wardrobe-avatars", },)
     // ── Outfit-scoped batch generation ────────────────────────────
 
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { base_avatar_id, emotions, prompt_prefix, negative_prompt, replace, seed, } = ctx.body;
@@ -78,7 +78,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Single-slot (emotion, outfit) generation ──────────────────
 
-    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars/single`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/wardrobe/:itemId/emotion-avatars/single`, async (ctx,) => {
       const owned = await requireOwnedWardrobeItem(ctx, opts,);
       if (owned instanceof Response) { return owned; }
       const { base_avatar_id, emotion, prompt_prefix, negative_prompt, replace, seed, } = ctx.body;
@@ -108,7 +108,7 @@ export function wardrobeAvatarRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     // ── Context resolution (outfit + avatar) ──────────────────────
 
-    .post(`${prefix}/actors/:actorId/outfit-resolve`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/outfit-resolve`, async (ctx,) => {
       const owned = await requireOwnedActor(ctx, database,);
       if (owned instanceof Response) { return owned; }
       const { actorId, } = owned;

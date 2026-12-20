@@ -19,6 +19,7 @@ import { Elysia, t, } from "elysia";
 import { type MovementPattern, NpcNavigationService, } from "../../rpg/npc-navigation";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
@@ -42,8 +43,12 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
 
   return new Elysia({ name: "rpg-npc-navigation", },)
     // ── Get movement state ───────────────────────────────
-    .get(`${R}/actors/:actorId/state`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId/state`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId: string };
@@ -64,8 +69,12 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Update movement state ────────────────────────────
-    .put(`${R}/actors/:actorId/state`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .put(`${R}/actors/:actorId/state`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; updates: never };
@@ -85,8 +94,12 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Set movement pattern ─────────────────────────────
-    .post(`${R}/actors/:actorId/pattern`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .post(`${R}/actors/:actorId/pattern`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as {
@@ -116,8 +129,12 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Move to location ─────────────────────────────────
-    .post(`${R}/actors/:actorId/move`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .post(`${R}/actors/:actorId/move`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };
@@ -137,10 +154,10 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       },
     },)
     // ── Process movement tick ────────────────────────────
-    .post(`${R}/worlds/:worldId/tick`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/tick`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole;
+      const { userRole, } = requestAuth(ctx,);
       const denied = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
       if (denied) { return denied; }
       try {

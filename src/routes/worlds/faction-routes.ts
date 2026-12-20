@@ -37,7 +37,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
   const app = new Elysia({ name: "worlds-factions", },)
     .get(
       `${prefix}/worlds/:worldId/factions`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -53,7 +53,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/factions`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -63,7 +63,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             worldId: ctx.params.worldId,
             name: ctx.body.name,
             description: ctx.body.description,
-            alignment: ctx.body.alignment,
+            alignment: ctx.body.alignment as Parameters<typeof createFaction>[0]["alignment"],
           },);
 
           return jsonCreated({ id: faction.id, },);
@@ -87,7 +87,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/factions/:factionId/members`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -103,7 +103,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             db: database,
             factionId: ctx.params.factionId,
             actorId: ctx.body.actorId,
-            role: ctx.body.role,
+            role: ctx.body.role as Parameters<typeof addMember>[0]["role"],
           },);
 
           return jsonCreated({ id: member.id, },);
@@ -123,7 +123,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId/factions/:factionId/members/:actorId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -145,7 +145,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/factions/:factionId/relationships/:otherId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -171,7 +171,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/factions/relationships`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -186,7 +186,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
             db: database,
             factionA: ctx.body.factionA,
             factionB: ctx.body.factionB,
-            status: ctx.body.status,
+            status: ctx.body.status as Parameters<typeof setRelationship>[0]["status"],
             deltaStanding: ctx.body.deltaStanding,
             reason: ctx.body.reason,
           },);
@@ -216,7 +216,7 @@ export function factionRoutes(opts: HandleOpts, prefix = "/api",) {
   for (const route of DIPLOMACY_ROUTES) {
     app.post(
       `${prefix}/worlds/:worldId/factions/relationships/${route.path}`,
-      async (ctx: any,) => runDiplomacy(database, ctx, route.verb,),
+      async (ctx,) => runDiplomacy(database, ctx, route.verb,),
       {
         body: PairBody,
         ...routeSpec({

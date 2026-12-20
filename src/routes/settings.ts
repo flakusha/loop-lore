@@ -186,7 +186,7 @@ export function settingsRoutes({ database, }: { database: Kysely<DB> }, prefix =
     )
     .patch(
       `${prefix}/settings`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body;

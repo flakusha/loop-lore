@@ -6,6 +6,7 @@ import { EncounterService, } from "../../rpg/encounters/service";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { NsfwEncounterCreateBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldAccess, } from "../worlds/access";
 import {
   checkNsfwTargetAccess,
@@ -48,7 +49,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-encounters", },)
       .post(
         `${prefix}/nsfw/encounters`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -62,7 +63,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             const participants = Array.isArray(body.participants,) ? (body.participants as string[]) : [];
             for (const p of participants) {
-              if (!(await checkNsfwTargetAccess(database, p, userId, ctx.userRole ?? null, chatId,))) {
+              if (!(await checkNsfwTargetAccess(database, p, userId, requestAuth(ctx,).userRole, chatId,))) {
                 return jsonError("Forbidden", 403,);
               }
             }
@@ -102,7 +103,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/nsfw/encounters/:id`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);
@@ -115,7 +116,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError("Encounter not found", 404,);
             }
 
-            if (!(await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,))) {
+            if (!(await ownsAnyParticipant(encounter.participants, userId, requestAuth(ctx,).userRole,))) {
               return jsonError("Encounter not found", 404,);
             }
 
@@ -127,7 +128,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/encounters/:id/advance`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);
@@ -141,7 +142,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError("Encounter not found", 404,);
             }
 
-            if (!(await ownsAnyParticipant(existing.participants, userId, ctx.userRole ?? null,))) {
+            if (!(await ownsAnyParticipant(existing.participants, userId, requestAuth(ctx,).userRole,))) {
               return jsonError("Encounter not found", 404,);
             }
 
@@ -154,7 +155,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/nsfw/encounters/world/:worldId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);
@@ -162,14 +163,19 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           try {
             // Read scope mirrors the sibling NSFW read routes: the world
             // decides who may list its encounters at all.
-            const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, ctx.userRole ?? null,);
+            const worldErr = await requireWorldAccess(
+              database,
+              ctx.params.worldId,
+              userId,
+              requestAuth(ctx,).userRole,
+            );
             if (worldErr) { return worldErr; }
             const encounters = await encounterService.listEncounters(ctx.params.worldId,);
             // World list is party-scoped: only encounters the caller is a
             // party to (owns a participant) are visible.
             const visible = [];
             for (const encounter of encounters) {
-              if (await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,)) {
+              if (await ownsAnyParticipant(encounter.participants, userId, requestAuth(ctx,).userRole,)) {
                 visible.push(encounter,);
               }
             }

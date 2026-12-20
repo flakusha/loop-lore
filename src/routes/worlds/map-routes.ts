@@ -46,7 +46,7 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-maps", },)
     .post(
       `${prefix}/worlds/:worldId/maps`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const map = await createMap(database, ctx.params.worldId as string, ctx.body as CreateMapInput,);
           return jsonResponse(map, 201,);
@@ -67,7 +67,7 @@ export function mapRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/maps`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const maps = await listMaps(database, ctx.params.worldId as string,);
         return jsonResponse({ data: maps, },);
       },

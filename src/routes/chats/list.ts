@@ -156,7 +156,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-list", },)
       .get(
         `${prefix}/chats`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Guest-open list: guests (userId null) match only the public arm.
           const { userId, userRole, } = extractAuth(ctx,);
           const { page, pageSize, } = parsePagination(new URL(ctx.request.url,).searchParams,);

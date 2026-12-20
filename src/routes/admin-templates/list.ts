@@ -14,6 +14,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { countTemplates, loadStoredTemplates, log, mergeProfiles, } from "./shared";
 
 /**
@@ -28,8 +29,8 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-templates-list", },)
       // ── List all profiles (builtin + custom) ───────────────
-      .get(`${prefix}/admin/templates`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
         try {
@@ -62,8 +63,8 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
         }
       },)
       // ── Get full registry (all profiles with templates) ────
-      .get(`${prefix}/admin/templates/registry`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates/registry`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
         try {
@@ -84,8 +85,8 @@ export function listRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
         }
       },)
       // ── Get one profile ───────────────────────────────────
-      .get(`${prefix}/admin/templates/:id`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.settings",);
+      .get(`${prefix}/admin/templates/:id`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.settings",);
         if (typeof userId !== "string") { return userId; }
 
         const { id, } = ctx.params as { id: string };

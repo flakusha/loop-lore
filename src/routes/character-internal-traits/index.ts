@@ -100,7 +100,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
 
   return new Elysia({ name: "character-internal-traits", },)
     // ── Get internal traits ──────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       // IDOR fix (BUG-character-internal-traits-idor-cross-user-read-write-delete):
       // requireActorAccess enforces owner/admin on every read.
       const { actorId, } = ctx.query as { actorId: string };
@@ -126,7 +126,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Create/update internal traits ────────────────────
-    .put(R, async (ctx: any,) => {
+    .put(R, async (ctx,) => {
       // IDOR fix (BUG-character-internal-traits-idor-actor-ownership-never-checked):
       // requireActorAccess checks the user owns the actor (or has admin).
       // The actor id lives on ctx.query (legacy) — synthesize a params shape
@@ -157,7 +157,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Delete internal traits ────────────────────────────
-    .delete(R, async (ctx: any,) => {
+    .delete(R, async (ctx,) => {
       // IDOR fix (see PUT above for rationale).
       const { actorId, } = ctx.query as { actorId: string };
       const userId = await requireActorAccess(
@@ -182,7 +182,7 @@ export function characterInternalTraitsRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Get prompt assembly section ──────────────────────
-    .get(`${R}/prompt`, async (ctx: any,) => {
+    .get(`${R}/prompt`, async (ctx,) => {
       // IDOR fix (BUG-character-internal-traits-idor-cross-user-read-write-delete):
       // includeHidden=true leaks hidden aspirations to non-owners without this check.
       const { actorId, } = ctx.query as { actorId: string };

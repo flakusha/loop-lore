@@ -25,6 +25,7 @@ import {
   parsePagination,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -38,8 +39,8 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Chat management ────────────────────────────────────
       .get(
         `${prefix}/admin/chats`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -85,8 +86,8 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const chat = await opts.database
               .selectFrom("chats",)
@@ -96,7 +97,7 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!chat) {
               return jsonError({
-                message: ctx.t?.("admin.chatNotFound",) ?? "Chat not found",
+                message: requestAuth(ctx,).t?.("admin.chatNotFound",) ?? "Chat not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -125,15 +126,15 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .patch(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const { is_pinned, world_id, } = ctx.body as { is_pinned?: string; world_id?: string | null };
 
             const VALID_PINNED_STATES: readonly string[] = ["pinned", "unpinned", "archived",];
             if (is_pinned !== undefined && !VALID_PINNED_STATES.includes(is_pinned,)) {
               return jsonError({
-                message: ctx.t?.("admin.invalidPinnedState",) ?? "Invalid is_pinned value",
+                message: requestAuth(ctx,).t?.("admin.invalidPinnedState",) ?? "Invalid is_pinned value",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
@@ -144,7 +145,7 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             if (world_id !== undefined) { updates.world_id = world_id; }
             if (Object.keys(updates,).length === 0) {
               return jsonError({
-                message: ctx.t?.("admin.noUpdatableFields",) ?? "No updatable fields",
+                message: requestAuth(ctx,).t?.("admin.noUpdatableFields",) ?? "No updatable fields",
                 status: HttpStatus.BadRequest,
               },);
             }
@@ -166,8 +167,8 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/admin/chats/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             await opts.database.deleteFrom("chats",).where("id", "=", id,).execute();
             return jsonNoContent();

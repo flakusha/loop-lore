@@ -428,7 +428,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "omni-search", },)
       .get(
         `${prefix}/search`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);

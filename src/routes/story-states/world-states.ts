@@ -11,6 +11,7 @@ import {
   WorldStateCreateBody,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleWorldStates, } from "./handlers";
 
 const worldStateListItem = t.Object({ id: t.String(), },);
@@ -31,9 +32,9 @@ const worldStatesListResponse = t.Object({
  */
 export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-states-world", },)
-    .get(`${prefix}/worlds/:worldId/states`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       const pagination = parsePaginationParams(
         { page: ctx.query?.page, size: ctx.query?.pageSize, },
@@ -65,9 +66,9 @@ export function storyWorldStateRoutes({ database, }: { database: Kysely<DB> }, p
         tags: ["Story States",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/states`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .post(`${prefix}/worlds/:worldId/states`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       return handleWorldStates(
         database,

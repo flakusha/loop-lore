@@ -12,7 +12,7 @@
  * `listenPort`). DB overrides live in `system_config` under the mirrored dot
  * paths below and win over the file-plane `generation.autoStart.llamaSwap`.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { setConfig, } from "../../admin/config";
 import {
   LLAMA_SWAP_AUTOSTART_CONFIG_PATH_KEY,
@@ -28,12 +28,24 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { withPermissionAuth, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
-/** Auth fields populated by the global derive; tests inject the same shape. */
-type Ctx = Context & AuthContext;
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Admin llama-swap discovery/setup.
+ *
+ * GET /api/admin/llama-swap/status and PATCH /api/admin/llama-swap/config are
+ * also mounted at /api/v1 by adminRoutes.
+ *
+ * Source of truth for the three writable fields is `LlamaSwapAutoStartConfig`
+ * `listenPort`). DB overrides live in `system_config` under the mirrored dot
+ * paths below and win over the file-plane `generation.autoStart.llamaSwap`.
+ */
+// Boundary validation lives in AdminLlamaSwapConfigBody.
+// Boundary validation failures are mapped to 400 by the plugin's onError hook.
 
 /**
  * Status response with per-model install state. The shared base schema keeps
@@ -123,7 +135,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .onError(invalidPayloadOnError("Invalid llama-swap config payload",),)
       .get(`${prefix}/admin/llama-swap/status`, async (ctx,) => {
         return withPermissionAuth(
-          ctx as unknown as Ctx,
+          requestAuth(ctx,),
           "admin.system",
           async () => Response.json(await readStatus(opts,),),
         );
@@ -132,7 +144,7 @@ export function llamaSwapRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .patch(`${prefix}/admin/llama-swap/config`, async (ctx,) => {
         const body = ctx.body;
-        return withPermissionAuth(ctx as unknown as Ctx, "admin.system", async () => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
           if (body.autoStartEnabled !== undefined) {
             await setConfig(
               opts.database,

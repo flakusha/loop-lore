@@ -9,7 +9,7 @@
  * chat). Every row is private to its `user_id`: list/update/delete are scoped
  * by the session user, never by a body or param id alone.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Selectable, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
@@ -25,7 +25,6 @@ interface AuthContext {
   userId: string | null;
   userRole: string | null;
 }
-type Ctx = Context & AuthContext;
 
 /** Public shape of a saved search (snake_case row → camelCase API). */
 interface SavedSearch {
@@ -112,7 +111,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/saved-searches`,
         async (ctx,) => {
-          const auth = ctx as unknown as Ctx;
+          const auth = ctx as typeof ctx & AuthContext;
           const userId = requireUserId(auth,);
           if (typeof userId !== "string") { return userId; }
 
@@ -141,7 +140,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
       .post(
         `${prefix}/chats/saved-searches`,
         async (ctx,) => {
-          const auth = ctx as unknown as Ctx;
+          const auth = ctx as typeof ctx & AuthContext;
           const userId = requireUserId(auth,);
           if (typeof userId !== "string") { return userId; }
 
@@ -189,7 +188,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
       .put(
         `${prefix}/chats/saved-searches/:id`,
         async (ctx,) => {
-          const auth = ctx as unknown as Ctx;
+          const auth = ctx as typeof ctx & AuthContext;
           const userId = requireUserId(auth,);
           if (typeof userId !== "string") { return userId; }
 
@@ -248,7 +247,7 @@ export function savedSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
       .delete(
         `${prefix}/chats/saved-searches/:id`,
         async (ctx,) => {
-          const auth = ctx as unknown as Ctx;
+          const auth = ctx as typeof ctx & AuthContext;
           const userId = requireUserId(auth,);
           if (typeof userId !== "string") { return userId; }
 

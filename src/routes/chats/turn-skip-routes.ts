@@ -48,10 +48,10 @@ export function turnSkipRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-turn-skip", },)
       .post(
         `${prefix}/chats/:id/turn-skip`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as { mode: "hold" | "advance"; reason?: string; actorId?: string };
 

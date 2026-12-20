@@ -7,6 +7,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -23,8 +24,8 @@ export function reviewStatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "admin-review-stats", },)
-      .get(`${prefix}/admin/review/stats`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/review/stats`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const [pendingResult, totalResult, dismissedResult, resolvedResult, dailyResult, topResult,] = await Promise

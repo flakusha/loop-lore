@@ -58,12 +58,13 @@ export type WorldPermCheck = (
 export function mapGate(
   database: HandleOpts["database"],
   require: WorldPermCheck,
-): (ctx: any,) => Promise<any> {
-  return async (ctx: any,) => {
+) {
+  return (async (ctx: unknown,) => {
     const { userId, userRole, } = extractAuth(ctx,);
-    const err = await require(database, ctx.params.worldId as string, userId, userRole,);
-    return err ?? undefined;
-  };
+    const params = (ctx as { params: { worldId: string } }).params;
+    const err = await require(database, params.worldId, userId, userRole,);
+    if (err) { return err; }
+  }) as never;
 }
 
 /**

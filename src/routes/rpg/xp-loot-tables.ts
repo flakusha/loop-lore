@@ -27,7 +27,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
   return (
     new Elysia({ name: "rpg-xp-loot-tables", },)
       // ── Loot: create table ─────────────────────────────────
-      .post(`${R}/loot/tables`, async (ctx: any,) => {
+      .post(`${R}/loot/tables`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -52,7 +52,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         },
       },)
       // ── Loot: add entry ────────────────────────────────────
-      .post(`${R}/loot/tables/:id/entries`, async (ctx: any,) => {
+      .post(`${R}/loot/tables/:id/entries`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -96,7 +96,7 @@ export function xpLootTablesRoutes({ database, }: HandlerOpts, prefix = "/api",)
         },
       },)
       // ── Loot: roll table ───────────────────────────────────
-      .post(`${R}/loot/tables/:id/roll`, async (ctx: any,) => {
+      .post(`${R}/loot/tables/:id/roll`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {

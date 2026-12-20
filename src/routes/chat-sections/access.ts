@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { notFound, } from "../../validation/middleware";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * Chat ownership or admin check; returns true when allowed.
@@ -37,13 +38,14 @@ export async function chatAccess(
  * @returns the caller userId and chatId, or a 401/404 response to return
  */
 export async function requireChatAccess(
-  ctx: any,
+  ctx: unknown,
   database: Kysely<DB>,
 ): Promise<{ userId: string; chatId: string } | Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
-  const chatId = ctx.params.id as string;
-  if (!(await chatAccess(database, chatId, userId, ctx.userRole as string | null,))) {
+  const ctxObj = ctx as { params?: { id?: string } }; // Elysia route params
+  const chatId = ctxObj.params?.id ?? "";
+  if (!(await chatAccess(database, chatId, userId, requestAuth(ctx,).userRole ?? null,))) {
     return notFound("Chat not found",);
   }
 

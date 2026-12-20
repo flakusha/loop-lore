@@ -46,7 +46,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-annotations", },)
     .post(
       `${prefix}/chats/:id/annotations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const chatId = (ctx.params as { id: string }).id;
@@ -60,7 +60,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          ctx.userRole as string | null,
+          (ctx as { userRole?: string | null }).userRole as string | null,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -111,7 +111,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/chats/:id/annotations`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const chatId = (ctx.params as { id: string }).id;
@@ -120,7 +120,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          ctx.userRole as string | null,
+          (ctx as { userRole?: string | null }).userRole as string | null,
         );
 
         if (!access.ok) { return notFound("Chat not found",); }
@@ -131,7 +131,7 @@ export function annotationRoutes(opts: HandlerOpts, prefix = "/api",) {
           database,
           chatId,
           userId,
-          ctx.userRole as string | null,
+          (ctx as { userRole?: string | null }).userRole as string | null,
         );
 
         const shadowRows = gmAccess.ok

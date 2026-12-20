@@ -5,6 +5,7 @@ import { Elysia, } from "elysia";
 import { IntimacyService, } from "../../rpg/intimacy/service";
 import { NsfwIntimacyActionBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   checkNsfwTargetAccess,
   log,
@@ -27,7 +28,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-intimacy", },)
       .get(
         `${prefix}/nsfw/intimacy/:actorId/:targetId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -50,7 +51,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/nsfw/intimacy/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -72,7 +73,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/intimacy/action`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -86,7 +87,7 @@ export function intimacyRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             if (
               targetActorId &&
-              !(await checkNsfwTargetAccess(database, targetActorId, userId, ctx.userRole ?? null, chatId,))
+              !(await checkNsfwTargetAccess(database, targetActorId, userId, requestAuth(ctx,).userRole, chatId,))
             ) {
               return jsonError("Forbidden", 403,);
             }

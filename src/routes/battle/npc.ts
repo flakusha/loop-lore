@@ -23,7 +23,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-npc", },)
     .post(
       `${prefix}/battle/npc/decision`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             personality: NPCPersonality;
@@ -59,7 +59,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/npc/memory`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             battleId: string;
@@ -93,7 +93,7 @@ export function npcRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/npc/surrender`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             personality: NPCPersonality;

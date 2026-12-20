@@ -8,6 +8,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonNoContent, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -21,8 +22,9 @@ export function removeRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-remove", },)
     .delete(
       `${prefix}/actors/:actorId`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
 
         const actor = await database
@@ -33,18 +35,18 @@ export function removeRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!actor) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: auth.t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         const isOwner = actor.owner_id === userId;
         const canDelete = isOwner
-          ? (can(ctx.userRole, "character.delete_own",) || can(ctx.userRole, "character.delete_any",))
-          : can(ctx.userRole, "character.delete_any",);
+          ? (can(auth.userRole, "character.delete_own",) || can(auth.userRole, "character.delete_any",))
+          : can(auth.userRole, "character.delete_any",);
 
         if (!canDelete) {
-          return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
+          return jsonError({ message: auth.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
         await database.deleteFrom("actors",).where("id", "=", ctx.params.actorId,).execute();

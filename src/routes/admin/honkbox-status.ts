@@ -11,7 +11,7 @@
  * operator-stored provider descriptor of the same name. No new config
  * namespace is introduced.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
@@ -21,7 +21,7 @@ import {
 import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   capabilitiesView,
   emptyCapabilitiesView,
@@ -39,9 +39,6 @@ import {
 import type { AdminRouteOpts, } from "./types";
 
 export type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
-
-/** Auth fields populated by the global derive; tests inject the same shape. */
-type Ctx = Context & AuthContext;
 
 /** Test seams; production uses the provider config and cached probe. */
 export interface HonkboxStatusRouteOpts extends AdminRouteOpts {
@@ -216,7 +213,7 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
 export function honkboxStatusRoutes(opts: HonkboxStatusRouteOpts, prefix = "/api/v1",) {
   return new Elysia({ name: "admin-honkbox-status", },)
     .get(`${prefix}/admin/honkbox/status`, async (ctx,) => {
-      const result = await withPermissionAuth(ctx as unknown as Ctx, "admin.system", () => readStatus(opts,),);
+      const result = await withPermissionAuth(requestAuth(ctx,), "admin.system", () => readStatus(opts,),);
       return result instanceof Response ? result : jsonResponse(result,);
     }, {
       detail: {

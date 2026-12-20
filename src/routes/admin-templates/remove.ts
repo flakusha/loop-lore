@@ -11,6 +11,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, saveStoredTemplates, } from "./shared";
 
 /**
@@ -27,8 +28,8 @@ export function removeRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Delete custom profile ─────────────────────────────
       .delete(
         `${prefix}/admin/templates/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const { id, } = ctx.params as { id: string };
 
             if (id in BUILTIN_PROFILES) {

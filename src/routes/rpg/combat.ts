@@ -42,7 +42,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
   return (
     new Elysia({ name: "rpg-combat", },)
       // ── Initiative ─────────────────────────────────────────
-      .post(`${R}/initiative`, (ctx: any,) => {
+      .post(`${R}/initiative`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -67,7 +67,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Attack ─────────────────────────────────────────────
-      .post(`${R}/attack`, (ctx: any,) => {
+      .post(`${R}/attack`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -109,7 +109,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Saving throw ───────────────────────────────────────
-      .post(`${R}/save`, (ctx: any,) => {
+      .post(`${R}/save`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -135,7 +135,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Damage ─────────────────────────────────────────────
-      .post(`${R}/damage`, (ctx: any,) => {
+      .post(`${R}/damage`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -155,7 +155,7 @@ export function combatRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia {
         },
       },)
       // ── Heal ───────────────────────────────────────────────
-      .post(`${R}/heal`, (ctx: any,) => {
+      .post(`${R}/heal`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {

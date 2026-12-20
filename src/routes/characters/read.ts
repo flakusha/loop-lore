@@ -11,6 +11,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "../nsfw/shared";
 import type { HandlerOpts, } from "./types";
 import { readVoiceBinding, } from "./voice";
@@ -29,7 +30,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-read", },)
     .get(
       `${prefix}/actors/:actorId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const { userId, userRole, t: tr, } = requestAuth(ctx,);
         const actor = await database
           .selectFrom("actors",)
           .selectAll()
@@ -38,16 +40,16 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!actor) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         // Solo role is admin-equivalent for own actors (instance owner)
-        const isAdminOrSolo = can(ctx.userRole, "admin.character",);
-        if (!isAdminOrSolo && actor.visibility !== "public" && actor.user_id !== ctx.userId) {
+        const isAdminOrSolo = can(userRole, "admin.character",);
+        if (!isAdminOrSolo && actor.visibility !== "public" && actor.user_id !== userId) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -57,7 +59,6 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         // exactly what the gated encounters detail route answers — 403
         // 'NSFW access denied: <reason>'. Owners and admins are unchanged;
         // only EXPLICIT nsfw_* ratings are gated.
-        const userId = ctx.userId as string | null;
         if (
           !isAdminOrSolo && actor.owner_id !== userId &&
           actor.content_rating !== null &&

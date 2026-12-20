@@ -51,7 +51,12 @@ async function authorize(
 ): Promise<Authorized> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return { error: userId, }; }
-  const access = await checkChatAccess(database, chatId, userId, ctx.userRole ?? null,);
+  const access = await checkChatAccess(
+    database,
+    chatId,
+    userId,
+    (ctx as { userRole?: string | null }).userRole ?? null,
+  );
   if (!access.ok) { return { error: serviceErrorToResponse(access.error,), }; }
   return { userId, };
 }
@@ -72,7 +77,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
     .get(
       `${prefix}/chats/:id/pending-message`,
       async (ctx,) => {
-        const identity = ctx as unknown as PendingMessageCtx;
+        const identity = ctx as PendingMessageCtx;
         const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
         return jsonResponse(contract.pendingMessageState(ctx.params.id,),);
@@ -82,7 +87,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
     .post(
       `${prefix}/chats/:id/pending-message/answer`,
       async (ctx,) => {
-        const identity = ctx as unknown as PendingMessageCtx;
+        const identity = ctx as PendingMessageCtx;
         const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
         const answer = ctx.body.answer.trim();
@@ -122,7 +127,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
     .delete(
       `${prefix}/chats/:id/pending-message`,
       async (ctx,) => {
-        const identity = ctx as unknown as PendingMessageCtx;
+        const identity = ctx as PendingMessageCtx;
         const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
         if (!contract.dismiss(ctx.params.id,)) {

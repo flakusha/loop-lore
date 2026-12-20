@@ -7,7 +7,6 @@ import { sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { hashId, } from "../../telemetry/service";
 import { jsonResponse, requireUserId, } from "../http-utils";
-import type { AnalyticsCtx, } from "./types";
 
 const COST_PER_1K_TOKENS = 0.002;
 
@@ -15,7 +14,7 @@ const COST_PER_1K_TOKENS = 0.002;
 const LATENCY_BUCKETS = ["<500ms", "500-1000ms", "1000-2000ms", "2000-5000ms", ">5000ms",] as const;
 
 // GET /api/analytics/overview — aggregate stats across the caller's chats.
-export async function overviewHandler(db: Kysely<DB>, ctx: AnalyticsCtx,): Promise<Response> {
+export async function overviewHandler(db: Kysely<DB>, ctx: unknown,): Promise<Response> {
   const userId = requireUserId(ctx,);
   if (typeof userId !== "string") { return userId; }
   const telemetryUserId = hashId(userId,) ?? "";

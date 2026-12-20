@@ -42,7 +42,7 @@ export function promptSectionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     .get(
       `${prefix}/chats/:id/prompt-sections`,
       async (ctx,) => {
-        const identity = ctx as unknown as PromptSectionsCtx;
+        const identity = ctx as PromptSectionsCtx;
         const userId = requireUserId(identity,);
         if (typeof userId !== "string") { return userId; }
 

@@ -14,7 +14,7 @@ import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, jsonResponse, parsePaginationParams, } from "./http-utils";
 import { checkChatOwnership, } from "./http-utils/chat-ownership";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param opts
@@ -25,8 +25,11 @@ import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
  */
 export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "story-turns", },)
-    .get(`${prefix}/chats/:id/story-turns`, async (ctx: any,) => {
-      const { params, userId, userRole, request, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, request, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
 
       const hasAccess = await checkChatOwnership(
@@ -37,7 +40,7 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("chats.chatNotFound",) ?? "Chat not found", HttpStatus.NotFound,);
       }
 
       const searchParams = new URL(request.url,).searchParams;
@@ -83,8 +86,11 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
         tags: ["Story Turns",],
       },
     },)
-    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx: any,) => {
-      const { params, userId, userRole, } = ctx;
+    .get(`${prefix}/chats/:id/story-turns/:turnId`, async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const { params, } = ctx;
+      const userId = auth.userId;
+      const userRole = auth.userRole;
       const chatId = params.id as string;
       const turnId = params.turnId as string;
 
@@ -96,7 +102,7 @@ export function storyTurnsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Ely
       );
 
       if (!hasAccess) {
-        return jsonError(ctx.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
+        return jsonError(auth.t?.("story.storyTurnNotFound",) ?? "Story turn not found", HttpStatus.NotFound,);
       }
 
       const turn = await opts.database

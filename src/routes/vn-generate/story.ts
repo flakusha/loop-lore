@@ -40,7 +40,7 @@ export function storyRoutes(opts: VnGenerateRouteOpts,) {
     new Elysia({ name: "vn-generate-story", },)
       .post(
         "/:id/vn/generate-story",
-        (ctx: any,) =>
+        (ctx,) =>
           handleVnGenerateRequest(ctx, opts, async (chatId, userId,) => {
             const body = ctx.body as GenerateStoryBody;
             const styleInstruction = body.style

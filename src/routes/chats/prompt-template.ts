@@ -33,10 +33,10 @@ export function promptTemplateRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-prompt-template", },)
     .get(
       `${prefix}/chats/:id/prompt-template`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const id = (ctx.params as { id: string }).id;
 
         const access = await checkChatAccess(database, id, userId, userRole,);

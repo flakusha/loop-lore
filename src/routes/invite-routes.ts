@@ -25,6 +25,7 @@ import {
   requireUserId,
 } from "./http-utils";
 import type { HandlerOpts, } from "./http-utils/handler-context";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** Body the create endpoints accept (both surfaces share the shape). */
 interface InviteCreateBodyLike {
@@ -59,7 +60,7 @@ export interface InviteRouteConfig {
   /** Path of the join endpoint. */
   joinPath: string;
   /** Extract the target id from the route params. */
-  targetId: (params: any,) => string;
+  targetId: (params: Record<string, string>,) => string;
   /** True when the caller owns the target or is an admin of the surface. */
   hasAccess: (database: Kysely<DB>, targetId: string, userId: string, userRole: string | null,) => Promise<boolean>;
   /** Permission the join endpoint requires, beyond authentication. */
@@ -111,8 +112,8 @@ export function inviteRoutes(
   const { database, } = opts;
   const log = () => getLogger().child({ module: cfg.logModule, },);
 
-  async function requireAccess(ctx: any, targetId: string, userId: string,): Promise<Response | undefined> {
-    const userRole = ctx.userRole as string | null;
+  async function requireAccess(ctx: unknown, targetId: string, userId: string,): Promise<Response | undefined> {
+    const { userRole, } = requestAuth(ctx,);
     return (await cfg.hasAccess(database, targetId, userId, userRole,))
       ? undefined
       : notFound(cfg.notFoundMessage,);
@@ -123,7 +124,7 @@ export function inviteRoutes(
       // ── Create ─────────────────────────────────────────────
       .post(
         cfg.targetPath,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const targetId = cfg.targetId(ctx.params,);
@@ -150,7 +151,7 @@ export function inviteRoutes(
       // ── List ───────────────────────────────────────────────
       .get(
         cfg.targetPath,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const targetId = cfg.targetId(ctx.params,);
@@ -166,7 +167,7 @@ export function inviteRoutes(
       // ── Revoke ─────────────────────────────────────────────
       .delete(
         cfg.revokePath,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const targetId = cfg.targetId(ctx.params,);
@@ -188,7 +189,7 @@ export function inviteRoutes(
       // ── Join ───────────────────────────────────────────────
       .post(
         cfg.joinPath,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 

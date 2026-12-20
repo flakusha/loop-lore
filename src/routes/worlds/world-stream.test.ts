@@ -388,10 +388,10 @@ describe("worldStreamRoutes", () => {
    * @param userId
    * @param userRole
    */
-  function appWithAuth(dbArg: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+  function appWithAuth(dbArg: Kysely<DB>, userId: string | null, userRole: string | null,) {
     return new Elysia({ name: "test-worlds-stream", },)
       .derive(() => ({ userId, userRole, }))
-      .use(worldStreamRoutes({ database: dbArg, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+      .use(worldStreamRoutes({ database: dbArg, config: {} as Config, } as HandleOpts,),);
   }
 
   test("streams conditions to the owner", async () => {

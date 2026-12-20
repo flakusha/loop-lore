@@ -56,10 +56,10 @@ const locationW2 = "loc-w2";
 const T0 = new Date("2026-03-01T00:00:00.000Z",);
 
 /** Mount the real routes behind a session identity, as the app wires them. */
-function appFor(userId: string,): Elysia {
+function appFor(userId: string,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(resourceRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(resourceRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** A JSON POST to a resource path, authenticated as `userId`. */

@@ -28,10 +28,10 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-gm-guidance", },)
     .put(
       `${prefix}/chats/:id/gm-guidance`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof GmGuidanceUpdateBody.static;
 

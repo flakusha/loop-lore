@@ -42,7 +42,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
   return (
     new Elysia({ name: "rpg-combat-status", },)
       // ── Status ─────────────────────────────────────────────
-      .post(`${R}/status`, (ctx: any,) => {
+      .post(`${R}/status`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -69,7 +69,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Action economy ─────────────────────────────────────
-      .post(`${R}/action`, (ctx: any,) => {
+      .post(`${R}/action`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -95,7 +95,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Init combatant ─────────────────────────────────────
-      .post(`${R}/init-combatant`, (ctx: any,) => {
+      .post(`${R}/init-combatant`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -133,7 +133,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
         },
       },)
       // ── Turn/round reset ───────────────────────────────────
-      .post(`${R}/reset-turn`, (ctx: any,) => {
+      .post(`${R}/reset-turn`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -151,7 +151,7 @@ export function combatStatusRoutes(_opts: HandlerOpts, prefix = "/api",): Elysia
           tags: ["RPG", "Combat",],
         },
       },)
-      .post(`${R}/reset-round`, (ctx: any,) => {
+      .post(`${R}/reset-round`, (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {

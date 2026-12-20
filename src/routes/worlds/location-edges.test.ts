@@ -28,10 +28,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-location-edges", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationEdgeRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationEdgeRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 let db: Kysely<DB>;
@@ -56,7 +56,12 @@ async function sandbox(): Promise<{ worldId: string; a: string; b: string }> {
  * @param body
  * @returns POST travel response
  */
-function travel(app: Elysia, worldId: string, fromId: string, body: Record<string, unknown>,): Promise<Response> {
+function travel(
+  app: { handle: (request: Request,) => Response | Promise<Response> },
+  worldId: string,
+  fromId: string,
+  body: Record<string, unknown>,
+): Response | Promise<Response> {
   return app.handle(
     new Request(`${BASE}/api/worlds/${worldId}/locations/${fromId}/travel`, {
       method: "POST",
@@ -255,7 +260,7 @@ describe("POST /worlds/:worldId/locations/:locId/travel", () => {
       .selectFrom("actor_locations",)
       .selectAll()
       .where("actor_id", "=", ownerActorId,)
-      .executeTakeFirstOrThrow()) as unknown as { physical_location_id: string };
+      .executeTakeFirstOrThrow()) as { physical_location_id: string };
 
     expect(placed.physical_location_id,).toBe(b,);
     expect(edgeId,).not.toBe("",);
@@ -280,7 +285,7 @@ describe("POST /worlds/:worldId/locations/:locId/travel", () => {
       .selectFrom("actor_currencies",)
       .select("balance",)
       .where("actor_id", "=", actorId,)
-      .executeTakeFirstOrThrow()) as unknown as { balance: number };
+      .executeTakeFirstOrThrow()) as { balance: number };
 
     expect(wallet.balance,).toBe(3,);
 

@@ -66,10 +66,10 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-owners", },)
       .get(
         `${prefix}/chats/:id/owners`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const chatId = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, chatId, userId, userRole,);
@@ -84,10 +84,10 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/:id/owners`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx.userRole as string | null) ?? null;
+          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
 
           const chatId = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId?: string; reason?: string };
@@ -123,10 +123,10 @@ export function chatOwnerRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/chats/:id/owners/:userId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx.userRole as string | null) ?? null;
+          const userRole = ((ctx as { userRole?: string | null }).userRole as string | null) ?? null;
 
           const { id: chatId, userId: targetUserId, } = ctx.params as { id: string; userId: string };
 

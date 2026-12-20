@@ -24,7 +24,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chat-backgrounds-assignment", },)
       .get(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;
@@ -48,7 +48,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;
@@ -83,7 +83,7 @@ export function assignmentRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/chats/:id/background`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

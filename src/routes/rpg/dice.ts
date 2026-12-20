@@ -22,7 +22,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Dice: Roll ────────────────────────────────────────
       .post(
         `${prefix}/rpg/dice/roll`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -78,7 +78,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/rpg/dice/notation`,
-        (ctx: any,) => {
+        (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {
@@ -108,7 +108,7 @@ export function diceRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/rpg/dice/advantage`,
-        (ctx: any,) => {
+        (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           try {

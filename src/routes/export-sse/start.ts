@@ -8,6 +8,7 @@ import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { type ExportSseBody, jobs, processExport, sseData, storeExportJob, } from "./jobs";
 import type { ExportJob, HandlerOpts, } from "./types";
 
@@ -35,18 +36,19 @@ export function startRoutes(
 ): Elysia {
   return new Elysia()
     // POST /api/export/progress — Start export and return SSE stream
-    .post(`${prefix}/export/progress`, async (ctx: any,) => {
+    .post(`${prefix}/export/progress`, async (ctx,) => {
       const { auth: authConfig, } = loadConfig();
       // Prefer the identity already resolved by the global auth derive
       // (elysia-app.ts) so the job is owned by the same user the status/
       // download ownership guards compare against. Fall back only when the
       // route is mounted without that derive (direct test mounts).
-      const userId = ctx.userId ??
+      const auth = requestAuth(ctx,);
+      const userId = auth.userId ??
         await resolveUserIdFromRequest(ctx.request, database, authConfig.demoUsername, authConfig,);
 
       if (!userId) {
         return jsonError({
-          message: ctx.t?.("errors.unauthorized",) ?? "Unauthorized",
+          message: auth.t?.("errors.unauthorized",) ?? "Unauthorized",
           status: HttpStatus.Unauthorized,
         },);
       }

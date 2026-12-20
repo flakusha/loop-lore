@@ -24,6 +24,7 @@ import { Elysia, t, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { errorMessage, jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireAdminUsers, requireModerationReview, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
@@ -52,13 +53,14 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Submit — any authenticated user can submit an appeal for an
       // action that targeted them. The service does NOT verify the
       // caller owns `actionId`; we enforce that here.
-      .post(`${prefix}/nsfw/moderation/appeals`, async (ctx: any,) => {
+      .post(`${prefix}/nsfw/moderation/appeals`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const { actionId, reason, } = ctx.body as { actionId: string; reason: string };
         try {
           // Caller MUST own the action they're appealing, OR be an admin.
-          const isAdmin = ctx.userRole === "admin" || ctx.userRole === "solo" || ctx.userRole === "tester";
+          const { userRole, } = requestAuth(ctx,);
+          const isAdmin = userRole === "admin" || userRole === "solo" || userRole === "tester";
           if (!isAdmin) {
             const action = await opts.database
               .selectFrom("moderation_actions",)
@@ -82,7 +84,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
       },)
       // List own appeals — caller only.
-      .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         try {
@@ -93,7 +95,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         }
       }, { response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
       // Pending queue — admin/moderator only.
-      .get(`${prefix}/nsfw/moderation/appeals/pending`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/appeals/pending`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -114,7 +116,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
       // Review (approve/deny) — admin/moderator only. Caller is the reviewer.
-      .put(`${prefix}/nsfw/moderation/appeals/:id/review`, async (ctx: any,) => {
+      .put(`${prefix}/nsfw/moderation/appeals/:id/review`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -132,7 +134,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Execute reversal — `admin.users` capability AND the executor MUST NOT
       // be the admin who approved the appeal. Both identities are server-side:
       // the executor comes from the session, the approver from the appeal row.
-      .post(`${prefix}/nsfw/moderation/appeals/:id/execute`, async (ctx: any,) => {
+      .post(`${prefix}/nsfw/moderation/appeals/:id/execute`, async (ctx,) => {
         const auth = requireAdminUsers(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {

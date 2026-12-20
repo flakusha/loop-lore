@@ -17,14 +17,15 @@ import { applyEnvironmentOverrides, seedConfiguredContent, } from "../../seeding
 import { seedConfiguredUsers, } from "../../seeding/users";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 export function seedRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   const { database, config, } = opts;
   return new Elysia({ name: "admin-seed", },).post(
     `${prefix}/admin/seed`,
-    async (ctx: any,) =>
-      withPermissionAuth(ctx, "admin.system", async () => {
+    async (ctx,) =>
+      withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const effective = applyEnvironmentOverrides(config.seeding,);
         const users = await seedConfiguredUsers(database, { ...config, seeding: effective, },);
         const content = await seedConfiguredContent(database, effective, config.auth.required,);

@@ -6,7 +6,7 @@
  * GET /api/v1/comfyui/models — discover names and resolve the active selection.
  */
 import { isComfyUIModelName, } from "@loop-lore/core/config/schema/providers";
-import { type Context, Elysia, } from "elysia";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../admin/config";
 import type { Config, } from "../config/schema";
@@ -25,9 +25,6 @@ import {
   ErrorResponse,
 } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
-import type { AuthContext, } from "./http-utils/handler-context";
-
-type Ctx = Context & AuthContext;
 
 /** Admin system_config key pattern for a provider-wide model pin. */
 export const comfyUIModelConfigKey = (provider: string,): string => `comfyui.models.${provider}`;
@@ -102,8 +99,7 @@ export function comfyUIModelRoutes(
   return new Elysia({ name: "comfyui-models", },).get(
     `${prefix}/comfyui/models`,
     async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const userId = requireUserId(c,);
+      const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const kind = ctx.query.kind ?? "video";

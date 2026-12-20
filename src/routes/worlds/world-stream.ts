@@ -267,7 +267,7 @@ export function worldStreamRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-stream", },)
     .get(
       `${prefix}/worlds/:worldId/stream`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const accessErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (accessErr) { return accessErr; }

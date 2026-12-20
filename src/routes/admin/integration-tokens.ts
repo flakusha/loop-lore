@@ -26,6 +26,7 @@ import { mintIntegrationToken, } from "../../middleware/auth/integration-token";
 import { can, } from "../../users/permissions";
 import { toDate, } from "../../utils/date";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { auditTokenAction, integrationTokenAuditKind, revokeTokenRow, } from "./token-shared";
 import type { AdminRouteOpts, } from "./types";
 
@@ -84,10 +85,10 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return new Elysia({ name: "admin-integration-tokens", },)
     .post(
       `${prefix}/admin/integration-tokens`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         const body = ctx.body as { name: string; scopes: "read" | "chat-write"; expiresAt?: string };
         // An unparseable instant cannot be clamped — keep the existing 400 at
@@ -127,10 +128,10 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/admin/integration-tokens`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         // List is cross-admin and SECRET-FREE: no token_hash, no raw token.
         const rows = await db
@@ -153,10 +154,10 @@ export function integrationTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/admin/integration-tokens/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         return revokeTokenRow(db, "integration_tokens", integrationTokenAuditKind, adminId, ctx.params.id,);
       },

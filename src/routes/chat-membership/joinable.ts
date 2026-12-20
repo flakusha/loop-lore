@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type Context, Elysia, } from "elysia";
+import { Elysia, } from "elysia";
 import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import { can, } from "../../users/permissions";
 import { jsonError, jsonPaginated, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import { type HandlerOpts, JoinableQuery, NearbyQuery, } from "./types";
-
-type Ctx = Context & { userId: string | null; userRole: string | null };
 
 type Database = HandlerOpts["database"];
 
@@ -47,7 +46,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Discover joinable chats ───────────────────────────────
       .get(
         `${prefix}/chats/joinable`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
@@ -96,7 +95,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           // Restrict to worlds the caller can access: worlds they own, public
           // worlds, worlds they are a member of — or, for admins (`admin.chat`),
           // every world. Mirrors the world-access check in `join.ts`.
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           if (!can(userRole, "admin.chat",)) {
             qb = qb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
             qb = qb.where(chatsWithoutModerationBlock(userId,),);
@@ -127,9 +126,9 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
       .get(
         `${prefix}/chats/joinable/nearby`,
         async (ctx,) => {
-          const auth = ctx as unknown as Ctx;
-          const userId = requireUserId(auth,);
+          const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
+          const { userRole, } = requestAuth(ctx,);
 
           const query = ctx.query as typeof NearbyQuery.static;
           const radius = query.radius ?? 10;
@@ -210,7 +209,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             .where("chats.visibility", "=", ChatVisibility.Public,)
             .where("chats.id", "not in", userChatIds,);
 
-          if (!can(auth.userRole, "admin.chat",)) {
+          if (!can(userRole, "admin.chat",)) {
             chatQb = chatQb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
             chatQb = chatQb.where(chatsWithoutModerationBlock(userId,),);
           }

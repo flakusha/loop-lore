@@ -26,6 +26,7 @@ import {
 } from "../../rpg/npc-memory";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -63,10 +64,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
   return new Elysia({ name: "rpg-npc-memory", },)
     // ── Recall memories ────────────────────────────────────
-    .get(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx: any,) => {
+    .get(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const { limit, } = ctx.query as { limit?: number };
@@ -92,10 +93,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Record a memory ────────────────────────────────────
-    .post(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/npcs/:npcId/memories`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as Record<string, unknown>;
@@ -132,10 +133,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Reinforce a memory ─────────────────────────────────
-    .post(`${R}/worlds/:worldId/memories/:memoryId/reinforce`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/memories/:memoryId/reinforce`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         // The owner gate covers `:worldId`, but the memory is addressed by id
@@ -166,10 +167,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Shift a relationship ───────────────────────────────
-    .post(`${R}/worlds/:worldId/relationships`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/relationships`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         const body = ctx.body as { npcId: string; targetId: string; delta: number };
@@ -203,10 +204,10 @@ export function npcMemoryRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Run a decay sweep ──────────────────────────────────
-    .post(`${R}/worlds/:worldId/decay`, async (ctx: any,) => {
+    .post(`${R}/worlds/:worldId/decay`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, ctx.userRole,);
+      const denied = await requireWorldOwner(database, ctx.params.worldId, userId, requestAuth(ctx,).userRole,);
       if (denied) { return denied; }
       try {
         return jsonResponse(await decayMemories(database, new Date(),),);

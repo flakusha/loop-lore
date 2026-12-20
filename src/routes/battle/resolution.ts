@@ -23,7 +23,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-resolution", },)
     .post(
       `${prefix}/battle/resolution/damage`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             baseDamage: string;
@@ -49,7 +49,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/attack`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             attackBonus: number;
@@ -78,7 +78,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/defense`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             defenseBonus: number;
@@ -108,7 +108,7 @@ export function resolutionRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/resolution/round`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             combatants: {

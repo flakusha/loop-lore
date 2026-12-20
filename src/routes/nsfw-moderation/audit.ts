@@ -21,7 +21,7 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "nsfw-moderation-audit", },)
-      .get(`${prefix}/nsfw/moderation/audit/:userId`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/audit/:userId`, async (ctx,) => {
         const auth = requireModerationReview(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {
@@ -42,7 +42,7 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
         query: auditQuery,
         response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
-      .get(`${prefix}/nsfw/moderation/export/:userId`, async (ctx: any,) => {
+      .get(`${prefix}/nsfw/moderation/export/:userId`, async (ctx,) => {
         // PII surface: require the elevated `admin.users` capability.
         const auth = requireAdminUsers(ctx,);
         if (typeof auth !== "string") { return auth; }
@@ -55,7 +55,7 @@ export function auditRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError(errorMessage(error,), 500,);
         }
       }, { params: userIdParam, response: { 200: SuccessResponse, 403: ErrorResponse, 500: ErrorResponse, }, },)
-      .delete(`${prefix}/nsfw/moderation/export/:userId`, async (ctx: any,) => {
+      .delete(`${prefix}/nsfw/moderation/export/:userId`, async (ctx,) => {
         const auth = requireAdminUsers(ctx,);
         if (typeof auth !== "string") { return auth; }
         try {

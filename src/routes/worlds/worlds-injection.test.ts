@@ -47,10 +47,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-injection", },)
     .derive(() => ({ userId, userRole, }))
-    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("worldRoutes — injection surface", () => {

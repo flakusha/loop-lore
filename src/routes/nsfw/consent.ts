@@ -18,7 +18,7 @@
  */
 import type { Static, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
-import { type Context, Elysia, } from "elysia";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { isChatOwner, } from "../../chat/service/owners-core";
 import type { DB, } from "../../db/schema";
@@ -26,19 +26,13 @@ import { getChatParticipantUserIds, } from "../../middleware/nsfw-gate/access";
 import { hasActiveConsent, recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { NsfwConsentBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
 import { log, } from "./shared";
 import type { HandlerOpts, } from "./types";
-
-/** Session identity attached by the auth middleware. */
 
 /** Raw request body kept by the `parse` hook for the closed-DTO re-check. */
 interface RawBodyContext {
   rawBody?: unknown;
 }
-
-/** Handler context: session identity plus the stashed raw body. */
-type Ctx = Context & AuthContext & RawBodyContext;
 
 /** The consent body, typed by the DTO the route validates against. */
 type ConsentBody = Static<typeof NsfwConsentBody>;
@@ -79,14 +73,13 @@ export function consentRoutes(opts: HandlerOpts, prefix = "/api",) {
       .post(
         `${prefix}/nsfw/consent`,
         async (ctx,) => {
-          const c = ctx as unknown as Ctx;
           try {
-            const userId = requireUserId(c,);
+            const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
 
             // The framework already validated the sanitized body; re-checking
             // the raw object is what refuses the extra keys it dropped.
-            const raw = c.rawBody;
+            const raw = (ctx as RawBodyContext).rawBody;
             if (!raw || !Value.Check(NsfwConsentBody, raw,)) {
               return jsonError("Validation failed", 422,);
             }
@@ -132,7 +125,7 @@ export function consentRoutes(opts: HandlerOpts, prefix = "/api",) {
           // against the untouched request to refuse a client-supplied user id.
           parse: async (parseCtx,) => {
             const raw = await parseCtx.request.json().catch(() => undefined);
-            (parseCtx as unknown as RawBodyContext).rawBody = raw;
+            Object.assign(parseCtx, { rawBody: raw, },);
             return raw;
           },
         },

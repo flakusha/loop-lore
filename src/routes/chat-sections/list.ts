@@ -20,7 +20,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── List sections for a chat (ordered) ────────────────
       .get(
         `${prefix}/chats/:id/sections`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

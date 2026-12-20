@@ -21,6 +21,7 @@ import { can, } from "../users/permissions";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { SettingsUpdateAllowedKeys, } from "../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 interface ConfigMenuOpts {
   database: Kysely<DB>;
@@ -108,7 +109,7 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
     .get(`${prefix}/config-menu`, async (ctx: ConfigMenuCtx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const isAdmin = can(ctx.userRole, "admin.system",);
+      const isAdmin = can(requestAuth(ctx,).userRole, "admin.system",);
       const sections = buildConfigMenu(isAdmin,);
       if (isAdmin) {
         // Read back persisted system_config so GET reflects saved admin
@@ -153,7 +154,7 @@ export function configMenuRoutes({ database, }: ConfigMenuOpts, prefix = "/api/v
       async (ctx: ConfigMenuCtx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const isAdmin = can(ctx.userRole, "admin.system",);
+        const isAdmin = can(requestAuth(ctx,).userRole, "admin.system",);
         const body = ctx.body as { key?: unknown; value?: unknown } | undefined;
         const key = typeof body?.key === "string" ? body.key : "";
         if (!key) { return jsonError("key is required", HttpStatus.BadRequest, ErrorCode.BadRequest,); }

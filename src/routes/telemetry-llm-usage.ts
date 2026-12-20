@@ -26,6 +26,7 @@ import { jsonParseOr, } from "../utils";
 import { parseExpiryMs, toDate, } from "../utils/date";
 import { ErrorResponse, SuccessResponse, } from "./../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 const MAX_GROUPS = 100;
 const SCAN_CAP = 5000;
@@ -99,9 +100,9 @@ export function llmUsageRoutes(
 ): Elysia {
   return new Elysia({ name: "telemetry-llm-usage", },)
     .get(`${prefix}/telemetry/analytics/llm-usage`, async (ctx: UsageCtx,) => {
-      if (!can(ctx.userRole ?? null, "admin.system",)) {
+      if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
           code: ErrorCode.Forbidden,
         },);
@@ -109,7 +110,7 @@ export function llmUsageRoutes(
 
       if (!isTelemetryEnabled()) {
         return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
           status: HttpStatus.NotFound,
         },);
       }
@@ -117,7 +118,7 @@ export function llmUsageRoutes(
       const sinceMs = parseSinceWindow(ctx.query?.since,);
       if (sinceMs === null) {
         return jsonError({
-          message: ctx.t?.("admin.invalidSince",) ?? "Invalid `since` parameter (max 7d window)",
+          message: requestAuth(ctx,).t?.("admin.invalidSince",) ?? "Invalid `since` parameter (max 7d window)",
           status: HttpStatus.BadRequest,
           code: ErrorCode.BadRequest,
         },);

@@ -36,7 +36,7 @@ export function craftingExecutionRoutes(opts: HandlerOpts, prefix = "/api",): El
 
   return (
     new Elysia({ name: "rpg-crafting-execution", },)
-      .post(R, (ctx: any,) =>
+      .post(R, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as {
             actorId: string;

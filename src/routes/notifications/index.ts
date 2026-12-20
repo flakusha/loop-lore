@@ -31,7 +31,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
   // service path, so the schema rejects it instead of silently no-opping.
   const markReadBody = t.Object({ read: t.Literal(true,), },);
   return new Elysia({ name: "notifications", },)
-    .get(`${prefix}/notifications`, (ctx: any,) =>
+    .get(`${prefix}/notifications`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const unreadOnly = ctx.query?.unread === "true";
         const items = (await new NotificationService(database,).list(userId, unreadOnly,)).map((item,) => ({
@@ -51,7 +51,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         tags: ["Notifications",],
       },
     },)
-    .get(`${prefix}/notifications/unread-count`, (ctx: any,) =>
+    .get(`${prefix}/notifications/unread-count`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const count = await new NotificationService(database,).getUnreadCount(userId,);
         return jsonResponse({ count, },);
@@ -68,7 +68,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
     },)
     .patch(
       `${prefix}/notifications/:id`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           // One ownership-scoped write, so a missing or foreign id affects no
           // row and answers 404 instead of a fake success.
@@ -91,7 +91,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         },
       },
     )
-    .patch(`${prefix}/notifications/read-all`, (ctx: any,) =>
+    .patch(`${prefix}/notifications/read-all`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         await new NotificationService(database,).markAllRead(userId,);
         return jsonResponse({ ok: true, },);
@@ -106,7 +106,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         tags: ["Notifications",],
       },
     },)
-    .delete(`${prefix}/notifications/:id`, (ctx: any,) =>
+    .delete(`${prefix}/notifications/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const deleted = await new NotificationService(database,).delete(ctx.params.id, userId,);
         if (!deleted) { return notFoundResponse("Notification not found",); }
@@ -124,7 +124,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         tags: ["Notifications",],
       },
     },)
-    .get(`${prefix}/notifications/preferences`, (ctx: any,) =>
+    .get(`${prefix}/notifications/preferences`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const prefs = await new NotificationService(database,).getPrefs(userId,);
         return jsonResponse(prefs,);
@@ -141,7 +141,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
     },)
     .patch(
       `${prefix}/notifications/preferences`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const prefs = await new NotificationService(database,).setPrefs(userId, {
             enabled: ctx.body.enabled,
@@ -163,7 +163,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         },
       },
     )
-    .get(`${prefix}/notifications/stream`, (ctx: any,) =>
+    .get(`${prefix}/notifications/stream`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         return new NotificationStreamer(database, userId,).open();
       },), {

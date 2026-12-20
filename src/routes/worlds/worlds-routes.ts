@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type Context, Elysia, t, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
+import { Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, WorldCreateBody, WorldUpdateBody, } from "../../validation/schemas";
 import { buildWorldBundle, } from "../export-shared";
@@ -16,7 +15,7 @@ import {
   routeDetail,
   routeSpec,
 } from "../http-utils";
-import type { AuthContext as CanonicalAuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 import {
@@ -27,12 +26,6 @@ import {
   handleUpdateWorld,
 } from "./worlds";
 import { handleDeleteWorld, } from "./worlds-delete";
-
-/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext extends CanonicalAuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /**
  * @param opts
@@ -45,7 +38,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-crud", },)
     .get(
       `${prefix}/worlds`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const pagination = parsePaginationParams(
           { page: ctx.query?.page, size: ctx.query?.pageSize, },
@@ -82,14 +75,13 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     .post(
       `${prefix}/worlds`,
       async (ctx,) => {
-        const c = ctx as unknown as Ctx;
-        const { userId, userRole, } = extractAuth(c,);
+        const { userId, userRole, t: tFn, } = requestAuth(ctx,);
         // Unauthenticated callers fall through to handleCreateWorld, which
         // returns the pinned 401 — the capability gate only judges callers
         // with an identity (deny-closed via can() for null/unknown roles).
         if (userId && !can(userRole, "world.create",)) {
           return jsonError({
-            message: c.t?.("errors.forbidden",) ?? "Forbidden",
+            message: tFn?.("errors.forbidden",) ?? "Forbidden",
             status: HttpStatus.Forbidden,
           },);
         }
@@ -112,7 +104,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleGetWorld(database, ctx.params.worldId as string, userId, userRole,);
       },
@@ -127,7 +119,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/export`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldId = ctx.params.worldId as string;
         const denied = await requireWorldOwner(database, worldId, userId, userRole,);
@@ -157,7 +149,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleUpdateWorld(
           database,
@@ -181,7 +173,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleDeleteWorld(database, ctx.params.worldId as string, userId, userRole,);
       },
@@ -196,7 +188,7 @@ export function worldRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/initialize-states`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         return handleInitializeStates(database, ctx.params.worldId as string, userId, userRole,);
       },

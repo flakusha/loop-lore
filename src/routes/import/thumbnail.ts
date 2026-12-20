@@ -91,7 +91,7 @@ export function thumbnailRoutes(opts: ThumbnailRoutesOpts, prefix = "/api",): El
   const byId = (id: string,): CharacterSource | undefined => sources.find((s,) => s.id === id);
 
   return new Elysia({ name: "import-thumbnail", },)
-    .get(`${prefix}/character-sources/:provider/thumbnail/*`, async (ctx: any,) => {
+    .get(`${prefix}/character-sources/:provider/thumbnail/*`, async (ctx,) => {
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
 

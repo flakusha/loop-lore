@@ -15,8 +15,8 @@
  */
 
 import { Elysia, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { SuccessResponse, } from "../../validation/schemas";
+import { requestAuth, } from "../http-utils/handler-context";
 import { accountCodeRoutes, } from "./account-code-routes";
 import { handleDemoLogin, handleLogin, } from "./login";
 import { handleRegister, } from "./register";
@@ -51,7 +51,7 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
           request,
           database,
           config,
-          (rest as unknown as { t?: TranslatorFn }).t,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.loginLimiter,
         ),
@@ -72,7 +72,7 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
           request,
           database,
           config,
-          (rest as unknown as { t?: TranslatorFn }).t,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.demoLoginLimiter,
         ),
@@ -93,7 +93,7 @@ export function authPublicRoutes({ database, config, bridge, limiters, }: Handle
           request,
           database,
           config,
-          (rest as unknown as { t?: TranslatorFn }).t,
+          requestAuth(rest,).t,
           server?.requestIP(request,)?.address ?? null,
           limiters?.registerLimiter,
           bridge,

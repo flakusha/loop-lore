@@ -26,6 +26,7 @@ import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import {
@@ -71,13 +72,17 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
 
   return new Elysia({ name: "rpg-skills", },)
     // ── List skills ──────────────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const { actorId, worldId, } = ctx.query as { actorId?: string; worldId?: string };
         if (actorId) {
-          const gate = await requireNsfwActorAccess(database, actorId, ctx,);
+          const gate = await requireNsfwActorAccess(
+            database,
+            actorId,
+            requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+          );
           if (typeof gate !== "string") { return gate; }
           const skills = await svc().getActorSkills(actorId, worldId,);
           return jsonResponse({ skills, },);
@@ -87,7 +92,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         // skills of actors they own; `admin.character` holders see everything
         // (same predicate as `checkActorOwnership` / views visibleCharactersTo).
         let query = database.selectFrom("character_skills",).selectAll();
-        if (!can(ctx.userRole ?? null, "admin.character",)) {
+        if (!can(requestAuth(ctx,).userRole, "admin.character",)) {
           query = query.where((eb,) =>
             eb.exists(
               eb.selectFrom("actors",)
@@ -115,9 +120,13 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Create skill ─────────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const body = ctx.body as { actorId: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().createSkill(ctx.body as never,);
@@ -135,14 +144,14 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Get skill ────────────────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -161,14 +170,14 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Update skill ─────────────────────────────────────
-    .put(`${R}/:id`, async (ctx: any,) => {
+    .put(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().getSkill(ctx.params.id,);
         if (
           !skill ||
-          !(await checkActorOwnership(database, skill.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, skill.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }
@@ -190,14 +199,14 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       },
     },)
     // ── Delete skill ─────────────────────────────────────
-    .delete(`${R}/:id`, async (ctx: any,) => {
+    .delete(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const existing = await svc().getSkill(ctx.params.id,);
         if (
           !existing ||
-          !(await checkActorOwnership(database, existing.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, existing.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Skill",);
         }

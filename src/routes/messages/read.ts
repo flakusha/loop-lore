@@ -12,7 +12,8 @@ import {
   MessageVariantItemSchema,
   MessageVariantQuery,
 } from "../../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   enrichAttachments,
   isServiceError,
@@ -44,20 +45,20 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-read", },)
     .get(
       `${prefix}/chats/:id/messages`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         // Guest-open read: public chats admit the synthetic guest tier.
-        const { userId, userRole, } = extractAuth(ctx,);
+        const auth = requestAuth(ctx,);
         const { id: chatId, } = ctx.params as { id: string };
 
         return listChatMessagesPage({
           database,
           config,
-          userId,
-          userRole,
+          userId: auth.userId,
+          userRole: auth.userRole,
           chatId,
           query: ctx.query as MessageListQuery,
           request: ctx.request as Request,
-          translator: ctx.t as ((key: string,) => string) | undefined,
+          translator: auth.t as ((key: string,) => string) | undefined,
           regexTransforms,
         },);
       },
@@ -82,16 +83,16 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/messages/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         // Guest-open read (single message; public-chat branch inside).
-        const { userId, userRole, } = extractAuth(ctx,);
+        const auth = requestAuth(ctx,);
         const id = (ctx.params as { id: string }).id;
 
         const msgResult = await getMessageWithAccess(
           database,
           id,
-          userId,
-          userRole,
+          auth.userId,
+          auth.userRole,
         );
 
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
@@ -125,16 +126,16 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/messages/:id/variants`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         // Guest-open read (variants resolve through the same public branch).
-        const { userId, userRole, } = extractAuth(ctx,);
+        const auth = requestAuth(ctx,);
         const id = (ctx.params as { id: string }).id;
 
         const msgResult = await getMessageWithAccess(
           database,
           id,
-          userId,
-          userRole,
+          auth.userId,
+          auth.userRole,
         );
 
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
@@ -149,8 +150,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
           const recheck = await getMessageWithAccess(
             database,
             parentId,
-            userId,
-            userRole,
+            auth.userId,
+            auth.userRole,
           );
 
           if (isServiceError(recheck,)) {
@@ -207,17 +208,17 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
     // the selection locally since no selected-variant column exists.
     .get(
       `${prefix}/messages/:id/variant`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         // Guest-open read (single-variant select; same public branch).
-        const { userId, userRole, } = extractAuth(ctx,);
+        const auth = requestAuth(ctx,);
         const id = (ctx.params as { id: string }).id;
         const { variantIndex, } = ctx.query as typeof MessageVariantQuery.static;
 
         const msgResult = await getMessageWithAccess(
           database,
           id,
-          userId,
-          userRole,
+          auth.userId,
+          auth.userRole,
         );
 
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
@@ -227,7 +228,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         // BUG-get-messages-id-variants-toctou: re-authorize the parent's
         // CURRENT chat_id (same guard as the /variants list endpoint above).
         if (parentId) {
-          const recheck = await getMessageWithAccess(database, parentId, userId, userRole,);
+          const recheck = await getMessageWithAccess(database, parentId, auth.userId, auth.userRole,);
           if (isServiceError(recheck,)) { return serviceErrorToResponse(recheck,); }
         }
 
@@ -245,7 +246,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         const selected = variants[variantIndex];
         if (!selected) {
           return jsonError({
-            message: ctx.t?.("messages.invalidVariantIndex",) ?? "Invalid variant index",
+            message: auth.t?.("messages.invalidVariantIndex",) ?? "Invalid variant index",
             status: HttpStatus.BadRequest,
           },);
         }

@@ -11,6 +11,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, mergeProfiles, saveStoredTemplates, } from "./shared";
 
 /**
@@ -27,8 +28,8 @@ export function createRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Create custom profile ─────────────────────────────
       .post(
         `${prefix}/admin/templates`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const body = ctx.body as {
               id: string;
               name: string;

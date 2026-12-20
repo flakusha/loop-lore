@@ -38,10 +38,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-participants", },)
       .get(
         `${prefix}/chats/:id/participants`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -84,10 +84,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/chats/:id/participants`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId: string; role?: ChatParticipantRole };
 
@@ -179,10 +179,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chats/:id/participants/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
           const body = ctx.body as typeof ChatParticipantUpdateBody.static;
 
@@ -214,10 +214,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/chats/:id/participants/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
 
           const denied = await requireChatManager(database, id, userId, userRole,);

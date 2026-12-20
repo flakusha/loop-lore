@@ -70,12 +70,16 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-resources", },)
     .get(
       `${prefix}/worlds/:worldId/resources`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
 
-        const list = await listResources(database, ctx.params.worldId, ctx.query.locationId,);
+        const list = await listResources(
+          database,
+          ctx.params.worldId,
+          ctx.query.locationId as Parameters<typeof listResources>[2],
+        );
         return jsonResponse({ data: list, },);
       },
       {
@@ -86,7 +90,7 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/resources/extract`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -139,7 +143,7 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/resources/regenerate`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }

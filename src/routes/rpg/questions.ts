@@ -26,6 +26,7 @@ import { can, } from "../../users/permissions";
 import { resolvePrimaryActorId, } from "../actor-access";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { checkChatOwnership, } from "../http-utils/chat-ownership";
+import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import { answerQuestionBody, createQuestionBody, } from "./questions-schemas";
 import type { HandlerOpts, } from "./types";
@@ -84,11 +85,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
 
   return new Elysia({ name: "rpg-questions", },)
     // ── Create question ──────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: chatId, } = ctx.params as { id: string };
-      if (!(await checkChatOwnership(database, chatId, userId, ctx.userRole ?? null,))) {
+      if (!(await checkChatOwnership(database, chatId, userId, requestAuth(ctx,).userRole,))) {
         return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
       }
 
@@ -106,7 +107,7 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
           requiredChoice?: number;
         };
 
-        if (!(await checkEmitterActor(database, body.actorId, userId, ctx.userRole ?? null,))) {
+        if (!(await checkEmitterActor(database, body.actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({ message: "Actor not found", status: HttpStatus.NotFound, },);
         }
 
@@ -139,11 +140,11 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── List open questions ──────────────────────────────
-    .get(R, async (ctx: any,) => {
+    .get(R, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { id: chatId, } = ctx.params as { id: string };
-      if (!(await checkChatOwnership(database, chatId, userId, ctx.userRole ?? null,))) {
+      if (!(await checkChatOwnership(database, chatId, userId, requestAuth(ctx,).userRole,))) {
         return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
       }
 
@@ -158,7 +159,7 @@ export function questionsRoutes({ database, }: HandlerOpts, prefix = "/api",): E
       },
     },)
     // ── Answer question ──────────────────────────────────
-    .post(`${prefix}/questions/:id/answer`, async (ctx: any,) => {
+    .post(`${prefix}/questions/:id/answer`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {

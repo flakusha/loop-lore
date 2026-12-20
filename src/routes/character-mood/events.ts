@@ -17,6 +17,7 @@ import {
   parsePaginationParams,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 const OptionalString = t.Optional(t.String(),);
@@ -45,7 +46,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "character-mood-events", },)
-      .post(`${prefix}/actors/:actorId/mood/events`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood/events`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -59,16 +60,16 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           sourceId,
         } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         if (typeof happinessDelta !== "number" || typeof source !== "string") {
           return jsonError({
-            message: ctx.t?.("validation.requiredFields",) ??
+            message: requestAuth(ctx,).t?.("validation.requiredFields",) ??
               "Missing required fields: happinessDelta (number), source (string)",
             status: HttpStatus.UnprocessableEntity,
           },);
@@ -99,7 +100,7 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .get(`${prefix}/actors/:actorId/mood/events`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/mood/events`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -114,9 +115,9 @@ export function eventsRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (pagination instanceof Response) { return pagination; }
         const { pageSize: limit, } = pagination;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }

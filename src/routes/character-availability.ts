@@ -12,8 +12,9 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonStringifyOr, } from "../utils";
 import { ActorIdParams, AvailabilityBody, SuccessResponse, } from "../validation/schemas";
-import { checkActorOwnership, type HandlerOpts, } from "./actor-auth";
+import { type ActorAccessContext, checkActorOwnership, type HandlerOpts, } from "./actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, routeSpec, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /**
  * @param ctx - route context holding the session identity and the actor id param
@@ -21,15 +22,15 @@ import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, routeS
  * @returns the actorId, or a 401/404 response to return
  */
 async function requireActorAccess(
-  ctx: any,
+  ctx: ActorAccessContext,
   database: Kysely<DB>,
 ): Promise<{ actorId: string } | Response> {
   const userId = requireUserId(ctx,);
   if (userId instanceof Response) { return userId; }
   const { actorId, } = ctx.params;
-  if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+  if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
     return jsonError({
-      message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+      message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
       status: HttpStatus.NotFound,
     },);
   }
@@ -50,7 +51,7 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
     .get(
       `${prefix}/actors/:actorId/availability`,
       // ctx.t is derive-only (absent from Elysia Context); keep `any` here for the i18n lookup.
-      async (ctx: any,) => {
+      async (ctx,) => {
         const access = await requireActorAccess(ctx, database,);
         if (access instanceof Response) { return access; }
         const { actorId, } = access;
@@ -63,7 +64,7 @@ export function characterAvailabilityRoutes(opts: HandlerOpts, prefix = "/api",)
 
         if (!availability) {
           return jsonError({
-            message: ctx.t?.("characters.availabilityNotFound",) ?? "Availability not found",
+            message: requestAuth(ctx,).t?.("characters.availabilityNotFound",) ?? "Availability not found",
             status: HttpStatus.NotFound,
           },);
         }

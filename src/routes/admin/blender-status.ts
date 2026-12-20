@@ -12,6 +12,7 @@ import { Elysia, t, } from "elysia";
 import { type BlenderDiscoverySnapshot, discoverBlender, } from "../../blender/discovery";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 export interface BlenderStatusRouteOpts extends AdminRouteOpts {
@@ -56,8 +57,8 @@ const BlenderStatusResponse = t.Object({
 export function blenderStatusRoutes(opts: BlenderStatusRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-blender-status", },)
-      .get(`${prefix}/admin/blender-status`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/blender-status`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const snapshot = await (opts.discover ?? discoverBlender)();

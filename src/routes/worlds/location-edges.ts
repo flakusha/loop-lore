@@ -104,11 +104,12 @@ interface CreateEdgeBody {
  */
 async function guard(
   database: HandleOpts["database"],
-  ctx: any,
+  ctx: unknown,
   require: WorldPermCheck,
 ): Promise<{ err: Response | null; userId: string | null; userRole: string | null }> {
   const { userId, userRole, } = extractAuth(ctx,);
-  const err = await require(database, ctx.params.worldId as string, userId, userRole,);
+  const params = (ctx as { params: { worldId: string } }).params;
+  const err = await require(database, params.worldId, userId, userRole,);
   return { err, userId, userRole, };
 }
 
@@ -122,12 +123,11 @@ async function guard(
 function gate(
   database: HandleOpts["database"],
   require: WorldPermCheck,
-): (ctx: any,) => Promise<any> {
-  return async (ctx: any,) => {
+) {
+  return (async (ctx: unknown,) => {
     const { err, } = await guard(database, ctx, require,);
     if (err) { return err; }
-    return undefined;
-  };
+  }) as never;
 }
 
 /**
@@ -149,7 +149,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-location-edges", },)
     .post(
       `${prefix}/worlds/:worldId/locations/:locId/edges`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as CreateEdgeBody;
         try {
           const edge = await new LocationEdgeService(database,).createEdge(ctx.params.worldId as string, {
@@ -189,7 +189,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/locations/:locId/edges`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const edges = await new LocationEdgeService(database,).edgesAt(ctx.params.locId as string,);
         return jsonResponse({ data: edges.map((e,) => toWire(e,)), },);
       },
@@ -208,7 +208,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/edges`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldId = ctx.params.worldId as string;
 
@@ -248,7 +248,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/worlds/:worldId/edges/:edgeId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as {
           mode?: string;
           gameHours?: number;
@@ -295,7 +295,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId/edges/:edgeId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           await new LocationEdgeService(database,).deleteEdge(
             ctx.params.worldId as string,
@@ -324,7 +324,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/locations/:locId/travel`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         if (!userId) { return jsonError({ message: "Authentication required", status: HttpStatus.Unauthorized, },); }
 
@@ -373,7 +373,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/locations/:locId/discover`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as { actorId: string };
         try {
           await forceDiscover(database, ctx.params.worldId as string, ctx.params.locId as string, body.actorId,);

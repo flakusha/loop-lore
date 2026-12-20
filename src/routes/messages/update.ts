@@ -23,6 +23,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { isServiceError, log, serviceErrorToResponse, } from "./helpers";
 import type { HandlerOpts, } from "./types";
@@ -38,7 +39,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-update", },)
     .delete(
       `${prefix}/messages/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const id = (ctx.params as { id: string }).id;
@@ -47,17 +49,17 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         // Shared guard: identical rules to the bulk-delete path, so a batch
         // can never widen what a single delete allows.
-        const auth = await authorizeMessageDelete(database, id, actorId, ctx.userRole as string | null,);
+        const auth = await authorizeMessageDelete(database, id, actorId, reqAuth.userRole,);
         if (!auth.ok) {
           if (auth.reason === "forbidden") {
             return jsonError({
-              message: ctx.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
+              message: reqAuth.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
               status: HttpStatus.Forbidden,
               code: ErrorCode.Forbidden,
             },);
           }
 
-          return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",);
+          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
         }
 
         if (hardDelete) {
@@ -83,7 +85,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
     // ── Edit message content (user messages only) ─────────────
     .patch(
       `${prefix}/messages/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -92,7 +95,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!newContent || typeof newContent !== "string" || newContent.trim().length === 0) {
           return jsonError({
-            message: ctx.t?.("messages.contentRequired",) ?? "Content is required",
+            message: reqAuth.t?.("messages.contentRequired",) ?? "Content is required",
             status: HttpStatus.BadRequest,
             code: ErrorCode.ValidationError,
           },);
@@ -104,11 +107,11 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           .where("id", "=", id,)
           .executeTakeFirst();
 
-        if (!msg) { return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",); }
+        if (!msg) { return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",); }
 
-        if (msg.actor_id !== userId && !can(ctx.userRole as string | null, "admin.chat",)) {
+        if (msg.actor_id !== userId && !can(reqAuth.userRole, "admin.chat",)) {
           return jsonError({
-            message: ctx.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
+            message: reqAuth.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
             status: HttpStatus.Forbidden,
             code: ErrorCode.Forbidden,
           },);
@@ -116,13 +119,13 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (msg.role !== "user") {
           return jsonError({
-            message: ctx.t?.("messages.onlyUserEditable",) ?? "Only user messages can be edited",
+            message: reqAuth.t?.("messages.onlyUserEditable",) ?? "Only user messages can be edited",
             status: HttpStatus.BadRequest,
             code: ErrorCode.ValidationError,
           },);
         }
 
-        const access = await checkChatAccess(database, msg.chat_id, userId, ctx.userRole as string | null,);
+        const access = await checkChatAccess(database, msg.chat_id, userId, reqAuth.userRole,);
         if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
         const trimmed = newContent.trim();
@@ -207,13 +210,14 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/messages/:id/visibility`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof MessageVisibilityUpdateBody.static;
 
-        const msgResult = await getMessageWithAccess(database, id, userId, ctx.userRole as string | null,);
+        const msgResult = await getMessageWithAccess(database, id, userId, reqAuth.userRole,);
         if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
 
         // Mutation gate: the read guard above admits any reader of a public
@@ -221,9 +225,9 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         // (or a chat admin) may do it. Mirrors the DELETE/PATCH ownership
         // check below so the public-read branch cannot hide foreign rows.
         const message = msgResult as { actor_id?: string };
-        if (message.actor_id !== userId && !can(ctx.userRole as string | null, "admin.chat",)) {
+        if (message.actor_id !== userId && !can(reqAuth.userRole, "admin.chat",)) {
           return jsonError({
-            message: ctx.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
+            message: reqAuth.t?.("messages.cannotEditMessage",) ?? "Cannot edit this message",
             status: HttpStatus.Forbidden,
             code: ErrorCode.Forbidden,
           },);
@@ -248,9 +252,12 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/messages/:id/status`,
-      async (ctx: any,) => {
-        const userRole = ctx.userRole as string | null;
-        if (!can(userRole, "admin.chat",)) { return forbidden(ctx.t?.("errors.forbidden",) ?? "Forbidden",); }
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
+        if (!can(reqAuth.userRole, "admin.chat",)) {
+          return forbidden(reqAuth.t?.("errors.forbidden",) ?? "Forbidden",);
+        }
+
         const id = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof MessageStatusUpdateBody.static;
 

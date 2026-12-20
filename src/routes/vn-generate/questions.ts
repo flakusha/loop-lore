@@ -51,7 +51,7 @@ export function questionsRoutes(opts: VnGenerateRouteOpts,) {
     new Elysia({ name: "vn-generate-questions", },)
       .post(
         "/:id/vn/generate-questions",
-        (ctx: any,) =>
+        (ctx,) =>
           handleVnGenerateRequest(
             ctx,
             opts,

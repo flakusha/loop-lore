@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 339
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -33,15 +33,9 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
-
-/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-type BackupAuthCtx = Context & {
-  userId: string | null;
-  userRole: string | null;
-};
-type BackupParamCtx = BackupAuthCtx & { params: { name: string } };
 
 const BACKUP_NAME_RE = new RegExp(ADMIN_NAME_PATTERN,);
 
@@ -87,8 +81,8 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-db-backup", },)
       .onError(invalidPayloadOnError("Invalid database restore payload",),)
-      .get(`${prefix}/admin/db/backup`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.backup", async () => {
+      .get(`${prefix}/admin/db/backup`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.backup", async () => {
           return jsonResponse({ backups: listDbBackups(dir,), dir, },);
         },);
       }, {
@@ -104,8 +98,8 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           403: ErrorResponse,
         },
       },)
-      .post(`${prefix}/admin/db/backup`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.backup", async () => {
+      .post(`${prefix}/admin/db/backup`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.backup", async () => {
           const sqlite = getSqliteDatabase();
           if (!sqlite) {
             return jsonError({
@@ -117,7 +111,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           try {
             const backup = await createDbBackup({ sqlite, dir, },);
-            log().info("Admin requested database backup", { userId: ctx.userId, name: backup.name, },);
+            log().info("Admin requested database backup", { userId: requestAuth(ctx,).userId, name: backup.name, },);
             return jsonResponse({ backup: { name: backup.name, sizeBytes: backup.sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
             log().error("Database backup failed", asError(error,),);
@@ -135,8 +129,8 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           500: ErrorResponse,
         },
       },)
-      .post(`${prefix}/admin/db/restore`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.backup", async () => {
+      .post(`${prefix}/admin/db/restore`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.backup", async () => {
           const sqlite = getSqliteDatabase();
           if (!sqlite) {
             return jsonError({
@@ -157,7 +151,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
 
             log().warn("Database restored; restart required", {
-              userId: ctx.userId,
+              userId: requestAuth(ctx,).userId,
               name: ctx.body.name,
               preRestoreBackup: result.preRestoreBackup,
             },);
@@ -195,9 +189,9 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       .get(`${prefix}/admin/db/backup/:name`, async (ctx,) => {
-        const c = ctx as unknown as BackupParamCtx;
-        return withPermissionAuth(c, "admin.backup", async () => {
-          if (typeof c.params.name !== "string" || !BACKUP_NAME_RE.test(c.params.name,)) {
+        const auth = requestAuth(ctx,);
+        return withPermissionAuth(auth, "admin.backup", async () => {
+          if (typeof ctx.params.name !== "string" || !BACKUP_NAME_RE.test(ctx.params.name,)) {
             return jsonError({
               message: "Invalid database backup name",
               status: HttpStatus.BadRequest,
@@ -207,7 +201,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
           let resolved: string;
           try {
-            resolved = resolveBackupPath(dir, c.params.name,);
+            resolved = resolveBackupPath(dir, ctx.params.name,);
           } catch {
             return jsonError({
               message: "Backup not found or invalid name",
@@ -243,11 +237,11 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             stream = fs.createReadStream("", { fd, autoClose: true, },);
             fd = undefined; // the stream owns the fd from here on
             const body = Readable.toWeb(stream,) as unknown as ReadableStream<Uint8Array>;
-            log().info("Admin downloaded database backup", { userId: c.userId, name: c.params.name, },);
+            log().info("Admin downloaded database backup", { userId: auth.userId, name: ctx.params.name, },);
             return new Response(body, {
               headers: {
                 "Content-Type": "application/octet-stream",
-                "Content-Disposition": `attachment; filename="${c.params.name}"`,
+                "Content-Disposition": `attachment; filename="${ctx.params.name}"`,
               },
             },);
           } catch (error) {
@@ -278,17 +272,17 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       .post(`${prefix}/admin/db/backup/upload`, async (ctx,) => {
-        const c = ctx as unknown as BackupAuthCtx;
-        return withPermissionAuth(c, "admin.backup", async () => {
+        const auth = requestAuth(ctx,);
+        return withPermissionAuth(auth, "admin.backup", async () => {
           const maxBytes = opts.config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize;
-          const contentType = c.request.headers.get("content-type",) ?? "";
+          const contentType = ctx.request.headers.get("content-type",) ?? "";
           if (!contentType.includes("multipart/form-data",)) {
             return jsonError({ message: "Expected multipart/form-data", status: HttpStatus.BadRequest, },);
           }
 
           let form: FormData;
           try {
-            form = await c.request.formData();
+            form = await ctx.request.formData();
           } catch {
             return jsonError({ message: "Failed to parse upload", status: HttpStatus.BadRequest, },);
           }
@@ -341,7 +335,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             fs.unlinkSync(tmp,);
             const sizeBytes = fs.statSync(target,).size;
-            log().info("Admin uploaded database backup", { userId: c.userId, name, sizeBytes, },);
+            log().info("Admin uploaded database backup", { userId: auth.userId, name, sizeBytes, },);
             return jsonResponse({ backup: { name, sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
             if (error instanceof InvalidSnapshotError) {

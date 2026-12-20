@@ -11,14 +11,12 @@
  * other admin listings. Read-only: the rows are written solely by the
  * supervisor's `onTransition` seam, so a mutator here would forge the log.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-type Ctx = Context & AuthContext;
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -64,7 +62,7 @@ export function watchdogRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "admin-watchdog", },).get(
     `${prefix}/admin/watchdog/events`,
     async (ctx,) => {
-      const auth = ctx as unknown as Ctx;
+      const auth = requestAuth(ctx,);
       const adminId = requireUserId(auth,);
       if (typeof adminId !== "string") { return adminId; }
       if (!can(auth.userRole, "admin.system",)) { return forbiddenResponse(); }

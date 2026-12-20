@@ -80,12 +80,12 @@ describe("fractalLocationsRoutes — navigation endpoints", () => {
   },);
 
   /** Mount the plugin on the v1 prefix with an injected auth context. */
-  function appWithAuth(userId: string | null, userRole: string | null,): Elysia {
+  function appWithAuth(userId: string | null, userRole: string | null,) {
     return new Elysia({ name: "test-worlds-fractal-locations", },)
       .derive(() => ({ userId, userRole, }))
       .use(
         fractalLocationsRoutes({ database: db, config: {} as Config, } as HandleOpts, PREFIX,),
-      ) as unknown as Elysia;
+      );
   }
 
   function postPosition(actorId: string, userId: string, userRole: string,) {

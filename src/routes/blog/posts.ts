@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { BlogPostStatus, BlogPostVisibility, } from "../../rpg/blog/service/types";
 import { can, } from "../../users/permissions";
@@ -17,6 +16,7 @@ import {
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils.js";
+import { requestAuth, } from "../http-utils/handler-context";
 import { isReadablePost, } from "./post-read-policy.js";
 
 /** Filter shape accepted by BlogService.listPosts. */
@@ -33,20 +33,26 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-posts", },)
-    .post(`${prefix}/blog/posts`, (ctx: any,) =>
+    .post(`${prefix}/blog/posts`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
+        const b = ctx.body as typeof ctx.body & {
+          author_type?: string;
+          tags?: unknown;
+          scheduled_at?: string | null;
+          metadata?: Record<string, unknown>;
+        };
         const post = await svc.createPost({
           author_id: userId,
-          title: ctx.body.title,
-          body: ctx.body.body,
-          visibility: ctx.body.visibility,
-          author_type: ctx.body.author_type,
-          category: ctx.body.category,
-          world_id: ctx.body.world_id,
-          character_id: ctx.body.character_id,
-          tags: ctx.body.tags,
-          scheduled_at: ctx.body.scheduled_at,
-          metadata: ctx.body.metadata,
+          title: b.title,
+          body: b.body,
+          visibility: b.visibility as never,
+          author_type: b.author_type as never,
+          category: b.category,
+          world_id: b.world_id,
+          character_id: b.character_id,
+          tags: b.tags as never,
+          scheduled_at: b.scheduled_at as never,
+          metadata: b.metadata as never,
         },);
 
         return jsonResponse({ success: true, post, },);
@@ -62,10 +68,10 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts/:id`, (ctx: any,) =>
+    .get(`${prefix}/blog/posts/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { userRole, } = extractAuth(ctx,);
-        const t = ctx.t as TranslatorFn | undefined;
+        const t = requestAuth(ctx,).t;
 
         const post = await svc.getPost(ctx.params.id,);
         if (post === undefined) {
@@ -93,7 +99,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts`, (ctx: any,) =>
+    .get(`${prefix}/blog/posts`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { userRole, } = extractAuth(ctx,);
         const query = ctx.query as Record<string, string>;
@@ -163,22 +169,23 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .patch(`${prefix}/blog/posts/:id`, (ctx: any,) =>
+    .patch(`${prefix}/blog/posts/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { userRole, } = extractAuth(ctx,);
-        const t = ctx.t as TranslatorFn | undefined;
+        const t = requestAuth(ctx,).t;
         const isAdmin = can(userRole, "admin.settings",);
 
+        const b = ctx.body as typeof ctx.body & { tags?: unknown; metadata?: Record<string, unknown> };
         const updated = await svc.updatePost(
           ctx.params.id,
           {
-            title: ctx.body.title,
-            body: ctx.body.body,
-            visibility: ctx.body.visibility,
-            status: ctx.body.status,
-            category: ctx.body.category,
-            tags: ctx.body.tags,
-            metadata: ctx.body.metadata,
+            title: b.title,
+            body: b.body,
+            visibility: b.visibility as never,
+            status: b.status as never,
+            category: b.category,
+            tags: b.tags as never,
+            metadata: b.metadata as never,
           },
           userId,
           isAdmin,
@@ -204,10 +211,10 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .delete(`${prefix}/blog/posts/:id`, (ctx: any,) =>
+    .delete(`${prefix}/blog/posts/:id`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { userRole, } = extractAuth(ctx,);
-        const t = ctx.t as TranslatorFn | undefined;
+        const t = requestAuth(ctx,).t;
         const isAdmin = can(userRole, "admin.settings",);
 
         const ok = await svc.deletePost(ctx.params.id, userId, isAdmin,);

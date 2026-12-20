@@ -31,6 +31,7 @@ import { ProfessionsService, } from "../../rpg/crafting/professions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import {
@@ -69,9 +70,13 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
 
   return new Elysia({ name: "rpg-professions", },)
     // ── Assign discipline ─────────────────────────────────
-    .post(R, async (ctx: any,) => {
+    .post(R, async (ctx,) => {
       const body = ctx.body as { actorId: string };
-      const userId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+      const userId = await requireNsfwActorAccess(
+        database,
+        body.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().createProfession(ctx.body as never,);
@@ -94,8 +99,12 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Actor professions ─────────────────────────────────
-    .get(`${R}/actors/:actorId`, async (ctx: any,) => {
-      const userId = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
+    .get(`${R}/actors/:actorId`, async (ctx,) => {
+      const userId = await requireNsfwActorAccess(
+        database,
+        ctx.params.actorId,
+        requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+      );
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -115,14 +124,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Get profession ────────────────────────────────────
-    .get(`${R}/:id`, async (ctx: any,) => {
+    .get(`${R}/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }
@@ -141,14 +150,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Add XP ────────────────────────────────────────────
-    .post(`${R}/:id/xp`, async (ctx: any,) => {
+    .post(`${R}/:id/xp`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }
@@ -177,14 +186,14 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
       },
     },)
     // ── Specialize ────────────────────────────────────────
-    .post(`${R}/:id/specialize`, async (ctx: any,) => {
+    .post(`${R}/:id/specialize`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().getProfession(ctx.params.id,);
         if (
           !profession ||
-          !(await checkActorOwnership(database, profession.actorId, userId, ctx.userRole ?? null,))
+          !(await checkActorOwnership(database, profession.actorId, userId, requestAuth(ctx,).userRole,))
         ) {
           return notFoundResponse("Profession",);
         }

@@ -27,7 +27,7 @@ const PERFORMED_BY_REJECT = "performedBy must be derived from the authenticated 
  * beforeHandle: reject any request whose parsed body contains a `performedBy` key.
  * @param ctx
  */
-function rejectBodyImpersonation(ctx: any,): Response | undefined {
+function rejectBodyImpersonation(ctx: { body?: unknown },): Response | undefined {
   const body = ctx.body;
   if (!body || typeof body !== "object" || Array.isArray(body,)) { return; }
   if (Object.prototype.hasOwnProperty.call(body, "performedBy",)) {
@@ -38,7 +38,7 @@ function rejectBodyImpersonation(ctx: any,): Response | undefined {
 }
 
 async function runModerationAction(
-  ctx: any,
+  ctx: { body?: unknown },
   run: (auth: string, body: unknown,) => Promise<Response>,
 ): Promise<Response> {
   const auth = requireModerationAction(ctx,);
@@ -65,7 +65,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
     .post(
       `${prefix}/nsfw/moderation/block`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, reason, } = body as { targetUserId: string; reason: string };
           const block = await svc.blockUser(targetUserId, auth, reason,);
@@ -75,7 +75,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/nsfw/moderation/unblock`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, } = body as { targetUserId: string };
           await svc.unblockUser(targetUserId, auth, "",);
@@ -85,7 +85,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/nsfw/moderation/ban`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, reason, } = body as { targetUserId: string; reason: string };
           const ban = await svc.banUser(targetUserId, auth, reason,);
@@ -95,7 +95,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/nsfw/moderation/unban`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
           await svc.unbanUser(targetUserId, auth, reason ?? "",);
@@ -105,7 +105,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/nsfw/moderation/shadow`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
           const shadow = await svc.shadowUser(targetUserId, auth, reason ?? "",);
@@ -115,7 +115,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/nsfw/moderation/unshadow`,
-      (ctx: any,) =>
+      (ctx,) =>
         runModerationAction(ctx, async (auth, body,) => {
           const { targetUserId, reason, } = body as { targetUserId: string; reason?: string };
           await svc.unshadowUser(targetUserId, auth, reason ?? "",);

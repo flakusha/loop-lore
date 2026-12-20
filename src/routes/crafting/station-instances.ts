@@ -62,7 +62,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
   return new Elysia({ name: "crafting-station-instances", },)
     .post(
       `${prefix}/worlds/:worldId/crafting-stations/:stationDefId/instances`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
@@ -102,7 +102,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
     )
     .get(
       `${prefix}/worlds/:worldId/crafting-stations/:stationDefId/instances`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
@@ -121,7 +121,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
     )
     .get(
       `${prefix}/worlds/:worldId/crafting-stations/:stationDefId/instances/:instanceId`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
@@ -141,7 +141,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
     )
     .put(
       `${prefix}/worlds/:worldId/crafting-stations/:stationDefId/instances/:instanceId`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }
@@ -169,7 +169,7 @@ export function craftingStationInstancesRoutes({ database, }: { database: Db }, 
     )
     .delete(
       `${prefix}/worlds/:worldId/crafting-stations/:stationDefId/instances/:instanceId`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const denied = await resolveWorldOwner(database, ctx.params.worldId, userId,);
           if (denied) { return denied; }

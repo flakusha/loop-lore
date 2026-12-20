@@ -81,7 +81,7 @@ export async function loadChatsListViewModel(
       .offset(offset,)
       .execute(),
     database.selectFrom("chats",)
-      .select((eb: any,) => eb.fn.countAll().as("total",))
+      .select((eb: ExpressionBuilder<DB, "chats" | "worlds" | "locations">,) => eb.fn.countAll().as("total",))
       .where(visibleToViewer(viewer,),)
       .executeTakeFirst(),
   ],);
@@ -171,7 +171,9 @@ export async function loadChatsSearchViewModel(
 
   const [chatsResult, countRowResult,] = await Promise.allSettled([
     qb.limit(pageSize,).offset(offset,).execute(),
-    qb.clearOrderBy().select((eb: any,) => eb.fn.countAll().as("total" as any,)).executeTakeFirst(),
+    qb.clearOrderBy().select((eb: ExpressionBuilder<DB, "chats" | "worlds" | "locations">,) =>
+      eb.fn.countAll().as("total",)
+    ).executeTakeFirst(),
   ],);
 
   const chats = chatsResult.status === "fulfilled" ? chatsResult.value : [];

@@ -79,7 +79,7 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-autonomy", },)
     .get(
       `${prefix}/worlds/:worldId/autonomy`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const { worldId, } = ctx.params as { worldId: string };
         // Owner-scoped: the layers include budget caps, which is spend
@@ -148,7 +148,7 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/autonomy/control`,
-      async (ctx: any,) => autonomyControl(database, ctx,),
+      async (ctx,) => autonomyControl(database, ctx as Parameters<typeof autonomyControl>[1],),
       {
         ...controlSchema,
         response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, },
@@ -162,7 +162,7 @@ export function autonomyRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/worlds/:worldId/autonomy/actor/:actorId`,
-      async (ctx: any,) => setActorAutonomy(database, ctx,),
+      async (ctx,) => setActorAutonomy(database, ctx as Parameters<typeof setActorAutonomy>[1],),
       {
         ...actorOverrideSchema,
         response: { 200: t.Any(), ...routeAuthError(), 403: ErrorResponse, ...routeNotFoundError(), },

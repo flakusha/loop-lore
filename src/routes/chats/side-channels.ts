@@ -44,10 +44,10 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
       // NO template — migrate children are excluded).
       .get(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
 
           const access = await checkChatAccess(database, id, userId, userRole,);
@@ -77,7 +77,7 @@ export function sideChannelRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Create a side-channel: child chat inheriting parent type/mode/world/participants.
       .post(
         `${prefix}/chats/:id/side`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const id = (ctx.params as { id: string }).id;

@@ -31,6 +31,7 @@ import {
 } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
 
+import { requestAuth, } from "../http-utils/handler-context";
 import { wouldRemoveLastAdmin, } from "./last-admin";
 
 export { wouldRemoveLastAdmin, };
@@ -48,8 +49,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── User management ────────────────────────────────────
       .get(
         `${prefix}/admin/users`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -114,8 +115,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/admin/users/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async () => {
             const { id, } = ctx.params as { id: string };
             const user = await db
               .selectFrom("users",)
@@ -135,7 +136,7 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!user) {
               return jsonError({
-                message: ctx.t?.("admin.userNotFound",) ?? "User not found",
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -168,8 +169,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .patch(
         `${prefix}/admin/users/:id/role`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async (userId,) => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async (userId,) => {
             const { id, } = ctx.params as { id: string };
             const { role, } = ctx.body as { role: string };
 
@@ -194,7 +195,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (refused) {
               return jsonError({
-                message: ctx.t?.("admin.cannotDemoteLastAdmin",) ?? "Cannot demote the last admin account",
+                message: requestAuth(ctx,).t?.("admin.cannotDemoteLastAdmin",) ??
+                  "Cannot demote the last admin account",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
@@ -235,13 +237,13 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/admin/users/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.users", async (userId,) => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.users", async (userId,) => {
             const { id, } = ctx.params as { id: string };
 
             if (id === userId) {
               return jsonError({
-                message: ctx.t?.("admin.cannotDeleteSelf",) ?? "Cannot delete your own account",
+                message: requestAuth(ctx,).t?.("admin.cannotDeleteSelf",) ?? "Cannot delete your own account",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
@@ -265,7 +267,7 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (outcome === "missing") {
               return jsonError({
-                message: ctx.t?.("admin.userNotFound",) ?? "User not found",
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -273,7 +275,8 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (outcome === "refused") {
               return jsonError({
-                message: ctx.t?.("admin.cannotDeleteLastAdmin",) ?? "Cannot delete the last admin account",
+                message: requestAuth(ctx,).t?.("admin.cannotDeleteLastAdmin",) ??
+                  "Cannot delete the last admin account",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);

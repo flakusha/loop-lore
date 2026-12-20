@@ -35,10 +35,10 @@ let locationW1: string;
 let locationW2: string;
 
 /** Mount the real zone routes behind a session identity, as the app wires them. */
-function appFor(userId: string,): Elysia {
+function appFor(userId: string,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
-    .use(mapZoneRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(mapZoneRoutes({ database: db, config: {} as Config, },),);
 }
 
 /** Send a request to the zone routes as `userId`. */

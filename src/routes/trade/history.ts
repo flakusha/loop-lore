@@ -5,6 +5,7 @@ import { Elysia, t, } from "elysia";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireUserId, } from "../http-utils/responses";
 import { requireTradeWorldAccess, type TradeRoutesOptions, } from "./shared";
 
@@ -19,14 +20,14 @@ export function tradeHistoryRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
   return (
     new Elysia({ name: "trade-history", },)
       // ── Trade History ───────────────────────────────────────
-      .get(`${prefix}/worlds/:worldId/trade/history`, async (ctx: any,) => {
+      .get(`${prefix}/worlds/:worldId/trade/history`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }

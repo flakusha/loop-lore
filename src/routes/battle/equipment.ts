@@ -29,7 +29,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-equipment", },)
     .post(
       `${prefix}/battle/equipment/calculate`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { items: EquipmentItem[] };
           const modifiers = calculateEquipmentModifiers(body.items,);
@@ -49,7 +49,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/calculate-from-items`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const body = ctx.body as { itemIds: string[]; equipped?: Record<string, boolean> };
           if (!Array.isArray(body.itemIds,) || body.itemIds.length === 0) {
@@ -100,7 +100,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/can-equip`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             item: EquipmentItem;
@@ -125,7 +125,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/durability`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { item: EquipmentItem; damage: number };
           const updated = applyDurabilityDamage(body.item, body.damage,);
@@ -145,7 +145,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/equipment/repair`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             item: EquipmentItem;

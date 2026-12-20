@@ -43,10 +43,10 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-classifier-tags", },)
     .get(
       `${prefix}/chats/:id/classifier-tags`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const chatId = (ctx.params as { id: string }).id;
 
         const access = await checkChatSettingsAccess(database, chatId, userId, userRole,);
@@ -63,10 +63,10 @@ export function classifierTagRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/chats/:id/classifier-tags`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const chatId = (ctx.params as { id: string }).id;
         const { tags, } = ctx.body as typeof ClassifierTagsUpdateBody.static;
 

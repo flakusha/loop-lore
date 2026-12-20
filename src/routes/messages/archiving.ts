@@ -9,6 +9,7 @@ import { can, } from "../../users/permissions";
 import { notFound, } from "../../validation/middleware";
 import { ChatIdParams, ErrorResponse, MessageIdParams, SuccessResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { structuralReferences, } from "./message-fk-survey";
 import type { HandlerOpts, } from "./types";
 
@@ -27,7 +28,7 @@ function resolveArchiveRetentionDays(raw: string | undefined,): number {
 /**
  * @param opts
  * @param prefix
- * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { messages: { ":id": { ...; }; }; }; } & { ...; } & { ...; }, { ...; }, { ...; }>}
+ * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { messages: { ":id": { ...; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
 export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
@@ -35,7 +36,8 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-archiving", },)
     .post(
       `${prefix}/messages/:id/archive`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -46,7 +48,7 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
           .where("id", "=", id,)
           .executeTakeFirst();
 
-        if (!message) { return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",); }
+        if (!message) { return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",); }
         const chat = await database
           .selectFrom("chats",)
           .select("id",)
@@ -56,9 +58,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (
           !chat ||
           (!(await isChatOwner(database, message.chat_id, userId,)) &&
-            !can(ctx.userRole as string | null, "admin.chat",))
+            !can(reqAuth.userRole, "admin.chat",))
         ) {
-          return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",);
+          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
         }
 
         await database
@@ -73,7 +75,8 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/messages/:id/restore`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -84,7 +87,7 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
           .where("id", "=", id,)
           .executeTakeFirst();
 
-        if (!message) { return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",); }
+        if (!message) { return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",); }
         const chat = await database
           .selectFrom("chats",)
           .select("id",)
@@ -94,9 +97,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
         if (
           !chat ||
           (!(await isChatOwner(database, message.chat_id, userId,)) &&
-            !can(ctx.userRole as string | null, "admin.chat",))
+            !can(reqAuth.userRole, "admin.chat",))
         ) {
-          return notFound(ctx.t?.("messages.messageNotFound",) ?? "Message not found",);
+          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
         }
 
         await database
@@ -111,7 +114,8 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/chats/:id/messages/purge`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const { id: chatId, } = ctx.params as { id: string };
@@ -124,9 +128,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (
           !chat ||
-          (!(await isChatOwner(database, chatId, userId,)) && !can(ctx.userRole as string | null, "admin.chat",))
+          (!(await isChatOwner(database, chatId, userId,)) && !can(reqAuth.userRole, "admin.chat",))
         ) {
-          return notFound(ctx.t?.("messages.chatNotFound",) ?? "Chat not found",);
+          return notFound(reqAuth.t?.("messages.chatNotFound",) ?? "Chat not found",);
         }
 
         const retentionDays = resolveArchiveRetentionDays(await getConfigValue(database, "archive_retention_days",),);

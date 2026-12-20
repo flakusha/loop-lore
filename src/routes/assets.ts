@@ -81,13 +81,42 @@ import {
   notFoundResponse,
   requireUserId,
 } from "./http-utils";
-import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
+import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { applyGalleryAssetFilters, inheritedHiddenAssetIds, } from "./views/gallery";
 
-/** Auth-derived fields the batch handlers read (populated by createApp). */
-interface BatchAuthContext {
-  userRole: string | null;
-}
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 600
+/**
+ * Asset batch routes (gallery batch operations §7.7).
+ *
+ *   POST /api/assets/batch-download — server-side zip of the selected assets
+ *   POST /api/assets/download-all   — server-side zip of the gallery's current filter set
+ *   POST /api/assets/batch-delete   — delete the selected caller-owned assets
+ *   GET  /api/assets/preferences    — caller's download-naming override (null = admin default)
+ *   PUT  /api/assets/preferences    — set/clear the caller's download-naming override
+ *
+ * Gates on BOTH endpoints:
+ *   - Ownership/scope: download includes only assets the caller can access
+ *     (`canAccessAsset` — owner, public, shared-with, or admin); delete
+ *     follows the single-asset DELETE contract (owner-only, missing and
+ *     not-yours indistinguishable via `requireAssetOwner` semantics).
+ *     Inaccessible ids are silently skipped so neither response leaks which
+ *     arbitrary asset ids exist.
+ *   - NSFW rating visibility: an asset counts as NSFW when it is linked to an
+ *     actor whose `content_rating` is NSFW (`asset_links` → `actors`) —
+ *     assets carry no intrinsic rating column, so the actor link is the v1
+ *     rating signal. Callers who fail the NSFW gate (`canAccessNsfw`: config
+ *     toggle, age gate, moderation status) get those assets omitted. Delete
+ *     deliberately does not consult NSFW: ownership already restricts it to
+ *     the caller's own rows, and blocking owners from cleaning up their own
+ *     content has no visibility upside.
+ *   - Chat-encrypted assets are skipped in downloads (no chat context to
+ *     derive the key from); those download individually via /assets/:id/raw.
+ *
+ * The zip is built buffered with JSZip — the established export pattern in
+ * this repo (src/routes/export.ts) — bounded by the 200-id body cap.
+ */
 
 /**
  * Dedupe zip entry names: sanitize like the single-asset download path and
@@ -303,7 +332,7 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
           async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
-            const { userRole, } = ctx as unknown as BatchAuthContext;
+            const { userRole, } = requestAuth(ctx,);
             const body = ctx.body as typeof AssetBatchIdsBody.static;
             const ids = [...new Set(body.ids,),];
 
@@ -361,7 +390,7 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
           async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
-            const { userRole, } = ctx as unknown as BatchAuthContext;
+            const { userRole, } = requestAuth(ctx,);
             const body = ctx.body as typeof AssetDownloadAllBody.static;
             const isAdmin = can(userRole ?? null, "admin.character",);
 
@@ -496,7 +525,7 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
           async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
-            const { userRole, } = ctx as unknown as BatchAuthContext;
+            const { userRole, } = requestAuth(ctx,);
             if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
             const body = ctx.body as typeof AssetLifecycleSweepBody.static;
             const result = await pruneOrphanAssets({
@@ -518,7 +547,7 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
           async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
-            const { userRole, } = ctx as unknown as BatchAuthContext;
+            const { userRole, } = requestAuth(ctx,);
             if (!can(userRole ?? null, "admin.character",)) { return forbiddenResponse("Admin access required",); }
             const body = ctx.body as typeof AssetQuotaEvictBody.static;
             const lifecycle = config.assets.lifecycle;

@@ -86,10 +86,10 @@ export function moderationRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-moderation", },)
     .post(
       `${prefix}/chats/:id/moderate`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
         const chatId = (ctx.params as { id: string }).id;
         const body = ctx.body as typeof ChatModerateBody.static;
 

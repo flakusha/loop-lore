@@ -23,6 +23,7 @@ import {
   jsonResponse,
   requirePermissionUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @param opts
@@ -35,8 +36,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
   return (
     new Elysia({ name: "admin-providers", },)
       // ── Provider list (admin-gated) ────────────────────────
-      .get(`${prefix}/providers`, (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/providers`, (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
         const health = getHealthCache();
         const providers = Array.from(listProviders(), (p,) => {
@@ -60,8 +61,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
         },
       },)
       // ── Provider management ────────────────────────────────
-      .get(`${prefix}/admin/providers`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/providers`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const health = getHealthCache();
@@ -91,8 +92,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
           403: ErrorResponse,
         },
       },)
-      .get(`${prefix}/admin/providers/:name/models`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/providers/:name/models`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const providerName = ctx.params.name as string;
@@ -100,7 +101,7 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
         const health = getProviderHealth(providerName,);
         if (!health) {
           return jsonError({
-            message: ctx.t?.("admin.providerNotFound",) ?? "Provider not found",
+            message: requestAuth(ctx,).t?.("admin.providerNotFound",) ?? "Provider not found",
             status: HttpStatus.NotFound,
             code: ErrorCode.NotFound,
           },);
@@ -141,8 +142,8 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
           404: ErrorResponse,
         },
       },)
-      .post(`${prefix}/admin/providers/rescan`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .post(`${prefix}/admin/providers/rescan`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const results = await scanAllProviders(opts.database, { fallbacks: buildProviderFallbackMap(opts.config,), },);

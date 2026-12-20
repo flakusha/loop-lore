@@ -27,6 +27,7 @@ import { ErrorResponse, MessageForwardBody, } from "../../validation/schemas";
 import { Id, } from "../../validation/schemas/primitives";
 import { badRequestResponse, jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
 import type { HttpStatusCode, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { attachAttachmentsOrForbidden, enforceAgeGate, enforceNsfwConsentGate, } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
@@ -52,7 +53,8 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-forward", },)
     .post(
       `${prefix}/chats/:id/messages/:messageId/forward`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const reqAuth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: sourceChatId, messageId, } = ctx.params as { id: string; messageId: string };
@@ -64,13 +66,13 @@ export function forwardRoutes(opts: HandlerOpts, prefix = "/api",) {
           chatId: sourceChatId,
           messageId,
           actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: reqAuth.userRole,
         },);
 
         if (!loaded.ok) { return loaded.response; }
         const { plaintext, senderName, } = loaded;
 
-        const targetAccess = await checkChatAccess(database, targetChatId, actorId, ctx.userRole as string | null,);
+        const targetAccess = await checkChatAccess(database, targetChatId, actorId, reqAuth.userRole,);
         if (!targetAccess.ok) { return serviceErrorToResponse(targetAccess.error,); }
 
         // Send-time age gate (theme-5 AC6): a forward writes a user-attributed

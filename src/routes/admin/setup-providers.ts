@@ -22,6 +22,7 @@ import {
   requirePermissionUserId,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { badGatewayRejection, invalidPayloadOnError, validationRejection, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
@@ -37,8 +38,8 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // answer them with the same 400 the semantic validation returns.
       .onError(invalidPayloadOnError("Invalid provider payload",),)
       // -- Stored provider instances (no secrets) -------------
-      .get(`${prefix}/admin/setup/providers`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/setup/providers`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const providers = await listServerProviders(opts.database,);
@@ -57,8 +58,8 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- Create or update a provider instance ----------------
-      .post(`${prefix}/admin/setup/providers`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async (userId,) => {
+      .post(`${prefix}/admin/setup/providers`, async (ctx,) => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
           const body = ctx.body as Static<typeof AdminSetupProviderBody>;
 
           try {
@@ -106,8 +107,8 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // -- Delete a provider instance --------------------------
-      .delete(`${prefix}/admin/setup/providers/:name`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .delete(`${prefix}/admin/setup/providers/:name`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const name = ctx.params.name as string;

@@ -14,6 +14,7 @@ import {
 } from "../../validation/schemas";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -28,16 +29,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return (
     new Elysia({ name: "character-mood-state", },)
-      .get(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const worldId = ctx.query.worldId;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -45,7 +46,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
         const mood = await moodService.getMood(actorId, worldId,);
         if (!mood) {
           return jsonError({
-            message: ctx.t?.("characters.moodNotFound",) ?? "Mood not found",
+            message: requestAuth(ctx,).t?.("characters.moodNotFound",) ?? "Mood not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -64,16 +65,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const { worldId, happiness, baseMood, moodStability, } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -101,7 +102,7 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .put(`${prefix}/actors/:actorId/mood`, async (ctx: any,) => {
+      .put(`${prefix}/actors/:actorId/mood`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
@@ -114,9 +115,9 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           expressionModifiers,
         } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
@@ -143,16 +144,16 @@ export function stateRoutes(opts: HandlerOpts, prefix = "/api",) {
           tags: ["Character Mood",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/mood/delta`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/mood/delta`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (userId instanceof Response) { return userId; }
 
         const { actorId, } = ctx.params;
         const { worldId, delta, } = ctx.body;
 
-        if (!(await checkActorOwnership(database, actorId, userId, ctx.userRole as string | null,))) {
+        if (!(await checkActorOwnership(database, actorId, userId, requestAuth(ctx,).userRole,))) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: requestAuth(ctx,).t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }

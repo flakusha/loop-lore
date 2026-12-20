@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
@@ -13,6 +12,7 @@ import {
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, } from "../http-utils.js";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @param opts
@@ -24,14 +24,14 @@ export function blogModerationRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-moderation", },)
-    .patch(`${prefix}/blog/comments/:id/moderate`, async (ctx: any,) => {
+    .patch(`${prefix}/blog/comments/:id/moderate`, async (ctx,) => {
       const { userRole, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "errors.forbidden", status: HttpStatus.Forbidden, t, },);
       }
 
-      const { status, } = ctx.body;
+      const status = ctx.body.status as never;
       if (!["visible", "hidden", "deleted",].includes(status,)) {
         return jsonError({
           message: "errors.invalidInput",
@@ -64,9 +64,9 @@ export function blogModerationRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog", "Moderation",],
       },
     },)
-    .patch(`${prefix}/blog/posts/:id/moderate`, async (ctx: any,) => {
+    .patch(`${prefix}/blog/posts/:id/moderate`, async (ctx,) => {
       const { userRole, userId, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
       if (!userId) {
         return jsonError({ message: "errors.unauthorized", status: HttpStatus.Unauthorized, t, },);
       }
@@ -75,7 +75,7 @@ export function blogModerationRoutes(opts: HandlerOpts, prefix = "/api",) {
         return jsonError({ message: "errors.forbidden", status: HttpStatus.Forbidden, t, },);
       }
 
-      const { status, } = ctx.body;
+      const status = ctx.body.status as never;
       if (
         !["draft", "published", "hidden", "disabled",].includes(status,)
       ) {

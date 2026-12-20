@@ -25,6 +25,7 @@ import { can, } from "../../users/permissions";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { withOwnerAuth, } from "../http-utils/auth-narrowing";
+import { requestAuth, } from "../http-utils/handler-context";
 import { taggedErrorBoundary, } from "../http-utils/tagged-boundary";
 import type { ErrorStatusMap, } from "../http-utils/tagged-boundary";
 
@@ -119,7 +120,7 @@ function actorOwnerCheck(
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
+export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix = "/api",) {
   return (
     new Elysia({ name: "actor-items-gameplay", },)
       // Expected business denials arrive as thrown tagged errors (see
@@ -127,13 +128,13 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
       // its HTTP status in one place and answers every other throw with a
       // logged, sanitized 500. Registered on the family instance, so it
       // scopes to the routes below and never swallows other families' errors.
-      .onError(({ error, }: any,) =>
+      .onError(({ error, }: { error: unknown },) =>
         taggedErrorBoundary<ActorItemError>({
           module: "routes.actor-items",
           statusByTag: ACTOR_ITEM_ERROR_STATUS,
         },)(error,)
       )
-      .post(`${prefix}/actors/:actorId/items/:itemId/equip`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/equip`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const res = await new ActorItemsService(database,).equip(ctx.params.actorId, ctx.params.itemId,);
           return jsonResponse(res,);
@@ -154,7 +155,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/items/:itemId/unequip`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/unequip`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const res = await new ActorItemsService(database,).unequip(ctx.params.actorId, ctx.params.itemId,);
           return jsonResponse(res,);
@@ -170,7 +171,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         },
         detail: { summary: "Unequip actor item", description: "Unequip an actor item.", tags: ["Actor Items",], },
       },)
-      .get(`${prefix}/actors/:actorId/items/equipped`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/items/equipped`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const items = await new ActorItemsService(database,).getEquipped(ctx.params.actorId,);
           return jsonResponse(items,);
@@ -183,7 +184,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .get(`${prefix}/actors/:actorId/items/carry`, async (ctx: any,) => {
+      .get(`${prefix}/actors/:actorId/items/carry`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const status = await new ActorItemsService(database,).getCarryStatus(ctx.params.actorId,);
           return jsonResponse(status,);
@@ -197,13 +198,13 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async (userId,) => {
           const { toActorId, quantity, } = ctx.body as { toActorId: string; quantity: number };
           // The destination receives a new or stacked inventory row, so it needs
           // the same owner gate as the source. The shared check also answers an
           // unknown target with 404 instead of leaving an orphaned item row.
-          const targetDenied = await resolveActorOwner(database, toActorId, userId, ctx.userRole as string | null,);
+          const targetDenied = await resolveActorOwner(database, toActorId, userId, requestAuth(ctx,).userRole,);
           if (targetDenied) { return targetDenied; }
           const res = await new ActorItemsService(database,).transfer(
             ctx.params.actorId,
@@ -230,7 +231,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-      .post(`${prefix}/actors/:actorId/items/:itemId/use`, async (ctx: any,) => {
+      .post(`${prefix}/actors/:actorId/items/:itemId/use`, async (ctx,) => {
         return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
           const res = await useConsumableOutsideBattle({ database, }, {
             actorId: ctx.params.actorId,
@@ -276,5 +277,5 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
           tags: ["Actor Items",],
         },
       },)
-  ) as unknown as Elysia;
+  );
 }

@@ -12,6 +12,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { getLogger, type Logger, } from "../../logger";
 import type { HandlerOpts, } from "../actor-auth";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 
 const R_SUFFIX = "/npc-movement";
 
@@ -44,7 +45,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = () => new NpcMovementIndicatorService(opts.database,);
   const R = `${prefix}${R_SUFFIX}`;
   return new Elysia({ name: "npc-movement", },)
-    .post(`${R}/events`, async (ctx: any,) => {
+    .post(`${R}/events`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
@@ -63,7 +64,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError("Message not found", 404,);
         }
 
-        const access = await checkChatAccess(opts.database, message.chat_id, userId, ctx.userRole as string | null,);
+        const access = await checkChatAccess(opts.database, message.chat_id, userId, requestAuth(ctx,).userRole,);
         if (!access.ok) {
           return jsonError("Chat not found", 404,);
         }
@@ -82,14 +83,14 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     },)
     // ── Get movement events ────────────────────────────────
-    .get(`${R}/events`, async (ctx: any,) => {
+    .get(`${R}/events`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const query = ctx.query as { chatId: string; actorId?: string; since?: string; limit?: number };
 
       // Verify chat access
-      const access = await checkChatAccess(opts.database, query.chatId, userId, ctx.userRole as string | null,);
+      const access = await checkChatAccess(opts.database, query.chatId, userId, requestAuth(ctx,).userRole,);
       if (!access.ok) {
         return jsonError("Chat not found", 404,);
       }
@@ -109,7 +110,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     },)
     // ── Get recent movements ───────────────────────────────
-    .get(`${R}/recent/:chatId`, async (ctx: any,) => {
+    .get(`${R}/recent/:chatId`, async (ctx,) => {
       const userId = await requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
 
@@ -117,7 +118,7 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
       const query = ctx.query as { limit?: number };
 
       // Verify chat access
-      const access = await checkChatAccess(opts.database, chatId, userId, ctx.userRole as string | null,);
+      const access = await checkChatAccess(opts.database, chatId, userId, requestAuth(ctx,).userRole,);
       if (!access.ok) {
         return jsonError("Chat not found", 404,);
       }

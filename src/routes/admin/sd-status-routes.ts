@@ -16,6 +16,7 @@ import { getConfigValue, } from "../../admin/config";
 import { sdServerAuthHeaders, } from "../../generation/image-engine/sd-server-jobs";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** One sd.cpp-family instance to probe in the discovery sweep. */
@@ -196,8 +197,8 @@ export function sdStatusDiscoveryRoutes(
 ) {
   return (
     new Elysia({ name: cfg.pluginName, },)
-      .get(`${prefix}/admin/sd-status/${cfg.segment}`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/sd-status/${cfg.segment}`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const candidates = await discoveryCandidates(cfg, opts,);

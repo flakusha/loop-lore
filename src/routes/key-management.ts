@@ -27,6 +27,7 @@ import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -42,7 +43,7 @@ function log(): Logger {
 export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "key-management", },)
     // ── List actor keys ────────────────────────────────────────
-    .get(`${prefix}/keys`, (ctx: any,) =>
+    .get(`${prefix}/keys`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         try {
           const keys = await listActorKeys(database, userId,);
@@ -50,7 +51,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
         } catch (error) {
           log().error(`Failed to list keys for actor ${userId}: ${String(error,)}`,);
           return jsonError({
-            message: ctx.t?.("crypto.keyListFailed",) ?? "Failed to list keys",
+            message: requestAuth(ctx,).t?.("crypto.keyListFailed",) ?? "Failed to list keys",
             status: HttpStatus.InternalServerError,
           },);
         }
@@ -68,12 +69,12 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
     // ── Generate new named key ─────────────────────────────────
     .post(
       `${prefix}/keys`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as { name: string };
           if (!body.name || typeof body.name !== "string" || body.name.trim().length === 0) {
             return jsonError({
-              message: ctx.t?.("crypto.keyNameRequired",) ?? "Key name is required",
+              message: requestAuth(ctx,).t?.("crypto.keyNameRequired",) ?? "Key name is required",
               status: HttpStatus.BadRequest,
             },);
           }
@@ -82,7 +83,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
             const smk = getSmk();
             if (!smk) {
               return jsonError({
-                message: ctx.t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
+                message: requestAuth(ctx,).t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
                 status: HttpStatus.InternalServerError,
               },);
             }
@@ -104,7 +105,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
           } catch (error) {
             log().error(`Failed to generate key for actor ${userId}: ${String(error,)}`,);
             return jsonError({
-              message: ctx.t?.("crypto.keyGenerateFailed",) ?? "Failed to generate key",
+              message: requestAuth(ctx,).t?.("crypto.keyGenerateFailed",) ?? "Failed to generate key",
               status: HttpStatus.InternalServerError,
             },);
           }
@@ -123,13 +124,13 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
       },
     )
     // ── Rotate primary key ─────────────────────────────────────
-    .post(`${prefix}/keys/rotate`, (ctx: any,) =>
+    .post(`${prefix}/keys/rotate`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         try {
           const smk = getSmk();
           if (!smk) {
             return jsonError({
-              message: ctx.t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
+              message: requestAuth(ctx,).t?.("crypto.encryptionNotConfigured",) ?? "Encryption not configured",
               status: HttpStatus.InternalServerError,
             },);
           }
@@ -166,7 +167,7 @@ export function keyManagementRoutes({ database, }: { database: Kysely<DB> }, pre
     // ── Revoke key (irreversible) ──────────────────────────────
     .delete(
       `${prefix}/keys/:id`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const keyId = (ctx.params as { id: string }).id;
 

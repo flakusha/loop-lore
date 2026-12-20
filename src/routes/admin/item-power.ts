@@ -12,6 +12,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** Default rows returned when the caller does not ask for a specific top-N. */
@@ -45,8 +46,8 @@ export function itemPowerRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     new Elysia({ name: "admin-item-power", },)
       .get(
         `${prefix}/admin/worlds/:id/items/power-audit`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id: worldId, } = ctx.params as { id: string };
 
             const url = new URL(ctx.request.url,);

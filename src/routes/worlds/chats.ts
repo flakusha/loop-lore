@@ -77,7 +77,7 @@ export function chatsRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-chats", },)
     .get(
       `${prefix}/worlds/:worldId/chats`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const locationId = (ctx.query?.locationId as string | undefined) ?? null;
         return handleListWorldChats(database, ctx.params.worldId as string, userId, userRole, locationId,);

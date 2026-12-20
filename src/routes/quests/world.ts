@@ -11,6 +11,7 @@ import {
   QuestResponse,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleCreateQuest, handleListQuests, } from "./handlers";
 export const WorldQuestListResponse = ListResponse(QuestResponse,);
 
@@ -22,9 +23,9 @@ export const WorldQuestListResponse = ListResponse(QuestResponse,);
  */
 export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "quests-world", },)
-    .get(`${prefix}/worlds/:worldId/quests`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/quests`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const pagination = parsePaginationParams(
         { page: ctx.query?.page, size: ctx.query?.pageSize, },
         { defaultPageSize: 20, },
@@ -55,9 +56,9 @@ export function questWorldRoutes({ database, }: { database: Kysely<DB> }, prefix
     },)
     .post(
       `${prefix}/worlds/:worldId/quests`,
-      async (ctx: any,) => {
-        const userId = ctx.userId as string | null;
-        const userRole = ctx.userRole as string | null;
+      async (ctx,) => {
+        const { userId, } = requestAuth(ctx,);
+        const { userRole, } = requestAuth(ctx,);
         return handleCreateQuest(
           database,
           ctx.params.worldId as string,

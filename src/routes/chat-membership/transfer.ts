@@ -7,6 +7,7 @@ import { recordLocationChange, } from "../../chat/service/location-events";
 import { ensureSectionForLocation, } from "../../chat/service/section-transition";
 import { autoSyncChatBackground, } from "../chat-backgrounds";
 import { forbiddenResponse as forbidden, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -23,10 +24,10 @@ export function transferRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Transfer chat to new location ────────────────────────
       .post(
         `${prefix}/chats/:id/transfer`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
 
           const chatId = (ctx.params as { id: string }).id;
           const body = ctx.body as { locationId: string };

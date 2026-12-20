@@ -29,6 +29,7 @@ import { getXpHistory, } from "../../rpg/service/xp";
 import { levelFromXp, xpToNextLevel, } from "../../rpg/xp";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -47,7 +48,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
   return (
     new Elysia({ name: "rpg-xp-loot", },)
       // ── XP: award ──────────────────────────────────────────
-      .post(`${R}/xp/award`, (ctx: any,) =>
+      .post(`${R}/xp/award`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           const body = ctx.body as {
             actorId: string;
@@ -61,7 +62,11 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             currentXp?: number;
           };
 
-          const actorId = await requireNsfwActorAccess(database, body.actorId, ctx,);
+          const actorId = await requireNsfwActorAccess(
+            database,
+            body.actorId,
+            requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+          );
           if (typeof actorId !== "string") { return actorId; }
 
           // Per-world rpg_xp opt-in (FEAT-gate-xp): an explicit worldId that is
@@ -103,12 +108,16 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },
       },)
       // ── XP: history ────────────────────────────────────────
-      .get(`${R}/xp/history`, (ctx: any,) =>
+      .get(`${R}/xp/history`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           try {
             const { actorId, limit, } = ctx.query as { actorId?: string; limit?: string };
             if (!actorId) { return jsonError("actorId query param required", 400,); }
-            const actorErr = await requireNsfwActorAccess(database, actorId, ctx,);
+            const actorErr = await requireNsfwActorAccess(
+              database,
+              actorId,
+              requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+            );
             if (typeof actorErr !== "string") { return actorErr; }
             const rows = await getXpHistory(deps, actorId, limit ? Number(limit,) : 50,);
             return jsonResponse({ entries: rows, },);
@@ -129,7 +138,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },
       },)
       // ── XP: level ──────────────────────────────────────────
-      .post(`${R}/xp/level`, (ctx: any,) =>
+      .post(`${R}/xp/level`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           try {
             const body = ctx.body as { xp: number };
@@ -148,7 +157,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },
       },)
       // ── XP: next level ─────────────────────────────────────
-      .post(`${R}/xp/next`, (ctx: any,) =>
+      .post(`${R}/xp/next`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           try {
             const body = ctx.body as { currentLevel: number; currentXp: number };
@@ -168,7 +177,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },
       },)
       // ── Loot: generate ─────────────────────────────────────
-      .post(`${R}/loot/generate`, (ctx: any,) =>
+      .post(`${R}/loot/generate`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           try {
             const body = ctx.body as {
@@ -194,7 +203,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         },
       },)
       // ── Loot: persist ──────────────────────────────────────
-      .post(`${R}/loot/persist`, (ctx: any,) =>
+      .post(`${R}/loot/persist`, (ctx,) =>
         withUserAuth(ctx, async (_userId,) => {
           try {
             const body = ctx.body as {
@@ -209,7 +218,11 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             // actor (or by admin/solo). Location drops are world-scoped and
             // covered by the world's own guards downstream.
             if (body.actorId) {
-              const actorErr = await requireNsfwActorAccess(database, body.actorId, ctx,);
+              const actorErr = await requireNsfwActorAccess(
+                database,
+                body.actorId,
+                requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
+              );
               if (typeof actorErr !== "string") { return actorErr; }
             }
 

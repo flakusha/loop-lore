@@ -20,6 +20,7 @@ import { getLogger, type Logger, } from "../logger";
 import { getRuntimeNsfwConfig, type NsfwRuntimeConfig, updateRuntimeNsfwConfig, } from "../nsfw/runtime-config";
 import { can, } from "../users/permissions";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -42,10 +43,10 @@ interface NsfwAdminConfig {
 export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "admin-nsfw", },)
     // ── Get NSFW config ───────────────────────────────────
-    .get(`${prefix}/admin/nsfw`, (ctx: any,) => {
+    .get(`${prefix}/admin/nsfw`, (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
       }
@@ -71,10 +72,10 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
     // ── Update NSFW config ────────────────────────────────
     .put(
       `${prefix}/admin/nsfw`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = ctx.userRole as string | null;
+        const userRole = requestAuth(ctx,).userRole as string | null;
         if (!can(userRole, "admin.settings",)) {
           return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
         }
@@ -114,10 +115,10 @@ export function adminNsfwRoutes({ database, }: { database: Kysely<DB> }, prefix 
       },
     )
     // ── List character NSFW policies ──────────────────────
-    .get(`${prefix}/admin/nsfw/policy`, async (ctx: any,) => {
+    .get(`${prefix}/admin/nsfw/policy`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = requestAuth(ctx,).userRole as string | null;
       if (!can(userRole, "admin.settings",)) {
         return jsonError({ message: "Forbidden", status: HttpStatus.Forbidden, },);
       }

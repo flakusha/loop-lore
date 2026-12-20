@@ -6,6 +6,7 @@ import { SeductionService, } from "../../rpg/seduction/service";
 import type { ReputationTier, } from "../../schemas";
 import { NsfwSeductionAttemptBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   checkNsfwTargetAccess,
   log,
@@ -28,7 +29,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-seduction", },)
       .get(
         `${prefix}/nsfw/desire/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -45,7 +46,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/nsfw/desire/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -67,7 +68,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/nsfw/skills/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -84,7 +85,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/seduction/attempt`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -96,7 +97,10 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
             const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
             if (typeof ownership !== "string") { return ownership; }
 
-            if (targetId && !(await checkNsfwTargetAccess(database, targetId, userId, ctx.userRole ?? null, chatId,))) {
+            if (
+              targetId &&
+              !(await checkNsfwTargetAccess(database, targetId, userId, requestAuth(ctx,).userRole, chatId,))
+            ) {
               return jsonError("Forbidden", 403,);
             }
 
@@ -126,7 +130,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/nsfw/arousal/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -144,7 +148,7 @@ export function seductionRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/arousal/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);

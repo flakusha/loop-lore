@@ -6,6 +6,7 @@ import { checkChatAccess, } from "../../chat/service";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { collectChatExport, } from "./collect";
 import { formatHtml, formatJson, formatJsonl, formatMarkdown, formatPlainText, } from "./format";
 import type { HandlerOpts, } from "./types";
@@ -20,13 +21,15 @@ import type { HandlerOpts, } from "./types";
 export function exportChatRoute({ database, config, }: HandlerOpts, prefix = "/api",) {
   return new Elysia().get(
     `${prefix}/chats/:id/export`,
-    async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
+    async (ctx,) => {
+      const auth = requestAuth(ctx,);
+      const userId = requireUserId(auth,);
       if (typeof userId !== "string") { return userId; }
-      const userRole = ctx.userRole as string | null;
+      const userRole = auth.userRole;
 
-      const chatId = ctx.params.id as string;
-      const format = (ctx.query.format as string) ?? "markdown";
+      const chatId = ctx.params.id;
+      const query = ctx.query as { format?: string } | undefined;
+      const format = query?.format ?? "markdown";
 
       // Verify chat exists and user has access (owner/admin/solo/participant)
       const access = await checkChatAccess(database, chatId, userId, userRole,);

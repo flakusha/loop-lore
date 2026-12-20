@@ -6,6 +6,7 @@ import { getScheduler, } from "../../cron/registry";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -14,10 +15,11 @@ import type { AdminRouteOpts, } from "./types";
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { admin: { cron: { jobs: { ...; }; }; }; }; } & { ...; }, { ...; }, { ...; }>}
  */
 export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
-  const requireAdmin = (ctx: any,) => {
-    if (!can(ctx.userRole, "admin.system",)) {
+  const requireAdmin = (ctx: unknown,) => {
+    const auth = requestAuth(ctx,);
+    if (!can(auth.userRole, "admin.system",)) {
       return jsonError({
-        message: ctx.t?.("admin.adminAccessRequired",) ?? "Admin access required",
+        message: auth.t?.("admin.adminAccessRequired",) ?? "Admin access required",
         status: HttpStatus.Forbidden,
         code: ErrorCode.Forbidden,
       },);
@@ -38,7 +40,7 @@ export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
   return (
     new Elysia({ name: "admin-cron", },)
       // ── Job status list ────────────────────────────────
-      .get(`${prefix}/admin/cron/jobs`, async (ctx: any,) => {
+      .get(`${prefix}/admin/cron/jobs`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         extractAuth(ctx,);
@@ -53,7 +55,7 @@ export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       // ── Manual job trigger ─────────────────────────────
-      .post(`${prefix}/admin/cron/jobs/:name/run`, async (ctx: any,) => {
+      .post(`${prefix}/admin/cron/jobs/:name/run`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         extractAuth(ctx,);

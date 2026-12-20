@@ -64,7 +64,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
   return (
     new Elysia({ name: "rpg-crafting-stations", },)
       // ── List station definitions ────────────────────────
-      .get(`${R}/stations`, async (ctx: any,) => {
+      .get(`${R}/stations`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldId = ctx.query.worldId as string | undefined;
@@ -77,7 +77,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         detail: { summary: "List station definitions", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station definition ───────────────────────
-      .post(`${R}/stations`, async (ctx: any,) => {
+      .post(`${R}/stations`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as {
@@ -120,7 +120,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         detail: { summary: "Create station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Get station definition ──────────────────────────
-      .get(`${R}/stations/:id`, async (ctx: any,) => {
+      .get(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -132,7 +132,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         detail: { summary: "Get station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station definition ───────────────────────
-      .patch(`${R}/stations/:id`, async (ctx: any,) => {
+      .patch(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -151,7 +151,7 @@ export function craftingStationRoutes(opts: HandlerOpts, prefix = "/api",): Elys
         detail: { summary: "Update station definition", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station definition ───────────────────────
-      .delete(`${R}/stations/:id`, async (ctx: any,) => {
+      .delete(`${R}/stations/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;

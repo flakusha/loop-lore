@@ -128,7 +128,7 @@ export async function handleCreateQuest(
     description: (body.description as string) ?? null,
     type: (body.type as QuestTypeEnum) ?? "collection",
     category: (body.category as QuestCategoryEnum) ?? "side",
-    config: (body.config || {}) as unknown as QuestConfig,
+    config: (body.config ?? {}) as QuestConfig,
     target: Number(body.target,) || 10,
     priority: Number(body.priority,) || 0,
     deadline: (body.deadline as string) ?? undefined,

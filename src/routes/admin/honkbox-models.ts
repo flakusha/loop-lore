@@ -26,7 +26,7 @@
  * the endpoint URL) and `data` passes through a route-layer scrub dropping
  * URL/path/credential-shaped keys, since the bridge returns parsed `unknown`.
  */
-import { type Context, Elysia, type Static, t, } from "elysia";
+import { Elysia, type Static, t, } from "elysia";
 import { scanAllProviders, } from "../../admin/provider-health";
 import {
   getHonkboxCapabilities,
@@ -53,11 +53,38 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
+import type { PermissionGuardCtx, } from "../http-utils/auth-narrowing";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 446
+// Cohesive honkbox admin surface: lifecycle reads and catalog/download proxies
+// share the scrubbed view types and one plugin registration; a route split is
+// tracked as a follow-up.
+/**
+ * GET /api/v1/admin/honkbox/models|catalog|fit|downloads — read-only admin
+ * surface over the L1 model-lifecycle bridge (PLAN-honkbox-model-lifecycle
+ * endpoint and cached-probe seams, and an explicit unavailable state at
+ * HTTP 200 — never a 500, never fake-empty success. The bridge reads stay
+ * GET-only; the only writes are the cycle-3 download create/cancel proxies.
+ *
+ * Cycle 2b/3/4 proxies (via the honkbox catalog/download clients): remote
+ * catalog search/detail reads gated on advertised `model_catalog_search`
+ * sources, managed-download create gated on an advertised implemented
+ * and cancel gated on the advertised cancel flag with upstream
+ * 204/404/409 passed through. Progress stays the honkbox poll contract
+ * (no SSE); a poll-observed `done` triggers one provider rescan per
+ * download id (cycle 4, see observeDoneDownloads).
+ *
+ * Bridge `detail` strings are never forwarded (a transport error can embed
+ * the endpoint URL) and `data` passes through a route-layer scrub dropping
+ * URL/path/credential-shaped keys, since the bridge returns parsed `unknown`.
+ */
+
 /** Auth fields populated by the global derive; tests inject the same shape. */
-type Ctx = Context & AuthContext;
+type Ctx = PermissionGuardCtx;
 
 /** Route params for the two per-item reads; absent on the list reads. */
 type ParamCtx = Ctx & { readonly params?: Readonly<Record<string, string>> };
@@ -548,7 +575,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
   return new Elysia({ name: "admin-honkbox-models", },)
     .get(
       `${prefix}/admin/honkbox/models`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "models", (bridge,) => bridge.listModels(),),
+      (ctx,) => handleRead(ctx, opts, "models", (bridge,) => bridge.listModels(),),
       {
         detail: {
           summary: "List honkbox installed models",
@@ -560,7 +587,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/catalog`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "catalog", (bridge,) => bridge.listCatalog(),),
+      (ctx,) => handleRead(ctx, opts, "catalog", (bridge,) => bridge.listCatalog(),),
       {
         detail: {
           summary: "List honkbox curated catalog",
@@ -572,7 +599,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/fit`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "fit", (bridge,) => bridge.getFit(),),
+      (ctx,) => handleRead(ctx, opts, "fit", (bridge,) => bridge.getFit(),),
       {
         detail: {
           summary: "Read honkbox host fit advice",
@@ -584,7 +611,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/models/:slug/fit`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "modelFit", (bridge, slug,) => bridge.getModelFit(slug,),),
+      (ctx,) => handleRead(ctx, opts, "modelFit", (bridge, slug,) => bridge.getModelFit(slug,),),
       {
         detail: {
           summary: "Read honkbox fit for one model slug",
@@ -596,7 +623,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/downloads`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "downloads", (bridge,) => bridge.listDownloads(),),
+      (ctx,) => handleRead(ctx, opts, "downloads", (bridge,) => bridge.listDownloads(),),
       {
         detail: {
           summary: "List honkbox download jobs",
@@ -608,7 +635,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/downloads/:id`,
-      (ctx,) => handleRead(ctx as unknown as ParamCtx, opts, "download", (bridge, id,) => bridge.getDownload(id,),),
+      (ctx,) => handleRead(ctx, opts, "download", (bridge, id,) => bridge.getDownload(id,),),
       {
         detail: {
           summary: "Read one honkbox download job",
@@ -620,7 +647,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/model-catalog/search`,
-      (ctx,) => handleCatalogSearch(ctx as unknown as SearchCtx, opts,),
+      (ctx,) => handleCatalogSearch(ctx, opts,),
       {
         detail: {
           summary: "Search the honkbox remote model catalog",
@@ -634,7 +661,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .get(
       `${prefix}/admin/honkbox/model-catalog/:source/*`,
-      (ctx,) => handleCatalogDetail(ctx as unknown as ParamCtx, opts,),
+      (ctx,) => handleCatalogDetail(ctx, opts,),
       {
         detail: {
           summary: "Read one honkbox remote catalog model",
@@ -647,7 +674,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .post(
       `${prefix}/admin/honkbox/downloads`,
-      (ctx,) => handleDownloadCreate(ctx as unknown as CreateCtx, opts,),
+      (ctx,) => handleDownloadCreate(ctx, opts,),
       {
         detail: {
           summary: "Create a honkbox managed download",
@@ -661,7 +688,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .post(
       `${prefix}/admin/honkbox/downloads/verify`,
-      (ctx,) => handleDownloadVerify(ctx as unknown as VerifyCtx, opts,),
+      (ctx,) => handleDownloadVerify(ctx, opts,),
       {
         detail: {
           summary: "Verify one honkbox managed download file",
@@ -675,7 +702,7 @@ export function honkboxModelsRoutes(opts: HonkboxModelsRouteOpts, prefix = "/api
     )
     .delete(
       `${prefix}/admin/honkbox/downloads/:id`,
-      (ctx,) => handleDownloadCancel(ctx as unknown as ParamCtx, opts,),
+      (ctx,) => handleDownloadCancel(ctx, opts,),
       {
         detail: {
           summary: "Cancel a honkbox managed download",

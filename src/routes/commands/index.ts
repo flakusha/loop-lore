@@ -29,6 +29,7 @@ import { type CommandValveSpec, valveSpecs, } from "../../assistant/commands/val
 import { type DB, getDatabase, } from "../../db/index";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas/primitives";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { fetchChatAndRole, } from "../messages/command-context";
 
 interface CommandDescriptor {
@@ -66,11 +67,10 @@ export function commandsRoutes(opts: { prefix?: string; database?: Kysely<DB> },
     .get(
       `${prefix}/commands`,
       async (ctx,) => {
-        const userId = requireUserId(ctx as unknown as Parameters<typeof requireUserId>[0],);
+        const userId = requireUserId(requestAuth(ctx,),);
         if (typeof userId !== "string") { return userId; }
-        const chatId = typeof (ctx.query as { chatId?: unknown } | undefined)?.chatId === "string"
-          ? (ctx.query as { chatId: string }).chatId
-          : undefined;
+        const query = ctx.query as { chatId?: unknown } | undefined;
+        const chatId = typeof query?.chatId === "string" ? query.chatId : undefined;
 
         const data: CommandDescriptor[] = listCommands().map((name,) => ({
           name,

@@ -158,7 +158,7 @@ function makeApp(db: Db, userId: string | null,): Elysia {
   }
 
   app
-    .onBeforeHandle((ctx: any,) =>
+    .onBeforeHandle((ctx,) =>
       idem.beforeHandle({
         request: ctx.request,
         route: ctx.route,
@@ -166,7 +166,7 @@ function makeApp(db: Db, userId: string | null,): Elysia {
         userId: userId ?? null,
       },)
     )
-    .onAfterHandle((ctx: any,) => {
+    .onAfterHandle((ctx,) => {
       const requestId = ctx.requestId as string | undefined;
       if (!requestId) { return; }
       if (!(ctx.response instanceof Response) || ctx.response.status >= 300) {

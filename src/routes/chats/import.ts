@@ -50,7 +50,7 @@ export function chatImportRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "chats-import", },).post(
     `${prefix}/chats/import`,
     async (ctx,) => {
-      const c = ctx as unknown as Ctx;
+      const c = ctx as Ctx;
       const userId = requireUserId(c,);
       if (typeof userId !== "string") { return userId; }
       if (!can(c.userRole, "chat.create",)) {

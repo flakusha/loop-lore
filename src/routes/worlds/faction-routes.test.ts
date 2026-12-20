@@ -40,13 +40,13 @@ let traders = "";
 let foreignFaction = "";
 
 /** Mount the real routes behind a session identity; null means unauthenticated. */
-function appFor(userId: string | null,): Elysia {
+function appFor(userId: string | null,) {
   return new Elysia()
     .derive({ as: "scoped", }, () => ({
       userId,
       userRole: userId === null ? null : "user",
     }),)
-    .use(factionRoutes({ database: db, config: {} as Config, },),) as unknown as Elysia;
+    .use(factionRoutes({ database: db, config: {} as Config, },),);
 }
 
 function request(

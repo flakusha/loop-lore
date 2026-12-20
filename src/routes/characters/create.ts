@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { linkAsset, } from "../../assets/service/links";
 import { ActorType, AgentType, AssetLinkEntity, } from "../../db/enums";
-import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import { jsonStringifyOr, uid, } from "../../utils";
 import {
@@ -12,7 +11,7 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { forbiddenResponse, jsonCreated, requireUserId, } from "../http-utils";
-import type { AuthContext as CanonicalAuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 import {
   attachVoiceSample,
@@ -20,12 +19,6 @@ import {
   VOICE_DESCRIPTION_MAX_CHARS,
   voiceAttachError,
 } from "./voice";
-
-/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext extends CanonicalAuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /** Voice fields accepted alongside the base actor body. */
 const VoiceCreateBody = t.Object({
@@ -49,11 +42,11 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/actors`,
       async (ctx,) => {
-        const c = ctx as unknown as Ctx;
-        const userId = requireUserId(c,);
+        const auth = requestAuth(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
-        if (!can(c.userRole, "character.create",)) {
-          return forbiddenResponse(c.t?.("errors.forbidden",) ?? "Forbidden",);
+        if (!can(auth.userRole, "character.create",)) {
+          return forbiddenResponse(auth.t?.("errors.forbidden",) ?? "Forbidden",);
         }
 
         const {
@@ -73,11 +66,17 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           systemPrompt,
         } = ctx.body;
 
-        const assetId = (ctx.body as { assetId?: string | null }).assetId ?? null;
-        const { voiceDescription, voiceSampleAssetId, } = ctx.body as {
-          voiceDescription?: string;
-          voiceSampleAssetId?: string | null;
-        };
+        const body: Record<string, unknown> = ctx.body;
+        const rawAssetId = body["assetId"];
+        const assetId = typeof rawAssetId === "string" ? rawAssetId : null;
+        const rawVoiceDescription = body["voiceDescription"];
+        const voiceDescription = typeof rawVoiceDescription === "string" ? rawVoiceDescription : undefined;
+        const rawVoiceSampleAssetId = body["voiceSampleAssetId"];
+        const voiceSampleAssetId = typeof rawVoiceSampleAssetId === "string"
+          ? rawVoiceSampleAssetId
+          : rawVoiceSampleAssetId === null
+          ? null
+          : undefined;
 
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
@@ -136,7 +135,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
             actorId: id,
             assetId: voiceSampleAssetId,
             userId,
-            userRole: c.userRole,
+            userRole: auth.userRole,
           },);
 
           if (!attached.ok) { return voiceAttachError(attached.reason,); }

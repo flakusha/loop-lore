@@ -16,6 +16,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 const log = (): ReturnType<ReturnType<typeof getLogger>["child"]> =>
@@ -97,11 +98,11 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Purge audit log ─────────────────────────────────────
       .post(
         `${prefix}/admin/audit/purge`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "PURGE") {
               return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
@@ -124,11 +125,11 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Reset system config to defaults ────────────────────
       .post(
         `${prefix}/admin/settings/reset`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "RESET") {
               return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
@@ -153,11 +154,11 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── Factory reset ───────────────────────────────────────
       .post(
         `${prefix}/admin/factory-reset`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "DELETE ALL") {
               return jsonError({
-                message: ctx.t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
+                message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);
@@ -179,7 +180,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             } catch (error) {
               log().error("Factory reset failed", asError(error,),);
               return jsonError({
-                message: ctx.t?.("admin.factoryResetFailed",) ?? "Factory reset failed",
+                message: requestAuth(ctx,).t?.("admin.factoryResetFailed",) ?? "Factory reset failed",
                 status: HttpStatus.InternalServerError,
                 code: ErrorCode.ServerError,
               },);

@@ -59,7 +59,7 @@ export function badGatewayRejection(
  * @returns the onError handler
  */
 export function invalidPayloadOnError(message: string,) {
-  return ({ code, }: any,): Response | undefined => {
+  return ({ code, }: { code: unknown },): Response | undefined => {
     if (code !== "VALIDATION") { return undefined; }
     return jsonError({
       message,

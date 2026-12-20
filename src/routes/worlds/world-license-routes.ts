@@ -84,12 +84,13 @@ const ValidateImportBody = t.Object({
 function gate(
   database: HandleOpts["database"],
   require: WorldPermCheck,
-): (ctx: any,) => Promise<any> {
-  return async (ctx: any,) => {
+) {
+  return (async (ctx: unknown,) => {
     const { userId, userRole, } = extractAuth(ctx,);
-    const err = await require(database, ctx.params.worldId as string, userId, userRole,);
-    return err ?? undefined;
-  };
+    const params = (ctx as { params: { worldId: string } }).params;
+    const err = await require(database, params.worldId, userId, userRole,);
+    if (err) { return err; }
+  }) as never;
 }
 
 /**
@@ -124,7 +125,7 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-license", },)
     .get(
       `${prefix}/worlds/:worldId/license`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
         // Unlicensed is the designed empty state, returned as 200 null (not
         // 404): the license panel fetches this on every world-detail view,
@@ -146,7 +147,7 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/worlds/:worldId/license`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const input = ctx.body as LicenseInput;
           const license = await setWorldLicense(database, ctx.params.worldId as string, input,);
@@ -168,7 +169,7 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/license/manifest`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
         if (!license) {
           return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);
@@ -202,7 +203,7 @@ export function worldLicenseRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/license/validate-import`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const license = await getWorldLicense(database, ctx.params.worldId as string,);
         if (!license) {
           return jsonError({ message: "World has no license", status: HttpStatus.NotFound, },);

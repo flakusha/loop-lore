@@ -6,7 +6,7 @@
  * Every id is checked against the same guard the single-message route uses;
  * a batch never widens access. Failures are reported per id, never swallowed.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { checkChatAccess, } from "../../chat/service";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -14,12 +14,10 @@ import { collectChatExport, } from "../chat-export/collect";
 import { formatJson, formatMarkdown, } from "../chat-export/format";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
 import type { HandlerOpts, } from "./types";
-
-type Ctx = Context & AuthContext;
 
 /** Body union of the three bulk endpoints; each handler reads its own fields. */
 interface BulkBody {
@@ -28,7 +26,6 @@ interface BulkBody {
   sectionId?: string | null;
   format?: "md" | "json";
 }
-type BulkCtx = Ctx & { params: { id: string }; body: BulkBody };
 
 const BulkIds = t.Object({
   ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },),
@@ -68,11 +65,12 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/chats/:id/messages/bulk/delete`,
       async (ctx,) => {
+        const auth = requestAuth(ctx,);
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
-        const { params, body, userRole, } = ctx as unknown as BulkCtx;
-        const chatId = params.id as string;
-        if (!(await checkChatAccess(database, chatId, actorId, userRole,)).ok) {
+        const { id: chatId, } = ctx.params as { id: string };
+        const body = ctx.body as BulkBody;
+        if (!(await checkChatAccess(database, chatId, actorId, auth.userRole,)).ok) {
           return notFound("Chat not found",);
         }
 
@@ -80,11 +78,11 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
         const succeeded: string[] = [];
         const failed: { id: string; reason: string }[] = [];
         for (const id of new Set(body.ids,)) {
-          const auth = await authorizeMessageDelete(database, id, actorId, userRole,);
+          const msgAuth = await authorizeMessageDelete(database, id, actorId, auth.userRole,);
           // Cross-chat ids are rejected even when the caller can reach the
           // other chat — the batch must stay inside the path's chat.
-          if (!auth.ok || auth.message.chat_id !== chatId) {
-            failed.push({ id, reason: auth.ok ? "not_found" : auth.reason, },);
+          if (!msgAuth.ok || msgAuth.message.chat_id !== chatId) {
+            failed.push({ id, reason: msgAuth.ok ? "not_found" : msgAuth.reason, },);
             continue;
           }
 
@@ -113,11 +111,12 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/chats/:id/messages/bulk/section`,
       async (ctx,) => {
+        const auth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const { params, body, userRole, } = ctx as unknown as BulkCtx;
-        const chatId = params.id as string;
-        if (!(await chatAccess(database, chatId, userId, userRole,))) {
+        const { id: chatId, } = ctx.params as { id: string };
+        const body = ctx.body as BulkBody;
+        if (!(await chatAccess(database, chatId, userId, auth.userRole,))) {
           return notFound("Chat not found",);
         }
 
@@ -164,11 +163,12 @@ export function bulkRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/chats/:id/messages/bulk/export`,
       async (ctx,) => {
+        const auth = requestAuth(ctx,);
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const { params, body, userRole, } = ctx as unknown as BulkCtx;
-        const chatId = params.id as string;
-        if (!(await checkChatAccess(database, chatId, userId, userRole,)).ok) {
+        const { id: chatId, } = ctx.params as { id: string };
+        const body = ctx.body as BulkBody;
+        if (!(await checkChatAccess(database, chatId, userId, auth.userRole,)).ok) {
           return notFound("Chat not found",);
         }
 

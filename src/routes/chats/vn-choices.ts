@@ -8,7 +8,7 @@
  * POST /api/chats/:id/vn-choices/custom        — submit a typed action
  * POST /api/chats/:id/vn-choices/:choiceId/select — select a choice
  */
-import { Elysia, t, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import { dismissVnChoice, listVnChoices, selectVnChoice, } from "../../chat/service/vn-choices";
@@ -18,6 +18,8 @@ import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-uti
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
+
+type VnCtx = Context & { userRole?: string | null };
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tChoiceIdParams = t.Object({ id: t.String(), choiceId: t.String(), },);
@@ -66,20 +68,20 @@ export function vnChoiceRoutes(opts: HandlerOpts, prefix = "/api",) {
  * @param database
  */
 function handleDismissVnChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard, same shape as select: a choice from another chat must read
     // as not_found rather than being dismissable cross-chat.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const choiceId = ctx.params.choiceId;
+    const choiceId = (ctx.params as { choiceId?: string }).choiceId;
     if (!choiceId) {
       return jsonError("choiceId is required", HttpStatus.BadRequest,);
     }
@@ -100,13 +102,13 @@ function handleDismissVnChoice(database: Kysely<DB>,) {
  * @param database
  */
 function handleCreateCustomChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard: verify user has access to this chat before authoring a choice.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
@@ -148,19 +150,19 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
  * @param database
  */
 function handleListVnChoices(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard: verify user has access to this chat before listing choices.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const sceneIndex = Number(ctx.query.sceneIndex,);
+    const sceneIndex = Number((ctx.query as { sceneIndex?: unknown }).sceneIndex,);
 
     if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
       return jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,);
@@ -180,19 +182,19 @@ function handleListVnChoices(database: Kysely<DB>,) {
  * @param database
  */
 function handleSelectVnChoice(database: Kysely<DB>,) {
-  return async (ctx: any,) => {
+  return async (ctx: VnCtx,) => {
     const userId = requireUserId(ctx,);
     if (typeof userId !== "string") { return userId; }
 
     // IDOR guard: verify user has access to this chat before selecting a choice.
-    const chatId = ctx.params.id;
-    const userRole = ctx.userRole as string | null;
+    const chatId = (ctx.params as { id: string }).id;
+    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
     const access = await checkChatAccess(database, chatId, userId, userRole,);
     if (!access.ok) {
       return serviceErrorToResponse(access.error,);
     }
 
-    const choiceId = ctx.params.choiceId;
+    const choiceId = (ctx.params as { choiceId?: string }).choiceId;
 
     if (!choiceId) {
       return jsonError("choiceId is required", HttpStatus.BadRequest,);

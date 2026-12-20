@@ -28,10 +28,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-lore", },)
     .derive(() => ({ userId, userRole, }))
-    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(worldRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("worldRoutes — lore persistence (BUG-world-lore-silently-stripped)", () => {
@@ -161,7 +161,10 @@ describe("worldRoutes — RPG opt-in flags", () => {
   /**
    * @param id
    */
-  async function readFlags(app: Elysia, id: string,): Promise<Flags> {
+  async function readFlags(
+    app: { handle: (request: Request,) => Response | Promise<Response> },
+    id: string,
+  ): Promise<Flags> {
     const got = await app.handle(new Request(`${BASE}/api/worlds/${id}`,),);
     expect(got.status,).toBe(200,);
     const world = (await got.json()) as Flags;
@@ -320,7 +323,10 @@ describe("worldRoutes — list visibility + delete", () => {
    * @param app
    * @param body
    */
-  async function createWorld(app: Elysia, body: Record<string, unknown>,): Promise<string> {
+  async function createWorld(
+    app: { handle: (request: Request,) => Response | Promise<Response> },
+    body: Record<string, unknown>,
+  ): Promise<string> {
     const res = await app.handle(
       new Request(`${BASE}/api/worlds`, {
         method: "POST",

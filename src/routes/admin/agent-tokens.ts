@@ -23,6 +23,7 @@ import { mintAgentToken, } from "../../agent/api/auth";
 import { AgentTokenScope, } from "../../db/enums";
 import { can, } from "../../users/permissions";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { agentTokenAuditKind, auditTokenAction, revokeTokenRow, } from "./token-shared";
 import type { AdminRouteOpts, } from "./types";
 
@@ -52,10 +53,10 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   return new Elysia({ name: "admin-agent-tokens", },)
     .post(
       `${prefix}/admin/agent-tokens`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         // MintBody's TypeBox number (minimum 1) rejects non-positive and
         // non-finite values at the boundary; the mint also guards its seam.
@@ -94,10 +95,10 @@ export function agentTokenRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/admin/agent-tokens/:id`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const adminId = requireUserId(ctx,);
         if (typeof adminId !== "string") { return adminId; }
-        if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+        if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
         return revokeTokenRow(db, "agent_tokens", agentTokenAuditKind, adminId, ctx.params.id,);
       },

@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
-import type { PrincipalKind, } from "../../middleware/principal-kind";
 import { ChatIdParams, ErrorResponse, MessageCreateBody, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { createEntityConfirmRoutes, } from "./create-entity-confirm";
 import { sendUserMessage, } from "./send-message";
 import type { HandlerOpts, } from "./types";
-
-/** Server-minted identity from the auth derive; never read from the body. */
-interface MessageCreateCtx extends Context {
-  userId?: string | null;
-  userRole?: string | null;
-  principalKind?: PrincipalKind;
-  credentialId?: string | null;
-}
 
 /**
  * POST /chats/:id/messages — thin route over {@link sendUserMessage}.
@@ -35,21 +27,24 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/chats/:id/messages`,
       async (ctx,) => {
-        const identity = ctx as unknown as MessageCreateCtx;
-        const actorId = requireUserId(identity,);
+        const auth = requestAuth(ctx,);
+        const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, } = ctx.params as { id: string };
         const body = ctx.body as typeof MessageCreateBody.static;
+        // credentialId is attached by the auth derive but not modeled in AuthFields.
+        const derived = ctx as { credentialId?: string | null };
+        const credentialId = derived.credentialId ?? null;
 
         // ponytail: no server-side JWT-user → worktree assignment exists here,
         // so `user` principals stay fail-closed; only the server-minted
         // `internal-service` kind takes the resolver's trusted branch. Upgrade
         // by reading a server-side assignment in the auth derive, never a body.
-        const principal: RepoAccessPrincipal | undefined = identity.principalKind
+        const principal: RepoAccessPrincipal | undefined = auth.principalKind
           ? {
-            kind: identity.principalKind,
-            userId: identity.userId ?? null,
-            credentialId: identity.credentialId ?? null,
+            kind: auth.principalKind,
+            userId: auth.userId,
+            credentialId,
           }
           : undefined;
 
@@ -58,7 +53,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           config,
           asyncStore,
           userId: actorId,
-          userRole: identity.userRole as string | null,
+          userRole: auth.userRole,
           chatId,
           body,
           principal,

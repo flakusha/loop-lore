@@ -173,14 +173,14 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "chats-extras", },)
       .put(
         `${prefix}/chats/:id/location`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
           return await writeChatLocation(database, {
             chatId: (ctx.params as { id: string }).id,
             userId,
-            userRole: (ctx.userRole as string | null) ?? null,
+            userRole: ((ctx as { userRole?: string | null }).userRole as string | null) ?? null,
             locationId: (ctx.body as typeof ChatLocationUpdateBody.static).locationId,
           },);
         },
@@ -188,10 +188,10 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chats/:id/persona`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatPersonaUpdateBody.static;
 
@@ -211,10 +211,10 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chats/:id/impersonate`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = (ctx as { userRole?: string | null }).userRole as string | null;
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatImpersonateBody.static;
 
@@ -241,7 +241,7 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .put(
         `${prefix}/chats/:id/mark-read`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const id = (ctx.params as { id: string }).id;

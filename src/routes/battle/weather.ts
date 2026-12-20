@@ -24,7 +24,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-weather", },)
     .post(
       `${prefix}/battle/weather/modifiers`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -49,7 +49,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/visibility`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             weather: CombatWeather;
@@ -73,7 +73,7 @@ export function weatherRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/weather/hazard`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             terrain: TerrainType;

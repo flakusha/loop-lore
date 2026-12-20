@@ -59,7 +59,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── SD template management (gated by admin.settings) ───────
       .guard({ beforeHandle: guard, }, (app,) =>
         app
-          .get(`${prefix}/admin/sd-templates`, async (ctx: any,) => {
+          .get(`${prefix}/admin/sd-templates`, async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
             extractAuth(ctx,);
@@ -73,7 +73,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },)
           .put(
             `${prefix}/admin/sd-templates/:id`,
-            async (ctx: any,) => {
+            async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
               extractAuth(ctx,);
@@ -96,7 +96,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           )
           .post(
             `${prefix}/admin/sd-templates`,
-            async (ctx: any,) => {
+            async (ctx,) => {
               const userId = requireUserId(ctx,);
               if (typeof userId !== "string") { return userId; }
               extractAuth(ctx,);
@@ -117,7 +117,7 @@ export function sdTemplatesRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },
             { body: AdminTemplateCreateBody, response: { 200: t.Any(), 400: ErrorResponse, 403: ErrorResponse, }, },
           )
-          .delete(`${prefix}/admin/sd-templates/:id`, async (ctx: any,) => {
+          .delete(`${prefix}/admin/sd-templates/:id`, async (ctx,) => {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
             extractAuth(ctx,);

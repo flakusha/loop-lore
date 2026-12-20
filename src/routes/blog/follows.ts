@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
@@ -13,6 +12,7 @@ import {
 } from "../../validation/schemas";
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils.js";
+import { requestAuth, } from "../http-utils/handler-context";
 export const BlogFollowersListResponse = ListResponse(BlogPostResponse,);
 
 /**
@@ -25,7 +25,7 @@ export function blogFollowRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-follows", },)
-    .post(`${prefix}/blog/follow/:authorId`, (ctx: any,) =>
+    .post(`${prefix}/blog/follow/:authorId`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         await svc.follow(userId, ctx.params.authorId,);
         return jsonResponse({ success: true, },);
@@ -40,7 +40,7 @@ export function blogFollowRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog", "Follows",],
       },
     },)
-    .delete(`${prefix}/blog/follow/:authorId`, (ctx: any,) =>
+    .delete(`${prefix}/blog/follow/:authorId`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         await svc.unfollow(userId, ctx.params.authorId,);
         return jsonResponse({ success: true, },);
@@ -55,7 +55,7 @@ export function blogFollowRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog", "Follows",],
       },
     },)
-    .get(`${prefix}/blog/follow/:authorId/status`, (ctx: any,) =>
+    .get(`${prefix}/blog/follow/:authorId/status`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { following, } = await svc.getFollowStatus(userId, ctx.params.authorId,);
         return jsonResponse({ success: true, following, },);
@@ -70,10 +70,10 @@ export function blogFollowRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog", "Follows",],
       },
     },)
-    .get(`${prefix}/blog/authors/:authorId/followers`, (ctx: any,) =>
+    .get(`${prefix}/blog/authors/:authorId/followers`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         const { userRole, } = extractAuth(ctx,);
-        const t = ctx.t as TranslatorFn | undefined;
+        const t = requestAuth(ctx,).t;
 
         // The follower list is private data: only the author themselves
         // (or an admin) may enumerate it.

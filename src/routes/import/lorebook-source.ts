@@ -7,7 +7,7 @@
 // capability: search forwards to the source, import downloads a lorebook
 // and appends its entries to an owned actor (no new actor row).
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { ChubSource, } from "../../characters/sources/chub";
 import { defaultCharacterSources, } from "../../characters/sources/registry";
@@ -15,7 +15,6 @@ import type { CharacterSource, SourceSearchQuery, } from "../../characters/sourc
 import { isLorebookSource, } from "../../characters/sources/types";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import {
   CharacterSourceProviderParams,
@@ -25,13 +24,9 @@ import {
   SourceSearchResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { importLorebook, } from "./lorebook";
 import { requireUser, sourceErrorResponse, tagList, } from "./shared";
-
-interface AuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /** Plugin options. `sources` defaults to the built-in Chub source. */
 export interface LorebookSourceRoutesOpts {
@@ -65,7 +60,7 @@ export function lorebookSourceRoutes(opts: LorebookSourceRoutesOpts, prefix = "/
   };
 
   return new Elysia({ name: "import-lorebook-source", },)
-    .get(`${prefix}/character-sources/:provider/lorebook-search`, async (ctx: any,) => {
+    .get(`${prefix}/character-sources/:provider/lorebook-search`, async (ctx,) => {
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
       const source = lorebookById(ctx.params.provider,);
@@ -106,12 +101,12 @@ export function lorebookSourceRoutes(opts: LorebookSourceRoutesOpts, prefix = "/
       },
     },)
     .post(`${prefix}/actors/:actorId/import-lorebook`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
+      const t = requestAuth(ctx,).t;
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
       if (!can(auth.userRole, "import.own",)) {
         return jsonError({
-          message: c.t?.("errors.forbidden",) ?? "Forbidden",
+          message: t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }

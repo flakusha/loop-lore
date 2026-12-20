@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Kysely, } from "kysely";
+import type { ExpressionBuilder, Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { toDate, } from "../../utils/date";
 import { renderShortcodes, } from "../shortcode-emoji";
@@ -44,7 +44,7 @@ async function enrichChats(
   const chatIds = Array.from(chats, (c,) => c.id,);
   const [countsResult, lastMsgsResult,] = await Promise.allSettled([
     database.selectFrom("chat_participants",)
-      .select(["chat_id", (eb: any,) => eb.fn.count("actor_id",).as("cnt",),],)
+      .select(["chat_id", (eb: ExpressionBuilder<DB, "chat_participants">,) => eb.fn.count("actor_id",).as("cnt",),],)
       .where("chat_id", "in", chatIds,)
       .groupBy("chat_id",)
       .execute(),

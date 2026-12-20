@@ -105,7 +105,7 @@ function worldOwnerCheck(db: Kysely<DB>, worldId: string,): (userId: string,) =>
 export function craftingStationDefsRoutes({ database, }: { database: Db }, prefix = "/api",): Elysia {
   const svc = () => new StationsService(database,);
   return new Elysia({ name: "crafting-station-defs", },)
-    .post(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx: any,) => {
+    .post(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const body = ctx.body as Record<string, unknown>;
         if (typeof body.name !== "string" || body.name.length === 0) {
@@ -147,7 +147,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/crafting-stations`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const defs = await svc().listStationDefs(
           ctx.params.worldId,
@@ -166,7 +166,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         tags: ["Crafting",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .get(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const def = await svc().getStationDef(ctx.params.stationDefId,);
         if (!def) { return notFoundResponse("Station definition",); }
@@ -181,7 +181,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         tags: ["Crafting",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .put(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const body = ctx.body as Record<string, unknown>;
         const ok = await svc().updateStationDef(ctx.params.stationDefId, {
@@ -209,7 +209,7 @@ export function craftingStationDefsRoutes({ database, }: { database: Db }, prefi
         tags: ["Crafting",],
       },
     },)
-    .delete(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx: any,) => {
+    .delete(`${prefix}/worlds/:worldId/crafting-stations/:stationDefId`, async (ctx,) => {
       return withOwnerAuth(ctx, worldOwnerCheck(database, ctx.params.worldId,), async () => {
         const ok = await svc().deleteStationDef(ctx.params.stationDefId,);
         if (!ok) { return notFoundResponse("Station definition",); }

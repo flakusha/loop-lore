@@ -30,7 +30,7 @@ import {
   rateLimitHeaders,
 } from "../middleware/rate-limit";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, parsePaginationParams, } from "../routes/http-utils";
-import type { HandlerOpts, } from "./http-utils/handler-context";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 import {
   isFrontendTelemetryEnabled,
@@ -85,7 +85,7 @@ export function telemetryRoutes(
 
   return new Elysia({ name: "telemetry", },)
     .use(llmUsageRoutes({ database, }, prefix,),)
-    .post(`${prefix}/telemetry/event`, async (ctx: any,) => {
+    .post(`${prefix}/telemetry/event`, async (ctx,) => {
       // Both sinks gate real storage: the event sink (record() no-ops without
       // it) and the frontend sink. Checking both BEFORE the rate limiter keeps
       // a disabled sink from consuming per-IP budget and answering ok.
@@ -115,11 +115,12 @@ export function telemetryRoutes(
         },);
       }
 
+      const auth = requestAuth(ctx,);
       await record(database, {
         eventType: ctx.body.type,
-        sessionId: ctx.sessionId ?? null,
-        userId: ctx.userId ?? null,
-        chatId: ctx.chatId ?? null,
+        sessionId: auth.sessionId,
+        userId: auth.userId,
+        chatId: (ctx as { chatId?: string | null }).chatId ?? null,
         data: ctx.body.data ?? {},
         source: "frontend",
       },);
@@ -134,10 +135,10 @@ export function telemetryRoutes(
         tags: ["Telemetry",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/summary`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
+    .get(`${prefix}/telemetry/analytics/summary`, async (ctx,) => {
+      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
           code: ErrorCode.Forbidden,
         },);
@@ -145,7 +146,7 @@ export function telemetryRoutes(
 
       if (!isTelemetryEnabled()) {
         return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
           status: HttpStatus.NotFound,
         },);
       }
@@ -173,10 +174,10 @@ export function telemetryRoutes(
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/models`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
+    .get(`${prefix}/telemetry/analytics/models`, async (ctx,) => {
+      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
           code: ErrorCode.Forbidden,
         },);
@@ -184,7 +185,7 @@ export function telemetryRoutes(
 
       if (!isTelemetryEnabled()) {
         return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
           status: HttpStatus.NotFound,
         },);
       }
@@ -207,10 +208,10 @@ export function telemetryRoutes(
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/errors`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
+    .get(`${prefix}/telemetry/analytics/errors`, async (ctx,) => {
+      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
           code: ErrorCode.Forbidden,
         },);
@@ -218,7 +219,7 @@ export function telemetryRoutes(
 
       if (!isTelemetryEnabled()) {
         return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
           status: HttpStatus.NotFound,
         },);
       }
@@ -245,10 +246,10 @@ export function telemetryRoutes(
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .get(`${prefix}/telemetry/analytics/daily`, async (ctx: any,) => {
-      if (!can(ctx.userRole, "admin.system",)) {
+    .get(`${prefix}/telemetry/analytics/daily`, async (ctx,) => {
+      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
         return jsonError({
-          message: ctx.t?.("errors.forbidden",) ?? "Forbidden",
+          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
           code: ErrorCode.Forbidden,
         },);
@@ -256,7 +257,7 @@ export function telemetryRoutes(
 
       if (!isTelemetryEnabled()) {
         return jsonError({
-          message: ctx.t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
           status: HttpStatus.NotFound,
         },);
       }
@@ -286,7 +287,7 @@ export function telemetryRoutes(
         tags: ["Telemetry", "Analytics",],
       },
     },)
-    .delete(`${prefix}/telemetry/analytics/purge`, async (ctx: any,) =>
+    .delete(`${prefix}/telemetry/analytics/purge`, async (ctx,) =>
       // BUG-telemetry-purge-unbounded-days — handler lives in ./telemetry-purge
       purgeTelemetryEvents(database, ctx,), {
       response: {

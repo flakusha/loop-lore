@@ -10,7 +10,7 @@
  * Gated by `admin.system`; an applied run writes one audit-log row naming the
  * actor, the target slug and the per-store counts (see operator-sweep.ts).
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { resolveInstanceSlugOrNull, } from "../../config/state-dir";
 import { getLogger, type Logger, } from "../../logger";
 import {
@@ -21,18 +21,8 @@ import {
 } from "../../server/operator-sweep";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, withPermissionAuth, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-/** Auth fields populated by the global derive; tests inject the same shape. */
-
-/** Request body as validated by {@link OwnerSweepRequest}. */
-interface OwnerSweepBody {
-  ownerSlug: string;
-  dryRun?: boolean;
-}
-
-type Ctx = Context & AuthContext & { body: OwnerSweepBody };
 
 /** Route options plus test seams. */
 export interface OwnerSweepRouteOpts extends AdminRouteOpts {
@@ -81,8 +71,8 @@ export function ownerSweepRoutes(opts: OwnerSweepRouteOpts, prefix = "/api/v1",)
 
   return new Elysia({ name: "admin-owner-sweep", },)
     .post(`${prefix}/admin/instances/sweep-owner`, async (ctx,) => {
-      return await withPermissionAuth(ctx as unknown as Ctx, "admin.system", async (userId,) => {
-        const body = (ctx as unknown as Ctx).body;
+      return await withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
+        const body = ctx.body;
         let outcome: OwnerSweepOutcome;
         try {
           outcome = await runOwnerSweep({

@@ -18,6 +18,7 @@ import {
   requirePermissionUserId,
   requireUserId,
 } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 /** The service review-state union, as a runtime set for `?state=` validation. */
 const REVIEW_STATES: readonly ReviewState[] = ["none", "flagged", "approved", "rejected",];
@@ -52,15 +53,15 @@ function parseBoundedInt(raw: string | undefined, fallback: number, min: number,
 
 export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "asset-reviews", },)
-    .post(`${prefix}/assets/:id/review/flag`, async (ctx: any,) => {
+    .post(`${prefix}/assets/:id/review/flag`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
       const body = ctx.body as { reason?: string };
       const rec = await flagAsset({ database, assetId: ctx.params.id, actorId: userId, reason: body?.reason, },);
       return jsonResponse(rec,);
     },)
-    .post(`${prefix}/assets/:id/review/approve`, async (ctx: any,) => {
-      const userId = requirePermissionUserId(ctx, "admin.character",);
+    .post(`${prefix}/assets/:id/review/approve`, async (ctx,) => {
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as { reason?: string };
       const rec = await decideAsset({
@@ -73,8 +74,8 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
 
       return jsonResponse(rec,);
     },)
-    .post(`${prefix}/assets/:id/review/reject`, async (ctx: any,) => {
-      const userId = requirePermissionUserId(ctx, "admin.character",);
+    .post(`${prefix}/assets/:id/review/reject`, async (ctx,) => {
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
       const body = ctx.body as { reason?: string };
       const rec = await decideAsset({
@@ -87,16 +88,16 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
 
       return jsonResponse(rec,);
     },)
-    .get(`${prefix}/assets/:id/review`, async (ctx: any,) => {
+    .get(`${prefix}/assets/:id/review`, async (ctx,) => {
       // The record carries reviewer ids and free-text reasons, so the read is
       // gated exactly like approve/reject — no anonymous or non-admin reader.
-      const userId = requirePermissionUserId(ctx, "admin.character",);
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
       const rec = await getAssetReview(database, ctx.params.id,);
       return jsonResponse(rec,);
     },)
-    .get(`${prefix}/admin/asset-reviews`, async (ctx: any,) => {
-      const userId = requirePermissionUserId(ctx, "admin.character",);
+    .get(`${prefix}/admin/asset-reviews`, async (ctx,) => {
+      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.character",);
       if (typeof userId !== "string") { return userId; }
       const q = ctx.query as { state?: string; limit?: string; offset?: string };
       let state: ReviewState = "flagged";

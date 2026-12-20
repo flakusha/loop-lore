@@ -13,6 +13,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
 import {
@@ -38,9 +39,10 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-update", },)
     .put(
       `${prefix}/actors/:actorId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
         const { settings, contentVersion, } = ctx.body as { settings?: unknown; contentVersion?: number };
-        const userId = requireUserId(ctx,);
+        const userId = requireUserId(auth,);
         if (typeof userId !== "string") { return userId; }
 
         const actor = await database
@@ -51,18 +53,18 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!actor) {
           return jsonError({
-            message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: auth.t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
 
         const isOwner = actor.owner_id === userId;
         const canEdit = isOwner
-          ? (can(ctx.userRole, "character.edit_own",) || can(ctx.userRole, "character.edit_any",))
-          : can(ctx.userRole, "character.edit_any",);
+          ? (can(auth.userRole, "character.edit_own",) || can(auth.userRole, "character.edit_any",))
+          : can(auth.userRole, "character.edit_any",);
 
         if (!canEdit) {
-          return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
+          return jsonError({ message: auth.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
         // CHAR-1: optimistic concurrency version is REQUIRED. Without it,
@@ -70,7 +72,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
         // Clients send `contentVersion` from the prior GET response.
         if (contentVersion === undefined) {
           return jsonError({
-            message: ctx.t?.("characters.contentVersionRequired",) ??
+            message: auth.t?.("characters.contentVersionRequired",) ??
               "contentVersion is required for concurrent-edit safety. Re-fetch the actor and retry.",
             status: HttpStatus.BadRequest,
           },);
@@ -135,7 +137,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           const settingsResult = safeJsonStringify(settings,);
           if (!settingsResult.ok) {
             return jsonError({
-              message: ctx.t?.("users.invalidSettingsData",) ?? "Invalid settings data",
+              message: auth.t?.("users.invalidSettingsData",) ?? "Invalid settings data",
               status: HttpStatus.BadRequest,
             },);
           }
@@ -172,7 +174,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
             actorId: ctx.params.actorId,
             assetId: voiceSampleAssetId,
             userId,
-            userRole: ctx.userRole,
+            userRole: auth.userRole,
           },);
 
           if (!attached.ok) { return voiceAttachError(attached.reason,); }

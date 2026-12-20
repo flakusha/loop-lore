@@ -21,7 +21,7 @@ export function assignRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Assign a message to a section ─────────────────────
       .post(
         `${prefix}/chats/:id/messages/:messageId/section`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

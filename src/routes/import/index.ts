@@ -7,28 +7,22 @@
 // Handles import via multipart upload with auto-detection.
 // Supports CHARX asset auto-import (avatars, audio, etc.).
 
-import { type Context, Elysia, } from "elysia";
+import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { CharacterSource, } from "../../characters/sources/types";
 import type { AuthConfig, Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { TranslatorFn, } from "../../i18n/types";
 import { authenticate, } from "../../middleware/auth";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleImport, } from "./handle";
 import { lorebookSourceRoutes, } from "./lorebook-source";
 import { remoteImportRoutes, } from "./remote";
 import { sourceUpdateRoutes, } from "./source-update";
 import { thumbnailRoutes, } from "./thumbnail";
 import { urlImportRoutes, } from "./url-import";
-
-/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /**
  * @param root0
@@ -51,7 +45,7 @@ export function importRoutes(
   const uploadDir = config.assets?.uploadDir;
 
   return new Elysia({ name: "import", },).post(`${prefix}/actors/import`, async (ctx,) => {
-    const c = ctx as unknown as Ctx;
+    const t = requestAuth(ctx,).t;
     // authenticate directly before .derive()
     const authResult = await authenticate({ request: ctx.request, database, authConfig: config.auth, },);
     if (authResult instanceof Response) { return authResult; }
@@ -64,7 +58,7 @@ export function importRoutes(
 
     if (!can(authResult.context.userRole, "import.own",)) {
       return jsonError({
-        message: c.t?.("errors.forbidden",) ?? "Forbidden",
+        message: t?.("errors.forbidden",) ?? "Forbidden",
         status: HttpStatus.Forbidden,
       },);
     }

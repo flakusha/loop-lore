@@ -20,6 +20,7 @@ import { listSdCppSetups, sdCppSecretKey, } from "../../generation/image-engine/
 import { safeFetch, } from "../../utils";
 import { AdminSdCppDiscoveryResponse, ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requirePermissionUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { sdStatusDiscoveryRoutes, } from "./sd-status-routes";
 import type { AdminRouteOpts, } from "./types";
 
@@ -93,8 +94,8 @@ export function sdStatusRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       prefix,
     },)
       // ── SD.CPP status ──────────────────────────────────────
-      .get(`${prefix}/admin/sd-status`, async (ctx: any,) => {
-        const userId = requirePermissionUserId(ctx, "admin.system",);
+      .get(`${prefix}/admin/sd-status`, async (ctx,) => {
+        const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
         if (typeof userId !== "string") { return userId; }
 
         const config = opts.config;

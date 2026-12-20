@@ -32,7 +32,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-fractal-travel", },)
     .get(
       `${prefix}/worlds/:worldId/travel-routes`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -48,7 +48,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/travel-routes`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -56,10 +56,10 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
           const id = await routes.createRoute({
             worldId: ctx.params.worldId,
             name: ctx.body.name,
-            kind: ctx.body.kind,
+            kind: ctx.body.kind as Parameters<typeof routes.createRoute>[0]["kind"],
             loop: ctx.body.loop ?? false,
             secondsPerUnit: ctx.body.secondsPerUnit ?? 60,
-            waypoints: ctx.body.waypoints,
+            waypoints: ctx.body.waypoints as Parameters<typeof routes.createRoute>[0]["waypoints"],
           },);
 
           return jsonCreated({ id, },);
@@ -85,7 +85,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/travel-routes/:routeId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -103,7 +103,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/travel-routes/:routeId/stops`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -145,7 +145,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId/travel-routes/:routeId/stops/:stopId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -165,7 +165,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/travel-routes/:routeId/attach/:locId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
@@ -187,7 +187,7 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId/travel-routes/:routeId/attach/:locId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }

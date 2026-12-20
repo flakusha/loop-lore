@@ -23,10 +23,10 @@ const BASE = "http://localhost";
  * @param userId
  * @param userRole
  */
-function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,): Elysia {
+function appWithAuth(db: Kysely<DB>, userId: string | null, userRole: string | null,) {
   return new Elysia({ name: "test-worlds-locations-crud", },)
     .derive(() => ({ userId, userRole, }))
-    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
+    .use(locationRoutes({ database: db, config: {} as Config, } as HandleOpts,),);
 }
 
 describe("locationRoutes — create/get/update", () => {

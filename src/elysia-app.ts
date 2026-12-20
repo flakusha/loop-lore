@@ -69,18 +69,6 @@ import { modelDownloadRoutes, } from "./routes/admin/model-download";
  * complex type inference issues when merging plugins.
  */
 
-/**
- * Elysia App Builder
- *
- * Creates the Elysia HTTP application. Public routes and migrated
- * route modules are registered first. Everything else falls through
- * to the catch-all handler which delegates to the existing dispatch
- * logic (handleApiRequest, static files).
- *
- * Uses closure injection (not .state()/.decorate()) to avoid Elysia's
- * complex type inference issues when merging plugins.
- */
-
 export interface AppDeps {
   database: Db;
   config: Config;
@@ -166,7 +154,13 @@ export function createApp(deps: AppDeps,) {
       }
     },)
     // ── Validation error handler (second; terminates the chain) ──
-    .onError((ctx: any,) => onValidationError(ctx.code, ctx.error, ctx.set,))
+    .onError((ctx: { code: number | string; error: unknown; set: { status?: number | string } },) =>
+      onValidationError(
+        ctx.code as Parameters<typeof onValidationError>[0],
+        ctx.error as Error,
+        ctx.set as { status?: number },
+      )
+    )
     // ── Request-id resolution ────────────────────────────────
     // Resolves, validates, and applies the request id BEFORE auth so
     // authenticate(...) can correlate it. Sets x-request-id on the request
@@ -364,8 +358,8 @@ export function createApp(deps: AppDeps,) {
   // parse: "none" is the one option that must stay app-level; the governance
   // hook factories are the exact ones the barrel uses, so behavior cannot
   // drift. Enable predicates mirror routes/v1/index.ts.
-  const uploadAsset = async (ctx: any,) => {
-    const userId = ctx.userId as string | null;
+  const uploadAsset = async (ctx: { request: Request; userId: string | null },) => {
+    const userId = ctx.userId;
     if (!userId) {
       const { unauthorizedResponse, } = await import("./routes/http-utils");
       return unauthorizedResponse();
@@ -421,12 +415,26 @@ export function createApp(deps: AppDeps,) {
 
   // ── Convenience redirects ─────────────────────────────────────
   // Authenticated users land on the chat; everyone else on the login screen.
-  app.get("/", (ctx: any,) => redirectTo(ctx.userId ? "/views/chat" : "/views/login",),);
-  app.get("/chat", (ctx: any,) => redirectTo(ctx.userId ? "/views/chat" : "/views/login",),);
-  app.get("/register", (ctx: any,) => redirectTo(ctx.userId ? "/views/chat" : "/views/register",),);
+  app.get("/", (ctx: { userId: string | null },) => redirectTo(ctx.userId ? "/views/chat" : "/views/login",),);
+  app.get("/chat", (ctx: { userId: string | null },) => redirectTo(ctx.userId ? "/views/chat" : "/views/login",),);
+  app.get(
+    "/register",
+    (ctx: { userId: string | null },) => redirectTo(ctx.userId ? "/views/chat" : "/views/register",),
+  );
 
   // ── Catch-all: delegate to existing dispatch logic ───────────────────────────
-  app.all("/*", async ({ request, userId, userRole, t, }: any,) => {
+  app.all("/*", async ({ request, userId, userRole, t, }: {
+    request: Request;
+    set: unknown;
+    headers: unknown;
+    body: unknown;
+    path: string;
+    query: unknown;
+    params: unknown;
+    userId: string | null;
+    userRole: string | null;
+    t?: TranslatorFn;
+  },) => {
     const url = new URL(request.url,);
 
     if (url.pathname.startsWith("/api/",)) {
@@ -462,3 +470,6 @@ export function createApp(deps: AppDeps,) {
 
   return app;
 }
+
+/** Elysia application instance returned by {@link createApp}. */
+export type LoopLoreApp = ReturnType<typeof createApp>;

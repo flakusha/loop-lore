@@ -22,7 +22,7 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Update a section ──────────────────────────────────
       .patch(
         `${prefix}/chats/:id/sections/:sectionId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

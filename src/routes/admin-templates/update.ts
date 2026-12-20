@@ -12,6 +12,7 @@ import {
   jsonResponse,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { loadStoredTemplates, log, mergeProfiles, saveStoredTemplates, } from "./shared";
 
 /**
@@ -28,8 +29,8 @@ export function updateRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Update template text for a profile ────────────────
       .put(
         `${prefix}/admin/templates/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const { id, } = ctx.params as { id: string };
             const body = ctx.body as {
               detail?: DetailLevel;
@@ -106,8 +107,8 @@ export function updateRoutes(opts: { database: Kysely<DB> }, prefix = "/api",) {
       // ── Update model defaults for a profile ───────────────
       .put(
         `${prefix}/admin/templates/:id/defaults`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.settings", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.settings", async () => {
             const { id, } = ctx.params as { id: string };
             const body = ctx.body as {
               cfgScale?: number;

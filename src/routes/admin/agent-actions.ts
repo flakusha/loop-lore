@@ -17,6 +17,7 @@ import { hashAgentToken, } from "../../agent/api/auth";
 import { can, } from "../../users/permissions";
 import { parseIntOr, } from "../../utils/parse-number";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** Default and maximum page size for the audit listing. */
@@ -57,10 +58,10 @@ export function agentActionsRoutes(opts: AdminRouteOpts, prefix = "/api",): Elys
 
   return new Elysia({ name: "admin-agent-actions", },).get(
     `${prefix}/admin/agent-actions`,
-    async (ctx: any,) => {
+    async (ctx,) => {
       const adminId = requireUserId(ctx,);
       if (typeof adminId !== "string") { return adminId; }
-      if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
+      if (!can(requestAuth(ctx,).userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
       const query = ctx.query as { token?: string; action?: string; limit?: string };
       const parsed = parseIntOr(query.limit ?? "", Number.NaN,);

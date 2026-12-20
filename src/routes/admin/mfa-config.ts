@@ -10,7 +10,7 @@
  * read/save helpers in src/auth/channels/{email,messenger}.ts; those helpers
  * are the single source of truth for the system_config rows.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { getConfigValue, } from "../../admin/config";
 import {
   MFA_EMAIL_SENDER_KEY,
@@ -28,11 +28,8 @@ import {
   saveMfaMessengerWindowMs,
 } from "../../auth/channels/messenger";
 import { badRequestResponse, withPermissionAuth, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-/** Auth fields populated by the global derive; tests inject the same shape. */
-type Ctx = Context & AuthContext;
 
 const mfaPatchSchema = t.Object({
   email: t.Optional(t.Object({
@@ -84,14 +81,14 @@ export function mfaConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
     new Elysia({ name: "admin-mfa-config", },)
       .get(`${prefix}/admin/mfa/config`, async (ctx,) => {
         return withPermissionAuth(
-          ctx as unknown as Ctx,
+          requestAuth(ctx,),
           "admin.system",
           async () => Response.json(await readConfig(opts,),),
         );
       },)
       .patch(`${prefix}/admin/mfa/config`, async (ctx,) => {
         const body = ctx.body;
-        return withPermissionAuth(ctx as unknown as Ctx, "admin.system", async () => {
+        return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
           const email = body.email;
           const messenger = body.messenger;
 

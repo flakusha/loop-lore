@@ -25,6 +25,7 @@ import { listWorkloadPeers, } from "../../federation/peer-registry";
 import { listPerformanceBudgets, } from "../../federation/performance-quota-store";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminFederationRouteOpts, } from "./federation-types";
 
 /**
@@ -60,8 +61,8 @@ function instanceIdentity(config: Config,): AdminInstanceIdentity {
 export function federationUsageRoutes(opts: AdminFederationRouteOpts, prefix = "/api",) {
   const db = opts.database;
   return new Elysia({ name: "admin-federation-usage", },)
-    .get(`${prefix}/admin/federation/usage`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    .get(`${prefix}/admin/federation/usage`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const instance = instanceIdentity(opts.config,);
         if (!opts.federationEnabled) {
           return jsonResponse({ enabled: false, instance, peers: [], storage: null, },);

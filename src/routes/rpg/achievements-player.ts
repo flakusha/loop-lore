@@ -27,7 +27,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
 
   return new Elysia({ name: "rpg-achievements-player", },)
     // ── Player: list ─────────────────────────────────────
-    .get(`${R}/player/:playerId`, async (ctx: any,) => {
+    .get(`${R}/player/:playerId`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -46,7 +46,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       },
     },)
     // ── Player: stats ────────────────────────────────────
-    .get(`${R}/player/:playerId/stats`, async (ctx: any,) => {
+    .get(`${R}/player/:playerId/stats`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -65,7 +65,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       },
     },)
     // ── Player: single progress ──────────────────────────
-    .get(`${R}/player/:playerId/:achievementId`, async (ctx: any,) => {
+    .get(`${R}/player/:playerId/:achievementId`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -85,7 +85,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       },
     },)
     // ── Player: update progress ──────────────────────────
-    .post(`${R}/player/:playerId/:achievementId/progress`, async (ctx: any,) => {
+    .post(`${R}/player/:playerId/:achievementId/progress`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -111,7 +111,7 @@ export function achievementsPlayerRoutes({ database, }: HandlerOpts, prefix = "/
       },
     },)
     // ── Player: claim rewards ────────────────────────────
-    .post(`${R}/player/:playerId/:achievementId/claim`, async (ctx: any,) => {
+    .post(`${R}/player/:playerId/:achievementId/claim`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {

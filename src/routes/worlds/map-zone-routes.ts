@@ -118,7 +118,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
   return new Elysia({ name: "worlds-map-zones", },)
     .post(
       `${prefix}/worlds/:worldId/maps/:mapId/zones`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const scoped = await requireMapInWorld(database, ctx.params.worldId as string, ctx.params.mapId as string,);
         if (scoped) { return scoped; }
         try {
@@ -148,7 +148,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .put(
       `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const body = ctx.body as ZoneInput & { zoneId?: string };
         try {
           if (body.zoneId !== undefined && body.zoneId !== ctx.params.zoneId) {
@@ -183,7 +183,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .delete(
       `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         try {
           const scoped = await database.transaction().execute(async (trx,) => {
             const refused = await requireZoneInWorld(trx, ctx.params.worldId as string, ctx.params.zoneId as string,);
@@ -210,7 +210,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/maps/:mapId/zones`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const scoped = await requireMapInWorld(database, ctx.params.worldId as string, ctx.params.mapId as string,);
         if (scoped) { return scoped; }
         const zones = await listZones(database, { mapId: ctx.params.mapId as string, },);
@@ -228,7 +228,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId/anchor`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const scoped = await requireZoneInWorld(database, ctx.params.worldId as string, ctx.params.zoneId as string,);
         if (scoped) { return scoped; }
         const { locationId, } = ctx.body as { locationId: string };
@@ -256,7 +256,7 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
     )
     .get(
       `${prefix}/worlds/:worldId/maps/:mapId/zone-at`,
-      async (ctx: any,) => {
+      async (ctx,) => {
         const scoped = await requireMapInWorld(database, ctx.params.worldId as string, ctx.params.mapId as string,);
         if (scoped) { return scoped; }
         const { x, y, z, } = ctx.query as { x: number; y: number; z?: number };

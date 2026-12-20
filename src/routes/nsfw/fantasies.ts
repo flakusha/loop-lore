@@ -25,7 +25,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
     new Elysia({ name: "nsfw-fantasies", },)
       .get(
         `${prefix}/nsfw/fantasies/:actorId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const auth = await requireNsfwActorAccess(database, ctx.params.actorId, ctx,);
           if (typeof auth !== "string") { return auth; }
           const userId = requireUserId(ctx,);
@@ -42,7 +42,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/fantasies`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -77,7 +77,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/fantasies/discover`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           try {
             const userId = requireUserId(ctx,);
             if (typeof userId !== "string") { return userId; }
@@ -109,7 +109,7 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
       )
       .post(
         `${prefix}/nsfw/fantasies/:id/explore`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const access = await requireNsfwRouteAccess(database, config, userId,);

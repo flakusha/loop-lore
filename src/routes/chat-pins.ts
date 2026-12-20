@@ -14,6 +14,7 @@ import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 
 import { forbiddenResponse, requireUserId, } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 import type { HandlerOpts, } from "./http-utils/handler-context";
 import { resolveMessageAccess, } from "./message-seen-helpers";
 
@@ -30,13 +31,13 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
       // List pinned messages for a chat
       .get(
         `${prefix}/chats/:id/pins`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
 
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
+          const access = await checkChatAccess(database, chatId, userId, requestAuth(ctx,).userRole,);
           if (!access.ok) { return notFound("Chat not found",); }
 
           const pins = await database
@@ -78,14 +79,14 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Pin a message
       .post(
         `${prefix}/chats/:id/pins`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
 
           // Only chat participants (or owner/admin) can pin
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
+          const access = await checkChatAccess(database, chatId, userId, requestAuth(ctx,).userRole,);
           if (!access.ok) { return notFound("Chat not found",); }
 
           const { messageId, } = ctx.body as { messageId: string };
@@ -97,7 +98,7 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
             database,
             messageId,
             userId,
-            ctx.userRole as string | null,
+            requestAuth(ctx,).userRole,
           );
 
           if (typeof messageChatId !== "string") {
@@ -162,14 +163,14 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
       // Unpin a message
       .delete(
         `${prefix}/chats/:id/pins/:pinId`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
 
           const chatId = ctx.params.id as string;
           const pinId = ctx.params.pinId as string;
 
-          const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
+          const access = await checkChatAccess(database, chatId, userId, requestAuth(ctx,).userRole,);
           if (!access.ok) { return notFound("Chat not found",); }
 
           // Only pinner, chat owner, or admin can unpin. The pin is scoped to
@@ -186,7 +187,7 @@ export function chatPinRoutes(opts: HandlerOpts, prefix = "/api",) {
           // The owner/admin check is evaluated against the pin's own chat.
           const isPinner = pin.pinned_by === userId;
           const isOwner = await isChatOwner(database, pin.chat_id, userId,);
-          const isAdmin = can(ctx.userRole as string | null, "admin.chat",);
+          const isAdmin = can(requestAuth(ctx,).userRole, "admin.chat",);
 
           if (!isPinner && !isOwner && !isAdmin) {
             return forbiddenResponse("Not authorized to unpin",);

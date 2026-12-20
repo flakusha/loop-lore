@@ -20,6 +20,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { injectShadowRevealNarration, } from "./narration";
 import { NoteIdParams, RevealBody, ShadowNoteBody, } from "./schemas";
 import { type GmNoteBuildArgs, gmNoteRoutes, } from "./shared";
@@ -96,10 +97,10 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
     },)
       .post(
         `${prefix}/chats/:id/shadow-notes/:noteId/reveal`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = ctx.userRole as string | null;
+          const userRole = requestAuth(ctx,).userRole;
           const { id, noteId, } = ctx.params as { id: string; noteId: string };
 
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);

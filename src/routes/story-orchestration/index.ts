@@ -53,7 +53,7 @@ export function storyOrchestrationRoutes(
   return new Elysia({ name: "story-orchestration", },)
     .get(
       `${prefix}/chats/:id/story/state`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -71,7 +71,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/story/pause`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -85,7 +85,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/story/resume`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -99,7 +99,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/story/step`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, body, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -136,7 +136,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/story/configure`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, body, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -169,7 +169,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/story/narration`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, body, } = ctx;
           const chat = await loadChat(db, params.id,);
@@ -191,7 +191,7 @@ export function storyOrchestrationRoutes(
     )
     .post(
       `${prefix}/chats/:id/gm/escalate`,
-      (ctx: any,) =>
+      (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const { params, } = ctx;
           const chat = await loadChat(db, params.id,);

@@ -47,7 +47,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/seen — grouped viewers
       .get(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -98,7 +98,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/seen — record or clear seen for actor
       .post(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -184,7 +184,7 @@ export function messageSeenRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/seen — remove actor's seen record
       .delete(
         `${prefix}/messages/:id/seen`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           // Resolve the session actor via the dedicated helper. On success
           // `actor.userId` is the validated session user; on failure the
           // helper returns the same 401 Response that `requireUserId`

@@ -6,6 +6,7 @@ import type { TradeLine, } from "../../services/trade";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { requireUserId, } from "../http-utils/responses";
 import type { TradeRoutesOptions, } from "./shared";
 import { executeResponse, requireTradeWorldAccess, tradeLineSchema, } from "./shared";
@@ -22,14 +23,14 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
   return (
     new Elysia({ name: "trade-offers", },)
       // ── Trade Offers ────────────────────────────────────────
-      .post(`${prefix}/worlds/:worldId/trade/offers`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -73,14 +74,14 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .get(`${prefix}/worlds/:worldId/trade/offers`, async (ctx: any,) => {
+      .get(`${prefix}/worlds/:worldId/trade/offers`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -118,14 +119,14 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/accept`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/accept`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -155,14 +156,14 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/counter`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/counter`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }
@@ -206,14 +207,14 @@ export function tradeOfferRoutes(opts: TradeRoutesOptions, prefix = "/api",) {
           tags: ["Trade",],
         },
       },)
-      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/cancel`, async (ctx: any,) => {
+      .post(`${prefix}/worlds/:worldId/trade/offers/:offerId/cancel`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldErr = await requireTradeWorldAccess(
           opts,
           ctx.params.worldId,
           userId,
-          ctx.userRole as string | null,
+          requestAuth(ctx,).userRole,
         );
 
         if (worldErr) { return worldErr; }

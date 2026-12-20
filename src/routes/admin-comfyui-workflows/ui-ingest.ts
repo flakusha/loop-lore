@@ -126,7 +126,7 @@ export async function liveSnapshot(requiredNodes: readonly string[] = [],): Prom
 export function ingestUpload(input: UiIngestInput,): IngestResult {
   const { upload, workflowId, meta, deps, existing, } = input;
   return ingestWorkflow({
-    workflow: upload as unknown as UiWorkflow,
+    workflow: upload as UiWorkflow,
     workflowId,
     snapshot: deps.snapshot,
     expectedOutputKind: deps.expectedOutputKind,

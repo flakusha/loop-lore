@@ -32,6 +32,7 @@ import {
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { AdminFederationBudgetBody, AdminFederationMatrixBody, } from "../../validation/schemas/admin-federation";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, withPermissionAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import {
   auditFederationChange,
   badOriginResponse,
@@ -58,15 +59,15 @@ function budgetRejection(error: BudgetValidationError,): Response {
 export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = "/api",) {
   const db = opts.database;
   return new Elysia({ name: "admin-federation-budgets", },)
-    .get(`${prefix}/admin/federation/budgets`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    .get(`${prefix}/admin/federation/budgets`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ budgets: await listPerformanceBudgets(db,), },);
       },);
     }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .put(`${prefix}/admin/federation/budgets`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .put(`${prefix}/admin/federation/budgets`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
 
@@ -118,8 +119,8 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
         503: ErrorResponse,
       },
     },)
-    .delete(`${prefix}/admin/federation/budgets/:origin/:workloadClass`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .delete(`${prefix}/admin/federation/budgets/:origin/:workloadClass`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         if (!isWorkloadClass(ctx.params.workloadClass,)) {
@@ -150,15 +151,15 @@ export function federationBudgetRoutes(opts: AdminFederationRouteOpts, prefix = 
         return jsonResponse({ ok: true, cleared, },);
       },);
     }, { response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .get(`${prefix}/admin/federation/matrix`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async () => {
+    .get(`${prefix}/admin/federation/matrix`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
         return jsonResponse({ matrix: await readAssignmentMatrix(db,), },);
       },);
     }, { response: { 200: SuccessResponse, 403: ErrorResponse, 503: ErrorResponse, }, },)
-    .put(`${prefix}/admin/federation/matrix`, async (ctx: any,) => {
-      return withPermissionAuth(ctx, "admin.system", async (actorId,) => {
+    .put(`${prefix}/admin/federation/matrix`, async (ctx,) => {
+      return withPermissionAuth(requestAuth(ctx,), "admin.system", async (actorId,) => {
         const off = federationOffResponse(opts.federationEnabled,);
         if (off !== null) { return off; }
 

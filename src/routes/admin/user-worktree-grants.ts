@@ -13,7 +13,7 @@
  * the service. `grantedBy`/`revokedBy` are ALWAYS the authenticated admin,
  * never a request field. Same admin triple as agent-tokens.ts.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import {
   type GrantMutationResult,
   grantUserWorktree,
@@ -28,10 +28,8 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-type Ctx = Context & AuthContext;
 
 const GrantBody = t.Object({
   userId: t.String(),
@@ -80,16 +78,12 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
     .post(
       `${prefix}/admin/user-worktree-grants`,
       async (ctx,) => {
-        const auth = ctx as unknown as Ctx;
+        const auth = requestAuth(ctx,);
         const adminId = requireUserId(auth,);
         if (typeof adminId !== "string") { return adminId; }
         if (!can(auth.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
-        const { userId, worktreeRef, expiresAt, } = auth.body as {
-          userId: string;
-          worktreeRef: string;
-          expiresAt?: string;
-        };
+        const { userId, worktreeRef, expiresAt, } = ctx.body;
 
         const result = await grantUserWorktree(db, {
           userId,
@@ -115,12 +109,12 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
     .delete(
       `${prefix}/admin/user-worktree-grants/:userId/:worktreeRef`,
       async (ctx,) => {
-        const auth = ctx as unknown as Ctx;
+        const auth = requestAuth(ctx,);
         const adminId = requireUserId(auth,);
         if (typeof adminId !== "string") { return adminId; }
         if (!can(auth.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
-        const { userId, worktreeRef, } = auth.params as { userId: string; worktreeRef: string };
+        const { userId, worktreeRef, } = ctx.params;
         const result = await revokeUserWorktree(db, {
           userId,
           worktreeRef,
@@ -144,12 +138,12 @@ export function userWorktreeGrantRoutes(opts: AdminRouteOpts, prefix = "/api",) 
     .get(
       `${prefix}/admin/user-worktree-grants/:userId`,
       async (ctx,) => {
-        const auth = ctx as unknown as Ctx;
+        const auth = requestAuth(ctx,);
         const adminId = requireUserId(auth,);
         if (typeof adminId !== "string") { return adminId; }
         if (!can(auth.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
-        const { userId, } = auth.params as { userId: string };
+        const { userId, } = ctx.params;
         const result = await listUserWorktreeGrants(db, userId,);
         return jsonResponse({ data: { grants: result.grants, }, },);
       },

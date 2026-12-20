@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { readFileSync, } from "node:fs";
 import { cardExtensions, cardTags, } from "../../characters/card-settings";
 import { createCharx, } from "../../characters/charx";
@@ -19,7 +19,6 @@ import {
 } from "../../characters/license-enforcement";
 import type { CanonicalCharacter, } from "../../characters/parser";
 import { getMinimalPng, insertCharacterDataIntoPng, } from "../../characters/steganography";
-import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import {
@@ -27,14 +26,8 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
-import type { AuthContext as CanonicalAuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
-
-/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext extends CanonicalAuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /**
  * @param opts
@@ -46,8 +39,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
 
   return new Elysia({ name: "characters-export", },)
     .get(`${prefix}/actors/:actorId/export`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
-      const { userId, userRole, } = c;
+      const { userId, userRole, t: tr, } = requestAuth(ctx,);
       const format = ctx.query.format ?? "json";
 
       const actor = await database
@@ -58,7 +50,7 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
 
       if (!actor) {
         return jsonError({
-          message: c.t?.("characters.actorNotFound",) ?? "Actor not found",
+          message: tr?.("characters.actorNotFound",) ?? "Actor not found",
           status: HttpStatus.NotFound,
         },);
       }
@@ -71,13 +63,13 @@ export function exportRoutes(opts: HandlerOpts, prefix = "/api",) {
       if (isCrossUser) {
         if (actor.visibility !== "public" && !can(userRole, "export.any",)) {
           return jsonError({
-            message: c.t?.("characters.actorNotFound",) ?? "Actor not found",
+            message: tr?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
         }
       } else if (!can(userRole, "export.own",)) {
         return jsonError({
-          message: c.t?.("errors.forbidden",) ?? "Forbidden",
+          message: tr?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }

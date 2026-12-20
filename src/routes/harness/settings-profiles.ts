@@ -66,7 +66,7 @@ export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: s
           // The schema narrows wire values and `validateAcpProfiles` re-checks
           // flavors and tier keys before any write; no new trust is introduced.
           return await profileCrudResponse(database, {
-            ...body as unknown as HarnessProfileCrudInput,
+            ...body as HarnessProfileCrudInput,
             action: "add",
           },);
         }, {
@@ -77,7 +77,7 @@ export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: s
           const { name, } = ctx.params as { name: string };
           const body = ctx.body as HarnessProfileCrudBodyView;
           return await profileCrudResponse(database, {
-            ...body as unknown as HarnessProfileCrudInput,
+            ...body as HarnessProfileCrudInput,
             action: "edit",
             name,
           },);

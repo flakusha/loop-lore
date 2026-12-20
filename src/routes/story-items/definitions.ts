@@ -12,6 +12,7 @@ import {
   SuccessResponse,
 } from "../../validation/schemas";
 import { parsePaginationParams, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { handleDefinition, handleDefinitions, handleDeleteDefinition, } from "./handlers";
 export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
 
@@ -23,9 +24,9 @@ export const StoryItemDefinitionListResponse = ListResponse(StoryItemResponse,);
  */
 export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "story-items-definitions", },)
-    .get(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDefinition(database, "GET", worldId, itemId, userId, userRole,);
     }, {
@@ -41,9 +42,9 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .put(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .put(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDefinition(database, "PUT", worldId, itemId, userId, userRole, ctx.body as Record<string, unknown>,);
     }, {
@@ -59,9 +60,9 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .delete(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .delete(`${prefix}/worlds/:worldId/items/:itemId`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, itemId, } = ctx.params;
       return handleDeleteDefinition(database, worldId, itemId, userId, userRole,);
     }, {
@@ -77,9 +78,9 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .get(`${prefix}/worlds/:worldId/items`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .get(`${prefix}/worlds/:worldId/items`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       const category = ctx.query?.category as string | undefined;
       const pagination = parsePaginationParams(
@@ -112,9 +113,9 @@ export function storyItemDefinitionsRoutes({ database, }: { database: Kysely<DB>
         tags: ["Story Items",],
       },
     },)
-    .post(`${prefix}/worlds/:worldId/items`, async (ctx: any,) => {
-      const userId = ctx.userId as string | null;
-      const userRole = ctx.userRole as string | null;
+    .post(`${prefix}/worlds/:worldId/items`, async (ctx,) => {
+      const { userId, } = requestAuth(ctx,);
+      const { userRole, } = requestAuth(ctx,);
       const { worldId, } = ctx.params;
       return handleDefinitions(
         database,

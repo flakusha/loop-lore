@@ -11,17 +11,15 @@
  * Both are guarded by `admin.system`. The POST re-runs the same bounded check
  * as the startup gate; it never clears safe mode on a failing verdict.
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import { getSqliteDatabase, } from "../../db/index";
 import { createSqliteIntegrityChecker, } from "../../integrity/sqlite-check";
 import { clearSafeMode, getIntegrityState, recordVerdict, } from "../../integrity/state";
 import { can, } from "../../users/permissions";
 import { toDate, } from "../../utils/date";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import type { AuthContext, } from "../http-utils/handler-context";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
-
-type Ctx = Context & AuthContext;
 
 /**
  * @param opts - database/config threaded like every admin plugin
@@ -34,7 +32,7 @@ export function integrityRoutes(
 ): Elysia {
   return new Elysia({ name: "admin-integrity", },)
     .get(`${prefix}/admin/integrity/status`, (ctx,) => {
-      const auth = ctx as unknown as Ctx;
+      const auth = requestAuth(ctx,);
       const adminId = requireUserId(auth,);
       if (typeof adminId !== "string") { return adminId; }
       if (!can(auth.userRole, "admin.system",)) { return forbiddenResponse(); }
@@ -51,7 +49,7 @@ export function integrityRoutes(
       detail: { summary: "Integrity status", tags: ["Admin", "Integrity",], },
     },)
     .post(`${prefix}/admin/integrity/recover`, (ctx,) => {
-      const auth = ctx as unknown as Ctx;
+      const auth = requestAuth(ctx,);
       const adminId = requireUserId(auth,);
       if (typeof adminId !== "string") { return adminId; }
       if (!can(auth.userRole, "admin.system",)) { return forbiddenResponse(); }

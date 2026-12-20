@@ -22,7 +22,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "battle-morale", },)
     .post(
       `${prefix}/battle/morale/compute`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { value: number };
           const level = computeMoraleLevel(body.value,);
@@ -42,7 +42,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/morale/apply`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as {
             state: MoraleState;
@@ -66,7 +66,7 @@ export function moraleRoutes(_opts: HandlerOpts, prefix = "/api",) {
     )
     .post(
       `${prefix}/battle/morale/break`,
-      (ctx: any,) => {
+      (ctx,) => {
         try {
           const body = ctx.body as { state: MoraleState };
           const result = processMoraleBreak(body.state,);

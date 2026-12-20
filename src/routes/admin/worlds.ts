@@ -19,6 +19,7 @@ import {
   parsePagination,
   withPermissionAuth,
 } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /**
@@ -32,8 +33,8 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       // ── World management ───────────────────────────────────
       .get(
         `${prefix}/admin/worlds`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const url = new URL(ctx.request.url,);
             const { page, pageSize, } = parsePagination(url.searchParams,);
             const offset = (page - 1) * pageSize;
@@ -73,8 +74,8 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .get(
         `${prefix}/admin/worlds/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             const world = await opts.database
               .selectFrom("worlds",)
@@ -84,7 +85,7 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             if (!world) {
               return jsonError({
-                message: ctx.t?.("admin.worldNotFound",) ?? "World not found",
+                message: requestAuth(ctx,).t?.("admin.worldNotFound",) ?? "World not found",
                 status: HttpStatus.NotFound,
                 code: ErrorCode.NotFound,
               },);
@@ -106,8 +107,8 @@ export function worldsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       )
       .delete(
         `${prefix}/admin/worlds/:id`,
-        async (ctx: any,) => {
-          return withPermissionAuth(ctx, "admin.system", async () => {
+        async (ctx,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             const { id, } = ctx.params as { id: string };
             await opts.database.deleteFrom("worlds",).where("id", "=", id,).execute();
             return jsonNoContent();

@@ -65,7 +65,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
   return (
     new Elysia({ name: "rpg-crafting-station-instances", },)
       // ── List station instances ──────────────────────────
-      .get(`${R}/station-instances`, async (ctx: any,) => {
+      .get(`${R}/station-instances`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const worldId = ctx.query.worldId as string | undefined;
@@ -78,7 +78,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         detail: { summary: "List station instances", tags: ["RPG", "Crafting",], },
       },)
       // ── Create station instance ─────────────────────────
-      .post(`${R}/station-instances`, async (ctx: any,) => {
+      .post(`${R}/station-instances`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const body = ctx.body as {
@@ -113,7 +113,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         detail: { summary: "Create station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Update station instance ─────────────────────────
-      .patch(`${R}/station-instances/:id`, async (ctx: any,) => {
+      .patch(`${R}/station-instances/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
@@ -132,7 +132,7 @@ export function stationInstanceRoutes(opts: HandlerOpts, svc: StationsService, R
         detail: { summary: "Update station instance", tags: ["RPG", "Crafting",], },
       },)
       // ── Delete station instance ─────────────────────────
-      .delete(`${R}/station-instances/:id`, async (ctx: any,) => {
+      .delete(`${R}/station-instances/:id`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;

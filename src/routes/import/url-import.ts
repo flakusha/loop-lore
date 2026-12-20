@@ -7,25 +7,19 @@
 // against already-imported source URLs, fetch through the SSRF-guarded
 // url-fetch seam, then import via the shared bytes seam with provenance.
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { AuthConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
 import { ErrorResponse, ImportUrlBody, } from "../../validation/schemas";
 import { HttpStatus, type HttpStatusCode, jsonError, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { importFromBytes, } from "./handle";
 import { requireUser, } from "./shared";
 import type { ImportBytesProvenance, } from "./types";
 import { fetchCardByUrl, validateImportUrl, } from "./url-fetch";
-
-/** Auth fields injected by the global derive; kept out of Elysia inferred ctx. */
-interface AuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /** Map a url-fetch failure onto the public error surface. */
 function fetchErrorResponse(error: unknown,): Response {
@@ -68,12 +62,12 @@ export function urlImportRoutes(
   const uploadDir = config.assets?.uploadDir;
 
   return new Elysia({ name: "import-url", },).post(`${prefix}/actors/import-url`, async (ctx,) => {
-    const c = ctx as unknown as Ctx;
+    const t = requestAuth(ctx,).t;
     const auth = await requireUser(ctx, database, config.auth,);
     if (auth instanceof Response) { return auth; }
     if (!can(auth.userRole, "import.own",)) {
       return jsonError({
-        message: c.t?.("errors.forbidden",) ?? "Forbidden",
+        message: t?.("errors.forbidden",) ?? "Forbidden",
         status: HttpStatus.Forbidden,
       },);
     }

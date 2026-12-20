@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import type { TranslatorFn, } from "../../i18n/types";
 import { BlogService, } from "../../rpg/blog/service.js";
 import { can, } from "../../users/permissions";
 import {
@@ -22,6 +21,7 @@ import {
   parsePaginationParams,
   requireUserId,
 } from "../http-utils.js";
+import { requestAuth, } from "../http-utils/handler-context";
 import { isReadablePost, } from "./post-read-policy.js";
 export const BlogCommentListResponse = ListResponse(BlogCommentResponse,);
 
@@ -35,11 +35,11 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
   const svc = new BlogService(database,);
 
   return new Elysia({ name: "blog-comments", },)
-    .post(`${prefix}/blog/posts/:id/comments`, async (ctx: any,) => {
+    .post(`${prefix}/blog/posts/:id/comments`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
-      const t = ctx.t as TranslatorFn | undefined;
+      const t = requestAuth(ctx,).t;
 
       const post = await svc.getPost(ctx.params.id,);
       // Same row-level read policy as GET /api/blog/posts/:id
@@ -75,7 +75,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts/:id/comments`, async (ctx: any,) => {
+    .get(`${prefix}/blog/posts/:id/comments`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);
@@ -113,7 +113,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
         tags: ["Blog",],
       },
     },)
-    .get(`${prefix}/blog/posts/:id/comments/:commentId`, async (ctx: any,) => {
+    .get(`${prefix}/blog/posts/:id/comments/:commentId`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const { userRole, } = extractAuth(ctx,);

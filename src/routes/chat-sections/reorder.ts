@@ -20,7 +20,7 @@ export function reorderRoutes(opts: HandlerOpts, prefix = "/api",) {
       // ── Reorder sections ──────────────────────────────────
       .post(
         `${prefix}/chats/:id/sections/reorder`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const access = await requireChatAccess(ctx, database,);
           if (access instanceof Response) { return access; }
           const { chatId, } = access;

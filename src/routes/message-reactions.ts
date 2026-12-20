@@ -83,7 +83,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // GET /api/messages/:id/reactions — grouped reactions
       .get(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -144,7 +144,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // POST /api/messages/:id/reactions — toggle reaction
       .post(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);
@@ -220,7 +220,7 @@ export function messageReactionsRoutes(opts: HandlerOpts, prefix = "/api",) {
       // DELETE /api/messages/:id/reactions — remove user's all reactions
       .delete(
         `${prefix}/messages/:id/reactions`,
-        async (ctx: any,) => {
+        async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const { userRole, } = extractAuth(ctx,);

@@ -30,7 +30,7 @@ import { requireOwnPlayer, } from "./require-own-player";
 export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, R: string,): Elysia {
   return new Elysia({ name: "rpg-replayability-playthroughs", },)
     // ── Start playthrough ────────────────────────────────
-    .post(`${R}/playthroughs`, async (ctx: any,) => {
+    .post(`${R}/playthroughs`, async (ctx,) => {
       const body = ctx.body as { playerId: string };
       const userId = requireOwnPlayer(ctx, body.playerId,);
       if (typeof userId !== "string") { return userId; }
@@ -50,7 +50,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Get playthrough ──────────────────────────────────
-    .get(`${R}/playthroughs/:id`, async (ctx: any,) => {
+    .get(`${R}/playthroughs/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -71,7 +71,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Get player's playthroughs ────────────────────────
-    .get(`${R}/players/:playerId/playthroughs`, async (ctx: any,) => {
+    .get(`${R}/players/:playerId/playthroughs`, async (ctx,) => {
       const userId = requireOwnPlayer(ctx, ctx.params.playerId,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -92,7 +92,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Complete playthrough ─────────────────────────────
-    .post(`${R}/playthroughs/:id/complete`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/complete`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -133,7 +133,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Record choice ────────────────────────────────────
-    .post(`${R}/playthroughs/:id/choice`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/choice`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {
@@ -155,7 +155,7 @@ export function replayabilityPlaythroughRoutes(svc: () => ReplayabilityService, 
       },
     },)
     // ── Record secret ────────────────────────────────────
-    .post(`${R}/playthroughs/:id/secret`, async (ctx: any,) => {
+    .post(`${R}/playthroughs/:id/secret`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       try {

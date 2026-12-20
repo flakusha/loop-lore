@@ -7,13 +7,12 @@
 // route: list providers, search one provider, and import a remote
 // character by provider + remote id through the shared bytes seam.
 
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { defaultCharacterSources, } from "../../characters/sources/registry";
 import type { CharacterSource, SourceSearchQuery, } from "../../characters/sources/types";
 import type { AuthConfig, Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { TranslatorFn, } from "../../i18n/types";
 import { canAccessNsfw, } from "../../middleware/nsfw-gate";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, } from "../../utils";
@@ -26,15 +25,10 @@ import {
   SourceSearchResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { importFromBytes, } from "./handle";
 import { requireUser, sourceErrorResponse, tagList, } from "./shared";
 import type { ImportBytesProvenance, } from "./types";
-
-/** Auth fields injected by the global derive; kept out of Elysia inferred ctx. */
-interface AuthContext {
-  t?: TranslatorFn;
-}
-type Ctx = Context & AuthContext;
 
 /** Plugin options. `sources` defaults to the built-in Chub source. */
 export interface RemoteImportRoutesOpts {
@@ -57,7 +51,7 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
   const byId = (id: string,): CharacterSource | undefined => sources.find((s,) => s.id === id);
 
   return new Elysia({ name: "import-remote", },)
-    .get(`${prefix}/character-sources`, async (ctx: any,) => {
+    .get(`${prefix}/character-sources`, async (ctx,) => {
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
       return jsonResponse(sources.map((s,) => ({
@@ -76,7 +70,7 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
         tags: ["Import",],
       },
     },)
-    .get(`${prefix}/character-sources/:provider/search`, async (ctx: any,) => {
+    .get(`${prefix}/character-sources/:provider/search`, async (ctx,) => {
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
       const source = byId(ctx.params.provider,);
@@ -87,9 +81,9 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
       // NSFW is only requested when the caller both asked for it and passes
       // the gate; a disallowed caller silently searches SFW-scoped results.
       // An absent nsfw section fails closed (the gate itself requires one);
-      // otherwise it reads only `config.nsfw`, hence the narrow-config cast.
+      // otherwise it reads only `config.nsfw`, so the narrow config is sufficient.
       const gate = config.nsfw
-        ? await canAccessNsfw(database, config as unknown as Config, auth.userId,)
+        ? await canAccessNsfw(database, config as Config, auth.userId,)
         : { allowed: false, };
 
       const query: SourceSearchQuery = {
@@ -126,12 +120,12 @@ export function remoteImportRoutes(opts: RemoteImportRoutesOpts, prefix = "/api"
       },
     },)
     .post(`${prefix}/actors/import-remote`, async (ctx,) => {
-      const c = ctx as unknown as Ctx;
+      const t = requestAuth(ctx,).t;
       const auth = await requireUser(ctx, database, config.auth,);
       if (auth instanceof Response) { return auth; }
       if (!can(auth.userRole, "import.own",)) {
         return jsonError({
-          message: c.t?.("errors.forbidden",) ?? "Forbidden",
+          message: t?.("errors.forbidden",) ?? "Forbidden",
           status: HttpStatus.Forbidden,
         },);
       }

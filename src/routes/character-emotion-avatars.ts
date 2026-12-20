@@ -17,7 +17,7 @@ import {
   ErrorResponse,
   RegenerateEmotionAvatarsBody,
 } from "../validation/schemas";
-import { requireOwnedActor, } from "./actor-auth";
+import { type ActorAccessContext, requireOwnedActor, } from "./actor-auth";
 import {
   emotionJobNotFoundResponse,
   HttpStatus,
@@ -26,6 +26,7 @@ import {
   jsonResponse,
   withUserAuth,
 } from "./http-utils";
+import { requestAuth, } from "./http-utils/handler-context";
 
 import { handleJobStream, } from "./character-emotion-avatars-stream";
 import { validateEmotionsParam, } from "./character-emotions/emotion-request";
@@ -61,7 +62,7 @@ type OwnedJob = {
  * @returns the owned job, or a ready-to-return error Response
  */
 async function ownedJob(
-  ctx: any,
+  ctx: ActorAccessContext & { params: { actorId: string; jobId: string } },
   database: HandlerOpts["database"],
   service: EmotionAvatarService,
 ): Promise<OwnedJob | Response> {
@@ -69,10 +70,10 @@ async function ownedJob(
   if (access instanceof Response) { return access; }
   const { actorId, } = access;
 
-  const { jobId, } = ctx.params as { jobId: string };
+  const { jobId, } = ctx.params;
   const job = service.getJobStatus(jobId as any,);
   if (!job || job.actorId !== actorId) {
-    return emotionJobNotFoundResponse(ctx.t,);
+    return emotionJobNotFoundResponse(requestAuth(ctx,).t,);
   }
 
   return { actorId, jobId, job, };
@@ -90,7 +91,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
 
   return new Elysia({ name: "character-emotion-avatars", },)
     // ── List batch generation jobs ────────────────────────────────
-    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs`, async (ctx,) => {
       const access = await requireOwnedActor(ctx, database,);
       if (access instanceof Response) { return access; }
       const { actorId, } = access;
@@ -99,21 +100,21 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return jsonResponse(jobs,);
     },)
     // ── Get specific job status ───────────────────────────────────
-    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId`, async (ctx,) => {
       const owned = await ownedJob(ctx, database, emotionAvatarService,);
       if (owned instanceof Response) { return owned; }
 
       return jsonResponse(owned.job,);
     },)
     // ── Stream job progress over SSE ────────────────────────────
-    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/stream`, async (ctx: any,) => {
+    .get(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/stream`, async (ctx,) => {
       const owned = await ownedJob(ctx, database, emotionAvatarService,);
       if (owned instanceof Response) { return owned; }
 
       return handleJobStream(owned.job,);
     },)
     // ── Cancel a running job ──────────────────────────────────────
-    .post(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/cancel`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/emotion-avatars/jobs/:jobId/cancel`, async (ctx,) => {
       // ownedJob rejects a foreign job before the destructive cancelJob runs.
       const owned = await ownedJob(ctx, database, emotionAvatarService,);
       if (owned instanceof Response) { return owned; }
@@ -121,7 +122,8 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       const cancelled = emotionAvatarService.cancelJob(owned.jobId as any,);
       if (!cancelled) {
         return jsonError({
-          message: ctx.t?.("characters.emotionJobAlreadyCompleted",) ?? "Job not found or already completed",
+          message: requestAuth(ctx,).t?.("characters.emotionJobAlreadyCompleted",) ??
+            "Job not found or already completed",
           status: HttpStatus.NotFound,
         },);
       }
@@ -129,7 +131,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       return jsonResponse({ ok: true, cancelled: true, },);
     },)
     // ── Start batch generation ───────────────────────────────────
-    .post(`${prefix}/actors/:actorId/emotion-avatars`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/emotion-avatars`, async (ctx,) => {
       const access = await requireOwnedActor(ctx, database,);
       if (access instanceof Response) { return access; }
       const { actorId, } = access;
@@ -175,7 +177,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       }
     },)
     // ── Start actor-level regeneration (base/outfitless slots) ────
-    .post(`${prefix}/actors/:actorId/emotion-avatars/regenerate`, async (ctx: any,) => {
+    .post(`${prefix}/actors/:actorId/emotion-avatars/regenerate`, async (ctx,) => {
       const access = await requireOwnedActor(ctx, database,);
       if (access instanceof Response) { return access; }
       const { actorId, } = access;
@@ -246,7 +248,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Get emotion prompt modifier ──────────────────────────────
-    .get(`${prefix}/emotions/prompt-modifier/:emotion`, (ctx: any,) =>
+    .get(`${prefix}/emotions/prompt-modifier/:emotion`, (ctx,) =>
       withUserAuth(ctx, async (_userId,) => {
         const { emotion, } = ctx.params as { emotion: string };
         const validEmotions = Object.values(EmotionType,) as string[];
@@ -258,7 +260,7 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
         return jsonResponse({ emotion, modifier, },);
       },),)
     // ── List available emotion types ───────────────────────────
-    .get(`${prefix}/emotions/types`, (ctx: any,) =>
+    .get(`${prefix}/emotions/types`, (ctx,) =>
       withUserAuth(ctx, async (_userId,) => {
         const emotions = Array.from(Object.values(EmotionType,), (emotion,) => ({
           value: emotion,

@@ -43,7 +43,7 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
     new Elysia({ name: "vn-generate-choices", },)
       .post(
         "/:id/vn/generate-choices",
-        (ctx: any,) =>
+        (ctx,) =>
           handleVnGenerateRequest(ctx, opts, async (chatId, userId,) => {
             const body = ctx.body as GenerateChoicesBody;
             const choiceCount = body.count ?? 3;

@@ -44,6 +44,7 @@ import {
   TagPropositionListResponse,
 } from "../../validation/schemas";
 import { badRequestResponse, forbiddenResponse, jsonNoContent, jsonResponse, withUserAuth, } from "../http-utils";
+import { requestAuth, } from "../http-utils/handler-context";
 import { AssetIdParams, canCurateGlobal, resolveAccessibleAsset, } from "./helpers";
 import type { AuthContext, HandlerOpts, } from "./types";
 
@@ -62,7 +63,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     fn: (userId: string, auth: AuthContext, asset: AssetRecord,) => Promise<Response>,
   ) =>
     withUserAuth(ctx, async (userId,) => {
-      const auth = ctx as unknown as AuthContext;
+      const auth = requestAuth(ctx,);
       const { id, } = ctx.params;
       const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
       if (asset instanceof Response) { return asset; }
