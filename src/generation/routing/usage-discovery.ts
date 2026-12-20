@@ -327,6 +327,8 @@ interface CacheEntry {
  */
 export class UsageDiscoveryCache {
   private readonly entries = new Map<string, CacheEntry>();
+  private readonly inflight = new Map<string, Promise<ProviderUsageSnapshot | null>>();
+  private readonly failedAt = new Map<string, number>();
   private readonly ttlMs: number;
   private readonly clock: () => number;
 
@@ -346,6 +348,18 @@ export class UsageDiscoveryCache {
    */
   peek(provider: string,): ProviderUsageSnapshot | null {
     return this.entries.get(provider,)?.snapshot ?? null;
+  }
+
+  /**
+   * Freshness-checked peek: snapshot only while inside its TTL window,
+   * else null (absent or stale — use {@link peek} for stale-on-error reads).
+   * @param provider - registry provider/instance name
+   * @returns the fresh snapshot, or null
+   */
+  peekFresh(provider: string,): ProviderUsageSnapshot | null {
+    const entry = this.entries.get(provider,);
+
+    return entry && this.clock() < entry.expiresAt ? entry.snapshot : null;
   }
 
   /**
@@ -371,13 +385,53 @@ export class UsageDiscoveryCache {
   ): Promise<ProviderUsageSnapshot | null> {
     const cached = this.entries.get(provider,);
     if (cached && this.clock() < cached.expiresAt) { return cached.snapshot; }
+    const pending = this.inflight.get(provider,);
+    if (pending) { return await pending; }
+    const failedAt = this.failedAt.get(provider,);
+    if (failedAt !== undefined && this.clock() - failedAt < this.ttlMs) {
+      return cached?.snapshot ?? null;
+    }
+
+    const promise = this.fetchAndCache(provider, { ...opts, stale: cached?.snapshot ?? null, },);
+    this.inflight.set(provider, promise,);
+    try {
+      return await promise;
+    } finally {
+      if (this.inflight.get(provider,) === promise) { this.inflight.delete(provider,); }
+    }
+  }
+
+  /**
+   * Fire-and-forget population for the dispatch hot path: when no fresh
+   * snapshot exists, start (or join) a refresh without returning its
+   * promise — generation latency never pays the fetch, and concurrent
+   * callers share one in-flight request. Refresh never throws, so the
+   * floating promise cannot reject unhandled.
+   * @param provider - registry provider/instance name
+   * @param opts - server config + fetch/timeout seams, as in {@link refresh}
+   */
+  refreshInBackground(
+    provider: string,
+    opts: { cfg?: Config; deps?: UsageDiscoveryDeps } = {},
+  ): void {
+    if (this.peekFresh(provider,) !== null) { return; }
+    void this.refresh(provider, opts,).catch(() => null);
+  }
+
+  private async fetchAndCache(
+    provider: string,
+    opts: { cfg?: Config; deps?: UsageDiscoveryDeps; stale: ProviderUsageSnapshot | null },
+  ): Promise<ProviderUsageSnapshot | null> {
     const fetched = await fetchProviderUsage(provider, opts.cfg, opts.deps ?? {},);
     if (fetched !== null) {
+      this.failedAt.delete(provider,);
       this.record(fetched,);
       return fetched;
     }
 
-    return cached?.snapshot ?? null;
+    this.failedAt.set(provider, this.clock(),);
+
+    return opts.stale;
   }
 }
 

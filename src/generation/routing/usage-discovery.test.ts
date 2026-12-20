@@ -293,3 +293,76 @@ describe("UsageDiscoveryCache", () => {
     expect(await cache.refresh("or-p", { cfg: cfgWithInstance(orInstance(),), deps: { fetchFn, }, },),).toBeNull();
   });
 });
+
+describe("UsageDiscoveryCache background population", () => {
+  const flush = () => new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+
+  test("concurrent refresh joins one in-flight fetch", async () => {
+    const cache = new UsageDiscoveryCache({ clock: () => 0, },);
+    let calls = 0;
+    let release: (res: Response,) => void = () => undefined;
+    const gate = new Promise<Response>((resolve,) => {
+      release = resolve;
+    },);
+
+    const fetchFn = async () => {
+      calls++;
+      return await gate;
+    };
+
+    const cfg = cfgWithInstance(orInstance(),);
+    const first = cache.refresh("or-p", { cfg, deps: { fetchFn, }, },);
+    const second = cache.refresh("or-p", { cfg, deps: { fetchFn, }, },);
+    await flush();
+    expect(calls,).toBe(1,);
+    release(jsonResponse({ data: { usage: 3, }, },),);
+    const [a, b,] = await Promise.all([first, second,],);
+    expect(a,).toBe(b,);
+    expect(a?.spendUsd,).toBe(3,);
+  });
+
+  test("refreshInBackground never awaits the fetch and dedups repeat kicks", async () => {
+    const cache = new UsageDiscoveryCache({ clock: () => 0, },);
+    let calls = 0;
+    let release: (res: Response,) => void = () => undefined;
+    const gate = new Promise<Response>((resolve,) => {
+      release = resolve;
+    },);
+
+    const fetchFn = async () => {
+      calls++;
+      return await gate;
+    };
+
+    const cfg = cfgWithInstance(orInstance(),);
+    cache.refreshInBackground("or-p", { cfg, deps: { fetchFn, }, },);
+    cache.refreshInBackground("or-p", { cfg, deps: { fetchFn, }, },);
+    await flush();
+    expect(calls,).toBe(1,);
+    expect(cache.peek("or-p",),).toBeNull();
+    release(jsonResponse({ data: { usage: 7, }, },),);
+    await flush();
+    expect(cache.peek("or-p",)?.spendUsd,).toBe(7,);
+    cache.refreshInBackground("or-p", { cfg, deps: { fetchFn, }, },);
+    await flush();
+    expect(calls,).toBe(1,);
+  });
+
+  test("failed fetches are throttled for one TTL instead of storming", async () => {
+    let now = 0;
+    const cache = new UsageDiscoveryCache({ ttlMs: 1000, clock: () => now, },);
+    let calls = 0;
+    const fetchFn = async () => {
+      calls++;
+      throw new Error("down",);
+    };
+
+    const cfg = cfgWithInstance(orInstance(),);
+    expect(await cache.refresh("or-p", { cfg, deps: { fetchFn, }, },),).toBeNull();
+    expect(await cache.refresh("or-p", { cfg, deps: { fetchFn, }, },),).toBeNull();
+    expect(calls,).toBe(1,);
+    now += 1001;
+    expect(await cache.refresh("or-p", { cfg, deps: { fetchFn, }, },),).toBeNull();
+    expect(calls,).toBe(2,);
+  });
+});

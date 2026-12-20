@@ -247,8 +247,16 @@ export function buildCandidatePool<T extends { name: string },>(
 
   if (signal.taskType === "interactive-turn" && signal.estimatedTokens !== undefined && pool.length > 0) {
     const estimate = signal.estimatedTokens;
-    const usageSnapshotFor = opts.usageSnapshotFor ??
-      ((name: string,): ProviderUsageSnapshot | null => sharedUsageDiscovery.peek(name,));
+    const usageSnapshotFor = opts.usageSnapshotFor ?? ((name: string,): ProviderUsageSnapshot | null => {
+      // Fire-and-forget population (never awaited here): first turn sees
+      // no snapshot, later turns within TTL benefit. Local instances have
+      // no discovery fetcher and are skipped entirely.
+      if (instanceRestriction(name, cfg,) !== "local") {
+        sharedUsageDiscovery.refreshInBackground(name, { cfg, },);
+      }
+
+      return sharedUsageDiscovery.peek(name,);
+    });
 
     const kept = pool.filter((c,) => {
       if (isPinned(c,)) { return true; }

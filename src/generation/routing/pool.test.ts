@@ -16,7 +16,7 @@ import {
 } from "./pool";
 import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, } from "./task-signal";
 import { INSTANCE_POOL, TokenLedger, } from "./token-ledger";
-import type { ProviderUsageSnapshot, } from "./usage-discovery";
+import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
 function instance(partial: Partial<ProviderInstanceConfig>,): ProviderInstanceConfig {
   return {
@@ -352,6 +352,49 @@ describe("parseChatPin", () => {
         },);
 
         expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+      });
+
+      test("default path kicks one background refresh on peek miss and never awaits it", async () => {
+        const calls: string[] = [];
+        let release: (res: Response,) => void = () => undefined;
+        const gate = new Promise<Response>((resolve,) => {
+          release = resolve;
+        },);
+
+        const originalFetch = globalThis.fetch;
+        globalThis.fetch = (async (url: string | URL | Request,) => {
+          calls.push(String(url,),);
+          return await gate;
+        }) as typeof fetch;
+
+        try {
+          const cfg = cfgWith([
+            instance({ name: "or-p", baseUrl: "https://openrouter.ai/api/v1", apiKey: "k", tokensPerDay: 1000, },),
+          ],);
+
+          const build = () =>
+            buildCandidatePool(sig, [{ name: "or-p", },], cfg, {}, {
+              ledger: new TokenLedger(() => 0),
+              scope: INSTANCE_POOL,
+              modelFor: () => "m1",
+            },);
+
+          expect(build().admitted.map((c,) => c.name),).toEqual(["or-p",],);
+          expect(build().admitted.map((c,) => c.name),).toEqual(["or-p",],);
+          await new Promise((resolve,) => setTimeout(resolve, 0,));
+          expect(calls,).toHaveLength(1,);
+          release(
+            new Response(JSON.stringify({ data: { usage: 1, limit_remaining: 5, }, },), {
+              status: 200,
+              headers: { "content-type": "application/json", },
+            },),
+          );
+
+          await new Promise((resolve,) => setTimeout(resolve, 0,));
+          expect(sharedUsageDiscovery.peek("or-p",)?.spendUsd,).toBe(1,);
+        } finally {
+          globalThis.fetch = originalFetch;
+        }
       });
     });
   });
