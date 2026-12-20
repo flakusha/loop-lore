@@ -97,18 +97,45 @@ export function resolveVersion(request: Request,): ApiVersion {
 }
 
 /**
+ * Elysia plugin that rejects a request naming an API version this server
+ * does not serve.
+ *
+ * The gate is a pure function of the request and an `.onRequest` hook runs
+ * before every derive/route, so its mount position does not change behavior:
+ * an unsupported version is answered with a 400 envelope before it can reach
+ * a route (or the legacy redirect to a 404).
+ * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, {}, { ...; }>}
+ */
+export function versionGate() {
+  return new Elysia({ name: "version-gate", },)
+    .onRequest((ctx: { request: Request },) => unsupportedVersionResponse(ctx.request,));
+}
+
+/**
+ * Elysia plugin that injects `apiVersion` into the context.
+ *
+ * Split out of `versionResolver()` so this pure derive can be mounted BEFORE
+ * the request-id derive (which must run after it per AC1) while the response
+ * gate keeps its own mount. Global scope so every route sees the field.
+ * @returns {Elysia<"", { decorator: {}; store: {}; derive: { readonly apiVersion: "1"; }; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: ExtractErrorFromHandle<{ readonly apiVersion: "1"; }>; }, {}, {}, { ...; }>}
+ */
+export function apiVersionDerive() {
+  return new Elysia({ name: "api-version-derive", },)
+    .derive({ as: "global", }, (ctx: { request: Request },) => ({
+      apiVersion: resolveVersion(ctx.request,),
+    }),);
+}
+
+/**
  * Elysia plugin that injects `apiVersion` into the context and rejects a
  * request that names an API version this server does not serve.
  *
- * The gate lives here so every caller of the version middleware gets it: a
- * request for an unsupported version is answered with a 400 envelope before
- * it can reach a route (or the legacy redirect to a 404).
+ * Composition of `versionGate()` and `apiVersionDerive()`; kept so existing
+ * barrel/surface callers are untouched.
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: { readonly apiVersion: "1"; }; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: ExtractErrorFromHandle<{ readonly apiVersion: "1"; }>; }, {}, { ...; }, { ...; }>}
  */
 export function versionResolver() {
   return new Elysia({ name: "version-resolver", },)
-    .onRequest((ctx: { request: Request },) => unsupportedVersionResponse(ctx.request,))
-    .derive({ as: "global", }, (ctx: { request: Request },) => ({
-      apiVersion: resolveVersion(ctx.request,),
-    }),);
+    .use(versionGate(),)
+    .use(apiVersionDerive(),);
 }

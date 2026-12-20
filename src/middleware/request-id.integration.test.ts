@@ -180,6 +180,13 @@ describe("requestIdMiddleware (real migrated route: GET /api/v1/health)", () => 
       handleApiRequest: async () => new Response("nf", { status: 404, },),
     },) as unknown as Elysia;
 
+    // Probe route registered after createApp(): every app-level global derive
+    // (request id + API version) applies, so one handler can read both fields.
+    app.get("/__probe/request-context", (ctx,) => {
+      const probe = ctx as unknown as { apiVersion?: string; requestId?: string };
+      return { apiVersion: probe.apiVersion, requestId: probe.requestId, };
+    },);
+
     handle = createRequestHandler(app, config, logger,);
 
     // Auth derive resolves the local single-user owner (or null when
@@ -291,5 +298,25 @@ describe("requestIdMiddleware (real migrated route: GET /api/v1/health)", () => 
     const alias = await callHandler(healthRequest({ "idempotency-key": "idem-key-7", },),);
     expect(alias.status,).toBe(200,);
     expect(alias.headers.get("X-Request-Id",),).toBe("idem-key-7",);
+  });
+
+  test("ctx.apiVersion and ctx.requestId are both populated downstream", async () => {
+    const res = await app.handle(
+      new Request("http://localhost/__probe/request-context", {
+        headers: { "x-request-id": "order-proof", },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toEqual({ apiVersion: "1", requestId: "order-proof", },);
+  });
+
+  test("unsupported API version still returns the 400 envelope", async () => {
+    const res = await app.handle(new Request("http://localhost/api/v2/health",),);
+
+    expect(res.status,).toBe(400,);
+    const body = await res.text();
+    expect(body,).toContain("Unsupported API version",);
+    expect(body,).toContain("BAD_REQUEST",);
   });
 });

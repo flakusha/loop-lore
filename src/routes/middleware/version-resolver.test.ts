@@ -22,8 +22,9 @@ import { flushActiveStore, } from "../../async/store-registry";
 import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db/schema";
 import { createApp, } from "../../elysia-app";
+import { requestIdMiddleware, } from "../../middleware/request-id";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { resolveVersion, versionResolver, } from "./version-resolver";
+import { apiVersionDerive, resolveVersion, versionResolver, } from "./version-resolver";
 
 describe("resolveVersion (helper)", () => {
   it("returns '1' for /api/v1/ URL path", () => {
@@ -141,6 +142,28 @@ describe("versionResolver (Elysia plugin)", () => {
   });
 });
 
+describe("apiVersionDerive + requestIdMiddleware ordering", () => {
+  it("exposes apiVersion and requestId together to a downstream handler", async () => {
+    const app = new Elysia()
+      .use(apiVersionDerive(),)
+      .derive(requestIdMiddleware(),)
+      .get(
+        "/api/v1/probe",
+        (ctx: { apiVersion: string; requestId: string },) => ({
+          apiVersion: ctx.apiVersion,
+          requestId: ctx.requestId,
+        }),
+      );
+
+    const res = await app.handle(
+      new Request("http://localhost/api/v1/probe", { headers: { "x-request-id": "order-proof", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toEqual({ apiVersion: "1", requestId: "order-proof", },);
+  });
+});
+
 /**
  * Wiring regression: verify `createApp()` in `src/elysia-app.ts` imports and
  * calls `versionResolver()`. The wiring test reads the source file and asserts
@@ -152,14 +175,20 @@ describe("createApp wires versionResolver (regression)", () => {
   it("imports versionResolver and mounts it via app.use(versionResolver()) before registerPlugins", async () => {
     const source = await Bun.file("src/elysia-app.ts",).text();
     expect(source,).toContain(
-      'import { versionResolver, } from "./routes/middleware/version-resolver";',
+      'import { apiVersionDerive, versionResolver, } from "./routes/middleware/version-resolver";',
     );
 
     const useIdx = source.indexOf("app.use(versionResolver(),);",);
     const regIdx = source.indexOf("registerPlugins(",);
+    const deriveIdx = source.indexOf(".use(apiVersionDerive(),)",);
+    const requestIdIdx = source.indexOf(".derive(requestIdMiddleware(),)",);
     expect(useIdx,).toBeGreaterThan(-1,);
     expect(regIdx,).toBeGreaterThan(-1,);
     expect(useIdx,).toBeLessThan(regIdx,);
+    // AC1 ordering intent: apiVersion is derived BEFORE the request id.
+    expect(deriveIdx,).toBeGreaterThan(-1,);
+    expect(requestIdIdx,).toBeGreaterThan(-1,);
+    expect(deriveIdx,).toBeLessThan(requestIdIdx,);
   });
 });
 

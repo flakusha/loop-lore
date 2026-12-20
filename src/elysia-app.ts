@@ -46,7 +46,7 @@ import { normalizePluginRoutePath, } from "./plugins/registry-policy";
 import { redirectTo, } from "./routes/http-utils";
 import { deprecationAfterHandle, } from "./routes/middleware/deprecation-headers";
 import { versionRedirect, } from "./routes/middleware/version-redirect";
-import { versionResolver, } from "./routes/middleware/version-resolver";
+import { apiVersionDerive, versionResolver, } from "./routes/middleware/version-resolver";
 import { v1Routes, } from "./routes/v1";
 import { governanceAfterHook, governanceBeforeHook, } from "./routes/v1/governance";
 
@@ -161,6 +161,11 @@ export function createApp(deps: AppDeps,) {
         ctx.set as { status?: number },
       )
     )
+    // ── API version (context only) ───────────────────────────
+    // Mounted BEFORE the request-id derive so ctx.apiVersion is available
+    // downstream of it. The response gate is mounted with the v1 surfaces
+    // (its onRequest hook runs before every derive regardless of position).
+    .use(apiVersionDerive(),)
     // ── Request-id resolution ────────────────────────────────
     // Resolves, validates, and applies the request id BEFORE auth so
     // authenticate(...) can correlate it. Sets x-request-id on the request

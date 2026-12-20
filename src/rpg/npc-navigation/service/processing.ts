@@ -33,6 +33,42 @@ interface TickCtx {
   nowMs: number;
 }
 
+/** Whether `toId` is reachable from `fromId` over the stored connection
+ *  graph the movement tick walks (`getLocationConnections`). A null origin
+ *  is a placement: only the destination's world is checked. */
+async function canReachLocation(
+  db: Kysely<DB>,
+  worldId: string,
+  fromId: string | null,
+  toId: string,
+): Promise<boolean> {
+  if (fromId === toId) { return true; }
+  if (!fromId) {
+    const target = await db
+      .selectFrom("locations",)
+      .select("world_id",)
+      .where("id", "=", toId,)
+      .executeTakeFirst();
+
+    return target?.world_id === worldId;
+  }
+
+  // Breadth-first over the tick's own graph; `for...of` on an array visits
+  // entries appended during iteration, so the queue needs no index.
+  const seen = new Set<string>([fromId,],);
+  const queue: string[] = [fromId,];
+  for (const id of queue) {
+    for (const neighbor of await getLocationConnections(db, id,)) {
+      if (neighbor === toId) { return true; }
+      if (seen.has(neighbor,)) { continue; }
+      seen.add(neighbor,);
+      queue.push(neighbor,);
+    }
+  }
+
+  return false;
+}
+
 /**
  * Process NPC movement tick — advance NPCs based on their movement patterns.
  * @param db
@@ -161,6 +197,19 @@ export async function processPatrolMovement(
 
   if (!nextLocationId || nextLocationId === currentLocationId) { return null; }
 
+  if (!(await canReachLocation(db, worldId, currentLocationId, nextLocationId,))) {
+    // Fail closed: skip the location write but still advance the route so an
+    // unreachable waypoint cannot pin the patrol forever.
+    await updateMovementState(db, actorId, worldId, { patrolIndex: nextIndex, }, ctx.nowMs,);
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: nextLocationId,
+      pattern: MovementPattern.Patrol,
+      errors: ["unreachable: no path to patrol waypoint",],
+    };
+  }
+
   await updateMovementState(db, actorId, worldId, {
     currentLocationId: nextLocationId,
     patrolIndex: nextIndex,
@@ -254,6 +303,16 @@ export async function processFollowMovement(
 
   if (!targetState?.location_id || targetState.location_id === currentLocationId) {
     return null;
+  }
+
+  if (!(await canReachLocation(db, worldId, currentLocationId, targetState.location_id,))) {
+    return {
+      success: false,
+      fromLocationId: currentLocationId,
+      toLocationId: targetState.location_id,
+      pattern: MovementPattern.Follow,
+      errors: ["unreachable: no path to follow target",],
+    };
   }
 
   await updateMovementState(db, actorId, worldId, {

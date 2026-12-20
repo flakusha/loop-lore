@@ -17,6 +17,7 @@ import {
   insertLocations,
   insertNpcStates,
   insertUsers,
+  insertWorldMembers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -209,9 +210,9 @@ describe("npc navigation move validation", () => {
   },);
 
   /** Elysia app deriving the acting caller as a regular user. */
-  function appAs(actingUserId: string = userId,): Elysia {
+  function appAs(actingUserId: string = userId, role = "user",): Elysia {
     return new Elysia({ name: "test-npc-nav-move", },)
-      .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: "user", }),)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: role, }),)
       .use(npcNavigationRoutes({ database: db, config: {} as never, },),) as any;
   }
 
@@ -257,12 +258,14 @@ describe("npc navigation move validation", () => {
     actorId: string,
     updates: Record<string, unknown>,
     actingUserId: string = userId,
+    role = "user",
+    world = worldId,
   ): Promise<Response> {
-    return appAs(actingUserId,).handle(
+    return appAs(actingUserId, role,).handle(
       new Request(`http://localhost/api/rpg/npc-navigation/actors/${actorId}/state`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ worldId, updates, },),
+        body: JSON.stringify({ worldId: world, updates, },),
       },),
     );
   }
@@ -425,6 +428,73 @@ describe("npc navigation move validation", () => {
 
     const actorId = await makeNpc(a, outsiderId,);
     const res = await stateWrite(actorId, { currentLocationId: gated, }, outsiderId,);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a state write is denied without world access and leaves the location unchanged", async () => {
+    const outsiderId = uid();
+    await insertUsers(db, `state-nonmember-${outsiderId}`, "Outsider", {
+      id: outsiderId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const actorId = await makeNpc(a, outsiderId,);
+    const res = await stateWrite(actorId, { currentLocationId: b, }, outsiderId,);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("the world owner can write NPC state", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: b, }, userId,);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("a world member can write NPC state", async () => {
+    const memberId = uid();
+    await insertUsers(db, `state-member-${memberId}`, "Member", {
+      id: memberId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    await insertActors(db, "Member User Actor", { id: memberId, actor_type: "user", } as never,);
+    await insertWorldMembers(db, worldId, memberId,);
+
+    const actorId = await makeNpc(a, memberId,);
+    const res = await stateWrite(actorId, { currentLocationId: b, }, memberId,);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("an admin can write NPC state in a world they do not own", async () => {
+    const adminId = uid();
+    await insertUsers(db, `state-admin-${adminId}`, "Admin", {
+      id: adminId,
+      role: "admin",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: b, }, adminId, "admin",);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("a state write to a missing world is denied", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: b, }, userId, "user", uid(),);
 
     expect(res.status,).toBe(404,);
     expect(await locationOf(actorId,),).toBe(a,);

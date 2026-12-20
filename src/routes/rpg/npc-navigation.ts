@@ -12,8 +12,9 @@
  *   POST /api/rpg/npc-navigation/actors/:actorId/move
  *   POST /api/rpg/npc-navigation/worlds/:worldId/tick
  *
- * Actor-scoped routes are gated via `requireNsfwActorAccess`.
- * World-mutation routes are gated via `requireWorldOwner`.
+ * Actor-scoped routes are gated via `requireNsfwActorAccess`; the state
+ * update and move routes additionally gate the body's world via
+ * `requireWorldAccess`, and world-mutation routes via `requireWorldOwner`.
  */
 import { Elysia, t, } from "elysia";
 import { LocationEdgeError, } from "../../locations/edge-core";
@@ -51,6 +52,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId: string };
@@ -77,9 +79,12 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; updates: { currentLocationId?: string | null } };
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
+        if (worldErr) { return worldErr; }
         const nextLocationId = body.updates.currentLocationId;
         if (typeof nextLocationId === "string") {
           const current = await svc().getMovementState(ctx.params.actorId, body.worldId,);
@@ -132,6 +137,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as {
@@ -167,6 +173,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };
