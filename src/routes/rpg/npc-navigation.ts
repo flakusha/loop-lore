@@ -90,7 +90,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
               database,
               body.worldId,
               userId,
-              ctx.userRole ?? null,
+              requestAuth(ctx,).userRole ?? null,
             )) === null;
 
             await assertReachableHop(database, {
@@ -170,7 +170,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };
-        const worldErr = await requireWorldAccess(database, body.worldId, userId, ctx.userRole ?? null,);
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
         if (worldErr) { return worldErr; }
         const result = await svc().moveToLocation(ctx.params.actorId, body.worldId, body.targetLocationId,);
         return jsonResponse(result,);
