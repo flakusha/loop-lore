@@ -12,9 +12,8 @@ import { afterAll, describe, expect, test, } from "bun:test";
 import { clearCachedDiscovery, } from "../../generation/discovery-cache";
 import type { ComfyUINodeInfo, } from "../../generation/providers/comfyui";
 import { installedNodeClasses, } from "./list";
+import { cachedNodeInfo, NODE_INFO_KEY, } from "./shared";
 import { liveSnapshot, } from "./ui-ingest";
-
-const PREFIX_KEY = "admin-comfyui-workflows";
 
 /** Minimal /object_info payload: one node class. */
 const K_SAMPLER: ComfyUINodeInfo = {
@@ -45,7 +44,7 @@ function stubObjectInfo(behavior: () => Response,): () => void {
 
 describe("admin workflow node discovery caching", () => {
   afterAll(() => {
-    clearCachedDiscovery(PREFIX_KEY,);
+    clearCachedDiscovery(NODE_INFO_KEY,);
   },);
 
   test("repeated calls share one /object_info fetch within the TTL", async () => {
@@ -56,7 +55,7 @@ describe("admin workflow node discovery caching", () => {
     },);
 
     try {
-      clearCachedDiscovery(PREFIX_KEY,);
+      clearCachedDiscovery(NODE_INFO_KEY,);
       const first = await installedNodeClasses();
       const second = await installedNodeClasses();
       expect(calls,).toBe(1,);
@@ -64,7 +63,7 @@ describe("admin workflow node discovery caching", () => {
       expect(second,).toEqual(first,);
     } finally {
       restore();
-      clearCachedDiscovery(PREFIX_KEY,);
+      clearCachedDiscovery(NODE_INFO_KEY,);
     }
   });
 
@@ -76,7 +75,7 @@ describe("admin workflow node discovery caching", () => {
     },);
 
     try {
-      clearCachedDiscovery(PREFIX_KEY,);
+      clearCachedDiscovery(NODE_INFO_KEY,);
       const listed = await installedNodeClasses();
       const ingest = await liveSnapshot();
       const relisted = await installedNodeClasses();
@@ -88,13 +87,14 @@ describe("admin workflow node discovery caching", () => {
       expect(relisted,).toEqual(listed,);
     } finally {
       restore();
-      clearCachedDiscovery(PREFIX_KEY,);
+      clearCachedDiscovery(NODE_INFO_KEY,);
     }
   });
 
   test("a failed discovery is not cached, so recovery needs no TTL wait", async () => {
     const restoreFail = stubObjectInfo(() => Response.json("boom", { status: 500, },));
-    clearCachedDiscovery(PREFIX_KEY,);
+    clearCachedDiscovery(NODE_INFO_KEY,);
+    await expect(cachedNodeInfo(),).rejects.toThrow();
     expect(await installedNodeClasses(),).toBeNull();
     restoreFail();
 
@@ -110,7 +110,7 @@ describe("admin workflow node discovery caching", () => {
       expect(nodes,).toEqual([K_SAMPLER,],);
     } finally {
       restoreOk();
-      clearCachedDiscovery(PREFIX_KEY,);
+      clearCachedDiscovery(NODE_INFO_KEY,);
     }
   });
 });

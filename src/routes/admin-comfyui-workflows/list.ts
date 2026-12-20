@@ -18,7 +18,6 @@ import { cachedNodeInfo, log, workflowGuard, workflowNotFound, } from "./shared"
 /** List filter. Any other value is ignored rather than rejected. */
 const ListQuery = t.Object({ enabled: t.Optional(t.String(),), },);
 
-/** Cache key for the admin library node discovery, under the shared cache. */
 /**
  * Live ComfyUI node classes, or null when the server is unreachable.
  *
