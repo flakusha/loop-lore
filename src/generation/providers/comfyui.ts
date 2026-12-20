@@ -262,6 +262,7 @@ export class ComfyUIClient {
   async getNodeInfo(): Promise<Record<string, ComfyUINodeInfo>> {
     const url = `${this.baseUrl}/object_info`;
     const result = await safeFetch<Record<string, ComfyUINodeInfo>>(url, {
+      headers: this.authHeaders(),
       timeout: 10_000,
       handle401: false,
       proxy: proxyForUrl(url,),

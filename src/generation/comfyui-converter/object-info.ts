@@ -107,3 +107,34 @@ export function lookupClass(snapshot: ObjectInfoSnapshot, className: string,): O
 export function phantomWidgets(className: string,): readonly string[] {
   return PHANTOM_WIDGETS[className] ?? [];
 }
+
+/**
+ * Project live `/object_info` node info onto the pinned snapshot shape.
+ *
+ * Live entries carry `display_name`/`category`/`output` the converter never
+ * reads, plus a `hidden` input group whose bare-string specs would violate
+ * the snapshot’s `unknown[]` spec type — all dropped here. The snapshot
+ * keeps `input` verbatim (COMBO option lists and bounds included) and
+ * synthesizes `input_order` from declaration key order, which positional
+ * widget mapping falls back to.
+ * @param info - Live node info keyed by class name
+ * @returns {ObjectInfoSnapshot}
+ */
+export function snapshotOf(
+  info: Readonly<Record<string, { input: { required?: Record<string, unknown>; optional?: Record<string, unknown> } }>>,
+): ObjectInfoSnapshot {
+  const snapshot: Record<string, ObjectInfoSnapshot[string]> = {};
+  for (const [name, entry,] of Object.entries(info,)) {
+    const required = Object.keys(entry.input.required ?? {},);
+    const optional = Object.keys(entry.input.optional ?? {},);
+    snapshot[name] = {
+      input: {
+        required: entry.input.required as Record<string, readonly unknown[]> | undefined,
+        optional: entry.input.optional as Record<string, readonly unknown[]> | undefined,
+      },
+      input_order: { required, optional, },
+    };
+  }
+
+  return snapshot;
+}

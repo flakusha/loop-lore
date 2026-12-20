@@ -13,6 +13,7 @@
     "**/.vitepress",
     "**/docs/**",
     "configs/workflows/originals/**",
+    "src/generation/comfyui-converter/fixtures/object-info.json",
     "**/plugins",
     "**/tree/",
     "**/schemas/",

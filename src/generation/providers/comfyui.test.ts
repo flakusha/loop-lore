@@ -419,6 +419,22 @@ describe("ComfyUIClient", () => {
       );
     });
 
+    test("sends the bearer header when an api key is configured", async () => {
+      let authorization: string | null | undefined;
+      await withMockFetch(
+        async (_url: string, init?: RequestInit,) => {
+          authorization = new Headers(init?.headers,).get("authorization",);
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", apiKey: "secret", },);
+          await client.getNodeInfo();
+        },
+      );
+
+      expect(authorization,).toBe("Bearer secret",);
+    });
+
     test("throws when object_info fails", async () => {
       await withMockFetch(
         async () => jsonResponse({}, 404,),
