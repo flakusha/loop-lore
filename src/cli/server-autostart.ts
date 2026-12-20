@@ -98,7 +98,7 @@ let active: Promise<LocalServerHandle | undefined> | undefined;
 
 /**
  * Replace the network/process seams (tests only; no real fetch or child).
- * @param seams - replacement probe, spawn and/or TLS resolver functions; undefined restores defaults
+ * @param seams - replacement probe and/or spawn functions; undefined restores defaults
  */
 export function setAutostartSeamsForTests(seams: {
   probe?: ProbeServer;
@@ -273,34 +273,16 @@ async function defaultProbe(url: string, signal: AbortSignal, tls?: ProbeTls,): 
 }
 
 /**
- * Detect an existing listener speaking the opposite scheme so the caller gets
- * an actionable mismatch instead of a spawn collision or stale health timeout.
- * @param apiBase - resolved base URL
- * @param target - parsed loopback target
- * @param healthUrl - expected health URL
- * @param ca - optional CA for an https alternate probe
- * @returns mismatch error when the opposite scheme answers, else undefined
+ * @param options - cwd and env for the child
+ * @returns the spawned server process
  */
-async function detectSchemeMismatch(
-  apiBase: string,
-  target: LoopbackTarget,
-  healthUrl: string,
-  ca?: string,
-): Promise<LocalServerStartError | undefined> {
-  const oppositeScheme = target.scheme === "https" ? "http" : "https";
-  const oppositeUrl = new URL(healthUrl,);
-  oppositeUrl.protocol = `${oppositeScheme}:`;
-  const outcome = await runProbe(
-    oppositeUrl.toString(),
-    AbortSignal.timeout(PROBE_TIMEOUT_MS,),
-    oppositeScheme === "https" ? ca : undefined,
-  );
-
-  const oppositeAnswered = outcome.healthy ||
-    (target.scheme === "https" && outcome.responded) ||
-    (outcome.error !== undefined && looksLikeTlsError(outcome.error,) && !isConnectionFailure(outcome.error,));
-
-  return oppositeAnswered ? mismatchError(apiBase, target, oppositeUrl,) : undefined;
+function defaultSpawn(options: SpawnOptions,): ServerChild {
+  return spawn("bun", ["run", "src/server/index.ts",], {
+    cwd: options.cwd,
+    env: { ...process.env, ...options.env, },
+    // stderr is piped so a startup crash can quote its reason in the thrown error.
+    stdio: ["ignore", "ignore", "pipe",],
+  },);
 }
 
 /**
@@ -478,19 +460,6 @@ async function maybeStart(
     await stop();
     throw error;
   }
-}
-
-/**
- * @param options - cwd and env for the child
- * @returns the spawned server process
- */
-function defaultSpawn(options: SpawnOptions,): ServerChild {
-  return spawn("bun", ["run", "src/server/index.ts",], {
-    cwd: options.cwd,
-    env: { ...process.env, ...options.env, },
-    // stderr is piped so a startup crash can quote its reason in the thrown error.
-    stdio: ["ignore", "ignore", "pipe",],
-  },);
 }
 
 /**
