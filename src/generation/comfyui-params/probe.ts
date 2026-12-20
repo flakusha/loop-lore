@@ -64,7 +64,7 @@ export interface ProbeResult {
 /** Node classes that emit the expected output kind, by class-name match. */
 const KIND_MATCHERS: Readonly<Record<string, RegExp>> = {
   image: /saveimage|previewimage|imagesaver/i,
-  video: /savevideo|videocombine|continuitypublish/i,
+  video: /savevideo|videocombine|continuitypublish|dasiwah3clipassemble/i,
   audio: /saveaudio/i,
 };
 
@@ -85,17 +85,26 @@ function bindingsOf(derived: DeriveResult,): InjectedPlaceholder[] {
 }
 
 /**
- * Empty-COMBO and select-membership failures for bound combo inputs.
- * @param options - Graph, snapshot, bindings, and derived parameters
+ * Empty-COMBO and select-membership failures for combo inputs.
+ *
+ * Empty fires for every COMBO widget input present in the graph whose
+ * snapshot option list is `[]` — bound or not: a literal widget value or a
+ * `{{placeholder}}` cannot fix a class with no installed models behind it.
+ * Membership (`combo-not-in-options`) stays bound+select-only and compares
+ * the parameter default, never a template. A bare `["COMBO"]` tag
+ * (`staticOptions` null) means options unknown, not empty, and never fires.
+ * Each `node.input` is reported once (bound errors win over the sweep).
+ * @param options - Graph, snapshot, bindings, and parameters under test
  * @returns Classified failure strings naming node.input and class
  */
-function comboErrors(options: {
+export function comboErrors(options: {
   readonly graph: ApiGraph;
   readonly snapshot: ObjectInfoSnapshot;
   readonly bindings: readonly InjectedPlaceholder[];
   readonly parameters: DeriveResult["parameters"];
 },): string[] {
   const errors: string[] = [];
+  const reported = new Set<string>();
   const paramByName = new Map(options.parameters.map((parameter,) => [parameter.name, parameter,]),);
   for (const binding of options.bindings) {
     const node = options.graph[binding.nodeId];
@@ -104,18 +113,37 @@ function comboErrors(options: {
     if (specTagOf(spec,) !== "COMBO") { continue; }
     const combo = staticOptions(spec,);
     if (combo === null) { continue; }
+    const key = `${binding.nodeId}.${binding.inputName}`;
     if (combo.length === 0) {
-      errors.push(`empty-combo: ${binding.nodeId}.${binding.inputName} (${node.class_type})`,);
+      reported.add(key,);
+      errors.push(`empty-combo: ${key} (${node.class_type})`,);
       continue;
     }
 
     const parameter = paramByName.get(binding.parameterName,);
     if (parameter?.type === "select" && !combo.some((option,) => option.label === String(parameter.default,))) {
+      reported.add(key,);
       errors.push(
-        `combo-not-in-options: ${binding.nodeId}.${binding.inputName} (${node.class_type}) "${
-          String(parameter.default,)
-        }"`,
+        `combo-not-in-options: ${key} (${node.class_type}) "${String(parameter.default,)}"`,
       );
+    }
+  }
+
+  // L1 widening: unbound COMBO widgets with an empty option list fail the
+  // same way — the server would 400 on the literal value at submit time.
+  // Link `[node, slot]` values are sockets, not widget values, so they skip.
+  for (const [nodeId, node,] of Object.entries(options.graph,)) {
+    const info = lookupClass(options.snapshot, node.class_type,);
+    if (info === undefined) { continue; }
+    for (const [inputName, value,] of Object.entries(node.inputs,)) {
+      const key = `${nodeId}.${inputName}`;
+      if (reported.has(key,) || Array.isArray(value,)) { continue; }
+      const spec = specOf(info, inputName,);
+      if (specTagOf(spec,) !== "COMBO") { continue; }
+      const combo = staticOptions(spec,);
+      if (combo === null || combo.length > 0) { continue; }
+      reported.add(key,);
+      errors.push(`empty-combo: ${key} (${node.class_type})`,);
     }
   }
 
@@ -175,13 +203,12 @@ export function runAcceptanceProbe(options: ProbeOptions,): ProbeResult {
     errors.push(`dangling links: ${dangling.toSorted().join(", ",)}`,);
   }
 
-  // Empty-COMBO (P5): a bound COMBO whose snapshot option list is [] has
-  // no installed models behind it (e.g. ControlNetLoader on an instance
-  // with an empty controlnet folder) — the server would 400, so the row
-  // never lands. A bare ["COMBO"] tag (staticOptions null) means options
-  // unknown, not empty, and never fails here. Membership is checked only
-  // for select-typed bound params; runtime string params resolve against
-  // live discovery at run time.
+  // Empty-COMBO (P5 + L1 widening): any COMBO widget whose snapshot option
+  // list is [] has no installed models behind it (e.g. ControlNetLoader on
+  // an instance with an empty controlnet folder) — the server would 400, so
+  // the row never lands. A bare ["COMBO"] tag (staticOptions null) means
+  // options unknown, not empty, and never fires here. Membership stays
+  // bound+select-only; runtime string params resolve at run time.
   errors.push(...comboErrors({ graph, snapshot, bindings, parameters: derived.parameters, },),);
 
   const matcher = Object.hasOwn(KIND_MATCHERS, expectedOutputKind.toLowerCase(),)

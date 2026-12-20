@@ -41,7 +41,7 @@ import { convertWorkflow, } from "../comfyui-converter/index";
 import { loadPinnedObjectInfo, } from "../comfyui-converter/schema-authority";
 import { type ObjectInfoSnapshot, type UiWorkflow, UNREFERENCED_LIVE_CLASSES, } from "../comfyui-converter/types";
 import { sniffWorkflowFormat, } from "../comfyui-params/ingest";
-import { runAcceptanceProbe, } from "../comfyui-params/probe";
+import { comboErrors, runAcceptanceProbe, } from "../comfyui-params/probe";
 import type { DeriveResult, } from "../comfyui-params/types";
 import type { WorkflowPayload, } from "../template-types";
 import { findDeadNodes, isValidWorkflow, } from "../workflow-loader/workflow-validation";
@@ -243,11 +243,12 @@ async function readUiPayload(
     requiredNodes: [...new Set(Object.values(body,).map((node,) => node.class_type),),].toSorted(),
   };
 
+  const overrides = placeholderOverrides(body,);
   try {
     const probe = runAcceptanceProbe({
       workflowId: id,
       graph: body,
-      derived: { parameters: derived, overrides: placeholderOverrides(body,), },
+      derived: { parameters: derived, overrides, },
       snapshot,
       expectedOutputKind: outputKindForUi(workflow,),
     },);
@@ -255,6 +256,23 @@ async function readUiPayload(
     if (!probe.ok) { return { ok: false, reason: probe.errors.join("; ",), }; }
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error,), };
+  }
+
+  // L5: the probe validated `derived`, but the payload stores the
+  // spec-merged final set. Re-run combo membership against
+  // payload.parameters so a spec-declared select default outside its
+  // combo options skips by name instead of seeding unchecked.
+  if (spec !== undefined) {
+    const bindings = [...overrides,].flatMap(([nodeId, fields,],) =>
+      Object.entries(fields,).map(([inputName, token,],) => ({
+        nodeId,
+        inputName,
+        parameterName: token.slice(2, -2,),
+      }))
+    );
+
+    const finalErrors = comboErrors({ graph: body, snapshot, bindings, parameters: payload.parameters, },);
+    if (finalErrors.length > 0) { return { ok: false, reason: finalErrors.join("; ",), }; }
   }
 
   // M1(a): a converted video/audio row whose id names no image-edit
