@@ -3658,6 +3658,101 @@
         "compactionModelRole"
       ]
     },
+    "rag": {
+      "type": "object",
+      "description": "RAG retrieval and ingest configuration",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Master switch for RAG retrieval (prompt injection and search); uploads still store documents when disabled"
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8,
+          "description": "Default number of chunks returned per retrieval"
+        },
+        "minScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.25,
+          "description": "Minimum fused relevance score for a chunk to be returned (0-1)"
+        },
+        "maxTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 512,
+          "description": "Token budget for the packed retrieved chunks"
+        },
+        "rerank": {
+          "type": "boolean",
+          "default": false,
+          "description": "Re-rank fused candidates with the configured rerank model when one is available"
+        },
+        "maxChunkChars": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1200,
+          "description": "Maximum characters per ingested chunk"
+        },
+        "overlapChars": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 200,
+          "description": "Characters repeated from the previous chunk at each boundary"
+        },
+        "lexicalWeight": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.3,
+          "description": "Weight of lexical (FTS) scores in hybrid fusion"
+        },
+        "vectorWeight": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.7,
+          "description": "Weight of vector (cosine) scores in hybrid fusion"
+        },
+        "uploadMaxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1048576,
+          "description": "Maximum uploaded document size in bytes"
+        },
+        "maxChunksPerDoc": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000,
+          "description": "Maximum chunks produced from a single uploaded document"
+        },
+        "uploadPerMin": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Maximum document uploads per user per minute"
+        },
+        "queryPerMin": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 60,
+          "description": "Maximum retrieval queries per user per minute"
+        },
+        "retrieveTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000,
+          "description": "Per-call retrieval deadline in milliseconds (unified-search cap ceiling)"
+        }
+      },
+      "required": [
+        "enabled",
+        "topK",
+        "minScore",
+        "maxTokens"
+      ]
+    },
     "web": {
       "type": "object",
       "description": "Web editor and browser-terminal configuration",

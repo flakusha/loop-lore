@@ -30,6 +30,7 @@ import { messages, } from "./messages";
 import { nsfw, } from "./nsfw";
 import { observability, } from "./observability";
 import { prompt, } from "./prompt";
+import { rag, } from "./rag";
 import { seeding, } from "./seeding";
 import { server, } from "./server";
 import { templates, } from "./templates";
@@ -97,6 +98,7 @@ export const jsonSchema = (): JSONSchema => {
       integrations,
       harness,
       prompt,
+      rag,
       web,
     },
     required: [

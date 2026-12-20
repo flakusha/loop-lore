@@ -13,6 +13,8 @@
  */
 import { randomUUID, } from "node:crypto";
 import { checkChatAccess, } from "../chat/service";
+import type { Config, } from "../config/schema";
+import { resolveRagConfig, } from "../config/sections/rag";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
 import { createRagService, } from "../rag";
 import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
@@ -32,27 +34,12 @@ import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 import { Elysia, t, } from "elysia";
 import { ErrorResponse, } from "../validation/schemas";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 331
-/**
- * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
- *
- * Uploads require world mutation access (`requireWorldOwner`) or, with a
- * `chatId`, chat access (the world is derived from the chat row); reads and
- * retrieval require world access (`requireWorldAccess`). Uploads default to
- * lexical-only ingestion unless an embed hook is configured on the route.
- */
-
-/** Maximum uploaded document size in bytes. */
-const MAX_RAG_UPLOAD_BYTES = 1024 * 1024;
-const DEFAULT_ROUTE_TOP_K = 8;
 const MAX_ROUTE_TOP_K = 20;
 
 /** Route options: database plus an optional embed hook for semantic uploads. */
 export interface RagRouteOpts extends HandlerOpts {
   embed?: EmbedFn;
+  config?: Config;
   /** Per-user upload limiter; defaults to the module singleton below. */
   uploadLimiter?: RateLimiter;
 }
@@ -85,12 +72,12 @@ function tooLargeResponse(): Response {
   },);
 }
 
-async function parseRagUpload(request: Request,): Promise<ParsedUpload | Response> {
+async function parseRagUpload(request: Request, maxBytes: number,): Promise<ParsedUpload | Response> {
   const contentType = (request.headers.get("content-type",) ?? "").toLowerCase();
 
   if (contentType.includes("application/json",)) {
     const raw = await request.text();
-    if (new TextEncoder().encode(raw,).length > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    if (new TextEncoder().encode(raw,).length > maxBytes) { return tooLargeResponse(); }
     const parsed = safeJsonParse<unknown>(raw,);
     if (!parsed.ok) {
       return jsonError({ message: "Invalid JSON body", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
@@ -163,7 +150,7 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
 
     const fileValue = form.get("file",);
     const file = fileValue instanceof File ? fileValue : null;
-    if (file && file.size > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    if (file && file.size > maxBytes) { return tooLargeResponse(); }
     const formText = file ? undefined : stringField(form.get("text",),);
     if (!file && !formText) {
       return jsonError({
@@ -186,7 +173,7 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
       },);
     }
 
-    if (new TextEncoder().encode(text,).length > MAX_RAG_UPLOAD_BYTES) { return tooLargeResponse(); }
+    if (new TextEncoder().encode(text,).length > maxBytes) { return tooLargeResponse(); }
     const title = stringField(form.get("title",),) ?? (file?.name || undefined);
     const sourceUri = stringField(form.get("sourceUri",),);
     return {
@@ -215,6 +202,7 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
  */
 export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
   const { database, embed, } = opts;
+  const rag = resolveRagConfig(opts.config?.rag,);
   const uploadLimiter = opts.uploadLimiter ?? defaultUploadLimiter;
   const service = createRagService({
     db: database,
@@ -289,7 +277,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
         return new Response(base.body, { status: base.status, headers, },);
       }
 
-      const parsed = await parseRagUpload(ctx.request,);
+      const parsed = await parseRagUpload(ctx.request, rag.uploadMaxBytes,);
       if (parsed instanceof Response) { return parsed; }
 
       const { userRole, } = requestAuth(ctx,);
@@ -543,7 +531,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       const denied = await requireWorldAccess(database, worldId, userId, userRole,);
       if (denied) { return denied; }
 
-      let topK = DEFAULT_ROUTE_TOP_K;
+      let topK = rag.topK;
       const rawTopK = url.searchParams.get("topK",);
       if (rawTopK !== null) {
         const parsed = Number(rawTopK,);
@@ -559,7 +547,14 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       }
 
       try {
-        const chunks = await service.retrieve(query, { scope: { worldId, userId, }, topK, },);
+        const chunks = await service.retrieve(query, {
+          scope: { worldId, userId, },
+          topK,
+          minScore: rag.minScore,
+          maxTokens: rag.maxTokens,
+          timeoutMs: rag.retrieveTimeoutMs,
+        },);
+
         return jsonResponse({ chunks, },);
       } catch {
         return jsonError({

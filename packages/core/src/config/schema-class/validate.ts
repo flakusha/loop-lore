@@ -123,6 +123,47 @@ function validateComfyUIAutoStart(config: Config,): void {
  * @param prompt - merged prompt config
  * @throws {Error} If a cap, score floor or model role is invalid.
  */
+/**
+ * RAG knobs must be positive integers (overlap may be 0); the score floor
+ * is a 0-1 fraction and the fusion weights non-negative.
+ * @param rag - merged rag config
+ * @throws {Error} If any rag knob is invalid.
+ */
+function validateRagCaps(rag: Config["rag"],): void {
+  for (
+    const field of [
+      "topK",
+      "maxTokens",
+      "maxChunkChars",
+      "uploadMaxBytes",
+      "maxChunksPerDoc",
+      "uploadPerMin",
+      "queryPerMin",
+      "retrieveTimeoutMs",
+    ] as const
+  ) {
+    const value = rag[field];
+    if (!Number.isInteger(value,) || value < 1) {
+      throw new Error(`Invalid rag.${field}: ${String(value,)}. Must be a positive integer`,);
+    }
+  }
+
+  if (!Number.isInteger(rag.overlapChars,) || rag.overlapChars < 0) {
+    throw new Error(`Invalid rag.overlapChars: ${String(rag.overlapChars,)}. Must be a non-negative integer`,);
+  }
+
+  if (!Number.isFinite(rag.minScore,) || rag.minScore < 0 || rag.minScore > 1) {
+    throw new Error(`Invalid rag.minScore: ${String(rag.minScore,)}. Must be 0-1`,);
+  }
+
+  for (const field of ["lexicalWeight", "vectorWeight",] as const) {
+    const value = rag[field];
+    if (!Number.isFinite(value,) || value < 0) {
+      throw new Error(`Invalid rag.${field}: ${String(value,)}. Must be a non-negative number`,);
+    }
+  }
+}
+
 function validatePromptCaps(prompt: Config["prompt"],): void {
   for (
     const field of [
@@ -291,6 +332,7 @@ export const validate = (config: Config,): void => {
   }
 
   validatePromptCaps(config.prompt,);
+  validateRagCaps(config.rag,);
 
   // An explicit desired context window must be a bounded integer; 0 means
   // "follow the model window" and is the shipped default.

@@ -163,6 +163,28 @@ export async function retrieveRagContext(
   query: string,
   opts: RetrieveOpts = {},
 ): Promise<RetrievedChunk[]> {
+  const timeoutMs = opts.timeoutMs;
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs,) || timeoutMs <= 0) {
+    return retrieveRagContextInner(db, query, opts,);
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject,) => {
+      timer = setTimeout(() => reject(new Error(`rag retrieval exceeded time cap of ${timeoutMs}ms`,),), timeoutMs,);
+    },);
+
+    return await Promise.race([retrieveRagContextInner(db, query, opts,), timeout,],);
+  } finally {
+    clearTimeout(timer,);
+  }
+}
+
+async function retrieveRagContextInner(
+  db: Kysely<DB>,
+  query: string,
+  opts: RetrieveOpts = {},
+): Promise<RetrievedChunk[]> {
   const text = typeof query === "string" ? query.trim() : "";
   if (text === "") { return []; }
 

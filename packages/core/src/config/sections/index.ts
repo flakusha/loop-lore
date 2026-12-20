@@ -46,6 +46,7 @@ export {
   promptMeta,
   PromptSection,
 } from "./prompt";
+export { RAG_DEFAULTS, ragMeta, RagSection, type ResolvedRagConfig, resolveRagConfig, } from "./rag";
 export { SERVER_DEFAULTS, serverMeta, ServerSection, } from "./server";
 export { TUI_DEFAULTS, tuiMeta, TuiSection, } from "./tui";
 export { WEB_DEFAULTS, WEB_TERMINAL_DEFAULTS, webMeta, WebSection, } from "./web";

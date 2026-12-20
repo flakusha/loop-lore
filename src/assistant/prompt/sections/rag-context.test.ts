@@ -10,6 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
+import { RAG_DEFAULTS, } from "../../../config/sections/rag";
 import { ChatParticipantRole, MessageRole, } from "../../../db/enums";
 import { ragRoutes, } from "../../../routes/rag";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../../test-utils/create-test-db";
@@ -169,5 +170,33 @@ describe("RAG context path", () => {
 
     const anonymous = await upload(null, { text: "x", },);
     expect(anonymous.status,).toBe(401,);
+  });
+
+  test("disabled rag config turns the section off", async () => {
+    const seeded = await seedChat();
+    await insertMessages(
+      fixture.db,
+      seeded.chatId,
+      seeded.userId,
+      MessageRole.User,
+      "What is the vacation policy?",
+    );
+
+    const res = await upload(seeded.userId, {
+      text: "Employees receive 20 days of vacation per year.",
+      title: "Handbook",
+      sourceId: "handbook-disabled",
+      chatId: seeded.chatId,
+    },);
+
+    expect(res.status,).toBe(201,);
+
+    const ctx = {
+      ...assembleCtx(seeded,),
+      config: { rag: { ...RAG_DEFAULTS, enabled: false, }, } as never,
+    };
+
+    expect(ragContextSection.enabled(ctx,),).toBe(false,);
+    expect(await ragContextSection.build(ctx,),).toEqual([],);
   });
 });

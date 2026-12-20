@@ -279,3 +279,27 @@ describe("validate — ComfyUI video model pins", () => {
     );
   });
 });
+
+describe("validate — rag caps", () => {
+  test("accepts the default rag section", () => {
+    expect(() => {
+      validate(defaults(),);
+    },).not.toThrow();
+  });
+
+  test("throws for a non-positive rag.topK", () => {
+    const cfg = defaults();
+    cfg.rag.topK = 0;
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("rag.topK",);
+  });
+
+  test("throws for rag.minScore above 1", () => {
+    const cfg = defaults();
+    cfg.rag.minScore = 2;
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("rag.minScore",);
+  });
+});

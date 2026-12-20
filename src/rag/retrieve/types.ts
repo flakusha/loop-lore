@@ -54,6 +54,8 @@ export interface RetrieveOpts {
   vectorWeight?: number;
   embed?: EmbedFn;
   rerankFn?: RagRerankFn;
+  /** Per-call deadline in ms; expired retrievals reject (callers degrade). */
+  timeoutMs?: number;
 }
 
 /** Citation-ready retrieved chunk returned by `retrieveRagContext`. */

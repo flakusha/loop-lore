@@ -87,6 +87,23 @@ idempotencyExpiryHours = 24
 recommendedContextTokens = 0
 # recommendedContextTokens = 4096  # prune earlier than the model window
 
+# ── RAG (retrieval over uploaded documents) ──
+[rag]
+enabled = true
+topK = 8
+minScore = 0.25
+maxTokens = 512
+rerank = false
+# maxChunkChars = 1200        # max characters per ingested chunk
+# overlapChars = 200          # characters repeated between chunks
+# lexicalWeight = 0.3         # FTS weight in hybrid fusion
+# vectorWeight = 0.7          # vector weight in hybrid fusion
+# uploadMaxBytes = 1048576    # max uploaded document size
+# maxChunksPerDoc = 2000      # chunk budget per document
+# uploadPerMin = 10           # uploads per user per minute
+# queryPerMin = 60            # retrieval queries per user per minute
+# retrieveTimeoutMs = 2000    # per-call retrieval deadline
+
 [nsfw]
 allowNsfw = true
 # useLlmClassifier = false  # Augment NSFW keyword detection with an LLM content rating classifier

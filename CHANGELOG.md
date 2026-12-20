@@ -130,6 +130,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **RAG configuration section (`rag`):** retrieval and ingest knobs are now operator-configurable instead of hardcoded constants — enable flag, `topK`/`minScore`/`maxTokens`, rerank toggle, chunk size/overlap, fusion weights, upload size and per-document chunk budgets, per-user upload/query rate buckets, and a per-call retrieval deadline (2000 ms, the unified-search cap ceiling). Every field has an env override (`RAG_*`) and defaults reproduce the previous behaviour exactly; disabling RAG leaves prompts byte-identical. The rag prompt-section budget also honours the per-world context-share ratio like lore/memory.
+
 - **Opt-in perceptual hash for image assets:** `assets.perceptualHash` (`ASSETS_PERCEPTUALHASH`, default off) stores a versioned 8x8 dHash (`dhash8x8:v1:<hex>`) on uploaded image assets as a similarity signal only - never part of the SHA-256 dedup key - skipping encrypted assets and backfilling a NULL hash on a dedupe hit, while a decode failure or the bounded timeout leaves the upload intact with a NULL value.
 - **Admin audit-log export and 365-day retention purge:** `GET /api/admin/audit/export?format=json|csv` (admin.system only, plus the NSFW capability for nsfw.gate.* filters) exports an explicit field allowlist with inline secrets/PII scrubbed and raw payload columns (meta, user/session/request ids) never selected; `runAuditRetentionPurge` in `src/logger/audit-retention.ts` purges audit rows older than 365 days via the chunked log-retention pass.
 

@@ -11,10 +11,12 @@
  * never enter the prompt. Returns [] (byte-identical prompt) when there is no
  * query, no hit, or the store is unreachable.
  */
+import { resolveRagConfig, } from "../../../config/sections/rag";
 import { getLogger, } from "../../../logger";
 import type { RetrievedChunk, RetrieveScope, } from "../../../rag/retrieve/types";
 import { createRagService, } from "../../../rag/service";
 import { wrapSection, } from "../../xml-utils";
+import { resolveSectionBudget, } from "../budgets";
 import type { AssembleContext, SectionBuilder, } from "../types";
 import { wrapUntrusted, } from "./system";
 
@@ -55,8 +57,10 @@ function renderChunks(chunks: RetrievedChunk[],): string {
 
 export const ragContextSection: SectionBuilder = {
   name: "ragContext",
-  enabled: () => true,
+  enabled: (ctx,) => resolveRagConfig(ctx.config?.rag,).enabled,
   build: async (ctx,) => {
+    if (!resolveRagConfig(ctx.config?.rag,).enabled) { return []; }
+
     let query: string;
     try {
       query = await latestUserQuery(ctx,);
@@ -77,7 +81,16 @@ export const ragContextSection: SectionBuilder = {
         ...(ctx.ragEmbed !== undefined ? { embed: ctx.ragEmbed, } : {}),
       },);
 
-      const chunks = await service.retrieve(query, { scope: retrievalScope(ctx,), topK: MAX_RESULTS, },);
+      const rag = resolveRagConfig(ctx.config?.rag,);
+      const chunks = await service.retrieve(query, {
+        scope: retrievalScope(ctx,),
+        topK: Math.min(rag.topK, MAX_RESULTS,),
+        minScore: rag.minScore,
+        maxTokens: await resolveSectionBudget(ctx, "rag",),
+        rerank: rag.rerank,
+        timeoutMs: rag.retrieveTimeoutMs,
+      },);
+
       if (chunks.length === 0) { return []; }
       const header = "Sources retrieved for this turn. Cite them as [N] when you use them.";
       // Y-3: chunk text is user-uploaded content. Neutralize forged sandbox

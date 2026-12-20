@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 400
-
 /**
  * /rag-search, /rag-ask — world-scoped RAG retrieval over ingested documents.
  *
@@ -10,20 +8,20 @@
  * shared RAG service (scoped FTS + optional vector candidates). No results or
  * retrieval failures stay handled command results rather than throws.
  */
-
-import type { Kysely, } from "kysely";
-import { callAux, } from "../../aux-pipeline";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { resolveSystemPrompt, } from "../../prompts";
-import { createRagService, } from "../../rag";
+import type { Kysely, } from "kysely";
 import type { RetrievedChunk, } from "../../rag/retrieve/types";
-import { requireWorldAccess, } from "../../routes/worlds/access";
-import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
-import { wrapUntrusted, } from "../prompt/sections/system";
+import { callAux, } from "../../aux-pipeline";
+import { createRagService, } from "../../rag";
 import { quotaGate, } from "../quota/gate";
-import { wrapSection, } from "../xml-utils";
+import { requireWorldAccess, } from "../../routes/worlds/access";
+import { resolveRagConfig, } from "../../config/sections/rag";
+import { resolveSystemPrompt, } from "../../prompts";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
+import { wrapSection, } from "../xml-utils";
+import { wrapUntrusted, } from "../prompt/sections/system";
 
 const RAG_COMMAND_TOP_K = 10;
 const RETRIEVAL_FAILED = "**RAG unavailable:** retrieval failed.";
@@ -140,6 +138,7 @@ async function retrieveHits(
     const hits = await createRagService({ db, },).retrieve(query, {
       scope: { worldId, chatId, ...(userId !== null ? { userId, } : {}), },
       topK: RAG_COMMAND_TOP_K,
+      timeoutMs: resolveRagConfig(undefined,).retrieveTimeoutMs,
     },);
 
     if (hits.length > 0) { return { hits, }; }

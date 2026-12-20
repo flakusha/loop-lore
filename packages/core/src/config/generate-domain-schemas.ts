@@ -34,6 +34,7 @@ const DOMAINS: Record<string, string[]> = {
   encryption: ["encryption",],
   headers: ["headers",],
   web: ["web",],
+  rag: ["rag",],
 };
 
 /**

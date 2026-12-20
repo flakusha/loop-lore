@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import { type Kysely, sql, } from "kysely";
+import { RAG_DEFAULTS, } from "../config/sections/rag";
 import { WorldVisibility, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { createRateLimiter, type RateLimiter, } from "../middleware/rate-limit";
@@ -282,6 +283,23 @@ describe("rag routes", () => {
     } finally {
       await destroyTestDb(broken,);
     }
+  });
+
+  test("upload size cap follows rag.uploadMaxBytes config", async () => {
+    const app = new Elysia({ name: "test-rag-cap", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(ragRoutes({
+        database: db,
+        config: { rag: { ...RAG_DEFAULTS, uploadMaxBytes: 10, }, } as never,
+      }, "/api",),) as unknown as Elysia;
+
+    const response = await uploadJson(app, {
+      worldId,
+      sourceId: "cap-doc",
+      text: "x".repeat(64,),
+    },);
+
+    expect(response.status,).toBe(422,);
   });
 
   test("hides chat-scoped documents from non-participants on GET document", async () => {

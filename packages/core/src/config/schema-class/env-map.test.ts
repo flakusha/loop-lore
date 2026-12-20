@@ -36,4 +36,21 @@ describe("envMap", () => {
       restore();
     }
   });
+
+  test("rag env vars override rag defaults", () => {
+    const restore = withEnv({
+      RAG_UPLOADMAXBYTES: "2048",
+      RAG_ENABLED: "false",
+      RAG_TOPK: "3",
+    },);
+    try {
+      const config = structuredClone(createConfigSchema().defaults,);
+      const result = applyEnvironmentOverrides(config as never, envMap(),);
+      expect(result.rag.uploadMaxBytes,).toBe(2048,);
+      expect(result.rag.enabled,).toBe(false,);
+      expect(result.rag.topK,).toBe(3,);
+    } finally {
+      restore();
+    }
+  });
 });

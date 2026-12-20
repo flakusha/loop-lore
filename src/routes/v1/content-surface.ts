@@ -76,7 +76,7 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
     .use(modelComparisonsAnalyticsRoutes({ database, }, prefix,),)
     .use(comparisonsExportRoutes({ database, }, prefix,),)
     .use(promptTemplateRoutes({ database, }, prefix,),)
-    .use(ragRoutes({ database, embed: embedText, }, prefix,),);
+    .use(ragRoutes({ database, config, embed: embedText, }, prefix,),);
 
   return app;
 }

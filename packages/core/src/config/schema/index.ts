@@ -35,6 +35,7 @@ export * from "./nsfw";
 export * from "./observability";
 export * from "./prompt";
 export * from "./providers";
+export * from "./rag";
 export * from "./sd-provider";
 export * from "./seeding";
 export * from "./server";

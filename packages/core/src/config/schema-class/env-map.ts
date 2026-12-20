@@ -26,6 +26,7 @@ import { MESSAGES_DEFAULTS, } from "./messages";
 import { NSFW_DEFAULTS, } from "./nsfw";
 import { OBSERVABILITY_DEFAULTS, } from "./observability";
 import { PROMPT_DEFAULTS, } from "./prompt";
+import { RAG_DEFAULTS, } from "./rag";
 import { SERVER_DEFAULTS, } from "./server";
 import { TUI_DEFAULTS, } from "./tui";
 import { WEB_DEFAULTS, } from "./web";
@@ -65,6 +66,7 @@ export const envMap = (): EnvMap => {
     features: FEATURES_DEFAULTS,
     integrations: INTEGRATIONS_DEFAULTS,
     prompt: PROMPT_DEFAULTS,
+    rag: RAG_DEFAULTS,
     web: WEB_DEFAULTS,
   };
 
@@ -106,6 +108,7 @@ export const envMap = (): EnvMap => {
   add("features", s.features,);
   add("integrations", s.integrations,);
   add("prompt", s.prompt,);
+  add("rag", s.rag,);
   add("web", s.web,);
 
   // Manual overrides for renamed/mapped env vars
