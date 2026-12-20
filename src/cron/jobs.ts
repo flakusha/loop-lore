@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 430
+// size-allow: 445
 // Single built-in job catalog for the cron scheduler.
 // src/cron/jobs.ts — Built-in job catalog for the cron scheduler.
 //
@@ -183,6 +183,17 @@ export function defaultJobs(): CronJobDef[] {
         const { embedText, } = await import("../memory/embed-provider");
         const summary = await backfillRagEmbeddings(database, embedText,);
         logger.info("rag embedding backfill complete", { module: "cron", ...summary, },);
+        return summary;
+      },
+    },),
+    defineJob({
+      name: "rag.asset-sync",
+      schedule: "50 * * * *",
+      enabled: true,
+      run: async ({ database, logger, },) => {
+        const { syncAssetTexts, } = await import("../rag/ingest/asset-producer");
+        const summary = await syncAssetTexts(database,);
+        logger.info("rag asset text sync complete", { module: "cron", ...summary, },);
         return summary;
       },
     },),
