@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-441 of 1167 operations have no `summary`/`description` in the spec; those rows render as `—`.
+441 of 1168 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -984,6 +984,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/rpg/xp/level | Compute level from XP |
 | POST | /api/v1/rpg/xp/next | XP to next level |
 | GET | /api/v1/search | Unified search |
+| GET | /api/v1/search/suggest | Search suggestions |
 | GET | /api/v1/sessions | List sessions |
 | DELETE | /api/v1/sessions/{id} | Delete session |
 | GET | /api/v1/sessions/{id} | Get session |
