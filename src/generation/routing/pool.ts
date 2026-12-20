@@ -33,6 +33,7 @@ import { providerTosInfo, providerTosRestriction, type TosRestriction, } from ".
 import { jsonParseOr, } from "../../utils";
 import type { TaskSignal, TaskType, } from "./task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, type TokenLedger, type TokenPoolScope, } from "./token-ledger";
+import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
 /** Surface class for the ToS pool rule. */
 export type SurfaceClass = "programming" | "non-programming";
@@ -167,6 +168,8 @@ export interface BuildCandidatePoolOpts<T,> {
   modelFor?: (candidate: T,) => string;
   /** Candidate name treated as pinned: exempt from cap and prognosis filters. */
   pinnedName?: string;
+  /** Discovered-usage snapshot lookup; defaults to the shared discovery cache peek. */
+  usageSnapshotFor?: (name: string,) => ProviderUsageSnapshot | null;
 }
 
 /**
@@ -186,7 +189,9 @@ export interface BuildCandidatePoolOpts<T,> {
  *    `estimatedTokens`): candidates whose remaining cap headroom is
  *    below the estimate drop BEFORE ranking; if that would empty the
  *    pool, the cap-filtered pool stands (provider 429-fold is the
- *    backstop) — prognosis never empties the pool.
+ *    backstop) — prognosis never empties the pool. A discovered usage
+ *    snapshot with known `tokensRemaining` below the estimate drops
+ *    the same way (absent snapshot = no change); pinned exempt.
  * @param signal - caller-declared task signal
  * @param candidates - pool members (each carries its registry `name`)
  * @param cfg - server config for auth-mode proof, when available
@@ -242,11 +247,21 @@ export function buildCandidatePool<T extends { name: string },>(
 
   if (signal.taskType === "interactive-turn" && signal.estimatedTokens !== undefined && pool.length > 0) {
     const estimate = signal.estimatedTokens;
+    const usageSnapshotFor = opts.usageSnapshotFor ??
+      ((name: string,): ProviderUsageSnapshot | null => sharedUsageDiscovery.peek(name,));
+
     const kept = pool.filter((c,) => {
       if (isPinned(c,)) { return true; }
       const cap = instanceTokensPerDay(c.name, cfg,);
-      if (cap === undefined) { return true; }
-      return ledger.remainingTokens({ scope, provider: c.name, model: modelFor(c,), tokensPerDay: cap, },) >= estimate;
+      if (
+        cap !== undefined &&
+        ledger.remainingTokens({ scope, provider: c.name, model: modelFor(c,), tokensPerDay: cap, },) < estimate
+      ) {
+        return false;
+      }
+
+      const snap = usageSnapshotFor(c.name,);
+      return !(snap?.tokensRemaining !== undefined && snap.tokensRemaining < estimate);
     },);
 
     if (kept.length > 0) { pool = kept; }

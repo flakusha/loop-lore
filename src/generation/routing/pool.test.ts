@@ -16,6 +16,7 @@ import {
 } from "./pool";
 import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, } from "./task-signal";
 import { INSTANCE_POOL, TokenLedger, } from "./token-ledger";
+import type { ProviderUsageSnapshot, } from "./usage-discovery";
 
 function instance(partial: Partial<ProviderInstanceConfig>,): ProviderInstanceConfig {
   return {
@@ -276,6 +277,82 @@ describe("parseChatPin", () => {
       expect(estimateTokensForPrompt([{ content: "12345678", },],),).toBe(2,);
       expect(estimateTokensForPrompt([{ content: "12345", },],),).toBe(2,);
       expect(estimateTokensForPrompt([],),).toBe(0,);
+    });
+
+    describe("buildCandidatePool — discovered usage snapshot", () => {
+      function snapCfg() {
+        return cfgWith([
+          instance({ name: "cap-a", apiKey: "k", tokensPerDay: 1000, },),
+          instance({ name: "cap-b", apiKey: "k", tokensPerDay: 1000, },),
+        ],);
+      }
+
+      function snapFor(remaining: Record<string, number>,) {
+        return (name: string,): ProviderUsageSnapshot | null => ({
+          provider: name,
+          source: "rate-limit-headers",
+          fetchedAt: 0,
+          tokensRemaining: remaining[name],
+        });
+      }
+
+      const sig = { taskType: "interactive-turn" as const, estimatedTokens: 500, };
+
+      test("known-exhausted snapshot drops before ranking; absent snapshot unchanged", () => {
+        const opts = {
+          ledger: new TokenLedger(() => 0),
+          scope: INSTANCE_POOL,
+          modelFor: () => "m1",
+        };
+
+        const dropped = buildCandidatePool(sig, [{ name: "cap-a", }, { name: "cap-b", },], snapCfg(), {}, {
+          ...opts,
+          usageSnapshotFor: snapFor({ "cap-a": 10, },),
+        },);
+
+        expect(dropped.admitted.map((c,) => c.name),).toEqual(["cap-b",],);
+
+        const untouched = buildCandidatePool(sig, [{ name: "cap-a", }, { name: "cap-b", },], snapCfg(), {}, {
+          ...opts,
+          usageSnapshotFor: () => null,
+        },);
+
+        expect(untouched.admitted.map((c,) => c.name),).toEqual(["cap-a", "cap-b",],);
+      });
+
+      test("snapshot drop that would empty the pool falls back to the unfiltered pool", () => {
+        const pool = buildCandidatePool(sig, [{ name: "cap-a", },], snapCfg(), {}, {
+          ledger: new TokenLedger(() => 0),
+          scope: INSTANCE_POOL,
+          modelFor: () => "m1",
+          usageSnapshotFor: snapFor({ "cap-a": 0, },),
+        },);
+
+        expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+      });
+
+      test("pinned candidate is exempt from the snapshot prognosis", () => {
+        const pool = buildCandidatePool(sig, [{ name: "cap-a", }, { name: "cap-b", },], snapCfg(), {}, {
+          ledger: new TokenLedger(() => 0),
+          scope: INSTANCE_POOL,
+          modelFor: () => "m1",
+          pinnedName: "cap-a",
+          usageSnapshotFor: snapFor({ "cap-a": 0, },),
+        },);
+
+        expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a", "cap-b",],);
+      });
+
+      test("snapshot without tokensRemaining never drops", () => {
+        const pool = buildCandidatePool(sig, [{ name: "cap-a", },], snapCfg(), {}, {
+          ledger: new TokenLedger(() => 0),
+          scope: INSTANCE_POOL,
+          modelFor: () => "m1",
+          usageSnapshotFor: (name,) => ({ provider: name, source: "openrouter-key", fetchedAt: 0, spendUsd: 999, }),
+        },);
+
+        expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
+      });
     });
   });
 });
