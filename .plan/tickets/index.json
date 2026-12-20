@@ -44096,7 +44096,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-epic-first-run-auto-setup-header-reconcile.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "e8594e8"
   },
   "TASK-EPIC-FRONTEND-COMPONENT-ARCHITECTURE-CLARIFICATION-2026-09-26": {
@@ -70830,7 +70830,7 @@
       "ux"
     ],
     "source": ".plan/tickets/TASK-tui-harness-panes-settings-hint.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-TUI-HARNESS-PROFILE-ADD-EDIT": {
     "hash": "24feeac",
