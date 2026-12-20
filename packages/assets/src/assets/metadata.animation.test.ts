@@ -7,6 +7,7 @@
  * reads is present, no pixel data.
  */
 import { describe, expect, test, } from "bun:test";
+import { detectAnimation, } from "./animation-detect";
 import { extractImageMetadata, } from "./metadata";
 
 const encoder = new TextEncoder();
@@ -192,5 +193,34 @@ describe("extractImageMetadata animation", () => {
     const truncatedPng = new Uint8Array([...PNG_SIGNATURE, ...u32be(8,), ...ascii("acTL",),],);
     expect(extractImageMetadata(truncatedPng,).frames,).toBe(1,);
     expect(extractImageMetadata(truncatedPng,).durationMs,).toBeNull();
+  });
+});
+
+describe("detectAnimation", () => {
+  test("reads a GIF directly and degrades a malformed block to a still", () => {
+    const gif = new Uint8Array([...GIF_HEADER, ...gifFrame(10,), ...gifFrame(10,), 0x3B,],);
+    expect(detectAnimation(gif, "gif",),).toEqual({ frames: 2, durationMs: 200, },);
+
+    // ANMF header claims 16 data bytes but the buffer ends after 3.
+    const truncated = webp([
+      ...ascii("VP8X",),
+      ...u32le(10,),
+      0x02,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      ...ascii("ANMF",),
+      ...u32le(16,),
+      0,
+      0,
+      0,
+    ],);
+    expect(detectAnimation(truncated, "webp",),).toEqual({ frames: 1, durationMs: null, },);
   });
 });
