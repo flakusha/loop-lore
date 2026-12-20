@@ -28,7 +28,7 @@ function applyFolder(state: AdminWorkflows, data: WorkflowFolder,): void {
 
 export const workflowSetupState: Partial<AdminWorkflows> & ThisType<AdminWorkflows> = {
   // ── Folder pointer state ────────────────────────────
-  workflowFolder: null,
+  workflowFolder: EMPTY_FOLDER,
   workflowFolderDir: "",
   workflowFolderErrors: [],
   savingWorkflowFolder: false,
