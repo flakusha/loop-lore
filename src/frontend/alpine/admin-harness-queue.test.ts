@@ -631,6 +631,28 @@ test("load composes the status filter with the limit", async () => {
   },);
 });
 
+test("text filter narrows loaded rows and clears to all without a request", () => {
+  const state = createAdminHarnessQueue();
+  state.rows = [
+    { ...queued("qf-text-a",), prompt: "alpha prompt", },
+    { ...queued("qf-text-b",), profile: "beta-profile", },
+  ];
+
+  state.groupedRows = groupHarnessQueueRowsByChat(state.rows,);
+
+  expect(state.filteredGroups().flatMap((group,) => group.turns).map((row,) => row.id),).toEqual([
+    "qf-text-a",
+    "qf-text-b",
+  ],);
+
+  state.filterText = "  BETA  ";
+  expect(state.filteredGroups().flatMap((group,) => group.turns).map((row,) => row.id),).toEqual([
+    "qf-text-b",
+  ],);
+
+  state.filterText = "";
+  expect(state.filteredGroups().flatMap((group,) => group.turns),).toHaveLength(2,);
+});
 test("every offered status filter round-trips into the queue query", async () => {
   for (const status of HARNESS_QUEUE_STATUSES) {
     await withFetch(async () => Response.json({ items: [], },), async (calls,) => {

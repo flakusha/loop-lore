@@ -267,6 +267,41 @@ describeOrSkip("chatLifecycle._loadChatFromUrl", () => {
     expect(ctx.selectChat,).toHaveBeenCalledWith("c1",);
     expect(ctx.openChatSettings,).toHaveBeenCalled();
   });
+
+  test("focuses the anchored message after selecting the chat", async () => {
+    locationMock.search = "?chatid=c1&focusMessage=m1";
+    const order: string[] = [];
+    const ctx = makeCtx({
+      activeChat: "c1",
+      selectChat: mock(async () => {
+        order.push("select",);
+      },),
+      _msgSearchToken: 0,
+      _msgSearchMatches: [],
+      _msgSearchTotal: 0,
+      _msgSearchIndex: 0,
+      _msgSearchNeedsOlder: false,
+      applyMessageSearchHighlights: mock(() => {},),
+      $nextTick: mock(async () => {
+        order.push("tick",);
+      },),
+      scrollToSearchMatch: mock(async () => {
+        order.push("focus",);
+      },),
+    },);
+
+    await chatLifecycle._loadChatFromUrl!.call(ctx,);
+    expect(order,).toEqual(["select", "tick", "focus",],);
+    expect(ctx.scrollToSearchMatch,).toHaveBeenCalledWith(0,);
+  });
+
+  test("ignores focusMessage when the chat was not selected", async () => {
+    locationMock.search = "?chatid=c1&focusMessage=m1";
+    const scroll = mock(async () => {},);
+    const ctx = makeCtx({ activeChat: "other", scrollToSearchMatch: scroll, },);
+    await chatLifecycle._loadChatFromUrl!.call(ctx,);
+    expect(scroll,).not.toHaveBeenCalled();
+  });
 },);
 
 describeOrSkip("chatLifecycle.destroy", () => {

@@ -7,7 +7,7 @@
   class="message-search-bar"
   x-show="_msgSearchOpen"
   x-cloak
-  @keydown.escape.window="closeMessageSearch()"
+  @keydown.escape.window="if (_msgSearchOpen) { $event.stopPropagation(); closeMessageSearch(); }"
   data-testid="message-search-bar"
 >
   <span class="message-search-icon" aria-hidden="true">&#128269;</span>

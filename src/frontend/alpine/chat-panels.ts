@@ -157,6 +157,10 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
 
     this._keydownHandler = (e: KeyboardEvent,) => {
       if (e.key === "Escape") {
+        // One Esc closes one layer (PLAN C §6): the in-chat search bar listens
+        // on window and owns Esc while it is open, and the composer popover
+        // stops propagation before this document handler runs.
+        if (this._msgSearchOpen) { return; }
         if (Alpine.store("ui",).showGmPanel) { Alpine.store("ui",).showGmPanel = false; }
         else if (Alpine.store("ui",).showChatList) { Alpine.store("ui",).showChatList = false; }
         else if (Alpine.store("ui",).showGallery) { Alpine.store("ui",).showGallery = false; }

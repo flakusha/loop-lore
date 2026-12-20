@@ -336,6 +336,26 @@ if (typeof document.addEventListener === "function") {
       return;
     }
 
+    // Ctrl/⌘+K — focus search, or open the search page when none is on screen.
+    // Above the input guard so it also fires from the chat composer.
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      e.preventDefault();
+      const search = document.querySelector<HTMLInputElement>('.list-search, [type="search"]',);
+      if (search) {
+        search.focus();
+        search.select();
+      } else {
+        const link = document.querySelector<HTMLAnchorElement>('[href="/views/search"]',);
+        if (link) {
+          link.click();
+        } else {
+          globalThis.location.assign("/views/search",);
+        }
+      }
+
+      return;
+    }
+
     // Skip remaining shortcuts when typing in an input
     if (isInput) { return; }
 
@@ -346,7 +366,7 @@ if (typeof document.addEventListener === "function") {
       if (link) {
         link.click();
       } else {
-        location.assign("/views/new-chat",);
+        globalThis.location.assign("/views/new-chat",);
       }
 
       return;
@@ -357,14 +377,6 @@ if (typeof document.addEventListener === "function") {
       e.preventDefault();
       const input = document.querySelector<HTMLTextAreaElement>("#message-input, .input-row textarea",);
       input?.focus();
-      return;
-    }
-
-    // Ctrl+K — focus search
-    if (e.ctrlKey && e.key === "k") {
-      e.preventDefault();
-      const search = document.querySelector<HTMLInputElement>('.list-search, [type="search"]',);
-      search?.focus();
       return;
     }
 

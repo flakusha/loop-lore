@@ -70,6 +70,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     cancellingId: null,
     actingId: null,
     statusFilter: "",
+    filterText: "",
     error: "",
     message: "",
     profile: "",
@@ -270,6 +271,17 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
 
     canInterrupt(row: HarnessQueueTurn,) {
       return canInterruptHarnessQueueTurn(row,);
+    },
+
+    filteredGroups() {
+      const text = this.filterText.trim().toLowerCase();
+      if (text === "") { return this.groupedRows; }
+      return groupHarnessQueueRowsByChat(
+        this.rows.filter((row,) =>
+          [row.status, row.profile, row.prompt, row.chatId, row.actorId, row.errorMessage ?? "",]
+            .some((field,) => field.toLowerCase().includes(text,))
+        ),
+      );
     },
   };
 }

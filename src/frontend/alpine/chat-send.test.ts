@@ -622,6 +622,23 @@ describe("chatSendMethods.interceptSlashSend", () => {
     return { id, role, content: "", created_at: "2026-01-01T00:00:00.000Z", };
   }
 
+  function stubLocation(): { assigned: string[]; restore: () => void } {
+    const assigned: string[] = [];
+    const original = (globalThis as { location?: unknown }).location;
+    (globalThis as { location?: unknown }).location = {
+      assign: (url: string,) => {
+        assigned.push(url,);
+      },
+    };
+
+    return {
+      assigned,
+      restore: () => {
+        (globalThis as { location?: unknown }).location = original;
+      },
+    };
+  }
+
   test("empty command name passes through to a normal send", async () => {
     const ctx = slashCtx();
     const input = { value: "/", } as unknown as HTMLTextAreaElement;
@@ -724,6 +741,47 @@ describe("chatSendMethods.interceptSlashSend", () => {
 
     expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/branch", input,),).toBe(true,);
     expect(ctx.toasts[0]!.type,).toBe("warning",);
+  });
+
+  test("/search navigates to the scoped search page and clears the input", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx();
+      const input = { value: "/search foo bar", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search foo bar", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search?q=foo%20bar&in=messages&chatId=chat-1",],);
+      expect(input.value,).toBe("",);
+    } finally {
+      loc.restore();
+    }
+  });
+
+  test("/search omits q when bare and chatId without an active chat", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx({ activeChat: null, },);
+      const input = { value: "/search", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search",],);
+    } finally {
+      loc.restore();
+    }
+  });
+
+  test("/search reads the active chat at intercept time", async () => {
+    const loc = stubLocation();
+    try {
+      const ctx = slashCtx();
+      ctx.activeChat = "chat-2";
+      const input = { value: "/search q", } as unknown as HTMLTextAreaElement;
+
+      expect(await chatSendMethods.interceptSlashSend!.call(ctx as never, "/search q", input,),).toBe(true,);
+      expect(loc.assigned,).toEqual(["/views/search?q=q&in=messages&chatId=chat-2",],);
+    } finally {
+      loc.restore();
+    }
   });
 
   test("unknown commands toast, with a did-you-mean hint when close", async () => {

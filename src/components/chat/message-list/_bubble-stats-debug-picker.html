@@ -51,6 +51,11 @@
   <div class="asset-picker" data-testid="asset-picker">
     <div class="asset-picker-header">
       <span x-text="t('chats.assetPickerTitle')"></span>
+      <a
+        class="asset-picker-search"
+        href="/views/search?in=assets"
+        x-bind:title="t('search.title')"
+      >{{{t("search.title")}}}</a>
       <button
         class="asset-picker-close"
         @click="closeAssetPicker()"

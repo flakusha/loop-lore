@@ -11,6 +11,7 @@ import { destroyGameCanvasRoots, } from "../game-canvas";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { log, } from "../logger";
+import { focusMessageById, } from "../message-search";
 import type { ChatState, } from "../types";
 import { parseOr, } from "../validation";
 
@@ -140,6 +141,10 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     const chatId = params.get("chatid",);
     if (!chatId) { return; }
 
+    // Captured before selectChat: the chat swap rewrites the URL to
+    // /views/chat?chatid=<id> (world.ts), dropping this one-shot anchor.
+    const focusMessage = params.get("focusMessage",) ?? "";
+
     const chatExists = this.chats.some((c: { id: string },) => c.id === chatId);
     if (!chatExists) {
       // Chat was deleted or doesn't exist — redirect to chat view without chatid
@@ -148,6 +153,15 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     await this.selectChat(chatId,);
+    // selectChat may no-op (generation in flight); only focus when it
+    // actually selected this chat. The tick boundary guarantees the initial
+    // page has rendered before the bounded load-older walk starts.
+    // Unknown/stale ids degrade inside focusMessageById to a plain chat open.
+    if (focusMessage && this.activeChat === chatId) {
+      await this.$nextTick?.();
+      await focusMessageById(this, focusMessage,);
+    }
+
     if (params.get("openSettings",)) {
       await this.openChatSettings();
     }

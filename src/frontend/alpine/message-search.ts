@@ -29,6 +29,13 @@ const SEARCH_LIMIT = 50;
 export const SEARCH_NAV_MAX_OLDER_PAGES = 10;
 
 /**
+ * Outcome of one bounded navigation step: the match was reached, older
+ * history remains to load (the bar offers an explicit continue), the walk
+ * gave up because nothing older exists, or a newer action superseded it.
+ */
+export type SearchNavOutcome = "landed" | "needs-older" | "exhausted" | "superseded";
+
+/**
  * Message search state + methods, spread into the chat page component
  * (`chatState`) so it can read `this.activeChat`.
  */
@@ -172,11 +179,11 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
    * then highlight + scroll after Alpine settles. Past the bound, flag
    * `_msgSearchNeedsOlder` so the bar can offer an explicit continue.
    * @param {number} index
-   * @returns {Promise<void>}
+   * @returns {Promise<SearchNavOutcome>} how the bounded walk ended
    */
-  async scrollToSearchMatch(index: number,) {
+  async scrollToSearchMatch(index: number,): Promise<SearchNavOutcome> {
     const id = this._msgSearchMatches[index];
-    if (!id) { return; }
+    if (!id) { return "exhausted"; }
     const findEl = () =>
       this.$refs.messageList?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id,)}"]`,) ??
         (typeof document !== "undefined"
@@ -186,33 +193,38 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     const el = findEl();
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center", },);
-      return;
+      return "landed";
     }
 
     const chatId = this.activeChat;
     const token = this._msgSearchToken;
     this._msgSearchNeedsOlder = false;
     for (let page = 0; page < SEARCH_NAV_MAX_OLDER_PAGES; page++) {
-      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
-      if (this.hasMoreMessages === false || typeof this.loadOlderMessages !== "function") { return; }
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return "superseded"; }
+      if (this.hasMoreMessages === false || typeof this.loadOlderMessages !== "function") { return "exhausted"; }
       await this.loadOlderMessages({ preserveScroll: false, },);
       await new Promise<void>((resolve,) => {
         if (this.$nextTick) { this.$nextTick(() => resolve()); }
         else { resolve(); }
       },);
 
-      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return "superseded"; }
       const found = findEl();
       if (found) {
         this.applyMessageSearchHighlights();
         found.scrollIntoView({ behavior: "smooth", block: "center", },);
-        return;
+        return "landed";
       }
 
-      if ((this.hasMoreMessages as boolean | undefined) === false) { return; }
+      if ((this.hasMoreMessages as boolean | undefined) === false) { return "exhausted"; }
     }
 
-    if (token === this._msgSearchToken && this.activeChat === chatId) { this._msgSearchNeedsOlder = true; }
+    if (token === this._msgSearchToken && this.activeChat === chatId) {
+      this._msgSearchNeedsOlder = true;
+      return "needs-older";
+    }
+
+    return "superseded";
   },
 
   /** Continue past the navigation bound toward the current match. */
@@ -268,6 +280,39 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     this.applyMessageSearchHighlights();
   },
 };
+
+/**
+ * One-shot deep-link focus (`?focusMessage=`): highlight and scroll to
+ * `messageId` through the same bounded load-older path as in-chat search, so
+ * an older hit is reached without duplicating the algorithm. No search bar is
+ * open to offer "load older and continue", so an id the bound cannot reach is
+ * dropped silently — the chat stays open, unhighlighted, with no error.
+ * @param state - live chat state
+ * @param messageId - message anchor from the URL
+ * @returns {Promise<void>}
+ */
+export async function focusMessageById(state: ChatState, messageId: string,): Promise<void> {
+  if (!messageId || !state.activeChat) { return; }
+  state._msgSearchToken++;
+  state._msgSearchMatches = [messageId,];
+  state._msgSearchTotal = 1;
+  state._msgSearchIndex = 0;
+  state._msgSearchNeedsOlder = false;
+  state.applyMessageSearchHighlights();
+  // The state slice types this as Promise<void>; the implementation reports
+  // the richer outcome, which tells a gave-up walk from a needs-older one.
+  const outcome = await state.scrollToSearchMatch(0,) as void | SearchNavOutcome;
+  // Stale/unknown anchor: nothing rendered and nothing older to load. Drop the
+  // seeded match state so the chat opens plainly. A superseding action keeps
+  // its own state.
+  if (outcome === "needs-older" || outcome === "exhausted") {
+    state._msgSearchMatches = [];
+    state._msgSearchTotal = 0;
+    state._msgSearchIndex = 0;
+    state._msgSearchNeedsOlder = false;
+    state.applyMessageSearchHighlights();
+  }
+}
 
 // Expose a global toggle for the chat-header 🔍 button (header lives outside
 // the chatState x-data scope). See chat-state-global.ts.

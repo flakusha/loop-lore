@@ -261,6 +261,8 @@ export interface AdminHarnessQueueState {
   actingId: string | null;
   /** Status filter for the list load ("" = all statuses). */
   statusFilter: string;
+  /** Free-text filter over the loaded rows ("" = show all loaded rows). */
+  filterText: string;
   error: string;
   message: string;
   profile: string;
@@ -295,6 +297,8 @@ export interface AdminHarnessQueueState {
   canPrioritise(row: HarnessQueueTurn,): boolean;
   /** Whether the interrupt control is offered for a row. */
   canInterrupt(row: HarnessQueueTurn,): boolean;
+  /** Loaded rows narrowed by the free-text filter, grouped by chat. */
+  filteredGroups(): HarnessQueueGroup[];
   /** Alpine teardown hook — closes the SSE tail when the tab hides the panel. */
   destroy(): void;
 }

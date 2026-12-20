@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { serveStaticPartial, } from "../../routes/views/static-partials";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import { messageSearch, SEARCH_NAV_MAX_OLDER_PAGES, } from "./message-search";
+import { focusMessageById, messageSearch, SEARCH_NAV_MAX_OLDER_PAGES, } from "./message-search";
+import type { ChatState, } from "./types";
 
 // ── Mock apiFetch (message-search imports ./htmx) ──
 // DOM-touching highlight/scroll helpers are stubbed per-context below, so no
@@ -197,6 +199,14 @@ describeOrSkip("messageSearch navigation", () => {
     expect(prev,).toHaveBeenCalledTimes(1,);
   });
 },);
+
+// The picker header link is static markup; assert it through the same partial
+// server the app uses rather than reading the template file as text.
+test("asset picker header links to the scoped search page", () => {
+  const markup = serveStaticPartial("chat/message-list/_bubble-stats-debug-picker",);
+  expect(markup,).not.toBeNull();
+  expect(markup,).toContain('href="/views/search?in=assets"',);
+});
 
 describeOrSkip("messageSearch open/close", () => {
   test("closeMessageSearch resets every field", () => {
@@ -508,9 +518,10 @@ describeOrSkip("messageSearch older-hit navigation", () => {
       $nextTick: (fn: () => void,) => fn(),
     },);
 
-    await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
+    const outcome = await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
     expect(loadOlderMessages,).toHaveBeenCalledTimes(SEARCH_NAV_MAX_OLDER_PAGES,);
     expect(ctx._msgSearchNeedsOlder,).toBe(true,);
+    expect(outcome,).toBe("needs-older",);
   });
 
   test("stops when history is exhausted without flagging continue", async () => {
@@ -531,9 +542,10 @@ describeOrSkip("messageSearch older-hit navigation", () => {
     },);
 
     ctx.loadOlderMessages = loadOlderMessages;
-    await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
+    const outcome = await messageSearch.scrollToSearchMatch!.call(ctx, 0,);
     expect(loadOlderMessages,).toHaveBeenCalledTimes(1,);
     expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(outcome,).toBe("exhausted",);
   });
 
   test("continueSearchLoadOlder resumes navigation to the current match", async () => {
@@ -642,5 +654,49 @@ describeOrSkip("messageSearch global toggle", () => {
     g.Alpine = { $data, };
     (g.toggleMessageSearch as () => void)();
     expect($data,).toHaveBeenCalledWith(el,);
+  });
+},);
+
+describeOrSkip("focusMessageById", () => {
+  test("seeds a single-match state and scrolls to the anchor", async () => {
+    const scroll = mock(async () => "landed");
+    const highlight = mock(() => {},);
+    const ctx = rawCtx({
+      activeChat: "c1",
+      scrollToSearchMatch: scroll,
+      applyMessageSearchHighlights: highlight,
+    },);
+
+    await focusMessageById(ctx as unknown as ChatState, "m-7",);
+    expect(ctx._msgSearchMatches,).toEqual(["m-7",],);
+    expect(ctx._msgSearchIndex,).toBe(0,);
+    expect(highlight,).toHaveBeenCalledTimes(1,);
+    expect(scroll,).toHaveBeenCalledWith(0,);
+  });
+
+  test("drops an unreachable id when the walk stops short", async () => {
+    const ctx = rawCtx();
+    ctx.scrollToSearchMatch = mock(async () => {
+      ctx._msgSearchNeedsOlder = true;
+      return "needs-older";
+    },);
+
+    await focusMessageById(ctx as unknown as ChatState, "gone",);
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchTotal,).toBe(0,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(ctx.applyMessageSearchHighlights,).toHaveBeenCalledTimes(2,);
+  });
+
+  test("clears fake match state when the id is unreachable and history is exhausted", async () => {
+    const ctx = rawCtx();
+    ctx.scrollToSearchMatch = mock(async () => "exhausted");
+
+    await focusMessageById(ctx as unknown as ChatState, "gone",);
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchTotal,).toBe(0,);
+    expect(ctx._msgSearchIndex,).toBe(0,);
+    expect(ctx._msgSearchNeedsOlder,).toBe(false,);
+    expect(ctx.applyMessageSearchHighlights,).toHaveBeenCalledTimes(2,);
   });
 },);

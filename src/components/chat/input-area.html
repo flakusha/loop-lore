@@ -141,7 +141,7 @@
           role="dialog"
           aria-label="Emoji picker"
           @click.outside="closeEmojiPicker()"
-          @keydown.escape="closeEmojiPicker()"
+          @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
           data-testid="emoji-picker-panel"
         >
           <input
@@ -151,7 +151,7 @@
             placeholder="Search emoji"
             aria-label="Search emoji"
             @keydown.enter.prevent="insertEmojiAtIndex(_emojiPickerActiveIndex)"
-            @keydown.escape="closeEmojiPicker()"
+            @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
             @keydown.arrow-down.prevent="moveEmojiPickerSelection(1)"
             @keydown.arrow-up.prevent="moveEmojiPickerSelection(-1)"
             data-testid="emoji-picker-search"
@@ -285,9 +285,9 @@
         rows="1"
         @keydown.enter.shift=""
         @keydown.enter.prevent="handleSlashEnter() || handleComposerEnter()"
+        @keydown.escape="if (_showMentionAutocomplete || _showSlashPopover || _showEmojiPopover || _emojiPickerOpen) $event.stopPropagation(); hideMentionAutocomplete(); hideSlashPopover(); hideEmojiPopover()"
         @keydown="handleComposerKeydown($event); handleSlashKeydown($event)"
         @input="autoResize($el); handleMentionInput($event); handleSlashInput($event); handleCommandInput($event); saveComposerDraft()"
-        @keydown.escape="hideMentionAutocomplete(); hideSlashPopover(); hideEmojiPopover()"
         required
         :disabled="!activeChat || (isStoryMode && running)"
         data-testid="message-input"
@@ -377,7 +377,7 @@
             x-model="_gifQuery"
             placeholder="Search GIFs"
             @keydown.enter.prevent="searchGifs()"
-            @keydown.escape="closeGifPicker()"
+            @keydown.escape="$event.stopPropagation(); closeGifPicker()"
             @keydown.arrow-down.prevent="moveGifSelection(1)"
             @keydown.arrow-up.prevent="moveGifSelection(-1)"
             data-testid="gif-picker-search"

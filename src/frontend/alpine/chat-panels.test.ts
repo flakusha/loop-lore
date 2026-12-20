@@ -349,6 +349,15 @@ describe("chatPanels panel handlers", () => {
     }
   });
 
+  test("escape yields to the in-chat search bar", () => {
+    const { state, } = makeState();
+    (state as unknown as { _msgSearchOpen: boolean })._msgSearchOpen = true;
+    state.registerPanelHandlers();
+    ui.showChatList = true;
+    fire("keydown", { key: "Escape", },);
+    expect(ui.showChatList,).toBe(true,);
+  });
+
   test("ctrl+j continues the focused message only when one is focused", () => {
     const { state, calls, } = makeState();
     state.registerPanelHandlers();
