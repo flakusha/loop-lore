@@ -7,7 +7,8 @@
  * no timers, no shared state.
  */
 import { describe, expect, test, } from "bun:test";
-import { combineAbortSignals, makeHandleErrorResponse, } from "./http-shared";
+import { sharedUsageDiscovery, } from "../routing/usage-discovery";
+import { combineAbortSignals, harvestRateLimitHeaders, makeHandleErrorResponse, } from "./http-shared";
 
 const failing = (status: number, body: unknown, headers: Record<string, string> = {},): Response =>
   new Response(typeof body === "string" ? body : JSON.stringify(body,), {
@@ -120,5 +121,47 @@ describe("combineAbortSignals", () => {
     b.abort(reason,);
     expect(combined?.aborted,).toBe(true,);
     expect(combined?.reason,).toBe(reason,);
+  });
+});
+
+describe("harvestRateLimitHeaders", () => {
+  test("records a tokens-remaining snapshot keyed by instance name", () => {
+    harvestRateLimitHeaders(
+      "harvest-unit-ok",
+      new Headers({
+        "anthropic-ratelimit-tokens-remaining": "4242",
+        "anthropic-ratelimit-tokens-reset": "2026-12-20T00:00:00Z",
+      },),
+    );
+
+    const snap = sharedUsageDiscovery.peek("harvest-unit-ok",);
+    expect(snap?.tokensRemaining,).toBe(4242,);
+    expect(snap?.source,).toBe("rate-limit-headers",);
+    expect(snap?.resetAt,).toBe("2026-12-20T00:00:00Z",);
+  });
+
+  test("no rate-limit headers records nothing", () => {
+    harvestRateLimitHeaders("harvest-unit-none", new Headers({ "x-other": "1", },),);
+    expect(sharedUsageDiscovery.peek("harvest-unit-none",),).toBeNull();
+  });
+
+  test("a throwing headers getter never throws and records nothing", () => {
+    const hostile = {
+      get(): string | null {
+        throw new Error("boom",);
+      },
+    };
+
+    expect(() => harvestRateLimitHeaders("harvest-unit-hostile", hostile,)).not.toThrow();
+    expect(sharedUsageDiscovery.peek("harvest-unit-hostile",),).toBeNull();
+  });
+
+  test("an absent instance name is a no-op", () => {
+    expect(() =>
+      harvestRateLimitHeaders(
+        undefined,
+        new Headers({ "x-ratelimit-remaining-tokens": "7", },),
+      )
+    ).not.toThrow();
   });
 });

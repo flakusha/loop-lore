@@ -9,7 +9,7 @@
 
 import { proxyForUrl, safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
-import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
+import { combineAbortSignals, harvestRateLimitHeaders, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, GenerateResponse, } from "../types";
 import type { OllamaNativeState, } from "./types";
@@ -120,7 +120,11 @@ export async function fetchRaw(
       proxy: proxyForUrl(url,),
     },);
 
-    if (result.ok) { return result.data; }
+    if (result.ok) {
+      harvestRateLimitHeaders(state.name, result.data.headers,);
+      return result.data;
+    }
+
     if (result.status === undefined) {
       // Network failure or abort: fetch used to reject here. Preserve the
       // throw (and the AbortError shape the retry policy classifies on).
@@ -149,6 +153,7 @@ export async function fetchRaw(
       ? encoded.value
       : result.error.message;
 
+    harvestRateLimitHeaders(state.name, result.headers,);
     return new Response(bodyText, { status: result.status, headers: result.headers, },);
   } finally {
     clearTimeout(timeoutId,);

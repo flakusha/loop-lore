@@ -10,6 +10,7 @@
 
 import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
+import { harvestRateLimitHeaders, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, } from "../types";
 import { ProviderAuthError, ProviderError, ProviderRateLimitError, } from "../types";
@@ -257,6 +258,7 @@ export async function fetchRaw(
 
     if (result.ok) {
       const data = result.data;
+      harvestRateLimitHeaders(state.name, data.headers,);
       if (!data.body) {
         armed = false;
         clearTimeout(timeoutId,);
@@ -300,6 +302,7 @@ export async function fetchRaw(
 
     armed = false;
     clearTimeout(timeoutId,);
+    harvestRateLimitHeaders(state.name, result.headers,);
     return new Response(bodyText, { status: result.status, headers: result.headers, },);
   } finally {
     if (armed) { clearTimeout(timeoutId,); }

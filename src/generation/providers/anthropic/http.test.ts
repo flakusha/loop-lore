@@ -5,6 +5,7 @@
 // guard, error mapping, stop-reason mapping, and the shared retry policy in
 // front of fetchRaw.
 import { describe, expect, test, } from "bun:test";
+import { sharedUsageDiscovery, } from "../../routing/usage-discovery";
 import { combineAbortSignals, } from "../http-shared";
 import { ProviderError, } from "../types";
 import { fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReason, } from "./http";
@@ -91,6 +92,68 @@ describe("fetchRaw", () => {
 
     expect(captured[0]?.get("anthropic-beta",),).toContain("tools-",);
     expect(captured[1]?.get("anthropic-beta",),).toBeNull();
+  });
+
+  test("harvests rate-limit headers from a successful response into the shared usage cache", async () => {
+    await withMockFetch(
+      () =>
+        new Response(JSON.stringify({ ok: true, },), {
+          status: 200,
+          headers: {
+            "anthropic-ratelimit-tokens-remaining": "4242",
+            "anthropic-ratelimit-tokens-reset": "2026-12-20T00:00:00Z",
+          },
+        },),
+      async () => {
+        const response = await fetchRaw(
+          { ...state, name: "harvest-anthropic-ok", },
+          "https://api.anthropic.test/v1/messages",
+          { a: 1, },
+        );
+
+        expect(response.status,).toBe(200,);
+      },
+    );
+
+    const snap = sharedUsageDiscovery.peek("harvest-anthropic-ok",);
+    expect(snap?.tokensRemaining,).toBe(4242,);
+    expect(snap?.source,).toBe("rate-limit-headers",);
+  });
+
+  test("harvests rate-limit headers from a non-2xx response (remaining=0 on 429)", async () => {
+    await withMockFetch(
+      () =>
+        new Response(JSON.stringify({ error: { message: "slow down", }, },), {
+          status: 429,
+          headers: { "x-ratelimit-remaining-tokens": "0", },
+        },),
+      async () => {
+        const response = await fetchRaw(
+          { ...state, name: "harvest-anthropic-err", },
+          "https://api.anthropic.test/v1/messages",
+          { a: 1, },
+        );
+
+        expect(response.status,).toBe(429,);
+      },
+    );
+
+    expect(sharedUsageDiscovery.peek("harvest-anthropic-err",)?.tokensRemaining,).toBe(0,);
+  });
+
+  test("records nothing when the response carries no rate-limit headers", async () => {
+    await withMockFetch(
+      () => Response.json({ ok: true, },),
+      async () => {
+        await fetchRaw(
+          { ...state, name: "harvest-anthropic-none", },
+          "https://api.anthropic.test/v1/messages",
+          { a: 1, },
+        );
+      },
+    );
+
+    expect(sharedUsageDiscovery.peek("harvest-anthropic-none",),).toBeNull();
   });
 });
 

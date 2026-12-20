@@ -273,7 +273,7 @@ describe("parseChatPin", () => {
       expect(pool.admitted.map((c,) => c.name),).toEqual(["cap-a",],);
     });
 
-    test("estimateTokensForPrompt is ceil(chars/4)", () => {
+    test("estimateTokensForPrompt estimates tokens script-aware", () => {
       expect(estimateTokensForPrompt([{ content: "12345678", },],),).toBe(2,);
       expect(estimateTokensForPrompt([{ content: "12345", },],),).toBe(2,);
       expect(estimateTokensForPrompt([],),).toBe(0,);

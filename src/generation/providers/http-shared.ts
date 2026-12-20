@@ -10,6 +10,7 @@
  */
 
 import { safeResponseJson, } from "../../utils";
+import { sharedUsageDiscovery, snapshotFromRateLimitHeaders, } from "../routing/usage-discovery";
 import { ProviderError, } from "./types";
 
 /** Pull the human-readable failure message out of one provider error body. */
@@ -99,4 +100,37 @@ export function combineAbortSignals(...signals: (AbortSignal | undefined)[]): Ab
   }
 
   return controller.signal;
+}
+
+/**
+ * Best-effort harvest of rate-limit response headers into the shared
+ * usage cache (consumed by the routing pool's D5 prognosis). Never
+ * throws and never awaits: the headers are already in hand at the
+ * `fetchRaw` seam, so generation behavior/latency is unchanged. A
+ * missing instance name, absent rate-limit headers, or a throwing
+ * header source records nothing. Both success and HTTP-error responses
+ * are harvested (429s carry the most informative remaining=0), so
+ * callers invoke this at both `fetchRaw` returns. ponytail: per-provider
+ * `fetchRaw` call sites are the one shared seam — the `BaseProvider`
+ * complete/stream wrappers never see the Response (dispatchers own it).
+ * @param provider - registry instance name (`state.name`), if known
+ * @param headers - response headers (fetch `Headers` or a plain record)
+ */
+export function harvestRateLimitHeaders(
+  provider: string | undefined,
+  headers: { get(name: string,): string | null } | Record<string, string> | undefined,
+): void {
+  try {
+    if (!provider || headers === undefined) {
+      return;
+    }
+
+    const snapshot = snapshotFromRateLimitHeaders(provider, headers,);
+
+    if (snapshot !== null) {
+      sharedUsageDiscovery.record(snapshot,);
+    }
+  } catch {
+    /* best-effort only — harvest failure must never affect generation */
+  }
 }

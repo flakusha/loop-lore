@@ -30,6 +30,8 @@ import { ProviderError, } from "./types";
  * provider-specific fields the dispatchers need.
  */
 export interface BaseProviderState {
+  /** Registry instance name (usage-discovery cache key); optional for hand-built test states. */
+  name?: string;
   baseUrl: string;
   apiKey: string | undefined;
   defaultModel: string;
@@ -161,6 +163,7 @@ export abstract class BaseProvider<S extends BaseProviderState = BaseProviderSta
     }
 
     const base: BaseProviderState = {
+      name: config.name,
       baseUrl,
       apiKey: resolveApiKey(config,),
       defaultModel: config.model,
