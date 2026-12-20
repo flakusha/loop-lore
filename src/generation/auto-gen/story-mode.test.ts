@@ -20,6 +20,10 @@ import { beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { detectHallucinations, } from "../../chat";
 import type { DB, } from "../../db/schema";
+import {
+  initHarnessAdminSettings,
+  saveNonprogrammingTosAck,
+} from "../../integrations/harness/admin-settings";
 import { createLogger, } from "../../logger";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -494,5 +498,58 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
 
     const dispatch = resolveProviderCalls[resolveProviderCalls.length - 1];
     expect(dispatch,).toMatchObject({ provider: "chat-provider", model: "chat-model", },);
+  }, 10000,);
+
+  test("pinned restricted story actor without ack fails the turn; with ack proceeds", async () => {
+    // Registered `codex` profile => coding-plan-restricted, no instance
+    // proof: the pinned assert must block dispatch without the admin ack.
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [{
+        name: "codex",
+        command: ["codex", "--acp",],
+        harness: "codex",
+        transport: "acp",
+        tiers: { good: { model: "test/model", capabilities: ["tools",], }, },
+        sandboxRoot: process.cwd(),
+      } as never,],
+    },);
+
+    await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: false, },);
+    mockGenerateParams = { provider: "codex", model: "codex-model", };
+    await seedStoryChat(db,);
+
+    await expect(triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: null,
+      worldId: null,
+      deps: makeDeps(),
+    },),).rejects.toThrow(/tos_nonprogramming_unacknowledged:codex/,);
+
+    const blocked = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
+    expect(blocked,).toHaveLength(0,);
+
+    await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: true, },);
+    try {
+      await triggerStoryModeGeneration({
+        database: db,
+        config: { templates: { llm: {}, }, encryption: {}, } as never,
+        chatId: "chat-1",
+        parentMessageId: null,
+        userId: "user-1",
+        gmConfig: null,
+        worldId: null,
+        deps: makeDeps(),
+      },);
+    } finally {
+      await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: false, },);
+    }
+
+    const messages = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
+    expect(messages,).toHaveLength(1,);
   }, 10000,);
 },);

@@ -29,6 +29,7 @@ import {
 } from "../cancellation-manager";
 import type { ChunkEvent, } from "../providers/types";
 import { recoverXmlToolCalls, stripXmlToolCalls, } from "../providers/xml-tool-call-fallback";
+import { noteCachedInputTokens, noteCascadeAffinity, } from "../routing/router";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
 import { streamCancelCleanup, } from "./cancel-stream";
@@ -340,6 +341,11 @@ export function streamToClient({
         // Memory extraction runs only when the full response was delivered —
         // we don't want to memorize partial output the user never saw.
         if (activeForDone?.deliveryConfirmed) {
+          // Cache affinity producer (Slice 9 residual): mirrors auto-gen
+          // post-store — measured hit first, then the 1-token cascade
+          // floor only when unmeasured.
+          noteCachedInputTokens(providerName, modelId, result.tokenUsage.cachedInputTokens,);
+          noteCascadeAffinity(providerName, modelId,);
           runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
         }
 

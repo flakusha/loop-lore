@@ -11,7 +11,7 @@
  * The real loader singleton is never touched (its async scan races other
  * files that bind it, e.g. image-engine).
  */
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test, } from "bun:test";
 import type { Config, VideoProviderConfig, } from "../config/schema";
 import { encryptValue, } from "../crypto";
 import { VideoApiFamily, } from "../db/enums-config";
@@ -19,6 +19,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { insertUsers, } from "../test-utils/insert-helpers";
 import type { UserApiKeyResolver, } from "./providers/types";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "./providers/user-api-key";
+import { clearMediaHistory, recordMediaOutcome, } from "./routing/media-history";
 import { cancelActiveVideoPrompt, generateVideoWithFailover, } from "./video-engine";
 
 function provider(
@@ -38,6 +39,11 @@ function provider(
 }
 
 const REQUEST = { prompt: "a dragon flies", seconds: 4, };
+
+// Performed-history singleton is process-wide: reset between cases.
+afterEach(() => {
+  clearMediaHistory();
+},);
 
 /** Workflow graph the injected loader returns (shape only — never submitted). */
 const LOADED_WORKFLOW = { "9": { inputs: {}, class_type: "SaveVideo", }, };
@@ -88,6 +94,27 @@ function happyFetch(promptId: string, filename: string, onPrompt?: (init?: Reque
 }
 
 describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
+  test("video failover skips unhealthy provider by performed history", async () => {
+    // box-a failed twice on earlier requests: this request tries the
+    // healthy box-b first, but box-a is still attempted (never excluded).
+    recordMediaOutcome({ kind: "video", provider: "box-a", ok: false, },);
+    recordMediaOutcome({ kind: "video", provider: "box-a", ok: false, },);
+    const asked: string[] = [];
+
+    const outcome = await generateVideoWithFailover(
+      [provider("box-a",), provider("box-b",),],
+      REQUEST,
+      async (name,) => {
+        asked.push(name,);
+        return undefined;
+      },
+      failingLoader,
+    );
+
+    expect(asked,).toEqual(["box-b", "box-a",],);
+    expect(outcome.ok,).toBe(false,);
+  });
+
   test("timeout path interrupts the remote prompt with its prompt_id (cancelExecution)", async () => {
     let interrupts = 0;
     let interruptBody: string | undefined;

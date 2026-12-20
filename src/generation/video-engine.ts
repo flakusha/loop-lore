@@ -19,6 +19,7 @@ import { getChildLogger, } from "../logger";
 import { ComfyUIClient, } from "./providers/comfyui";
 import type { ComfyUIModelOverrides, } from "./providers/comfyui-model-discovery";
 import { pickVideoSink, } from "./providers/comfyui-poll";
+import { orderByMediaHistory, recordMediaOutcome, } from "./routing/media-history";
 import { loadComfyUIWorkflow, } from "./workflow-loader";
 
 /** Resolver for a provider's BYO API key, keyed by provider NAME — a key
@@ -120,7 +121,15 @@ export async function generateVideoWithFailover(
   loadWorkflow: VideoWorkflowLoader = loadComfyUIWorkflow,
   options: VideoFailoverOptions = {},
 ): Promise<VideoGenOutcome> {
-  const candidates = providers ?? [];
+  // Performed-history ordering (Slice 11): failure-dominated providers
+  // from recent attempts deprioritize; nothing is excluded
+  // (all-unhealthy keeps this order).
+  const candidates = orderByMediaHistory(
+    providers ?? [],
+    "video",
+    (candidate,) => ({ provider: candidate.name, model: request.model ?? candidate.models?.checkpoint, }),
+  );
+
   if (candidates.length === 0) {
     return failure(
       "No video generation provider configured. Set config.generation.providers.video in your config file.",
@@ -142,7 +151,26 @@ export async function generateVideoWithFailover(
       options.isCancelled,
     );
 
-    if (outcome.ok) { return outcome; }
+    if (outcome.ok) {
+      recordMediaOutcome({
+        kind: "video",
+        provider: candidate.name,
+        model: request.model ?? candidate.models?.checkpoint,
+        ok: true,
+      },);
+
+      return outcome;
+    }
+
+    // A cancellation is not a provider failure — never recorded.
+    if (outcome.status !== 409) {
+      recordMediaOutcome({
+        kind: "video",
+        provider: candidate.name,
+        model: request.model ?? candidate.models?.checkpoint,
+        ok: false,
+      },);
+    }
 
     last = outcome;
     if (options.isCancelled?.()) {

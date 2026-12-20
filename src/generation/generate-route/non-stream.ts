@@ -32,6 +32,7 @@ import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { asError, } from "../../utils";
 import { activeGenerations, failGeneration, } from "../cancellation-manager";
 import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
+import { noteCachedInputTokens, noteCascadeAffinity, } from "../routing/router";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { createToolLoopState, } from "./loop-state";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
@@ -149,6 +150,12 @@ export async function runNonStreaming({
     if (active) {
       active.deliveryConfirmed = true;
     }
+
+    // Cache affinity producer (Slice 9 residual): the interactive path
+    // records the same hints auto-gen post-store does — measured hit
+    // first, then the 1-token cascade floor only when unmeasured.
+    noteCachedInputTokens(providerName, modelId, result.tokenUsage.cachedInputTokens,);
+    noteCascadeAffinity(providerName, modelId,);
 
     if (isTelemetryEnabled()) {
       // BUG-generation-error-handling-gaps: explicit .catch so DB outage

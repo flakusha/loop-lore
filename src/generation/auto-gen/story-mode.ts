@@ -5,12 +5,13 @@ import { detectHallucinations, } from "../../chat";
 import { estimateTokens, } from "../../chat/token-utils";
 import type { GmGuidance, } from "../../chat/types/config";
 import { GameMasterType, } from "../../db/enums";
+import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
 import { getLogger, } from "../../logger";
 import { resolveSystemPrompt, } from "../../prompts";
 import { type GameMasterConfig, GameMasterService, } from "../../story";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { jsonParseOr, } from "../../utils";
-import { parseChatPin, } from "../routing/pool";
+import { assertPinnedAdmissible, parseChatPin, } from "../routing/pool";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
 import type { StoryModeOpts, } from "./story-mode-opts";
 import { storeStoryResponse, } from "./story-store";
@@ -80,6 +81,7 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
     provider: chatPin.provider,
     model: chatPin.model,
   },);
+
   let usedProviderName = defaultResolved.resolvedProviderName;
   let usedModel = defaultResolved.resolvedModel;
 
@@ -98,6 +100,17 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
 
     usedProviderName = callResolved.resolvedProviderName;
     usedModel = callResolved.resolvedModel;
+
+    // Pinned ToS assert (Slice 5 residual): story pins (actorModels /
+    // GM llmConfig via params, else the per-chat pin) are hard pins — a
+    // coding-plan-restricted provider without the admin non-programming
+    // ack fails this turn visibly instead of silently dispatching (and
+    // never substitutes another provider). Unpinned story dispatch is
+    // unchanged.
+    const pinInForce = Boolean(params.provider || params.model || chatPin.provider || chatPin.model,);
+    if (pinInForce) {
+      assertPinnedAdmissible(callResolved.resolvedProviderName, config, getNonprogrammingTosAcks(),);
+    }
 
     const response = await callResolved.provider.complete({
       model: callResolved.resolvedModel,

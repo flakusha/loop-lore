@@ -5,6 +5,7 @@ import type { ImageProviderConfig, } from "../../config/schema";
 import { listSdProviders, } from "../../config/schema";
 import { validateProviderUrl, } from "../../utils/url-validation";
 import { preflightRequest, } from "../preflight";
+import { orderByMediaHistory, recordMediaOutcome, } from "../routing/media-history";
 import { generateComfyUI, } from "./comfyui";
 import { probeComfyUI, } from "./comfyui-discovery";
 import { failure, } from "./helpers";
@@ -151,6 +152,7 @@ async function attemptCandidate(
 ): Promise<ImageGenOutcome> {
   try {
     const outcome = await generateImages(candidate, opts,);
+    recordMediaOutcome({ kind: "image", provider: candidate.name, model: opts.model, ok: outcome.ok, },);
     if (!outcome.ok) {
       attempts.push({ provider: candidate.name, outcome: "failed", reason: outcome.error, status: outcome.status, },);
     }
@@ -158,6 +160,7 @@ async function attemptCandidate(
     return outcome;
   } catch (error) {
     const outcome = failure(error instanceof Error ? error.message : String(error,), 502,);
+    recordMediaOutcome({ kind: "image", provider: candidate.name, model: opts.model, ok: false, },);
     attempts.push({ provider: candidate.name, outcome: "failed", reason: outcome.error, status: 502, },);
     return outcome;
   }
@@ -218,7 +221,15 @@ export async function generateImagesWithFailover(
 
   if (!preflight.ok) { return failure(preflight.error, 400,); }
 
-  const candidates = listSdProviders(providers, purpose,);
+  // Performed-history ordering (Slice 11): failure-dominated providers
+  // from recent attempts deprioritize; discovery-probe skips below are
+  // unchanged and nothing is excluded (all-unhealthy keeps this order).
+  const candidates = orderByMediaHistory(
+    listSdProviders(providers, purpose,),
+    "image",
+    (candidate,) => ({ provider: candidate.name, model: opts.model, }),
+  );
+
   if (candidates.length === 0) {
     return failure(
       "No image generation provider configured. Set config.generation.providers.sd in your config file.",

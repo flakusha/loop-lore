@@ -25,6 +25,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "../providers/user-api-key";
+import { clearMediaHistory, recordMediaOutcome, } from "../routing/media-history";
 import { comfyUiSkipAttempt, generateImages, generateImagesWithFailover, sdCppSkipAttempt, } from "./index";
 import type { FailoverAttempt, ImageGenFailure, } from "./types";
 
@@ -32,6 +33,12 @@ import type { FailoverAttempt, ImageGenFailure, } from "./types";
 // throws when the root logger is uninitialized — mirror the repo-wide
 // test convention.
 createLogger({ level: "error", },);
+
+// Performed-history singleton is process-wide: reset between cases so
+// order assertions in one case cannot leak into the next.
+afterEach(() => {
+  clearMediaHistory();
+},);
 
 const BASE = {
   name: "test-sd",
@@ -158,6 +165,22 @@ describe("generateImagesWithFailover", () => {
     expect(outcome.ok,).toBe(false,);
     expect((outcome as ImageGenFailure).status,).toBe(400,);
     expect((outcome as ImageGenFailure).error,).toContain("Invalid image provider URL",);
+  },);
+
+  itRealDispatch("image failover skips unhealthy provider by performed history", async () => {
+    // gen-a failed twice on earlier requests: this request tries the
+    // healthy gen-b first, but gen-a is still attempted (never excluded).
+    recordMediaOutcome({ kind: "image", provider: "gen-a", ok: false, },);
+    recordMediaOutcome({ kind: "image", provider: "gen-a", ok: false, },);
+    const providers = [failing("gen-a", "generate",), failing("gen-b", "generate",),];
+    const asked: string[] = [];
+
+    await generateImagesWithFailover(providers, "generate", OPTS, async (name,) => {
+      asked.push(name,);
+      return undefined;
+    },);
+
+    expect(asked,).toEqual(["gen-b", "gen-a",],);
   },);
 
   itRealDispatch("honors the caller key on the first candidate, per-provider after that", async () => {
