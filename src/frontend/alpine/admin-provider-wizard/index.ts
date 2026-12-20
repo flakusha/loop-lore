@@ -14,7 +14,7 @@ import {
   rescanProviderSummaries,
   saveSetupProvider,
 } from "./api";
-import type { ProviderPayload, } from "./api";
+import type { PricingPer1M, ProviderPayload, } from "./api";
 import { deriveProviderName, MODEL_ROLES, PROVIDER_PRESETS, } from "./presets";
 import type { ProviderDescriptor, } from "./presets";
 
@@ -26,6 +26,38 @@ function isLoopbackUrl(baseUrl: string,): boolean {
   } catch {
     return false;
   }
+}
+
+/** Parse one pricing input: empty = omitted, non-negative finite = value, else invalid. */
+function parsePricingComponent(raw: string,): number | null | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") { return undefined; }
+  const value = Number(trimmed,);
+  return Number.isFinite(value,) && value >= 0 ? value : null;
+}
+
+/**
+ * Serialize the pricing inputs: null = an invalid (negative/non-numeric)
+ * entry, {} = all empty (omit `pricingPer1M` from the payload).
+ */
+function pricingFromWizard(
+  wizard: { pricingInput: string; pricingOutput: string; pricingCacheWrite: string; pricingCacheRead: string },
+): PricingPer1M | null {
+  const pricing: PricingPer1M = {};
+  const components: [keyof PricingPer1M, string,][] = [
+    ["input", wizard.pricingInput,],
+    ["output", wizard.pricingOutput,],
+    ["cacheWrite", wizard.pricingCacheWrite,],
+    ["cacheRead", wizard.pricingCacheRead,],
+  ];
+
+  for (const [key, raw,] of components) {
+    const value = parsePricingComponent(raw,);
+    if (value === null) { return null; }
+    if (value !== undefined) { pricing[key] = value; }
+  }
+
+  return pricing;
 }
 
 /** State of the two-screen provider connection wizard. */
@@ -43,6 +75,11 @@ export interface ProviderWizardState {
   setDefault: boolean;
   /** Whether users may route their own BYO keys to this provider. */
   allowUserApiKey: boolean;
+  /** Pricing inputs ($/1M tokens) as typed; empty = unknown/omitted. */
+  pricingInput: string;
+  pricingOutput: string;
+  pricingCacheWrite: string;
+  pricingCacheRead: string;
   hasStoredKey: boolean;
   saving: boolean;
   error: string;
@@ -117,6 +154,10 @@ export function createProviderWizard(): ProviderWizardSlice {
     apiKey: "",
     setDefault: false,
     allowUserApiKey: true,
+    pricingInput: "",
+    pricingOutput: "",
+    pricingCacheWrite: "",
+    pricingCacheRead: "",
     hasStoredKey: false,
     saving: false,
     error: "",
@@ -150,6 +191,10 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.apiKey = "";
       this.wizard.setDefault = false;
       this.wizard.allowUserApiKey = true;
+      this.wizard.pricingInput = "";
+      this.wizard.pricingOutput = "";
+      this.wizard.pricingCacheWrite = "";
+      this.wizard.pricingCacheRead = "";
       this.wizard.hasStoredKey = false;
       this.wizard.error = "";
       this.wizard.savedName = "";
@@ -200,6 +245,10 @@ export function createProviderWizard(): ProviderWizardSlice {
       this.wizard.apiKey = "";
       this.wizard.hasStoredKey = provider.hasApiKey;
       this.wizard.allowUserApiKey = provider.allowUserApiKey !== false;
+      this.wizard.pricingInput = provider.pricingPer1M?.input?.toString() ?? "";
+      this.wizard.pricingOutput = provider.pricingPer1M?.output?.toString() ?? "";
+      this.wizard.pricingCacheWrite = provider.pricingPer1M?.cacheWrite?.toString() ?? "";
+      this.wizard.pricingCacheRead = provider.pricingPer1M?.cacheRead?.toString() ?? "";
       this.wizard.setDefault = false;
       this.wizard.error = "";
       this.wizard.step = 1;
@@ -228,6 +277,14 @@ export function createProviderWizard(): ProviderWizardSlice {
       if (this.wizard.kind !== "openai-compatible") { payload.kind = this.wizard.kind; }
 
       if (this.wizard.apiKey !== "") { payload.apiKey = this.wizard.apiKey; }
+
+      const pricing = pricingFromWizard(this.wizard,);
+      if (pricing === null) {
+        this.wizard.error = t("admin.providerWizard.pricingInvalid",);
+        return;
+      }
+
+      if (Object.keys(pricing,).length > 0) { payload.pricingPer1M = pricing; }
       this.wizard.saving = true;
       this.wizard.error = "";
       try {

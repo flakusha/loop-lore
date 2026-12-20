@@ -12,6 +12,8 @@ export interface ProviderDescriptor {
   allowedHosts: string[];
   hasApiKey: boolean;
   allowUserApiKey?: boolean;
+  /** Default-model $/1M pricing as stored; absent = unknown. */
+  pricingPer1M?: { input?: number; output?: number; cacheWrite?: number; cacheRead?: number };
   /** Whether the instance is live in the provider registry. */
   state: "live" | "error";
   /** Why the instance is not live — present only in the error state. */

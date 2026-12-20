@@ -19,6 +19,14 @@ import { getCsrfToken, redirectToLogin, } from "../../fe-fetch";
 import { jsonBody, jsonParseOr, } from "../json";
 import type { ProviderDescriptor, ProviderSummary, SetupCheck, } from "./presets";
 
+/** Per-model $/1M components (USD per 1M tokens); each optional. */
+export interface PricingPer1M {
+  input?: number;
+  output?: number;
+  cacheWrite?: number;
+  cacheRead?: number;
+}
+
 /** Payload accepted by POST /api/v1/admin/setup/providers. */
 export interface ProviderPayload {
   name: string;
@@ -30,6 +38,8 @@ export interface ProviderPayload {
   apiKey?: string;
   setDefault?: boolean;
   allowUserApiKey?: boolean;
+  /** Default-model $/1M pricing; omitted fields stay unknown. */
+  pricingPer1M?: PricingPer1M;
 }
 
 /** Error body the admin API answers with: `{ error, code, meta }`. */

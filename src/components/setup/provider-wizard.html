@@ -65,6 +65,43 @@
         {{{t("admin.providerWizard.apiKeyStored")}}}
       </p>
 
+      <label style="display: block; font-size: 12px" for="pw-pricing-input"
+      >{{{t("admin.providerWizard.pricingInput")}}} ($/1M)</label>
+      <input id="pw-pricing-input" class="form-input" type="number" min="0" step="any" x-model="wizard.pricingInput" />
+
+      <label style="display: block; font-size: 12px" for="pw-pricing-output"
+      >{{{t("admin.providerWizard.pricingOutput")}}} ($/1M)</label>
+      <input
+        id="pw-pricing-output"
+        class="form-input"
+        type="number"
+        min="0"
+        step="any"
+        x-model="wizard.pricingOutput"
+      />
+
+      <label style="display: block; font-size: 12px" for="pw-pricing-cache-write"
+      >{{{t("admin.providerWizard.pricingCacheWrite")}}} ($/1M)</label>
+      <input
+        id="pw-pricing-cache-write"
+        class="form-input"
+        type="number"
+        min="0"
+        step="any"
+        x-model="wizard.pricingCacheWrite"
+      />
+
+      <label style="display: block; font-size: 12px" for="pw-pricing-cache-read"
+      >{{{t("admin.providerWizard.pricingCacheRead")}}} ($/1M)</label>
+      <input
+        id="pw-pricing-cache-read"
+        class="form-input"
+        type="number"
+        min="0"
+        step="any"
+        x-model="wizard.pricingCacheRead"
+      />
+
       <label style="display: flex; align-items: center; gap: 6px; font-size: 12px">
         <input type="checkbox" x-model="wizard.setDefault" />
         {{{t("admin.providerWizard.setDefault")}}}

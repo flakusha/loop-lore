@@ -145,6 +145,55 @@ describe("provider connection wizard", () => {
     expect(wizard.wizard.savedName,).toBe("openai",);
   });
 
+  test("filled pricing inputs serialize as pricingPer1M; empty components are omitted", async () => {
+    handler = async (_url: string, init: RequestInit,) => {
+      if (init.method === "POST") { return jsonResponse({ ok: true, provider: savedProvider, },); }
+      return jsonResponse({ providers: [], },);
+    };
+
+    const wizard = createProviderWizard();
+    wizard.wizard.baseUrl = "https://api.openai.com/v1";
+    wizard.wizard.model = "gpt-4o-mini";
+    wizard.wizard.pricingInput = "0.15";
+    wizard.wizard.pricingOutput = "0.6";
+
+    await wizard.saveProvider();
+
+    expect(calls[0]?.body?.pricingPer1M,).toEqual({ input: 0.15, output: 0.6, },);
+  });
+
+  test("empty pricing inputs omit pricingPer1M from the payload", async () => {
+    handler = async (_url: string, init: RequestInit,) => {
+      if (init.method === "POST") { return jsonResponse({ ok: true, provider: savedProvider, },); }
+      return jsonResponse({ providers: [], },);
+    };
+
+    const wizard = createProviderWizard();
+    wizard.wizard.baseUrl = "https://api.openai.com/v1";
+    wizard.wizard.model = "gpt-4o-mini";
+
+    await wizard.saveProvider();
+
+    expect(calls[0]?.body,).not.toHaveProperty("pricingPer1M",);
+  });
+
+  test("negative pricing is rejected client-side before any save", async () => {
+    handler = async (_url: string, init: RequestInit,) => {
+      if (init.method === "POST") { return jsonResponse({ ok: true, provider: savedProvider, },); }
+      return jsonResponse({ providers: [], },);
+    };
+
+    const wizard = createProviderWizard();
+    wizard.wizard.baseUrl = "https://api.openai.com/v1";
+    wizard.wizard.model = "gpt-4o-mini";
+    wizard.wizard.pricingInput = "-1";
+
+    await wizard.saveProvider();
+
+    expect(wizard.wizard.error,).toBe("Pricing must be a non-negative number",);
+    expect(calls,).toHaveLength(0,);
+  });
+
   test("a rejected save shows the server message and keeps no stale success state", async () => {
     handler = async (_url: string, init: RequestInit,) => {
       if (init.method === "POST") {

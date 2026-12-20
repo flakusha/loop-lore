@@ -31,6 +31,7 @@ import type { DB, } from "../../db/schema";
 import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/profile-admission";
 import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
 import { jsonParseOr, } from "../../utils";
+import { deriveCostPer1kTokens, type PricingPer1M, sanitizePricingPer1M, } from "./provider-pricing";
 import type { TaskSignal, TaskType, } from "./task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, type TokenLedger, type TokenPoolScope, } from "./token-ledger";
 import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
@@ -172,6 +173,46 @@ export interface BuildCandidatePoolOpts<T,> {
   usageSnapshotFor?: (name: string,) => ProviderUsageSnapshot | null;
 }
 
+/** Candidate pricing fields the USD conversion reads (absent = unknown). */
+interface PricedCandidate {
+  pricingPer1M?: PricingPer1M;
+  costPer1kTokens?: number;
+}
+
+/**
+ * Approximate affordable tokens for a USD-only snapshot, or undefined
+ * when no conversion is possible (unknown/zero price, unusable
+ * `remainingUsd`) — the caller then keeps the candidate unchanged.
+ * Formula: `remainingUsd * 1e6 / pricePer1M`, where `pricePer1M` is
+ * the CONSERVATIVE (highest) of the usable per-1M prices: the input
+ * component, the 0.7/0.3 input/output blend derived by
+ * `deriveCostPer1kTokens`, and the legacy `costPer1kTokens` scalar
+ * scaled to per-1M. Input-only pricing would overestimate affordable
+ * tokens whenever output is pricier than input, so taking the max
+ * keeps the drop decision on the safe side (fewer false keeps).
+ * Cache write/read components are ignored here: without a hit-rate
+ * split they say nothing about the cost of a fresh turn, and a
+ * cache-only price therefore never converts. A zero price is a known
+ * price of nothing — it would divide by zero / budget infinity — so
+ * it is treated as no conversion, exactly like an unknown price.
+ */
+function usdBudgetTokens(candidate: PricedCandidate, remainingUsd: number,): number | undefined {
+  if (!Number.isFinite(remainingUsd,) || remainingUsd < 0) { return undefined; }
+  const clean = sanitizePricingPer1M(candidate.pricingPer1M,);
+  const prices: number[] = [];
+  if (clean?.input !== undefined) { prices.push(clean.input,); }
+  if (clean && (clean.input !== undefined || clean.output !== undefined)) {
+    const derived = deriveCostPer1kTokens(clean,);
+    if (derived !== undefined) { prices.push(derived * 1000,); }
+  }
+
+  const scalar = candidate.costPer1kTokens;
+  if (typeof scalar === "number" && Number.isFinite(scalar,) && scalar >= 0) { prices.push(scalar * 1000,); }
+  const positive = prices.filter((p,) => p > 0);
+  if (positive.length === 0) { return undefined; }
+  return remainingUsd * 1_000_000 / Math.max(...positive,);
+}
+
 /**
  * Build the candidate pool for one signal: ToS-filter BEFORE ranking, never
  * score-then-filter. Throws a named error when a non-empty candidate set is
@@ -191,7 +232,11 @@ export interface BuildCandidatePoolOpts<T,> {
  *    pool, the cap-filtered pool stands (provider 429-fold is the
  *    backstop) — prognosis never empties the pool. A discovered usage
  *    snapshot with known `tokensRemaining` below the estimate drops
- *    the same way (absent snapshot = no change); pinned exempt.
+ *    the same way (absent snapshot = no change); pinned exempt. A
+ *    USD-only snapshot (`remainingUsd` without `tokensRemaining`,
+ *    e.g. OpenRouter) is converted with the candidate price (see
+ *    `usdBudgetTokens`) and drops the same way when the affordable
+ *    token count is below the estimate.
  * @param signal - caller-declared task signal
  * @param candidates - pool members (each carries its registry `name`)
  * @param cfg - server config for auth-mode proof, when available
@@ -269,7 +314,15 @@ export function buildCandidatePool<T extends { name: string },>(
       }
 
       const snap = usageSnapshotFor(c.name,);
-      return !(snap?.tokensRemaining !== undefined && snap.tokensRemaining < estimate);
+      if (snap?.tokensRemaining !== undefined) { return snap.tokensRemaining >= estimate; }
+      // USD-only snapshot (e.g. OpenRouter): convert through the
+      // candidate price; no usable price = no conversion = keep.
+      if (snap?.remainingUsd !== undefined) {
+        const budget = usdBudgetTokens(c as PricedCandidate, snap.remainingUsd,);
+        if (budget !== undefined) { return budget >= estimate; }
+      }
+
+      return true;
     },);
 
     if (kept.length > 0) { pool = kept; }
