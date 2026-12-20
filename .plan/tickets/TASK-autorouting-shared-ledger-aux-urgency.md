@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Autorouting shared token ledger, aux pool adoption, and urgency weighting
+
+**Status:** In Progress
+**Status Note:** Implemented on branch `autorouting-slices-1-6` only, NOT on dev: `f6e6f3f31` (aux pool adoption and shared token ledger), urgency weighting in `565bf5c3c` (`router-urgency.test.ts`, `router.ts`). Pending landing with the umbrella TASK-autorouting-slices-1-11-landing-tracker.
+**Priority:** Medium
+**Effort:** Medium
+**Epic:** epic-model-rankings-history
+**Caveats:** idempotency of ledger debits, TOCTOU on budget reads, fail-open vs fail-closed on missing ledger rows
+
+## Summary
+
+Generation and harness turns debit one shared token ledger (`src/generation/routing/token-ledger.ts`) keyed by provider instance (`generationProvider` join key); the aux pipeline adopts the same candidate pool (`buildCandidatePool` with the non-programming ToS filter, since aux tasks are non-programming surfaces) instead of its own provider picking, and the router applies urgency weighting so urgent turns win budget contention.
+
+## Acceptance Criteria
+
+- [x] Shared token ledger (`token-ledger.ts`) with debit/credit accounting, failover-aware
+- [x] Aux pipeline consumes the shared candidate pool (`f6e6f3f31`, `src/aux-pipeline/runner.ts`)
+- [x] Urgency weighting in router ranking (`565bf5c3c`)
+- [x] Tests: `token-ledger.test.ts`, `aux-pipeline.test.ts`, `router-urgency.test.ts`
+- [ ] Landed on dev (flip to Done with landing SHA)
+
+**Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker; ledger debit joins on the `generationProvider` field from TASK-autorouting-per-chat-pin-and-picker.

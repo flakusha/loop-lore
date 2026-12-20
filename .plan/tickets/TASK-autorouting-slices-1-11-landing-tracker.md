@@ -1,0 +1,31 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Autorouting Slices 1-11 landing tracker
+
+**Status:** In Progress
+**Status Note:** Implemented on branch `autorouting-slices-1-6` (tip `05f145fae`), NOT landed on dev. Slices 5-11 shipped as commits `924de0b2b`, `565bf5c3c`, `f6e6f3f31`, `90ffc072d`, `4354ac557`, `1e045e516`, `60e8ba240`, `5edbe71b8`, `05f145fae`. Dev lacks this code; tickets below track the branch work until landing. The `autorouting-gaps-234` worktree stacked on `05f145fae` adds the picker ToS click-through and harness `authMode` proof on top.
+**Priority:** High
+**Effort:** Large
+**Epic:** epic-model-rankings-history
+**Caveats:** TOCTOU, security, authorization, stale state, idempotency, observability
+
+## Summary
+
+Umbrella tracker for the untracked autorouting branch work (Slices 5-11 plus residuals, picker, and the profile-selector split) that exists only on `autorouting-slices-1-6`. The branch-level plan (Slices 1-4) landed earlier; the slices below were implemented on the branch without `.plan` tickets. This ticket is the landing checklist; the four grouped tickets carry the per-slice acceptance criteria.
+
+## Grouped tickets
+
+- TASK-autorouting-tos-pool-and-nonprogramming-ack — candidate pool + ToS surface filter (`pool.ts`), strict-select precedence, non-programming ack store/admission/admin UI. Epic: epic-external-harness-acp.
+- TASK-autorouting-per-chat-pin-and-picker — per-chat generation pin write path + settings UI, harness `generationProvider` shared-ledger debit. Epic: epic-model-rankings-history.
+- TASK-autorouting-shared-ledger-aux-urgency — shared token ledger, aux pool adoption, urgency weighting. Epic: epic-model-rankings-history.
+- TASK-autorouting-media-history-failover-and-selector-split — media-history ordering, per-model failover candidates, profile-selector split, story ToS assert + cache hints. Epic: epic-model-rankings-history.
+
+## Acceptance Criteria
+
+- [x] Branch implementation complete for Slices 5-11 on `autorouting-slices-1-6` (tip `05f145fae`)
+- [x] Grouped tickets filed for the branch work (this batch)
+- [ ] Branch rebased onto dev and landed (finalize); ticket statuses flipped to Done with landing SHAs at merge time
+- [ ] Post-merge `.plan/tickets/index.json` regeneration (deferred per linked-worktree convention; not regenerated in the worktree)
+
+**Dependencies:** none for filing; landing depends on the grouped tickets and on the stacked `autorouting-gaps-234` follow-ups (picker ToS click-through, harness `authMode`).

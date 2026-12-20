@@ -1,0 +1,25 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Autorouting ToS candidate pool, strict-select precedence, and non-programming ack
+
+**Status:** In Progress
+**Status Note:** Implemented on branch `autorouting-slices-1-6` only, NOT on dev: `924de0b2b` (gate non-programming surfaces by ToS restriction), `565bf5c3c` (strict-select pin threading and ToS pool builder). Pending landing with the umbrella TASK-autorouting-slices-1-11-landing-tracker.
+**Priority:** High
+**Effort:** Medium
+**Epic:** epic-external-harness-acp
+**Caveats:** security, authorization, fail-closed defaults, stale state
+
+## Summary
+
+Non-programming surfaces (chat/RPG/general/aux) must exclude `coding-plan-restricted` providers unless an admin non-programming acknowledgement is in force. On the branch: `src/generation/routing/pool.ts` builds the candidate pool with the ToS surface filter applied before ranking (`instanceRestriction` proves api-key/byok/local entitlements; unknown subscription-capable flavors fail closed), the registry threads strict-select pin precedence, and the non-programming ack lives in the harness admin-settings store with admission predicates (`nonprogrammingTosDenied`/`nonprogrammingTosDenialCode`, denial code `tos_nonprogramming_unacknowledged:<name>`) plus the admin UI toggle.
+
+## Acceptance Criteria
+
+- [x] Candidate pool + ToS surface filter in `pool.ts` (`buildCandidatePool`, `isExcludedFromNonProgramming`, named pool-denial errors)
+- [x] Strict-select pin precedence threaded through registry/prepare-generation (`565bf5c3c`)
+- [x] Non-programming ack store + admission predicates + admin UI (`924de0b2b`)
+- [x] Tests: `pool.test.ts`, `registry-strict-pin.test.ts`, `profile-admission.test.ts`, `provider-tos.test.ts`, `admin-settings.test.ts`
+- [ ] Landed on dev (flip to Done with landing SHA)
+
+**Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker. Follow-up stacked separately: harness profile `authMode` proof so `providerTosRestriction(flavor, authMode)`'s unrestricted branch is reachable for harness profiles.

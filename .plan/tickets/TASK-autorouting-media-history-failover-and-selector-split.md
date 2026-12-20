@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Autorouting media-history ordering, per-model failover candidates, and profile-selector split
+
+**Status:** In Progress
+**Status Note:** Implemented on branch `autorouting-slices-1-6` only, NOT on dev: `4354ac557` (media history, story ToS assert, cache hints), `60e8ba240` (per-model failover candidates), `05f145fae` (split profile-selector types and facts). Pending landing with the umbrella TASK-autorouting-slices-1-11-landing-tracker.
+**Priority:** Medium
+**Effort:** Medium
+**Epic:** epic-model-rankings-history
+**Caveats:** ordering stability, cache-affinity staleness, file-size gate on the selector modules
+
+## Summary
+
+Media generation consults recent media history for ordering/cache hints (`src/generation/routing/media-history.ts`), story-mode asserts ToS admissibility for pinned providers before generation, and the registry gains per-model failover candidates so a failing model falls over within the same provider before crossing providers. The harness profile selector is split into `profile-selector-types.ts` and `profile-selector-facts.ts` (selector orchestration stays in `profile-selector.ts`) to stay under the file-size gate.
+
+## Acceptance Criteria
+
+- [x] Media-history ordering + cache hints (`4354ac557`)
+- [x] Story-mode ToS assert for pinned providers (`4354ac557`, building on `90ffc072d` cascade pins)
+- [x] Per-model failover candidates in registry/`call-with-failover` (`60e8ba240`)
+- [x] Profile-selector split into types/facts modules (`05f145fae`)
+- [x] Tests: `media-history.test.ts`, `registry-per-model.test.ts`, `story-mode.test.ts` ToS cases
+- [ ] Landed on dev (flip to Done with landing SHA)
+
+**Dependencies:** umbrella TASK-autorouting-slices-1-11-landing-tracker.
