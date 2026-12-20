@@ -17,6 +17,7 @@ import { ChatParticipantRole, } from "../../db/enums";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { commandsRoutes, } from "./index";
+import "../../assistant/commands/search";
 
 const TEST_COMMAND = "routes-test-cmd";
 const OTHER_TEST_COMMAND = "routes-test-other";
@@ -71,6 +72,16 @@ describe("GET /api/commands", () => {
     for (const entry of body.data) {
       expect(entry.descriptionKey,).toBe(`commands.${entry.name}`,);
     }
+  });
+
+  it("includes the omni-search /search command with its description key", async () => {
+    const app = makeApp("user-1",);
+    const res = await app.handle(new Request("http://localhost/api/commands",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: { name: string; descriptionKey: string }[] };
+    const search = body.data.find((entry,) => entry.name === "search");
+    expect(search,).toBeDefined();
+    expect(search!.descriptionKey,).toBe("commands.search",);
   });
 
   it("includes new commands without an FE rebuild", async () => {
