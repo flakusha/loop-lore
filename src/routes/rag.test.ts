@@ -6,6 +6,7 @@ import { Elysia, } from "elysia";
 import { type Kysely, sql, } from "kysely";
 import { WorldVisibility, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
+import { createRateLimiter, type RateLimiter, } from "../middleware/rate-limit";
 import type { EmbedFn, } from "../rag/ingest/types";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
@@ -19,10 +20,14 @@ let otherId: string;
 let worldId: string;
 let otherWorldId: string;
 
-function appAs(userId: string | null, embed?: EmbedFn,): Elysia {
+function appAs(userId: string | null, embed?: EmbedFn, uploadLimiter?: RateLimiter,): Elysia {
   return new Elysia({ name: "test-rag", },)
     .derive(() => ({ userId, userRole: "user", }))
-    .use(ragRoutes({ database: db, ...(embed !== undefined ? { embed, } : {}), }, "/api",),) as unknown as Elysia;
+    .use(ragRoutes({
+      database: db,
+      ...(embed !== undefined ? { embed, } : {}),
+      ...(uploadLimiter !== undefined ? { uploadLimiter, } : {}),
+    }, "/api",),) as unknown as Elysia;
 }
 
 function send(app: Elysia, path: string, init?: RequestInit,): Promise<Response> {
@@ -69,6 +74,8 @@ beforeEach(async () => {
       "rag_chunk_embeddings",
       "rag_chunks",
       "rag_documents",
+      "chat_owners",
+      "chats",
       "world_lore_entries",
       "actor_lore_entries",
       "actors",
@@ -295,5 +302,52 @@ describe("rag routes", () => {
 
     const body = await retrieved.json() as { chunks: Array<{ documentId: string }> };
     expect(body.chunks.map((chunk,) => chunk.documentId),).toContain(uploaded.documentId,);
+  });
+
+  test("scopes chat sourceIds so identical filenames in different chats do not collide", async () => {
+    const chatIds = await Promise.all(["a", "b",].map(async (label,) => {
+      const chatId = `chat-${label}-${crypto.randomUUID()}`;
+      await db.insertInto("chats",).values({
+        id: chatId,
+        name: `Chat ${label}`,
+        created_by: ownerId,
+        world_id: worldId,
+      },).execute();
+      await db.insertInto("chat_owners",).values({ chat_id: chatId, user_id: ownerId, },).execute();
+      return chatId;
+    },),);
+    const app = appAs(ownerId,);
+    const uploads = await Promise.all(chatIds.map(async (chatId,) => {
+      const response = await uploadJson(app, { chatId, sourceId: "notes.txt", title: "Notes", text: "Tide notes.", },);
+      expect(response.status,).toBe(201,);
+      return await response.json() as { documentId: string };
+    },),);
+    expect(uploads[0]!.documentId,).not.toBe(uploads[1]!.documentId,);
+    const rows = await db.selectFrom("rag_documents",).select("source_id",).execute();
+    expect(rows.map((row,) => row.source_id).sort(),).toEqual(chatIds.map((chatId,) => `${chatId}:notes.txt`).sort(),);
+  });
+
+  test("rejects the 11th upload in a minute per user with 429 and Retry-After", async () => {
+    const limiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
+    try {
+      const app = appAs(ownerId, undefined, limiter,);
+      for (let i = 0; i < 10; i++) {
+        const response = await uploadJson(app, { worldId, sourceId: `bulk-${i}`, text: `Bulk doc ${i}.`, },);
+        expect(response.status,).toBe(201,);
+      }
+      const blocked = await uploadJson(app, { worldId, sourceId: "bulk-10", text: "One too many.", },);
+      expect(blocked.status,).toBe(429,);
+      expect(Number(blocked.headers.get("Retry-After",),),).toBeGreaterThan(0,);
+      const otherWorld = `world-other-${crypto.randomUUID()}`;
+      await insertWorlds(db, otherId, "Other Owned", { id: otherWorld, visibility: WorldVisibility.Private, },);
+      const other = await uploadJson(appAs(otherId, undefined, limiter,), {
+        worldId: otherWorld,
+        sourceId: "other-doc",
+        text: "Other user doc.",
+      },);
+      expect(other.status,).toBe(201,);
+    } finally {
+      limiter.destroy();
+    }
   });
 });

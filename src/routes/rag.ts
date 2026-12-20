@@ -14,6 +14,7 @@
 import { Elysia, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import { checkChatAccess, } from "../chat/service";
+import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
 import { createRagService, } from "../rag";
 import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
 import { safeJsonParse, } from "../utils";
@@ -36,7 +37,12 @@ const MAX_ROUTE_TOP_K = 20;
 /** Route options: database plus an optional embed hook for semantic uploads. */
 export interface RagRouteOpts extends HandlerOpts {
   embed?: EmbedFn;
+  /** Per-user upload limiter; defaults to the module singleton below. */
+  uploadLimiter?: RateLimiter;
 }
+
+// ponytail: 10 uploads/min/user constant; move to the F4 `rag` config section when it lands.
+const defaultUploadLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
 
 interface ParsedUpload {
   worldId?: string;
@@ -193,6 +199,7 @@ async function parseRagUpload(request: Request,): Promise<ParsedUpload | Respons
  */
 export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
   const { database, embed, } = opts;
+  const uploadLimiter = opts.uploadLimiter ?? defaultUploadLimiter;
   const service = createRagService({
     db: database,
     ...(embed !== undefined ? { embed, } : {}),
@@ -202,6 +209,20 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     .post(`${prefix}/rag/documents`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (userId instanceof Response) { return userId; }
+
+      const limit = uploadLimiter.consume(userId,);
+      if (!limit.allowed) {
+        const base = jsonError({
+          message: "Too many uploads",
+          status: HttpStatus.TooManyRequests,
+          code: ErrorCode.TooManyRequests,
+        },);
+        const headers = new Headers(base.headers,);
+        for (const [name, value,] of Object.entries(rateLimitHeaders(limit, limit.resetSec,),)) {
+          headers.set(name, value,);
+        }
+        return new Response(base.body, { status: base.status, headers, },);
+      }
 
       const parsed = await parseRagUpload(ctx.request,);
       if (parsed instanceof Response) { return parsed; }
@@ -231,7 +252,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           ...(derivedWorldId !== undefined ? { worldId: derivedWorldId, } : {}),
         };
 
-        sourceId = parsed.sourceKey;
+        sourceId = `${parsed.chatId}:${parsed.sourceKey}`;
       } else {
         // The parser guarantees worldId when chatId is absent.
         const worldId = parsed.worldId!;
