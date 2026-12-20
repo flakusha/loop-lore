@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema.js";
 import { createTestDb, } from "../../../test-utils/create-test-db.js";
+import { installFakeLogger, } from "../../../test-utils/fake-logger.js";
 import {
   insertActors,
   insertLocations,
@@ -19,6 +20,7 @@ import {
 } from "../../../test-utils/insert-helpers.js";
 import { uid, } from "../../../utils.js";
 import { processMovementTick, } from "./processing.js";
+import { updateMovementStateIfAt, } from "./state.js";
 import { MovementPattern, } from "./types.js";
 
 let db: Kysely<DB>;
@@ -482,5 +484,76 @@ describe("processMovementTick", () => {
       .where("actor_id", "=", followerId,).executeTakeFirstOrThrow();
 
     expect(row.location_id,).toBe(locA,);
+  });
+
+  test("conditional location write fails closed when the NPC moved between check and write", async () => {
+    const { worldId, } = await makeWorld("cas-race",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "target",);
+    const locX = await makeLocation(worldId, "elsewhere",);
+    const actorId = await makeNpc(worldId, locA, { movementPattern: MovementPattern.Patrol, },);
+
+    // A concurrent tick moves the NPC after the reachability check read locA.
+    await db.updateTable("npc_states",).set({ location_id: locX, },)
+      .where("actor_id", "=", actorId,)
+      .where("world_id", "=", worldId,)
+      .execute();
+
+    const written = await updateMovementStateIfAt(
+      db,
+      actorId,
+      worldId,
+      {
+        currentLocationId: locB,
+        lastMovedAt: new Date(0,).toISOString(),
+      },
+      locA,
+      0,
+    );
+
+    expect(written,).toBe(false,);
+    const row = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(row.location_id,).toBe(locX,);
+
+    // The same write lands while the stored location still matches.
+    const retried = await updateMovementStateIfAt(
+      db,
+      actorId,
+      worldId,
+      {
+        currentLocationId: locB,
+      },
+      locX,
+      0,
+    );
+
+    expect(retried,).toBe(true,);
+    const after = await db.selectFrom("npc_states",).select("location_id",)
+      .where("actor_id", "=", actorId,).executeTakeFirstOrThrow();
+
+    expect(after.location_id,).toBe(locB,);
+  });
+
+  test("an unreachable patrol waypoint emits a warning", async () => {
+    const { worldId, } = await makeWorld("patrol-warn",);
+    const locA = await makeLocation(worldId, "start",);
+    const locB = await makeLocation(worldId, "isolated",);
+    await makeNpc(worldId, locA, {
+      movementPattern: MovementPattern.Patrol,
+      patrolRoute: [locA, locB,],
+      patrolIndex: 0,
+    },);
+
+    const fake = installFakeLogger();
+    try {
+      await processMovementTick(db, worldId,);
+    } finally {
+      fake.restore();
+    }
+
+    const warned = fake.calls.some((call,) => call.level === "warn" && call.message.includes("unreachable",));
+    expect(warned,).toBe(true,);
   });
 });

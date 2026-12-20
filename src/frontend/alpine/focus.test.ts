@@ -5,7 +5,7 @@
  * Run these in a browser or with jsdom.
  */
 
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import {
@@ -148,6 +148,9 @@ class FakeElement {
   }
   setAttribute(name: string, value: string,): void {
     this.attrs[name] = value;
+  }
+  hasAttribute(name: string,): boolean {
+    return name in this.attrs;
   }
   getBoundingClientRect(): { top: number; left: number; bottom: number; right: number } {
     return this.rect;
@@ -726,6 +729,56 @@ describe("focus.ts logic (fake DOM)", () => {
       handleEscapeKey();
       expect(closeCalls,).toBe(1,);
       expect(evaluated,).toEqual(["rejectImprovePreview",],);
+    });
+
+    it("warns when x-trap-close is declared after x-trap", () => {
+      const handlers = registerHandlers();
+      const modal = containerWith([],);
+      modal.setAttribute("x-trap-close", "closeModal",);
+      const calls: unknown[][] = [];
+      const warn = spyOn(console, "warn",).mockImplementation((...args: unknown[]) => {
+        calls.push(args,);
+      },);
+
+      try {
+        handlers.get("trap",)!(
+          modal as unknown as HTMLElement,
+          { expression: "showModal", },
+          {
+            effect: (callback,) => callback(),
+            cleanup: () => {},
+            evaluate: () => undefined,
+            evaluateLater: () => (callback,) => callback(false,),
+          },
+        );
+      } finally {
+        warn.mockRestore();
+      }
+
+      expect(calls.length,).toBe(1,);
+      expect(String(calls[0]?.[0],),).toContain("x-trap-close",);
+    });
+
+    it("does not warn when x-trap-close is absent (legacy assignment path)", () => {
+      const handlers = registerHandlers();
+      const modal = containerWith([],);
+      const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+      try {
+        handlers.get("trap",)!(
+          modal as unknown as HTMLElement,
+          { expression: "showModal", },
+          {
+            effect: (callback,) => callback(),
+            cleanup: () => {},
+            evaluate: () => undefined,
+            evaluateLater: () => (callback,) => callback(false,),
+          },
+        );
+
+        expect(warn,).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 

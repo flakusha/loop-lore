@@ -299,7 +299,13 @@ export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
     if (expression) { trapCloseExpressions.set(el, expression,); }
   },);
 
-  alpine.directive("trap", (el, binding, utilities,) => {
+  const trapDirective: FocusDirectiveHandler = (el, binding, utilities,) => {
+    if (!trapCloseExpressions.has(el,) && el.hasAttribute("x-trap-close",)) {
+      console.warn(
+        "[focus] x-trap-close was not registered before x-trap initialized: declare x-trap-close before x-trap (Alpine initialises directives in attribute order).",
+      );
+    }
+
     const expression = binding.expression?.trim() ?? "";
     const evaluateOpen = utilities.evaluateLater(expression || "false",);
     let cleanupTrap: (() => void) | null = null;
@@ -353,7 +359,9 @@ export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
     },);
 
     utilities.cleanup(() => deactivate(true,));
-  },);
+  };
+
+  alpine.directive("trap", trapDirective,);
 }
 
 // Auto-register escape key listener if not already done
