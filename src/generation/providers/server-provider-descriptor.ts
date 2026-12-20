@@ -15,6 +15,7 @@
 import { isIP, } from "node:net";
 import { safeJsonParse, } from "../../utils";
 import { isMetadataTarget, validateProviderUrl, } from "../../utils/url-validation";
+import { type PricingPer1M, sanitizePricingPer1M, } from "../routing/provider-pricing";
 
 /** Provider instance names are slug-ish: letters, digits, dot, dash, underscore. */
 const SERVER_PROVIDER_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -87,6 +88,8 @@ export interface ServerProviderDescriptor {
   hasApiKey: boolean;
   /** Whether the instance accepts user BYO API keys. */
   allowUserApiKey: boolean;
+  /** Admin-filled $/1M components for the default model; absent = unknown. */
+  pricingPer1M?: PricingPer1M;
   /** Whether the instance is live in the provider registry. */
   state: ServerProviderState;
   /** Why the instance is not live — present only in the "error" state. */
@@ -110,6 +113,8 @@ export interface StoredServerProvider {
    * openai-compatible.
    */
   kind?: ServerProviderKind;
+  /** Admin-filled $/1M components for the default model; absent = unknown. */
+  pricingPer1M?: PricingPer1M;
 }
 
 /** Raised when operator input for a provider instance is rejected. */
@@ -313,6 +318,8 @@ export function parseStoredServerProvider(value: string,): StoredServerProvider 
 
   if (row.kind !== undefined && !isServerProviderKind(row.kind,)) { return null; }
 
+  const pricingPer1M = sanitizePricingPer1M(row.pricingPer1M as PricingPer1M | undefined,);
+
   return {
     // Absent on rows the wizard wrote before kinds existed — consumers treat
     // a missing kind as openai-compatible, so the legacy shape round-trips.
@@ -328,5 +335,6 @@ export function parseStoredServerProvider(value: string,): StoredServerProvider 
     retries: typeof row.retries === "number" ? row.retries : 3,
     allowUserApiKey: row.allowUserApiKey !== false,
     setDefault: row.setDefault === true,
+    ...(pricingPer1M ? { pricingPer1M, } : {}),
   };
 }

@@ -166,6 +166,62 @@ describe("admin setup-provider routes", () => {
     expect(row?.value,).not.toContain("sk-route-value",);
   });
 
+  test("POST persists pricingPer1M and GET round-trips it; negative components are 400", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request("http://localhost/api/v1/admin/setup/providers", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "route-priced-provider",
+          label: "Priced Provider",
+          baseUrl: "https://api.example.com/v1",
+          model: "demo-model",
+          pricingPer1M: { input: 3, output: 15, cacheRead: 0.3, },
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    registered.push("route-priced-provider",);
+
+    const body = await res.json() as {
+      ok: boolean;
+      provider: { name: string; pricingPer1M?: { input: number; output: number; cacheRead: number } };
+    };
+
+    expect(body.provider.pricingPer1M,).toEqual({ input: 3, output: 15, cacheRead: 0.3, },);
+
+    const listRes = await app.handle(new Request("http://localhost/api/v1/admin/setup/providers",),);
+    expect(listRes.status,).toBe(200,);
+    const listBody = await listRes.json() as {
+      providers: Array<{ name: string; pricingPer1M?: { input: number; output: number; cacheRead: number } }>;
+    };
+
+    expect(listBody.providers.find((p,) => p.name === "route-priced-provider")?.pricingPer1M,).toEqual({
+      input: 3,
+      output: 15,
+      cacheRead: 0.3,
+    },);
+
+    const negRes = await app.handle(
+      new Request("http://localhost/api/v1/admin/setup/providers", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          name: "route-priced-neg",
+          label: "Negative Priced",
+          baseUrl: "https://api.example.com/v1",
+          model: "demo-model",
+          pricingPer1M: { input: -1, },
+        },),
+      },),
+    );
+
+    expect(negRes.status,).toBe(400,);
+    expect(getProvider("route-priced-neg",),).toBeUndefined();
+  });
+
   test("POST returns 400 for an invalid body", async () => {
     const app = makeApp(db, "admin",);
     const res = await app.handle(

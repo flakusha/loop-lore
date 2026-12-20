@@ -6,7 +6,7 @@
 // resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
-import type { Config, } from "../../config/schema";
+import type { Config, ModelLimits, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
 import type { Kysely, } from "kysely";
@@ -21,6 +21,7 @@ import { OpenAiCompatibleProvider, } from "./openai-compatible";
 import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
 import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
 import { circuitBreaker, } from "./circuit-breaker";
+import { deriveCostPer1kTokens, } from "../routing/provider-pricing";
 import { getChildLogger, } from "../../logger";
 import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
 import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
@@ -192,7 +193,7 @@ export async function resolveProvider({
 interface InstanceModelSource {
   name: string;
   model?: string;
-  models?: Record<string, { contextLimit: number; maxOutput: number }>;
+  models?: Record<string, ModelLimits>;
 }
 
 /**
@@ -241,9 +242,10 @@ function pushInstanceEntries(
  * one entry per NON-default key of its configured `models` map
  * (`{model}` set, dispatched with that model by callWithFailover);
  * the instance-default entry remains model-less and dispatches the
- * request model. `models` maps carry only context/output limits —
- * candidates get unknown cost/capability beyond those limits (never
- * fabricated), so they sort last among equals but are never excluded.
+ * request model. `models` maps carry context/output limits plus
+ * optional admin-filled $/1M pricing — candidates without pricing get
+ * unknown cost (never fabricated), so they sort last among equals but
+ * are never excluded.
  * @returns {FailoverEntry[]}
  */
 export function buildFailoverList(
@@ -348,14 +350,24 @@ export function buildFailoverList(
   if (signal || constraintsActive) {
     const candidates = result.map((entry,) => {
       const model = entryModel(entry,);
-      // Per-model limits are the only metadata a models map proves:
-      // `InstanceModelSource.models` is
-      // `Record<string, { contextLimit: number; maxOutput: number }>`
-      // and the config schema carries no per-model cost/latency field,
-      // so per-model entries stay unknown-neutral for cost/latency
-      // (overridden below, never fabricated from instance capabilities).
-      // The instance-default entry keeps the instance-declared cost.
-      const limits = entry.model === undefined ? undefined : findInstance(entry.name,)?.models?.[entry.model];
+      // Per-model pricing (admin-filled pricingPer1M on the models
+      // map) derives this entry's cost scalar; without pricing the
+      // entry stays unknown (undefined — sorted last, never excluded),
+      // exactly as before. Per-model latency stays unknown: no
+      // per-model latency source exists. The instance-default entry
+      // keeps its instance-declared scalar, falling back to pricing
+      // derived from the default model's map entry / capabilities.
+      const instance = findInstance(entry.name,);
+      const limits = entry.model === undefined ? undefined : instance?.models?.[entry.model];
+      const defaultLimits = entry.model === undefined && instance?.model !== undefined
+        ? instance.models?.[instance.model]
+        : undefined;
+
+      const pricing = entry.model === undefined
+        ? (defaultLimits?.pricingPer1M ?? entry.provider.capabilities.pricingPer1M)
+        : limits?.pricingPer1M;
+
+      const derivedCost = deriveCostPer1kTokens(pricing,);
       return {
         // Composite identity travels on entryId (provider|model for
         // per-model entries, plain provider name for the default
@@ -372,7 +384,18 @@ export function buildFailoverList(
         // `capabilities`; restating them per field is a copy that can drift.
         ...entry.provider.capabilities,
         ...(limits === undefined ? {} : { contextWindow: limits.contextLimit, maxOutputTokens: limits.maxOutput, }),
-        ...(entry.model === undefined ? {} : { costPer1kTokens: undefined, avgLatencyMs: undefined, }),
+        ...(entry.model === undefined
+          ? (pricing === undefined
+            ? {}
+            : {
+              costPer1kTokens: entry.provider.capabilities.costPer1kTokens ?? derivedCost,
+              pricingPer1M: pricing,
+            })
+          : {
+            costPer1kTokens: deriveCostPer1kTokens(limits?.pricingPer1M,),
+            avgLatencyMs: undefined,
+            pricingPer1M: limits?.pricingPer1M,
+          }),
         cachedInputTokens: cachedInputTokensFor(entry.name, model,),
       };
     },);

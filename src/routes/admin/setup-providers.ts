@@ -73,6 +73,7 @@ export function setupProvidersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               allowedHosts: body.allowedHosts,
               setDefault: body.setDefault,
               allowUserApiKey: body.allowUserApiKey,
+              pricingPer1M: body.pricingPer1M,
               config: opts.config,
               actor: userId,
             },);

@@ -6,6 +6,7 @@
 // Every LLM provider implements LLMProvider. Register via registry.
 // See .plan/epics/epic-provider-plugin-ecosystem.md for architecture.
 
+import type { PricingPer1M, } from "../../../packages/core/src/config/schema";
 import type { AuxTaskName, } from "../../aux-pipeline/types";
 import type { GenerationMessage, } from "../gen-types-options";
 import type { TokenUsage, } from "../gen-types-results";
@@ -41,6 +42,8 @@ export interface ProviderCapabilities {
   thinking: boolean;
   /** USD per 1k tokens. Absent = unknown; the router ranks unknown last. */
   costPer1kTokens?: number;
+  /** Instance-level $/1M components; absent = unknown. The router derives the legacy scalar from these when costPer1kTokens is absent. */
+  pricingPer1M?: PricingPer1M;
   /** Mean latency in ms. Absent = unknown; the router ranks unknown last. */
   avgLatencyMs?: number;
   /** Total context window in tokens. Absent = unknown. */
@@ -270,6 +273,8 @@ export interface ModelInfo {
   toolCalling?: boolean;
   /** Parameter size if reported or parseable from id (e.g. "8B", "70B") */
   paramSize?: string;
+  /** $/1M components derived from a catalog pricing object, when reported */
+  pricePer1M?: PricingPer1M;
   /** Raw provider-reported object (passthrough, advisory) */
   raw?: Record<string, unknown>;
 }

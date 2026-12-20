@@ -132,7 +132,9 @@ export function prepareProvider(
     timeout: provider.timeout,
     retries: provider.retries,
     allowUserApiKey: provider.allowUserApiKey,
-    models: {},
+    models: provider.pricingPer1M
+      ? { [provider.model]: { contextLimit: 0, maxOutput: 0, pricingPer1M: provider.pricingPer1M, }, }
+      : {},
     allowedHosts: provider.allowedHosts,
   };
 

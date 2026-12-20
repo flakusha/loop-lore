@@ -12,7 +12,7 @@
  * singletons are process-wide.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
-import type { Config, } from "../../config/schema";
+import type { Config, PricingPer1M, } from "../../config/schema";
 import { initHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
 import { AUTO_GEN, } from "../routing/task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
@@ -43,7 +43,11 @@ function fakeProvider(onComplete?: (model: string,) => void,): LLMProvider {
 }
 
 function configWithInstances(
-  instances: Array<{ name: string; model?: string; models?: Record<string, typeof LIMITS> }>,
+  instances: Array<{
+    name: string;
+    model?: string;
+    models?: Record<string, { contextLimit: number; maxOutput: number; pricingPer1M?: PricingPer1M }>;
+  }>,
   defaultModels: Record<string, string>,
 ): Config {
   return {
@@ -101,6 +105,34 @@ describe("buildFailoverList — per-model candidates", () => {
 
     expect(list,).toHaveLength(3,);
     expect(new Set(list.map((e,) => e.model),),).toEqual(new Set([undefined, "m-alt", "m-other",],),);
+  });
+
+  test("per-model pricingPer1M derives candidate cost; unpriced entries stay unknown-last", () => {
+    reg("pm-price",);
+    reg("pm-plain",);
+    const cfg = configWithInstances(
+      [
+        {
+          name: "pm-price",
+          model: "m-default",
+          models: {
+            "m-default": LIMITS,
+            "m-cheap": { ...LIMITS, pricingPer1M: { input: 1, output: 2, }, },
+          },
+        },
+        { name: "pm-plain", model: "m-default", models: { "m-default": LIMITS, }, },
+      ],
+      { "pm-price": "m-default", "pm-plain": "m-default", },
+    );
+
+    const list = buildFailoverList("pm-price", cfg, AUTO_GEN,);
+
+    // AUTO_GEN urgency = cheapest: the derived-price per-model entry
+    // (0.7*1 + 0.3*2 = 1.3 per 1M) beats both instance-default entries,
+    // whose cost stays unknown and sorts last — never excluded.
+    expect(list[0]?.model,).toBe("m-cheap",);
+    expect(list,).toHaveLength(3,);
+    expect(list.map((e,) => e.model),).toContain(undefined,);
   });
 
   test("pinned list stays single-candidate regardless of models map", () => {

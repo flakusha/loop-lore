@@ -315,6 +315,17 @@ describe("validate — provider tokensPerDay cap", () => {
     p.subscriptionCredentialEnv = "not a name";
     expect(() => validate(cfg,)).toThrow(/subscriptionCredentialEnv/,);
   });
+
+  test("accepts non-negative per-model pricingPer1M; rejects negative components", () => {
+    const cfg = capConfig(1000,);
+    const p = cfg.generation.providers.openaiCompatible[0]!;
+    p.models = {
+      m1: { contextLimit: 128000, maxOutput: 4096, pricingPer1M: { input: 3, output: 15, cacheRead: 0.3, }, },
+    };
+    expect(() => validate(cfg,)).not.toThrow();
+    p.models.m1!.pricingPer1M = { input: -1, };
+    expect(() => validate(cfg,)).toThrow(/pricingPer1M/,);
+  });
 });
 
 describe("validate — rag caps", () => {

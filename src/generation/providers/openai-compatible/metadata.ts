@@ -3,6 +3,7 @@
 
 // ── Model metadata extraction ─────────────────────────────
 
+import { pricingPer1MFromCatalogRaw, } from "../../routing/provider-pricing";
 import type { ModelInfo, } from "../types";
 
 /** Type guard: every element a string. */
@@ -47,6 +48,9 @@ export function modelInfoFromOpenAi(raw: Record<string, unknown>,): ModelInfo {
       info.modalities.push("vision",);
     }
   }
+
+  const pricePer1M = pricingPer1MFromCatalogRaw(raw,);
+  if (pricePer1M) { info.pricePer1M = pricePer1M; }
 
   const modality = asModelModality(raw.modality,);
   if (modality) { info.modality = modality; }

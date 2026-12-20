@@ -7,12 +7,34 @@
 
 import type { AudioApiFamily, ImageApiFamily, VideoApiFamily, } from "../../../../../src/db/enums";
 
+/**
+ * Per-model pricing in USD per 1M tokens, per component. Every component
+ * is optional — only what a source actually provides is recorded, nothing
+ * is fabricated. Absent entirely = price unknown; the router ranks
+ * unknown last and never excludes on price (missing info is not a
+ * blocker). Component shape lives here (config seam); derivation to the
+ * router's legacy per-1k scalar lives in
+ * `src/generation/routing/provider-pricing.ts`.
+ */
+export interface PricingPer1M {
+  /** USD per 1M uncached input tokens */
+  input?: number;
+  /** USD per 1M output tokens */
+  output?: number;
+  /** USD per 1M cache-write tokens */
+  cacheWrite?: number;
+  /** USD per 1M cache-read tokens */
+  cacheRead?: number;
+}
+
 /** */
 export interface ModelLimits {
   /** Context window size in tokens */
   contextLimit: number;
   /** Max output tokens */
   maxOutput: number;
+  /** Admin-filled $/1M components (see PricingPer1M); absent = unknown */
+  pricingPer1M?: PricingPer1M;
 }
 
 /** Proven auth modes for a generation provider instance. `subscription` /

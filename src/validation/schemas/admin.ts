@@ -56,6 +56,14 @@ export const ServerProviderKindSchema = t.Union(
   [t.Literal("openai-compatible"), t.Literal("anthropic"), t.Literal("ollama-native"),],
 );
 
+/** Per-model $/1M components (USD per 1M tokens); each optional, non-negative. */
+export const PricingPer1MBody = t.Object({
+  input: t.Optional(t.Number({ minimum: 0, },),),
+  output: t.Optional(t.Number({ minimum: 0, },),),
+  cacheWrite: t.Optional(t.Number({ minimum: 0, },),),
+  cacheRead: t.Optional(t.Number({ minimum: 0, },),),
+},);
+
 export const AdminSetupProviderBody = t.Object({
   name: t.String({ minLength: 1, maxLength: 64, pattern: ADMIN_NAME_PATTERN, },),
   label: t.String({ minLength: 1, maxLength: 200, },),
@@ -66,6 +74,7 @@ export const AdminSetupProviderBody = t.Object({
   allowedHosts: t.Optional(t.Array(t.String({ minLength: 1, maxLength: 253, },),),),
   setDefault: t.Optional(t.Boolean(),),
   allowUserApiKey: t.Optional(t.Boolean(),),
+  pricingPer1M: t.Optional(PricingPer1MBody,),
 },);
 
 /** A stored provider instance — never carries key material. */
@@ -79,6 +88,7 @@ export const AdminServerProviderDescriptor = t.Object({
   hasApiKey: t.Boolean(),
   /** Whether the stored instance accepts user BYO API keys. */
   allowUserApiKey: t.Optional(t.Boolean(),),
+  pricingPer1M: t.Optional(PricingPer1MBody,),
   /** Whether the instance is live in the provider registry. */
   state: t.Union([t.Literal("live"), t.Literal("error"),],),
   /** Why the instance is not live — present only in the error state. */

@@ -19,6 +19,7 @@ import { deleteConfig, getConfigValue, setConfig, } from "../../admin/config";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { safeJsonStringify, } from "../../utils";
+import { type PricingPer1M, sanitizePricingPer1M, } from "../routing/provider-pricing";
 import { circuitBreaker, } from "./circuit-breaker";
 import { listProviderInstances, } from "./provider-instances";
 import { getProvider, unregisterProvider, } from "./registry";
@@ -89,6 +90,7 @@ export async function listServerProviders(db: Kysely<DB>,): Promise<ServerProvid
       allowedHosts: provider.allowedHosts,
       hasApiKey: apiKey !== undefined && apiKey !== "",
       allowUserApiKey: provider.allowUserApiKey,
+      pricingPer1M: provider.pricingPer1M,
       state: live ? "live" : "error",
       error: live ? undefined : inactiveReason(provider, apiKey,),
     },);
@@ -137,6 +139,8 @@ export interface SaveServerProviderInput {
   timeout?: number;
   retries?: number;
   allowUserApiKey?: boolean;
+  /** Admin-filled $/1M components for the default model. Omitted on update — the stored pricing is kept. */
+  pricingPer1M?: PricingPer1M;
   /** Live config the materialized instance is merged into. */
   config: Config;
   /** The admin who made the change — recorded in the audit trail. */
@@ -189,6 +193,7 @@ export async function saveServerProvider(
     (isUpdate ? previous?.setDefault === true : isFirstProvider && !input.config.generation.defaultProvider);
 
   const allowedHosts = resolveApprovedHosts(input.baseUrl, input.allowedHosts,);
+  const pricingPer1M = sanitizePricingPer1M(input.pricingPer1M ?? previous?.pricingPer1M,);
   const record: StoredServerProvider = {
     name: input.name,
     label: input.label || input.name,
@@ -203,6 +208,7 @@ export async function saveServerProvider(
     allowUserApiKey: input.allowUserApiKey ??
       (isUpdate ? previous?.allowUserApiKey !== false : !isLoopbackBaseUrl(input.baseUrl,)),
     setDefault: becomesDefault,
+    ...(pricingPer1M ? { pricingPer1M, } : {}),
   };
 
   const encoded = safeJsonStringify(record,);
@@ -248,6 +254,7 @@ export async function saveServerProvider(
     allowedHosts: record.allowedHosts,
     hasApiKey: apiKey !== "",
     allowUserApiKey: record.allowUserApiKey,
+    pricingPer1M: record.pricingPer1M,
     state: "live",
   };
 }

@@ -19,6 +19,7 @@
 import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { rankByCharacteristics, } from "./characteristics";
+import { deriveCostPer1kTokens, type PricingPer1M, } from "./provider-pricing";
 import { QUALITY_PRIOR, } from "./quality";
 import type { GenerationRoutingConfig, ModelRoutingStrategy, RoutingConstraints, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
@@ -33,6 +34,8 @@ export interface RoutableModel {
   capabilities: Partial<Record<TaskCapability, boolean>>;
   /** USD per 1k tokens. Absent = unknown. */
   costPer1kTokens?: number;
+  /** Per-model $/1M components; derives the compared cost when costPer1kTokens is absent. Absent = unknown. */
+  pricingPer1M?: PricingPer1M;
   /** Mean latency in ms. Absent = unknown. */
   avgLatencyMs?: number;
   /** Total context window in tokens. Absent = unknown. */
@@ -305,6 +308,7 @@ export class ModelRouter {
       if (signal.taskType === "interactive-turn") { strategy = "fastest"; }
       else if (signal.taskType === "auto-gen") { strategy = "cheapest"; }
     }
+
     let ordered: T[];
     if (strategy === "round-robin") {
       const offset = this.rrOffset % pool.length;
@@ -320,7 +324,7 @@ export class ModelRouter {
           advisoryScore: advisory?.scores.get(model,) ?? 0,
           // Unknown metadata sorts last among equals.
           score: strategy === "cheapest"
-            ? model.costPer1kTokens ?? Number.POSITIVE_INFINITY
+            ? model.costPer1kTokens ?? deriveCostPer1kTokens(model.pricingPer1M,) ?? Number.POSITIVE_INFINITY
             : strategy === "fastest"
             ? model.avgLatencyMs ?? Number.POSITIVE_INFINITY
             : strategy === "highest-quality"

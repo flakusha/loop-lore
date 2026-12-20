@@ -230,13 +230,17 @@ export const validate = (config: Config,): void => {
     if (!p.baseUrl) { throw new Error(`Provider "${p.name}" missing baseUrl`,); }
     if (!p.model) { throw new Error(`Provider "${p.name}" missing model`,); }
     validateProviderAuth(p,);
+    validateModelPricing(p,);
     if (p.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
       throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
     }
   }
 
   for (const p of [config.generation.providers.anthropic, config.generation.providers.ollamaNative,]) {
-    if (p) { validateProviderAuth(p,); }
+    if (p) {
+      validateProviderAuth(p,);
+      validateModelPricing(p,);
+    }
     if (p?.tokensPerDay !== undefined && !(p.tokensPerDay > 0)) {
       throw new Error(`Provider "${p.name}" tokensPerDay must be a positive number`,);
     }
@@ -378,5 +382,22 @@ function validateProviderAuth(p: ProviderInstanceConfig,): void {
     throw new Error(
       `Provider "${p.name}" subscriptionCredentialEnv must be an env var name, got "${p.subscriptionCredentialEnv}"`,
     );
+  }
+}
+
+/**
+ * @param p - one provider instance
+ * @throws {Error} when a per-model pricingPer1M component is negative or non-finite
+ */
+function validateModelPricing(p: ProviderInstanceConfig,): void {
+  for (const [model, limits,] of Object.entries(p.models ?? {},)) {
+    const pricing = limits.pricingPer1M;
+    if (!pricing) { continue; }
+    for (const key of ["input", "output", "cacheWrite", "cacheRead",] as const) {
+      const value = pricing[key];
+      if (value !== undefined && !(Number.isFinite(value,) && value >= 0)) {
+        throw new Error(`Provider "${p.name}" model "${model}" pricingPer1M.${key} must be a non-negative number`,);
+      }
+    }
   }
 }
