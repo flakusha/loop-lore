@@ -16,6 +16,7 @@
 
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
+import { applySuggestion, computeSuggestions, type SuggestResult, } from "./omni-suggest";
 import type {
   OmniSearchNotice,
   OmniSearchResults,
@@ -42,6 +43,7 @@ globalThis.omniSearch = function(): OmniSearchState {
   let initialized = false;
   let scope = "";
   let popHandler: (() => void) | null = null;
+  let suggestResult: SuggestResult | null = null;
 
   return {
     q: "",
@@ -54,6 +56,9 @@ globalThis.omniSearch = function(): OmniSearchState {
     notices: [],
     invalidIn: false,
     invalidChatId: false,
+    suggestions: [],
+    suggestOpen: false,
+    suggestIndex: 0,
 
     /**
      * Read entry state from the current URL (`q`, `in`, `chatId`, `scope`).
@@ -159,6 +164,113 @@ globalThis.omniSearch = function(): OmniSearchState {
       }
 
       return parts.join(" · ",);
+    },
+
+    /**
+     * Recompute static-vocabulary suggestions for the caret token. Synchronous
+     * and network-free: never triggers or delays a search run.
+     * @param event - input event whose target carries value + caret.
+     * @returns {void}
+     */
+    updateSuggestions(event: Event,) {
+      const target = event.target as HTMLInputElement | null;
+      const value = target ? target.value : this.q;
+      const caret = target && typeof target.selectionStart === "number"
+        ? target.selectionStart
+        : value.length;
+
+      this.q = value;
+      suggestResult = computeSuggestions(value, caret,);
+      this.suggestions = suggestResult ? [...suggestResult.candidates,] : [];
+      this.suggestIndex = 0;
+      this.suggestOpen = this.suggestions.length > 0;
+    },
+
+    /**
+     * Insert the suggestion at `index`, replacing the caret token range.
+     * Value acceptance closes the popover; field acceptance re-opens it with
+     * that field's enum values when any exist.
+     * @param index - index into `suggestions`.
+     * @returns true when a suggestion was inserted.
+     */
+    acceptSuggestionAt(index: number,) {
+      const item = this.suggestions[index];
+      if (!item || !suggestResult) { return false; }
+      const applied = applySuggestion(this.q, suggestResult, item.insertText,);
+      this.q = applied.value;
+      const refs = (this as unknown as { $refs?: { input?: HTMLInputElement } }).$refs;
+      const input = refs?.input;
+      if (input) {
+        input.value = applied.value;
+        input.selectionStart = input.selectionEnd = applied.caret;
+        input.focus();
+      }
+
+      if (item.kind === "value") {
+        suggestResult = null;
+        this.suggestions = [];
+        this.suggestIndex = 0;
+        this.suggestOpen = false;
+      } else {
+        suggestResult = computeSuggestions(applied.value, applied.caret,);
+        this.suggestions = suggestResult ? [...suggestResult.candidates,] : [];
+        this.suggestIndex = 0;
+        this.suggestOpen = this.suggestions.length > 0;
+      }
+
+      return true;
+    },
+
+    /**
+     * Active-descendant id for the highlighted option, or null when closed.
+     * @returns {string | null}
+     */
+    suggestActiveId() {
+      return this.suggestOpen && this.suggestions.length > 0
+        ? `omni-suggest-option-${this.suggestIndex}`
+        : null;
+    },
+
+    /**
+     * Keyboard handling for the suggestion popover: Tab/Enter accept, arrows
+     * move, Esc closes and consumes exactly this layer. When the popover is
+     * closed Enter still submits and Esc is not consumed.
+     * @param event - keydown event from the search input.
+     * @returns {void}
+     */
+    handleSuggestKeydown(event: KeyboardEvent,) {
+      if (event.isComposing) { return; }
+      const open = this.suggestOpen && this.suggestions.length > 0;
+      if (open) {
+        if (event.key === "Tab" || event.key === "Enter") {
+          event.preventDefault();
+          this.acceptSuggestionAt(this.suggestIndex,);
+          return;
+        }
+
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const count = this.suggestions.length;
+          const delta = event.key === "ArrowDown" ? 1 : -1;
+          this.suggestIndex = (this.suggestIndex + delta + count) % count;
+          return;
+        }
+
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          suggestResult = null;
+          this.suggestions = [];
+          this.suggestIndex = 0;
+          this.suggestOpen = false;
+          return;
+        }
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void this.submit();
+      }
     },
 
     /**

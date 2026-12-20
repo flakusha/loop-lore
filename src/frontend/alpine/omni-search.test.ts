@@ -40,6 +40,19 @@ interface SearchState {
   notices: OmniSearchNotice[];
   invalidIn: boolean;
   invalidChatId: boolean;
+  suggestions: Array<{
+    kind: "field" | "value";
+    field: string;
+    value?: string;
+    label: string;
+    insertText: string;
+  }>;
+  suggestOpen: boolean;
+  suggestIndex: number;
+  updateSuggestions(event: Event,): void;
+  acceptSuggestionAt(index: number,): boolean;
+  suggestActiveId(): string | null;
+  handleSuggestKeydown(event: KeyboardEvent,): void;
   readUrl(): void;
   writeUrl(): void;
   init(): Promise<void>;
@@ -374,5 +387,191 @@ describe("omniSearch entry state (U4)", () => {
     await s.run();
     expect(s.notices,).toEqual([],);
     expect(s.noticesText(),).toBe("",);
+  });
+});
+
+interface KeyProbe {
+  event: KeyboardEvent;
+  prevented: boolean;
+  stopped: boolean;
+}
+
+function keyProbe(key: string, composing = false,): KeyProbe {
+  const probe: KeyProbe = {
+    event: null as unknown as KeyboardEvent,
+    prevented: false,
+    stopped: false,
+  };
+
+  probe.event = {
+    key,
+    isComposing: composing,
+    preventDefault() {
+      probe.prevented = true;
+    },
+    stopPropagation() {
+      probe.stopped = true;
+    },
+  } as unknown as KeyboardEvent;
+
+  return probe;
+}
+
+function typeIn(s: SearchState, value: string, caret = value.length,): void {
+  const target = { value, selectionStart: caret, selectionEnd: caret, };
+  s.updateSuggestions({ target, } as unknown as Event,);
+}
+
+describe("omniSearch static-vocab suggestions (U7)", () => {
+  test("field and enum completion make zero network requests", () => {
+    const s = fresh();
+    typeIn(s, "in",);
+    expect(s.suggestOpen,).toBe(true,);
+    expect(s.suggestions.map((item,) => item.insertText),).toEqual(["in:", "in-chat:",],);
+    expect(calls,).toEqual([],);
+
+    typeIn(s, "role:",);
+    expect(s.suggestOpen,).toBe(true,);
+    expect(s.suggestions.map((item,) => item.insertText),).toEqual([
+      "role:user",
+      "role:assistant",
+      "role:character",
+      "role:system",
+    ],);
+
+    expect(calls,).toEqual([],);
+    expect(s.loading,).toBe(false,);
+  });
+
+  test("Tab accepts the highlighted enum and Enter accepts a field then reopens enums", () => {
+    const s = fresh();
+    typeIn(s, "role:as",);
+    const tab = keyProbe("Tab",);
+    s.handleSuggestKeydown(tab.event,);
+    expect(tab.prevented,).toBe(true,);
+    expect(s.q,).toBe("role:assistant",);
+    expect(s.suggestOpen,).toBe(false,);
+
+    typeIn(s, "ro",);
+    expect(s.suggestions[0]!.insertText,).toBe("role:",);
+    const enter = keyProbe("Enter",);
+    s.handleSuggestKeydown(enter.event,);
+    expect(enter.prevented,).toBe(true,);
+    expect(s.q,).toBe("role:",);
+    expect(s.suggestOpen,).toBe(true,);
+    expect(s.suggestions[0]!.insertText,).toBe("role:user",);
+
+    const enterValue = keyProbe("Enter",);
+    s.handleSuggestKeydown(enterValue.event,);
+    expect(s.q,).toBe("role:user",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("mouse click accepts the clicked suggestion", () => {
+    const s = fresh();
+    typeIn(s, "type:im",);
+    expect(s.suggestions.map((item,) => item.insertText),).toEqual(["type:image",],);
+    expect(s.acceptSuggestionAt(0,),).toBe(true,);
+    expect(s.q,).toBe("type:image",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.acceptSuggestionAt(0,),).toBe(false,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("arrow keys move the highlight and wrap, driving aria-activedescendant", () => {
+    const s = fresh();
+    typeIn(s, "in:",);
+    expect(s.suggestIndex,).toBe(0,);
+    expect(s.suggestActiveId(),).toBe("omni-suggest-option-0",);
+
+    const down = keyProbe("ArrowDown",);
+    s.handleSuggestKeydown(down.event,);
+    expect(down.prevented,).toBe(true,);
+    expect(s.suggestIndex,).toBe(1,);
+
+    s.handleSuggestKeydown(keyProbe("ArrowDown",).event,);
+    expect(s.suggestIndex,).toBe(2,);
+
+    const up = keyProbe("ArrowUp",);
+    s.handleSuggestKeydown(up.event,);
+    expect(up.prevented,).toBe(true,);
+    expect(s.suggestIndex,).toBe(1,);
+
+    s.handleSuggestKeydown(keyProbe("ArrowUp",).event,);
+    s.handleSuggestKeydown(keyProbe("ArrowUp",).event,);
+    expect(s.suggestIndex,).toBe(3,);
+    expect(s.suggestActiveId(),).toBe("omni-suggest-option-3",);
+  });
+
+  test("Esc closes one layer and is not consumed when the popover is closed", () => {
+    const s = fresh();
+    typeIn(s, "ty",);
+    expect(s.suggestOpen,).toBe(true,);
+
+    const openEsc = keyProbe("Escape",);
+    s.handleSuggestKeydown(openEsc.event,);
+    expect(openEsc.prevented,).toBe(true,);
+    expect(openEsc.stopped,).toBe(true,);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.q,).toBe("ty",);
+    expect(s.suggestActiveId(),).toBeNull();
+
+    const closedEsc = keyProbe("Escape",);
+    s.handleSuggestKeydown(closedEsc.event,);
+    expect(closedEsc.prevented,).toBe(false,);
+    expect(closedEsc.stopped,).toBe(false,);
+    expect(s.q,).toBe("ty",);
+  });
+
+  test("popover stays hidden on empty query and on no matches", () => {
+    const s = fresh();
+    typeIn(s, "",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.suggestions,).toEqual([],);
+
+    typeIn(s, "zzz",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.suggestions,).toEqual([],);
+
+    typeIn(s, "bogus:",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.suggestions,).toEqual([],);
+
+    typeIn(s, "in:as",);
+    expect(s.suggestOpen,).toBe(true,);
+    typeIn(s, "in:zz",);
+    expect(s.suggestOpen,).toBe(false,);
+    expect(s.suggestions,).toEqual([],);
+  });
+
+  test("closed popover leaves Enter submitting and Tab untouched", async () => {
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    typeIn(s, "tavern",);
+    expect(s.suggestOpen,).toBe(false,);
+
+    const tab = keyProbe("Tab",);
+    s.handleSuggestKeydown(tab.event,);
+    expect(tab.prevented,).toBe(false,);
+    expect(s.q,).toBe("tavern",);
+
+    const enter = keyProbe("Enter",);
+    s.handleSuggestKeydown(enter.event,);
+    expect(enter.prevented,).toBe(true,);
+    await tick();
+    expect(calls,).toEqual(["/api/v1/search?q=tavern",],);
+    expect(s.queried,).toBe("tavern",);
+  });
+
+  test("IME composition keys are ignored", () => {
+    const s = fresh();
+    typeIn(s, "in:",);
+    const composing = keyProbe("Enter", true,);
+    s.handleSuggestKeydown(composing.event,);
+    expect(composing.prevented,).toBe(false,);
+    expect(s.q,).toBe("in:",);
+    expect(s.suggestOpen,).toBe(true,);
+    expect(calls,).toEqual([],);
   });
 });

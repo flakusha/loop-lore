@@ -93,11 +93,46 @@
             x-model="q"
             x-bind:placeholder="$t('search.placeholder')"
             x-bind:aria-label="$t('search.placeholder')"
+            aria-autocomplete="list"
+            aria-controls="omni-search-suggest-listbox"
+            x-bind:aria-expanded="suggestOpen ? 'true' : 'false'"
+            x-bind:aria-activedescendant="suggestActiveId()"
+            x-on:input="updateSuggestions($event)"
             x-on:input.debounce.300ms="run()"
-            x-on:keydown.enter.prevent="submit()"
+            x-on:keydown="handleSuggestKeydown($event)"
             style="flex: 1; min-width: 200px"
             data-testid="omni-search-input"
           />
+        </div>
+
+        <!-- Static-vocabulary suggestions (field names + enum values, zero traffic) -->
+        <div
+          id="omni-search-suggest-listbox"
+          class="omni-suggest"
+          role="listbox"
+          x-show="suggestOpen"
+          x-bind:aria-label="$t('search.suggestions')"
+          data-testid="omni-search-suggest"
+          style="border: 1px solid var(--border-color, #ccc); border-radius: 6px; background: var(--bg-secondary, #fff); margin-top: var(--space-1, 4px); padding: 4px; max-height: 240px; overflow-y: auto"
+        >
+          <template x-for="(item, index) in suggestions" :key="item.kind + ':' + item.insertText">
+            <button
+              type="button"
+              role="option"
+              tabindex="-1"
+              class="omni-suggest-option"
+              x-bind:id="'omni-suggest-option-' + index"
+              x-bind:aria-selected="suggestIndex === index ? 'true' : 'false'"
+              x-bind:style="suggestIndex === index
+                ? 'display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-radius: 4px; background: var(--bg-tertiary, #e5e7eb); cursor: pointer'
+                : 'display: block; width: 100%; text-align: left; padding: 4px 6px; border: 0; border-radius: 4px; background: transparent; cursor: pointer'"
+              x-on:mousedown.prevent
+              x-on:click="acceptSuggestionAt(index)"
+              data-testid="omni-search-suggest-option"
+            >
+              <span x-text="item.label"></span>
+            </button>
+          </template>
         </div>
 
         <!-- Additive notices: backend DSL notices + invalid URL params -->

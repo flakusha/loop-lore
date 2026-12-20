@@ -236,6 +236,15 @@ export interface OmniSearchNotice {
   surface?: Exclude<OmniSearchSurface, "everywhere">;
 }
 
+/** One static-vocabulary item in the omni-search suggestion popover. */
+export interface OmniSuggestItem {
+  kind: "field" | "value";
+  field: string;
+  value?: string;
+  label: string;
+  insertText: string;
+}
+
 /** Omni-search page component (`/views/search`, unified cross-surface search). */
 export interface OmniSearchState {
   q: string;
@@ -253,6 +262,16 @@ export interface OmniSearchState {
   invalidIn: boolean;
   /** Invalid `?chatId=` was ignored. */
   invalidChatId: boolean;
+  /** Static-vocabulary suggestions for the caret token. */
+  suggestions: OmniSuggestItem[];
+  /** Popover visibility (hidden on empty query / no matches). */
+  suggestOpen: boolean;
+  /** Highlighted suggestion index. */
+  suggestIndex: number;
+  updateSuggestions: (event: Event,) => void;
+  acceptSuggestionAt: (index: number,) => boolean;
+  suggestActiveId: () => string | null;
+  handleSuggestKeydown: (event: KeyboardEvent,) => void;
   readUrl: () => void;
   writeUrl: () => void;
   init: () => Promise<void>;

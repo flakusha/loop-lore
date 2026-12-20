@@ -3259,7 +3259,8 @@
       "everywhere": "Everywhere"
     },
     "invalidScope": "Unknown search filter — searching everywhere instead.",
-    "invalidChat": "Ignoring an invalid chat filter."
+    "invalidChat": "Ignoring an invalid chat filter.",
+    "suggestions": "Suggestions"
   },
   "npc": {
     "relationshipsTab": "Relationships",
