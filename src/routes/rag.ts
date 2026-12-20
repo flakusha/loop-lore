@@ -284,10 +284,19 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
 
       if (result.status === "failed") {
         const embedding = result.reason?.startsWith("embedding_failed",) ?? false;
+        const oversize = result.reason?.startsWith("chunk_budget_exceeded",) ?? false;
         return jsonError({
           message: result.reason ?? "RAG ingest failed",
-          status: embedding ? HttpStatus.BadGateway : HttpStatus.BadRequest,
-          code: embedding ? ErrorCode.BadGateway : ErrorCode.BadRequest,
+          status: embedding
+            ? HttpStatus.BadGateway
+            : oversize
+            ? HttpStatus.UnprocessableEntity
+            : HttpStatus.BadRequest,
+          code: embedding
+            ? ErrorCode.BadGateway
+            : oversize
+            ? ErrorCode.ValidationError
+            : ErrorCode.BadRequest,
         },);
       }
 

@@ -239,4 +239,23 @@ describe("ingestRagDocument", () => {
     expect(result.reason,).toBe("missing_source_id",);
     expect(result.documentId,).toBe("",);
   });
+
+  test("rejects documents over the 2000-chunk budget before embedding or storage", async () => {
+    const text = "word ".repeat(450_000,);
+    expect(chunkText(text,).length,).toBeGreaterThan(2000,);
+    let embedCalls = 0;
+    const countingEmbed: EmbedFn = async (value,) => {
+      embedCalls++;
+      return fakeEmbed(value,);
+    };
+    const result = await ingestRagDocument(db, countingEmbed, doc({ text, },),);
+    expect(result.status,).toBe("failed",);
+    expect(result.reason,).toContain("chunk_budget_exceeded",);
+    expect(result.reason,).toContain("2000",);
+    expect(result.chunks,).toBe(0,);
+    expect(embedCalls,).toBe(0,);
+    const row = await db.selectFrom("rag_documents",).select("id",).where("id", "=", result.documentId,)
+      .executeTakeFirst();
+    expect(row,).toBeUndefined();
+  });
 });

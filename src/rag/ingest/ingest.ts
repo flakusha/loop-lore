@@ -27,6 +27,9 @@ import type { EmbedFn, IngestOptions, IngestResult, RagDocumentInput, } from "./
 
 const encoder = new TextEncoder();
 
+// ponytail: 2000-chunk/doc budget constant (RQ-5); move to the F4 `rag` config section when it lands.
+export const MAX_INGEST_CHUNKS_PER_DOC = 2000;
+
 /**
  * @param reason
  * @param documentId
@@ -70,6 +73,12 @@ export async function ingestRagDocument(
 
   const chunks = chunkText(text, { maxChars: opts.maxChunkChars, overlapChars: opts.overlapChars, },);
   if (chunks.length === 0) { return failed("empty_content", documentId,); }
+  if (chunks.length > MAX_INGEST_CHUNKS_PER_DOC) {
+    return failed(
+      `chunk_budget_exceeded: ${chunks.length} chunks exceeds ${MAX_INGEST_CHUNKS_PER_DOC}-chunk per-document limit`,
+      documentId,
+    );
+  }
 
   const model = opts.model ?? resolveEmbedModel();
   const storeEmbeddings = opts.embeddings !== false;
