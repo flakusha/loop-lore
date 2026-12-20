@@ -49,6 +49,31 @@ function optionsOf(
   return { workflowId: "v-0010", expectedOutputKind: "video", ...partial, };
 }
 
+function comboOptions(spec: readonly unknown[], parameter: TemplateParameter,): ProbeOptions {
+  const graph: ApiGraph = {
+    "1": { class_type: "ControlNetLoader", inputs: { control_net_name: "model.safetensors", }, },
+    "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
+  };
+
+  const snapshot: ObjectInfoSnapshot = {
+    ControlNetLoader: {
+      input: { required: { control_net_name: spec, }, },
+      input_order: { required: ["control_net_name",], },
+    },
+    SaveImage: {
+      input: { required: { images: ["IMAGE",], }, },
+      input_order: { required: ["images",], },
+    },
+  };
+
+  const derived: DeriveResult = {
+    parameters: [parameter,],
+    overrides: new Map([["1", { control_net_name: `{{${parameter.name}}}`, },],],),
+  };
+
+  return optionsOf({ graph, derived, snapshot, expectedOutputKind: "image", },);
+}
+
 describe("runAcceptanceProbe", () => {
   it("passes the v-0010 derived row end-to-end", () => {
     const { graph, derived, snapshot, } = derivedFixture();
@@ -132,5 +157,74 @@ describe("runAcceptanceProbe", () => {
     expect(result.ok,).toBe(false,);
     expect(result.errors.some((error,) => error.includes("missing node classes",) && error.includes("toString",)),)
       .toBe(true,);
+  });
+
+  it("fails a bound empty-combo input, naming node.input and class", () => {
+    const parameter: TemplateParameter = {
+      name: "control_net_name",
+      type: "string",
+      label: "control_net_name",
+      default: "model.safetensors",
+    };
+
+    const result = runAcceptanceProbe(comboOptions([[],], parameter,),);
+    expect(result.ok,).toBe(false,);
+    expect(result.errors.some((error,) =>
+      error.includes("empty-combo",) &&
+      error.includes("1.control_net_name",) && error.includes("ControlNetLoader",)
+    ),).toBe(true,);
+  });
+
+  it("does not fail a bare-tag combo (options unknown, not empty)", () => {
+    const parameter: TemplateParameter = {
+      name: "control_net_name",
+      type: "string",
+      label: "control_net_name",
+      default: "model.safetensors",
+    };
+
+    const result = runAcceptanceProbe(comboOptions(["COMBO",], parameter,),);
+    expect(result.ok,).toBe(true,);
+    expect(result.errors,).toEqual([],);
+  });
+
+  it("passes a select bound value present in a populated combo list", () => {
+    const parameter: TemplateParameter = {
+      name: "control_net_name",
+      type: "select",
+      label: "control_net_name",
+      default: "model.safetensors",
+      options: [{ label: "model.safetensors", value: "model.safetensors", }, {
+        label: "other.safetensors",
+        value: "other.safetensors",
+      },],
+    };
+
+    const result = runAcceptanceProbe(
+      comboOptions([["model.safetensors", "other.safetensors",],], parameter,),
+    );
+
+    expect(result.ok,).toBe(true,);
+    expect(result.errors,).toEqual([],);
+  });
+
+  it("fails a select bound value outside a populated combo list", () => {
+    const parameter: TemplateParameter = {
+      name: "control_net_name",
+      type: "select",
+      label: "control_net_name",
+      default: "missing.safetensors",
+      options: [{ label: "model.safetensors", value: "model.safetensors", },],
+    };
+
+    const result = runAcceptanceProbe(
+      comboOptions([["model.safetensors",],], parameter,),
+    );
+
+    expect(result.ok,).toBe(false,);
+    expect(result.errors.some((error,) =>
+      error.includes("combo-not-in-options",) &&
+      error.includes("1.control_net_name",) && error.includes("missing.safetensors",)
+    ),).toBe(true,);
   });
 });

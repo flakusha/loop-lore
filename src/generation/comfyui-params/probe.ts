@@ -25,10 +25,12 @@
  * @module comfyui-params/probe
  */
 import { type Brand, brand, } from "../../utils/brands";
+import { lookupClass, } from "../comfyui-converter/object-info";
 import type { ApiGraph, ObjectInfoSnapshot, } from "../comfyui-converter/types";
 import { findUnresolvedPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
 import { ParameterDerivationError, } from "./errors";
 import { type InjectedPlaceholder, injectPlaceholders, } from "./inject";
+import { specOf, specTagOf, staticOptions, } from "./spec-shape";
 import type { DeriveResult, } from "./types";
 
 /** Probe-run identity: the workflow row under test. */
@@ -83,6 +85,44 @@ function bindingsOf(derived: DeriveResult,): InjectedPlaceholder[] {
 }
 
 /**
+ * Empty-COMBO and select-membership failures for bound combo inputs.
+ * @param options - Graph, snapshot, bindings, and derived parameters
+ * @returns Classified failure strings naming node.input and class
+ */
+function comboErrors(options: {
+  readonly graph: ApiGraph;
+  readonly snapshot: ObjectInfoSnapshot;
+  readonly bindings: readonly InjectedPlaceholder[];
+  readonly parameters: DeriveResult["parameters"];
+},): string[] {
+  const errors: string[] = [];
+  const paramByName = new Map(options.parameters.map((parameter,) => [parameter.name, parameter,]),);
+  for (const binding of options.bindings) {
+    const node = options.graph[binding.nodeId];
+    if (node === undefined) { continue; }
+    const spec = specOf(lookupClass(options.snapshot, node.class_type,), binding.inputName,);
+    if (specTagOf(spec,) !== "COMBO") { continue; }
+    const combo = staticOptions(spec,);
+    if (combo === null) { continue; }
+    if (combo.length === 0) {
+      errors.push(`empty-combo: ${binding.nodeId}.${binding.inputName} (${node.class_type})`,);
+      continue;
+    }
+
+    const parameter = paramByName.get(binding.parameterName,);
+    if (parameter?.type === "select" && !combo.some((option,) => option.label === String(parameter.default,))) {
+      errors.push(
+        `combo-not-in-options: ${binding.nodeId}.${binding.inputName} (${node.class_type}) "${
+          String(parameter.default,)
+        }"`,
+      );
+    }
+  }
+
+  return errors;
+}
+
+/**
  * Run the stubbed acceptance probe for a derived workflow row.
  * @param options - Row id, converted graph, derived params, snapshot, output kind
  * @throws {ParameterDerivationError} When a derived parameter has no binding
@@ -134,6 +174,15 @@ export function runAcceptanceProbe(options: ProbeOptions,): ProbeResult {
   if (dangling.length > 0) {
     errors.push(`dangling links: ${dangling.toSorted().join(", ",)}`,);
   }
+
+  // Empty-COMBO (P5): a bound COMBO whose snapshot option list is [] has
+  // no installed models behind it (e.g. ControlNetLoader on an instance
+  // with an empty controlnet folder) — the server would 400, so the row
+  // never lands. A bare ["COMBO"] tag (staticOptions null) means options
+  // unknown, not empty, and never fails here. Membership is checked only
+  // for select-typed bound params; runtime string params resolve against
+  // live discovery at run time.
+  errors.push(...comboErrors({ graph, snapshot, bindings, parameters: derived.parameters, },),);
 
   const matcher = Object.hasOwn(KIND_MATCHERS, expectedOutputKind.toLowerCase(),)
     ? KIND_MATCHERS[expectedOutputKind.toLowerCase() as keyof typeof KIND_MATCHERS]
