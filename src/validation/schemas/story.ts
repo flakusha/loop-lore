@@ -21,4 +21,6 @@ export const QuestCreateBody = t.Object({
   type: t.Optional(QuestTypeSchema,),
   category: t.Optional(QuestCategorySchema,),
   description: t.Optional(t.String(),),
+  giverActorId: t.Optional(t.String(),),
+  assigneeActorId: t.Optional(t.String(),),
 },);

@@ -3183,6 +3183,8 @@ export const SCHEMA = new SchemaManifest()
     completed_at: col("text",),
     content_version: col("integer", { notNull: true, hasDefault: true, },),
     record_hash: col("text", { notNull: true, hasDefault: true, },),
+    giver_actor_id: col("text",),
+    assignee_actor_id: col("text",),
   },)
   .table("world_avatar_config", {
     id: col("text", { primaryKey: true, },),

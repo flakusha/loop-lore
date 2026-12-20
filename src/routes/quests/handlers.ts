@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 268
+// size-allow: 272
 
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
@@ -57,6 +57,7 @@ export async function checkWorldAccess(
 
 /** Quest statuses accepted by the optional `status` list filter. */
 const QUEST_STATUS_VALUES: readonly string[] = [
+  QuestStatus.Offered,
   QuestStatus.Active,
   QuestStatus.Completed,
   QuestStatus.Failed,
@@ -134,6 +135,8 @@ export async function handleCreateQuest(
     deadline: (body.deadline as string) ?? undefined,
     rewards: (body.rewards as Record<string, unknown> | undefined) ?? undefined,
     narrativeHooks: (body.narrativeHooks as { progress: number; narrative: string }[]) ?? undefined,
+    giverActorId: typeof body.giverActorId === "string" ? body.giverActorId : undefined,
+    assigneeActorId: typeof body.assigneeActorId === "string" ? body.assigneeActorId : undefined,
   },);
 
   return jsonCreated({ id: questId, },);
@@ -203,6 +206,30 @@ export async function handleAbandonQuest(
   const engine = new QuestEngine(database,);
   await engine.abandon(questId,);
   return jsonNoContent();
+}
+
+export async function handleAcceptQuest(
+  database: Kysely<DB>,
+  questId: string,
+  userId: string | null,
+  userRole: string | null,
+  body?: Record<string, unknown>,
+) {
+  const questRow = await checkQuestAccess(database, questId, userId, userRole,);
+  if (!questRow) { return notFound("Quest not found",); }
+  const assigneeActorId = typeof body?.assigneeActorId === "string" ? body.assigneeActorId : undefined;
+  let accepted: boolean;
+  try {
+    accepted = await new QuestEngine(database,).acceptQuest(questId, assigneeActorId,);
+  } catch (error) {
+    return jsonError({
+      message: error instanceof Error ? error.message : "Cannot accept quest",
+      status: HttpStatus.Conflict,
+    },);
+  }
+
+  const updated = await database.selectFrom("quests",).selectAll().where("id", "=", questId,).executeTakeFirst();
+  return jsonResponse({ quest: updated, accepted, },);
 }
 
 export async function handleProgress(

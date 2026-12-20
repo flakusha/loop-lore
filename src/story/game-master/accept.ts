@@ -173,7 +173,13 @@ export async function acceptResponse(state: GmState, turnId: string, response: s
 
     await state.db.transaction().execute(async (trx,) => {
       if (context && validatedEvents.length > 0) {
-        await applyEvents({ db: state.db, trx, worldId: context.world.id, events: validatedEvents, },);
+        await applyEvents({
+          db: state.db,
+          trx,
+          worldId: context.world.id,
+          events: validatedEvents,
+          chatId: turn.chat_id,
+        },);
       }
 
       await trx

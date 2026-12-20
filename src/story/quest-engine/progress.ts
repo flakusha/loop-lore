@@ -175,9 +175,8 @@ async function applyProgress(
       if (completed) {
         await distributeRewards(
           { ...state, db: trx, items: state.items ? new ItemsService(trx,) : undefined, },
-          quest.id,
-          quest.world_id,
-          quest.rewards,
+          quest,
+          chatId,
         );
 
         await awardQuestCompletionXp(trx, quest,);
@@ -226,10 +225,10 @@ async function applyProgress(
  */
 async function distributeRewards(
   state: QuestState,
-  questId: string,
-  worldId: string,
-  rewardsJson: string,
+  quest: ProgressQuestRow,
+  chatId: string,
 ): Promise<void> {
+  const { id: questId, world_id: worldId, rewards: rewardsJson, } = quest;
   const rewards = jsonParseOr(rewardsJson, {},) as QuestReward;
   if (Object.keys(rewards,).length === 0) { return; }
 
@@ -243,34 +242,58 @@ async function distributeRewards(
         .updateTable("quests",)
         .set({ status: QuestStatus.Active, },)
         .where("id", "=", subQuestId,)
-        .where("status", "=", QuestStatus.Abandoned,)
+        .where("status", "in", [QuestStatus.Abandoned, QuestStatus.Offered,],)
         .execute();
     }
   }
 
   if (rewards.items && state.items) {
+    // Grant targets the assignee when bound; otherwise the earliest
+    // non-GM participant of the completing chat (ponytail: no per-chat
+    // player-actor pointer exists, so earliest joined stands in).
+    let recipientId = quest.assignee_actor_id;
+    if (!recipientId && chatId) {
+      const participant = await state.db.selectFrom("chat_participants",).select("actor_id",).where(
+        "chat_id",
+        "=",
+        chatId,
+      ).where("role_in_chat", "!=", "gm",).orderBy("joined_at", "asc",).limit(1,).executeTakeFirst();
+
+      recipientId = participant?.actor_id ?? null;
+    }
+
     for (const item of rewards.items) {
-      // One template per (world, name, category) carrying the quantity, so a
-      // re-issued reward reuses the row (TASK-055).
-      try {
-        await state.items.createDefinition({
-          worldId,
-          name: item.itemId,
-          description: `Reward from quest ${questId}`,
-          category: "quest_item",
-          rarity: "uncommon",
-          stackable: true,
-          maxStack: Math.max(1, item.quantity,),
-          properties: {},
-          value: 0,
-          weight: 0.1,
-        },);
-      } catch (error) {
-        if (!(error instanceof DuplicateItemDefinitionError)) { throw error; }
-        getLogger().child({ module: "quest-engine", },).warn("reward item already defined", {
-          worldId,
-          name: item.itemId,
-        },);
+      // Resolve by definition id first; only mint a definition when the
+      // reward names no existing row (name = itemId fallback, TASK-055
+      // one-template-per-(world,name,category) reuse preserved).
+      let definitionId = (await state.items.getDefinition(item.itemId, worldId,))?.id;
+      if (!definitionId) {
+        try {
+          definitionId = await state.items.createDefinition({
+            worldId,
+            name: item.itemId,
+            description: `Reward from quest ${questId}`,
+            category: "quest_item",
+            rarity: "uncommon",
+            stackable: true,
+            maxStack: Math.max(1, item.quantity,),
+            properties: {},
+            value: 0,
+            weight: 0.1,
+          },);
+        } catch (error) {
+          if (!(error instanceof DuplicateItemDefinitionError)) { throw error; }
+          definitionId = error.existingItemId;
+          getLogger().child({ module: "quest-engine", },).warn("reward item already defined", {
+            worldId,
+            name: item.itemId,
+          },);
+        }
+      }
+
+      // The reward is an instance in hand, not just a definition (Q3).
+      if (recipientId) {
+        await state.items.giveToNpc(definitionId, recipientId, worldId, Math.max(1, item.quantity,),);
       }
     }
   }

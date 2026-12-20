@@ -25,4 +25,6 @@ export interface ApplyEventsOpts {
   trx?: Transaction<DB>;
   /** Provenance tag for the world timeline; null or absent → unattributed. */
   storyId?: string | null;
+  /** Chat the events belong to; when set, applied events advance quest progress. */
+  chatId?: string;
 }

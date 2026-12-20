@@ -13,7 +13,7 @@ import {
 } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { handleAbandonQuest, handleQuest, } from "./handlers";
+import { handleAbandonQuest, handleAcceptQuest, handleQuest, } from "./handlers";
 
 /**
  * @param root0
@@ -64,6 +64,32 @@ export function questCrudRoutes({ database, }: { database: Kysely<DB> }, prefix 
       detail: {
         summary: "Update quest",
         description: "Update a quest's properties (title, description, status, objectives).",
+        tags: ["Quests",],
+      },
+    },)
+    .post(`${prefix}/quests/:id/accept`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (typeof userId !== "string") { return userId; }
+      const { userRole, } = requestAuth(ctx,);
+      return handleAcceptQuest(
+        database,
+        ctx.params.id,
+        userId,
+        userRole,
+        ctx.body as Record<string, unknown> | undefined,
+      );
+    }, {
+      params: t.Object({ id: Id, },),
+      body: t.Object({ assigneeActorId: t.Optional(t.String(),), },),
+      response: {
+        200: t.Object({ quest: QuestResponse, accepted: t.Boolean(), },),
+        401: ErrorResponse,
+        404: ErrorResponse,
+        409: ErrorResponse,
+      },
+      detail: {
+        summary: "Accept quest",
+        description: "Accept an offered quest (idempotent when already active).",
         tags: ["Quests",],
       },
     },)

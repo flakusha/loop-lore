@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Offered/accept lifecycle (FIX4): create-as-offered when a giver offers to
+ * another actor, accept transition + idempotency, applyEvents production
+ * wiring of processEvent, and item rewards granting world_items instances.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import type { Kysely, } from "kysely";
+import { QuestType, WorldEventType, } from "../../db/enums";
+import type { DB, } from "../../db/schema";
+import { createLogger, } from "../../logger";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertActors, insertChats, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
+import { uid, } from "../../utils";
+import { applyEvents, } from "../events";
+import { ItemsService, } from "../items";
+import type { CollectionQuestConfig, WorldEvent, } from "../types";
+import { QuestEngine, } from "./index";
+
+let db: Kysely<DB>;
+let engine: QuestEngine;
+let items: ItemsService;
+let worldId: string;
+let userId: string;
+let giverId: string;
+let assigneeId: string;
+let chatId: string;
+
+const COLLECTION: CollectionQuestConfig = {
+  type: "collection",
+  sources: ["test",],
+  items: [{ itemId: "iron sword", quantity: 2, },],
+};
+
+function transferEvent(itemName: string,): WorldEvent {
+  return {
+    type: WorldEventType.ItemTransfer,
+    timestamp: new Date().toISOString(),
+    data: { itemName, },
+    description: "picked up loot",
+  };
+}
+
+async function statusOf(id: string,): Promise<string> {
+  const row = await db.selectFrom("quests",).select(["status", "progress", "assignee_actor_id",],).where("id", "=", id,)
+    .executeTakeFirstOrThrow();
+
+  return row.status;
+}
+
+async function createQuest(
+  extra: {
+    giverActorId?: string;
+    assigneeActorId?: string;
+    rewards?: { items: { itemId: string; quantity: number }[] };
+  },
+): Promise<string> {
+  return engine.createQuest({
+    worldId,
+    creatorId: giverId,
+    name: "Arm the guard",
+    description: null,
+    type: QuestType.Collection,
+    config: COLLECTION,
+    target: 100,
+    ...extra,
+  },);
+}
+
+beforeAll(() => {
+  createLogger({ level: "error", },);
+},);
+
+beforeEach(async () => {
+  ({ db, } = await createTestDb());
+  engine = new QuestEngine(db, undefined, new ItemsService(db,),);
+  items = new ItemsService(db,);
+  userId = uid();
+  await insertUsers(db, `user-${userId}`, "Owner", { id: userId, } as never,);
+  giverId = uid();
+  await insertActors(db, "Quest Giver", { id: giverId, owner_id: userId, } as never,);
+  assigneeId = uid();
+  await insertActors(db, "Hero", { id: assigneeId, owner_id: userId, } as never,);
+  worldId = uid();
+  await insertWorlds(db, userId, "Quest World", { id: worldId, } as never,);
+  chatId = uid();
+  await insertChats(db, "Quest Chat", userId, { id: chatId, } as never,);
+},);
+
+afterEach(async () => {
+  await db.destroy();
+},);
+
+describe("offered/accept lifecycle", () => {
+  test("giver offering to another actor creates offered; events do not advance it until accepted", async () => {
+    const id = await createQuest({ giverActorId: giverId, assigneeActorId: assigneeId, },);
+    expect(await statusOf(id,),).toBe("offered",);
+    await engine.processEvent(worldId, chatId, [transferEvent("iron sword",),],);
+    const row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBe(0,);
+  });
+
+  test("accept transitions offered -> active, binds assignee, and is idempotent", async () => {
+    const id = await createQuest({ giverActorId: giverId, },);
+    expect(await statusOf(id,),).toBe("offered",);
+    expect(await engine.acceptQuest(id, assigneeId,),).toBe(true,);
+    expect(await statusOf(id,),).toBe("active",);
+    const row = await db.selectFrom("quests",).select("assignee_actor_id",).where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.assignee_actor_id,).toBe(assigneeId,);
+    expect(await engine.acceptQuest(id, assigneeId,),).toBe(false,);
+    expect(await statusOf(id,),).toBe("active",);
+  });
+
+  test("self-assigned quest (giver === assignee) starts active", async () => {
+    const id = await createQuest({ giverActorId: assigneeId, assigneeActorId: assigneeId, },);
+    expect(await statusOf(id,),).toBe("active",);
+  });
+
+  test("no giver keeps back-compat active creation", async () => {
+    const id = await createQuest({},);
+    expect(await statusOf(id,),).toBe("active",);
+  });
+
+  test("accepting a completed quest throws", async () => {
+    const id = await createQuest({ giverActorId: giverId, assigneeActorId: assigneeId, },);
+    await engine.acceptQuest(id,);
+    await engine.advanceProgress(id, chatId, 100,);
+    expect(await statusOf(id,),).toBe("completed",);
+    expect(engine.acceptQuest(id,),).rejects.toThrow();
+  });
+});
+
+describe("applyEvents production wiring", () => {
+  test("applied play events advance quests only when chatId is supplied", async () => {
+    const id = await createQuest({},);
+    const event = transferEvent("iron sword",);
+    await applyEvents({ db, worldId, events: [event,], },);
+    let row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBe(0,);
+    await applyEvents({ db, worldId, events: [event,], chatId, },);
+    row = await db.selectFrom("quests",).select("progress",).where("id", "=", id,).executeTakeFirstOrThrow();
+    expect(row.progress,).toBeGreaterThan(0,);
+  });
+});
+
+describe("item reward instances (Q3)", () => {
+  test("reward naming an existing definition grants a world_items instance to the assignee", async () => {
+    const defId = await items.createDefinition({
+      worldId,
+      name: "Reward Blade",
+      description: "pre-existing",
+      category: "quest_item",
+      rarity: "uncommon",
+      stackable: true,
+      maxStack: 5,
+      properties: {},
+      value: 0,
+      weight: 0.1,
+    },);
+
+    const id = await createQuest({
+      giverActorId: giverId,
+      assigneeActorId: assigneeId,
+      rewards: { items: [{ itemId: defId, quantity: 2, },], },
+    },);
+
+    await engine.acceptQuest(id,);
+    await engine.advanceProgress(id, chatId, 100,);
+    const instances = await db.selectFrom("world_items",).selectAll().where("world_id", "=", worldId,).where(
+      "item_id",
+      "=",
+      defId,
+    ).execute();
+
+    expect(instances,).toHaveLength(1,);
+    expect(instances[0]?.owner_actor_id,).toBe(assigneeId,);
+    expect(instances[0]?.quantity,).toBe(2,);
+    const defs = await items.listDefinitions(worldId,);
+    expect(defs.filter((d,) => d.name === defId),).toHaveLength(0,);
+  });
+
+  test("reward naming no definition mints one and still grants the instance", async () => {
+    const id = await createQuest({
+      giverActorId: giverId,
+      assigneeActorId: assigneeId,
+      rewards: { items: [{ itemId: "Shiny Gem", quantity: 1, },], },
+    },);
+
+    await engine.acceptQuest(id,);
+    await engine.advanceProgress(id, chatId, 100,);
+    const defs = await items.listDefinitions(worldId,);
+    const gem = defs.find((d,) => d.name === "Shiny Gem");
+    expect(gem,).toBeDefined();
+    const instances = await db.selectFrom("world_items",).selectAll().where("world_id", "=", worldId,).where(
+      "item_id",
+      "=",
+      gem!.id,
+    ).execute();
+
+    expect(instances,).toHaveLength(1,);
+    expect(instances[0]?.owner_actor_id,).toBe(assigneeId,);
+  });
+});

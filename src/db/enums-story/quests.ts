@@ -17,6 +17,7 @@ export const QuestType = {
 export type QuestType = (typeof QuestType)[keyof typeof QuestType];
 
 export const QuestStatus = {
+  Offered: "offered",
   Active: "active",
   Completed: "completed",
   Failed: "failed",
@@ -39,9 +40,10 @@ export type QuestCategory = (typeof QuestCategory)[keyof typeof QuestCategory];
 // ── State Machine ──────────────────────────────────────────
 
 const questStatusDef: StateDef<QuestStatus> = {
-  values: ["active", "completed", "failed", "abandoned",] as const,
+  values: ["offered", "active", "completed", "failed", "abandoned",] as const,
   initial: "active",
   transitions: {
+    offered: ["active", "abandoned",],
     active: ["completed", "failed", "abandoned",],
     completed: [],
     failed: [],
@@ -89,6 +91,7 @@ export const questProgressValidator = new CompositeValidator(
   questStatusMachine,
   questProgressStatusMachine,
   [
+    "offered:ignored",
     "active:active",
     "active:ignored",
     "abandoned:ignored",

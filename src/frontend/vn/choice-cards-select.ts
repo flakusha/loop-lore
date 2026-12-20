@@ -166,9 +166,11 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
     const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
 
     const updated = { ...returned, selected: true, label: returnedLabel, } as VnChoice;
-    setChoices(Array.from(choices, (c, i,) => (i === idx ? updated : c),),);
-    // Only the picked choice stopped being 'available' server-side; siblings
-    // are still resolvable, so the gate must stay closed while any remain.
+    // The server dismisses every sibling on a pick (one decision per set),
+    // so locally only the picked card remains and the gate reopen. `idx`
+    // is still used above to validate the pick exists in this list.
+    void idx;
+    setChoices([updated,],);
     syncPendingGate();
     announceChoice("selected", returnedLabel,);
 
@@ -238,9 +240,9 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
     if (!returned) { return false; }
 
     const returnedLabel = returned.label ?? returned.text ?? t("vn.customAction",);
-    setChoices([...getChoices(), { ...returned, selected: true, label: returnedLabel, } as VnChoice,],);
-    // The typed card resolved itself; siblings stay available server-side, so
-    // the gate stays closed while any remain — same rule as a card pick.
+    // Selecting the typed card dismisses siblings server-side (same rule as
+    // a card pick): keep only the picked card locally and reopen the gate.
+    setChoices([{ ...returned, selected: true, label: returnedLabel, } as VnChoice,],);
     syncPendingGate();
 
     if (data.locationId) {

@@ -142,6 +142,7 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
       choice: result.choice,
       locationId: result.locationId,
       appliedAt: result.appliedAt,
+      dismissedSiblings: result.dismissedSiblings,
     },);
   };
 }
@@ -210,6 +211,7 @@ function handleSelectVnChoice(database: Kysely<DB>,) {
       choice: result.choice,
       locationId: result.locationId,
       appliedAt: result.appliedAt,
+      dismissedSiblings: result.dismissedSiblings,
     },);
   };
 }

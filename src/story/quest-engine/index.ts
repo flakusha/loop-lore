@@ -20,6 +20,7 @@ import type { QuestConfig, QuestReward, WorldEvent, } from "../types";
 import type { WorldStateService, } from "../world-state";
 import {
   abandon as abandonDispatch,
+  acceptQuest as acceptQuestDispatch,
   checkTimeQuests as checkTimeQuestsDispatch,
   createQuest as createQuestDispatch,
   fail as failDispatch,
@@ -92,8 +93,20 @@ export class QuestEngine {
     deadline?: string;
     rewards?: QuestReward;
     narrativeHooks?: { progress: number; narrative: string }[];
+    giverActorId?: string;
+    assigneeActorId?: string;
   },): Promise<string> {
     return createQuestDispatch(this.state, params,);
+  }
+
+  /**
+   * Accept an offered quest (idempotent: already-active returns false).
+   * @param questId
+   * @param assigneeActorId
+   * @returns true when this call transitioned offered -> active
+   */
+  async acceptQuest(questId: string, assigneeActorId?: string,): Promise<boolean> {
+    return acceptQuestDispatch(this.state, questId, assigneeActorId,);
   }
 
   /**
