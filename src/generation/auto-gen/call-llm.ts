@@ -59,6 +59,8 @@ export interface CallLlmOpts {
     resolvedModel: string;
     resolvedProviderName: string;
     resolvedApiKey?: string;
+    /** Strict-select chat pin (Slice 5): single-candidate failover, no rescue. */
+    pinned?: boolean;
     resolveApiKey: UserApiKeyResolver;
     provider: { capabilities: { streaming: boolean } };
   };
@@ -161,7 +163,9 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
 
   const buffer = parentMessageId ? d.getOrCreateBuffer(chatId,) : undefined;
 
-  const failoverList = d.buildFailoverList(resolved.resolvedProviderName, config, AUTO_GEN,);
+  const failoverList = d.buildFailoverList(resolved.resolvedProviderName, config, AUTO_GEN, {
+    pinned: resolved.pinned,
+  },);
   log.debug("calling LLM", { streaming: canStream, failoverCount: failoverList.length, requestId, },);
   const genReq = {
     model: resolved.resolvedModel,

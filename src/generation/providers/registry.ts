@@ -3,26 +3,28 @@
 // src/generation/providers/registry.ts — Provider registry + resolveProvider
 //
 // Central registry for LLM provider instances. Providers register at startup.
-// resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
+// resolveProvider() handles resolution order: user BYO key → chat → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
+import type { Kysely, } from "kysely";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { Kysely, } from "kysely";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
+import { getChildLogger, } from "../../logger";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
+import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
+import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
+import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
-import { circuitBreaker, } from "./circuit-breaker";
-import { getChildLogger, } from "../../logger";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
-import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
+import type { LLMProvider, UserApiKeyResolver, } from "./types";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -86,19 +88,28 @@ export interface ResolvedProvider {
    * own key — usually undefined — instead of replaying `resolvedApiKey`.
    */
   resolveApiKey: UserApiKeyResolver;
+  /** True when the caller pinned this provider (per-turn explicit or per-chat pin): strict-select, no rescue substitution. */
+  pinned?: boolean;
 }
 
 /**
  * Resolve provider + model for a generation request.
  *
- * Resolution order:
+ * Resolution order (per-turn explicit and per-chat pin are threaded by
+ * callers as the explicit arguments; see `resolveGenerateTarget` /
+ * `prepareGeneration`, autorouting Slice 5):
  * 1. User BYO API key (user_api_keys table)
- * 2. Explicit provider/model arguments (per-turn; per-chat pin once threaded by callers)
- * 3. Server default (config.generation.defaultProvider + defaultModels)
+ * 2. Explicit provider/model arguments (per-turn explicit > per-chat pin
+ *    `chats.gm_config` provider/model keys, read by callers ahead of role pins)
+ * 3. Admin role assignment / scenario ranking (callers resolve via
+ *    `resolveModelRole` and pass the result in as the explicit arguments)
+ * 4. Server default (config.generation.defaultProvider + defaultModels)
  *
- * NOTE: no reader of `chats.settings`/`actors.settings` provider/model pins
- * exists in this module (audited 2026-12-20) — pin threading is caller work
- * (autorouting Slice 5), not done here.
+ * Strict-select: with `pinned`, a coding-plan-restricted provider without
+ * the admin non-programming ack throws
+ * `tos_nonprogramming_unacknowledged:<name>` here, and callers must pass
+ * `{ pinned: true }` to `buildFailoverList` so a provider failure fails
+ * the turn instead of rescuing onto another provider.
  */
 export interface ResolveProviderOpts {
   provider?: string;
@@ -106,6 +117,8 @@ export interface ResolveProviderOpts {
   userId?: string;
   config: Config;
   db?: Kysely<DB>;
+  /** Strict-select pin: ToS-checked here; no failover rescue permitted. */
+  pinned?: boolean;
 }
 
 /**
@@ -124,6 +137,7 @@ export async function resolveProvider({
   userId,
   config,
   db,
+  pinned,
 }: ResolveProviderOpts,): Promise<ResolvedProvider> {
   let resolvedProviderName = provider ?? config.generation.defaultProvider;
   let resolvedModel = model ?? "";
@@ -145,6 +159,9 @@ export async function resolveProvider({
     resolvedModel = config.generation.defaultModels[resolvedProviderName] ?? "";
   }
 
+  if (pinned && resolvedProviderName) {
+    assertPinnedAdmissible(resolvedProviderName, config, getNonprogrammingTosAcks(),);
+  }
   const resolvedProvider = resolvedProviderName ? getProvider(resolvedProviderName,) : undefined;
   if (!resolvedProvider) {
     throw new Error(
@@ -158,6 +175,7 @@ export async function resolveProvider({
     resolvedModel,
     resolvedApiKey,
     resolveApiKey,
+    pinned,
   };
 }
 
@@ -171,20 +189,34 @@ export async function resolveProvider({
  * With a `signal` AND a routing policy that can reorder, the router owns the
  * whole order — primary included. Otherwise the list is exactly the
  * pre-routing config order.
+ *
+ * Strict-select (`opts.pinned`): single-candidate list, no rescue
+ * substitution on provider failure, and the ToS pin check runs here too.
+ * Unpinned with a signal: the ToS pool filter (`buildCandidatePool`) drops
+ * coding-plan-restricted members without the admin ack BEFORE ranking, so
+ * fallback chains are truncated at the ToS boundary.
  * @param primaryName
  * @param config
  * @param signal
+ * @param opts - `{ pinned: true }` for strict-select single-candidate lists
  * @returns {{ name: string; provider: LLMProvider; }[]}
  */
 export function buildFailoverList(
   primaryName: string,
   config?: Config,
   signal?: TaskSignal,
+  opts?: { pinned?: boolean },
 ): { name: string; provider: LLMProvider }[] {
   const primary = getProvider(primaryName,);
   if (!primary) { return []; }
 
-  const result: { name: string; provider: LLMProvider }[] = [{ name: primaryName, provider: primary, },];
+  // Strict-select pin: exactly the pinned provider or a named failure.
+  if (opts?.pinned) {
+    assertPinnedAdmissible(primaryName, config, getNonprogrammingTosAcks(),);
+    return [{ name: primaryName, provider: primary, },];
+  }
+
+  let result: { name: string; provider: LLMProvider }[] = [{ name: primaryName, provider: primary, },];
 
   // Add other configured providers as fallbacks (skip primary).
   // Only providers actually registered in the registry are included.
@@ -216,6 +248,17 @@ export function buildFailoverList(
   // would return a bare translation as a chat turn. They remain registered
   // and reachable through the translation path (model-roles "translator").
 
+  // ToS pool filter before ranking (non-programming surfaces only; no-op
+  // for harness/background). Throws the named empty-pool error when every
+  // candidate is excluded.
+  if (signal) {
+    const pool = buildCandidatePool(signal, result, config, getNonprogrammingTosAcks(),);
+    result = pool.admitted;
+    if (pool.excluded.length > 0) {
+      log?.debug("failover pool ToS-filtered", { taskType: signal.taskType, excluded: pool.excluded, },);
+    }
+  }
+
   const routing = config?.generation?.routing;
   let ordered = result;
   const constraintsActive = hasRoutingConstraints(routing, signal,);
@@ -234,14 +277,16 @@ export function buildFailoverList(
       };
     },);
 
-    // Consult only when policy reorders or a real cache hint can break a tie;
-    // never reorder on missing cache data.
+    // Consult when policy reorders, a real cache hint can break a tie, or
+    // the signal carries an urgency default (interactive=fastest,
+    // auto-gen=cheapest; router applies it only absent rule/strategy).
     const hasCacheHint = candidates.some(
       (c,) =>
         typeof c.cachedInputTokens === "number" && Number.isFinite(c.cachedInputTokens,) && c.cachedInputTokens > 0,
     );
+    const urgencyReorders = signal?.taskType === "interactive-turn" || signal?.taskType === "auto-gen";
 
-    if (policyActive || hasCacheHint) {
+    if (policyActive || hasCacheHint || urgencyReorders) {
       const routed = sharedRouter(routing,).route(signal ?? null, candidates, { catalog: getRoutingCatalog(), },);
       // The router owns the whole order, primary included: emitting the caller's
       // primary first AND the router's chain would dispatch one provider twice and

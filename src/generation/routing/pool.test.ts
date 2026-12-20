@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Slice 6 pool builder: ToS filter before ranking, auth-mode proof points
+ * for generation instances, and per-chat pin parsing (Slice 5 input).
+ */
+import { describe, expect, test, } from "bun:test";
+import type { Config, } from "../../config/schema";
+import type { ProviderInstanceConfig, } from "../../config/schema/providers";
+import {
+  assertPinnedAdmissible,
+  buildCandidatePool,
+  instanceRestriction,
+  parseChatPin,
+} from "./pool";
+import { AUTO_GEN, INTERACTIVE_TURN, } from "./task-signal";
+
+function instance(partial: Partial<ProviderInstanceConfig>,): ProviderInstanceConfig {
+  return {
+    name: "api-p",
+    label: "API",
+    baseUrl: "https://api.example.com/v1",
+    model: "m1",
+    timeout: 1000,
+    retries: 0,
+    allowUserApiKey: true,
+    models: {},
+    ...partial,
+  };
+}
+
+function cfgWith(instances: ProviderInstanceConfig[],): Config {
+  return {
+    generation: {
+      providers: { openaiCompatible: instances, },
+      defaultProvider: instances[0]?.name ?? "",
+      defaultModels: {},
+    },
+  } as unknown as Config;
+}
+
+describe("instanceRestriction auth-mode proof", () => {
+  test("api-key endpoint is unrestricted, local endpoint is local, unconfigured codex fails closed restricted", () => {
+    const cfg = cfgWith([
+      instance({ name: "api-p", apiKey: "secret", },),
+      instance({ name: "local-p", baseUrl: "http://127.0.0.1:11434/v1", },),
+      instance({ name: "bare-p", baseUrl: "http://localhost:8080/v1", },),
+    ],);
+    expect(instanceRestriction("api-p", cfg,),).toBe("unrestricted-api",);
+    expect(instanceRestriction("local-p", cfg,),).toBe("local",);
+    expect(instanceRestriction("bare-p", cfg,),).toBe("local",);
+    expect(instanceRestriction("codex", cfg,),).toBe("coding-plan-restricted",);
+    expect(instanceRestriction("cursor", cfg,),).toBe("coding-plan-restricted",);
+    expect(instanceRestriction("omp", cfg,),).toBe("unrestricted-api",);
+  });
+});
+
+describe("buildCandidatePool", () => {
+  test("fallback never crosses into restricted provider for a chat surface; truncated pool errors naming excluded profiles; mixed pool ranking excludes restricted by default", () => {
+    const cfg = cfgWith([instance({ name: "api-p", apiKey: "k", },),],);
+    const mixed = buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "api-p", },], cfg, {},);
+    expect(mixed.admitted.map((c,) => c.name),).toEqual(["api-p",],);
+    expect(mixed.excluded,).toEqual(["tos_nonprogramming_unacknowledged:codex",],);
+
+    expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
+      /tos_nonprogramming_unacknowledged:codex/,
+    );
+    expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
+      /cursor/,
+    );
+
+    const acked = buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", },], cfg, { codex: true, },);
+    expect(acked.admitted.map((c,) => c.name),).toEqual(["codex",],);
+  });
+
+  test("programming surface is not filtered", () => {
+    const cfg = cfgWith([instance({ name: "api-p", },),],);
+    const pool = buildCandidatePool({ taskType: "harness", }, [{ name: "codex", },], cfg, {},);
+    expect(pool.admitted.map((c,) => c.name),).toEqual(["codex",],);
+    expect(pool.excluded,).toEqual([],);
+    expect(AUTO_GEN.taskType,).toBe("auto-gen",);
+  });
+});
+
+describe("assertPinnedAdmissible", () => {
+  test("chat strict-pick of restricted provider warns and blocks without admin ack; click-through proceeds with ack and does not re-grant", () => {
+    const cfg = cfgWith([],);
+    expect(() => assertPinnedAdmissible("codex", cfg, {},)).toThrow(
+      /tos_nonprogramming_unacknowledged:codex/,
+    );
+    const acks: Record<string, boolean> = { codex: true, };
+    expect(() => assertPinnedAdmissible("codex", cfg, acks,)).not.toThrow();
+    // Proceeding under an existing ack never writes a new grant.
+    expect(acks,).toEqual({ codex: true, },);
+    expect(() => assertPinnedAdmissible("api-p", cfgWith([instance({ name: "api-p", apiKey: "k", },),],), {},))
+      .not.toThrow();
+  });
+});
+
+describe("parseChatPin", () => {
+  test("reads provider/model (and modelId alias) from chats.gm_config JSON", () => {
+    expect(parseChatPin('{"provider":"p1","model":"m1"}',),).toEqual({ provider: "p1", model: "m1", },);
+    expect(parseChatPin({ provider: "p1", modelId: "m2", },),).toEqual({ provider: "p1", model: "m2", },);
+    expect(parseChatPin('{"streaming":1}',),).toEqual({},);
+    expect(parseChatPin("not json",),).toEqual({},);
+    expect(parseChatPin(undefined,),).toEqual({},);
+    expect(parseChatPin(null,),).toEqual({},);
+  });
+});

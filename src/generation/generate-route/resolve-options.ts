@@ -19,6 +19,7 @@ import type { DB, } from "../../db/schema";
 import { parseAssistantTuning, resolveAssistantMaxTokens, resolveAssistantTemperature, } from "../assistant-tuning";
 import { clampMaxTokensToModelLimit, } from "../max-tokens";
 import type { ResolvedProvider, } from "../providers/registry";
+import { readChatPin, } from "../routing/pool";
 import type { GenerationMessage, GenerationOptions, } from "../types";
 import type { GenerateRequest, } from "./types";
 
@@ -26,27 +27,40 @@ import type { GenerateRequest, } from "./types";
 export interface GenerateTarget {
   provider: string | undefined;
   model: string | undefined;
+  /** Strict-select: explicit per-turn pick or per-chat pin — executed exactly or fails, never substituted. */
+  pinned: boolean;
 }
 
 /**
- * Pick the main generation target. An explicit client provider/model wins;
- * otherwise the admin-controlled role chain runs (DB override > config role
- * > scenario ranking > server default). `autorouteScenario` is read inside
- * `resolveModelRole`, so ranking needs no new request field.
+ * Pick the main generation target. Precedence (autorouting Slice 5):
+ * per-turn explicit > per-chat pin (`chats.gm_config` provider/model) >
+ * admin role assignment (DB override > config role > scenario ranking >
+ * server default, via `resolveModelRole`). `autorouteScenario` is read
+ * inside `resolveModelRole`, so ranking needs no new request field.
+ * Per-actor pins are the cascade's Slice 10 seam, not this path's.
  */
 export async function resolveGenerateTarget({
   input,
   cfg,
   database,
-}: { input: Pick<GenerateRequest, "provider" | "modelId">; cfg: Config; database: Kysely<DB> },): Promise<
-  GenerateTarget
-> {
+}: {
+  input: Pick<GenerateRequest, "provider" | "modelId"> & { chatId?: string };
+  cfg: Config;
+  database: Kysely<DB>;
+},): Promise<GenerateTarget> {
   if (input.provider !== undefined || input.modelId !== undefined) {
-    return { provider: input.provider, model: input.modelId, };
+    return { provider: input.provider, model: input.modelId, pinned: true, };
+  }
+
+  if (input.chatId !== undefined) {
+    const pin = await readChatPin(database, input.chatId,);
+    if (pin.provider !== undefined || pin.model !== undefined) {
+      return { provider: pin.provider, model: pin.model, pinned: true, };
+    }
   }
 
   const main = await resolveModelRole(ModelRole.Main, cfg, database,);
-  return { provider: main.provider || undefined, model: main.model || undefined, };
+  return { provider: main.provider || undefined, model: main.model || undefined, pinned: false, };
 }
 
 /** Inputs for {@link resolveOptions}. */

@@ -282,7 +282,15 @@ export class ModelRouter {
       ? this.config?.rules?.find((r,) => r.taskType === signal.taskType)
       : undefined;
 
-    const strategy = rule?.strategy ?? this.config?.strategy ?? "capability-match";
+    let strategy = rule?.strategy ?? this.config?.strategy ?? "capability-match";
+    // Urgency weights by TaskSignal (Slice 6): with no rule and no
+    // reordering strategy configured, interactive turns go fastest-first
+    // and auto-gen cheapest-first. Unknown price/latency sorts last via
+    // the existing Infinity fallbacks — never excluded.
+    if (signal && !rule && strategy === "capability-match") {
+      if (signal.taskType === "interactive-turn") { strategy = "fastest"; }
+      else if (signal.taskType === "auto-gen") { strategy = "cheapest"; }
+    }
     let ordered: T[];
     if (strategy === "round-robin") {
       const offset = this.rrOffset % pool.length;

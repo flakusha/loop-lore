@@ -182,9 +182,9 @@ export async function handleGenerate({
   }
 
   // ── Resolve provider + model ──────────────────────────
-  // Scenario autoroute: with no client-pinned provider/model, let the admin
-  // role chain choose the main target (DB override > config role > ranking >
-  // default). `generation.autorouteScenario` is the ranking switch.
+  // Strict-select precedence (Slice 5): per-turn explicit > per-chat pin >
+  // admin role chain (DB override > config role > ranking > default).
+  // `generation.autorouteScenario` is the ranking switch inside the role chain.
   const target = await resolveGenerateTarget({ input, cfg, database, },);
 
   let resolved: ResolvedProvider;
@@ -195,9 +195,22 @@ export async function handleGenerate({
       userId,
       config: cfg,
       db: database,
+      pinned: target.pinned,
     },);
   } catch (error) {
     return jsonError({ message: `Provider resolution failed: ${errorMessage(error,)}`, status: 422, },);
+  }
+
+  // Failover list up front (before tracking starts): pinned ⇒ single
+  // candidate, no rescue; unpinned ⇒ ToS pool filter truncates the chain
+  // at the restricted boundary before ranking. A named pool/pin error
+  // fails the turn cleanly as 422.
+  const turnSignal: TaskSignal = { ...INTERACTIVE_TURN, requiresCapabilities: ["text",], };
+  let failoverList: { name: string; provider: ResolvedProvider["provider"] }[];
+  try {
+    failoverList = buildFailoverList(resolved.resolvedProviderName, cfg, turnSignal, { pinned: target.pinned, },);
+  } catch (error) {
+    return jsonError({ message: errorMessage(error,), status: 422, },);
   }
 
   // ── Resolve group participants (manual route) ─────────────────
@@ -303,9 +316,6 @@ export async function handleGenerate({
     stream: resolvedStream,
   },);
 
-  // Router-ordered failover tail; the exec-log context records both dispatch paths.
-  const turnSignal: TaskSignal = { ...INTERACTIVE_TURN, requiresCapabilities: ["text",], };
-  const failoverList = buildFailoverList(resolved.resolvedProviderName, cfg, turnSignal,);
   // The exec-log context is built ONCE per request and spread into every tool
   // round's provider call, so stamping it with the attempt id here is what
   // makes all of a turn's exec-log lines land on one `turn_id`.

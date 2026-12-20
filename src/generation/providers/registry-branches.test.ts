@@ -619,7 +619,7 @@ describe("resolveProvider", () => {
   });
 
   test("resolveProvider ignores unset chat settings and falls to server default", async () => {
-    // No chats.settings/actors.settings pin reader exists in resolveProvider
+    // No gm_config pin reader exists in resolveProvider (callers thread it)
     // (Slice 1 audit): with no explicit provider the server default wins.
     registerMock("sm-cov-res-default",);
     const config = emptyConfig();
@@ -870,7 +870,9 @@ describe("buildFailoverList — routing decision observability", () => {
       registerPriced("sm-cov-dr2-b", 0.02,);
       const config = routingConfig("capability-match", ["sm-cov-dr2-b",],);
 
-      const names = buildFailoverList("sm-cov-dr2-a", config, TURN,).map((e,) => e.name);
+      // A harness (programming) signal carries no urgency default and no
+      // reordering policy applies, so the router is not consulted.
+      const names = buildFailoverList("sm-cov-dr2-a", config, { taskType: "harness", },).map((e,) => e.name);
       expect(names,).toEqual(["sm-cov-dr2-a", "sm-cov-dr2-b",],);
 
       const records = getRoutingDecisions();

@@ -195,7 +195,7 @@ describe("resolveGenerateTarget scenario autoroute", () => {
       } as unknown as Config;
 
       const target = await resolveGenerateTarget({ input: makeInput(), cfg, database: testDb, },);
-      expect(target,).toEqual({ provider: "target-provider", model: "autoroute-wiring-model", },);
+      expect(target,).toEqual({ provider: "target-provider", model: "autoroute-wiring-model", pinned: false, },);
     } finally {
       await testDb.deleteFrom("model_rankings",).where("subject_key", "=", SUBJECT,).execute();
     }
@@ -208,6 +208,6 @@ describe("resolveGenerateTarget scenario autoroute", () => {
       database: testDb,
     },);
 
-    expect(target,).toEqual({ provider: "client-provider", model: "client-model", },);
+    expect(target,).toEqual({ provider: "client-provider", model: "client-model", pinned: true, },);
   });
 });

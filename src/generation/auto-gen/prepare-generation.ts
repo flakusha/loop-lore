@@ -28,6 +28,7 @@ import { getLogger, } from "../../logger";
 import { asError, uid, } from "../../utils";
 import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
+import { readChatPin, } from "../routing/pool";
 import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenDeps, } from "./deps";
@@ -55,6 +56,7 @@ export interface PreparedGeneration {
     resolvedProviderName: string;
     resolvedApiKey?: string;
     resolveApiKey: UserApiKeyResolver;
+    pinned?: boolean;
     provider: { capabilities: { streaming: boolean } };
   };
   prompt: { messages: GenerationMessage[]; sections?: PromptSectionReport[]; compression?: CompressionMetadata };
@@ -83,19 +85,31 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
 
   const log = getLogger().child({ module: "auto-gen", },);
 
-  // Auto turns follow the same role chain as interactive turns (DB override
-  // > config role > ranking > server default). A resolution failure degrades
-  // to the old provider-default dispatch rather than aborting the reply.
+  // Strict-select precedence (Slice 5): per-chat pin (`chats.gm_config`)
+  // beats the admin role chain; the cascade inherits the chat pin.
+  // Per-actor pins in the group cascade are Slice 10's seam.
   let roleProvider: string | undefined;
   let roleModel: string | undefined;
-  try {
-    const role = await resolveModelRole(ModelRole.Main, config, database,);
-    roleProvider = role.provider || undefined;
-    roleModel = role.model || undefined;
-  } catch (error) {
-    log.warn("model role resolution failed; using provider defaults", {
-      error: asError(error,).message,
-    },);
+  let pinned = false;
+  const chatPin = await readChatPin(database, chatId,);
+  if (chatPin.provider !== undefined || chatPin.model !== undefined) {
+    roleProvider = chatPin.provider;
+    roleModel = chatPin.model;
+    pinned = true;
+  } else {
+    // Auto turns follow the same role chain as interactive turns (DB
+    // override > config role > ranking > server default). A resolution
+    // failure degrades to the old provider-default dispatch rather than
+    // aborting the reply.
+    try {
+      const role = await resolveModelRole(ModelRole.Main, config, database,);
+      roleProvider = role.provider || undefined;
+      roleModel = role.model || undefined;
+    } catch (error) {
+      log.warn("model role resolution failed; using provider defaults", {
+        error: asError(error,).message,
+      },);
+    }
   }
 
   const resolved = await d.resolveProvider({
@@ -104,6 +118,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
     userId,
     config,
     db: database,
+    pinned,
   },);
 
   log.debug("provider resolved", { provider: resolved.resolvedProviderName, model: resolved.resolvedModel, },);
