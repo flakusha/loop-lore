@@ -175,6 +175,18 @@ export function defaultJobs(): CronJobDef[] {
       },
     },),
     defineJob({
+      name: "rag.embed-backfill",
+      schedule: "35 * * * *",
+      enabled: true,
+      run: async ({ database, logger, },) => {
+        const { backfillRagEmbeddings, } = await import("../rag/ingest/backfill");
+        const { embedText, } = await import("../memory/embed-provider");
+        const summary = await backfillRagEmbeddings(database, embedText,);
+        logger.info("rag embedding backfill complete", { module: "cron", ...summary, },);
+        return summary;
+      },
+    },),
+    defineJob({
       name: "federation.gossip",
       schedule: "* * * * *",
       enabled: true,

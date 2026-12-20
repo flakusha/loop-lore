@@ -11,7 +11,6 @@
  * retrieval require world access (`requireWorldAccess`). Uploads default to
  * lexical-only ingestion unless an embed hook is configured on the route.
  */
-import { Elysia, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import { checkChatAccess, } from "../chat/service";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
@@ -25,9 +24,26 @@ import {
   jsonResponse,
   notFoundResponse,
   requireUserId,
+  jsonNoContent,
+  routeSpec,
 } from "./http-utils";
 import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
+
+import { Elysia, t, } from "elysia";
+import { ErrorResponse, } from "../validation/schemas";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 331
+/**
+ * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
+ *
+ * Uploads require world mutation access (`requireWorldOwner`) or, with a
+ * `chatId`, chat access (the world is derived from the chat row); reads and
+ * retrieval require world access (`requireWorldAccess`). Uploads default to
+ * lexical-only ingestion unless an embed hook is configured on the route.
+ */
 
 /** Maximum uploaded document size in bytes. */
 const MAX_RAG_UPLOAD_BYTES = 1024 * 1024;
@@ -205,6 +221,46 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     ...(embed !== undefined ? { embed, } : {}),
   },);
 
+  // Shared scope gate for the lifecycle routes (F3): chat-scoped docs follow
+  // chat access; world-scoped docs allow the world owner or the uploader
+  // (meta.uploadedBy stamped at upload); user-scoped docs allow their owner
+  // or uploader. Every deny is the same 404 envelope as a missing document.
+  const authorizeDocumentManage = async (
+    documentId: string,
+    userId: string,
+    userRole: string | null,
+  ): Promise<Response | { id: string }> => {
+    const row = await database
+      .selectFrom("rag_documents",)
+      .select(["id", "scope_world_id", "scope_chat_id", "scope_user_id", "meta_json",],)
+      .where("id", "=", documentId,)
+      .executeTakeFirst();
+    if (!row) { return notFoundResponse("Document not found",); }
+
+    if (row.scope_chat_id) {
+      const access = await checkChatAccess(database, row.scope_chat_id, userId, userRole,);
+      if (!access.ok) { return notFoundResponse("Document not found",); }
+      return { id: row.id, };
+    }
+
+    const metaParsed = safeJsonParse<unknown>(row.meta_json,);
+    const meta = metaParsed.ok ? metaParsed.value : null;
+    const uploader = meta !== null && typeof meta === "object" && !Array.isArray(meta,)
+      ? (meta as Record<string, unknown>).uploadedBy
+      : undefined;
+    const isUploader = uploader === userId;
+
+    if (row.scope_world_id) {
+      if (isUploader) { return { id: row.id, }; }
+      const denied = await requireWorldOwner(database, row.scope_world_id, userId, userRole,);
+      if (denied) { return notFoundResponse("Document not found",); }
+      return { id: row.id, };
+    }
+
+    if (row.scope_user_id === userId || isUploader) { return { id: row.id, }; }
+    return notFoundResponse("Document not found",);
+  };
+
   return new Elysia({ name: "rag", },)
     .post(`${prefix}/rag/documents`, async (ctx,) => {
       const userId = requireUserId(ctx,);
@@ -380,6 +436,78 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           endOffset: chunk.end_offset,
         })),
       },);
+    },)
+    .delete(`${prefix}/rag/documents/:id`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const { userRole, } = requestAuth(ctx,);
+      const authorized = await authorizeDocumentManage(ctx.params.id, userId, userRole,);
+      if (authorized instanceof Response) { return authorized; }
+
+      // Chunks, embeddings and FTS rows follow via cascade/triggers (053).
+      await database.deleteFrom("rag_documents",).where("id", "=", authorized.id,).execute();
+      return jsonNoContent();
+    }, {
+      ...routeSpec({
+        response: { 204: t.Void(), },
+        summary: "Delete a RAG document",
+        description:
+          "Scope-gated delete (chat access, world owner or uploader, or document owner); every deny answers the 404 document envelope.",
+        tags: ["RAG",],
+      },),
+    },)
+    .post(`${prefix}/rag/documents/:id/reindex`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const { userRole, } = requestAuth(ctx,);
+      const authorized = await authorizeDocumentManage(ctx.params.id, userId, userRole,);
+      if (authorized instanceof Response) { return authorized; }
+
+      let result;
+      try {
+        result = await service.reindex(authorized.id,);
+      } catch {
+        return jsonError({
+          message: "RAG reindex failed",
+          status: HttpStatus.InternalServerError,
+          code: ErrorCode.ServerError,
+        },);
+      }
+
+      if (result.status === "failed") {
+        const embedding = result.reason?.startsWith("embedding_failed",) ?? false;
+        return jsonError({
+          message: result.reason ?? "RAG reindex failed",
+          status: embedding ? HttpStatus.BadGateway : HttpStatus.BadRequest,
+          code: embedding ? ErrorCode.BadGateway : ErrorCode.BadRequest,
+        },);
+      }
+
+      return jsonResponse({
+        documentId: result.documentId,
+        status: result.status,
+        chunks: result.chunks,
+        embeddingIds: result.embeddingIds,
+      },);
+    }, {
+      ...routeSpec({
+        response: {
+          200: t.Object({
+            documentId: t.String(),
+            status: t.String(),
+            chunks: t.Number(),
+            embeddingIds: t.Array(t.String(),),
+          },),
+          400: ErrorResponse,
+          502: ErrorResponse,
+        },
+        summary: "Reindex a RAG document",
+        description:
+          "Re-embeds the stored chunks of a document with the current embedding model (same scope gate as delete).",
+        tags: ["RAG",],
+      },),
     },)
     .get(`${prefix}/rag/retrieve`, async (ctx,) => {
       const userId = requireUserId(ctx,);

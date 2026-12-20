@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-443 of 1170 operations have no `summary`/`description` in the spec; those rows render as `—`.
+445 of 1174 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -184,6 +184,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/asset-reviews | — |
 | GET | /api/v1/admin/audit | — |
 | GET | /api/v1/admin/audit/{id} | — |
+| GET | /api/v1/admin/audit/export | — |
 | POST | /api/v1/admin/audit/purge | — |
 | GET | /api/v1/admin/blender-status | Probe the local Blender binary |
 | GET | /api/v1/admin/character-overrides | List all character overrides |
@@ -697,6 +698,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/harness/transcripts/preview | — |
 | GET | /api/v1/harness/transcripts/sessions | — |
 | GET | /api/v1/harness/transcripts/sources | — |
+| POST | /api/v1/harness/turns/{turnId}/cancel | — |
 | GET | /api/v1/harness/usage | — |
 | GET | /api/v1/harness/usage/aggregate | — |
 | GET | /api/v1/health | Health check |
@@ -874,7 +876,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/quests/{id}/progress | Update quest progress |
 | GET | /api/v1/quests/{id}/progress/{chatId} | Get quest progress by chat |
 | POST | /api/v1/rag/documents | — |
+| DELETE | /api/v1/rag/documents/{id} | Delete a RAG document |
 | GET | /api/v1/rag/documents/{id} | — |
+| POST | /api/v1/rag/documents/{id}/reindex | Reindex a RAG document |
 | GET | /api/v1/rag/retrieve | — |
 | GET | /api/v1/rate-limit/status | — |
 | GET | /api/v1/reminders | List message reminders |

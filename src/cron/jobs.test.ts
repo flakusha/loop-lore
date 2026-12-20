@@ -41,6 +41,7 @@ describe("cron default jobs", () => {
       "memory.decay",
       "memory.purge",
       "memory.embed-backfill",
+      "rag.embed-backfill",
       "federation.gossip",
       "federation.resync",
       "federation.outbox-drain",

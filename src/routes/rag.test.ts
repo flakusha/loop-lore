@@ -9,8 +9,18 @@ import type { DB, } from "../db/schema";
 import { createRateLimiter, type RateLimiter, } from "../middleware/rate-limit";
 import type { EmbedFn, } from "../rag/ingest/types";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
-import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import { ragRoutes, } from "./rag";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 const BASE = "http://localhost";
 
@@ -373,5 +383,122 @@ describe("rag routes", () => {
     } finally {
       limiter.destroy();
     }
+  });
+});
+
+describe("rag document lifecycle routes (F3)", () => {
+  async function seedDocRow(scope: {
+    scope_world_id?: string;
+    scope_chat_id?: string;
+    scope_user_id?: string;
+    uploadedBy: string;
+  },): Promise<string> {
+    const docId = `ragdoc-${crypto.randomUUID()}`;
+    await db.insertInto("rag_documents",).values({
+      id: docId,
+      source_kind: "manual",
+      source_id: `seed-${docId}`,
+      content_hash: "h",
+      status: "ready",
+      scope_world_id: scope.scope_world_id ?? null,
+      scope_chat_id: scope.scope_chat_id ?? null,
+      scope_user_id: scope.scope_user_id ?? null,
+      meta_json: JSON.stringify({ uploadedBy: scope.uploadedBy, },),
+      created_at: Date.now(),
+      updated_at: Date.now(),
+    },).execute();
+    await db.insertInto("rag_chunks",).values({
+      id: `ragchunk-${crypto.randomUUID()}`,
+      document_id: docId,
+      chunk_index: 0,
+      content: "seeded chunk",
+      content_hash: "h",
+      token_estimate: 1,
+      created_at: Date.now(),
+    },).execute();
+    return docId;
+  }
+
+  async function docGone(documentId: string,): Promise<boolean> {
+    const doc = await db.selectFrom("rag_documents",).select("id",).where("id", "=", documentId,).executeTakeFirst();
+    const chunks = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", documentId,).execute();
+    return doc === undefined && chunks.length === 0;
+  }
+
+  test("world owner deletes a document and its chunks cascade", async () => {
+    const { documentId, } = await uploadDoc(worldId, "del-owner", "Tide", "tide wax melts",);
+    const res = await send(appAs(ownerId,), `/api/rag/documents/${documentId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(204,);
+    expect(await docGone(documentId,),).toBe(true,);
+  });
+
+  test("stranger delete answers 404 and keeps the document", async () => {
+    const { documentId, } = await uploadDoc(worldId, "del-stranger", "Tide", "tide wax melts",);
+    const res = await send(appAs(otherId,), `/api/rag/documents/${documentId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(404,);
+    expect(await docGone(documentId,),).toBe(false,);
+  });
+
+  test("uploader who is not world owner can delete their upload", async () => {
+    const docId = await seedDocRow({ scope_world_id: worldId, uploadedBy: otherId, },);
+    const res = await send(appAs(otherId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(204,);
+    expect(await docGone(docId,),).toBe(true,);
+  });
+
+  test("user-scoped document deletes only for its owner", async () => {
+    const docId = await seedDocRow({ scope_user_id: ownerId, uploadedBy: ownerId, },);
+    const denied = await send(appAs(otherId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(denied.status,).toBe(404,);
+    const res = await send(appAs(ownerId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(204,);
+    expect(await docGone(docId,),).toBe(true,);
+  });
+
+  test("reindex rewrites stale embeddings for the owner, 404 for strangers", async () => {
+    const { documentId, } = await uploadDoc(worldId, "reindex-doc", "Tide", "tide wax text",);
+    const chunk = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", documentId,)
+      .executeTakeFirst();
+    expect(chunk,).toBeDefined();
+    await db.insertInto("rag_chunk_embeddings",).values({
+      chunk_id: chunk!.id,
+      model: "old-model",
+      dimensions: 3,
+      vector_blob: new Uint8Array([1, 0, 0,],),
+      created_at: Math.floor(Date.now() / 1000,),
+    },).execute();
+
+    const embed: EmbedFn = async () => new Float32Array([1, 0, 0,],);
+    const appWithEmbed = (userId: string,) =>
+      new Elysia({ name: "test-rag-reindex", },)
+        .derive(() => ({ userId, userRole: "user", }))
+        .use(ragRoutes({ database: db, embed, }, "/api",),) as unknown as Elysia;
+
+    const denied = await send(appWithEmbed(otherId,), `/api/rag/documents/${documentId}/reindex`, { method: "POST", },);
+    expect(denied.status,).toBe(404,);
+
+    const res = await send(appWithEmbed(ownerId,), `/api/rag/documents/${documentId}/reindex`, { method: "POST", },);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { documentId: string; chunks: number };
+    expect(body.documentId,).toBe(documentId,);
+    expect(body.chunks,).toBeGreaterThan(0,);
+
+    const row = await db.selectFrom("rag_chunk_embeddings",).select("model",).where("chunk_id", "=", chunk!.id,)
+      .executeTakeFirst();
+    expect(row?.model,).not.toBe("old-model",);
+  });
+
+  test("chat-scoped document follows chat access", async () => {
+    const chatId = crypto.randomUUID();
+    await insertChats(db, "Lifecycle Chat", ownerId, { id: chatId, } as never,);
+    await insertActors(db, "Lifecycle Owner", { id: ownerId, user_id: ownerId, owner_id: ownerId, } as never,);
+    await insertChatParticipants(db, chatId, ownerId, { role_in_chat: "owner", },);
+    const docId = await seedDocRow({ scope_chat_id: chatId, scope_user_id: ownerId, uploadedBy: ownerId, },);
+
+    const denied = await send(appAs(otherId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(denied.status,).toBe(404,);
+    const res = await send(appAs(ownerId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(204,);
+    expect(await docGone(docId,),).toBe(true,);
   });
 });
