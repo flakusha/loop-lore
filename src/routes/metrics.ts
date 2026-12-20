@@ -14,7 +14,7 @@
  */
 import { Elysia, } from "elysia";
 import type { Config, } from "../config/schema";
-import { canvasMetricsBlock, gauge, harnessSharedBlock, PROM_TEXT_MIME, } from "./harness/prometheus";
+import { canvasMetricsBlock, gauge, harnessSharedBlock, PROM_TEXT_MIME, ragMetricsBlock, } from "./harness/prometheus";
 
 interface MetricsOpts {
   config: Config;
@@ -89,6 +89,10 @@ export function renderMetrics(): string {
   // Canvas/world counters are process-local and allowlist-labelled; they
   // render only through this opt-in route (the disabled route is unmounted).
   lines.push(canvasMetricsBlock(),);
+
+  // RAG counters and retrieval latency: counts only (no query text or user
+  // identifiers), under the same opt-in gate as every other family here (RD-9).
+  lines.push(ragMetricsBlock(),);
 
   // The shared harness block renders only when the ACP runtime is composed; a
   // disabled integration contributes no harness metrics at all. The admin-gated

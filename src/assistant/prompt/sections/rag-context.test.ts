@@ -24,6 +24,18 @@ import {
 import type { AssembleContext, } from "../types";
 import { ragContextSection, } from "./rag-context";
 
+import { ragCounterSamples, ragRetrieveResultSamples, resetRagCounters, } from "../../../observability/rag-counters";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * End-to-end proving tests for the RAG context path:
+ * upload route -> scoped retrieval -> prompt section with citations.
+ *
+ * Parallel-safe by construction: every test owns a fresh in-memory SQLite DB
+ * (migrations applied), all ids are random, and the DB closes in afterEach.
+ */
+
 const BASE = "http://localhost";
 const embed = async () => new Float32Array([1, 0,],);
 
@@ -144,6 +156,7 @@ describe("RAG context path", () => {
     expect(content,).not.toContain("theirs: vacation 99 days",);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("frames retrieved chunks as untrusted data and neutralizes a forged closer", async () => {
     const seeded = await seedChat();
     await insertMessages(fixture.db, seeded.chatId, seeded.userId, MessageRole.User, "vacation policy",);
@@ -152,7 +165,6 @@ describe("RAG context path", () => {
       title: "Handbook",
       chatId: seeded.chatId,
     },);
-
     expect(res.status,).toBe(201,);
 
     const messages = await ragContextSection.build(assembleCtx(seeded,),);
@@ -199,5 +211,84 @@ describe("RAG context path", () => {
 
     expect(ragContextSection.enabled(ctx,),).toBe(false,);
     expect(await ragContextSection.build(ctx,),).toEqual([],);
+  });
+
+  test("includes world-scoped documents in the prompt", async () => {
+    const seeded = await seedChat();
+    const worldId = crypto.randomUUID();
+    await insertWorlds(fixture.db, seeded.userId, "Tide World", { id: worldId, } as never,);
+    await fixture.db
+      .updateTable("chats",)
+      .set({ world_id: worldId, },)
+      .where("id", "=", seeded.chatId,)
+      .execute();
+
+    await insertMessages(
+      fixture.db,
+      seeded.chatId,
+      seeded.userId,
+      MessageRole.User,
+      "What happened at the tide gate?",
+    );
+
+    const res = await upload(seeded.userId, {
+      worldId,
+      text: "The tide gate opens at dusk.",
+      title: "World Notes",
+      sourceId: "world-notes",
+    }, "user",);
+
+    expect(res.status,).toBe(201,);
+
+    const messages = await ragContextSection.build(assembleCtx({ ...seeded, worldId, },),);
+    const content = messages.map((message,) => message.content).join("\n",);
+    expect(content,).toContain("The tide gate opens at dusk.",);
+  });
+
+  test("shares chat documents with every participant of a group chat", async () => {
+    const owner = await seedChat();
+    const participantId = crypto.randomUUID();
+    await insertUsers(fixture.db, `user-${participantId}`, "Participant", { id: participantId, },);
+    await insertActors(fixture.db, "Participant", {
+      id: participantId,
+      user_id: participantId,
+      owner_id: participantId,
+    } as never,);
+
+    await insertChatParticipants(fixture.db, owner.chatId, participantId, {
+      role_in_chat: ChatParticipantRole.Member,
+    },);
+
+    await insertMessages(fixture.db, owner.chatId, owner.userId, MessageRole.User, "shared notes?",);
+
+    const res = await upload(owner.userId, {
+      chatId: owner.chatId,
+      text: "shared: the gate key is silver",
+      title: "Shared",
+      sourceId: "shared",
+    },);
+
+    expect(res.status,).toBe(201,);
+
+    const messages = await ragContextSection.build(
+      assembleCtx({ userId: participantId, chatId: owner.chatId, },),
+    );
+
+    const content = messages.map((message,) => message.content).join("\n",);
+    expect(content,).toContain("shared: the gate key is silver",);
+  });
+
+  test("counts ingest and retrieval in the process-local metrics counters", async () => {
+    resetRagCounters();
+    const seeded = await seedChat();
+    await insertMessages(fixture.db, seeded.chatId, seeded.userId, MessageRole.User, "counted?",);
+
+    await upload(seeded.userId, { chatId: seeded.chatId, text: "counted notes", title: "Counted", },);
+    await ragContextSection.build(assembleCtx(seeded,),);
+
+    const counters = new Map(ragCounterSamples(),);
+    expect(counters.get("loop_lore_rag_documents_ingested_total",),).toBe(1,);
+    expect(counters.get("loop_lore_rag_chunks_stored_total",),).toBeGreaterThan(0,);
+    expect(ragRetrieveResultSamples(),).toEqual([["hit", 1,], ["no_hit", 0,],],);
   });
 });
