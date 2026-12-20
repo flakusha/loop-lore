@@ -5,53 +5,31 @@
 // handler, ETag/304 negotiation, compressed variants, cache headers, and
 // path-traversal guards.
 //
-// static-files.ts resolves DOCS_PATH/PUBLIC_DIR from its own location at
-// module load, so the tests redirect those two roots to temp fixtures via a
-// node:fs mock (same pattern as config/hot-reload.test.ts). The mock is
-// process-global in bun, so the suite is gated to the isolated gate.
+// static-files.ts resolves its asset roots per request through
+// resolveAssetRoots(), so the tests redirect them to temp fixtures with
+// LOOP_LORE_ASSET_OUTPUT_DIR (public = <base>/public, docs = <base>/docs).
+// That env var is process-global, so the suite is gated to the isolated gate.
 
-import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
+import { afterAll, beforeEach, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import { mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
-import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import { describeOrSkip, } from "../test-utils/isolate-only";
 
-const DOCS_PATH = join(import.meta.dir, "..", "..", "docs", ".vitepress", "dist",);
-const PUBLIC_DIR = join(import.meta.dir, "..", "..", "dist", "public",);
+const ASSET_BASE = mkdtempSync(join(tmpdir(), "ll-sf-",),);
+const DOCS_PATH = join(ASSET_BASE, "docs",);
+const PUBLIC_DIR = join(ASSET_BASE, "public",);
 
 interface Fixtures {
   docs: string;
   public: string;
 }
 
+const FIXTURES: Fixtures = { docs: DOCS_PATH, public: PUBLIC_DIR, };
+
 function getFixtures(): Fixtures {
-  const fx = (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures;
-  if (!fx) { throw new Error("fixtures not initialized — suite must run under --isolate",); }
-  return fx;
-}
-
-if (ISOLATED) {
-  mock.module("node:fs", () => {
-    const actual = require("node:fs",);
-    const docs = actual.mkdtempSync(join(tmpdir(), "ll-sf-docs-",),);
-    const pub = actual.mkdtempSync(join(tmpdir(), "ll-sf-public-",),);
-    (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures = { docs, public: pub, };
-    const redirect = (p: unknown,): string => {
-      const s = String(p,);
-      if (s === DOCS_PATH || s.startsWith(`${DOCS_PATH}/`,)) { return docs + s.slice(DOCS_PATH.length,); }
-      if (s === PUBLIC_DIR || s.startsWith(`${PUBLIC_DIR}/`,)) { return pub + s.slice(PUBLIC_DIR.length,); }
-      return s;
-    };
-
-    return {
-      ...actual,
-      existsSync: (p: unknown,) => actual.existsSync(redirect(p,),),
-      readFileSync: (p: unknown, ...args: unknown[]) => actual.readFileSync(redirect(p,), ...args,),
-      statSync: (p: unknown,) => actual.statSync(redirect(p,),),
-      readdirSync: (p: unknown, ...args: unknown[]) => actual.readdirSync(redirect(p,), ...args,),
-    };
-  },);
+  return FIXTURES;
 }
 
 const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await import(
@@ -66,14 +44,18 @@ function resetFixtures(): void {
   }
 }
 
-beforeEach(resetFixtures,);
+const ORIGINAL_ASSET_OUTPUT_DIR = process.env.LOOP_LORE_ASSET_OUTPUT_DIR;
+
+beforeEach(() => {
+  process.env.LOOP_LORE_ASSET_OUTPUT_DIR = ASSET_BASE;
+  resetFixtures();
+},);
 
 afterAll(() => {
-  const fx = (globalThis as { __staticFilesFixtures?: Fixtures }).__staticFilesFixtures;
-  if (fx) {
-    rmSync(fx.docs, { recursive: true, force: true, },);
-    rmSync(fx.public, { recursive: true, force: true, },);
-  }
+  if (ORIGINAL_ASSET_OUTPUT_DIR === undefined) { delete process.env.LOOP_LORE_ASSET_OUTPUT_DIR; }
+  else { process.env.LOOP_LORE_ASSET_OUTPUT_DIR = ORIGINAL_ASSET_OUTPUT_DIR; }
+
+  rmSync(ASSET_BASE, { recursive: true, force: true, },);
 },);
 
 function docsRequest(pathname: string, init?: RequestInit,): [URL, Request,] {
@@ -350,6 +332,36 @@ describeOrSkip("handleDocsRequest", () => {
     const res = handleDocsRequest(...docsRequest("/docs/alpine-tx4kdwfm.js",), {},);
     expect(res?.headers.get("cache-control",),).toBe("public, max-age=31536000, immutable",);
   });
+
+  test("streams identical bytes for binary content through Bun.file", async () => {
+    const fx = getFixtures();
+    const bytes = new Uint8Array([0, 1, 2, 255, 13, 10, 0,],);
+    writeFileSync(join(fx.docs, "blob.bin",), bytes,);
+    const res = handleDocsRequest(...docsRequest("/docs/blob.bin",), {},);
+    expect(res?.status,).toBe(200,);
+    expect(new Uint8Array(await res!.arrayBuffer(),),).toEqual(bytes,);
+  });
+
+  test("keeps the compressed variant ETag stable across a 304", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    writeFixture(fx.docs, "guide/index.html.br", "br-bytes",);
+    const first = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br", }, },),
+      {},
+    );
+
+    expect(first?.headers.get("content-encoding",),).toBe("br",);
+    expect(await first?.text(),).toBe("br-bytes",);
+    const etag = first?.headers.get("etag",) as string;
+    const second = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br", "if-none-match": etag, }, },),
+      {},
+    );
+
+    expect(second?.status,).toBe(304,);
+    expect(second?.headers.get("content-length",),).toBe("0",);
+  });
 },);
 
 describeOrSkip("createNonApiHandler", () => {
@@ -608,5 +620,19 @@ describeOrSkip("resolvePublicFilePath", () => {
     expect(resolvePublicFilePath(fx.public, "/.well-known/security.txt",),).toBe(
       join(fx.public, ".well-known", "security.txt",),
     );
+  });
+
+  test("invalidates the hashed lookup when the directory changes", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "old",);
+    utimesSync(join(fx.public, "alpine-init-aaaaaaaa.js",), new Date(1_000_000,), new Date(1_000_000,),);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-aaaaaaaa.js",),);
+
+    // A new entry bumps the directory mtime, so the memoized scan must rebuild.
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "new",);
+    utimesSync(join(fx.public, "alpine-init-bbbbbbbb.js",), new Date(2_000_000,), new Date(2_000_000,),);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
+    // And the cached result stays stable on the next request.
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-bbbbbbbb.js",),);
   });
 },);

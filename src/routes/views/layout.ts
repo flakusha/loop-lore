@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 260
 
-import { existsSync, readFileSync, } from "node:fs";
+import { existsSync, readFileSync, statSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { loadConfig, } from "../../config/load";
 import { getRawTranslations, } from "../../i18n/locale-loader";
@@ -19,6 +19,29 @@ import { resolvePluginMounts, } from "./plugin-mounts";
 import { schemaOrgJsonLd, } from "./schema-org";
 
 const viewCache = new Map<string, string>();
+
+/**
+ * Template files keyed by path and mtime: a render reuses the cached markup
+ * until the file changes on disk, so dev edits hot-reload while production
+ * renders pay one statSync instead of a full read. Same exact-invalidation
+ * shape as the hashed-asset lookup (views/hashed-assets.ts).
+ */
+const templateCache = new Map<string, { mtimeMs: number; content: string }>();
+
+/**
+ * @param filePath - template file to read
+ * @returns its contents, or null when it does not exist
+ */
+export function readCachedTemplate(filePath: string,): string | null {
+  const stat = statSync(filePath, { throwIfNoEntry: false, },);
+  if (!stat) { return null; }
+  const cached = templateCache.get(filePath,);
+  if (cached?.mtimeMs === stat.mtimeMs) { return cached.content; }
+
+  const content = readFileSync(filePath, "utf8",);
+  templateCache.set(filePath, { mtimeMs: stat.mtimeMs, content, },);
+  return content;
+}
 
 /**
  * Layout config resolved lazily on the first wrap and cached — loadConfig()
@@ -120,10 +143,8 @@ function wrapWithLayout(
   t?: (key: string,) => string,
   locale?: string,
 ): string {
-  const layoutPath = join(VIEWS_DIR, "layout.html",);
-  if (!existsSync(layoutPath,)) { return content; }
-
-  let layout = readFileSync(layoutPath, "utf8",);
+  let layout = readCachedTemplate(join(VIEWS_DIR, "layout.html",),);
+  if (layout === null) { return content; }
   layout = layout.replace("{{{content}}}", () => content,);
   layout = layout.replace("{{telemetryEnabled}}", () => (isFrontendTelemetryEnabled() ? "true" : "false"),);
   // Approach-A open-in-editor globals land in the same inline <script> block,

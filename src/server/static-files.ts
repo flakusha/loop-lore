@@ -103,12 +103,13 @@ function respondWithFile(
     return new Response(null, { status: 304, headers: { ...headers, "Content-Length": "0", }, },);
   }
 
-  const content = readFileSync(servePath,);
   if (variant) {
     headers["Content-Encoding"] = variant.encoding;
   }
 
-  return new Response(content, { headers, },);
+  // Bun.file streams the body off the event loop and sets Content-Length;
+  // the ETag stat above already established the path exists.
+  return new Response(Bun.file(servePath,), { headers, },);
 }
 
 /**
@@ -206,6 +207,59 @@ export function createNonApiHandler(
   };
 }
 
+interface HashedDirIndex {
+  mtimeMs: number;
+  entries: Map<string, number>;
+}
+
+// A directory's mtime changes when an entry is added, removed, or renamed -
+// exactly when the hashed sibling set changes (a rebuild writes a new hash).
+// The index memoizes readdir + per-entry stat behind that one cheap stat.
+const hashedDirIndexCache = new Map<string, HashedDirIndex>();
+
+function statMtimeMs(path: string,): number | undefined {
+  try {
+    return statSync(path,).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
+function readHashedDir(dir: string,): Map<string, number> | null {
+  const entries = new Map<string, number>();
+  try {
+    for (const entry of readdirSync(dir,)) {
+      const mtimeMs = statMtimeMs(`${dir}/${entry}`,);
+      // best-effort: a file that vanished is not a candidate
+      if (mtimeMs !== undefined) { entries.set(entry, mtimeMs,); }
+    }
+  } catch {
+    return null;
+  }
+
+  return entries;
+}
+
+function hashedDirIndex(dir: string,): Map<string, number> | null {
+  const mtimeMs = statMtimeMs(dir,);
+  if (mtimeMs === undefined) {
+    hashedDirIndexCache.delete(dir,);
+    return null;
+  }
+
+  const cached = hashedDirIndexCache.get(dir,);
+  if (cached?.mtimeMs === mtimeMs) { return cached.entries; }
+
+  const entries = readHashedDir(dir,);
+  if (entries === null) {
+    hashedDirIndexCache.delete(dir,);
+    return null;
+  }
+
+  hashedDirIndexCache.set(dir, { mtimeMs, entries, },);
+  return entries;
+}
+
 /**
  * Resolve a bare build-output name (`/alpine-init.js`) to its content-hashed
  * sibling (`/alpine-init-abc12345.js`). `build:frontend` rewrites only static
@@ -221,12 +275,8 @@ function resolveHashedVariant(publicPath: string,): string | null {
   const dot = name.lastIndexOf(".",);
   if (dot <= 0) { return null; }
 
-  let entries: string[];
-  try {
-    entries = readdirSync(dir,);
-  } catch {
-    return null;
-  }
+  const entries = hashedDirIndex(dir,);
+  if (entries === null) { return null; }
 
   const ext = name.slice(dot,);
   const stem = name.slice(0, dot,);
@@ -235,20 +285,13 @@ function resolveHashedVariant(publicPath: string,): string | null {
   // filename so the result never depends on readdirSync order.
   let bestEntry: string | null = null;
   let bestMtime = -Infinity;
-  for (const entry of entries) {
+  for (const [entry, mtimeMs,] of entries) {
     if (
       entry !== name &&
       entry.startsWith(`${stem}-`,) &&
       entry.endsWith(ext,) &&
       HASHED_ASSET_PATTERN.test(entry,)
     ) {
-      let mtimeMs: number;
-      try {
-        mtimeMs = statSync(`${dir}/${entry}`,).mtimeMs;
-      } catch {
-        continue; // best-effort: a file that vanished is not a candidate
-      }
-
       if (
         bestEntry === null ||
         mtimeMs > bestMtime ||
