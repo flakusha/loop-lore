@@ -88,6 +88,15 @@ function selectLiveNodes(
     }
 
     if (BOUNDARY_TYPES.has(flat.node.type,)) { continue; }
+
+    // Reroute is a frontend-only passthrough: the server has no such
+    // class, so consumers rewire through its input link exactly like a
+    // mode-4 bypass (kept out of `bypassedDropped`, which lists modes).
+    if (flat.node.type === "Reroute") {
+      bypassedById.set(flat.flatId, flat,);
+      continue;
+    }
+
     if (lookupClass(snapshot, flat.node.type,) === undefined) {
       if (isSubgraphReference(flat.node.type, workflow, globals,) || looksLikeDefinitionId(flat.node.type,)) {
         throw new ConverterError({ kind: "missing-subgraph", node: flat.flatId, definition: flat.node.type, },);

@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Real-workflow coverage: the v-0010 Director graph and the i-0037
- * round-trip control, converted offline against the pinned fixture.
+ * Real-workflow coverage: the v-0010 Director graph converted offline
+ * against the pinned fixture, plus the i-0037 control failing closed on
+ * its fixture-only ApplyMossImageEdit class (dropped from the capture).
  *
  * Parallel-safety contract: every `it` owns its conversion. The converter
  * is a pure function over parsed JSON, so each test re-parses its fixture
@@ -16,8 +17,8 @@ import { describe, expect, it, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { validateWorkflowPayload, } from "../workflow-library/validate";
 import { findDeadNodes, } from "../workflow-loader/workflow-validation";
-import { convertWorkflow, } from "./index";
-import type { ApiGraph, ConversionResult, ObjectInfoSnapshot, UiWorkflow, } from "./types";
+import { type ConverterError, convertWorkflow, } from "./index";
+import type { ConversionResult, ObjectInfoSnapshot, UiWorkflow, } from "./types";
 
 const DIR = "src/generation/comfyui-converter/fixtures";
 
@@ -44,7 +45,9 @@ function convertControl(): ConversionResult {
 describe("v-0010 Director workflow", () => {
   it("flattens to a submittable graph with colon-path ids", () => {
     const { graph, report, } = convertDirector();
-    expect(report.nodeCount,).toBe(42,);
+    // 41, not 42: the frontend-only Reroute node (1512:2738) is dropped
+    // and its consumer rewired (see "routes boundary links" below).
+    expect(report.nodeCount,).toBe(41,);
     expect(report.unresolvedInputs,).toEqual([],);
     for (const id of Object.keys(graph,)) {
       expect(id,).not.toContain("undefined",);
@@ -52,7 +55,7 @@ describe("v-0010 Director workflow", () => {
 
     expect(graph["1512:2598"],).toBeDefined();
     expect(graph["1512:2701"],).toBeDefined();
-    expect(graph["1512:2738"],).toBeDefined();
+    expect(graph["1512:2738"],).toBeUndefined();
   });
 
   it("rewires consumers of upstream mode-4 bypass nodes to passthrough sources", () => {
@@ -94,7 +97,10 @@ describe("v-0010 Director workflow", () => {
     const { graph, } = convertDirector();
     expect(graph["1512:2598"]?.inputs["sampler_name"],).toBe("euler_ancestral",);
     expect(graph["1512:2701"]?.inputs["guide"],).toEqual(["2730", 0,],);
-    expect(graph["1512:2738"]?.inputs[""],).toEqual(["2739", 1,],);
+    // Reroute 1512:2738 is frontend-only: its consumer rewires straight
+    // to the reroute’s own input source (2739 slot 1).
+    expect(graph["1512:2738"],).toBeUndefined();
+    expect(graph["1512:2591"]?.inputs["noise"],).toEqual(["2739", 1,],);
     expect(graph["2678"]?.inputs["model"],).toEqual(["2730", 5,],);
   });
 
@@ -111,7 +117,8 @@ describe("v-0010 Director workflow", () => {
 
   it("emits pack identity for downstream presence checks", () => {
     const { report, } = convertDirector();
-    expect(report.packIdentity,).toHaveLength(26,);
+    // 25, not 26: Reroute no longer reaches the graph/pack identity.
+    expect(report.packIdentity,).toHaveLength(25,);
     expect(report.notesSkipped,).toHaveLength(11,);
   });
 
@@ -133,19 +140,17 @@ describe("v-0010 Director workflow", () => {
 });
 
 describe("i-0037 round-trip control", () => {
-  it("converts identically to the hand-derived API form", () => {
-    const { graph, } = convertControl();
-    const expected = load("i-0037-moss-edit-s.expected.json",) as ApiGraph;
-    expect(graph,).toEqual(expected,);
-  });
+  // ApplyMossImageEdit was a fixture-only reconstruction (pack absent
+  // live); the captured snapshot drops it, so conversion fails closed
+  // as unknown-class instead of silently using an unattested class.
+  it("fails closed on the fixture-only ApplyMossImageEdit class", () => {
+    let failure: string | undefined;
+    try {
+      convertControl();
+    } catch (error) {
+      failure = (error as ConverterError).failure.kind;
+    }
 
-  it("reports the single unattested widget, nothing else", () => {
-    const { report, } = convertControl();
-    expect(report.nodeCount,).toBe(15,);
-    expect(report.mutedDropped,).toEqual([],);
-    expect(report.bypassedDropped,).toEqual([],);
-    expect(report.notesSkipped,).toHaveLength(3,);
-    expect(report.unresolvedInputs,).toEqual([{ node: "5", input: "widgets[1]", },],);
-    expect(report.prunedDangling,).toEqual([],);
+    expect(failure,).toBe("unknown-class",);
   });
 });
