@@ -193,7 +193,10 @@ describeOrSkip("saveCharacterEdit", () => {
 
     await page.saveCharacterEdit("actor-aria",);
 
-    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    // Save first flushes the restriction verdict, so the PUT is not
+    // necessarily the first fetch.
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    const body = JSON.parse(put.opts!.body as string,) as Record<string, unknown>;
     expect(body["actorPin"],).toEqual({ provider: "pin-prov", model: "pin-model", },);
   });
 
@@ -683,6 +686,81 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
     await sleep(350,);
 
     expect(els.get("edit-actor-pin-tos-warning",)!.style["display"],).toBe("none",);
+    await page.saveCharacterEdit("actor-aria",);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);
+  });
+
+  test("save raced ahead of the debounce blocks on the fresh restricted verdict", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "tos-race-prov",
+      "edit-actor-pin-model": "pin-model",
+      "edit-actor-pin-tos-warning": "",
+      "edit-actor-pin-tos-warning-text": "",
+      "edit-actor-pin-tos-ack": "",
+    },);
+    feHandler = (url,) =>
+      url.includes("/restriction",)
+        ? new Response(
+          JSON.stringify({ name: "tos-race-prov", restriction: "coding-plan-restricted", },),
+          { status: 200, },
+        )
+        : new Response("{}", { status: 200, },);
+
+    page.onActorPinProviderInput();
+    // No sleep: the save must flush the 300ms debounce, not read pending
+    // as unrestricted.
+    await page.saveCharacterEdit("actor-aria",);
+    expect(assignedUrls,).toEqual([],);
+    expect(fetchCalls.some((c,) => c.opts?.method === "PUT"),).toBe(false,);
+    expect(toastCalls,).toEqual([{
+      type: "error",
+      message: "Acknowledge the plan restriction for the pinned provider before saving.",
+    },],);
+  });
+
+  test("save raced ahead of the debounce saves on the fresh unrestricted verdict", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "tos-race-plain-prov",
+      "edit-actor-pin-model": "pin-model",
+      "edit-actor-pin-tos-warning": "",
+      "edit-actor-pin-tos-warning-text": "",
+      "edit-actor-pin-tos-ack": "",
+    },);
+    feHandler = (url,) =>
+      url.includes("/restriction",)
+        ? new Response(JSON.stringify({ name: "tos-race-plain-prov", restriction: null, },), { status: 200, },)
+        : new Response("{}", { status: 200, },);
+
+    page.onActorPinProviderInput();
+    await page.saveCharacterEdit("actor-aria",);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);
+  });
+
+  test("restriction fetch failure at save falls back to no warning and saves", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "3",
+      "edit-actor-pin-provider": "tos-race-fail-prov",
+      "edit-actor-pin-model": "pin-model",
+      "edit-actor-pin-tos-warning": "",
+      "edit-actor-pin-tos-warning-text": "",
+      "edit-actor-pin-tos-ack": "",
+    },);
+    feHandler = (url,) => {
+      if (url.includes("/restriction",)) { throw new Error("offline",); }
+      return new Response("{}", { status: 200, },);
+    };
+
+    page.onActorPinProviderInput();
     await page.saveCharacterEdit("actor-aria",);
     expect(assignedUrls,).toEqual(["/views/characters",],);
     expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);

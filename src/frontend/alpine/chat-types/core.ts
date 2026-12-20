@@ -131,6 +131,7 @@ export interface ChatCoreState
   saveChatSettings(): Promise<void>;
   chatPinNeedsTosAck(): boolean;
   onChatPinProviderInput(): void;
+  flushChatPinRestriction(): Promise<void>;
   isChatPaused(chat: any,): boolean;
   readonly currentChat: ChatRow | null;
   checkGenerationStatus(chatId: string,): Promise<void>;

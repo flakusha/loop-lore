@@ -127,6 +127,10 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
   if (document.querySelector("#edit-actor-pin-provider",)) {
     const guard = ensureActorPinTosGuard();
     guard.syncProvider(editField("edit-actor-pin-provider",),);
+    // A save racing the debounced fetch must not read pending as
+    // unrestricted: settle the CURRENT provider verdict first
+    // (bounded; failure/timeout keeps the prior no-warning state).
+    await guard.whenSettled();
     if (guard.isBlocked()) {
       showToast("error", t("chat.pin.tosBlocked",),);
       return;

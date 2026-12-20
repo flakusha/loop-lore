@@ -27,6 +27,78 @@ const log = rootLog.child({ module: "chat-settings", },);
 // In-session cache of server ToS restriction verdicts by pin name.
 const chatPinRestrictionCache = new Map<string, string | null>();
 let chatPinRestrictionTimer: ReturnType<typeof setTimeout> | undefined;
+let chatPinRestrictionTimerName = "";
+const chatPinRestrictionInflight = new Map<string, Promise<void>>();
+// Honest bound for flushChatPinRestriction: one restriction HTTP call
+// against the local server; 1500ms covers a flushed debounce + RTT.
+// On expiry/failure the prior state stands (null verdict -> client
+// flavor-matrix fallback in isChatPinRestricted), never a hard block.
+const CHAT_PIN_RESTRICTION_SETTLE_TIMEOUT_MS = 1500;
+
+interface ChatPinHost {
+  _chatPinProvider: string;
+  _chatPinServerRestriction: string | null;
+}
+
+/** Start (or join) the restriction fetch for one name; never rejects. */
+function startChatPinRestrictionFetch(name: string, host: ChatPinHost,): Promise<void> {
+  const existing = chatPinRestrictionInflight.get(name,);
+  if (existing) { return existing; }
+  const task = (async (): Promise<void> => {
+    try {
+      const res = await apiFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
+      if (!res.ok) { return; }
+      const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
+      const restriction = typeof body?.restriction === "string" ? body.restriction : null;
+      chatPinRestrictionCache.set(name, restriction,);
+      if (host._chatPinProvider.trim() === name) { host._chatPinServerRestriction = restriction; }
+    } catch {
+      /* server verdict unavailable: client flavor matrix remains the fallback */
+    }
+  })();
+  chatPinRestrictionInflight.set(name, task,);
+  void task.then(() => {
+    if (chatPinRestrictionInflight.get(name,) === task) { chatPinRestrictionInflight.delete(name,); }
+  },);
+  return task;
+}
+
+/**
+ * Settle the CURRENT pin provider verdict before a save decision:
+ * flushes a pending debounce, joins an in-flight fetch, or fetches
+ * fresh. Bounded per attempt by
+ * CHAT_PIN_RESTRICTION_SETTLE_TIMEOUT_MS; if the provider changes
+ * mid-flight the stale verdict is dropped and the new current name
+ * is settled instead (capped attempts so save cannot spin forever).
+ */
+async function flushChatPinRestriction(host: ChatPinHost,): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const name = host._chatPinProvider.trim();
+    if (name === "") { return; }
+    if (chatPinRestrictionCache.has(name,)) {
+      host._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
+      return;
+    }
+    if (chatPinRestrictionTimer !== undefined && chatPinRestrictionTimerName === name) {
+      clearTimeout(chatPinRestrictionTimer,);
+      chatPinRestrictionTimer = undefined;
+      chatPinRestrictionTimerName = "";
+    }
+    const task = startChatPinRestrictionFetch(name, host,);
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        task,
+        new Promise<void>((resolve,) => {
+          bound = setTimeout(resolve, CHAT_PIN_RESTRICTION_SETTLE_TIMEOUT_MS,);
+        },),
+      ],);
+    } finally {
+      clearTimeout(bound,);
+    }
+    if (host._chatPinProvider.trim() === name) { return; }
+  }
+}
 export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   ...ownershipActions,
   ...ownersActions,
@@ -98,25 +170,27 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   onChatPinProviderInput() {
     const name = this._chatPinProvider.trim();
     if (chatPinRestrictionCache.has(name,)) {
+      if (chatPinRestrictionTimer !== undefined) { clearTimeout(chatPinRestrictionTimer,); }
+      chatPinRestrictionTimer = undefined;
+      chatPinRestrictionTimerName = "";
       this._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
       return;
     }
 
     this._chatPinServerRestriction = null;
     if (chatPinRestrictionTimer !== undefined) { clearTimeout(chatPinRestrictionTimer,); }
+    chatPinRestrictionTimer = undefined;
+    chatPinRestrictionTimerName = "";
     if (name === "") { return; }
-    chatPinRestrictionTimer = setTimeout(async () => {
-      try {
-        const res = await apiFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
-        if (!res.ok) { return; }
-        const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
-        const restriction = typeof body?.restriction === "string" ? body.restriction : null;
-        chatPinRestrictionCache.set(name, restriction,);
-        if (this._chatPinProvider.trim() === name) { this._chatPinServerRestriction = restriction; }
-      } catch {
-        /* server verdict unavailable: client flavor matrix remains the fallback */
-      }
+    chatPinRestrictionTimerName = name;
+    chatPinRestrictionTimer = setTimeout(() => {
+      chatPinRestrictionTimer = undefined;
+      chatPinRestrictionTimerName = "";
+      void startChatPinRestrictionFetch(name, this,);
     }, 300,);
+  },
+  async flushChatPinRestriction() {
+    await flushChatPinRestriction(this,);
   },
 
   async openChatSettings() {
@@ -209,6 +283,10 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   async saveChatSettings() {
     log.info("saveChatSettings", { chatId: this.activeChat, },);
     if (!this.activeChat || !this._chatSettingsName.trim()) { return; }
+    // A save racing the debounced fetch must not read pending as
+    // no-verdict: settle the CURRENT pin verdict first (bounded;
+    // failure/timeout keeps the flavor-matrix fallback).
+    await flushChatPinRestriction(this,);
     if (chatPinTosBlocked(this._chatPinProvider, this._chatPinTosAck, this._chatPinServerRestriction ?? undefined,)) {
       this.$dispatch?.("show-toast", { type: "error", message: t("chat.pin.tosBlocked",), },);
       return;

@@ -109,6 +109,8 @@ interface SettingsMethods {
   loadChatParticipants(this: Host,): Promise<void>;
   updateVnMode(this: Host,): void;
   saveChatSettings(this: Host,): Promise<void>;
+  onChatPinProviderInput(this: Host,): void;
+  flushChatPinRestriction(this: Host,): Promise<void>;
 }
 
 const methods = chatSettings as unknown as SettingsMethods;
@@ -567,6 +569,96 @@ describe("chatSettings.saveChatSettings", () => {
     await methods.saveChatSettings.call(host,);
     const body = bodyOf("/api/v1/chats/chat-1",);
     expect(body.chatPin,).toEqual({ provider: "codex", model: "gpt-x", },);
+  });
+
+  test("save raced ahead of the debounce blocks on the fresh server restricted verdict", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "race-restricted-prov";
+    host._chatPinModel = "gpt-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) =>
+      url.includes("/restriction",)
+        ? Response.json({ name: "race-restricted-prov", restriction: "coding-plan-restricted", },)
+        : Response.json({},);
+    methods.onChatPinProviderInput.call(host,);
+    // No debounce wait: save must settle the pending verdict first.
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "race-restricted-prov", model: "gpt-x", },);
+  });
+
+  test("fresh server unrestricted verdict overrides the flavor matrix at save", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "claude-code";
+    host._chatPinModel = "claude-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) =>
+      url.includes("/restriction",)
+        ? Response.json({ name: "claude-code", restriction: "unrestricted-api", },)
+        : Response.json({},);
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "claude-code", model: "claude-x", },);
+  });
+
+  test("restriction fetch failure at save falls back to the flavor matrix", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "antigravity";
+    host._chatPinModel = "ag-x";
+    host._chatPinTosAck = false;
+    handler = async (url,) => {
+      if (url.includes("/restriction",)) { throw new Error("offline",); }
+      return Response.json({},);
+    };
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    expect(calls.filter((c,) => c.method === "PUT"),).toEqual([],);
+
+    host._chatPinTosAck = true;
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "antigravity", model: "ag-x", },);
+  });
+
+  test("provider changed mid-flight: stale verdict ignored, current name settles the save", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._chatPinProvider = "slow-race-prov";
+    host._chatPinModel = "slow-x";
+    host._chatPinTosAck = false;
+    let resolveSlow: (() => void) | undefined;
+    handler = async (url,) => {
+      if (url.includes("slow-race-prov",)) {
+        return await new Promise<Response>((resolve,) => {
+          resolveSlow = () => resolve(Response.json({ restriction: "coding-plan-restricted", },),);
+        },);
+      }
+      if (url.includes("/restriction",)) {
+        return Response.json({ restriction: "unrestricted-api", },);
+      }
+      return Response.json({},);
+    };
+    methods.onChatPinProviderInput.call(host,);
+    // Let the 300ms debounce fire so the slow fetch is in flight.
+    await new Promise((resolve,) => setTimeout(resolve, 350,));
+    host._chatPinProvider = "fast-race-prov";
+    host._chatPinModel = "fast-x";
+    methods.onChatPinProviderInput.call(host,);
+    await methods.saveChatSettings.call(host,);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    expect(body.chatPin,).toEqual({ provider: "fast-race-prov", model: "fast-x", },);
+
+    resolveSlow?.();
+    await new Promise((resolve,) => setTimeout(resolve, 20,));
+    expect(host._chatPinServerRestriction,).toBe("unrestricted-api",);
   });
 
   test("sends null chat pin fields when cleared (Auto)", async () => {

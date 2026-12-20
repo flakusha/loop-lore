@@ -123,6 +123,14 @@ export interface ActorPinTosGuard {
   onProviderInput(provider: string,): void;
   /** Adopt a provider value typed outside the input handler (save path). */
   syncProvider(provider: string,): void;
+  /**
+   * Await the pending verdict for the CURRENT provider before a save
+   * decision: fires the debounced fetch immediately, joins an in-flight
+   * fetch, or fetches fresh when nothing was ever requested. Bounded by
+   * the settle timeout (default 1500ms): on timeout/failure the guard
+   * keeps its prior (no-warning) state instead of blocking the save.
+   */
+  whenSettled(provider?: string,): Promise<void>;
   /** Record the click-through checkbox state. */
   setAcknowledged(acknowledged: boolean,): void;
   /** True when the current provider resolved coding-plan-restricted. */
@@ -148,14 +156,21 @@ export interface ActorPinTosGuard {
  */
 export function createActorPinTosGuard(
   fetchRestriction: ActorPinRestrictionFetcher,
-  options: { debounceMs?: number; onChange?: () => void } = {},
+  options: { debounceMs?: number; settleTimeoutMs?: number; onChange?: () => void } = {},
 ): ActorPinTosGuard {
   const debounceMs = options.debounceMs ?? 300;
+  // Honest bound for whenSettled: one restriction HTTP call against the
+  // local server; 1500ms comfortably covers debounce flush + RTT, and on
+  // expiry/failure the guard falls back to its prior no-warning state
+  // (the backend generation gate remains the hard enforcement).
+  const settleTimeoutMs = options.settleTimeoutMs ?? 1500;
   const cache = new Map<string, string | null>();
   let current = "";
   let restriction: string | null | undefined;
   let acked = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timerName = "";
+  const inflight = new Map<string, Promise<void>>();
 
   const notify = (): void => {
     options.onChange?.();
@@ -169,20 +184,17 @@ export function createActorPinTosGuard(
     }
   }
 
-  function onProviderInput(provider: string,): void {
-    const name = provider.trim();
-    adopt(name,);
-    if (cache.has(name,)) {
-      restriction = cache.get(name,) ?? null;
-      notify();
-      return;
-    }
-
-    restriction = undefined;
+  function clearTimer(): void {
     clearTimeout(timer,);
-    notify();
-    if (name === "") { return; }
-    timer = setTimeout(async () => {
+    timer = undefined;
+    timerName = "";
+  }
+
+  /** Start (or join) the fetch for one name; never rejects. */
+  function startFetch(name: string,): Promise<void> {
+    const existing = inflight.get(name,);
+    if (existing) { return existing; }
+    const task = (async (): Promise<void> => {
       try {
         const verdict = await fetchRestriction(name,);
         cache.set(name, verdict,);
@@ -193,6 +205,58 @@ export function createActorPinTosGuard(
       } catch {
         /* fetch failure: no warning (backend gate unchanged) */
       }
+    })();
+    inflight.set(name, task,);
+    void task.then(() => {
+      if (inflight.get(name,) === task) { inflight.delete(name,); }
+    },);
+    return task;
+  }
+
+  async function whenSettled(provider?: string,): Promise<void> {
+    const name = (provider ?? current).trim();
+    if (name !== current) {
+      adopt(name,);
+      if (cache.has(name,)) { restriction = cache.get(name,) ?? null; }
+    }
+    if (name === "") { return; }
+    if (cache.has(name,)) {
+      if (current === name) { restriction = cache.get(name,) ?? null; }
+      return;
+    }
+    if (timerName === name) { clearTimer(); }
+    const task = startFetch(name,);
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        task,
+        new Promise<void>((resolve,) => {
+          bound = setTimeout(resolve, settleTimeoutMs,);
+        },),
+      ],);
+    } finally {
+      clearTimeout(bound,);
+    }
+  }
+
+  function onProviderInput(provider: string,): void {
+    const name = provider.trim();
+    adopt(name,);
+    if (cache.has(name,)) {
+      clearTimer();
+      restriction = cache.get(name,) ?? null;
+      notify();
+      return;
+    }
+
+    restriction = undefined;
+    clearTimer();
+    notify();
+    if (name === "") { return; }
+    timerName = name;
+    timer = setTimeout(() => {
+      clearTimer();
+      void startFetch(name,);
     }, debounceMs,);
   }
 
@@ -204,6 +268,7 @@ export function createActorPinTosGuard(
       adopt(name,);
       if (changed && cache.has(name,)) { restriction = cache.get(name,) ?? null; }
     },
+    whenSettled,
     setAcknowledged(acknowledged,) {
       acked = acknowledged;
       notify();

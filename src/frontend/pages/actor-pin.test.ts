@@ -192,4 +192,83 @@ describe("createActorPinTosGuard", () => {
     expect(guard.provider(),).toBe("fast-prov",);
     expect(guard.needsWarning(),).toBe(false,);
   });
+
+  test("whenSettled flushing a pending debounce sees a restricted verdict", async () => {
+    let resolveFetch: ((verdict: string | null,) => void) | undefined;
+    const guard = createActorPinTosGuard(async () =>
+      await new Promise<string | null>((resolve,) => {
+        resolveFetch = resolve;
+      },), { debounceMs: 60000, },);
+    guard.onProviderInput("race-prov",);
+    // Save-time flush: bypasses the 60s debounce and awaits the fetch.
+    const settled = guard.whenSettled();
+    resolveFetch?.("coding-plan-restricted",);
+    await settled;
+    expect(guard.needsWarning(),).toBe(true,);
+    expect(guard.isBlocked(),).toBe(true,);
+  });
+
+  test("whenSettled flushing a pending debounce sees an unrestricted verdict", async () => {
+    let resolveFetch: ((verdict: string | null,) => void) | undefined;
+    const guard = createActorPinTosGuard(async () =>
+      await new Promise<string | null>((resolve,) => {
+        resolveFetch = resolve;
+      },), { debounceMs: 60000, },);
+    guard.onProviderInput("race-plain-prov",);
+    const settled = guard.whenSettled();
+    resolveFetch?.("unrestricted-api",);
+    await settled;
+    expect(guard.needsWarning(),).toBe(false,);
+    expect(guard.isBlocked(),).toBe(false,);
+  });
+
+  test("whenSettled joins an in-flight fetch and falls back when it rejects", async () => {
+    let rejectFetch: ((err: Error,) => void) | undefined;
+    const guard = createActorPinTosGuard(async () =>
+      await new Promise<string | null>((_resolve, reject,) => {
+        rejectFetch = reject;
+      },), { debounceMs: 1, },);
+    guard.onProviderInput("race-fail-prov",);
+    await tick();
+    const settled = guard.whenSettled("race-fail-prov",);
+    rejectFetch?.(new Error("offline",),);
+    await settled;
+    expect(guard.needsWarning(),).toBe(false,);
+    expect(guard.isBlocked(),).toBe(false,);
+  });
+
+  test("whenSettled is bounded when the verdict never arrives", async () => {
+    const guard = createActorPinTosGuard(async () => await new Promise<string | null>(() => {},), {
+      debounceMs: 1,
+      settleTimeoutMs: 20,
+    },);
+    guard.onProviderInput("race-slow-prov",);
+    await tick();
+    await guard.whenSettled("race-slow-prov",);
+    expect(guard.isBlocked(),).toBe(false,);
+  });
+
+  test("provider changed mid-flight: stale verdict ignored, current name settles", async () => {
+    let resolveSlow: ((verdict: string | null,) => void) | undefined;
+    const guard = createActorPinTosGuard(async (name,) => {
+      if (name === "slow-prov") {
+        return await new Promise<string | null>((resolve,) => {
+          resolveSlow = resolve;
+        },);
+      }
+      return "unrestricted-api";
+    }, { debounceMs: 1, },);
+    guard.onProviderInput("slow-prov",);
+    await tick();
+    guard.onProviderInput("fast-prov",);
+    // Save-time flush settles fast-prov without waiting on slow-prov.
+    await guard.whenSettled("fast-prov",);
+    expect(guard.provider(),).toBe("fast-prov",);
+    expect(guard.isBlocked(),).toBe(false,);
+    resolveSlow?.("coding-plan-restricted",);
+    await tick();
+    expect(guard.provider(),).toBe("fast-prov",);
+    expect(guard.needsWarning(),).toBe(false,);
+    expect(guard.isBlocked(),).toBe(false,);
+  });
 });
