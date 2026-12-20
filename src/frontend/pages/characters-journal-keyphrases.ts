@@ -21,6 +21,10 @@ const MAX_KEYPHRASES = 8;
 /** Rows per request — matches the list endpoint's default page size. */
 const MEMORY_PAGE_SIZE = 50;
 
+/** Monotonic init guard: re-initializing for another character must not let
+ * a slow earlier page paint over the rows now on screen. */
+let initSeq = 0;
+
 /** Raw memory row as returned by the memories CRUD API. */
 interface JournalMemoryRow {
   id: string;
@@ -131,8 +135,11 @@ function renderRows(items: JournalMemoryRow[],): string {
 globalThis.initJournalKeyphrases = async function(characterId: string,) {
   const el = document.querySelector<HTMLElement>("#journal-keyphrase-list",);
   if (!el) { return; }
+  const seq = ++initSeq;
+  const current = () => seq === initSeq;
   try {
     const body = await fetchMemoryPage(characterId, 1,);
+    if (!current()) { return; }
     const items = body.data ?? [];
     if (items.length === 0) {
       // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
@@ -196,7 +203,10 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
       );
     };
 
+    let loadMoreOpen = false;
     const loadMore = async () => {
+      if (loadMoreOpen) { return; }
+      loadMoreOpen = true;
       try {
         const next = await fetchMemoryPage(characterId, page + 1,);
         const nextItems = next.data ?? [];
@@ -211,11 +221,14 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
         renderControls(page < nextTotalPages,);
       } catch {
         showToast("error", t("journalKeyphrases.loadMoreFailed",),);
+      } finally {
+        loadMoreOpen = false;
       }
     };
 
     renderControls(page < totalPages,);
   } catch {
+    if (!current()) { return; }
     // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
     el.innerHTML = `<p style="color:var(--accent-red)">${escapeHtml(t("journalKeyphrases.loadFailed",),)}</p>`;
   }

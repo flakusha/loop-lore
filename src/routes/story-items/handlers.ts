@@ -138,7 +138,7 @@ export async function handleDeleteDefinition(
     return jsonError({ message: "Item not found", status: HttpStatus.NotFound, },);
   }
 
-  await database.deleteFrom("world_items",).where("item_id", "=", itemId,).execute();
+  await database.deleteFrom("world_items",).where("item_id", "=", itemId,).where("world_id", "=", worldId,).execute();
   await database.deleteFrom("items",).where("id", "=", itemId,).where("world_id", "=", worldId,).execute();
   return jsonNoContent();
 }

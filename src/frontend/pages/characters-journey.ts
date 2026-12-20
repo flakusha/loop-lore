@@ -16,6 +16,10 @@ import { escapeHtml, } from "../html-escape";
 // Shared feFetch — caller passes it in to avoid circular import
 let _feFetch: typeof feFetch;
 
+/** Per-container load sequence (same guard as the gallery tab): a slow
+ * earlier journey must not paint over the character now in the modal. */
+const journeySeqs = new WeakMap<HTMLElement, number>();
+
 /**
  * @param fetchFn
  * @returns {void}
@@ -32,6 +36,9 @@ export function initJourney(fetchFn: typeof feFetch,) {
 export async function loadCharacterJourney(modal: HTMLElement, id: string,): Promise<void> {
   const container = modal.querySelector<HTMLElement>("[data-field='journey']",);
   if (!container) { return; }
+  const seq = (journeySeqs.get(container,) ?? 0) + 1;
+  journeySeqs.set(container, seq,);
+  const current = () => journeySeqs.get(container,) === seq;
   try {
     const arcRes = await _feFetch(`/api/v1/character-growth/arc?actorId=${encodeURIComponent(id,)}`,);
     const arc = await safeResponseJson(arcRes,) as {
@@ -40,6 +47,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
 
     if (arc === null) { throw new Error("Malformed JSON response",); }
 
+    if (!current()) { return; }
     if (!arc.arc) {
       // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
       container.innerHTML = "<div data-field='journey-empty'>No growth recorded yet.</div>";
@@ -65,7 +73,8 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
       }</span></li>`
     ).join("",);
 
-    // eslint-disable-next-line no-restricted-syntax -- stage, description, axis, reason and recordedAt escapeHtml-d; rest is static markup
+    if (!current()) { return; }
+    // eslint-disable-next-line no-restricted-syntax -- every interpolation is escapeHtml'd above
     container.innerHTML = `<div class="character-journey" data-testid="character-journey">` +
       `<h4 class="character-journey-title">Character Journey</h4>` +
       `<p class="character-journey-arc">Current arc: <strong>${escapeHtml(arc.arc.currentStage,)}</strong>` +
@@ -76,6 +85,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
         : '<p class="character-journey-empty">No growth recorded yet.</p>') +
       `</div>`;
   } catch {
+    if (!current()) { return; }
     // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='journey-empty'>Journey unavailable.</div>";
   }

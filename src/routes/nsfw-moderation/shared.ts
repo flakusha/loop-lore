@@ -9,7 +9,7 @@ import { t, } from "elysia";
 import { getLogger, type Logger, } from "../../logger";
 import { NSFWContentRating, } from "../../schemas";
 import { can, } from "../../users/permissions";
-import { forbiddenResponse, requireUserId, } from "../http-utils";
+import { forbiddenResponse, internalError, jsonError, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 
 /**
@@ -17,6 +17,44 @@ import { requestAuth, } from "../http-utils/handler-context";
  */
 export function log(): Logger {
   return getLogger().child({ module: "nsfw-moderation-routes", },);
+}
+
+/**
+ * Driver/infra failures carry SQL text, table/column names, or fs paths in
+ * their message (and usually a string `code`) — never echo those to a
+ * client. The moderation service throws plain curated domain Errors,
+ * which carry neither.
+ * @param error
+ * @returns {boolean}
+ */
+function isInfraError(error: unknown,): boolean {
+  if (!(error instanceof Error)) { return true; }
+  if ("code" in error && typeof error.code === "string" && error.code !== "") { return true; }
+  return /sqlite|constraint failed|no such (table|column)|database is locked|disk i\/o/i.test(error.message,);
+}
+
+/**
+ * Answer a failed moderation write: curated service denials keep their
+ * message at 400; infra failures are logged and answered with a generic
+ * 500 so driver text never reaches the wire.
+ * @param operation
+ * @param error
+ * @returns {Response}
+ */
+export function moderationClientError(operation: string, error: unknown,): Response {
+  if (isInfraError(error,)) { return internalError(log(), operation, error,); }
+  return jsonError({ message: error instanceof Error ? error.message : "Request failed", status: 400, },);
+}
+
+/**
+ * Logged generic 500 for failed moderation reads — the wire never
+ * carries the caught message.
+ * @param operation
+ * @param error
+ * @returns {Response}
+ */
+export function moderationServerError(operation: string, error: unknown,): Response {
+  return internalError(log(), operation, error,);
 }
 
 /**

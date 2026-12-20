@@ -23,9 +23,9 @@
 import { Elysia, t, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { errorMessage, jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
+import { jsonError, jsonResponse, parsePaginationParams, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
-import { requireAdminUsers, requireModerationReview, } from "./shared";
+import { moderationClientError, moderationServerError, requireAdminUsers, requireModerationReview, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 /** Reject any extra fields on body schemas. */
@@ -77,11 +77,11 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = await svc.submitAppeal(userId, actionId, reason,);
           return jsonResponse({ ...SuccessResponse, data: result, },);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 400,);
+          return moderationClientError("submit appeal failed", error,);
         }
       }, {
         body: submitAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
       },)
       // List own appeals — caller only.
       .get(`${prefix}/nsfw/moderation/appeals/me`, async (ctx,) => {
@@ -91,7 +91,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const appeals = await svc.getUserAppeals(userId,);
           return jsonResponse({ ...SuccessResponse, data: appeals, },);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 500,);
+          return moderationServerError("list own appeals failed", error,);
         }
       }, { response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
       // Pending queue — admin/moderator only.
@@ -109,7 +109,7 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const appeals = await svc.getPendingAppeals(pagination.pageSize,);
           return jsonResponse({ ...SuccessResponse, data: appeals, },);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 500,);
+          return moderationServerError("list pending appeals failed", error,);
         }
       }, {
         query: t.Object({ limit: t.Optional(t.String(),), },),
@@ -124,12 +124,12 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.reviewAppeal(ctx.params.id, auth, status, reviewNote,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 400,);
+          return moderationClientError("review appeal failed", error,);
         }
       }, {
         params: appealIdParam,
         body: reviewAppealBody,
-        response: { 200: SuccessResponse, 400: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, },
       },)
       // Execute reversal — `admin.users` capability AND the executor MUST NOT
       // be the admin who approved the appeal. Both identities are server-side:
@@ -141,11 +141,11 @@ export function appealsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.executeReversal(ctx.params.id, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 400,);
+          return moderationClientError("execute appeal reversal failed", error,);
         }
       }, {
         params: appealIdParam,
-        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, },
+        response: { 200: SuccessResponse, 400: ErrorResponse, 403: ErrorResponse, 500: ErrorResponse, },
       },)
   );
 }

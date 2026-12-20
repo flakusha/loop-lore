@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import { Elysia, t, } from "elysia";
-import { getScheduler, } from "../../cron/registry";
-import { can, } from "../../users/permissions";
-import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { requestAuth, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
+import { Elysia, t, } from "elysia";
+import { ErrorCode, extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { ErrorResponse, } from "../../validation/schemas";
+import { can, } from "../../users/permissions";
+import { getChildLogger, } from "../../logger";
+import { getScheduler, } from "../../cron/registry";
+import { requestAuth, } from "../http-utils/handler-context";
 
 /**
  * @param _opts
@@ -67,11 +67,19 @@ export function cronRoutes(_opts: AdminRouteOpts, prefix = "/api",) {
           return jsonResponse({ name, result: result ?? null, },);
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : String(error,);
-          const notFound = message.startsWith("Unknown cron job",);
+          if (message.startsWith("Unknown cron job",)) {
+            return jsonError({
+              message,
+              status: HttpStatus.NotFound,
+              code: ErrorCode.NotFound,
+            },);
+          }
+
+          getChildLogger("admin.cron",)?.error("cron job run failed", error instanceof Error ? error : undefined,);
           return jsonError({
-            message,
-            status: notFound ? HttpStatus.NotFound : HttpStatus.InternalServerError,
-            code: notFound ? ErrorCode.NotFound : ErrorCode.ServerError,
+            message: "Internal server error",
+            status: HttpStatus.InternalServerError,
+            code: ErrorCode.ServerError,
           },);
         }
       }, {

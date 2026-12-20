@@ -8,9 +8,9 @@ import { Elysia, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import type { NsfwUserPrefs, } from "../../nsfw/moderation-service/types";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { errorMessage, jsonError, jsonResponse, } from "../http-utils";
+import { jsonError, jsonResponse, } from "../http-utils";
 import {
-  log,
+  moderationServerError,
   requireOwnOrAdmin,
   updatePrefsBody,
   userIdParam,
@@ -68,9 +68,7 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
           const prefs = (await svc.getPreferences(ctx.params.userId,)) ?? defaultPrefs(ctx.params.userId,);
           return jsonResponse({ ...SuccessResponse, data: prefs, },);
         } catch (error: unknown) {
-          const msg = errorMessage(error,);
-          log().error("Failed to get NSFW preferences", error instanceof Error ? error : undefined,);
-          return jsonError(msg, 500,);
+          return moderationServerError("get NSFW preferences failed", error,);
         }
       }, { params: userIdParam, response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
       .put(`${prefix}/nsfw/moderation/preferences/:userId`, async (ctx,) => {
@@ -80,8 +78,7 @@ export function preferencesRoutes(opts: HandlerOpts, prefix = "/api",) {
           const prefs = await svc.updatePreferences(ctx.params.userId, ctx.body,);
           return jsonResponse({ ...SuccessResponse, data: prefs, },);
         } catch (error: unknown) {
-          const msg = errorMessage(error,);
-          return jsonError(msg, 500,);
+          return moderationServerError("update NSFW preferences failed", error,);
         }
       }, { params: userIdParam, body: updatePrefsBody, response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
   );

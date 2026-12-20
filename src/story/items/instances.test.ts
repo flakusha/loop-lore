@@ -222,7 +222,7 @@ describe("ItemsService.transfer", () => {
     expect(destRow?.quantity,).toBe(6,);
   });
 
-  test("a stale destination credit fails instead of clobbering the winner", async () => {
+  test("concurrent transfers into an existing destination conserve the total", async () => {
     const item = uid();
     const dest = uid();
     const srcA = uid();
@@ -233,9 +233,41 @@ describe("ItemsService.transfer", () => {
     await insertWorldItems(db, worldId, item, { id: srcB, location_id: locationB, quantity: 3, } as never,);
     const svc = new ItemsService(db,);
 
-    // Seed the shared destination row, then simulate a loser holding its
-    // pre-image: bump the row after the loser read it, so the loser's
-    // `quantity = <observed>` predicate touches 0 rows.
+    // Seed the shared destination row, then race two credits into it: the
+    // relative increment must add both grants to the seeded quantity in
+    // one row - a loser must never debit its source without crediting.
+    await insertWorldItems(db, worldId, item, { location_id: dest, quantity: 2, } as never,);
+    const [first, second,] = await Promise.all([
+      svc.transfer(srcA, worldId, 3, dest,),
+      svc.transfer(srcB, worldId, 3, dest,),
+    ],);
+
+    expect(first.success,).toBe(true,);
+    expect(second.success,).toBe(true,);
+
+    const destRows = await db
+      .selectFrom("world_items",)
+      .select("quantity",)
+      .where("item_id", "=", item,)
+      .where("location_id", "=", dest,)
+      .execute();
+
+    expect(destRows,).toHaveLength(1,);
+    expect(destRows[0]?.quantity,).toBe(8,);
+  });
+
+  test("a destination bumped after seeding is incremented, not clobbered", async () => {
+    const item = uid();
+    const dest = uid();
+    const srcA = uid();
+    await insertItems(db, worldId, "Rations", "consumable", { id: item, } as never,);
+    await insertLocations(db, worldId, "Dest", { id: dest, } as never,);
+    await insertWorldItems(db, worldId, item, { id: srcA, location_id: locationA, quantity: 3, } as never,);
+    const svc = new ItemsService(db,);
+
+    // Seed the shared destination row (quantity 1), then bump it to 11 as
+    // a concurrent grant would: the next credit must add to 11, not
+    // overwrite the row from a stale pre-image.
     await svc.transfer(srcA, worldId, 1, dest,);
     const observed = await db
       .selectFrom("world_items",)
@@ -250,15 +282,8 @@ describe("ItemsService.transfer", () => {
       .where("id", "=", observed.id,)
       .execute();
 
-    const stale = await db
-      .updateTable("world_items",)
-      .set({ quantity: observed.quantity + 3, },)
-      .where("id", "=", observed.id,)
-      .where("world_id", "=", worldId,)
-      .where("quantity", "=", observed.quantity,)
-      .executeTakeFirst();
-
-    expect(Number(stale.numUpdatedRows ?? 0,),).toBe(0,);
+    const res = await svc.transfer(srcA, worldId, 2, dest,);
+    expect(res.success,).toBe(true,);
 
     const destRow = await db
       .selectFrom("world_items",)
@@ -266,7 +291,7 @@ describe("ItemsService.transfer", () => {
       .where("id", "=", observed.id,)
       .executeTakeFirst();
 
-    expect(destRow?.quantity,).toBe(observed.quantity + 10,);
+    expect(destRow?.quantity,).toBe(observed.quantity + 10 + 2,);
   });
 });
 

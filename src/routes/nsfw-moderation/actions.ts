@@ -17,8 +17,8 @@
 import { Elysia, } from "elysia";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { errorMessage, jsonError, jsonResponse, } from "../http-utils";
-import { blockBody, modBody, requireModerationAction, unblockBody, } from "./shared";
+import { jsonError, jsonResponse, } from "../http-utils";
+import { blockBody, modBody, moderationClientError, requireModerationAction, unblockBody, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 const PERFORMED_BY_REJECT = "performedBy must be derived from the authenticated session, not the request body.";
@@ -46,7 +46,7 @@ async function runModerationAction(
   try {
     return await run(auth, ctx.body,);
   } catch (error: unknown) {
-    return jsonError(errorMessage(error,), 400,);
+    return moderationClientError("moderation action failed", error,);
   }
 }
 
@@ -71,7 +71,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const block = await svc.blockUser(targetUserId, auth, reason,);
           return jsonResponse({ ...SuccessResponse, data: block, },);
         },),
-      { body: blockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: blockBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     )
     .post(
       `${prefix}/nsfw/moderation/unblock`,
@@ -81,7 +81,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unblockUser(targetUserId, auth, "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: unblockBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: unblockBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     )
     .post(
       `${prefix}/nsfw/moderation/ban`,
@@ -91,7 +91,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const ban = await svc.banUser(targetUserId, auth, reason,);
           return jsonResponse({ ...SuccessResponse, data: ban, },);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     )
     .post(
       `${prefix}/nsfw/moderation/unban`,
@@ -101,7 +101,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unbanUser(targetUserId, auth, reason ?? "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     )
     .post(
       `${prefix}/nsfw/moderation/shadow`,
@@ -111,7 +111,7 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           const shadow = await svc.shadowUser(targetUserId, auth, reason ?? "",);
           return jsonResponse({ ...SuccessResponse, data: shadow, },);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     )
     .post(
       `${prefix}/nsfw/moderation/unshadow`,
@@ -121,6 +121,6 @@ export function actionsRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.unshadowUser(targetUserId, auth, reason ?? "",);
           return jsonResponse(SuccessResponse,);
         },),
-      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, }, },
+      { body: modBody, response: { 200: SuccessResponse, 400: ErrorResponse, 500: ErrorResponse, }, },
     );
 }

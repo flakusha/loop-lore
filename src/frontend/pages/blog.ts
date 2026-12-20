@@ -34,6 +34,8 @@ interface FlatComment {
 /** Alpine component state for the blog view (blog.html). */
 interface BlogPageState {
   store: BlogState;
+  /** Monotonic selection guard: a stale selectPost chain must not set `following`. */
+  selectSeq: number;
   selectedPostId: string | null;
   replyTo: string | null;
   commentBody: string;
@@ -68,6 +70,7 @@ interface BlogPageState {
 globalThis.blogPage = function(): BlogPageState {
   return {
     store: blogStore,
+    selectSeq: 0,
     selectedPostId: null as string | null,
     replyTo: null as string | null,
     commentBody: "",
@@ -102,18 +105,26 @@ globalThis.blogPage = function(): BlogPageState {
      * @returns {Promise<void>}
      */
     async selectPost(id: string,) {
+      const seq = ++this.selectSeq;
       this.selectedPostId = id;
       this.replyTo = null;
       this.showCreate = false;
       await this.store.loadPost(id,);
+      if (seq !== this.selectSeq) { return; }
       const post = this.store._blogPost;
       const authorId = post !== null && post.id === id
         ? post.author_id
         : this.store._blogPosts.find((p,) => p.id === id)?.author_id;
 
       await this.store.listComments(id,);
+      if (seq !== this.selectSeq) { return; }
       await this.store.loadSources(id,);
-      this.following = authorId === undefined ? false : await this.store.getFollowStatus(authorId,);
+      if (seq !== this.selectSeq) { return; }
+      const following = authorId === undefined ? false : await this.store.getFollowStatus(authorId,);
+      // A newer selectPost may have run while this chain awaited — its post is
+      // the one on screen, so this chain must not write the follow button.
+      if (seq !== this.selectSeq) { return; }
+      this.following = following;
     },
 
     /**

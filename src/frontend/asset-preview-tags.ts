@@ -27,18 +27,32 @@ interface TagProposition {
   provenance: "alt_text" | "filename";
 }
 
+/** Monotonic tags-panel request id: a slow earlier render must not paint over
+ * the asset opened last; last asset rendered per panel element guards the
+ * mutation-refresh path (submit/remove/rename/dismiss) after a switch. */
+let tagsSeq = 0;
+const panelAsset = new WeakMap<HTMLElement, string>();
+
 /**
  * Render the tag chips, input, and proposition feed into the preview modal.
  * @param assetId
  */
-export async function renderTagsPanel(assetId: string,): Promise<void> {
+export async function renderTagsPanel(assetId: string, isCurrent?: () => boolean,): Promise<void> {
   const panel = document.querySelector<HTMLElement>("[data-field='tags-panel']",);
   if (!panel) { return; }
+  // Mutation-refresh calls (no isCurrent) must not repaint after the preview
+  // switched to another asset; authoritative opens (isCurrent) claim the panel.
+  if (!isCurrent && panelAsset.get(panel,) !== undefined && panelAsset.get(panel,) !== assetId) { return; }
+  panelAsset.set(panel, assetId,);
+  const seq = ++tagsSeq;
+  const current = () => seq === tagsSeq && (isCurrent?.() ?? true);
 
   const [tagsOutcome, propOutcome,] = await Promise.allSettled([
     feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,),
     feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,),
   ],);
+
+  if (!current()) { return; }
 
   // A failed /tags read must be visible — swallowing it into an empty list
   // read as "no tags". Propositions degrade independently: a failed
@@ -63,6 +77,7 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
     propositions = ((propositionsPayload as any)?.propositions as TagProposition[] | undefined) ?? [];
   }
 
+  if (!current()) { return; }
   // eslint-disable-next-line no-restricted-syntax -- every tag/scope/provenance interpolation escapeHtml-d; rest is static form markup
   panel.innerHTML = `<div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);">
     <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2)">${

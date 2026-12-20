@@ -32,7 +32,7 @@ export async function loadGallerySearchViewModel(
   const entityType = params.get("entityType",) ?? null;
   const entityId = params.get("entityId",) ?? null;
   const tag = params.get("tag",) ?? null;
-  const page = Math.max(Number(params.get("page",) ?? "1",) || 1, 1,);
+  const page = Math.max(Math.floor(Number(params.get("page",) ?? "1",) || 1,), 1,);
   const isAdmin = can(actorRole ?? null, "admin.character",);
 
   let qb = database

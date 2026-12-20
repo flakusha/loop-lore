@@ -24,6 +24,10 @@ import "../character-growth-editor";
 
 const log = rootLog.child({ module: "characters-page", },);
 
+/** Monotonic card-selection guard: a slow earlier actor fetch must not
+ * populate the modal after a newer card was opened. */
+let selectSeq = 0;
+
 export function filterCharacters() {
   const query = document.querySelector<HTMLInputElement>("#character-search",)?.value ?? "";
   filterCards({
@@ -84,6 +88,9 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
   if (!moodSection) { return; }
   const mood = await fetchMood(id,);
   if (!mood) { return; }
+  // A newer card may have been populated while mood fetched (its sync paint
+  // rewrites data-id); never paint this character's mood over that one.
+  if (modal.querySelector("[data-action='start-chat']",)?.getAttribute("data-id",) !== id) { return; }
   moodSection.style.display = "block";
   const emojiEl = modal.querySelector<HTMLElement>("[data-field='mood-emoji']",);
   const labelEl = modal.querySelector<HTMLElement>("[data-field='mood-label']",);
@@ -102,6 +109,7 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
 export { unlinkCharacterAsset, };
 
 export async function selectCharacterCard(id: string,) {
+  const seq = ++selectSeq;
   const modal = await ensureModal();
   if (!modal) {
     showToast("error", t("toasts.characterDetailUnavailable",),);
@@ -126,6 +134,7 @@ export async function selectCharacterCard(id: string,) {
     return;
   }
 
+  if (seq !== selectSeq) { return; }
   try {
     await populateModal(modal, char, id,);
   } catch {

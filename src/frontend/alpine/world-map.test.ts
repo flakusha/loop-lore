@@ -133,6 +133,28 @@ describeOrSkip("world-map-zones", () => {
     expect(s.resolveError,).toBe(false,);
   });
 
+  test("pick ignores a slow earlier resolve arriving after a newer pick", async () => {
+    let releaseSlow: (res: Response,) => void = () => {};
+    const slow = new Promise<Response>((resolve,) => {
+      releaseSlow = resolve;
+    },);
+    let calls = 0;
+    fetchFn = async () => {
+      calls++;
+      return calls === 1 ? slow : Response.json({ data: { ...ZONE, name: "FastZone", }, },);
+    };
+
+    const s = state();
+    const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 60, }), };
+    const group = { map: MAP, zones: [], };
+    const stalePick = s.pick({ clientX: 25, clientY: 30, currentTarget: target, } as unknown as MouseEvent, group,);
+    await s.pick({ clientX: 35, clientY: 30, currentTarget: target, } as unknown as MouseEvent, group,);
+    releaseSlow(Response.json({ data: { ...ZONE, name: "SlowZone", }, },),);
+    await stalePick;
+
+    expect(s.resolvedZone,).toBe("FastZone",);
+  });
+
   test("pick reports off-map and error picks", async () => {
     fetchFn = async () => Response.json({ data: null, },);
     const s = state();

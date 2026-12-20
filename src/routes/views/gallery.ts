@@ -173,7 +173,7 @@ export async function loadGalleryGridViewModel(
   const isAdmin = can(actorRole ?? null, "admin.character",);
   const entityTypeParam = params?.get("entityType",) ?? null;
   const entityId = params?.get("entityId",) ?? null;
-  const page = Math.max(Number(params?.get("page",) ?? "1",) || 1, 1,);
+  const page = Math.max(Math.floor(Number(params?.get("page",) ?? "1",) || 1,), 1,);
 
   let qb = database
     .selectFrom("assets",)

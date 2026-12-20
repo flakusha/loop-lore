@@ -140,8 +140,18 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             },);
           }
 
+          let backupPath: string;
           try {
-            const backupPath = resolveBackupPath(dir, ctx.body.name,);
+            backupPath = resolveBackupPath(dir, ctx.body.name,);
+          } catch {
+            return jsonError({
+              message: "Backup not found or invalid name",
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
+
+          try {
             const result = await restoreDbBackup({
               backupPath,
               livePath: liveDbPath(opts.config.server,),
@@ -162,17 +172,21 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               preRestoreBackup: result.preRestoreBackup,
             },);
           } catch (error) {
-            log().error("Database restore failed", asError(error,),);
-            const message = error instanceof InvalidSnapshotError
-              ? (error.message.startsWith("Refusing to restore an OpenWebUI database",)
-                ? `Restore failed: ${error.message}`
-                : "Restore failed: snapshot is not a valid SQLite database")
-              : `Restore failed: ${asError(error,).message}`;
+            if (error instanceof InvalidSnapshotError) {
+              return jsonError({
+                message: error.message.startsWith("Refusing to restore an OpenWebUI database",)
+                  ? `Restore failed: ${error.message}`
+                  : "Restore failed: snapshot is not a valid SQLite database",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
+            }
 
+            log().error("Database restore failed", asError(error,),);
             return jsonError({
-              message,
-              status: HttpStatus.BadRequest,
-              code: ErrorCode.BadRequest,
+              message: "Restore failed",
+              status: HttpStatus.InternalServerError,
+              code: ErrorCode.ServerError,
             },);
           }
         },);
@@ -186,6 +200,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           },),
           400: ErrorResponse,
           403: ErrorResponse,
+          500: ErrorResponse,
         },
       },)
       .get(`${prefix}/admin/db/backup/:name`, async (ctx,) => {

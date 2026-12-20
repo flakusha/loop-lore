@@ -13,6 +13,12 @@ const log = rootLog.child({ module: "blog", },);
 
 export type { BlogComment, BlogPost, BlogSource, BlogState, } from "./blog-types";
 
+/**
+ * Monotonic detail guard: the newest post-detail read wins, so a slow earlier
+ * response can never overwrite the comments/sources of the post now on screen.
+ */
+let detailSeq = 0;
+
 const dispatch: BlogState["$dispatch"] = (event, detail,) => {
   document.dispatchEvent(new CustomEvent(event, { detail, },),);
 };
@@ -83,18 +89,20 @@ export const blogStore: BlogState = {
    * @returns {Promise<void>}
    */
   async loadPost(id: string,) {
+    const seq = ++detailSeq;
     this._blogLoading = true;
     this._blogError = "";
     try {
-      const res = await apiFetch(`/api/v1/blog/posts/${id}`,);
+      const res = await apiFetch(`/api/v1/blog/posts/${encodeURIComponent(id,)}`,);
       if (!res.ok) { throw new Error(t("errors.notFound",),); }
       const data: unknown = await safeResponseJson(res,) as any;
       if (data === null) { throw new Error("Malformed JSON response",); }
+      if (seq !== detailSeq) { return; }
       this._blogPost = Array.isArray(data,) ? null : ((data as { post?: BlogPost }).post ?? (data as BlogPost));
     } catch (e) {
-      this._blogError = asError(e,).message;
+      if (seq === detailSeq) { this._blogError = asError(e,).message; }
     } finally {
-      this._blogLoading = false;
+      if (seq === detailSeq) { this._blogLoading = false; }
     }
   },
 
@@ -138,7 +146,7 @@ export const blogStore: BlogState = {
   async createComment(postId: string, body: string, parent_comment_id?: string,) {
     this._blogError = "";
     try {
-      const res = await apiFetch(`/api/v1/blog/posts/${postId}/comments`, {
+      const res = await apiFetch(`/api/v1/blog/posts/${encodeURIComponent(postId,)}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: jsonBody({ body, parent_comment_id, },),
@@ -160,16 +168,18 @@ export const blogStore: BlogState = {
    * @returns {Promise<void>}
    */
   async listComments(postId: string,) {
+    const seq = ++detailSeq;
     try {
-      const res = await apiFetch(`/api/v1/blog/posts/${postId}/comments`,);
+      const res = await apiFetch(`/api/v1/blog/posts/${encodeURIComponent(postId,)}/comments`,);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
       const data: unknown = await safeResponseJson(res,) as any;
       if (data === null) { throw new Error("Malformed JSON response",); }
+      if (seq !== detailSeq) { return; }
       this._blogComments = Array.isArray(data,)
         ? (data as BlogComment[])
         : ((data as { comments?: BlogComment[] }).comments ?? []);
     } catch (e) {
-      this._blogError = asError(e,).message;
+      if (seq === detailSeq) { this._blogError = asError(e,).message; }
     }
   },
 
@@ -181,7 +191,7 @@ export const blogStore: BlogState = {
   async followAuthor(authorId: string,) {
     this._blogError = "";
     try {
-      const res = await apiFetch(`/api/v1/blog/follow/${authorId}`, { method: "POST", },);
+      const res = await apiFetch(`/api/v1/blog/follow/${encodeURIComponent(authorId,)}`, { method: "POST", },);
       if (!res.ok) { throw new Error(t("errors.createFailed",),); }
       this._blogFollowStatus[authorId] = true;
       this.$dispatch("blog-follow-changed", { authorId, following: true, },);
@@ -198,7 +208,7 @@ export const blogStore: BlogState = {
   async unfollowAuthor(authorId: string,) {
     this._blogError = "";
     try {
-      const res = await apiFetch(`/api/v1/blog/follow/${authorId}`, { method: "DELETE", },);
+      const res = await apiFetch(`/api/v1/blog/follow/${encodeURIComponent(authorId,)}`, { method: "DELETE", },);
       if (!res.ok) { throw new Error(t("errors.createFailed",),); }
       this._blogFollowStatus[authorId] = false;
       this.$dispatch("blog-follow-changed", { authorId, following: false, },);
@@ -213,7 +223,7 @@ export const blogStore: BlogState = {
    */
   async getFollowStatus(authorId: string,) {
     try {
-      const res = await apiFetch(`/api/v1/blog/follow/${authorId}/status`,);
+      const res = await apiFetch(`/api/v1/blog/follow/${encodeURIComponent(authorId,)}/status`,);
       if (!res.ok) { return this._blogFollowStatus[authorId] ?? false; }
       const data = await safeResponseJson(res,) as { following?: boolean };
       if (data === null) { throw new Error("Malformed JSON response",); }
@@ -231,14 +241,16 @@ export const blogStore: BlogState = {
    * @returns {Promise<void>}
    */
   async loadSources(postId: string,) {
+    const seq = ++detailSeq;
     try {
-      const res = await apiFetch(`/api/v1/blog/posts/${postId}/sources`,);
+      const res = await apiFetch(`/api/v1/blog/posts/${encodeURIComponent(postId,)}/sources`,);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
       const data = await safeResponseJson(res,) as { sources?: BlogSource[] };
       if (data === null) { throw new Error("Malformed JSON response",); }
+      if (seq !== detailSeq) { return; }
       this._blogSources = data.sources ?? [];
     } catch (e) {
-      this._blogError = asError(e,).message;
+      if (seq === detailSeq) { this._blogError = asError(e,).message; }
     }
   },
 };

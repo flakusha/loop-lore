@@ -182,4 +182,27 @@ describe("loadCharacterGallery", () => {
 
     expect(gallery.innerHTML,).toContain("Failed to load gallery.",);
   });
+
+  test("a slow earlier gallery load does not paint over the newer character", async () => {
+    let releaseSlow: (res: Response,) => void = () => {};
+    const slow = new Promise<Response>((resolve,) => {
+      releaseSlow = resolve;
+    },);
+    Object.assign(globalThis, {
+      fetch: async (url: string,) => {
+        if (url.includes("/actors/a1/",)) { return slow; }
+        return new Response(JSON.stringify([{ assetId: "av2", id: "2", label: "Newer", },],), { status: 200, },);
+      },
+    },);
+
+    const gallery = gallerySlot();
+    const modal = modalWithGallery(gallery,);
+    const staleLoad = loadCharacterGallery(modal, "a1",);
+    await loadCharacterGallery(modal, "a2",);
+    releaseSlow(new Response(JSON.stringify([{ assetId: "av1", id: "1", label: "Stale", },],), { status: 200, },),);
+    await staleLoad;
+
+    expect(gallery.innerHTML,).toContain("Newer",);
+    expect(gallery.innerHTML,).not.toContain("Stale",);
+  });
 });

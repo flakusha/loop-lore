@@ -978,4 +978,19 @@ describe("branch navigation (FEAT-046)", () => {
     ok(await switchActiveBranch(tdb.db, { chatId, branchId, actorId: ownerId, },),);
     expect(await getMessagesForBranch(tdb.db, chatId, branchId, ownerId,),).toEqual([aId, bId, cId,],);
   });
+
+  test("concurrent regens with different styles allocate distinct swipe indexes", async () => {
+    const chatId = await newChat("SwipeRace",);
+    const aId = await msg(chatId, "A",);
+    const bId = await msg(chatId, "B", aId,);
+
+    const [one, two,] = await Promise.all([
+      regenerateMessageVariant(tdb.db, { chatId, messageId: bId, userId: ownerId, userRole: null, style: "noir", },),
+      regenerateMessageVariant(tdb.db, { chatId, messageId: bId, userId: ownerId, userRole: null, style: "poetic", },),
+    ],);
+
+    if (!("ok" in one) || !("ok" in two)) { throw new Error("concurrent regen failed",); }
+    expect(one.variantMessageId,).not.toBe(two.variantMessageId,);
+    expect(one.swipeIndex,).not.toBe(two.swipeIndex,);
+  });
 });

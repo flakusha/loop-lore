@@ -37,6 +37,8 @@ interface WorldMapZonesState extends ZoneEditorState {
   /** Map the last pick was made on; null before the first pick. */
   resolvedMap: string | null;
   resolveError: boolean;
+  /** Monotonic pick guard: only the latest tile pick may set resolvedZone. */
+  pickSeq: number;
   init(): Promise<void>;
   svgInner(group: MapZoneGroup,): string;
   pick(event: MouseEvent, group: MapZoneGroup,): Promise<void>;
@@ -66,6 +68,7 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
     resolvedZone: null,
     resolvedMap: null,
     resolveError: false,
+    pickSeq: 0,
 
     async init() {
       try {
@@ -124,6 +127,7 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
       const x = Math.floor((event.clientX - rect.left) / rect.width * group.map.width,);
       const y = Math.floor((event.clientY - rect.top) / rect.height * group.map.height,);
 
+      const seq = ++this.pickSeq;
       this.resolveError = false;
       this.resolvedMap = group.map.name;
       this.resolvedZone = null;
@@ -132,6 +136,7 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
           `${encodeURIComponent(group.map.id,)}/zone-at?x=${x}&y=${y}&z=0`;
 
         const res = await feFetch(url,);
+        if (seq !== this.pickSeq) { return; }
         if (!res.ok) {
           this.resolveError = true;
           return;
@@ -139,9 +144,11 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
 
         const zoneBody = (await safeResponseJson(res,)) as { data: ZoneWire | null }; // ZoneAtPointResponse envelope
         if (zoneBody === null) { throw new Error("Malformed JSON response",); }
+        if (seq !== this.pickSeq) { return; }
         this.resolvedZone = zoneBody.data?.name ?? null;
       } catch (error) {
         log.warn("zone-at resolve failed", { error: String(error,), },);
+        if (seq !== this.pickSeq) { return; }
         this.resolveError = true;
       }
     },

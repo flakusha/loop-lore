@@ -24,6 +24,8 @@ globalThis.questsPage = function() {
     page: 1,
     pageSize: 20,
     total: 0,
+    /** Monotonic load guard: rapid paging must not paint a stale page. */
+    loadSeq: 0,
 
     showCreateForm: false,
     createName: "",
@@ -46,7 +48,7 @@ globalThis.questsPage = function() {
         // Verify the world exists before rendering — a stale/deleted id
         // in the URL must not force a blank quests page.
         try {
-          const wRes = await feFetch(`/api/v1/worlds/${this.worldId}`, {
+          const wRes = await feFetch(`/api/v1/worlds/${encodeURIComponent(this.worldId,)}`, {
             headers: { Accept: "application/json", },
           },);
 
@@ -80,29 +82,32 @@ globalThis.questsPage = function() {
 
     goToWorld(id: string,) {
       if (!id) { return; }
-      globalThis.location.search = `?worldId=${id}`;
+      globalThis.location.search = `?worldId=${encodeURIComponent(id,)}`;
     },
 
     async loadQuests() {
+      const seq = ++this.loadSeq;
       this.loading = true;
       try {
         const res = await feFetch(
-          `/api/v1/worlds/${this.worldId}/quests?page=${this.page}&pageSize=${this.pageSize}`,
+          `/api/v1/worlds/${encodeURIComponent(this.worldId,)}/quests?page=${this.page}&pageSize=${this.pageSize}`,
           { headers: { Accept: "application/json", }, },
         );
 
         if (res.ok) {
           const data = await safeResponseJson(res,) as any;
           if (data === null) { throw new Error("Malformed JSON response",); }
+          if (seq !== this.loadSeq) { return; }
           this.quests = data.data || [];
           this.total = data.total || 0;
         }
 
         if (!this.worldName) {
-          const wRes = await feFetch(`/api/v1/worlds/${this.worldId}`, {
+          const wRes = await feFetch(`/api/v1/worlds/${encodeURIComponent(this.worldId,)}`, {
             headers: { Accept: "application/json", },
           },);
 
+          if (seq !== this.loadSeq) { return; }
           if (wRes.ok) {
             const wData = await safeResponseJson(wRes,) as any;
             if (wData === null) { throw new Error("Malformed JSON response",); }
@@ -110,9 +115,9 @@ globalThis.questsPage = function() {
           }
         }
       } catch {
-        showToast("error", t("toasts.failedLoadQuests",),);
+        if (seq === this.loadSeq) { showToast("error", t("toasts.failedLoadQuests",),); }
       } finally {
-        this.loading = false;
+        if (seq === this.loadSeq) { this.loading = false; }
       }
     },
 
@@ -132,7 +137,7 @@ globalThis.questsPage = function() {
           priority: Number(this.createPriority,) || 5,
         };
 
-        const res = await feFetch(`/api/v1/worlds/${this.worldId}/quests`, {
+        const res = await feFetch(`/api/v1/worlds/${encodeURIComponent(this.worldId,)}/quests`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody(body,),
@@ -155,7 +160,7 @@ globalThis.questsPage = function() {
     async deleteQuest(questId: string,) {
       if (this.confirmDeleteQuest !== questId) { return; }
       try {
-        const res = await feFetch(`/api/v1/quests/${questId}`, { method: "DELETE", },);
+        const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}`, { method: "DELETE", },);
         if (res.ok) {
           showToast("success", t("toasts.questDeleted",),);
           this.confirmDeleteQuest = "";
@@ -201,7 +206,7 @@ globalThis.questsPage = function() {
 
     async saveQuest(questId: string,) {
       try {
-        const res = await feFetch(`/api/v1/quests/${questId}`, {
+        const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({
@@ -225,7 +230,7 @@ globalThis.questsPage = function() {
 
     async advanceQuest(questId: string,) {
       try {
-        const res = await feFetch(`/api/v1/quests/${questId}/progress`, {
+        const res = await feFetch(`/api/v1/quests/${encodeURIComponent(questId,)}/progress`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({ delta: Number(this.advanceDelta,) || 1, },),

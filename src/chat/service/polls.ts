@@ -411,21 +411,39 @@ export async function votePoll(
     };
   }
 
-  if (poll.multi === 0) {
-    // Single choice: replace the voter's previous option atomically so two
-    // concurrent votes cannot both land or drop a vote (the unique constraint
-    // on (poll_id, user_id, option_idx) makes the insert the sole authority).
-    await database.transaction().execute(async (trx,) => {
+  // Re-check closed state inside the write transaction: the check above
+  // is a stale read by the time a multi-choice insert (or the single-
+  // choice replace) lands, so a poll closed in between would still take
+  // the vote. Single choice also replaces the previous option atomically
+  // so two concurrent votes cannot both land or drop a vote (the unique
+  // constraint on (poll_id, user_id, option_idx) makes the insert the
+  // sole authority).
+  const closedNow = await database.transaction().execute(async (trx,) => {
+    const fresh = await trx
+      .selectFrom("message_polls",)
+      .select(["closed_at", "closes_at",],)
+      .where("id", "=", poll.id,)
+      .executeTakeFirst();
+
+    if (!fresh || isPollClosed(fresh.closed_at, fresh.closes_at,)) { return true; }
+
+    if (poll.multi === 0) {
       await trx
         .deleteFrom("poll_votes",)
         .where("poll_id", "=", poll.id,)
         .where("user_id", "=", userId,)
         .execute();
+    }
 
-      await insertPollVote(trx, poll.id, userId, optionIdx,);
-    },);
-  } else {
-    await insertPollVote(database, poll.id, userId, optionIdx,);
+    await insertPollVote(trx, poll.id, userId, optionIdx,);
+    return false;
+  },);
+
+  if (closedNow) {
+    return {
+      ok: false,
+      error: { code: "conflict", message: "Poll is closed", },
+    };
   }
 
   return await hydratePollResult(database, poll.id, messageId, userId,);

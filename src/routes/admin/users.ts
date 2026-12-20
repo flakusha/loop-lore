@@ -183,6 +183,13 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             // Capture the prior role for the audit row (TASK-032).
             const prior = await db.selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
+            if (!prior) {
+              return jsonError({
+                message: requestAuth(ctx,).t?.("admin.userNotFound",) ?? "User not found",
+                status: HttpStatus.NotFound,
+                code: ErrorCode.NotFound,
+              },);
+            }
 
             // Keep the count guard and the role write in one transaction:
             // SQLite serializes writers, so two concurrent demotions cannot

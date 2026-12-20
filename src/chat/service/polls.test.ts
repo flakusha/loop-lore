@@ -358,13 +358,13 @@ describe("votePoll", () => {
       }
     });
 
-    it("keeps the multi-choice path outside any transaction", async () => {
+    it("runs the multi-choice path inside one transaction (closed re-check)", async () => {
       const messageId = await seedOpenPoll(true,);
       const spy = countTransactionCalls();
       try {
         const result = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },);
         expect(result.ok,).toBe(true,);
-        expect(spy.calls(),).toBe(0,);
+        expect(spy.calls(),).toBe(1,);
       } finally {
         spy.restore();
       }

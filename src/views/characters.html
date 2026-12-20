@@ -51,7 +51,11 @@
 <div class="app-layout">
   <main class="main-content">
     <div class="chat-area" style="overflow-y: auto">
-      <div class="list-toolbar" x-data="{ view: localStorage.getItem('character-view') || 'grid' }">
+      <div
+        class="list-toolbar"
+        x-data="{ view: localStorage.getItem('character-view') || 'grid' }"
+        x-init="document.getElementById('character-grid').className = view === 'grid' ? 'character-grid' : 'character-grid list-view'"
+      >
         <div
           data-search-url="/dynamic/characters/search"
           data-target-id="character-grid"

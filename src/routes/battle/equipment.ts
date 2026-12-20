@@ -14,7 +14,7 @@ import {
 } from "../../battle";
 import { jsonParseOr, } from "../../utils";
 import { SuccessResponse, } from "../../validation/schemas";
-import { internalError, jsonError, jsonResponse, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import { lootWritebackRoutes, } from "./loot-writeback";
 import type { HandlerOpts, } from "./types";
@@ -51,15 +51,28 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
       `${prefix}/battle/equipment/calculate-from-items`,
       async (ctx,) => {
         try {
+          const userId = requireUserId(ctx,);
+          if (typeof userId !== "string") { return userId; }
+
           const body = ctx.body as { itemIds: string[]; equipped?: Record<string, boolean> };
+
           if (!Array.isArray(body.itemIds,) || body.itemIds.length === 0) {
             return jsonError("itemIds must be a non-empty array", 400,);
           }
 
           const rows = await database
             .selectFrom("items",)
-            .select(["id", "name", "description", "category", "rarity", "properties",],)
-            .where("id", "in", body.itemIds,)
+            .innerJoin("worlds", "worlds.id", "items.world_id",)
+            .select([
+              "items.id",
+              "items.name",
+              "items.description",
+              "items.category",
+              "items.rarity",
+              "items.properties",
+            ],)
+            .where("items.id", "in", body.itemIds,)
+            .where("worlds.owner_id", "=", userId,)
             .execute();
 
           const byId = new Map<string, (typeof rows)[number]>();

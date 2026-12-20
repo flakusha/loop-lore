@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * NSFW Moderation — per-chat / per-world override, plus effective-NSFW lookup.
  */
-import { Elysia, t, } from "elysia";
-import { checkChatAccess, } from "../../chat/service";
-import { NsfwModerationService, } from "../../nsfw/moderation-service";
-import { notFound, } from "../../validation/middleware";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { errorMessage, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { requestAuth, } from "../http-utils/handler-context";
-import { requireModerationAction, } from "./shared";
 import type { HandlerOpts, } from "./types";
+import { Elysia, t, } from "elysia";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { NsfwModerationService, } from "../../nsfw/moderation-service";
+import { checkChatAccess, } from "../../chat/service";
+import { jsonResponse, requireUserId, } from "../http-utils";
+import { moderationServerError, requireModerationAction, } from "./shared";
+import { notFound, } from "../../validation/middleware";
+import { requestAuth, } from "../http-utils/handler-context";
 
 const nsfwOverrideBody = t.Object({
   override: t.Union([t.Literal("enabled",), t.Literal("disabled",), t.Null(),],),
@@ -48,7 +47,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse({ ...SuccessResponse, data: result, },);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 500,);
+          return moderationServerError("get effective NSFW failed", error,);
         }
       }, { params: t.Object({ chatId: t.String(), },), response: { 200: SuccessResponse, 500: ErrorResponse, }, },)
       .put(`${prefix}/nsfw/moderation/chat/:chatId`, async (ctx,) => {
@@ -69,7 +68,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.setChatNsfwOverride(ctx.params.chatId, override, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 500,);
+          return moderationServerError("set chat NSFW override failed", error,);
         }
       }, {
         params: t.Object({ chatId: t.String(), },),
@@ -84,7 +83,7 @@ export function overridesRoutes(opts: HandlerOpts, prefix = "/api",) {
           await svc.setWorldNsfwOverride(ctx.params.worldId, override, auth,);
           return jsonResponse(SuccessResponse,);
         } catch (error: unknown) {
-          return jsonError(errorMessage(error,), 500,);
+          return moderationServerError("set world NSFW override failed", error,);
         }
       }, {
         params: t.Object({ worldId: t.String(), },),

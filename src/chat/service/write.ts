@@ -90,46 +90,8 @@ export async function regenerateMessageVariant(
   // fresh sibling variant.
   const regenKey = regenIdempotencyKey(parentId, style,);
 
-  // Idempotency: a pending regen variant for this parent + style is reused.
-  const pending = parentId
-    ? await database
-      .selectFrom("messages",)
-      .select(["id", "swipe_index",],)
-      .where("chat_id", "=", chatId,)
-      .where("parent_id", "=", parentId,)
-      .where("idempotency_key", "=", regenKey,)
-      .where("status", "=", MessageStatus.Sending,)
-      .executeTakeFirst()
-    : undefined;
-
-  if (pending) {
-    return {
-      ok: true,
-      replayed: true,
-      variantMessageId: pending.id,
-      swipeIndex: pending.swipe_index ?? 0,
-      style: style ?? null,
-      parentId,
-      actorId: message.actor_id,
-    };
-  }
-
-  // Next swipe index among siblings sharing the same parent (style does NOT
-  // partition the sibling set — different styles are still swipe-alternatives).
-  let swipeIndex = 0;
-  if (parentId) {
-    const maxRow = await database
-      .selectFrom("messages",)
-      .select(database.fn.max("swipe_index",).as("max_idx",),)
-      .where("chat_id", "=", chatId,)
-      .where("parent_id", "=", parentId,)
-      .executeTakeFirst();
-
-    swipeIndex = (maxRow?.max_idx ?? -1) + 1;
-  }
-
   const variantMessageId = crypto.randomUUID();
-  const variantRow = {
+  const baseRow = {
     id: variantMessageId,
     chat_id: chatId,
     actor_id: message.actor_id,
@@ -147,33 +109,87 @@ export async function regenerateMessageVariant(
     outfit_id: message.outfit_id,
     status: MessageStatus.Sending,
     visibility: MessageVisibility.Visible,
-    swipe_index: swipeIndex,
     idempotency_key: regenKey,
   };
 
-  assertValidWrite("messages", variantRow,);
-  await database.insertInto("messages",).values(variantRow,).execute();
-  // FEAT-048: notify plugin event handlers that a sibling variant was created.
-  await emitPluginEvent(
-    registry.getAllEventHandlers(),
-    "message.variant.created",
-    {
-      chatId,
-      parentId,
-      variantMessageId,
-      swipeIndex,
-      actorId: message.actor_id,
-      style: style ?? null,
-    },
-  );
+  // Max+1 swipe allocation races a concurrent regen (different style, so
+  // the idempotency replay below misses it): both read the same max and
+  // the loser hits idx_messages_swipe_unique. Allocate inside a
+  // transaction and retry on that conflict only, mirroring branch-fork.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const created = await database.transaction().execute(async (tx,) => {
+        // Idempotency: a pending regen variant for this parent + style is reused.
+        const pending = parentId
+          ? await tx
+            .selectFrom("messages",)
+            .select(["id", "swipe_index",],)
+            .where("chat_id", "=", chatId,)
+            .where("parent_id", "=", parentId,)
+            .where("idempotency_key", "=", regenKey,)
+            .where("status", "=", MessageStatus.Sending,)
+            .executeTakeFirst()
+          : undefined;
 
-  return {
-    ok: true,
-    replayed: false,
-    variantMessageId,
-    swipeIndex,
-    style: style ?? null,
-    parentId,
-    actorId: message.actor_id,
-  };
+        if (pending) { return { replayedId: pending.id, swipeIndex: pending.swipe_index ?? 0, }; }
+
+        let swipeIndex = 0;
+        if (parentId) {
+          const maxRow = await tx
+            .selectFrom("messages",)
+            .select(database.fn.max("swipe_index",).as("max_idx",),)
+            .where("chat_id", "=", chatId,)
+            .where("parent_id", "=", parentId,)
+            .executeTakeFirst();
+
+          swipeIndex = (maxRow?.max_idx ?? -1) + 1;
+        }
+
+        const variantRow = { ...baseRow, swipe_index: swipeIndex, };
+        assertValidWrite("messages", variantRow,);
+        await tx.insertInto("messages",).values(variantRow,).execute();
+        return { replayedId: null, swipeIndex, };
+      },);
+
+      if (created.replayedId) {
+        return {
+          ok: true,
+          replayed: true,
+          variantMessageId: created.replayedId,
+          swipeIndex: created.swipeIndex,
+          style: style ?? null,
+          parentId,
+          actorId: message.actor_id,
+        };
+      }
+
+      // FEAT-048: notify plugin event handlers that a sibling variant was created.
+      await emitPluginEvent(
+        registry.getAllEventHandlers(),
+        "message.variant.created",
+        {
+          chatId,
+          parentId,
+          variantMessageId,
+          swipeIndex: created.swipeIndex,
+          actorId: message.actor_id,
+          style: style ?? null,
+        },
+      );
+
+      return {
+        ok: true,
+        replayed: false,
+        variantMessageId,
+        swipeIndex: created.swipeIndex,
+        style: style ?? null,
+        parentId,
+        actorId: message.actor_id,
+      };
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes("UNIQUE constraint failed",))) { throw error; }
+    }
+  }
+
+  return { code: "conflict", message: "Could not allocate a swipe index; retry", };
 }

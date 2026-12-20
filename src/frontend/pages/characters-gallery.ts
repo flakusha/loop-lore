@@ -18,6 +18,10 @@ import { showToast, t, } from "../ui";
 /** Gallery containers already wired with the delegated unlink listener. */
 const wiredContainers = new WeakSet<HTMLElement>();
 
+/** Per-container load sequence: switching characters must not let a slow
+ * earlier gallery paint over the character now in the modal. */
+const gallerySeqs = new WeakMap<HTMLElement, number>();
+
 /**
  * Unlink an asset from the character, then refresh the gallery tab.
  * @param btn - the unlink button (carries the actor + asset ids)
@@ -53,6 +57,9 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
   const container = $<HTMLElement>("[data-field='gallery']", modal,);
 
   if (!container) { return; }
+  const seq = (gallerySeqs.get(container,) ?? 0) + 1;
+  gallerySeqs.set(container, seq,);
+  const current = () => gallerySeqs.get(container,) === seq;
   // The gallery markup is injected as a string, so the unlink control is
   // wired here (delegated on the container) - it must not depend on a
   // global being present.
@@ -73,6 +80,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
     const avatars = (await safeResponseJson(resp,)) as (Array<{ id: string; assetId: string; label: string }>) | null;
     if (avatars === null) { throw new Error("Malformed JSON response",); }
 
+    if (!current()) { return; }
     if (!Array.isArray(avatars,) || avatars.length === 0) {
       // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
       container.innerHTML = "<div data-field='gallery-empty'>No linked assets.</div>";
@@ -80,6 +88,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
       return;
     }
 
+    if (!current()) { return; }
     // eslint-disable-next-line no-restricted-syntax -- av.assetId, av.label and id escapeHtml-d; rest is static gallery markup
     container.innerHTML = Array.from(
       avatars,
@@ -103,6 +112,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
     // freshly-rendered subtree (same idiom as characters.ts ensureModal).
     if (globalThis.Alpine) { globalThis.Alpine.initTree(container,); }
   } catch {
+    if (!current()) { return; }
     // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='gallery-empty'>Failed to load gallery.</div>";
   }

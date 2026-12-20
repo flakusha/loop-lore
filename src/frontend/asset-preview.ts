@@ -22,6 +22,13 @@ import { previewEscapeState, } from "./preview-escape";
 /** Module-singleton Escape/focus state; host document bound per open. */
 const escapeState = previewEscapeState();
 
+/**
+ * Monotonic open guard: the modal, its media body and its tag panel are
+ * singletons, so a slow earlier open must never paint over the asset the
+ * user opened last.
+ */
+let previewSeq = 0;
+
 interface PreviewAsset {
   id: string;
   filename?: string;
@@ -86,11 +93,14 @@ async function requestSignedUrl(assetId: string, action: string,): Promise<strin
 async function renderPreviewBody(
   body: HTMLElement,
   a: PreviewAsset,
+  seq: number,
 ): Promise<void> {
   let mediaSrc = `/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
   if (a.asset_type && ["image", "audio", "video",].includes(a.asset_type,)) {
     mediaSrc = (await requestSignedUrl(a.id, "raw",)) ?? mediaSrc;
   }
+
+  if (seq !== previewSeq) { return; }
 
   switch (a.asset_type) {
     case "image": {
@@ -135,21 +145,25 @@ async function renderPreviewBody(
  * @returns {Promise<void>}
  */
 export async function openAssetPreview(id: string,): Promise<void> {
+  const seq = ++previewSeq;
   try {
     const res = await feFetch(`/api/v1/assets/${encodeURIComponent(id,)}`,);
     if (!res.ok) { return; }
     const parsed = await safeResponseJson(res,) as any;
     if (parsed === null) { throw new Error("Malformed JSON response",); }
+    if (seq !== previewSeq) { return; }
     const a = parsed as PreviewAsset;
     globalThis.__previewAsset = a;
     const modal = await ensurePreviewModal();
-    if (!modal) { return; }
+    if (!modal || seq !== previewSeq) { return; }
     modal.querySelector("[data-field='filename']",)!.textContent = a.filename || "Asset";
     modal.querySelector("[data-field='mime']",)!.textContent = a.mime_type || "";
     modal.querySelector("[data-field='size']",)!.textContent = formatSize(a.size_bytes ?? 0,);
     const body = modal.querySelector<HTMLElement>("[data-field='preview-body']",)!;
-    await renderPreviewBody(body, a,);
-    await renderTagsPanel(id,);
+    await renderPreviewBody(body, a, seq,);
+    if (seq !== previewSeq) { return; }
+    await renderTagsPanel(id, () => seq === previewSeq,);
+    if (seq !== previewSeq) { return; }
     modal.classList.add("open",);
     escapeState.arm(document.activeElement as HTMLElement | null, document,);
   } catch {

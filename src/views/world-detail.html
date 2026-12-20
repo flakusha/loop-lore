@@ -47,7 +47,7 @@
   x-data="worldTimelineBar('{{worldId}}')"
   x-init="init()"
 >
-  <label class="timeline-label">{{t("worlds.timeline")}}</label>
+  <label class="timeline-label">{{{t("worlds.timeline")}}}</label>
   <div class="timeline-list" data-testid="timeline-list" role="listbox" :aria-label="t('worlds.timeline')">
     <template x-for="tl in timelines" :key="tl.id">
       <button

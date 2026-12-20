@@ -23,10 +23,15 @@ let _feFetch: typeof feFetch;
  * @param fetchFn
  * @returns {void}
  */
+/** Document listener is wired once; repeat init calls must not stack it. */
+let traitsWired = false;
+
 export function initTraits(fetchFn: typeof feFetch,) {
   _feFetch = fetchFn;
   // Wire slider display updates
   if (typeof document.addEventListener !== "function") { return; }
+  if (traitsWired) { return; }
+  traitsWired = true;
   document.addEventListener("input", (e,) => {
     const target = e.target as HTMLInputElement;
     if (target.type === "range") {
