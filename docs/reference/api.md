@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-445 of 1174 operations have no `summary`/`description` in the spec; those rows render as `—`.
+445 of 1179 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -875,10 +875,15 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/quests/{id} | Update quest |
 | POST | /api/v1/quests/{id}/progress | Update quest progress |
 | GET | /api/v1/quests/{id}/progress/{chatId} | Get quest progress by chat |
+| GET | /api/v1/rag/config | Get RAG query configuration |
+| GET | /api/v1/rag/documents | List RAG documents |
 | POST | /api/v1/rag/documents | — |
 | DELETE | /api/v1/rag/documents/{id} | Delete a RAG document |
 | GET | /api/v1/rag/documents/{id} | — |
 | POST | /api/v1/rag/documents/{id}/reindex | Reindex a RAG document |
+| GET | /api/v1/rag/history | Get RAG query history |
+| POST | /api/v1/rag/query | Query RAG documents |
+| POST | /api/v1/rag/query/stream | Query RAG documents (streaming) |
 | GET | /api/v1/rag/retrieve | — |
 | GET | /api/v1/rate-limit/status | — |
 | GET | /api/v1/reminders | List message reminders |

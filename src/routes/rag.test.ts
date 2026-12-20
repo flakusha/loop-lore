@@ -23,6 +23,12 @@ import { ragRoutes, } from "./rag";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 const BASE = "http://localhost";
 
 let db: Kysely<DB>;
@@ -401,6 +407,165 @@ describe("rag routes", () => {
     } finally {
       limiter.destroy();
     }
+  });
+});
+
+describe("rag query API (F6)", () => {
+  function queryJson(app: Elysia, body: Record<string, unknown>,): Promise<Response> {
+    return send(app, "/api/rag/query", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify(body,),
+    },);
+  }
+
+  function appWithLimiter(maxRequests: number,): { app: Elysia; destroy: () => void } {
+    const limiter = createRateLimiter({ windowMs: 60_000, maxRequests, },);
+    const app = new Elysia({ name: "test-rag-f6-limited", },)
+      .derive(() => ({ userId: ownerId, userRole: "user", }))
+      .use(ragRoutes({ database: db, queryLimiter: limiter, }, "/api",),) as unknown as Elysia;
+
+    return { app, destroy: () => limiter.destroy(), };
+  }
+
+  test("POST /query returns scoped chunks for the owning user", async () => {
+    const { documentId, } = await uploadDoc(worldId, "f6-city", "F6 City", "The drowned city lies beneath the tide.",);
+    const response = await queryJson(appAs(ownerId,), {
+      query: "drowned city",
+      scope: { worldId, },
+    },);
+
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as { chunks: Array<{ documentId: string; content: string }> };
+    expect(body.chunks.length,).toBeGreaterThan(0,);
+    expect(body.chunks[0]?.documentId,).toBe(documentId,);
+    expect(body.chunks[0]?.content,).toContain("drowned city",);
+  });
+
+  test("POST /query denies another user access to a private world scope", async () => {
+    await uploadDoc(worldId, "f6-secret", "Secret", "hidden tide charts of the drowned city",);
+    const response = await queryJson(appAs(otherId,), {
+      query: "drowned city",
+      scope: { worldId, },
+    },);
+
+    expect(response.status,).not.toBe(200,);
+    expect(await response.text(),).not.toContain("hidden tide charts",);
+  });
+
+  test("POST /query validation: query required, topK positive, scope required", async () => {
+    const app = appAs(ownerId,);
+    expect((await queryJson(app, { scope: { worldId, }, },)).status,).toBe(400,);
+    expect((await queryJson(app, { query: "x", topK: 0, scope: { worldId, }, },)).status,).toBe(400,);
+    expect((await queryJson(app, { query: "x", },)).status,).toBe(400,);
+  });
+
+  test("POST /query unauthenticated is rejected", async () => {
+    const response = await queryJson(appAs(null,), { query: "x", scope: { worldId, }, },);
+    expect(response.status,).toBe(401,);
+  });
+
+  test("query limiter returns 429 with Retry-After past the per-user budget", async () => {
+    await uploadDoc(worldId, "f6-limited", "Limited", "drowned city tide tables",);
+    const { app, destroy, } = appWithLimiter(2,);
+    try {
+      const body = { query: "drowned city", scope: { worldId, }, };
+      expect((await queryJson(app, body,)).status,).toBe(200,);
+      expect((await queryJson(app, body,)).status,).toBe(200,);
+      const blocked = await queryJson(app, body,);
+      expect(blocked.status,).toBe(429,);
+      expect(blocked.headers.get("retry-after",),).not.toBeNull();
+      expect(blocked.headers.get("x-ratelimit-limit",),).toBe("2",);
+    } finally {
+      destroy();
+    }
+  });
+
+  test("POST /query/stream emits SSE results then done", async () => {
+    await uploadDoc(worldId, "f6-stream", "Stream", "the tide comes in over the drowned city",);
+    const response = await send(appAs(ownerId,), "/api/rag/query/stream", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: JSON.stringify({ query: "drowned city", scope: { worldId, }, },),
+    },);
+
+    expect(response.status,).toBe(200,);
+    expect(response.headers.get("content-type",),).toContain("text/event-stream",);
+    const text = await response.text();
+    expect(text,).toContain("event: results",);
+    expect(text,).toContain("drowned city",);
+    expect(text,).toContain("event: done",);
+  });
+
+  test("GET /documents returns metadata-only scope-filtered page without chunk text", async () => {
+    const first = await uploadDoc(worldId, "f6-list-a", "List A", "alpha tide marker words",);
+    await uploadDoc(worldId, "f6-list-b", "List B", "beta tide marker words",);
+    await uploadDoc(otherWorldId, "f6-list-other", "Other", "gamma tide marker words",);
+
+    const response = await send(appAs(ownerId,), `/api/rag/documents?worldId=${worldId}&page=1&pageSize=1`,);
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as {
+      data: Array<Record<string, unknown>>;
+      pagination: { total: number; page: number; pageSize: number };
+    };
+
+    expect(body.pagination.total,).toBe(2,);
+    expect(body.pagination.pageSize,).toBe(1,);
+    expect(body.data.length,).toBe(1,);
+    expect(body.data[0]?.id,).toBeTypeOf("string",);
+    expect(JSON.stringify(body.data,),).not.toContain("alpha tide marker",);
+    expect(JSON.stringify(body.data,),).not.toContain("beta tide marker",);
+    expect(JSON.stringify(body.data,),).not.toContain("gamma tide marker",);
+    expect(first.documentId,).toBeTypeOf("string",);
+
+    const otherResponse = await send(appAs(ownerId,), `/api/rag/documents?worldId=${otherWorldId}`,);
+    const otherBody = await otherResponse.json() as {
+      data: Array<{ sourceId: string }>;
+      pagination: { total: number };
+    };
+
+    expect(otherBody.pagination.total,).toBe(1,);
+    expect(otherBody.data[0]?.sourceId ?? "",).toContain("f6-list-other",);
+  });
+
+  test("GET /documents denies list access to a private world the caller cannot access", async () => {
+    await uploadDoc(worldId, "f6-list-secret", "Secret", "hidden tide charts",);
+    const response = await send(appAs(otherId,), `/api/rag/documents?worldId=${worldId}`,);
+    expect(response.status,).not.toBe(200,);
+  });
+
+  test("GET /config exposes surface defaults and the query budget", async () => {
+    const response = await send(appAs(ownerId,), "/api/rag/config",);
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as {
+      topK: { default: number; max: number };
+      queryRateLimit: { windowMs: number; maxRequests: number };
+    };
+
+    expect(body.topK.default,).toBe(8,);
+    expect(body.queryRateLimit.maxRequests,).toBe(60,);
+  });
+
+  test("GET /history is ephemeral-empty and queries persist no rows or query text", async () => {
+    await uploadDoc(worldId, "f6-history", "History", "drowned city tide history fixture",);
+    const before = await db.selectFrom("rag_documents",).select((eb,) => eb.fn.countAll<number>().as("count",))
+      .executeTakeFirst();
+
+    const app = appAs(ownerId,);
+    const queryResponse = await queryJson(app, { query: "secret tide phrase", scope: { worldId, }, },);
+    expect(queryResponse.status,).toBe(200,);
+
+    const historyResponse = await send(app, "/api/rag/history",);
+    expect(historyResponse.status,).toBe(200,);
+    const historyText = await historyResponse.text();
+    expect(historyText,).not.toContain("secret tide phrase",);
+    const history = JSON.parse(historyText,) as { items: unknown[] };
+    expect(history.items,).toEqual([],);
+
+    const after = await db.selectFrom("rag_documents",).select((eb,) => eb.fn.countAll<number>().as("count",))
+      .executeTakeFirst();
+
+    expect(Number(after?.count ?? 0,),).toBe(Number(before?.count ?? 0,),);
   });
 });
 

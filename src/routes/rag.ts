@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 331
+// size-allow: 680
 
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
@@ -18,11 +18,21 @@ import { resolveRagConfig, } from "../config/sections/rag";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../middleware/rate-limit";
 import { createRagService, } from "../rag";
 import type { EmbedFn, IngestResult, RagScope, } from "../rag/ingest/types";
-import { safeJsonParse, } from "../utils";
+import { safeJsonParse, safeJsonStringify, } from "../utils";
+import {
+  ErrorResponse,
+  RagConfigResponse,
+  RagDocumentListQuery,
+  RagDocumentListResponse,
+  RagHistoryResponse,
+  RagQueryBody,
+  RagQueryResponse,
+} from "../validation/schemas";
 import {
   ErrorCode,
   HttpStatus,
   jsonError,
+  jsonPaginated,
   jsonResponse,
   notFoundResponse,
   requireUserId,
@@ -33,15 +43,28 @@ import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./worlds/access";
 
 import { Elysia, t, } from "elysia";
-import { ErrorResponse, } from "../validation/schemas";
 const MAX_ROUTE_TOP_K = 20;
+const DEFAULT_ROUTE_TOP_K = 8;
+const DEFAULT_LIST_PAGE = 1;
+const DEFAULT_LIST_PAGE_SIZE = 20;
+const MAX_LIST_PAGE_SIZE = 100;
 
-/** Route options: database plus an optional embed hook for semantic uploads. */
+/**
+ * Per-user query budget (RQ-5 pin: 60 queries/min/user, shared by POST
+ * /query and /query/stream). ponytail: fixed constants until the F4
+ * config section lands; RagRouteOpts.queryLimiter overrides in tests.
+ */
+const QUERY_LIMIT_WINDOW_MS = 60_000;
+const QUERY_LIMIT_MAX_REQUESTS = 60;
+
+/** Route options: database plus optional embed hook and query limiter. */
 export interface RagRouteOpts extends HandlerOpts {
   embed?: EmbedFn;
   config?: Config;
   /** Per-user upload limiter; defaults to the module singleton below. */
   uploadLimiter?: RateLimiter;
+  /** Per-user query limiter override (tests); defaults to the RQ-5 60/min bucket. */
+  queryLimiter?: RateLimiter;
 }
 
 // ponytail: 10 uploads/min/user constant; move to the F4 `rag` config section when it lands.
@@ -194,6 +217,81 @@ async function parseRagUpload(request: Request, maxBytes: number,): Promise<Pars
   },);
 }
 
+interface ParsedQuery {
+  query: string;
+  topK: number;
+  worldId?: string;
+  chatId?: string;
+}
+
+/**
+ * Manual JSON parse for POST /rag/query (mirrors the upload JSON branch;
+ * the declared RagQueryBody schema documents the same shape). The query
+ * text is never logged anywhere (RD-9).
+ * @param request - incoming request with a JSON body
+ * @returns parsed query fields or an error Response
+ */
+async function parseRagQuery(request: Request,): Promise<ParsedQuery | Response> {
+  const raw = await request.text();
+  const parsed = safeJsonParse<unknown>(raw,);
+  if (!parsed.ok) {
+    return jsonError({ message: "Invalid JSON body", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+  }
+
+  const payload = parsed.value;
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload,)) {
+    return jsonError({
+      message: "JSON body must be an object",
+      status: HttpStatus.BadRequest,
+      code: ErrorCode.BadRequest,
+    },);
+  }
+
+  const obj = payload as Record<string, unknown>;
+  const query = typeof obj.query === "string" ? obj.query.trim() : "";
+  if (!query) {
+    return jsonError({ message: "query is required", status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
+  }
+
+  let topK = DEFAULT_ROUTE_TOP_K;
+  if (obj.topK !== undefined) {
+    if (typeof obj.topK !== "number" || !Number.isInteger(obj.topK,) || obj.topK < 1) {
+      return jsonError({
+        message: "topK must be a positive integer",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    topK = Math.min(obj.topK, MAX_ROUTE_TOP_K,);
+  }
+
+  const scopeRaw = obj.scope !== null && typeof obj.scope === "object" && !Array.isArray(obj.scope,)
+    ? obj.scope as Record<string, unknown>
+    : undefined;
+
+  const worldId = scopeRaw ? stringField(scopeRaw.worldId,) : undefined;
+  const chatId = scopeRaw ? stringField(scopeRaw.chatId,) : undefined;
+
+  return {
+    query,
+    topK,
+    ...(worldId !== undefined ? { worldId, } : {}),
+    ...(chatId !== undefined ? { chatId, } : {}),
+  };
+}
+
+/**
+ * @param raw - raw query param
+ * @param fallback - value when the param is absent
+ * @returns the parsed positive integer, the fallback, or null when invalid
+ */
+function parsePositiveInt(raw: string | null, fallback: number,): number | null {
+  if (raw === null) { return fallback; }
+  const parsed = Number(raw,);
+  return Number.isInteger(parsed,) && parsed >= 1 ? parsed : null;
+}
+
 /**
  * Build the world-scoped RAG HTTP routes.
  * @param opts - database and optional embed hook
@@ -201,13 +299,82 @@ async function parseRagUpload(request: Request, maxBytes: number,): Promise<Pars
  * @returns Elysia plugin with upload/read/retrieve endpoints
  */
 export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
-  const { database, embed, } = opts;
+  const { database, embed, queryLimiter, } = opts;
+  const limiter = queryLimiter ?? createRateLimiter({
+    windowMs: QUERY_LIMIT_WINDOW_MS,
+    maxRequests: QUERY_LIMIT_MAX_REQUESTS,
+  },);
   const rag = resolveRagConfig(opts.config?.rag,);
   const uploadLimiter = opts.uploadLimiter ?? defaultUploadLimiter;
+
   const service = createRagService({
     db: database,
     ...(embed !== undefined ? { embed, } : {}),
   },);
+
+  // Shared query-scope resolution (POST /rag/query[/stream]): chat scope
+  // wins like the upload branch; otherwise world scope behind the access
+  // check. Retrieval still runs through the dev scope clause (AND of the
+  // provided dimensions) — the F2 NULL-tolerant clause is a sibling lane.
+  async function resolveQueryScope(
+    userId: string,
+    userRole: string | null,
+    worldId: string | undefined,
+    chatId: string | undefined,
+  ): Promise<RagScope | Response> {
+    if (chatId !== undefined) {
+      const access = await checkChatAccess(database, chatId, userId, userRole,);
+      if (!access.ok) {
+        return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+      }
+
+      const chat = await database
+        .selectFrom("chats",)
+        .select("world_id",)
+        .where("id", "=", chatId,)
+        .executeTakeFirst();
+
+      const derivedWorldId = chat?.world_id ?? undefined;
+
+      return {
+        userId,
+        chatId,
+        ...(derivedWorldId !== undefined ? { worldId: derivedWorldId, } : {}),
+      };
+    }
+
+    if (worldId === undefined) {
+      return jsonError({
+        message: "worldId is required",
+        status: HttpStatus.BadRequest,
+        code: ErrorCode.BadRequest,
+      },);
+    }
+
+    const denied = await requireWorldAccess(database, worldId, userId, userRole,);
+    if (denied) { return denied; }
+
+    return { worldId, };
+  }
+
+  // 429 gate shared by query + stream (RQ-5 bucket). Never logs query text (RD-9).
+  function rateLimitedResponse(userId: string,): Response | null {
+    const result = limiter.consume(userId,);
+    if (result.allowed) { return null; }
+
+    const base = jsonError({
+      message: "Too many RAG queries",
+      status: HttpStatus.TooManyRequests,
+      code: ErrorCode.TooManyRequests,
+    },);
+
+    const headers = new Headers(base.headers,);
+    for (const [name, value,] of Object.entries(rateLimitHeaders(result, result.resetSec,),)) {
+      headers.set(name, value,);
+    }
+
+    return new Response(base.body, { status: base.status, headers, },);
+  }
 
   // Shared scope gate for the lifecycle routes (F3): manage rights are
   // the uploader (meta.uploadedBy server-stamped at upload, or the stamped
@@ -435,6 +602,242 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           endOffset: chunk.end_offset,
         })),
       },);
+    },)
+    .get(`${prefix}/rag/documents`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const url = new URL(ctx.request.url,);
+      const worldId = stringField(url.searchParams.get("worldId",),);
+      const chatId = stringField(url.searchParams.get("chatId",),);
+      const { userRole, } = requestAuth(ctx,);
+
+      // Same scope gates as query: chat wins, else world behind access check.
+      let scopeColumn: "scope_world_id" | "scope_chat_id";
+      let scopeValue: string;
+      if (chatId !== undefined) {
+        const access = await checkChatAccess(database, chatId, userId, userRole,);
+        if (!access.ok) {
+          return jsonError({ message: "Chat not found", status: HttpStatus.NotFound, },);
+        }
+
+        scopeColumn = "scope_chat_id";
+        scopeValue = chatId;
+      } else if (worldId !== undefined) {
+        const denied = await requireWorldAccess(database, worldId, userId, userRole,);
+        if (denied) { return denied; }
+        scopeColumn = "scope_world_id";
+        scopeValue = worldId;
+      } else {
+        return jsonError({
+          message: "worldId is required",
+          status: HttpStatus.BadRequest,
+          code: ErrorCode.BadRequest,
+        },);
+      }
+
+      const page = parsePositiveInt(url.searchParams.get("page",), DEFAULT_LIST_PAGE,);
+      const pageSizeRaw = parsePositiveInt(url.searchParams.get("pageSize",), DEFAULT_LIST_PAGE_SIZE,);
+      if (page === null || pageSizeRaw === null) {
+        return jsonError({
+          message: "page and pageSize must be positive integers",
+          status: HttpStatus.BadRequest,
+          code: ErrorCode.BadRequest,
+        },);
+      }
+
+      const pageSize = Math.min(pageSizeRaw, MAX_LIST_PAGE_SIZE,);
+
+      const base = database.selectFrom("rag_documents",).where(scopeColumn, "=", scopeValue,);
+      const totalRow = await base
+        .select((eb,) => eb.fn.countAll<number>().as("count",))
+        .executeTakeFirst();
+
+      const rows = await base
+        .select([
+          "id",
+          "source_kind",
+          "source_id",
+          "source_uri",
+          "title",
+          "mime_type",
+          "byte_size",
+          "scope_world_id",
+          "scope_chat_id",
+          "status",
+          "chunk_count",
+          "token_count",
+          "updated_at",
+        ],)
+        .orderBy("updated_at", "desc",)
+        .orderBy("id", "desc",)
+        .limit(pageSize,)
+        .offset((page - 1) * pageSize,)
+        .execute();
+
+      // Metadata only (B11): no chunk text ever leaves this endpoint.
+      const data = rows.map((row,) => ({
+        id: row.id,
+        sourceKind: row.source_kind,
+        sourceId: row.source_id,
+        sourceUri: row.source_uri,
+        mimeType: row.mime_type,
+        byteSize: row.byte_size,
+        worldId: row.scope_world_id,
+        chatId: row.scope_chat_id,
+        status: row.status,
+        chunkCount: row.chunk_count,
+        tokenCount: row.token_count,
+        updatedAt: row.updated_at,
+        ...(row.title !== null ? { title: row.title, } : {}),
+      }));
+
+      return jsonPaginated(data, Number(totalRow?.count ?? 0,), page, pageSize,);
+    }, {
+      query: RagDocumentListQuery,
+      response: {
+        200: RagDocumentListResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+      },
+      detail: {
+        summary: "List RAG documents",
+        description:
+          "Metadata-only paginated document list for one scope (worldId or chatId); never includes chunk text.",
+        tags: ["RAG",],
+      },
+    },)
+    .post(`${prefix}/rag/query`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const parsed = await parseRagQuery(ctx.request,);
+      if (parsed instanceof Response) { return parsed; }
+
+      const { userRole, } = requestAuth(ctx,);
+      const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
+      if (scope instanceof Response) { return scope; }
+
+      const limited = rateLimitedResponse(userId,);
+      if (limited) { return limited; }
+
+      try {
+        const chunks = await service.retrieve(parsed.query, { scope, topK: parsed.topK, },);
+        return jsonResponse({ chunks, },);
+      } catch {
+        return jsonError({
+          message: "RAG retrieval failed",
+          status: HttpStatus.InternalServerError,
+          code: ErrorCode.ServerError,
+        },);
+      }
+    }, {
+      parse: "none",
+      body: RagQueryBody,
+      response: {
+        200: RagQueryResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+      },
+      detail: {
+        summary: "Query RAG documents",
+        description:
+          "Scope-gated hybrid retrieval over ingested documents. Body: {query, topK?, scope?}; model field dropped (P1). Query text is never logged (RD-9).",
+        tags: ["RAG",],
+      },
+    },)
+    .post(`${prefix}/rag/query/stream`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      const parsed = await parseRagQuery(ctx.request,);
+      if (parsed instanceof Response) { return parsed; }
+
+      const { userRole, } = requestAuth(ctx,);
+      const scope = await resolveQueryScope(userId, userRole, parsed.worldId, parsed.chatId,);
+      if (scope instanceof Response) { return scope; }
+
+      const limited = rateLimitedResponse(userId,);
+      if (limited) { return limited; }
+
+      const chunks = await service.retrieve(parsed.query, { scope, topK: parsed.topK, },).catch(() => null);
+      if (chunks === null) {
+        return jsonError({
+          message: "RAG retrieval failed",
+          status: HttpStatus.InternalServerError,
+          code: ErrorCode.ServerError,
+        },);
+      }
+
+      // ponytail: the retriever is batch-only today, so the SSE transport
+      // carries one results event then done — no token streaming exists to
+      // forward. Upgrade path: stream fusion candidates if they ever stream.
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller,) {
+          const payload = safeJsonStringify({ chunks, },);
+          controller.enqueue(encoder.encode("event: results\ndata: " + (payload.ok ? payload.value : "{}") + "\n\n",),);
+          controller.enqueue(encoder.encode("event: done\ndata: {}\n\n",),);
+          controller.close();
+        },
+      },);
+
+      return new Response(stream, {
+        headers: { "content-type": "text/event-stream", "cache-control": "no-cache", },
+      },);
+    }, {
+      parse: "none",
+      body: RagQueryBody,
+      response: {
+        400: ErrorResponse,
+        401: ErrorResponse,
+        404: ErrorResponse,
+        429: ErrorResponse,
+        500: ErrorResponse,
+      },
+      detail: {
+        summary: "Query RAG documents (streaming)",
+        description: "SSE variant of POST /rag/query: one results event then done. Query text is never logged (RD-9).",
+        tags: ["RAG",],
+      },
+    },)
+    .get(`${prefix}/rag/config`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      return jsonResponse({
+        topK: { default: DEFAULT_ROUTE_TOP_K, max: MAX_ROUTE_TOP_K, },
+        queryRateLimit: { windowMs: QUERY_LIMIT_WINDOW_MS, maxRequests: QUERY_LIMIT_MAX_REQUESTS, },
+      },);
+    }, {
+      response: { 200: RagConfigResponse, 401: ErrorResponse, },
+      detail: {
+        summary: "Get RAG query configuration",
+        description:
+          "Surface metadata for the RAG query endpoints (defaults and rate-limit budget). No secrets, no per-user state.",
+        tags: ["RAG",],
+      },
+    },)
+    .get(`${prefix}/rag/history`, async (ctx,) => {
+      const userId = requireUserId(ctx,);
+      if (userId instanceof Response) { return userId; }
+
+      // Ephemeral/empty v1 (RQ-1): no per-user history rows are stored and
+      // query text is never persisted (RD-9/R2-8). The metadata-only shape
+      // is pinned now so a later storing slice can fill it additively.
+      return jsonResponse({ items: [], },);
+    }, {
+      response: { 200: RagHistoryResponse, 401: ErrorResponse, },
+      detail: {
+        summary: "Get RAG query history",
+        description:
+          "Metadata-only history (timestamp, surface, hit count — never query text). Empty in v1: no query history is stored (RQ-1).",
+        tags: ["RAG",],
+      },
     },)
     .delete(`${prefix}/rag/documents/:id`, async (ctx,) => {
       const userId = requireUserId(ctx,);
