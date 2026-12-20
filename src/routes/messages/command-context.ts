@@ -26,9 +26,8 @@ import {
 import type { DB, } from "../../db/schema";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
+import { jsonStringifyOr, toErrorMessage, uid, } from "../../utils";
 import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-history";
-
-import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-walk";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors

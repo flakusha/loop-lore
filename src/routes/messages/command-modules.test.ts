@@ -32,7 +32,7 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { fetchDispatchContext, } from "./command-context";
-import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-walk";
+import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-history";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
 import { buildCommandContext, commandResponse, } from "./command-shared";
