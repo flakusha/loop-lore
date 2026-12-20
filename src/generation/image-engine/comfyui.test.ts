@@ -125,6 +125,16 @@ describe("generateComfyUI", () => {
     }
   });
 
+  it("maps an unpinned-model load failure to a 502 instead of throwing", async () => {
+    const outcome = await generateComfyUI(CONFIG, { ...OPTS, model: undefined, },);
+
+    expect(outcome.ok,).toBe(false,);
+    if (!outcome.ok) {
+      expect(outcome.status,).toBe(502,);
+      expect(outcome.error,).toContain("model",);
+    }
+  });
+
   it("propagates backend connection failures for a valid URL", async () => {
     // ComfyUIClient.runWorkflow rejects on a refused endpoint; the backend
     // does not wrap that into a failure outcome. Accept either transport

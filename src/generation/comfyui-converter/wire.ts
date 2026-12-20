@@ -86,7 +86,17 @@ function resolveBypassOrigin(
     if (slot.link === null || slot.link === undefined) { continue; }
     const inner = linksById.get(slot.link,);
     if (inner === undefined || !passthroughMatches(slot.type, linkType,)) { continue; }
-    const resolved = resolveBypassOrigin(inner.originId, inner.originSlot, inner.type, linksById, live, seen,);
+    // Clone per branch: a dead-end first branch must not poison
+    // sibling branches through the same bypassed node (diamonds).
+    const resolved = resolveBypassOrigin(
+      inner.originId,
+      inner.originSlot,
+      inner.type,
+      linksById,
+      live,
+      new Set(seen,),
+    );
+
     if (resolved !== null) { return resolved; }
   }
 

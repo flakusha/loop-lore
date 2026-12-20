@@ -204,6 +204,12 @@ describe("assertPlaceholdersResolved", () => {
       .toThrow(/model/,);
   });
 
+  it("finds trimmed, interpolated and nested unbound placeholders", () => {
+    expect(findUnresolvedPlaceholders({ a: "{{ attention }}", }, {},),).toEqual(["attention",],);
+    expect(findUnresolvedPlaceholders({ a: "hi {{x}}", }, {},),).toEqual(["x",],);
+    expect(findUnresolvedPlaceholders([{ a: ["{{y}}",], },], {},),).toEqual(["y",],);
+  });
+
   it("passes when buildSubstitutionVars defaults cover the body", () => {
     const vars = buildSubstitutionVars({ prompt: "x", },);
     assertPlaceholdersResolved({ a: "{{attention}}", b: "{{prompt}}", }, vars,);

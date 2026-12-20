@@ -249,15 +249,16 @@ function substituteValue(str: string, vars: SubstitutionVars, rng: (() => number
   const whole = WHOLE_PLACEHOLDER_RE.exec(str,);
   if (whole) {
     const key = whole[1]!.trim();
-    // Unknown variable → empty string (preserves workflow structure)
-    if (!(key in vars)) { return ""; }
+    // Unknown/undefined variable → empty string (preserves workflow
+    // structure); undefined aligns with findUnresolvedPlaceholders.
+    if (!(key in vars) || vars[key] === undefined) { return ""; }
     const value = vars[key]!;
     return typeof value === "string" && rng !== null ? expandVariants(value, rng,) : value;
   }
 
   const interpolated = str.replaceAll(PLACEHOLDER_RE, (_match, path,) => {
     const key = path.trim();
-    return key in vars ? String(vars[key],) : "";
+    return key in vars && vars[key] !== undefined ? String(vars[key],) : "";
   },);
 
   return rng !== null ? expandVariants(interpolated, rng,) : interpolated;

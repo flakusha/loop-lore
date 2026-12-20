@@ -114,6 +114,11 @@ export interface IngestOptions {
    * ingest. Unlisted unresolved/pruned inputs reject the row: a pack
    * upgrade that shifts positional widgets must surface here, not as a
    * silently wrong stored graph.
+   *
+   * Currently a test/internal seam only: the production admin ingest
+   * passes none, so lossy uploads hard-reject at the route. Wiring an
+   * operator allowlist through the admin route/UI is a pending
+   * decision; no API/UI wiring exists yet.
    */
   readonly allowedConversionLosses?: readonly string[];
 }

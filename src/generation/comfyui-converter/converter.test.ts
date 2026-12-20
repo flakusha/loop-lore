@@ -263,6 +263,43 @@ describe("pruning and report", () => {
     expect(report.prunedDangling,).toEqual([],);
   });
 
+  it("mode 4 bypass cycle terminates and prunes", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        {
+          id: 2,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 5, },],
+          widgets_values: ["fixed", 1, 2,],
+        },
+        {
+          id: 3,
+          type: "KSampler",
+          mode: 4,
+          inputs: [{ name: "model", type: "MODEL", link: 6, },],
+          widgets_values: ["fixed", 3, 4,],
+        },
+        {
+          id: 4,
+          type: "KSampler",
+          inputs: [{ name: "model", type: "MODEL", link: 7, },],
+          widgets_values: ["fixed", 5, 6,],
+        },
+      ],
+      links: [
+        [5, 3, 0, 2, 0, "MODEL",],
+        [6, 2, 0, 3, 0, "MODEL",],
+        [7, 2, 0, 4, 0, "MODEL",],
+      ],
+    };
+
+    const { graph, report, } = convertWorkflow(workflow, SNAPSHOT,);
+    expect(report.bypassedDropped,).toEqual(["2", "3",],);
+    expect(graph["4"]?.inputs["model"],).toBeUndefined();
+    expect(report.prunedDangling,).toEqual([{ node: "4", input: "model", from: "2", },],);
+  });
+
   it("mode 4 with no passthrough into a sole sink throws", () => {
     const workflow: UiWorkflow = {
       nodes: [

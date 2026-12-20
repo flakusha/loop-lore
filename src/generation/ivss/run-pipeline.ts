@@ -399,9 +399,14 @@ export async function startIvssFragmentRun(
           const encodedSlots = safeJsonStringify(slots,);
           if (!encodedSlots.ok) { throw new Error("IVSS reference slots could not be serialized",); }
 
+          // latent_path defaults to "" on a first take so workflows may
+          // reference {{latent_path}} unconditionally; latent_url/
+          // latent_asset_id/resume_from_take stay retake-only and must
+          // not be referenced by a first-take workflow.
           const variables = {
             ...compiled.variables,
             reference_slots: encodedSlots.value,
+            latent_path: "",
             ...(retake
               ? {
                 latent_path: retake.path,
