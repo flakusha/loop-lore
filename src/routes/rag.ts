@@ -648,7 +648,23 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
 
       const pageSize = Math.min(pageSizeRaw, MAX_LIST_PAGE_SIZE,);
 
-      const base = database.selectFrom("rag_documents",).where(scopeColumn, "=", scopeValue,);
+      let base = database.selectFrom("rag_documents",).where(scopeColumn, "=", scopeValue,);
+      if (scopeColumn === "scope_world_id") {
+        // A world-wide list must not enumerate chat-scoped docs (chat access
+        // is their boundary, cf. GET /documents/:id) or another user's
+        // private user-stamped docs; public docs stay listed.
+        base = base.where((eb,) =>
+          eb.and([
+            eb("scope_chat_id", "is", null,),
+            eb.or([
+              eb("visibility", "=", "public",),
+              eb("scope_user_id", "is", null,),
+              eb("scope_user_id", "=", userId,),
+            ],),
+          ],)
+        );
+      }
+
       const totalRow = await base
         .select((eb,) => eb.fn.countAll<number>().as("count",))
         .executeTakeFirst();

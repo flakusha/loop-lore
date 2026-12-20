@@ -534,6 +534,48 @@ describe("rag query API (F6)", () => {
     expect(response.status,).not.toBe(200,);
   });
 
+  test("GET /documents world list hides chat-scoped and other-user private docs", async () => {
+    await uploadDoc(worldId, "f6-list-world", "World Doc", "world visible tide words",);
+    const now = Math.floor(Date.now() / 1000,);
+    await db.insertInto("rag_documents",).values({
+      id: `ragdoc-${crypto.randomUUID()}`,
+      source_kind: "manual",
+      source_id: "f6-list-chat",
+      content_hash: "h",
+      status: "ready",
+      title: "Chat Secret",
+      scope_world_id: worldId,
+      scope_chat_id: "chat-secret",
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    await db.insertInto("rag_documents",).values({
+      id: `ragdoc-${crypto.randomUUID()}`,
+      source_kind: "asset_text",
+      source_id: "f6-list-foreign",
+      content_hash: "h",
+      status: "ready",
+      title: "Foreign Asset",
+      scope_world_id: worldId,
+      scope_user_id: otherId,
+      created_at: now,
+      updated_at: now,
+    },).execute();
+
+    const response = await send(appAs(ownerId,), `/api/rag/documents?worldId=${worldId}`,);
+    expect(response.status,).toBe(200,);
+    const body = await response.json() as {
+      data: Array<{ sourceId: string }>;
+      pagination: { total: number };
+    };
+
+    expect(body.pagination.total,).toBe(1,);
+    expect(body.data.map((row,) => row.sourceId),).not.toContain("f6-list-chat",);
+    expect(JSON.stringify(body.data,),).not.toContain("Chat Secret",);
+    expect(JSON.stringify(body.data,),).not.toContain("Foreign Asset",);
+  });
+
   test("GET /config exposes surface defaults and the query budget", async () => {
     const response = await send(appAs(ownerId,), "/api/rag/config",);
     expect(response.status,).toBe(200,);
