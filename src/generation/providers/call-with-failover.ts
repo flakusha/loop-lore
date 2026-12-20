@@ -11,6 +11,7 @@ import {
   emitLimitHit as emitLimitHitEvent,
   limitHitResetAt,
 } from "../../integrations/harness/limit-hit-event";
+import { toDate, } from "../../utils/date";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import {
   classifyRefusal,
@@ -19,6 +20,7 @@ import {
 import type { RefusalCounterRecord, } from "../refusal-classifier";
 import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
+import { poolScopeFor, sharedTokenLedger, } from "../routing/token-ledger";
 import { circuitBreaker, } from "./circuit-breaker";
 import { RerouteBudgetExhaustedError, } from "./reroute-budget";
 import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
@@ -155,6 +157,16 @@ export async function callWithFailover(
         : await prov.complete(attempt,);
 
       circuitBreaker.onSuccess(name,);
+      // Shared token ledger (Slice 8): BYO attempt (per-attempt apiKey +
+      // ledgerUserId) debits the user pool, never the instance pool; aux
+      // dispatches funnel through here too, so this is the single debit point.
+      sharedTokenLedger.record({
+        scope: poolScopeFor(req.ledgerUserId, attempt.apiKey,),
+        provider: name,
+        model: req.model,
+        tokens: (response.usage?.promptTokens ?? 0) + (response.usage?.completionTokens ?? 0),
+      },);
+
       // Behaviour-neutral refusal telemetry (pyre §2.4 first slice): classify
       // the completed reply and bump the in-memory counter only. Never
       // reroutes, never reorders fallback, never alters the returned text.
@@ -200,6 +212,17 @@ export async function callWithFailover(
         },);
 
         limitHitEmitted = true;
+        // Fold the quota report into the shared ledger so AUTO routing
+        // excludes this (provider, model) until the window resets.
+        sharedTokenLedger.applyUsageReports({
+          scope: poolScopeFor(req.ledgerUserId, attempt.apiKey,),
+          provider: name,
+          model: req.model,
+          reports: [{
+            status: "exhausted",
+            resetsAt: err.retryAfter === undefined ? null : toDate(Date.now() + err.retryAfter * 1000,).toISOString(),
+          },],
+        },);
       }
 
       circuitBreaker.onFailure(name, err.retryAfter ? err.retryAfter * 1000 : undefined,);

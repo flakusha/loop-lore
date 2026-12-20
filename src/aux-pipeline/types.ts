@@ -46,6 +46,15 @@ export interface AuxCallOptions {
   /** Chat ID for telemetry context. */
   chatId?: string;
   /**
+   * Per-call model pin (provider name). With `provider`/`model` set, the
+   * call dispatches exactly that single candidate — no role resolution, no
+   * telemetry scoring — still ToS-checked (failure returns null, never
+   * throws) and still debited to the caller pool via callWithFailover.
+   */
+  provider?: string;
+  /** Per-call model pin (model id). Pair with `provider`; see above. */
+  model?: string;
+  /**
    * Explicit task id threaded past the provider boundary (mock/e2e detection).
    * Optional: `callAux` defaults it to its positional `task` argument, so a
    * caller only sets this to assert a different detection identity.

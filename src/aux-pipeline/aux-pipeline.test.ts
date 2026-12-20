@@ -277,6 +277,154 @@ describe("callAux classifier-role routing", () => {
   });
 });
 
+describe("callAux pool adoption (Slice 7)", () => {
+  afterAll(() => {
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+  },);
+
+  /** Seed one aux.call telemetry row keyed by task/provider/model. */
+  async function seedTelemetry(
+    db: Awaited<ReturnType<typeof createTestDb>>["db"],
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    await db.insertInto("telemetry_events",).values({
+      id: crypto.randomUUID(),
+      event_type: "aux.call",
+      source: "server",
+      event_data: JSON.stringify(data,),
+      created_at: new Date().toISOString(),
+    },).execute();
+  }
+
+  test("callAux returns null when all candidates ToS-denied", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("codex",);
+    registerProvider("codex", makeCapturingProvider(requested,),);
+    try {
+      // codex (no configured instance proving api-key auth) classifies
+      // coding-plan-restricted; with no admin ack in force both the
+      // classifier and auxiliary candidates are codex => pool empties.
+      await insertModelRoleOverrides(testDb.db, "codex", "codex-model", { role: ModelRole.Auxiliary, },);
+      const result = await callAux(
+        "transition",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result,).toBeNull();
+      expect(requested,).toEqual([],);
+    } finally {
+      unregisterProvider("codex",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux skips gated-unacknowledged candidate to next role", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    unregisterProvider("codex",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    registerProvider("codex", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "codex", "codex-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-aux-model",);
+      expect(requested,).toEqual(["mock-aux-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      unregisterProvider("codex",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux prefers candidate with best recent success for task", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      // Classifier candidate (first by role preference) has only failures;
+      // auxiliary candidate has recent successes => scorer picks auxiliary.
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-classifier-model",
+          success: false,
+          latencyMs: 900,
+        },);
+
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-aux-model",
+          success: true,
+          latencyMs: 50,
+        },);
+      }
+
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+      );
+
+      expect(result?.model,).toBe("mock-aux-model",);
+      expect(requested,).toEqual(["mock-aux-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+
+  test("callAux explicit role pin bypasses scorer", async () => {
+    const testDb = await createTestDb();
+    const requested: string[] = [];
+    unregisterProvider("mock",);
+    registerProvider("mock", makeCapturingProvider(requested,),);
+    try {
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-classifier-model", { role: ModelRole.Classifier, },);
+      await insertModelRoleOverrides(testDb.db, "mock", "mock-aux-model", { role: ModelRole.Auxiliary, },);
+      for (let i = 0; i < 3; i++) {
+        await seedTelemetry(testDb.db, {
+          task: "intent",
+          provider: "mock",
+          model: "mock-aux-model",
+          success: true,
+          latencyMs: 10,
+        },);
+      }
+
+      const result = await callAux(
+        "intent",
+        makeAuxConfig(),
+        testDb.db,
+        [{ role: "user", content: "ping", },],
+        { role: ModelRole.Classifier, },
+      );
+
+      expect(result?.model,).toBe("mock-classifier-model",);
+      expect(requested,).toEqual(["mock-classifier-model",],);
+    } finally {
+      unregisterProvider("mock",);
+      await testDb.db.destroy();
+    }
+  });
+});
 describe("callAux graceful failure", () => {
   test("returns null when no model role is resolved", async () => {
     // Minimal in-memory DB + empty config: resolveModelRole returns null.

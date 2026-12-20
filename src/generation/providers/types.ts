@@ -84,6 +84,13 @@ export interface GenerateRequest {
   apiKey?: string;
   /** Per-attempt BYO key lookup; absent = `apiKey` is shared by every attempt */
   resolveApiKey?: UserApiKeyResolver;
+  /**
+   * Owner of a BYO apiKey, for shared-ledger pool attribution: with a
+   * resolved per-attempt apiKey present, usage debits this user pool
+   * instead of the instance pool. Set by the BYO seams (resolveProvider
+   * callers, aux runner); absent = instance pool.
+   */
+  ledgerUserId?: string;
   /** Tool definitions for function calling */
   tools?: ToolDef[];
   /** Generation parameters */

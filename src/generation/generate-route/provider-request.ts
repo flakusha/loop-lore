@@ -87,6 +87,7 @@ export async function buildProviderRequest(opts: {
     tools,
     apiKey: resolved.resolvedApiKey,
     resolveApiKey: resolved.resolveApiKey,
+    ledgerUserId: resolved.userId,
     params: {
       stream,
       temperature: input.temperature,

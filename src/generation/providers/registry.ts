@@ -3,7 +3,7 @@
 // src/generation/providers/registry.ts — Provider registry + resolveProvider
 //
 // Central registry for LLM provider instances. Providers register at startup.
-// resolveProvider() handles resolution order: user BYO key → chat → server default.
+// resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
 import type { Kysely, } from "kysely";
@@ -17,6 +17,7 @@ import { recordRoutingDecision, routingPolicySource, } from "../routing/decision
 import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
 import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { AnthropicProvider, } from "./anthropic";
 import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
@@ -90,6 +91,11 @@ export interface ResolvedProvider {
   resolveApiKey: UserApiKeyResolver;
   /** True when the caller pinned this provider (per-turn explicit or per-chat pin): strict-select, no rescue substitution. */
   pinned?: boolean;
+  /**
+   * BYO-seam user id, threaded for shared-ledger pool attribution
+   * (BYO turns debit the user pool, never the instance pool).
+   */
+  userId?: string;
 }
 
 /**
@@ -162,6 +168,7 @@ export async function resolveProvider({
   if (pinned && resolvedProviderName) {
     assertPinnedAdmissible(resolvedProviderName, config, getNonprogrammingTosAcks(),);
   }
+
   const resolvedProvider = resolvedProviderName ? getProvider(resolvedProviderName,) : undefined;
   if (!resolvedProvider) {
     throw new Error(
@@ -176,6 +183,7 @@ export async function resolveProvider({
     resolvedApiKey,
     resolveApiKey,
     pinned,
+    userId,
   };
 }
 
@@ -259,6 +267,17 @@ export function buildFailoverList(
     }
   }
 
+  // Shared-ledger instance-pool exhaustion (Slice 8): an exhausted
+  // (provider, model) is excluded from AUTO (unpinned) chat routing.
+  // Pinned lists returned above, so strict pins — incl. BYO — are unaffected;
+  // BYO turns debit the user pool and never exhaust the instance pool.
+  if (signal && (signal.taskType === "interactive-turn" || signal.taskType === "auto-gen")) {
+    result = result.filter((entry,) => {
+      const model = config?.generation?.defaultModels?.[entry.name] ?? "";
+      return !sharedTokenLedger.isExhausted({ scope: INSTANCE_POOL, provider: entry.name, model, },);
+    },);
+  }
+
   const routing = config?.generation?.routing;
   let ordered = result;
   const constraintsActive = hasRoutingConstraints(routing, signal,);
@@ -284,6 +303,7 @@ export function buildFailoverList(
       (c,) =>
         typeof c.cachedInputTokens === "number" && Number.isFinite(c.cachedInputTokens,) && c.cachedInputTokens > 0,
     );
+
     const urgencyReorders = signal?.taskType === "interactive-turn" || signal?.taskType === "auto-gen";
 
     if (policyActive || hasCacheHint || urgencyReorders) {

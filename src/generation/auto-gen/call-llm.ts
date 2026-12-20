@@ -62,6 +62,8 @@ export interface CallLlmOpts {
     /** Strict-select chat pin (Slice 5): single-candidate failover, no rescue. */
     pinned?: boolean;
     resolveApiKey: UserApiKeyResolver;
+    /** BYO-seam user id for shared-ledger pool attribution (Slice 8). */
+    userId?: string;
     provider: { capabilities: { streaming: boolean } };
   };
   prompt: { messages: GenerationMessage[] };
@@ -166,12 +168,14 @@ export async function callLlm(opts: CallLlmOpts,): Promise<CallLlmResult> {
   const failoverList = d.buildFailoverList(resolved.resolvedProviderName, config, AUTO_GEN, {
     pinned: resolved.pinned,
   },);
+
   log.debug("calling LLM", { streaming: canStream, failoverCount: failoverList.length, requestId, },);
   const genReq = {
     model: resolved.resolvedModel,
     messages: prompt.messages,
     apiKey: resolved.resolvedApiKey,
     resolveApiKey: resolved.resolveApiKey,
+    ledgerUserId: resolved.userId,
     params: { temperature, maxTokens, },
     signal: tracking?.abortSignal,
     // Exec-log context for the auto-gen dispatch (both stream + non-stream
