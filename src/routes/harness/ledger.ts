@@ -33,6 +33,8 @@ const HarnessLedgerRowSchema = t.Object({
   dispatchesInWindow: t.Number(),
   tokensInDay: t.Number(),
   quotaResetAt: t.Union([t.Number(), t.Null(),],),
+  contextUsed: t.Union([t.Number(), t.Null(),],),
+  contextSize: t.Union([t.Number(), t.Null(),],),
 },);
 
 /** `GET /api/v1/harness/ledger` body. */

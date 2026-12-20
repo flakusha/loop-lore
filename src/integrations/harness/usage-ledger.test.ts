@@ -149,9 +149,40 @@ describe("UsageLedger", () => {
       ledger.record("b", 10,);
 
       expect(ledger.snapshot(),).toEqual([
-        { profile: "a", dispatchesInWindow: 2, tokensInDay: 150, quotaResetAt: null, },
-        { profile: "b", dispatchesInWindow: 1, tokensInDay: 10, quotaResetAt: null, },
+        {
+          profile: "a",
+          dispatchesInWindow: 2,
+          tokensInDay: 150,
+          quotaResetAt: null,
+          contextUsed: null,
+          contextSize: null,
+        },
+        {
+          profile: "b",
+          dispatchesInWindow: 1,
+          tokensInDay: 10,
+          quotaResetAt: null,
+          contextUsed: null,
+          contextSize: null,
+        },
       ],);
+    });
+
+    it("records the latest context fill; absent values stay null, never zero", () => {
+      const { now, } = fakeClock();
+      const ledger = new UsageLedger(now,);
+      ledger.record("a", 100,);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBeNull();
+      expect(ledger.snapshot()[0]?.contextSize,).toBeNull();
+
+      ledger.recordContext("a", { used: 120, size: 1000, },);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBe(120,);
+      expect(ledger.snapshot()[0]?.contextSize,).toBe(1000,);
+
+      // An unreported (null) field leaves the stored fill untouched.
+      ledger.recordContext("a", { used: null, size: null, },);
+      expect(ledger.snapshot()[0]?.contextUsed,).toBe(120,);
+      expect(ledger.snapshot()[0]?.contextSize,).toBe(1000,);
     });
 
     it("drops dispatches that left the rpm window and tokens that left the day window", () => {

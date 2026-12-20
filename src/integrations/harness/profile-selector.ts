@@ -599,6 +599,11 @@ export class ProfileSelector {
         // bounds every principal that spends it.
         this.breaker.onSuccess(candidate.profile, threadId,);
         this.ledger.record(candidate.profile, result.usage?.totalTokens ?? 0,);
+        this.ledger.recordContext(candidate.profile, {
+          used: result.contextUsed ?? null,
+          size: result.contextSize ?? null,
+        },);
+
         // Shared-ledger debit only when the profile names a generation
         // instance (generationProvider) and usage is known (> 0); unknown
         // usage writes no shared row (harness ledger above still records).

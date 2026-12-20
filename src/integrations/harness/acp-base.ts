@@ -99,6 +99,13 @@ export function toAcpError(kind: HarnessAcpError["kind"], error: unknown,): Harn
   return new HarnessAcpError(kind, asError(error,).message ?? "unknown", { cause: error, },);
 }
 
+/** One `usage_update` note: reported cost plus optional context fill. */
+export interface AcpUsageNote {
+  costUsd: number | null;
+  used?: number | null;
+  size?: number | null;
+}
+
 /** State shared by every slice of one live ACP connection. */
 export abstract class AcpBase {
   /** Config option id this harness uses for its model select. */
@@ -114,6 +121,10 @@ export abstract class AcpBase {
   protected sessionCostUsd: number | null = null;
   /** The cost reported DURING the in-flight turn; null when it reported none. */
   protected turnCostUsd: number | null = null;
+  /** Latest reported context-window fill (usage_update `used`); null when unreported. */
+  protected sessionContextUsed: number | null = null;
+  /** Latest reported context-window size (usage_update `size`); null when unreported. */
+  protected sessionContextSize: number | null = null;
   /** What the session's usage reports say about the harness's cost reporting. */
   protected usageState: "unknown" | "costing" | "costless" = "unknown";
   /** Resolver parked on the next usage notification of this session. */
@@ -147,7 +158,7 @@ export abstract class AcpBase {
     this.opts = options;
   }
 
-  protected abstract noteUsage(costUsd: number | null,): void;
+  protected abstract noteUsage(note: AcpUsageNote,): void;
   protected abstract toCoreModelId(wireModelId: string,): string;
   protected abstract toWireModelId(modelId: string,): string;
   protected abstract advertisedModelIds(session: { sessionId: string; options: unknown },): string[];

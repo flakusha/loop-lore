@@ -35,6 +35,10 @@ export interface FakeAdapterSpec {
   reply?: string;
   /** Prompt result carries no usage (adapter reported none) when true. */
   omitUsage?: boolean;
+  /** Context-window fill reported on the prompt result, when the fake reports it. */
+  contextUsed?: number | null;
+  /** Context-window size reported on the prompt result, when the fake reports it. */
+  contextSize?: number | null;
   /** Reports returned by fetchUsageReports(). */
   usageReports?: HarnessUsageReport[] | null;
   /** The quota surface the fake adapter declares (default "none"). */
@@ -89,6 +93,8 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
         stopReason: "end_turn",
         usage: spec.omitUsage ? null : { inputTokens: 10, outputTokens: 5, totalTokens: 15, },
         costUsd: null,
+        contextUsed: spec.contextUsed ?? null,
+        contextSize: spec.contextSize ?? null,
         acpSessionId: "fake-session",
         transcript: { text, thinking: [], modes: [], toolCalls: [], toolResults: [], },
       };

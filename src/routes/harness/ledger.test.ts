@@ -119,6 +119,8 @@ describe("harnessLedgerRoutes", () => {
         dispatchesInWindow: 1,
         tokensInDay: 100,
         quotaResetAt: null,
+        contextUsed: null,
+        contextSize: null,
       },
     ],);
   });
@@ -141,8 +143,15 @@ describe("harnessLedgerRoutes", () => {
       { providerId: "zai", status: "exhausted", remainingFraction: 0, resetsAt: "2030-01-01T00:00:00Z", },
     ],);
 
+    getHarnessRuntime()?.ledger.recordContext("p", { used: 120, size: 1000, },);
+
     const res = await hit("admin", "/api/v1/harness/ledger",);
-    const body = await res.json() as { items: Array<{ quotaResetAt: number | null }> };
+    const body = await res.json() as {
+      items: Array<{ quotaResetAt: number | null; contextUsed: number | null; contextSize: number | null }>;
+    };
+
     expect(body.items[0]?.quotaResetAt,).toBe(Date.parse("2030-01-01T00:00:00Z",),);
+    expect(body.items[0]?.contextUsed,).toBe(120,);
+    expect(body.items[0]?.contextSize,).toBe(1000,);
   });
 });

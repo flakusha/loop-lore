@@ -78,6 +78,14 @@ export interface HarnessTurnResult {
    * cumulative cost - a multi-turn session stores the running total per turn.
    */
   costUsd: number | null;
+  /**
+   * Context-window tokens in use at the last `usage_update`, or null when
+   * the harness reported none. Distinct from `usage` (this turn's tokens):
+   * this is the session's context fill, never a quota figure.
+   */
+  contextUsed?: number | null;
+  /** Context-window size from the last `usage_update`, or null when unreported. */
+  contextSize?: number | null;
   /** ACP session id the turn ran in, when the harness reported one. */
   acpSessionId: string | null;
   /** Everything the turn streamed: text, reasoning, tool calls, tool results. */

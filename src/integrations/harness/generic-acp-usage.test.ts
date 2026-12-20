@@ -54,6 +54,8 @@ describe("GenericAcpAdapter usage cost (fake ACP fixture)", () => {
     const turn = await adapter.prompt("hi",);
 
     expect(turn.costUsd,).toBe(0.012,);
+    expect(turn.contextUsed,).toBe(120,);
+    expect(turn.contextSize,).toBe(1000,);
   });
 
   it("carries a cost the harness reported as zero", async () => {
@@ -84,6 +86,26 @@ describe("GenericAcpAdapter usage cost (fake ACP fixture)", () => {
     const turn = await adapter.prompt("hi",);
 
     expect(turn.costUsd,).toBeNull();
+    // Context fill rides the same update and survives a missing cost.
+    expect(turn.contextUsed,).toBe(120,);
+    expect(turn.contextSize,).toBe(1000,);
+  });
+
+  it("reports context fill as absent (null, not zero) when the harness reported none", async () => {
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_EVENTS: JSON.stringify([
+        { sessionUpdate: "usage_update", cost: { amount: 0.012, currency: "USD", }, },
+      ],),
+    },);
+
+    const adapter = adapterFor(server,);
+
+    const turn = await adapter.prompt("hi",);
+
+    expect(turn.costUsd,).toBe(0.012,);
+    expect(turn.contextUsed,).toBeNull();
+    expect(turn.contextSize,).toBeNull();
   });
 
   it("carries the cost when the prompt response carries no usage", async () => {

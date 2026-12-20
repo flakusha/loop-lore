@@ -945,6 +945,34 @@ describe("ProfileSelector.runTurn", () => {
     const after = await selector.select({ taskType: "mechanical", needsCapabilities: [], },);
     expect(after,).toEqual([],);
   });
+
+  it("records reported context fill into the ledger snapshot", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const ledger = new UsageLedger((): number => 1);
+    const { selector, factory, } = makeSelector(
+      [p,],
+      { p: { models: ["zai/glm", "zai/flash",], contextUsed: 120, contextSize: 1000, }, },
+      { ledger, },
+    );
+
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(ledger.snapshot()[0]?.contextUsed,).toBe(120,);
+    expect(ledger.snapshot()[0]?.contextSize,).toBe(1000,);
+  });
+
+  it("leaves context fill absent (null, not zero) when the harness reported none", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const ledger = new UsageLedger((): number => 1);
+    const { selector, factory, } = makeSelector(
+      [p,],
+      { p: { models: ["zai/glm", "zai/flash",], }, },
+      { ledger, },
+    );
+
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(ledger.snapshot()[0]?.contextUsed,).toBeNull();
+    expect(ledger.snapshot()[0]?.contextSize,).toBeNull();
+  });
 });
 
 // Resource contract: in-memory fakes + the in-memory admin-settings store —

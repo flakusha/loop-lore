@@ -33,6 +33,10 @@ interface ProfileLedger {
   quotaExhausted: boolean;
   /** Externally reported quota reset (epoch ms), or null. */
   quotaResetAt: number | null;
+  /** Latest reported context-window fill, or null when never reported. */
+  contextUsed: number | null;
+  /** Latest reported context-window size, or null when never reported. */
+  contextSize: number | null;
 }
 
 /** Verdict for one profile against its configured limits. */
@@ -56,6 +60,10 @@ export interface HarnessUsageSnapshot {
   tokensInDay: number;
   /** Last reported quota reset (epoch ms), or null. */
   quotaResetAt: number | null;
+  /** Latest reported context-window fill, or null when never reported. */
+  contextUsed: number | null;
+  /** Latest reported context-window size, or null when never reported. */
+  contextSize: number | null;
 }
 
 /** */
@@ -81,6 +89,19 @@ export class UsageLedger {
     entry.dispatches.push(now,);
     entry.tokens.push([now, Math.max(0, tokens,),],);
     this.prune(entry, now,);
+  }
+
+  /**
+   * Record the latest context-window fill reported for a profile. A null
+   * field means unreported and leaves the stored value untouched — absent
+   * is never fabricated as zero.
+   * @param profile - profile name
+   * @param context - reported fill (`used`) and window (`size`), each or null
+   */
+  recordContext(profile: string, context: { used: number | null; size: number | null },): void {
+    const entry = this.entry(profile,);
+    if (context.used !== null) { entry.contextUsed = Math.max(0, context.used,); }
+    if (context.size !== null) { entry.contextSize = Math.max(0, context.size,); }
   }
 
   /**
@@ -164,6 +185,8 @@ export class UsageLedger {
         dispatchesInWindow,
         tokensInDay,
         quotaResetAt: entry.quotaResetAt,
+        contextUsed: entry.contextUsed,
+        contextSize: entry.contextSize,
       },);
     }
 
@@ -178,7 +201,15 @@ export class UsageLedger {
   private entry(profile: string,): ProfileLedger {
     let e = this.profiles.get(profile,);
     if (!e) {
-      e = { dispatches: [], tokens: [], quotaExhausted: false, quotaResetAt: null, };
+      e = {
+        dispatches: [],
+        tokens: [],
+        quotaExhausted: false,
+        quotaResetAt: null,
+        contextUsed: null,
+        contextSize: null,
+      };
+
       this.profiles.set(profile, e,);
     }
 

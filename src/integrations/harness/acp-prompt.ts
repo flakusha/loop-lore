@@ -55,6 +55,8 @@ export abstract class AcpPrompt extends AcpSessionControl {
         stopReason: typeof response.stopReason === "string" ? response.stopReason : "unknown",
         usage: this.toUsage(response.usage,),
         costUsd: this.sessionCostUsd,
+        contextUsed: this.sessionContextUsed,
+        contextSize: this.sessionContextSize,
         acpSessionId: sessionId,
         transcript,
       };

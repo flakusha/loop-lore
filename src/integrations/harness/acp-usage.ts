@@ -3,7 +3,7 @@
 
 /** Usage updates and cost draining for one ACP session. */
 
-import { AcpBase, } from "./acp-base";
+import { AcpBase, type AcpUsageNote, } from "./acp-base";
 import { type HarnessTurnResult, type HarnessUsageReport, } from "./adapter-types";
 
 /** Raw usage object from a prompt response. */
@@ -23,15 +23,17 @@ const USAGE_DRAIN_MS = 250;
 
 export abstract class AcpUsage extends AcpBase {
   /** Record a reported cost and release a waiter parked on this session's usage. */
-  protected override noteUsage(costUsd: number | null,): void {
+  protected override noteUsage(note: AcpUsageNote,): void {
     // A cost-less update never clears a reported cost: the session keeps the
     // latest cost the harness REPORTED, and null means it never reported one.
-    if (costUsd !== null) {
-      this.sessionCostUsd = costUsd;
-      this.turnCostUsd = costUsd;
+    if (note.costUsd !== null) {
+      this.sessionCostUsd = note.costUsd;
+      this.turnCostUsd = note.costUsd;
       this.usageState = "costing";
     }
 
+    if (note.used != null) { this.sessionContextUsed = note.used; }
+    if (note.size != null) { this.sessionContextSize = note.size; }
     this.usageWaiter?.();
   }
 

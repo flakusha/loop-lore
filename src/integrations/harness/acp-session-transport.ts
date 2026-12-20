@@ -193,7 +193,7 @@ export abstract class AcpSessionTransport extends AcpServerRequests {
       }
 
       if (event.type === "usage") {
-        this.noteUsage(event.costUsd,);
+        this.noteUsage({ costUsd: event.costUsd, used: event.used, size: event.size, },);
         continue;
       }
 
