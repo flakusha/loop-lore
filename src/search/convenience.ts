@@ -12,9 +12,9 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db";
 import type { SearchTimeCapConfig, } from "./config";
-import { type AssetHit, createAssetProviders, } from "./providers/assets";
+import { type AssetDslFilter, type AssetHit, createAssetProviders, } from "./providers/assets";
 import { createMemoryProviders, type MemoryHit, } from "./providers/memories";
-import { createMessageProviders, type MessageHit, } from "./providers/messages";
+import { createMessageProviders, type MessageDslFilter, type MessageHit, } from "./providers/messages";
 import { createUnifiedSearchService, } from "./service";
 import type { SearchHit, SearchMode, } from "./types";
 
@@ -29,7 +29,7 @@ export interface ConvenienceOpts {
   mode?: SearchMode;
   /** Max hits. Defaults to 20. */
   topK?: number;
-  /** Minimum score in [0, 1]. */
+  /** Minimum score in [0, 1]; hits below are dropped. */
   minScore?: number;
   /** Per-call timeout override in ms. */
   timeoutMs?: number;
@@ -53,9 +53,26 @@ export async function searchMessages(
     isAdmin?: boolean;
     includeEncrypted?: boolean;
     resolveKey?: (userId: string,) => Promise<string | null>;
+    dsl?: MessageDslFilter;
   },
 ): Promise<SearchHit<MessageHit>[]> {
   const providers = createMessageProviders(db, { resolveKey: opts.resolveKey, },);
+  const scope = { kind: "messages" as const, userId: opts.userId, chatId: opts.chatId, isAdmin: opts.isAdmin, };
+  const filters: Record<string, unknown> | undefined = opts.dsl === undefined
+    ? undefined
+    : { messageDsl: opts.dsl, };
+
+  const mode = opts.mode ?? "keyword";
+  // The unified service short-circuits an empty q; DSL-only browse bypasses it.
+  if (q.trim() === "" && opts.dsl !== undefined && mode !== "exact") {
+    const hits = await providers.keyword(
+      { q: "", mode: "keyword", topK: opts.topK, minScore: opts.minScore, filters, },
+      scope,
+    );
+
+    return hits.filter((hit,) => hit.score >= (opts.minScore ?? 0));
+  }
+
   const service = createUnifiedSearchService({
     providers: { exact: providers.exact, keyword: providers.keyword, token: providers.token, },
     timeCaps: opts.timeCaps ?? DEFAULT_SEARCH_CAPS,
@@ -64,12 +81,13 @@ export async function searchMessages(
   return service.search(
     {
       q,
-      mode: opts.mode ?? "keyword",
+      mode,
       topK: opts.topK,
       minScore: opts.minScore,
+      filters,
       includeEncrypted: opts.includeEncrypted,
     },
-    { kind: "messages", userId: opts.userId, chatId: opts.chatId, isAdmin: opts.isAdmin, },
+    scope,
     { timeoutMs: opts.timeoutMs, },
   ) as Promise<SearchHit<MessageHit>[]>;
 }
@@ -118,9 +136,26 @@ export async function searchAssets(
     isAdmin?: boolean;
     visibility?: "public" | "private" | "shared";
     assetType?: string;
+    dsl?: AssetDslFilter;
   },
 ): Promise<SearchHit<AssetHit>[]> {
   const providers = createAssetProviders(db, opts.userRole ?? null,);
+  const scope = { kind: "assets" as const, userId: opts.userId, isAdmin: opts.isAdmin, visibility: opts.visibility, };
+  const filters: Record<string, unknown> = {};
+  if (opts.assetType !== undefined) { filters.assetType = opts.assetType; }
+  if (opts.dsl !== undefined) { filters.assetDsl = opts.dsl; }
+  const filterArg = Object.keys(filters,).length === 0 ? undefined : filters;
+  const mode = opts.mode ?? "fuzzy";
+  // The unified service short-circuits an empty q; DSL-only browse bypasses it.
+  if (q.trim() === "" && opts.dsl !== undefined && mode !== "exact") {
+    const hits = await providers.fuzzy(
+      { q: "", mode: "fuzzy", topK: opts.topK, minScore: opts.minScore, filters: filterArg, },
+      scope,
+    );
+
+    return hits.filter((hit,) => hit.score >= (opts.minScore ?? 0));
+  }
+
   const service = createUnifiedSearchService({
     providers: { exact: providers.exact, fuzzy: providers.fuzzy, keyword: providers.fuzzy, },
     timeCaps: opts.timeCaps ?? DEFAULT_SEARCH_CAPS,
@@ -129,12 +164,12 @@ export async function searchAssets(
   return service.search(
     {
       q,
-      mode: opts.mode ?? "fuzzy",
+      mode,
       topK: opts.topK,
       minScore: opts.minScore,
-      filters: opts.assetType === undefined ? undefined : { assetType: opts.assetType, },
+      filters: filterArg,
     },
-    { kind: "assets", userId: opts.userId, isAdmin: opts.isAdmin, visibility: opts.visibility, },
+    scope,
     { timeoutMs: opts.timeoutMs, },
   ) as Promise<SearchHit<AssetHit>[]>;
 }

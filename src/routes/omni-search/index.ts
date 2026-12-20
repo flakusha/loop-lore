@@ -17,6 +17,8 @@ import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { searchAssets, searchMessages, } from "../../search";
 import { DSL_FIELDS, type DslClause, type DslNotice, type DslSurface, parseDsl, } from "../../search/dsl";
+import { compileAssetClauses, } from "../../search/providers/assets";
+import { compileMessageClauses, } from "../../search/providers/messages";
 import { escapeLike, } from "../../search/query";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -447,23 +449,43 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             return { rows, notices: compiled.notices, };
           };
 
+          const runMessages = async () => {
+            const messageAdmin = can(userRole, "admin.chat",);
+            const compiled = await compileMessageClauses(database, parsed.clauses, userId, messageAdmin,);
+            const rows = await searchMessages(database, freeQuery, {
+              userId,
+              topK: limit,
+              chatId: query.chatId,
+              isAdmin: messageAdmin,
+              dsl: compiled.filter,
+            },);
+
+            return { rows, notices: compiled.notices, };
+          };
+
+          const runAssets = async () => {
+            const compiled = await compileAssetClauses(
+              database,
+              parsed.clauses,
+              userId,
+              can(userRole, "admin.character",),
+            );
+
+            const rows = await searchAssets(database, freeQuery, {
+              userId,
+              userRole,
+              topK: limit,
+              dsl: compiled.filter,
+            },);
+
+            return { rows, notices: compiled.notices, };
+          };
+
           const skipped = Promise.resolve({ rows: [], notices: [] as DslNotice[], },);
           const [chats, messages, assets, characters,] = await Promise.allSettled([
             allowedSurfaces.has("chats",) ? runChats() : skipped,
-            allowedSurfaces.has("messages",)
-              ? searchMessages(database, freeQuery, {
-                userId,
-                topK: limit,
-                chatId: query.chatId,
-                isAdmin: can(userRole, "admin.chat",),
-              },).then((rows,) => ({ rows, notices: [] as DslNotice[], }))
-              : skipped,
-            allowedSurfaces.has("assets",)
-              ? searchAssets(database, freeQuery, { userId, userRole, topK: limit, },).then((rows,) => ({
-                rows,
-                notices: [] as DslNotice[],
-              }))
-              : skipped,
+            allowedSurfaces.has("messages",) ? runMessages() : skipped,
+            allowedSurfaces.has("assets",) ? runAssets() : skipped,
             allowedSurfaces.has("characters",) ? runCharacters() : skipped,
           ],);
 
@@ -477,7 +499,13 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             ? characters.value
             : { rows: [], notices: [] as DslNotice[], };
 
-          const notices = [...parsed.notices, ...chatTask.notices, ...characterTask.notices,];
+          const notices = [
+            ...parsed.notices,
+            ...chatTask.notices,
+            ...messageTask.notices,
+            ...assetTask.notices,
+            ...characterTask.notices,
+          ];
 
           getLogger().child({ module: "omni-search", },).info("Omni search", {
             q,
