@@ -25,7 +25,6 @@ import type { RagRerankFn, RetrievedChunk, RetrieveOpts, } from "./retrieve/type
 
 export * from "./ingest/ingest";
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -34,7 +33,6 @@ export * from "./ingest/ingest";
  * optional embed/rerank hooks once.
  */
 export * from "./ingest/ingest";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors

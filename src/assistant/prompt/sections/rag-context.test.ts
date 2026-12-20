@@ -29,13 +29,13 @@ import { ragCounterSamples, ragRetrieveResultSamples, resetRagCounters, } from "
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
+
  * End-to-end proving tests for the RAG context path:
  * upload route -> scoped retrieval -> prompt section with citations.
  *
  * Parallel-safe by construction: every test owns a fresh in-memory SQLite DB
  * (migrations applied), all ids are random, and the DB closes in afterEach.
  */
-
 const BASE = "http://localhost";
 const embed = async () => new Float32Array([1, 0,],);
 
@@ -156,7 +156,6 @@ describe("RAG context path", () => {
     expect(content,).not.toContain("theirs: vacation 99 days",);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("frames retrieved chunks as untrusted data and neutralizes a forged closer", async () => {
     const seeded = await seedChat();
     await insertMessages(fixture.db, seeded.chatId, seeded.userId, MessageRole.User, "vacation policy",);
@@ -165,6 +164,7 @@ describe("RAG context path", () => {
       title: "Handbook",
       chatId: seeded.chatId,
     },);
+
     expect(res.status,).toBe(201,);
 
     const messages = await ragContextSection.build(assembleCtx(seeded,),);

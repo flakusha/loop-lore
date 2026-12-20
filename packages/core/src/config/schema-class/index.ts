@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/config/schema-class/index.ts — ConfigSchema factory + barrel
 //
 // Single source of truth for defaults, env-map, validation, and JSON Schema.
@@ -11,7 +10,6 @@
 //
 // The section defaults live in sibling modules; the factory deep-clones them so
 // each instance stays isolated (matching the original per-instance class fields).
-
 import { AGE_GATE_DEFAULTS, } from "./age-gate";
 import { ASSETS_DEFAULTS, } from "./assets";
 import { ASSISTANT_DEFAULTS, } from "./assistant";
