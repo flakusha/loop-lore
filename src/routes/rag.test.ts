@@ -407,6 +407,7 @@ describe("rag document lifecycle routes (F3)", () => {
       created_at: Date.now(),
       updated_at: Date.now(),
     },).execute();
+
     await db.insertInto("rag_chunks",).values({
       id: `ragchunk-${crypto.randomUUID()}`,
       document_id: docId,
@@ -416,6 +417,7 @@ describe("rag document lifecycle routes (F3)", () => {
       token_estimate: 1,
       created_at: Date.now(),
     },).execute();
+
     return docId;
   }
 
@@ -439,6 +441,26 @@ describe("rag document lifecycle routes (F3)", () => {
     expect(await docGone(documentId,),).toBe(false,);
   });
 
+  test("client meta cannot spoof uploadedBy for the delete gate", async () => {
+    const response = await uploadJson(appAs(ownerId,), {
+      worldId,
+      sourceId: "del-spoof",
+      title: "Tide",
+      text: "tide wax melts",
+      meta: { uploadedBy: otherId, },
+    },);
+
+    expect(response.status,).toBe(201,);
+    const { documentId, } = await response.json() as { documentId: string };
+
+    const spoofed = await send(appAs(otherId,), `/api/rag/documents/${documentId}`, { method: "DELETE", },);
+    expect(spoofed.status,).toBe(404,);
+    expect(await docGone(documentId,),).toBe(false,);
+
+    const res = await send(appAs(ownerId,), `/api/rag/documents/${documentId}`, { method: "DELETE", },);
+    expect(res.status,).toBe(204,);
+  });
+
   test("uploader who is not world owner can delete their upload", async () => {
     const docId = await seedDocRow({ scope_world_id: worldId, uploadedBy: otherId, },);
     const res = await send(appAs(otherId,), `/api/rag/documents/${docId}`, { method: "DELETE", },);
@@ -459,6 +481,7 @@ describe("rag document lifecycle routes (F3)", () => {
     const { documentId, } = await uploadDoc(worldId, "reindex-doc", "Tide", "tide wax text",);
     const chunk = await db.selectFrom("rag_chunks",).select("id",).where("document_id", "=", documentId,)
       .executeTakeFirst();
+
     expect(chunk,).toBeDefined();
     await db.insertInto("rag_chunk_embeddings",).values({
       chunk_id: chunk!.id,
@@ -485,6 +508,7 @@ describe("rag document lifecycle routes (F3)", () => {
 
     const row = await db.selectFrom("rag_chunk_embeddings",).select("model",).where("chunk_id", "=", chunk!.id,)
       .executeTakeFirst();
+
     expect(row?.model,).not.toBe("old-model",);
   });
 

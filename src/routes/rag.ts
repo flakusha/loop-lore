@@ -235,6 +235,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
       .select(["id", "scope_world_id", "scope_chat_id", "scope_user_id", "meta_json",],)
       .where("id", "=", documentId,)
       .executeTakeFirst();
+
     if (!row) { return notFoundResponse("Document not found",); }
 
     if (row.scope_chat_id) {
@@ -248,6 +249,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     const uploader = meta !== null && typeof meta === "object" && !Array.isArray(meta,)
       ? (meta as Record<string, unknown>).uploadedBy
       : undefined;
+
     const isUploader = uploader === userId;
 
     if (row.scope_world_id) {
@@ -326,7 +328,9 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           text: parsed.text,
           mimeType: parsed.mimeType,
           scope,
-          meta: { uploadedBy: userId, ...(parsed.meta ?? {}), },
+          // Server-stamped uploadedBy must win over client meta: the
+          // delete/reindex gate trusts it as the uploader identity.
+          meta: { ...(parsed.meta ?? {}), uploadedBy: userId, },
           ...(parsed.title !== undefined ? { title: parsed.title, } : {}),
           ...(parsed.sourceUri !== undefined ? { sourceUri: parsed.sourceUri, } : {}),
         }, { embeddings: embed !== undefined, },);
