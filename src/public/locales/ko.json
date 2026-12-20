@@ -197,6 +197,7 @@
       "model": "고정 모델",
       "hint": "자동 라우팅을 사용하려면 둘 다 비워 두세요. 프로바이더/모델을 고정해도 서비스 약관(ToS)에 대한 승인에는 해당하지 않습니다.",
       "tosWarning": "경고: 이 프로바이더는 플랜 서비스 약관에 따라 비프로그래밍 화면에서는 코딩 플랜으로 제한됩니다. 관리자가 비프로그래밍 사용 승인을 부여하지 않은 경우 생성이 실패할 수 있습니다.",
+      "tosNotice": "알림: 이 프로바이더는 사용자 지정 클라이언트나 하네스에서의 사용을 차단할 수 있는 구독/코딩 플랜을 사용할 수 있습니다. 제한 경고와 승인은 계속 적용됩니다.",
       "tosAck": "이 프로바이더가 채팅이 아닌 용도에 플랜 제한이 있음을 이해하며, 그래도 핀을 저장하겠습니다.",
       "tosBlocked": "저장하기 전에 고정 프로바이더에 대한 플랜 제한을 확인하세요.",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "키가 이미 저장되어 있습니다. 비워 두면 저장된 키가 유지됩니다.",
       "setDefault": "기본 제공자로 설정",
       "allowUserApiKey": "이 제공자에 사용자 고유 API 키 허용",
+      "pricingInput": "입력 가격",
+      "pricingOutput": "출력 가격",
+      "pricingCacheWrite": "캐시 쓰기 가격",
+      "pricingCacheRead": "캐시 읽기 가격",
+      "pricingInvalid": "가격은 0 이상의 숫자여야 합니다",
       "testTitle": "연결 및 역할 테스트",
       "test": "연결 테스트",
       "unreachable": "연결 불가",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "채팅, 메시지, 에셋, 캐릭터 검색 (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",

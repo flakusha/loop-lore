@@ -197,6 +197,7 @@
       "model": "Зафиксированная модель",
       "hint": "Оставьте оба поля пустыми для автоматической маршрутизации. Фиксация провайдера/модели не даёт никакого принятия Условий использования.",
       "tosWarning": "Предупреждение: этот провайдер по условиям его плана ограничен кодинг-планом для непрограммных поверхностей. Генерация может завершиться неудачно, если администратор не предоставил подтверждение непрограммного использования.",
+      "tosNotice": "Примечание: этот провайдер может использовать подписку или кодинг-план, условия которого могут блокировать использование из пользовательских клиентов или харнессов. Предупреждение об ограничении и подтверждение по-прежнему действуют.",
       "tosAck": "Я понимаю, что этот провайдер ограничен планом для использования вне чата, и всё же хочу сохранить фиксацию.",
       "tosBlocked": "Подтвердите ограничение плана для зафиксированного провайдера перед сохранением.",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "Ключ уже сохранён. Оставьте поле пустым, чтобы сохранить его.",
       "setDefault": "Сделать провайдером по умолчанию",
       "allowUserApiKey": "Разрешить пользовательские API-ключи для этого провайдера",
+      "pricingInput": "Цена ввода",
+      "pricingOutput": "Цена вывода",
+      "pricingCacheWrite": "Цена записи в кэш",
+      "pricingCacheRead": "Цена чтения из кэша",
+      "pricingInvalid": "Цена должна быть неотрицательным числом",
       "testTitle": "Проверка подключения и ролей",
       "test": "Проверить подключение",
       "unreachable": "Недоступен",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "Поиск по чатам, сообщениям, ресурсам и персонажам (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",

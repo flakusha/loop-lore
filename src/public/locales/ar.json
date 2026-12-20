@@ -197,6 +197,7 @@
       "model": "النموذج المثبّت",
       "hint": "اترك الحقلين فارغين للتوجيه التلقائي. تثبيت مزود/نموذج لا يمنح أي إقرار بشروط الاستخدام.",
       "tosWarning": "تحذير: هذا المزود مقيّد بخطة ترميز للأسطح غير البرمجية بموجب شروط استخدام خطته. قد يفشل التوليد ما لم يمنح مشرف الإقرار باستخدام غير البرمجة له.",
+      "tosNotice": "ملاحظة: قد يستخدم هذا المزود اشتراكًا أو خطة ترميز قد تمنع الاستخدام من العملاء المخصصين أو بيئات التشغيل. لا يزال تحذير التقييد والإقرار ساريين.",
       "tosAck": "أفهم أن هذا المزود مقيّد بالخطة للاستخدام خارج الدردشة وأريد حفظ التثبيت على أي حال.",
       "tosBlocked": "أقرّ بقيود الخطة على المزود المثبّت قبل الحفظ.",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "يوجد مفتاح محفوظ بالفعل. اترك الحقل فارغًا للإبقاء عليه.",
       "setDefault": "تعيينه كمزوّد افتراضي",
       "allowUserApiKey": "السماح بمفاتيح API الخاصة بالمستخدمين لهذا المزوّد",
+      "pricingInput": "سعر الإدخال",
+      "pricingOutput": "سعر الإخراج",
+      "pricingCacheWrite": "سعر كتابة الذاكرة المؤقتة",
+      "pricingCacheRead": "سعر قراءة الذاكرة المؤقتة",
+      "pricingInvalid": "يجب أن يكون السعر رقمًا غير سالب",
       "testTitle": "اختبار الاتصال والأدوار",
       "test": "اختبار الاتصال",
       "unreachable": "غير متاح",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "ابحث في الدردشات والرسائل والأصول والشخصيات (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",

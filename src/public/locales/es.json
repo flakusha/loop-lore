@@ -197,6 +197,7 @@
       "model": "Modelo fijado",
       "hint": "Deja ambos en blanco para el enrutamiento automático. Fijar un proveedor/modelo no otorga ninguna aceptación de los ToS.",
       "tosWarning": "Advertencia: este proveedor está restringido por su plan de codificación para superficies que no son de programación según sus términos de servicio. La generación puede fallar a menos que un administrador haya concedido la aceptación para uso no relacionado con programación.",
+      "tosNotice": "Aviso: este proveedor puede usar una suscripción o un plan de codificación cuyos términos pueden bloquear el uso desde clientes personalizados o harnesses. La advertencia de restricción y la aceptación siguen aplicando.",
       "tosAck": "Entiendo que este proveedor está restringido por el plan para uso fuera del chat y quiero guardar la fijación de todos modos.",
       "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar.",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "Ya hay una clave guardada. Déjala vacía para conservarla.",
       "setDefault": "Establecer como proveedor predeterminado",
       "allowUserApiKey": "Permitir las claves API propias de los usuarios para este proveedor",
+      "pricingInput": "Precio de entrada",
+      "pricingOutput": "Precio de salida",
+      "pricingCacheWrite": "Precio de escritura en caché",
+      "pricingCacheRead": "Precio de lectura en caché",
+      "pricingInvalid": "El precio debe ser un número no negativo",
       "testTitle": "Probar la conexión y los roles",
       "test": "Probar conexión",
       "unreachable": "Inaccesible",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "Buscar en chats, mensajes, recursos y personajes (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",

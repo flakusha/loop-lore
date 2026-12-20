@@ -197,6 +197,7 @@
       "model": "固定モデル",
       "hint": "自動ルーティングにするには両方を空欄にしてください。プロバイダー/モデルの固定は利用規約への確認にはなりません。",
       "tosWarning": "警告: このプロバイダーは、プランの利用規約により、非プログラミング向け機能ではコーディングプランに制限されています。管理者が非プログラミング利用の確認を付与していない場合、生成に失敗することがあります。",
+      "tosNotice": "注意: このプロバイダーは、カスタムクライアントやハーネスからの利用を制限する可能性があるサブスクリプション/コーディングプランを使用する場合があります。制限の警告と確認は引き続き適用されます。",
       "tosAck": "このプロバイダーはチャット以外の用途でプラン制限を受けていることを理解しており、それでもピンを保存したいです。",
       "tosBlocked": "保存する前に、固定プロバイダーに対するプラン制限を確認してください。",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "キーはすでに保存されています。空欄のままにすると保存済みのキーが維持されます。",
       "setDefault": "既定のプロバイダーに設定",
       "allowUserApiKey": "このプロバイダーでユーザー自身の API キーを許可する",
+      "pricingInput": "入力価格",
+      "pricingOutput": "出力価格",
+      "pricingCacheWrite": "キャッシュ書き込み価格",
+      "pricingCacheRead": "キャッシュ読み取り価格",
+      "pricingInvalid": "価格は 0 以上の数値である必要があります",
       "testTitle": "接続とロールの確認",
       "test": "接続をテスト",
       "unreachable": "接続できません",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "チャット、メッセージ、アセット、キャラクターを検索 (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",

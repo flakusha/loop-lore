@@ -197,6 +197,7 @@
       "model": "Modelo fixado",
       "hint": "Deixe ambos em branco para o roteamento automático. Fixar um provedor/modelo não concede qualquer aceitação dos ToS.",
       "tosWarning": "Aviso: este provedor está restrito pelo plano de codificação para superfícies que não são de programação, conforme seus termos de serviço. A geração poderá falhar, salvo se um administrador tiver concedido a aceitação para uso não relacionado à programação.",
+      "tosNotice": "Aviso: este provedor pode usar uma assinatura ou plano de codificação cujos termos podem bloquear o uso a partir de clientes personalizados ou harnesses. O aviso de restrição e a aceitação continuam a aplicar-se.",
       "tosAck": "Entendo que este provedor está restrito pelo plano para uso fora do chat e quero salvar a fixação mesmo assim.",
       "tosBlocked": "Aceite a restrição do plano para o provedor fixado antes de salvar.",
       "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
@@ -639,6 +640,11 @@
       "apiKeyStored": "Já existe uma chave guardada. Deixe em branco para a manter.",
       "setDefault": "Definir como provedor predefinido",
       "allowUserApiKey": "Permitir as chaves API dos próprios utilizadores para este fornecedor",
+      "pricingInput": "Preço de entrada",
+      "pricingOutput": "Preço de saída",
+      "pricingCacheWrite": "Preço de escrita em cache",
+      "pricingCacheRead": "Preço de leitura em cache",
+      "pricingInvalid": "O preço deve ser um número não negativo",
       "testTitle": "Testar a ligação e as funções",
       "test": "Testar ligação",
       "unreachable": "Inacessível",
@@ -2701,7 +2707,7 @@
     "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)",
     "poll": "Create or vote on a message poll (/poll <question> <options…> | vote <messageId> <idx> | close <messageId>)",
     "voice": "Narrate text with the configured TTS provider (/voice [text])",
-    "search": "Search chats, messages, assets, and characters (/search <query>)"
+    "search": "Pesquisar em conversas, mensagens, recursos e personagens (/search [in:<surface>] <query>)"
   },
   "participants": {
     "title": "Participants",
