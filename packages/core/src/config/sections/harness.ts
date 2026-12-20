@@ -12,6 +12,7 @@ import { type Stats, statSync, } from "node:fs";
 import { isAbsolute, resolve, } from "node:path";
 import {
   type AcpProfileConfig,
+  HARNESS_AUTH_MODES,
   HARNESS_CAPABILITIES,
   HARNESS_FLAVORS,
   HARNESS_TIERS,
@@ -309,6 +310,14 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
       `harness.acp.profiles["${p.name}"].generationProvider must be a non-empty string`,
     );
   }
+
+  if (p.authMode !== undefined && !HARNESS_AUTH_MODES.includes(p.authMode,)) {
+    throw new Error(
+      `harness.acp.profiles["${p.name}"]: unknown authMode "${p.authMode}" (allowed: ${
+        HARNESS_AUTH_MODES.join(", ",)
+      })`,
+    );
+  }
 }
 
 /**
@@ -520,6 +529,12 @@ export const harnessMeta = {
                 type: "string",
                 description:
                   "Generation provider instance name (a config.generation.providers key) this profile's turns debit in the shared token ledger. Join key for the shared token ledger debit only. Absent = no shared-ledger debit",
+              },
+              authMode: {
+                type: "string",
+                enum: [...HARNESS_AUTH_MODES,],
+                description:
+                  "Proven auth mode for ToS restriction resolution: api-key/byok prove unrestricted API entitlement for non-programming surfaces; subscription modes stay coding-plan-restricted. Absent = unproven (subscription-capable flavors fail closed to restricted)",
               },
               health: {
                 type: "object",

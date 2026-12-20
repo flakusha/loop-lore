@@ -47,12 +47,35 @@ describe("instanceRestriction auth-mode proof", () => {
       instance({ name: "local-p", baseUrl: "http://127.0.0.1:11434/v1", },),
       instance({ name: "bare-p", baseUrl: "http://localhost:8080/v1", },),
     ],);
+
     expect(instanceRestriction("api-p", cfg,),).toBe("unrestricted-api",);
     expect(instanceRestriction("local-p", cfg,),).toBe("local",);
     expect(instanceRestriction("bare-p", cfg,),).toBe("local",);
     expect(instanceRestriction("codex", cfg,),).toBe("coding-plan-restricted",);
     expect(instanceRestriction("cursor", cfg,),).toBe("coding-plan-restricted",);
     expect(instanceRestriction("omp", cfg,),).toBe("unrestricted-api",);
+  });
+});
+
+describe("instanceRestriction harness profile authMode", () => {
+  test("codex profile with api-key authMode is unrestricted; without authMode stays restricted", () => {
+    const cfg = {
+      ...cfgWith([],),
+      harness: {
+        acp: {
+          enabled: true,
+          profiles: [
+            { name: "codex-api", harness: "codex", authMode: "api-key", },
+            { name: "codex-sub", harness: "codex", },
+          ],
+        },
+      },
+    } as unknown as Config;
+
+    expect(instanceRestriction("codex-api", cfg,),).toBe("unrestricted-api",);
+    expect(instanceRestriction("codex-sub", cfg,),).toBe("coding-plan-restricted",);
+    expect(() => assertPinnedAdmissible("codex-api", cfg, {},)).not.toThrow();
+    expect(() => assertPinnedAdmissible("codex-sub", cfg, {},)).toThrow(/codex-sub/,);
   });
 });
 
@@ -66,6 +89,7 @@ describe("buildCandidatePool", () => {
     expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
       /tos_nonprogramming_unacknowledged:codex/,
     );
+
     expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
       /cursor/,
     );
@@ -89,6 +113,7 @@ describe("assertPinnedAdmissible", () => {
     expect(() => assertPinnedAdmissible("codex", cfg, {},)).toThrow(
       /tos_nonprogramming_unacknowledged:codex/,
     );
+
     const acks: Record<string, boolean> = { codex: true, };
     expect(() => assertPinnedAdmissible("codex", cfg, acks,)).not.toThrow();
     // Proceeding under an existing ack never writes a new grant.

@@ -77,4 +77,14 @@ describe("nonprogrammingTosDenied", () => {
     expect(nonprogrammingTosDenied(cursor, effectiveWith("cursor-sub", "cursor", false,),),).toBe(true,);
     expect(nonprogrammingTosDenied(cursor, null, "byok",),).toBe(false,);
   });
+
+  test("profile authMode proves entitlement without an explicit caller authMode", () => {
+    const codexApiKey = { ...profileCfg("codex-api", "codex",), authMode: "api-key" as const, };
+    expect(nonprogrammingTosDenied(codexApiKey, null,),).toBe(false,);
+    expect(nonprogrammingTosDenialCode(codexApiKey, null,),).toBeNull();
+    const codexSub = { ...profileCfg("codex-sub2", "codex",), authMode: "subscription" as const, };
+    expect(nonprogrammingTosDenied(codexSub, null,),).toBe(true,);
+    // Absent authMode keeps the fail-closed restricted default.
+    expect(nonprogrammingTosDenied(profileCfg("codex-sub3", "codex",), null,),).toBe(true,);
+  });
 });

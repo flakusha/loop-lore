@@ -238,6 +238,17 @@ describe("harness.acp config section", () => {
     );
   });
 
+  it("accepts a known authMode", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "api-key", },),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "subscription", },),],),)).not.toThrow();
+  });
+
+  it("rejects an unknown authMode", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "bogus-mode", },),],),)).toThrow(
+      /unknown authMode "bogus-mode"/,
+    );
+  });
+
   it("accepts a sandboxRoot that is an existing directory", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: process.cwd(), },),],),)).not.toThrow();
   });

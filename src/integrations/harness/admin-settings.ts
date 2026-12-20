@@ -87,6 +87,8 @@ export interface HarnessProfileSettingsView {
   name: string;
   /** The profile's `harness` flavor, defaulted to `"omp"` when omitted. */
   flavor: string;
+  /** Proven auth mode from file config, when the profile declares one. */
+  authMode?: string;
   /** Transport driving the profile; defaults to acp when omitted in file config. */
   transport: HarnessTransport;
   tosGrayzoneAcknowledged: boolean;
@@ -219,6 +221,7 @@ class HarnessAdminSettingsStore {
     return {
       name,
       flavor: override?.flavor ?? base?.harness ?? "omp",
+      authMode: base?.authMode,
       transport: override?.transport ?? base?.transport ?? "acp",
       tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
       nonprogrammingTosAcknowledged: this.state.nonprogrammingAcks[name] ?? false,

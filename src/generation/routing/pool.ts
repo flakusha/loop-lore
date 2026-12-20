@@ -27,7 +27,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/profile-admission";
-import { providerTosInfo, type TosRestriction, } from "../../integrations/harness/provider-tos";
+import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
 import type { TaskSignal, TaskType, } from "./task-signal";
 
 /** Surface class for the ToS pool rule. */
@@ -76,9 +76,13 @@ export function instanceRestriction(name: string, cfg?: Config,): TosRestriction
   if (providers?.ollamaNative?.name === name) { return "local"; }
   const instance = providers?.openaiCompatible?.find((i,) => i.name === name) ??
     (providers?.anthropic?.name === name ? providers.anthropic : undefined);
+
   if (instance) {
     return isLocalUrl(instance.baseUrl,) ? "local" : "unrestricted-api";
   }
+
+  const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
+  if (profile) { return providerTosRestriction(profile.harness, profile.authMode,); }
   try {
     return providerTosInfo(name,).restriction;
   } catch {
@@ -143,6 +147,7 @@ export function buildCandidatePool<T extends { name: string },>(
   if (!isNonProgrammingSurface(signal.taskType,) || candidates.length === 0) {
     return { admitted: [...candidates,], excluded: [], };
   }
+
   const admitted: T[] = [];
   const excluded: string[] = [];
   for (const candidate of candidates) {
@@ -152,12 +157,14 @@ export function buildCandidatePool<T extends { name: string },>(
       admitted.push(candidate,);
     }
   }
+
   if (admitted.length === 0) {
     throw new Error(
       `${excluded.join(", ",)}: no admissible provider for ${signal.taskType} surface; ` +
         `excluded restricted providers: ${excluded.map((c,) => c.split(":",).slice(1,).join(":",)).join(", ",)}`,
     );
   }
+
   return { admitted, excluded, };
 }
 
@@ -185,6 +192,7 @@ export function parseChatPin(settings: unknown,): ChatPin {
       return {};
     }
   }
+
   if (!value || typeof value !== "object") { return {}; }
   const record = value as Record<string, unknown>;
   const provider = typeof record.provider === "string" && record.provider ? record.provider : undefined;

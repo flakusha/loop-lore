@@ -46,6 +46,12 @@ export const HARNESS_TRANSPORTS = ["acp",] as const;
 /** Which driver speaks a profile transport. */
 export type HarnessTransport = (typeof HARNESS_TRANSPORTS)[number];
 
+/** Auth modes a harness profile may prove its entitlement with (mirrors `TosAuthMode` in src/integrations/harness/provider-tos.ts; runtime list: validation cannot drift). */
+export const HARNESS_AUTH_MODES = ["api-key", "byok", "local", "subscription", "subscription-signin",] as const;
+
+/** How a harness profile proves its entitlement (see `HARNESS_AUTH_MODES`). */
+export type HarnessAuthMode = (typeof HARNESS_AUTH_MODES)[number];
+
 /** Refusal when an fs-capable profile has no sandbox root to confine its bridges to. */
 export class HarnessFsRootRequiredError extends Error {
   /** @param profile - the profile name (never its spawn argv or credentials) */
@@ -179,6 +185,13 @@ export interface AcpProfileConfig {
    * shared token ledger debit only. Absent = no shared-ledger debit.
    */
   generationProvider?: string;
+  /**
+   * Proven auth mode for ToS restriction resolution (`providerTosRestriction`
+   * in src/integrations/harness/provider-tos.ts). `api-key`/`byok` prove an
+   * unrestricted API entitlement for non-programming surfaces; absent =
+   * unproven, subscription-capable flavors fail closed to restricted.
+   */
+  authMode?: HarnessAuthMode;
 }
 
 /** `harness.acp` sub-config. */

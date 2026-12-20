@@ -69,7 +69,7 @@ export function nonprogrammingTosDenied(
   effective: HarnessAdminSettingsView | null,
   authMode?: TosAuthMode,
 ): boolean {
-  if (providerTosRestriction(cfg.harness, authMode,) !== "coding-plan-restricted") { return false; }
+  if (providerTosRestriction(cfg.harness, authMode ?? cfg.authMode,) !== "coding-plan-restricted") { return false; }
   const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
   const acknowledged = viewProfile?.nonprogrammingTosAcknowledged ??
     getNonprogrammingTosAcks()[cfg.name] ?? false;

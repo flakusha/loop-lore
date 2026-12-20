@@ -3419,6 +3419,17 @@
                     "type": "string",
                     "description": "Generation provider instance name (a config.generation.providers key) this profile's turns debit in the shared token ledger. Join key for the shared token ledger debit only. Absent = no shared-ledger debit"
                   },
+                  "authMode": {
+                    "type": "string",
+                    "enum": [
+                      "api-key",
+                      "byok",
+                      "local",
+                      "subscription",
+                      "subscription-signin"
+                    ],
+                    "description": "Proven auth mode for ToS restriction resolution: api-key/byok prove unrestricted API entitlement for non-programming surfaces; subscription modes stay coding-plan-restricted. Absent = unproven (subscription-capable flavors fail closed to restricted)"
+                  },
                   "health": {
                     "type": "object",
                     "description": "Circuit-breaker thresholds (optional)",

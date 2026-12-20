@@ -54,7 +54,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     transport: p.transport,
     usageClasses: [...tos.usageClasses,],
     subscriptionBacked: tos.subscriptionBacked,
-    restriction: providerTosRestriction(p.flavor,),
+    restriction: providerTosRestriction(p.flavor, p.authMode,),
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
     nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
