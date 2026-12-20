@@ -22,9 +22,10 @@ import { AssetType, AssetVisibility, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../../../src/test-utils/insert-helpers";
-import { assetRoutes, handleUpload, } from "./controller";
+import { assetRoutes, } from "./controller";
 import { createAsset, deleteAsset, } from "./service";
 import { makeMinimalPng, } from "./test-helpers";
+import { handleUpload, } from "./upload";
 
 interface Fixture {
   db: Kysely<DB>;

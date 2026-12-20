@@ -11,8 +11,8 @@
  * flow with `label: "voice-note"`; inline `<audio>` playback already exists
  * in the message bubble (`media-voice`).
  */
+import { handleUpload, } from "@loop-lore/assets/assets/upload";
 import { Elysia, t, } from "elysia";
-import { handleUpload, } from "../assets/controller";
 import { checkChatAccess, } from "../chat/service";
 import { getLogger, } from "../logger";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";

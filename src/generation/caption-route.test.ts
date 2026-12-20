@@ -14,6 +14,7 @@
 import { afterAll, beforeAll, expect, it, mock, } from "bun:test";
 import type { Kysely, } from "kysely";
 import * as realConfigLoad from "../config/load";
+import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
@@ -29,6 +30,7 @@ let stubContent = "A red door.";
 let stubThrows = false;
 let lastRequest: GenerateRequest | undefined;
 let handleImageCaption: typeof captionRoute.handleImageCaption;
+let resolveVisionRole: typeof captionRoute.resolveVisionRole;
 
 if (ISOLATED) {
   mock.module("../config/load", () => ({
@@ -43,7 +45,7 @@ if (ISOLATED) {
 
   // Dynamic import on purpose: mock.module must be registered before the SUT
   // module is evaluated (test module-loading boundary; see header comment).
-  ({ handleImageCaption, } = await import("./caption-route"));
+  ({ handleImageCaption, resolveVisionRole, } = await import("./caption-route"));
 }
 
 /** Build a stub LLM provider that records the request it was handed. */
@@ -270,5 +272,56 @@ describeOrSkip("caption route", () => {
     expect(sent?.model,).toBe(MODEL,);
     expect(sent?.messages.some((m,) => m.role === "system"),).toBe(true,);
     expect(sent?.messages.some((m,) => m.role === "user"),).toBe(true,);
+  });
+
+  it("resolveVisionRole prefers an explicit captioning assignment", async () => {
+    const defaults = createConfigSchema().defaults as Config;
+    const role = await resolveVisionRole(defaults, db,);
+
+    expect(role.provider,).toBe(PROVIDER,);
+    expect(role.model,).toBe(MODEL,);
+    expect(role.source,).toBe("db",);
+  });
+
+  it("resolveVisionRole falls back to an explicitly assigned main role", async () => {
+    const defaults = createConfigSchema().defaults;
+    const cfg = {
+      ...defaults,
+      generation: {
+        ...defaults.generation,
+        defaultProvider: "default-prov",
+        defaultModels: { "default-prov": "default-model", },
+      },
+    } as Config;
+
+    await db.deleteFrom("model_role_overrides",).where("role", "=", ModelRole.Captioning,).execute();
+    await insertModelRoleOverrides(db, "main-prov", "main-model", { role: ModelRole.Main, },);
+    try {
+      const role = await resolveVisionRole(cfg, db,);
+      expect(role,).toMatchObject({ provider: "main-prov", model: "main-model", source: "db", },);
+    } finally {
+      await db.deleteFrom("model_role_overrides",).where("role", "=", ModelRole.Main,).execute();
+      await insertModelRoleOverrides(db, PROVIDER, MODEL, { role: ModelRole.Captioning, },);
+    }
+  });
+
+  it("resolveVisionRole keeps the server default when neither role is assigned", async () => {
+    const defaults = createConfigSchema().defaults;
+    const cfg = {
+      ...defaults,
+      generation: {
+        ...defaults.generation,
+        defaultProvider: "default-prov",
+        defaultModels: { "default-prov": "default-model", },
+      },
+    } as Config;
+
+    await db.deleteFrom("model_role_overrides",).where("role", "=", ModelRole.Captioning,).execute();
+    try {
+      const role = await resolveVisionRole(cfg, db,);
+      expect(role,).toMatchObject({ provider: "default-prov", model: "default-model", source: "default", },);
+    } finally {
+      await insertModelRoleOverrides(db, PROVIDER, MODEL, { role: ModelRole.Captioning, },);
+    }
   });
 },);

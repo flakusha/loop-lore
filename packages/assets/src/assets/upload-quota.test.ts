@@ -34,8 +34,8 @@ import {
   insertInstanceStorageBudgets,
   insertUsers,
 } from "../../../../src/test-utils/insert-helpers";
-import { handleUpload, } from "./controller";
 import { makeMinimalPng, } from "./test-helpers";
+import { handleUpload, } from "./upload";
 
 const OWNER = "owner-upload-quota";
 

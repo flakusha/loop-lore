@@ -20,7 +20,7 @@ import type { DB, } from "../../../../src/db/schema";
 import { createLogger, } from "../../../../src/logger";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { uid, } from "../../../../src/utils";
-import { handleUpload, } from "./controller";
+import { handleUpload, } from "./upload";
 
 const VALID_HEX_KEY = "a".repeat(64,);
 

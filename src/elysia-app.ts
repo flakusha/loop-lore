@@ -381,7 +381,7 @@ export function createApp(deps: AppDeps,) {
       return notFoundResponse("Asset system is disabled",);
     }
 
-    const { handleUpload, } = await import("./assets/controller");
+    const { handleUpload, } = await import("@loop-lore/assets/assets/upload");
     return handleUpload({
       request: ctx.request,
       userId,
