@@ -62,6 +62,7 @@ function selectLiveNodes(
   const byId = new Map<string, FlatNode>();
   const mutedDropped: string[] = [];
   const bypassedDropped: string[] = [];
+  const bypassedById = new Map<string, FlatNode>();
   const notesSkipped: string[] = [];
   for (const flat of nodes) {
     const mode = flat.node.mode ?? 0;
@@ -71,7 +72,9 @@ function selectLiveNodes(
     }
 
     if (mode === BYPASS_MODE) {
+      // Not executed, but kept for passthrough rewiring in wire.ts.
       bypassedDropped.push(flat.flatId,);
+      bypassedById.set(flat.flatId, flat,);
       continue;
     }
 
@@ -97,7 +100,7 @@ function selectLiveNodes(
     byId.set(flat.flatId, flat,);
   }
 
-  return { nodes: live, byId, mutedDropped, bypassedDropped, notesSkipped, };
+  return { nodes: live, byId, mutedDropped, bypassedDropped, bypassedById, notesSkipped, };
 }
 
 /** Promoted container values per flattened node: flat id → input → value. */

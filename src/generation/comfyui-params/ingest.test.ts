@@ -34,6 +34,14 @@ function markedWorkflow(): UiWorkflow {
   };
 }
 
+/** v-0010 losses with no passthrough source (loader/saver bypass -> disabled switches). */
+const ALLOWED_V0010_LOSSES = [
+  "2766.target_02",
+  "1512:2449.target_02",
+  "1512:2716.target_03",
+  "1512:2749.target_01",
+];
+
 function snapshotOf(): ObjectInfoSnapshot {
   return JSON.parse(readFileSync(`${DIR}/object-info.json`, "utf8",),) as ObjectInfoSnapshot;
 }
@@ -46,6 +54,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!result.ok) {
@@ -84,6 +93,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!first.ok) {
@@ -102,6 +112,7 @@ describe("ingestWorkflow", () => {
       expectedOutputKind: "video",
       category: "txt2img",
       existing: edited,
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!second.ok) {
@@ -119,6 +130,7 @@ describe("ingestWorkflow", () => {
       snapshot: snapshotOf(),
       expectedOutputKind: "video",
       category: "txt2img",
+      allowedConversionLosses: ALLOWED_V0010_LOSSES,
     },);
 
     if (!first.ok) {
@@ -134,5 +146,32 @@ describe("ingestWorkflow", () => {
         category: "txt2img",
       },)
     ).toThrow(IngestError,);
+  });
+
+  it("rejects a workflow with an unresolved input, naming it", () => {
+    const workflow: UiWorkflow = {
+      nodes: [
+        { id: 1, type: "EmptyLatentImage", widgets_values: [64, 64, 1, "extra",], },
+        {
+          id: 2,
+          type: "SaveImage",
+          inputs: [{ name: "images", type: "IMAGE", link: 5, },],
+        },
+      ],
+      links: [[5, 1, 0, 2, 0, "IMAGE",],],
+    };
+
+    const result = ingestWorkflow({
+      workflow,
+      workflowId: "unresolved-fixture",
+      snapshot: snapshotOf(),
+      expectedOutputKind: "image",
+      category: "txt2img",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect("row" in result,).toBe(false,);
+    expect(result.probe.errors.join("; ",),).toContain("1.widgets[3]",);
   });
 });

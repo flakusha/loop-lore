@@ -5,14 +5,17 @@
  * Per-node wiring: widgets, promoted overrides, then link inputs.
  *
  * Widget values land first; promoted subgraph values overwrite by input
- * name; link references (`[originId, originSlot]`) win last. Inputs whose
- * link source vanished (muted/bypassed/dropped) are pruned and reported.
+ * name; link references (`[originId, originSlot]`) win last. Links from
+ * mode-4 bypassed nodes rewire to the bypassed node's matching linked
+ * input (multi-hop); inputs whose source vanished otherwise are pruned
+ * and reported.
  *
  * @module comfyui-converter/wire
  */
+import { TERMINAL_SINK_CLASSES, } from "../workflow-loader/workflow-validation";
 import type { FlatNode, } from "./flatten";
 import type { FlatLink, } from "./links";
-import { UNREFERENCED_LIVE_CLASSES, } from "./types";
+import { ConverterError, UNREFERENCED_LIVE_CLASSES, } from "./types";
 import type {
   ApiGraph,
   ConversionResult,
@@ -30,6 +33,8 @@ export interface LiveSet {
   readonly byId: Map<string, FlatNode>;
   readonly mutedDropped: string[];
   readonly bypassedDropped: string[];
+  /** Mode-4 nodes by flattened id; consumers rewire through them. */
+  readonly bypassedById: ReadonlyMap<string, FlatNode>;
   readonly notesSkipped: string[];
 }
 
@@ -53,7 +58,45 @@ function recordPack(state: WireState, node: UiNode,): { cnr_id?: string; ver?: s
   return { cnr_id, ver, };
 }
 
-/** Wire one node: widgets, promoted overrides, then link inputs. */
+/** Whether a bypassed node input slot can pass a link of `linkType` through. */
+function passthroughMatches(slotType: string, linkType: string,): boolean {
+  return slotType === "*" || linkType === "*" ||
+    slotType.split(",",).map((part,) => part.trim()).includes(linkType,);
+}
+
+/**
+ * Resolve a link origin through mode-4 bypassed nodes to a live source:
+ * the bypassed node's first linked input of matching type, chained
+ * multi-hop through further bypassed nodes. Null when no passthrough
+ * exists (muted origin, no matching linked input, or a cycle).
+ */
+function resolveBypassOrigin(
+  originId: string,
+  originSlot: number,
+  linkType: string,
+  linksById: Map<number, FlatLink>,
+  live: LiveSet,
+  seen: Set<string>,
+): [string, number,] | null {
+  if (live.byId.has(originId,)) { return [originId, originSlot,]; }
+  const bypassed = live.bypassedById.get(originId,);
+  if (bypassed === undefined || seen.has(originId,)) { return null; }
+  seen.add(originId,);
+  for (const slot of bypassed.node.inputs ?? []) {
+    if (slot.link === null || slot.link === undefined) { continue; }
+    const inner = linksById.get(slot.link,);
+    if (inner === undefined || !passthroughMatches(slot.type, linkType,)) { continue; }
+    const resolved = resolveBypassOrigin(inner.originId, inner.originSlot, inner.type, linksById, live, seen,);
+    if (resolved !== null) { return resolved; }
+  }
+
+  return null;
+}
+
+/**
+ * Wire one node: widgets, promoted overrides, then link inputs.
+ * @throws {ConverterError} When a bypassed origin has no passthrough into a terminal sink
+ */
 export function wireNode(
   flat: FlatNode,
   linksById: Map<number, FlatLink>,
@@ -85,6 +128,27 @@ export function wireNode(
     }
 
     if (!live.byId.has(link.originId,)) {
+      const bypassed = live.bypassedById.get(link.originId,);
+      const rewired = bypassed === undefined
+        ? null
+        : resolveBypassOrigin(link.originId, link.originSlot, link.type, linksById, live, new Set(),);
+
+      if (rewired !== null) {
+        inputs[name] = rewired;
+        continue;
+      }
+
+      if (
+        bypassed !== undefined && TERMINAL_SINK_CLASSES.has(node.type,) && !UNREFERENCED_LIVE_CLASSES.has(node.type,)
+      ) {
+        throw new ConverterError({
+          kind: "bypass-no-passthrough",
+          node: link.originId,
+          consumer: flatId,
+          input: name,
+        },);
+      }
+
       state.pruned.push({ node: flatId, input: name, from: link.originId, },);
       continue;
     }

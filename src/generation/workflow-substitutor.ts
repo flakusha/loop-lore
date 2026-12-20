@@ -118,6 +118,62 @@ export function collectPlaceholders(obj: unknown,): Set<string> {
 }
 
 /**
+ * Literals a shipped graph held before its `{{placeholder}}` was restored.
+ * An unfilled optional must keep the original value instead of an empty
+ * string; add entries only when a literal is replaced by a placeholder.
+ * Shared by the file loader (`buildSubstitutionVars`) and the DB seed
+ * (`seed-parameters`) so both runtime paths resolve identically.
+ */
+export const PRESERVED_LITERAL_DEFAULTS: Readonly<Record<string, string>> = {
+  attention: "comfy kitchen attention",
+};
+
+/**
+ * Placeholders in `body` that neither `vars` (non-undefined) nor
+ * `provided` supplies. Resolve from the body BEFORE substitution: the
+ * substitutor maps an unknown placeholder to "", so scanning the output
+ * would always come back clean.
+ * @param body - JSON value to scan for `{{placeholders}}`
+ * @param vars - Substitution vars available at submit time
+ * @param provided - Extra provided keys (e.g. caller-supplied non-primitive
+ *   values the substitution-var projection dropped on purpose)
+ * @returns Sorted unresolved placeholder names
+ */
+export function findUnresolvedPlaceholders(
+  body: unknown,
+  vars: SubstitutionVars,
+  provided?: Iterable<string>,
+): string[] {
+  const available = new Set<string>(provided ?? [],);
+  for (const [key, value,] of Object.entries(vars,)) {
+    if (value !== undefined) { available.add(key,); }
+  }
+
+  return [...collectPlaceholders(body,),].filter((name,) => !available.has(name,)).toSorted();
+}
+
+/**
+ * Fail closed when any placeholder in `body` would collapse to "".
+ * @param body - JSON value to scan for `{{placeholders}}`
+ * @param vars - Substitution vars available at submit time
+ * @param provided - Extra provided keys counted as supplied
+ * @throws {Error} Naming every unresolved placeholder
+ */
+export function assertPlaceholdersResolved(
+  body: unknown,
+  vars: SubstitutionVars,
+  provided?: Iterable<string>,
+): void {
+  const missing = findUnresolvedPlaceholders(body, vars, provided,);
+  if (missing.length > 0) {
+    throw new Error(
+      `workflow has unresolved placeholders: ${missing.join(", ",)}. ` +
+        `Supply values for them before submitting.`,
+    );
+  }
+}
+
+/**
  * Deep-clone and substitute placeholders in a JSON-compatible value.
  *
  * Strings containing `{{...}}` are processed. All other types pass through unchanged.
@@ -292,6 +348,7 @@ export function buildSubstitutionVars(params: {
   cfgScale?: number;
   sampler?: string;
   scheduler?: string;
+  attention?: string;
   denoise?: number;
   seed?: number;
   model?: string;
@@ -320,9 +377,8 @@ export function buildSubstitutionVars(params: {
     // (ComfyUI's native seed widget is 64-bit) round-trips without precision
     // loss or exponent/string artifacts.
     seed: params.seed ?? Math.floor(Math.random() * 2 ** 53,),
-    // ponytail: keeps the stock graph's former literal when no pick is made;
-    // replace with a per-role default when operators configure one.
-    model: params.model ?? "model.safetensors",
+    attention: params.attention ?? PRESERVED_LITERAL_DEFAULTS.attention!,
+    ...(params.model === undefined ? {} : { model: params.model, }),
     ...(params.clip === undefined ? {} : { clip: params.clip, }),
     ...(params.vae === undefined ? {} : { vae: params.vae, }),
     ...(params.clip_vision === undefined ? {} : { clip_vision: params.clip_vision, }),
@@ -331,7 +387,7 @@ export function buildSubstitutionVars(params: {
 
   // Pass through any extra params
   for (const [key, value,] of Object.entries(params,)) {
-    if (typeof value !== "object" && !(key in vars)) {
+    if (value !== undefined && typeof value !== "object" && !(key in vars)) {
       vars[key] = value as string | number | boolean;
     }
   }

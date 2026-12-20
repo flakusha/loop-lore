@@ -55,7 +55,7 @@ describe("v-0010 Director workflow", () => {
     expect(graph["1512:2738"],).toBeDefined();
   });
 
-  it("drops upstream mode-4 bypass nodes and prunes their consumers", () => {
+  it("rewires consumers of upstream mode-4 bypass nodes to passthrough sources", () => {
     const { graph, report, } = convertDirector();
     // Every non-executing node in this Operator save is mode 4 (bypass), not
     // mode 2 (mute); mode-2 muting is covered in converter.test.ts.
@@ -80,7 +80,14 @@ describe("v-0010 Director workflow", () => {
 
     expect(graph["2760"],).toBeUndefined();
     expect(graph["1512:2079"],).toBeUndefined();
-    expect(report.prunedDangling,).toContainEqual({ node: "2766", input: "target_01", from: "2760", },);
+    expect(graph["2766"]?.inputs["target_01"],).toEqual(["1512:2671", 0,],);
+    expect(graph["2568"]?.inputs["images"],).toEqual(["1512:2671", 0,],);
+    expect(report.prunedDangling,).toEqual([
+      { node: "2766", input: "target_02", from: "2753", },
+      { node: "1512:2449", input: "target_02", from: "1512:2079", },
+      { node: "1512:2716", input: "target_03", from: "1512:2714", },
+      { node: "1512:2749", input: "target_01", from: "1512:2810", },
+    ],);
   });
 
   it("routes boundary links and promoted overrides", () => {

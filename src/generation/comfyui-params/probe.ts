@@ -26,7 +26,7 @@
  */
 import { type Brand, brand, } from "../../utils/brands";
 import type { ApiGraph, ObjectInfoSnapshot, } from "../comfyui-converter/types";
-import { collectPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
+import { findUnresolvedPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
 import { ParameterDerivationError, } from "./errors";
 import { type InjectedPlaceholder, injectPlaceholders, } from "./inject";
 import type { DeriveResult, } from "./types";
@@ -159,8 +159,7 @@ export function runAcceptanceProbe(options: ProbeOptions,): ProbeResult {
   // substitutor maps an unknown placeholder to "", so scanning the output
   // would always come back clean (the same reason `buildWorkflowGraph`
   // resolves the needed set from the body first).
-  const needed = [...collectPlaceholders(injected,),];
-  const unresolved = needed.filter((name,) => !Object.hasOwn(vars, name,));
+  const unresolved = findUnresolvedPlaceholders(injected, vars,);
   if (unresolved.length > 0) {
     errors.push(`unresolved placeholders: ${unresolved.toSorted().join(", ",)}`,);
   } else {

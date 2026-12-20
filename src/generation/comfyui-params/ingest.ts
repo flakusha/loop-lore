@@ -109,6 +109,13 @@ export interface IngestOptions {
   readonly sidecar?: SidecarOverrides;
   readonly existing?: readonly TemplateParameter[];
   readonly convertOptions?: ConvertOptions;
+  /**
+   * Conversion losses (`"node.input"`) explicitly tolerated by this
+   * ingest. Unlisted unresolved/pruned inputs reject the row: a pack
+   * upgrade that shifts positional widgets must surface here, not as a
+   * silently wrong stored graph.
+   */
+  readonly allowedConversionLosses?: readonly string[];
 }
 
 /** A green ingest: validated payload, storable row, and the reports. */
@@ -145,6 +152,16 @@ export function ingestWorkflow(options: IngestOptions,): IngestResult {
   }
 
   const converted = convertWorkflow(workflow, snapshot, options.convertOptions ?? {},);
+  const allowedLosses = new Set(options.allowedConversionLosses ?? [],);
+  const lossErrors = [
+    ...converted.report.unresolvedInputs
+      .filter((loss,) => !allowedLosses.has(`${loss.node}.${loss.input}`,))
+      .map((loss,) => `unresolved input: ${loss.node}.${loss.input}`),
+    ...converted.report.prunedDangling
+      .filter((loss,) => !allowedLosses.has(`${loss.node}.${loss.input}`,))
+      .map((loss,) => `pruned dangling input: ${loss.node}.${loss.input} (from ${loss.from})`),
+  ];
+
   const derived = deriveParameters({
     workflow,
     converted: converted.graph,
@@ -169,8 +186,12 @@ export function ingestWorkflow(options: IngestOptions,): IngestResult {
   const payload: WorkflowPayload = { body, category, parameters: derived.parameters, requiredNodes, };
 
   const probe = runAcceptanceProbe({ workflowId, graph: converted.graph, derived, snapshot, expectedOutputKind, },);
-  if (!probe.ok) {
-    return { ok: false, report: converted.report, probe, };
+  if (!probe.ok || lossErrors.length > 0) {
+    const gatedProbe = lossErrors.length > 0
+      ? { ...probe, ok: false, errors: [...lossErrors, ...probe.errors,], }
+      : probe;
+
+    return { ok: false, report: converted.report, probe: gatedProbe, };
   }
 
   return {

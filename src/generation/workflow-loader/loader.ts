@@ -9,6 +9,7 @@ import { jsonParseOr, } from "../../utils";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import {
   applyNodeOverrides,
+  assertPlaceholdersResolved,
   substituteWorkflow,
 } from "../workflow-substitutor";
 import type { LoadWorkflowOptions, } from "./types";
@@ -57,6 +58,7 @@ class WorkflowLoader {
    * @param options - Workflow name and substitution parameters
    * @returns ComfyUI-ready workflow with placeholders replaced
    * @throws NotFoundError when the named workflow is not loaded
+   * @throws {Error} When vars are supplied but a placeholder is unbound
    */
   async loadWorkflow(options: LoadWorkflowOptions,): Promise<ComfyUIWorkflow> {
     await this.ensureLoaded();
@@ -76,7 +78,10 @@ class WorkflowLoader {
     // Apply template variable substitution. The widened leaf type is the price
     // of a whole-string {{var}} yielding a number; a node's structural keys
     // (class_type, _meta.title) are never placeholders in a real export.
-    if (options.vars && Object.keys(options.vars,).length > 0) {
+    if (options.vars) {
+      // Fail closed before submit: an unbound placeholder would collapse
+      // to "" (e.g. attention:"" or a bogus unpinned model name).
+      assertPlaceholdersResolved(workflow, options.vars,);
       workflow = substituteWorkflow(workflow, options.vars,) as ComfyUIWorkflow;
     }
 

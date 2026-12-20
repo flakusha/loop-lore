@@ -6,7 +6,9 @@
 import { describe, expect, it, } from "bun:test";
 import {
   applyNodeOverrides,
+  assertPlaceholdersResolved,
   buildSubstitutionVars,
+  findUnresolvedPlaceholders,
   type SubstituteOptions,
   substituteWorkflow,
 } from "./workflow-substitutor.js";
@@ -167,7 +169,7 @@ describe("buildSubstitutionVars", () => {
     }
   });
 
-  it("binds picked model roles and LoRA name, keeping the stock default", () => {
+  it("binds picked model roles and LoRA name; unpinned model stays unbound", () => {
     const vars = buildSubstitutionVars({
       prompt: "cat",
       model: "base.ckpt",
@@ -182,12 +184,31 @@ describe("buildSubstitutionVars", () => {
     expect(vars.vae,).toBe("vae.safetensors",);
     expect(vars.clip_vision,).toBe("vision.safetensors",);
     expect(vars.lora,).toBe("style.safetensors",);
-    expect(buildSubstitutionVars({ prompt: "cat", },).model,).toBe("model.safetensors",);
+    expect(buildSubstitutionVars({ prompt: "cat", },).model,).toBeUndefined();
+    expect(buildSubstitutionVars({ prompt: "cat", },).attention,).toBe("comfy kitchen attention",);
   });
 
   it("rejects dimensions modern diffusion models cannot render", () => {
     expect(() => buildSubstitutionVars({ prompt: "cat", width: 500, },)).toThrow(/multiple of 32/,);
     expect(() => buildSubstitutionVars({ prompt: "cat", height: 768.5, },)).toThrow(RangeError,);
     expect(() => buildSubstitutionVars({ prompt: "cat", width: 0, },)).toThrow(RangeError,);
+  });
+});
+
+describe("assertPlaceholdersResolved", () => {
+  it("throws naming unbound placeholders resolved from the body", () => {
+    expect(() => assertPlaceholdersResolved({ a: "{{attention}}", }, { prompt: "x", },))
+      .toThrow(/attention/,);
+
+    expect(() => assertPlaceholdersResolved({ a: "{{model}}", }, buildSubstitutionVars({ prompt: "x", },),))
+      .toThrow(/model/,);
+  });
+
+  it("passes when buildSubstitutionVars defaults cover the body", () => {
+    const vars = buildSubstitutionVars({ prompt: "x", },);
+    assertPlaceholdersResolved({ a: "{{attention}}", b: "{{prompt}}", }, vars,);
+    expect(findUnresolvedPlaceholders({ a: "{{attention}}", }, vars,),).toEqual([],);
+    expect(findUnresolvedPlaceholders({ a: "{{attention}}", }, { attention: undefined as unknown as string, },),)
+      .toEqual(["attention",],);
   });
 });

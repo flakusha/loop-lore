@@ -48,6 +48,7 @@ const OPTS = {
   outputFormat: "png",
   // The shipped catalog names exports with a -v1 suffix.
   workflow: "txt2img-v1",
+  model: "test-model.safetensors",
 };
 
 /**

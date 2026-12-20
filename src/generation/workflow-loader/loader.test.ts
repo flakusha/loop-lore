@@ -83,6 +83,16 @@ describe("getWorkflowLoader", () => {
     expect(inputOf(loaded, "5",).text,).toBe("cat",);
   });
 
+  it("fails closed naming unbound placeholders when vars are supplied", async () => {
+    await fixtures();
+    const loader = getWorkflowLoader(DIR,);
+    await expect(loader.loadWorkflow({ name: "txt2img", vars: {}, },),)
+      .rejects.toThrow(/prompt/,);
+
+    await expect(loader.loadWorkflow({ name: "txt2img", vars: { other: 1, }, },),)
+      .rejects.toThrow(/prompt/,);
+  });
+
   it("refuses to load a workflow with a dead node", async () => {
     await fixtures();
     const loader = getWorkflowLoader(DIR,);

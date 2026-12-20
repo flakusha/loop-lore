@@ -17,7 +17,7 @@ import { applyLoraSlots, resolveLoraSlotNode, } from "../lora/apply-slots";
 import type { ComfyUINodeInfo, ComfyUIWorkflow, } from "../providers/comfyui";
 import type { LoraSlot, WorkflowPayload, } from "../template-types";
 import { assertGeneratedGraph, } from "../workflow-loader/generated-validation";
-import { collectPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
+import { findUnresolvedPlaceholders, substituteWorkflow, type SubstitutionVars, } from "../workflow-substitutor";
 import { planWorkflowBindings, } from "./bindings";
 
 /** Probe gate state for a workflow library row. Re-exported from the DB enum. */
@@ -183,7 +183,7 @@ export function buildWorkflowGraph(
   // dropped above, and that path already has its own contract — it must not
   // be reported as missing.
   const provided = new Set([...Object.keys(effective,), ...Object.keys(vars,),],);
-  const missing = [...collectPlaceholders(payload.body,),].filter((name,) => !provided.has(name,));
+  const missing = findUnresolvedPlaceholders(payload.body, vars, provided,);
   if (payload.parameters.length === 0 && missing.length > 0) {
     throw new Error(
       `workflow has unresolved placeholders: ${missing.join(", ",)}. ` +

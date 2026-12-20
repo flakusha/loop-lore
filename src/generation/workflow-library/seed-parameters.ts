@@ -18,7 +18,7 @@ import { jsonParseOr, jsonStringifyOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import type { WorkflowPayload, } from "../template-types";
-import { collectPlaceholders, } from "../workflow-substitutor";
+import { collectPlaceholders, PRESERVED_LITERAL_DEFAULTS, } from "../workflow-substitutor";
 import type { ValidateWorkflowOptions, } from "./validate";
 import { validateWorkflowPayload, } from "./validate";
 
@@ -29,15 +29,6 @@ import { validateWorkflowPayload, } from "./validate";
 export function baseWorkflowId(id: string,): string {
   return id.replace(/-v\d+$/, "",);
 }
-
-/**
- * Literals a shipped graph held before its `{{placeholder}}` was restored.
- * An unfilled optional must keep the original value instead of an empty
- * string; add entries only when a literal is replaced by a placeholder.
- */
-const PRESERVED_LITERAL_DEFAULTS: Readonly<Record<string, string>> = {
-  attention: "comfy kitchen attention",
-};
 
 /**
  * The parameters a seeded graph needs: one per `{{placeholder}}` in its body.
