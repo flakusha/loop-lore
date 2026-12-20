@@ -22,6 +22,7 @@ import {
   insertChatParticipants,
   insertChats,
   insertMessages,
+  insertRagDocuments,
   insertStoryTurns,
   insertUsers,
   insertWorlds,
@@ -408,5 +409,25 @@ describe("deleteChat — NO ACTION foreign-key children", () => {
 
     expect(child?.id,).toBe(childId,);
     expect(child?.parent_chat_id,).toBeNull();
+  });
+
+  test("removes RAG documents scoped to the deleted chat only", async () => {
+    const otherChatId = crypto.randomUUID();
+    await insertChats(db, "Other", ownerId, { id: otherChatId, } as never,);
+    const docId = await insertRagDocuments(db, "manual", `chat:${chatId}`, "hash", "ready", 1, 1, {
+      scope_chat_id: chatId,
+    },);
+
+    const otherDocId = await insertRagDocuments(db, "manual", `chat:${otherChatId}`, "hash", "ready", 1, 1, {
+      scope_chat_id: otherChatId,
+    },);
+
+    await deleteChat(db, chatId,);
+
+    expect(await db.selectFrom("rag_documents",).select("id",).where("id", "=", docId,).executeTakeFirst(),)
+      .toBeUndefined();
+
+    expect(await db.selectFrom("rag_documents",).select("id",).where("id", "=", otherDocId,).executeTakeFirst(),)
+      .toBeDefined();
   });
 });

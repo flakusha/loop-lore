@@ -134,6 +134,11 @@ export async function handleDeleteWorld(
       .where("entity_id", "=", worldId,)
       .execute();
 
+    // RAG documents carry plain-text scope columns (no FK), so nothing
+    // cascades them when their world goes: remove by scope here; the
+    // doc → chunks → embeddings/FTS cascades handle the rest.
+    await trx.deleteFrom("rag_documents",).where("scope_world_id", "=", worldId,).execute();
+
     await trx.deleteFrom("locations",).where("world_id", "=", worldId,).execute();
     await trx.deleteFrom("worlds",).where("id", "=", worldId,).execute();
     return jsonNoContent();
