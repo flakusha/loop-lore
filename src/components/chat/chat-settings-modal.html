@@ -5,6 +5,8 @@
 <div
   x-show="$store.ui.showChatSettings"
   x-cloak
+  x-trap-return="[data-testid='toggle-chat-settings']"
+  x-trap="$store.ui.showChatSettings"
   :class="{ open: $store.ui.showChatSettings }"
   x-effect="if($store.ui.showChatSettings) openChatSettings()"
   class="modal-overlay"

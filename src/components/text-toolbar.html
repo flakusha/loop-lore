@@ -139,6 +139,7 @@
 <div
   class="modal-overlay"
   x-show="confirmOpen"
+  x-trap="confirmOpen"
   :class="{ open: confirmOpen }"
   @keydown.escape.window="closeConfirm()"
   @click.self="closeConfirm()"

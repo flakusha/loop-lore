@@ -235,6 +235,7 @@
   x-show="$store.ui.mergeModalOpen"
   @keydown.escape.window="close()"
   x-cloak
+  x-trap="$store.ui.mergeModalOpen"
   data-testid="branch-merge-wizard-modal"
 >
   <div class="modal-overlay" :class="{ open: $store.ui.mergeModalOpen }" @click.self="close()">

@@ -575,6 +575,7 @@
     -->
     <div
       x-show="harnessAckModalOpen"
+      x-trap="harnessAckModalOpen"
       @keydown.escape.window="declineHarnessAck()"
       style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 1000"
       role="dialog"

@@ -302,6 +302,7 @@
         <div
           class="modal-overlay"
           x-show="confirmOpen"
+          x-trap="confirmOpen"
           :class="{ open: confirmOpen }"
           x-cloak
           @click.self="cancelConfirm()"

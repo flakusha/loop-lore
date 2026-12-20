@@ -16,12 +16,14 @@
  * World-mutation routes are gated via `requireWorldOwner`.
  */
 import { Elysia, t, } from "elysia";
+import { LocationEdgeError, } from "../../locations/edge-core";
+import { assertReachableHop, } from "../../locations/hop-validation";
 import { type MovementPattern, NpcNavigationService, } from "../../rpg/npc-navigation";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { HttpStatus, internalError, jsonError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { requireNsfwActorAccess, } from "../nsfw/shared";
-import { requireWorldOwner, } from "../worlds/access";
+import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import {
   moveBody,
@@ -49,7 +51,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
-
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId: string };
@@ -76,19 +77,48 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
-
       if (typeof userId !== "string") { return userId; }
       try {
-        const body = ctx.body as { worldId: string; updates: never };
-        await svc().updateMovementState(ctx.params.actorId, body.worldId, body.updates,);
+        const body = ctx.body as { worldId: string; updates: { currentLocationId?: string | null } };
+        const nextLocationId = body.updates.currentLocationId;
+        if (typeof nextLocationId === "string") {
+          const current = await svc().getMovementState(ctx.params.actorId, body.worldId,);
+          // No state row / no current location is a placement: adjacency is
+          // skipped, but the destination must still live in this world.
+          if (!current || nextLocationId !== current.currentLocationId) {
+            const bypassDiscovery = (await requireWorldOwner(
+              database,
+              body.worldId,
+              userId,
+              ctx.userRole ?? null,
+            )) === null;
+
+            await assertReachableHop(database, {
+              worldId: body.worldId,
+              fromId: current?.currentLocationId ?? null,
+              toId: nextLocationId,
+              actorId: ctx.params.actorId,
+              bypassDiscovery,
+            },);
+          }
+        }
+
+        await svc().updateMovementState(ctx.params.actorId, body.worldId, body.updates as never,);
         return jsonResponse({ ok: true, },);
       } catch (error) {
+        if (error instanceof LocationEdgeError) { return edgeErrorResponse(error,); }
         return internalError(log(), "Failed to update movement state", error,);
       }
     }, {
       params: t.Object({ actorId: t.String(), },),
       body: updateStateBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Update NPC movement state",
         description: "Partially update an NPC's movement state in a world.",
@@ -102,7 +132,6 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
-
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as {
@@ -138,10 +167,11 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
-
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, ctx.userRole ?? null,);
+        if (worldErr) { return worldErr; }
         const result = await svc().moveToLocation(ctx.params.actorId, body.worldId, body.targetLocationId,);
         return jsonResponse(result,);
       } catch (error) {
@@ -150,7 +180,13 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
     }, {
       params: t.Object({ actorId: t.String(), },),
       body: moveBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Move NPC to location",
         description: "Move an NPC to a target location in a world.",
@@ -179,4 +215,19 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         tags: ["RPG", "NPC Navigation",],
       },
     },);
+}
+
+/**
+ * Map a destination-validation rejection to the player edge-hop's HTTP shape:
+ * 404 for absent/locked destinations, 400 for cross-world (matches
+ * `worlds/location-edges.ts`).
+ * @param error the hop-validation rejection
+ * @returns the mapped error response
+ */
+function edgeErrorResponse(error: LocationEdgeError,): Response {
+  const status = error.code === "not-found" || error.code === "not-yet-discovered"
+    ? HttpStatus.NotFound
+    : HttpStatus.BadRequest;
+
+  return jsonError({ message: error.message, status, },);
 }

@@ -14,8 +14,17 @@
  * @see TASK-middleware-request-id-elysia-derive.md
  */
 
-import { describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
+import type { Kysely, } from "kysely";
+import { flushActiveStore, setStore, } from "../async/store-registry";
+import { loadConfig, } from "../config/load";
+import type { Config, } from "../config/schema";
+import type { DB, } from "../db/schema";
+import { createApp, } from "../elysia-app";
+import { createLogger, } from "../logger";
+import { createRequestHandler, } from "../server/handler";
+import { createTestDb, } from "../test-utils/create-test-db";
 import { requestIdMiddleware, } from "./request-id";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -30,6 +39,9 @@ interface EchoBody {
   requestId: string;
   header: string | null;
 }
+
+/** Structural contract of `createRequestHandler`'s returned handler. */
+type RequestIdHandler = (request: Request,) => Promise<Response | undefined>;
 
 /** Build a minimal app with the request-id derive + an echo route. */
 function makeApp() {
@@ -135,5 +147,149 @@ describe("requestIdMiddleware (Elysia derive integration)", () => {
     }
 
     expect(seen.size,).toBe(5,); // all distinct
+  });
+});
+
+describe("requestIdMiddleware (real migrated route: GET /api/v1/health)", () => {
+  let db: Kysely<DB>;
+  let config: Config;
+  let app: Elysia;
+  let handle: RequestIdHandler;
+  let owner: string | null;
+
+  function healthRequest(headers: Record<string, string> = {},): Request {
+    return new Request("http://localhost/api/v1/health", { headers, },);
+  }
+
+  async function callHandler(request: Request,): Promise<Response> {
+    const res = await handle(request,);
+    if (res === undefined) { throw new Error("expected a response",); }
+    return res;
+  }
+
+  beforeAll(async () => {
+    const logger = createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    config = loadConfig();
+    config.cron.enabled = false;
+    app = createApp({
+      database: db,
+      config,
+      startScheduler: false,
+      handleNonApiRequest: async () => new Response("nf", { status: 404, },),
+      handleApiRequest: async () => new Response("nf", { status: 404, },),
+    },) as unknown as Elysia;
+
+    handle = createRequestHandler(app, config, logger,);
+
+    // Auth derive resolves the local single-user owner (or null when
+    // unauthenticated) and stamps/removes x-user-id on the same Request; read
+    // it back so lifecycle rows can be seeded under the matching owner.
+    const warm = healthRequest();
+    await app.handle(warm,);
+    owner = warm.headers.get("x-user-id",);
+  },);
+
+  afterAll(async () => {
+    await flushActiveStore();
+    setStore(null,);
+    await db.destroy();
+  },);
+
+  test("valid client-supplied X-Request-Id is preserved on the real route", async () => {
+    const req = healthRequest({ "x-request-id": "client-abc-123", },);
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    expect(req.headers.get("x-request-id",),).toBe("client-abc-123",);
+  });
+
+  test("missing header resolves to a UUID on the real route", async () => {
+    const req = healthRequest();
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    expect(req.headers.get("x-request-id",),).toMatch(UUID_RE,);
+  });
+
+  test("malformed id (control chars) is replaced with a UUID on the real route", async () => {
+    const req = healthRequest({ "x-request-id": "bad\tid", },);
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    const id = req.headers.get("x-request-id",);
+    expect(id,).toMatch(UUID_RE,);
+    expect(id,).not.toContain("bad",);
+  });
+
+  test("oversized id is replaced with a UUID on the real route", async () => {
+    const req = healthRequest({ "x-request-id": "a".repeat(200,), },);
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    expect(req.headers.get("x-request-id",),).toMatch(UUID_RE,);
+  });
+
+  test("Idempotency-Key alias resolves on the real route", async () => {
+    const req = healthRequest({ "idempotency-key": "idem-key-7", },);
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    expect(req.headers.get("x-request-id",),).toBe("idem-key-7",);
+  });
+
+  test("ctx.requestId is populated for a downstream handler on the real route", async () => {
+    const requestId = `real-route-rr-${crypto.randomUUID()}`;
+    await db.insertInto("request_results",).values({
+      id: requestId,
+      method: "GET",
+      route_pattern: "/api/v1/health",
+      user_id: owner,
+      status: "pending",
+      progress: null,
+      response_status: null,
+      response_headers: null,
+      response_body: null,
+      error: null,
+      started_at: new Date().toISOString(),
+      completed_at: null,
+      offloaded_at: null,
+      offload_path: null,
+    },).execute();
+
+    const req = healthRequest({ "x-request-id": requestId, },);
+    const res = await app.handle(req,);
+    expect(res.status,).toBe(200,);
+    expect(req.headers.get("x-request-id",),).toBe(requestId,);
+
+    await flushActiveStore();
+
+    const row = await db
+      .selectFrom("request_results",)
+      .selectAll()
+      .where("id", "=", requestId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("complete",);
+    expect(row?.response_status,).toBe(200,);
+  });
+
+  test("full request handler response carries the resolved X-Request-Id", async () => {
+    const valid = await callHandler(healthRequest({ "x-request-id": "caller-id-123", },),);
+    expect(valid.status,).toBe(200,);
+    expect(valid.headers.get("X-Request-Id",),).toBe("caller-id-123",);
+
+    const missing = await callHandler(healthRequest(),);
+    expect(missing.status,).toBe(200,);
+    expect(missing.headers.get("X-Request-Id",),).toMatch(UUID_RE,);
+
+    const malformed = await callHandler(healthRequest({ "x-request-id": "bad\tid", },),);
+    expect(malformed.status,).toBe(200,);
+    const malformedId = malformed.headers.get("X-Request-Id",);
+    expect(malformedId,).toMatch(UUID_RE,);
+    expect(malformedId,).not.toContain("bad",);
+
+    const oversized = await callHandler(healthRequest({ "x-request-id": "a".repeat(200,), },),);
+    expect(oversized.status,).toBe(200,);
+    expect(oversized.headers.get("X-Request-Id",),).toMatch(UUID_RE,);
+
+    const alias = await callHandler(healthRequest({ "idempotency-key": "idem-key-7", },),);
+    expect(alias.status,).toBe(200,);
+    expect(alias.headers.get("X-Request-Id",),).toBe("idem-key-7",);
   });
 });

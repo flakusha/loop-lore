@@ -6,6 +6,7 @@
   <template x-if="open">
     <div
       class="modal-overlay open"
+      x-trap="open"
       x-on:keydown.escape.window="open = false"
       @click.self="open = false"
     >

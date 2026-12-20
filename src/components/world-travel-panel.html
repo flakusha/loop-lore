@@ -79,6 +79,8 @@
     class="modal-backdrop"
     x-show="showTravelConfirm"
     x-cloak
+    x-trap-return="[data-testid='travel-confirm-open']"
+    x-trap="showTravelConfirm"
     @click.self="showTravelConfirm = false"
     @keydown.escape.window="showTravelConfirm = false"
   >

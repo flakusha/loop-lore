@@ -208,10 +208,17 @@ describe("npc navigation move validation", () => {
     await db.destroy();
   },);
 
-  /** NPC owned by the caller, standing at `locationId`. */
-  async function makeNpc(locationId: string | null,): Promise<string> {
+  /** Elysia app deriving the acting caller as a regular user. */
+  function appAs(actingUserId: string = userId,): Elysia {
+    return new Elysia({ name: "test-npc-nav-move", },)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: "user", }),)
+      .use(npcNavigationRoutes({ database: db, config: {} as never, },),) as any;
+  }
+
+  /** NPC owned by `ownerId`, standing at `locationId`. */
+  async function makeNpc(locationId: string | null, ownerId: string = userId,): Promise<string> {
     const actorId = uid();
-    await insertActors(db, "Move NPC", { id: actorId, owner_id: userId, } as never,);
+    await insertActors(db, "Move NPC", { id: actorId, owner_id: ownerId, } as never,);
     await insertNpcStates(db, actorId, worldId, { location_id: locationId, },);
     return actorId;
   }
@@ -226,20 +233,38 @@ describe("npc navigation move validation", () => {
     return row.location_id;
   }
 
-  async function move(actorId: string, targetLocationId: string,): Promise<{ success: boolean; errors: string[] }> {
-    const app = new Elysia({ name: "test-npc-nav-move", },)
-      .derive({ as: "scoped", }, (_ctx,) => ({ userId, userRole: "user", }),)
-      .use(npcNavigationRoutes({ database: db, config: {} as never, },),) as any;
-
-    const res = await app.handle(
+  async function moveRequest(
+    actorId: string,
+    targetLocationId: string,
+    actingUserId: string = userId,
+  ): Promise<Response> {
+    return appAs(actingUserId,).handle(
       new Request(`http://localhost/api/rpg/npc-navigation/actors/${actorId}/move`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
         body: JSON.stringify({ worldId, targetLocationId, },),
       },),
     );
+  }
+
+  async function move(actorId: string, targetLocationId: string,): Promise<{ success: boolean; errors: string[] }> {
+    const res = await moveRequest(actorId, targetLocationId,);
 
     return (await res.json()) as { success: boolean; errors: string[] };
+  }
+
+  async function stateWrite(
+    actorId: string,
+    updates: Record<string, unknown>,
+    actingUserId: string = userId,
+  ): Promise<Response> {
+    return appAs(actingUserId,).handle(
+      new Request(`http://localhost/api/rpg/npc-navigation/actors/${actorId}/state`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ worldId, updates, },),
+      },),
+    );
   }
 
   test("a destination in another world is refused", async () => {
@@ -299,5 +324,109 @@ describe("npc navigation move validation", () => {
 
     expect(body.success,).toBe(true,);
     expect(await locationOf(actorId,),).toBe(detached,);
+  });
+
+  test("a caller without world access cannot move an NPC", async () => {
+    const outsiderId = uid();
+    await insertUsers(db, `outsider-${outsiderId}`, "Outsider", {
+      id: outsiderId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const actorId = await makeNpc(a, outsiderId,);
+    const res = await moveRequest(actorId, b, outsiderId,);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("the world owner can move an NPC", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await moveRequest(actorId, b, userId,);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("a state write to another world's location is rejected", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: foreign, },);
+
+    expect(res.status,).toBe(400,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a state write to an unknown location is rejected", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: uid(), },);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a state write to a non-adjacent location is rejected", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: detached, },);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a state write that does not change location_id succeeds", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: a, },);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(a,);
+  });
+
+  test("a state write places an unplaced NPC", async () => {
+    const actorId = await makeNpc(null,);
+    const res = await stateWrite(actorId, { currentLocationId: detached, },);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(detached,);
+  });
+
+  test("a state write cannot place an unplaced NPC in another world", async () => {
+    const actorId = await makeNpc(null,);
+    const res = await stateWrite(actorId, { currentLocationId: foreign, },);
+
+    expect(res.status,).toBe(400,);
+    expect(await locationOf(actorId,),).toBeNull();
+  });
+
+  test("a state write over an adjacent edge moves the NPC", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: b, },);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(b,);
+  });
+
+  test("a world-owner state write bypasses the discovery latch", async () => {
+    const actorId = await makeNpc(a,);
+    const res = await stateWrite(actorId, { currentLocationId: gated, },);
+
+    expect(res.status,).toBe(200,);
+    expect(await locationOf(actorId,),).toBe(gated,);
+  });
+
+  test("a non-owner state write does not bypass a discovery-gated edge", async () => {
+    const outsiderId = uid();
+    await insertUsers(db, `state-outsider-${outsiderId}`, "Outsider", {
+      id: outsiderId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const actorId = await makeNpc(a, outsiderId,);
+    const res = await stateWrite(actorId, { currentLocationId: gated, }, outsiderId,);
+
+    expect(res.status,).toBe(404,);
+    expect(await locationOf(actorId,),).toBe(a,);
   });
 });

@@ -140,6 +140,8 @@
           class="emoji-picker-panel"
           role="dialog"
           aria-label="Emoji picker"
+          x-trap-return="[data-testid='emoji-picker-button']"
+          x-trap="_emojiPickerOpen"
           @click.outside="closeEmojiPicker()"
           @keydown.escape="$event.stopPropagation(); closeEmojiPicker()"
           data-testid="emoji-picker-panel"
