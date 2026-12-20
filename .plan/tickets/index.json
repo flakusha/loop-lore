@@ -25630,7 +25630,7 @@
     "label": "perf",
     "priority": "medium",
     "source": ".plan/tickets/PERF-gallery-uploadChatAssets-sequential.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "gallery uploadChatAssets runs uploads sequentially",
     "type": "PERF"
@@ -27278,7 +27278,7 @@
     "label": "task",
     "priority": "medium",
     "source": ".plan/tickets/TASK-2026-openwebui-sse-reconnect-replay.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "frontend",
       "streaming"
@@ -30238,7 +30238,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-align-innerhtml-banned-pattern-gate-semantics.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [],
     "title": "Align innerHTML + banned-pattern gate semantics",
     "type": "TASK"
@@ -33862,7 +33862,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-blender-gen-route-messageid-link-lacks-ownership-check.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-BLENDER-HEADLESS-NODE-BRIDGE": {
     "hash": "ec74d7a",
@@ -34468,7 +34468,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-browser-test-fixture-no-mock-llm-provider-stale-frontend-bui.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Browser test fixture: no mock LLM provider + stale frontend build reuse",
     "type": "TASK"
@@ -38121,7 +38121,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-comfyui-first-class-mount-image-edit-routes-verify-asset-per.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "comfyui",
       "image-edit",
@@ -42970,7 +42970,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-effective-config-secret-pattern-misses-pass-fields.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-EGUI-BATTLE-DISPLAY-PANEL": {
     "hash": "532dd0e",
@@ -50048,7 +50048,7 @@
     "label": "task",
     "priority": "medium",
     "source": ".plan/tickets/TASK-headers-additional-useful-response-headers.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "additional useful response headers (Origin-Agent-Cluster, DNS-prefetch, api no-store, statusText, Report-To)",
     "type": "TASK"
@@ -64049,7 +64049,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-remove-noop-oxlint-correctness-gate.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [],
     "title": "Remove no-op oxlint (correctness) gate from runner registry",
     "type": "TASK"
@@ -66803,7 +66803,7 @@
     "epic": "epic-realtime-transports",
     "tags": [],
     "source": ".plan/tickets/TASK-server-emit-id-plus-retry-on-every-generation-sse-frame.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-SERVER-ENFORCE-AGE-NSFW-CONSENT-ON-SEND-AND-ON-PARTICIPANT-A": {
     "hash": "48feee5",
