@@ -36,6 +36,8 @@ const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await
   "./static-files"
 );
 
+const { resolveHashedVariant, } = await import("./static-hashed-assets");
+
 function resetFixtures(): void {
   const fx = getFixtures();
   for (const dir of [fx.docs, fx.public,]) {
@@ -581,6 +583,7 @@ describeOrSkip("resolvePublicFilePath", () => {
       utimesSync(join(fx.public, entry,), stamp, stamp,);
     }
 
+    expect(resolveHashedVariant(join(fx.public, "alpine-init.js",),),).toBe(join(fx.public, variants[1] ?? "",),);
     expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, variants[1] ?? "",),);
   });
 
