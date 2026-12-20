@@ -11,7 +11,7 @@
  * @module workflow-library/folder
  */
 import type { Kysely, } from "kysely";
-import { stat, } from "node:fs/promises";
+import fsPromises from "node:fs/promises";
 import { parse, resolve, } from "node:path";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
@@ -39,7 +39,7 @@ function log() {
 }
 
 async function isDirectory(path: string,): Promise<boolean> {
-  const info = await stat(path,).catch(() => undefined);
+  const info = await fsPromises.stat(path,).catch(() => undefined);
   return info?.isDirectory() ?? false;
 }
 
@@ -124,7 +124,7 @@ export async function validateWorkflowsDir(
     return { ok: false, reason: "refusing the filesystem root as a workflows folder", };
   }
 
-  const info = await stat(dir,).catch(() => undefined);
+  const info = await fsPromises.stat(dir,).catch(() => undefined);
   if (!info) { return { ok: false, reason: `workflows folder does not exist: ${dir}`, }; }
   if (!info.isDirectory()) { return { ok: false, reason: `workflows folder is not a directory: ${dir}`, }; }
   return { ok: true, dir, };

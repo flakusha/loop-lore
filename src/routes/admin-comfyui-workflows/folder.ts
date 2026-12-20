@@ -12,7 +12,7 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { readdir, readFile, } from "node:fs/promises";
+import fsPromises from "node:fs/promises";
 import { extname, join, } from "node:path";
 import { deleteConfig, setConfig, } from "../../admin/config";
 import type { DB, } from "../../db/schema";
@@ -54,7 +54,7 @@ async function pendingWorkflows(database: Kysely<DB>, dirs: string[],): Promise<
   for (const dir of dirs) {
     let entries: string[];
     try {
-      entries = await readdir(dir,);
+      entries = await fsPromises.readdir(dir,);
     } catch {
       continue;
     }
@@ -68,7 +68,7 @@ async function pendingWorkflows(database: Kysely<DB>, dirs: string[],): Promise<
       if (existing) { continue; }
       let format: PendingWorkflow["format"] = "invalid";
       try {
-        const parsed = jsonParseOr<unknown>(await readFile(join(dir, entry,), "utf8",), undefined,);
+        const parsed = jsonParseOr<unknown>(await fsPromises.readFile(join(dir, entry,), "utf8",), undefined,);
         format = sniffWorkflowFormat(parsed,);
       } catch {
         format = "invalid";
