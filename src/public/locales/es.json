@@ -3399,7 +3399,12 @@
       "models": "Arriba/Abajo: mover | Enter: asignar | Esc: cerrar"
     },
     "userKeysHint": "a: añadir | d: borrar | r: actualizar | Enter: elegir | Esc: cerrar",
-    "adminFooter": "Administración: {url}"
+    "adminFooter": "Administración: {url}",
+    "battleLogTitle": "Resultado de la batalla",
+    "battleLogHint": "Arriba/Abajo: desplazar | [ ]: alternar | Esc: cerrar",
+    "battleLogEmpty": "No hay registro de batalla disponible",
+    "battleLogLoading": "Cargando registro de batalla…",
+    "battleLogUnavailable": "Registro de batalla no disponible"
   },
   "textTools": {
     "review": "Revisar texto",

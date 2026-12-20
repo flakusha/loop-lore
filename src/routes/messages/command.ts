@@ -34,7 +34,7 @@ import { auditCommandInvocation, } from "./command-audit";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
-import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
+import { battleMessageMetadata, buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
 import { log, } from "./helpers";
 
 /** Server-issued scope threaded from the request boundary into command contexts. */
@@ -190,6 +190,7 @@ export async function dispatchCommand(
         actorId,
         result.systemMessage,
         result.untrusted === true,
+        battleMessageMetadata(result.actionPayload,),
       );
     } catch (error) {
       log().warn("command system message insert failed", {

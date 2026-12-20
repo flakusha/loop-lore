@@ -3399,7 +3399,12 @@
       "models": "Hoch/Runter: bewegen | Enter: zuweisen | Esc: schließen"
     },
     "userKeysHint": "a: hinzufügen | d: löschen | r: aktualisieren | Enter: auswählen | Esc: schließen",
-    "adminFooter": "Verwaltung: {url}"
+    "adminFooter": "Verwaltung: {url}",
+    "battleLogTitle": "Kampfergebnis",
+    "battleLogHint": "Hoch/Runter: scrollen | [ ]: wechseln | Esc: schließen",
+    "battleLogEmpty": "Kein Kampflog verfügbar",
+    "battleLogLoading": "Kampflog wird geladen…",
+    "battleLogUnavailable": "Kampflog nicht verfügbar"
   },
   "textTools": {
     "review": "Text prüfen",

@@ -3399,7 +3399,12 @@
       "models": "上/下: 移动 | Enter: 分配 | Esc: 关闭"
     },
     "userKeysHint": "a: 添加 | d: 删除 | r: 刷新 | Enter: 选择 | Esc: 关闭",
-    "adminFooter": "管理: {url}"
+    "adminFooter": "管理: {url}",
+    "battleLogTitle": "战斗结果",
+    "battleLogHint": "上/下: 滚动 | [ ]: 切换 | Esc: 关闭",
+    "battleLogEmpty": "没有可用的战斗记录",
+    "battleLogLoading": "正在加载战斗记录…",
+    "battleLogUnavailable": "战斗记录不可用"
   },
   "textTools": {
     "review": "检查文本",

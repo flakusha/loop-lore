@@ -10,7 +10,8 @@ import { asError, jsonParseOr, safeJsonStringify, } from "../../utils";
 import { resolveApiBase, } from "../../utils/api-base";
 import { API_BASE, failureReason, fetchJson, loadMessages, } from "./api";
 import type { MessageAttachment, } from "./api";
-import { handleCommandResponse, } from "./command-actions";
+import { parseBattleActionPayload, } from "./battle-types";
+import { type CommandAction, handleCommandResponse, } from "./command-actions";
 import { openSendStream, } from "./stream";
 import type { ChatHost, } from "./types";
 
@@ -39,6 +40,20 @@ function sendFailureMessage(error: Error, status?: number,): string {
   }
 
   return reason ? error.message + ": " + reason : error.message;
+}
+
+/**
+ * Remember a terminal battle payload so the reloaded summary message renders
+ * as one grouped card.
+ * @param host - chat host that owns the battle store
+ * @param envelope - command response
+ * @returns true when a terminal battle was remembered
+ */
+function rememberTerminalBattle(host: ChatHost, envelope: CommandAction,): boolean {
+  const battle = parseBattleActionPayload(envelope.actionPayload,);
+  if (!battle?.summary?.over) { return false; }
+  host.rememberBattlePayload?.(battle, envelope.systemMessage ?? "",);
+  return true;
 }
 
 /**
@@ -124,7 +139,14 @@ export async function handleSend(
     const data = result.data;
 
     // Command responses carry no chat row: the TUI runs the action itself.
-    if (await handleCommandResponse(host, data,)) { return; }
+    // A terminal battle remembers its payload first so the reloaded summary
+    // message renders as the grouped card instead of plain text.
+    const rememberedBattle = rememberTerminalBattle(host, data,);
+    const handled = await handleCommandResponse(host, data,);
+    // Reload once the payload is stored so the persisted summary message is
+    // the single representation the card attaches to.
+    if (rememberedBattle) { await loadMessages(host,); }
+    if (handled) { return; }
 
     if (!data.id) { return; }
 

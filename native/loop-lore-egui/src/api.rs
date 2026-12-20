@@ -48,6 +48,8 @@ pub struct ChatMessage {
   pub content: String,
   /// Raw `created_at` column.
   pub created_at: String,
+  /// Raw `metadata` JSON column; the battle pointer rides here.
+  pub metadata: Option<String>,
 }
 
 /// Result of a successful send: the stored user message plus the auto-reply.
@@ -79,6 +81,15 @@ pub fn messages_url(chat_id: &str, page: u32) -> String {
 /// URL for the send endpoint.
 pub fn send_message_url(chat_id: &str) -> String {
   format!("/api/v1/chats/{}/messages", encode_url_component(chat_id))
+}
+
+/// URL for one battle's persisted read payload.
+///
+/// The id is opaque to this client and is treated as one path segment: it is
+/// percent-encoded, and the read route re-authorizes against the battle's
+/// chat, so a pointer never grants access by itself.
+pub fn battle_read_url(battle_id: &str) -> String {
+  format!("/api/v1/battle/{}", encode_url_component(battle_id))
 }
 
 /// URL for the emoji shortcode registry.
@@ -353,6 +364,10 @@ pub fn parse_messages_page(raw: &str) -> Result<MessagesPage, String> {
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string(),
+      metadata: row
+        .get("metadata")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string),
     });
   }
   // The metadata lives under `pagination`; an empty chat reports
@@ -425,6 +440,10 @@ fn parse_message_row(row: &serde_json::Value, fallback_role: &str) -> Result<Cha
       .and_then(serde_json::Value::as_str)
       .unwrap_or_default()
       .to_string(),
+    metadata: row
+      .get("metadata")
+      .and_then(serde_json::Value::as_str)
+      .map(str::to_string),
   })
 }
 
@@ -725,6 +744,22 @@ mod tests {
     assert_eq!(empty.messages.len(), 0);
   }
 
+  #[test]
+  fn messages_page_carries_metadata_only_when_it_is_a_string() {
+    let raw = r#"{"data":[{"id":"m1","role":"system","content":"x","metadata":"note"},{"id":"m2","role":"user","content":"y","metadata":null},{"id":"m3","role":"user","content":"z","metadata":42}],"pagination":{"total":3,"page":1,"pageSize":50,"totalPages":1}}"#;
+    let page = parse_messages_page(raw).unwrap();
+    assert_eq!(page.messages[0].metadata.as_deref(), Some("note"));
+    assert_eq!(page.messages[1].metadata, None);
+    assert_eq!(page.messages[2].metadata, None, "non-string metadata is dropped");
+  }
+
+  #[test]
+  fn battle_read_url_encodes_the_id_as_one_path_segment() {
+    assert_eq!(battle_read_url("../../x"), "/api/v1/battle/..%2F..%2Fx");
+    assert_eq!(battle_read_url("a b#c"), "/api/v1/battle/a%20b%23c");
+    assert_eq!(battle_read_url("plain-id"), "/api/v1/battle/plain-id");
+  }
+
   /// The shared conformance vectors: `message-vectors.json` holds the real
   /// 201 bodies `src/routes/messages/create-response.test.ts` asserts, so a
   /// server-side envelope change fails this suite until the parser follows.
@@ -761,6 +796,7 @@ mod tests {
         role: self.role.clone(),
         content: self.content.clone(),
         created_at: self.created_at.clone(),
+        metadata: None,
       }
     }
   }

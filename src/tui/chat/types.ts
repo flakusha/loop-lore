@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Component, } from "../pi";
+import type { BattleActionPayload, } from "./battle-types";
 
 /** */
 export interface ChatMessage {
@@ -11,6 +12,9 @@ export interface ChatMessage {
   actorName?: string;
   /** Attachment descriptors echoed by the message API; rendered as a chip. */
   attachments?: ReadonlyArray<{ assetId: string }>;
+  /** Raw `messages.metadata` JSON string (nullable on the wire); battle history
+   * carries the id pointer. */
+  metadata?: string | null;
 }
 
 /** */
@@ -79,5 +83,9 @@ export interface ChatHost {
   setStreamContent?(content: string | null,): void;
   /** One-line summary of a tool call the stream reported. */
   addToolRow?(summary: string,): void;
+  /** Remember a terminal battle payload for the transcript card and the log
+   * overlay. Optional so bare test hosts keep working. `messageText` is the
+   * persisted system-message text the payload came with (attachment key). */
+  rememberBattlePayload?(payload: BattleActionPayload, messageText: string,): void;
   showError(message: string,): void;
 }

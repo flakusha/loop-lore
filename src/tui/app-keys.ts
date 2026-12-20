@@ -14,6 +14,7 @@
 import { getLogger, } from "../logger";
 import type { AdminStatusOverlay, } from "./admin-status-overlay";
 import type { AssetView, } from "./asset-view";
+import type { BattleLogOverlay, } from "./battle-log-overlay";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
 import type { HarnessView, } from "./harness";
@@ -30,6 +31,7 @@ export interface KeyBindingHost {
   tui: TUI;
   chat: ChatWidget;
   assets: AssetView;
+  battleLog: BattleLogOverlay;
   chatPicker: ChatPicker;
   harness: HarnessView;
   help: HelpOverlay;
@@ -60,7 +62,7 @@ export interface FullScreenOverlay {
  * @returns the unsubscribe for tests
  */
 export function bindGlobalKeys(host: KeyBindingHost,): () => void {
-  const { chat, chatPicker, models, harness, help, assets, tui, settings, admin, login, userKeys, } = host;
+  const { chat, chatPicker, models, harness, help, assets, battleLog, tui, settings, admin, login, userKeys, } = host;
 
   /**
    * Close every full-screen overlay except `keep`.
@@ -70,14 +72,15 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
    * take the keyboard.
    */
   const closeOtherOverlays = (keep: FullScreenOverlay,): void => {
-    for (const overlay of [chatPicker, harness, help, models, settings, admin, login, userKeys,]) {
+    for (const overlay of [chatPicker, harness, help, models, settings, admin, login, userKeys, battleLog,]) {
       if (overlay !== keep) { overlay.dismiss(); }
     }
   };
 
   const overlayOpen = (): boolean =>
     chatPicker.isVisible() || harness.isVisible() || help.isVisible() || models.isVisible() ||
-    settings.isVisible() || admin.isVisible() || login.isVisible() || userKeys.isVisible();
+    settings.isVisible() || admin.isVisible() || login.isVisible() || userKeys.isVisible() ||
+    battleLog.isVisible();
 
   /** `?` and F4 toggle the full key map. */
   const toggleHelp = (): void => {
@@ -105,7 +108,8 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
   const quitOrDismiss = (key: "escape" | "ctrl+c" | "q",): void => {
     if (
       login.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
-      chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss()
+      chatPicker.dismiss() || models.dismiss() || harness.dismiss() || help.dismiss() ||
+      battleLog.dismiss()
     ) {
       quitArmedUntil = 0;
       chat.focusInput();
@@ -158,6 +162,13 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     // ? / F4 - open the full key map; a help key, never a quit key.
     if ((data === "?" && !host.isTyping()) || matchesKey(data, "f4",)) {
       toggleHelp();
+      return { consume: true, };
+    }
+
+    // b - open the battle result log when one is remembered and nothing else
+    // owns the keyboard; while a text field reads it is ordinary text.
+    if (data === "b" && !host.isTyping() && !overlayOpen() && battleLog.hasEntries()) {
+      battleLog.show();
       return { consume: true, };
     }
 

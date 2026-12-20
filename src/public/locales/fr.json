@@ -3399,7 +3399,12 @@
       "models": "Haut/Bas : déplacer | Entrée : assigner | Esc : fermer"
     },
     "userKeysHint": "a : ajouter | d : supprimer | r : actualiser | Entrée : choisir | Esc : fermer",
-    "adminFooter": "Administration : {url}"
+    "adminFooter": "Administration : {url}",
+    "battleLogTitle": "Résultat du combat",
+    "battleLogHint": "Haut/Bas : défiler | [ ] : parcourir | Échap : fermer",
+    "battleLogEmpty": "Aucun journal de combat disponible",
+    "battleLogLoading": "Chargement du journal de combat…",
+    "battleLogUnavailable": "Journal de combat indisponible"
   },
   "textTools": {
     "review": "Relire le texte",

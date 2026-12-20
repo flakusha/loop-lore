@@ -58,3 +58,20 @@ export function buildCommandContext(input: BuildContextInput,): CommandContext {
     currentCharacter: dispatch.currentCharacter,
   };
 }
+
+/**
+ * Metadata pointer for a battle-shaped command payload: `{ battle: { id, v: 1 } }`.
+ *
+ * Only the opaque battle id is stored, never battle content: readers re-fetch
+ * the payload from the authorized read route and fall back to the plain text
+ * card for any other version or shape.
+ * @param actionPayload - The command's action payload, if any
+ * @returns the pointer metadata, or undefined without a non-empty battle id
+ */
+export function battleMessageMetadata(
+  actionPayload: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | undefined {
+  const battleId = actionPayload?.battleId;
+  if (typeof battleId !== "string" || battleId.length === 0) { return undefined; }
+  return { battle: { id: battleId, v: 1, }, };
+}

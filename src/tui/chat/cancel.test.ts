@@ -50,6 +50,7 @@ function build(): {
     tui,
     chat,
     assets: { isVisible: () => false, toggle: () => {}, handleInput: () => {}, },
+    battleLog: { ...hidden, hasEntries: () => false, show: () => {}, },
     chatPicker: hidden,
     harness: { ...hidden, show: () => {}, hide: () => {}, refresh: async () => {}, },
     models: { ...hidden, show: () => {}, hide: () => {}, },

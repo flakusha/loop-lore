@@ -19,7 +19,7 @@ import type { DB, } from "../../db/schema";
 import type { DispatchCommandOptions, } from "./command";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { type CommandStageOutcome, runCommandStage, } from "./command-run";
-import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
+import { battleMessageMetadata, buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
 import { log, } from "./helpers";
 
 /** Expand macros against the dispatch context, binding the pipe value. */
@@ -145,7 +145,15 @@ export async function dispatchPipeChain(
     // Stage side effects already ran; a failed insert must not hide the
     // chain outcome as an unhandled 500.
     try {
-      await insertCommandSystemMessage(database, config, chatId, actorId, systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        systemMessage,
+        false,
+        battleMessageMetadata(lastPayload,),
+      );
     } catch (error) {
       log().warn("pipe chain system message insert failed", { error: String(error,), },);
     }

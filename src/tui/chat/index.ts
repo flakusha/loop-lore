@@ -35,6 +35,10 @@ import type {
   MessageAttachment,
   UploadResult,
 } from "./api";
+import { formatBattleCardRows, parseBattleSummaryMessage, } from "./battle-card";
+import { BattleCards, } from "./battle-cards";
+import { BattleHistory, } from "./battle-history";
+import type { BattleActionPayload, } from "./battle-types";
 import { routeClientCommand, } from "./client-commands";
 import { CommandCompleter, } from "./commands";
 import { formatMessageLine, wrapTaggedLines, } from "./display";
@@ -58,6 +62,16 @@ const CLIENT_COMMANDS: CommandDescriptor[] = [...GROUP_COMMANDS, ...MODERATION_C
 export class ChatWidget implements Component, ChatHost {
   readonly input: ChatInputField = new ChatInputField();
   readonly transcript: TranscriptPane = new TranscriptPane();
+  /** Terminal battles seen live; cards attach to their summary messages. */
+  readonly battleCards: BattleCards = new BattleCards();
+  /** History cards and their lazy full-log payloads, cleared with the transcript. */
+  readonly battleHistory: BattleHistory = new BattleHistory({
+    cards: this.battleCards,
+    messages: () => this.messages,
+    chatId: () => this.chatId,
+    sessionToken: () => this.sessionToken,
+    requestRender: () => this.requestRender(),
+  },);
   /** Rows currently in the transcript (blessed-tagged, pre-ANSI conversion). */
   transcriptLines: string[] = [];
   chatId: string | null = null;
@@ -269,8 +283,29 @@ export class ChatWidget implements Component, ChatHost {
    */
   addMessage(message: ChatMessage,): void {
     this.messages.push(message,);
-    this.transcriptLines.push(formatMessageLine(message,),);
+    this.transcriptLines.push(this.messageRows(message,),);
     this.scrollToBottom();
+  }
+
+  /** Remember a terminal battle so its summary message renders as one card. */
+  rememberBattlePayload(payload: BattleActionPayload, messageText: string,): void {
+    this.battleCards.remember(payload, messageText,);
+  }
+
+  /**
+   * Rows for one message: the grouped battle card when the message belongs to
+   * a remembered battle, the plain line otherwise. Every entry point goes
+   * through here, so a message has exactly one representation.
+   */
+  private messageRows(message: ChatMessage,): string {
+    const entry = this.battleCards.forMessage(message,) ?? this.battleHistory.entryFor(message,);
+    if (!entry) { return formatMessageLine(message,); }
+
+    const parsed = parseBattleSummaryMessage(message.content,);
+    const rows: string[] = [];
+    if (parsed?.prefix) { rows.push(formatMessageLine({ ...message, content: parsed.prefix, },),); }
+    rows.push(...formatBattleCardRows(entry,),);
+    return rows.join("\n",);
   }
 
   /**
@@ -285,7 +320,7 @@ export class ChatWidget implements Component, ChatHost {
     if (fresh.length === 0) { return; }
 
     this.messages = [...fresh, ...this.messages,];
-    this.transcriptLines.unshift(...fresh.map((message,) => formatMessageLine(message,)),);
+    this.transcriptLines.unshift(...fresh.map((message,) => this.messageRows(message,)),);
     if (this.typingRow !== null) { this.typingRow += fresh.length; }
     if (this.streamRow !== null) { this.streamRow += fresh.length; }
 
@@ -321,13 +356,15 @@ export class ChatWidget implements Component, ChatHost {
     this.typingRow = null;
     this.streamRow = null;
     this.vn.reset();
-    this.transcriptLines = Array.from(messages, (msg,) => formatMessageLine(msg,),);
+    this.transcriptLines = Array.from(messages, (msg,) => this.messageRows(msg,),);
     this.scrollToBottom();
   }
 
   /** Clear the transcript rows and message list. */
   clearMessages(): void {
     this.messages = [];
+    this.battleCards.clear();
+    this.battleHistory.clear();
     this.paging = undefined;
     this.working.stop();
     this.typingRow = null;

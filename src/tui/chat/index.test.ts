@@ -15,6 +15,7 @@ import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/type
 import { type Component, KeybindingsManager, setKeybindings, TUI_KEYBINDINGS, } from "../pi";
 import { stripRows, tick, until, } from "../test-support";
 import { setFetch, } from "./api";
+import { BattleHistory, } from "./battle-history";
 import { ChatWidget, } from "./index";
 import type { ChatWidgetOptions, } from "./types";
 import { setFetch as setVnFetch, } from "./vn-prompts";
@@ -355,5 +356,159 @@ describe("ChatWidget focus + completion", () => {
   it("empty-string session tokens run anonymous", () => {
     const chat = build({ sessionToken: "", },);
     expect(chat.sessionToken,).toBeUndefined();
+  });
+});
+
+describe("ChatWidget battle cards", () => {
+  const summaryText = ["**Combat over - the party win!**", "Rounds: 3 - Combatants: 2 - Survivors: 1",].join("\n",);
+
+  function terminalPayload() {
+    return {
+      battleId: "battle-1",
+      battle: {
+        id: "battle-1",
+        status: "completed",
+        round: 3,
+        log: [{ type: "attack", description: "Hero hits the Ogre", critical: false, },],
+      },
+      summary: {
+        battleId: "battle-1",
+        over: true,
+        winner: "player" as const,
+        rounds: 3,
+        survivors: ["Hero",],
+        fallen: ["Ogre",],
+        lines: ["**Combat over - the party win!**", "Rounds: 3 - Combatants: 2 - Survivors: 1",],
+      },
+    };
+  }
+
+  it("renders a remembered terminal battle as exactly one card", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, },],);
+    const rows = chat.transcriptLines.join("\n",);
+    expect(rows.match(/Victory/g,),).toHaveLength(1,);
+    expect(rows,).toContain("[b] battle log (1)",);
+    expect(rows,).not.toContain("{bold}system{/bold}: **Combat over",);
+  });
+
+  it("leaves an active battle message unchanged", () => {
+    const chat = build();
+    const active = "**Battle started!**\n\nCombatants: Hero, Ogre";
+    chat.setMessages([{ id: "m-1", role: "system", content: active, },],);
+    expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${active}`,],);
+  });
+
+  it("keeps card rows attached when an older page is prepended", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setMessages([{ id: "m-2", role: "system", content: summaryText, },],);
+    chat.prependMessages([{ id: "m-1", role: "user", content: "older", },],);
+    expect(chat.transcriptLines[0],).toContain("older",);
+    expect(chat.transcriptLines[1],).toContain("Victory",);
+  });
+
+  it("forgets remembered battles when the chat switches", () => {
+    const chat = build();
+    chat.rememberBattlePayload(terminalPayload(), summaryText,);
+    chat.setChatId("chat-2",);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, },],);
+    expect(chat.transcriptLines.join("\n",),).not.toContain("Victory",);
+  });
+
+  it("renders a history card from a metadata pointer when no live payload is remembered", () => {
+    const chat = build();
+    const metadata = JSON.stringify({ battle: { id: "battle-9", v: 1, }, },);
+    chat.setMessages([{ id: "m-1", role: "system", content: summaryText, metadata, },],);
+    const rows = chat.transcriptLines.join("\n",);
+    expect(rows,).toContain("Victory",);
+    expect(rows,).toContain("[b] battle log",);
+    expect(rows,).not.toContain("{bold}system{/bold}: **Combat over",);
+    expect(chat.battleHistory.entries().map((entry,) => entry.battleId),).toEqual(["battle-9",],);
+  });
+
+  it("keeps the plain text row when the pointer is invalid or null", () => {
+    for (const metadata of ["{not json", null,]) {
+      const chat = build();
+      chat.setMessages([{ id: "m-1", role: "system", content: summaryText, metadata, },],);
+      expect(chat.transcriptLines,).toEqual([`{bold}system{/bold}: ${summaryText}`,],);
+    }
+  });
+
+  it("fetches a history log once when the overlay opens it, then caches the payload", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    chat.setMessages([
+      {
+        id: "m-1",
+        role: "system",
+        content: summaryText,
+        metadata: JSON.stringify({ battle: { id: "battle-9", v: 1, }, },),
+      },
+    ],);
+
+    const urls: string[] = [];
+    setFetch(<T,>(url: string,) => {
+      urls.push(url,);
+      return ok({
+        battleId: "battle-9",
+        battle: {
+          id: "battle-9",
+          status: "completed",
+          round: 3,
+          log: [{ type: "attack", description: "Hero hits", critical: false, },],
+        },
+        summary: {
+          battleId: "battle-9",
+          over: true,
+          winner: "player",
+          rounds: 3,
+          survivors: ["Hero",],
+          fallen: [],
+          lines: ["**Combat over - the party win!**",],
+        },
+      } as T,);
+    },);
+
+    await chat.battleHistory.ensure("battle-9",);
+    expect(urls,).toHaveLength(1,);
+    expect(urls[0],).toContain("/api/v1/battle/battle-9",);
+    expect(chat.battleHistory.state("battle-9",).status,).toBe("loaded",);
+    expect(chat.battleHistory,).toBeInstanceOf(BattleHistory,);
+
+    await chat.battleHistory.ensure("battle-9",);
+    expect(urls,).toHaveLength(1,);
+  });
+
+  it("keeps a failed history fetch terminal instead of retrying", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    const urls: string[] = [];
+    setFetch(<T,>(url: string,) => {
+      urls.push(url,);
+      return Promise.resolve({
+        ok: false,
+        error: new Error("missing",),
+        status: 404,
+        headers: new Headers(),
+      } as FetchResult<T>,);
+    },);
+
+    await chat.battleHistory.ensure("battle-9",);
+    await expect(chat.battleHistory.ensure("battle-9",),).resolves.toBeUndefined();
+    expect(urls,).toHaveLength(1,);
+    expect(chat.battleHistory.state("battle-9",),).toEqual({ status: "failed", message: "HTTP 404", },);
+  });
+
+  it("drops a history response that lands after the chat switched", async () => {
+    const chat = build();
+    chat.setChatId("chat-1",);
+    setFetch(<T,>() => ok({ battleId: "battle-9", } as T,));
+
+    const pending = chat.battleHistory.ensure("battle-9",);
+    chat.setChatId("chat-2",);
+    await pending;
+    expect(chat.battleHistory.state("battle-9",).status,).toBe("not-requested",);
   });
 });

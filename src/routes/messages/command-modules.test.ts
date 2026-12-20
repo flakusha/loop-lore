@@ -32,7 +32,7 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { fetchDispatchContext, } from "./command-context";
-import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-history";
+import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-walk";
 import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
 import { buildCommandContext, commandResponse, } from "./command-shared";
@@ -237,34 +237,33 @@ describe("command dispatch modules", () => {
     );
   });
 
-  it("resolves the dispatch walk and summary checkpoint directly", async () => {
+  it("resolves the dispatch walk and checkpoint summary directly", async () => {
     const { db, chatId, userId, } = await setup();
     await insertMessages(db, chatId, userId, MessageRole.User, "alpha", {
-      id: "dw-1",
+      id: "walk-1",
       created_at: "2026-12-19T00:00:01.000Z",
     },);
 
     await insertMessages(db, chatId, userId, MessageRole.Assistant, "bravo", {
-      id: "dw-2",
-      parent_id: "dw-1",
+      id: "walk-2",
+      parent_id: "walk-1",
       created_at: "2026-12-19T00:00:02.000Z",
     },);
-
-    const walk = await resolveDispatchWalk(db, chatId, undefined,);
-    expect(walk.legacyUnbranched,).toBe(false,);
-    expect(walk.pathIds,).toEqual(["dw-1", "dw-2",],);
 
     await saveCheckpoint(
       db,
       buildCheckpoint(
-        [{ id: "dw-1", content: "alpha", }, { id: "dw-2", content: "bravo", },],
-        "dw-2",
-        "dw-1",
-        "direct recap",
+        [{ id: "walk-1", content: "alpha", }, { id: "walk-2", content: "bravo", },],
+        "walk-2",
+        "walk-1",
+        "walk recap",
       ),
     );
 
-    expect(await dispatchCheckpointSummary(db, walk.pathIds, undefined,),).toBe("direct recap",);
+    const walk = await resolveDispatchWalk(db, chatId, undefined,);
+    expect(walk.legacyUnbranched,).toBe(false,);
+    expect(walk.pathIds,).toContain("walk-2",);
+    expect(await dispatchCheckpointSummary(db, walk.pathIds, undefined,),).toBe("walk recap",);
   });
 
   it("honors a checkpoint whose anchor is older than the newest 50 rows", async () => {

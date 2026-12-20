@@ -3399,7 +3399,12 @@
       "models": "أعلى/أسفل: تحريك | Enter: تعيين | Esc: إغلاق"
     },
     "userKeysHint": "a: إضافة | d: حذف | r: تحديث | Enter: اختيار | Esc: إغلاق",
-    "adminFooter": "الإدارة: {url}"
+    "adminFooter": "الإدارة: {url}",
+    "battleLogTitle": "نتيجة المعركة",
+    "battleLogHint": "أعلى/أسفل: تمرير | [ ]: تبديل | Esc: إغلاق",
+    "battleLogEmpty": "لا يوجد سجل معركة متاح",
+    "battleLogLoading": "جارٍ تحميل سجل المعركة…",
+    "battleLogUnavailable": "سجل المعركة غير متاح"
   },
   "textTools": {
     "review": "مراجعة النص",

@@ -26,6 +26,7 @@ const BINDINGS: readonly (readonly [string, string,][])[] = [
     ["Shift+Enter", "Insert a newline",],
     ["Up / Down", "Prompt history",],
     ["Tab", "Cycle completion, else input/transcript focus",],
+    ["b", "Battle result log (when a battle ended)",],
     ["Ctrl+L", "Clear the transcript display",],
   ],
   [

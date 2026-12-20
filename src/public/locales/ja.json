@@ -3399,7 +3399,12 @@
       "models": "上/下: 移動 | Enter: 割り当て | Esc: 閉じる"
     },
     "userKeysHint": "a: 追加 | d: 削除 | r: 更新 | Enter: 選択 | Esc: 閉じる",
-    "adminFooter": "管理: {url}"
+    "adminFooter": "管理: {url}",
+    "battleLogTitle": "戦闘結果",
+    "battleLogHint": "上/下: スクロール | [ ]: 切り替え | Esc: 閉じる",
+    "battleLogEmpty": "戦闘ログがありません",
+    "battleLogLoading": "戦闘ログを読み込み中…",
+    "battleLogUnavailable": "戦闘ログを利用できません"
   },
   "textTools": {
     "review": "テキストを確認",

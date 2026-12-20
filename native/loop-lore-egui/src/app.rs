@@ -14,6 +14,7 @@ use egui::text::{CCursor, CCursorRange};
 use egui::{Align, CentralPanel, Key, Layout, Modifiers, Panel, ScrollArea, TextEdit};
 
 use crate::api::{self, ChatMessage, ChatSetupTemplate, ChatSummary, CommandEntry, SentMessage};
+use crate::battle::{self, BattleCardState, BattleLogCache, BattleLogState, BattlePayload};
 use crate::client;
 use crate::command;
 use crate::context::FrontendContext;
@@ -53,6 +54,12 @@ enum FetchEvent {
   Sent {
     chat_id: String,
     result: Result<SentMessage, String>,
+  },
+  /// Battle payload resolved for `battle_id` in `chat_id`.
+  BattlePayload {
+    chat_id: String,
+    battle_id: String,
+    result: Result<BattlePayload, String>,
   },
   /// Emoji registry resolved.
   EmojiRegistry(Result<Vec<(String, String)>, String>),
@@ -95,6 +102,10 @@ pub struct EguiApp {
   chats: Vec<ChatSummary>,
   /// Message rows of the active chat.
   messages: Vec<ChatMessage>,
+  /// Per-message collapse state for battle summary cards.
+  battle_cards: BattleCardState,
+  /// Per-battle lazy payload states for the active chat.
+  battle_logs: BattleLogCache,
   /// Composer text.
   composer: String,
   /// One-line status line (errors surface here).
@@ -148,6 +159,212 @@ pub struct EguiApp {
   new_chat_template: Option<String>,
 }
 
+/// What the transcript asked for while rendering.
+///
+/// Applied after the scroll area: the transcript borrows `self` immutably
+/// while it renders, so card and log state changes are collected here.
+#[derive(Default)]
+struct BattleRenderActions {
+  /// Card ids whose disclosure was clicked.
+  toggles: Vec<String>,
+  /// Battle ids whose full log was requested.
+  log_requests: Vec<String>,
+}
+
+/// Header tint by outcome; neutral for an ended or unknown battle.
+fn outcome_color(outcome: battle::BattleOutcome) -> Option<egui::Color32> {
+  match outcome {
+    battle::BattleOutcome::Victory => Some(egui::Color32::from_rgb(80, 170, 80)),
+    battle::BattleOutcome::Defeat => Some(egui::Color32::from_rgb(200, 80, 80)),
+    battle::BattleOutcome::Ended | battle::BattleOutcome::Unknown => None,
+  }
+}
+
+/// Text-parsed fallback: the deterministic lines and any trailing prose.
+fn render_text_details(ui: &mut egui::Ui, card: &battle::BattleCard, emoji_registry: &[(String, String)]) {
+  for line in card.summary.detail_lines() {
+    ui.label(line);
+  }
+  if let Some(prose) = &card.prose {
+    ui.label(egui::RichText::new(emoji::render_shortcodes(prose, emoji_registry)).italics());
+  }
+}
+
+/// Header facts from the fetched payload: survivor/fallen names, rounds,
+/// prose and the combatant roster with health.
+fn render_payload(ui: &mut egui::Ui, payload: &BattlePayload, emoji_registry: &[(String, String)]) {
+  if let Some(summary) = &payload.summary {
+    if !summary.survivors.is_empty() {
+      ui.label(format!("Survivors: {}", summary.survivors.join(", ")));
+    }
+    if !summary.fallen.is_empty() {
+      ui.label(format!("Fallen: {}", summary.fallen.join(", ")));
+    }
+    if let Some(rounds) = summary.rounds.or(payload.round) {
+      ui.label(format!("Rounds: {rounds}"));
+    }
+    if let Some(prose) = &summary.prose {
+      ui.label(egui::RichText::new(emoji::render_shortcodes(prose, emoji_registry)).italics());
+    }
+  } else if let Some(round) = payload.round {
+    ui.label(format!("Round: {round}"));
+  }
+  if !payload.combatants.is_empty() {
+    let roster: Vec<String> = payload
+      .combatants
+      .iter()
+      .map(|combatant| match (combatant.hp, combatant.max_hp) {
+        (Some(hp), Some(max_hp)) => format!("{} {hp}/{max_hp}", combatant.name),
+        (Some(hp), None) => format!("{} {hp}", combatant.name),
+        _ => combatant.name.clone(),
+      })
+      .collect();
+    ui.label(format!("Combatants: {}", roster.join(", ")));
+  }
+}
+
+/// Structured log inside a bounded nested scroll, one wrapped row per entry.
+fn render_log(ui: &mut egui::Ui, battle_id: &str, payload: &BattlePayload) {
+  if payload.log.is_empty() {
+    ui.label(egui::RichText::new("No battle log entries.").weak());
+    return;
+  }
+  egui::ScrollArea::vertical()
+    .id_salt(("battle-log", battle_id))
+    .max_height(240.0)
+    .show(ui, |ui| {
+      for entry in &payload.log {
+        ui.horizontal_wrapped(|ui| {
+          if !entry.kind.is_empty() {
+            ui.label(egui::RichText::new(&entry.kind).weak());
+          }
+          ui.label(&entry.description);
+          if let Some(damage) = entry.damage {
+            let (text, color) = if damage >= 0 {
+              (format!("-{damage}"), egui::Color32::from_rgb(200, 80, 80))
+            } else {
+              // i64::MIN has no positive counterpart: unsigned_abs cannot overflow.
+              (
+                format!("+{}", damage.unsigned_abs()),
+                egui::Color32::from_rgb(80, 170, 80),
+              )
+            };
+            ui.label(egui::RichText::new(text).color(color).strong());
+          }
+          if entry.critical {
+            ui.label(
+              egui::RichText::new("crit")
+                .color(egui::Color32::from_rgb(230, 160, 40))
+                .strong(),
+            );
+          }
+          if let Some(roll) = &entry.roll {
+            ui.label(egui::RichText::new(roll.chip()).monospace().weak());
+          }
+        });
+      }
+    });
+}
+
+/// Render one transcript row.
+///
+/// A terminal battle message becomes a collapsible card: the headline is
+/// always visible, the deterministic detail lines (or the fetched payload)
+/// only when expanded. A card whose row carries a v1 battle pointer offers
+/// the full log from the authorized read route. Every other message stays a
+/// plain role/text row.
+fn render_message(
+  ui: &mut egui::Ui,
+  message: &ChatMessage,
+  cards: &BattleCardState,
+  logs: &BattleLogCache,
+  emoji_registry: &[(String, String)],
+  actions: &mut BattleRenderActions,
+) {
+  let Some(card) = battle::parse_message(&message.content) else {
+    ui.horizontal_wrapped(|ui| {
+      ui.label(egui::RichText::new(&message.role).strong());
+      // Bubble text renders `:shortcode:` tokens against the server
+      // registry, mirroring `renderShortcodes` in the htmx client.
+      ui.label(emoji::render_shortcodes(&message.content, emoji_registry));
+    });
+    return;
+  };
+
+  let id = battle::card_id(&message.id, &message.content);
+  let expanded = cards.is_expanded(id.as_ref());
+  if let Some(prefix) = &card.prefix {
+    ui.horizontal_wrapped(|ui| {
+      ui.label(egui::RichText::new(&message.role).strong());
+      ui.label(emoji::render_shortcodes(prefix, emoji_registry));
+    });
+  }
+  let pointer = battle::battle_pointer_from_metadata(message.metadata.as_deref());
+
+  let mut toggled = false;
+  egui::Frame::group(ui.style()).show(ui, |ui| {
+    ui.horizontal_wrapped(|ui| {
+      let disclosure = if expanded {
+        "▾ Battle summary"
+      } else {
+        "▸ Battle summary"
+      };
+      if ui
+        .button(disclosure)
+        .on_hover_text("Show or hide the battle summary details")
+        .clicked()
+      {
+        toggled = true;
+      }
+      let headline = egui::RichText::new(&card.summary.headline).strong();
+      let headline = match outcome_color(card.summary.outcome) {
+        Some(color) => headline.color(color),
+        None => headline,
+      };
+      ui.label(headline).on_hover_text(card.summary.outcome.label());
+    });
+    if expanded {
+      match pointer.as_deref().map(|pointer| (pointer, logs.get(pointer))) {
+        Some((_, Some(BattleLogState::Loading))) => {
+          ui.label(egui::RichText::new("Loading battle log…").weak());
+        }
+        Some((pointer, Some(BattleLogState::Loaded(payload)))) => {
+          render_payload(ui, payload, emoji_registry);
+          render_log(ui, pointer, payload);
+        }
+        Some((pointer, Some(BattleLogState::Failed(error)))) => {
+          ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(format!("Battle log unavailable: {error}")).weak());
+            if ui
+              .button("Retry")
+              .on_hover_text("Fetch this battle's log again")
+              .clicked()
+            {
+              actions.log_requests.push(pointer.to_owned());
+            }
+          });
+          render_text_details(ui, &card, emoji_registry);
+        }
+        Some((pointer, _)) => {
+          if ui
+            .button("▸ Full battle log")
+            .on_hover_text("Fetch this battle's full log and roster")
+            .clicked()
+          {
+            actions.log_requests.push(pointer.to_owned());
+          }
+          render_text_details(ui, &card, emoji_registry);
+        }
+        None => render_text_details(ui, &card, emoji_registry),
+      }
+    }
+  });
+
+  if toggled {
+    actions.toggles.push(id.into_owned());
+  }
+}
+
 impl EguiApp {
   /// Build the app, adopting any context the htmx frontend stored.
   pub fn new(_cc: &CreationContext<'_>) -> Self {
@@ -155,6 +372,8 @@ impl EguiApp {
       context: storage::load_context(),
       chats: Vec::new(),
       messages: Vec::new(),
+      battle_cards: BattleCardState::default(),
+      battle_logs: BattleLogCache::default(),
       composer: String::new(),
       status: String::from("loading"),
       events: Rc::new(RefCell::new(Vec::new())),
@@ -182,6 +401,29 @@ impl EguiApp {
       new_chat_name: String::new(),
       new_chat_template: None,
     }
+  }
+
+  /// Spawn a one-shot fetch of one battle's full payload.
+  fn fetch_battle_log(&mut self, battle_id: &str, ctx: &egui::Context) {
+    let Some(chat_id) = self.context.active_chat_id.clone() else {
+      self.battle_logs.finish(battle_id, Err(String::from("no active chat")));
+      return;
+    };
+    let url = api::battle_read_url(battle_id);
+    let events = Rc::clone(&self.events);
+    let ctx = ctx.clone();
+    let battle_id = battle_id.to_owned();
+    client::spawn(async move {
+      let result = client::get_json(&url)
+        .await
+        .and_then(|raw| battle::parse_battle_payload(&raw));
+      events.borrow_mut().push(FetchEvent::BattlePayload {
+        chat_id,
+        battle_id,
+        result,
+      });
+      ctx.request_repaint();
+    });
   }
 
   /// Spawn a one-shot fetch of the server-owned emoji registry.
@@ -265,6 +507,10 @@ impl EguiApp {
     storage::save_context(&self.context);
     self.status = String::from("loading messages");
     self.messages.clear();
+    // Collapse state is per message id: a new chat starts collapsed.
+    self.battle_cards.clear();
+    // Fetched battle payloads are chat-scoped too.
+    self.battle_logs.clear();
     // `roleInChat` is per chat: without this the palette keeps gating on the
     // previous chat's role.
     self.reload_commands(ctx);
@@ -490,6 +736,16 @@ impl EguiApp {
             }
             Err(e) => self.status = format!("send failed: {e}"),
           }
+        }
+        FetchEvent::BattlePayload {
+          chat_id,
+          battle_id,
+          result,
+        } => {
+          if Some(&chat_id) != active.as_ref() {
+            continue;
+          }
+          self.battle_logs.finish(&battle_id, result);
         }
         // The registry is a best-effort asset: without it bubbles show raw
         // `:shortcode:` text and the popup stays empty — never a hard error.
@@ -946,14 +1202,19 @@ impl App for EguiApp {
         self.render_gallery(ui);
         return;
       }
+      // Card and log changes are applied after the scroll area: the
+      // transcript borrows `self` immutably while it renders.
+      let mut battle_actions = BattleRenderActions::default();
       ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
         for message in &self.messages {
-          ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(&message.role).strong());
-            // Bubble text renders `:shortcode:` tokens against the server
-            // registry, mirroring `renderShortcodes` in the htmx client.
-            ui.label(emoji::render_shortcodes(&message.content, &self.emoji_registry));
-          });
+          render_message(
+            ui,
+            message,
+            &self.battle_cards,
+            &self.battle_logs,
+            &self.emoji_registry,
+            &mut battle_actions,
+          );
         }
         if let Some(session) = &self.stream {
           ui.horizontal_wrapped(|ui| {
@@ -968,6 +1229,16 @@ impl App for EguiApp {
           }
         }
       });
+      for id in battle_actions.toggles {
+        self.battle_cards.toggle(&id);
+      }
+      for battle_id in battle_actions.log_requests {
+        // A Retry click arrives here as a request; only a failed entry is reset.
+        self.battle_logs.retry(&battle_id);
+        if self.battle_logs.begin(&battle_id) {
+          self.fetch_battle_log(&battle_id, ui.ctx());
+        }
+      }
       ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
         // Keyboard first: palette and popover must swallow Tab/Enter/Escape/arrows
         // before the TextEdit can act on them (Enter would send the message).

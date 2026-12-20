@@ -24,6 +24,7 @@ import { asError, } from "../utils";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
+import { BattleLogOverlay, } from "./battle-log-overlay";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, type HarnessView, } from "./harness";
@@ -111,6 +112,7 @@ export class TUIApp {
   admin!: AdminStatusOverlay;
   login!: LoginOverlay;
   userKeys!: UserKeysOverlay;
+  battleLog!: BattleLogOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
@@ -314,6 +316,18 @@ export class TUIApp {
 
     this.help = new HelpOverlay();
 
+    // Battle result log: reads the chat-owned store, so it is built after the
+    // chat widget and shares its lifecycle (cleared with the transcript).
+    this.battleLog = new BattleLogOverlay({
+      entries: () => this.chat.battleHistory.entries(),
+      logState: (battleId,) => this.chat.battleHistory.state(battleId,),
+      onOpenBattle: (battleId,) => {
+        void this.chat.battleHistory.ensure(battleId,);
+      },
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -362,6 +376,7 @@ export class TUIApp {
         this.admin,
         this.login,
         this.userKeys,
+        this.battleLog,
       ] as const
     ) {
       const originalShow = overlay.show.bind(overlay,);
@@ -461,7 +476,8 @@ export class TUIApp {
     if (this.chatPicker.isPromptOpen()) { return true; }
     if (
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
-      this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible()
+      this.harness.isVisible() || this.chatPicker.isVisible() || this.help.isVisible() ||
+      this.battleLog.isVisible()
     ) { return false; }
 
     return this.chat.isInputFocused();

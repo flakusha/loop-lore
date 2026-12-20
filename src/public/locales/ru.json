@@ -3399,7 +3399,12 @@
       "models": "Вверх/Вниз: перемещение | Enter: назначить | Esc: закрыть"
     },
     "userKeysHint": "a: добавить | d: удалить | r: обновить | Enter: выбрать | Esc: закрыть",
-    "adminFooter": "Админ: {url}"
+    "adminFooter": "Админ: {url}",
+    "battleLogTitle": "Результат боя",
+    "battleLogHint": "Вверх/Вниз: прокрутка | [ ]: переключение | Esc: закрыть",
+    "battleLogEmpty": "Нет доступного журнала боя",
+    "battleLogLoading": "Загрузка журнала боя…",
+    "battleLogUnavailable": "Журнал боя недоступен"
   },
   "textTools": {
     "review": "Проверить текст",

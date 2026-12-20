@@ -3399,7 +3399,12 @@
       "models": "Up/Down: move | Enter: assign | Esc: close"
     },
     "userKeysHint": "a: add | d: delete | r: refresh | Enter: pick | Esc: close",
-    "adminFooter": "Admin: {url}"
+    "adminFooter": "Admin: {url}",
+    "battleLogTitle": "Battle result",
+    "battleLogHint": "Up/Down: scroll | [ ]: cycle | Esc: close",
+    "battleLogEmpty": "No battle log available",
+    "battleLogLoading": "Loading battle log…",
+    "battleLogUnavailable": "Battle log unavailable"
   },
   "textTools": {
     "review": "Review text",

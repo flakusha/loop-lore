@@ -3399,7 +3399,12 @@
       "models": "위/아래: 이동 | Enter: 할당 | Esc: 닫기"
     },
     "userKeysHint": "a: 추가 | d: 삭제 | r: 새로고침 | Enter: 선택 | Esc: 닫기",
-    "adminFooter": "관리: {url}"
+    "adminFooter": "관리: {url}",
+    "battleLogTitle": "전투 결과",
+    "battleLogHint": "위/아래: 스크롤 | [ ]: 전환 | Esc: 닫기",
+    "battleLogEmpty": "사용 가능한 전투 기록이 없습니다",
+    "battleLogLoading": "전투 기록 불러오는 중…",
+    "battleLogUnavailable": "전투 기록을 사용할 수 없습니다"
   },
   "textTools": {
     "review": "텍스트 검토",

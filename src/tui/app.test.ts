@@ -35,6 +35,7 @@ import {
 import { bindGlobalKeys, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
 import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
+import { BattleLogOverlay, } from "./battle-log-overlay";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, } from "./harness";
@@ -60,6 +61,7 @@ interface HostLog {
 function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const chat = new ChatWidget({},);
   const assets = new AssetView({},);
+  const battleLog = new BattleLogOverlay({ entries: () => chat.battleCards.entries(), },);
   const harness = createHarnessView({},);
   const chatPicker = new ChatPicker({ onSelect: () => {}, },);
   const models = new ModelsOverlay({},);
@@ -81,6 +83,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     tui: new TUI(new ProcessTerminal(),),
     chat,
     assets,
+    battleLog,
     chatPicker,
     harness,
     models,
@@ -94,7 +97,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
       if (chatPicker.isPromptOpen()) { return true; }
       if (
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
-        harness.isVisible() || chatPicker.isVisible() || help.isVisible()
+        harness.isVisible() || chatPicker.isVisible() || help.isVisible() || battleLog.isVisible()
       ) { return false; }
 
       return chat.isInputFocused();
@@ -248,6 +251,61 @@ describe("global key router", () => {
     host.chat.focusInput();
     host.tui.injectDebugInput("?",);
     expect(log.status,).toEqual([],);
+    expect(log.exits,).toBe(0,);
+  });
+
+  function terminalBattle() {
+    return {
+      battleId: "battle-1",
+      summary: {
+        battleId: "battle-1",
+        over: true,
+        winner: "player" as const,
+        rounds: 1,
+        survivors: [],
+        fallen: [],
+        lines: ["**Combat over - the party win!**",],
+      },
+    };
+  }
+
+  it("b opens the battle log only when a battle is remembered", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+
+    // Typing: ordinary text, nothing opens.
+    host.chat.focusInput();
+    host.tui.injectDebugInput("b",);
+    expect(host.battleLog.isVisible(),).toBe(false,);
+
+    // Transcript focus with a remembered battle opens it.
+    host.chat.battleCards.remember(terminalBattle(), "summary text",);
+    host.chat.handleTab();
+    host.tui.injectDebugInput("b",);
+    expect(host.battleLog.isVisible(),).toBe(true,);
+  });
+
+  it("b does not open the battle log over another overlay", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.battleCards.remember(terminalBattle(), "summary text",);
+    host.chat.handleTab();
+    host.help.show();
+    host.tui.injectDebugInput("b",);
+    expect(host.battleLog.isVisible(),).toBe(false,);
+  });
+
+  it("Escape closes the battle log and returns focus to the input", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.battleCards.remember(terminalBattle(), "summary text",);
+    host.chat.handleTab();
+    host.tui.injectDebugInput("b",);
+    expect(host.battleLog.isVisible(),).toBe(true,);
+
+    host.tui.injectDebugInput("\x1b",);
+    expect(host.battleLog.isVisible(),).toBe(false,);
+    expect(host.chat.isInputFocused(),).toBe(true,);
     expect(log.exits,).toBe(0,);
   });
 

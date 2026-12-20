@@ -378,6 +378,109 @@ describe("handleSend", () => {
     expect(host.showErrorMessages,).toEqual([],);
     expect(host.addedMessages,).toEqual([],);
   });
+
+  it("remembers a terminal battle and reloads the transcript", async () => {
+    const summaryText = "**Combat over - the party win!**\nRounds: 3 - Combatants: 2 - Survivors: 1";
+    const actionPayload = {
+      battleId: "battle-1",
+      battle: { id: "battle-1", status: "completed", round: 3, log: [], },
+      summary: {
+        battleId: "battle-1",
+        over: true,
+        winner: "player",
+        rounds: 3,
+        survivors: ["Hero",],
+        fallen: [],
+        lines: ["**Combat over - the party win!**", "Rounds: 3 - Combatants: 2 - Survivors: 1",],
+      },
+    };
+
+    stubFetchJsonSequence(200, [
+      { command: "attack", systemMessage: summaryText, action: "battle-updated", actionPayload, },
+      { data: [{ id: "m-1", role: "system", content: summaryText, },], },
+    ],);
+
+    const remembered: { payload: unknown; text: string }[] = [];
+    const host = makeHost({
+      rememberBattlePayload: (payload, text,) => {
+        remembered.push({ payload, text, },);
+      },
+    },);
+
+    await handleSend(host, "/attack Ogre",);
+
+    expect(remembered,).toHaveLength(1,);
+    expect(remembered[0]!.text,).toBe(summaryText,);
+    expect(host.rendered,).toHaveLength(1,);
+    expect(host.addedMessages.map((message,) => message.role),).toEqual(["system",],);
+    expect((host.addedMessages[0] as { id?: string }).id,).toBeString();
+  });
+
+  it("does not remember a command payload without a terminal summary", async () => {
+    stubFetchJson(200, {
+      command: "battle",
+      systemMessage: "**Battle started!**",
+      action: "battle-started",
+      actionPayload: { battle: { id: "battle-1", status: "active", round: 1, log: [], }, },
+    },);
+
+    const remembered: unknown[] = [];
+    const host = makeHost({
+      rememberBattlePayload: (payload,) => {
+        remembered.push(payload,);
+      },
+    },);
+
+    await handleSend(host, "/battle start",);
+
+    expect(remembered,).toEqual([],);
+    expect(host.addedMessages.map((message,) => message.content),).toEqual(["**Battle started!**",],);
+  });
+
+  it("drops a battle payload that arrives after the chat switched", async () => {
+    const gate = Promise.withResolvers<Response>();
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      return gate.promise;
+    },);
+
+    const remembered: unknown[] = [];
+    const host = makeHost({
+      rememberBattlePayload: (payload,) => {
+        remembered.push(payload,);
+      },
+    },);
+
+    const pending = handleSend(host, "/attack Ogre",);
+    await new Promise((resolve,) => setImmediate(resolve,));
+    host.chatId = "chat-2";
+    gate.resolve(
+      new Response(
+        JSON.stringify({
+          command: "attack",
+          systemMessage: "**Combat over - the party win!**",
+          actionPayload: {
+            battleId: "battle-1",
+            summary: {
+              battleId: "battle-1",
+              over: true,
+              winner: "player",
+              rounds: 3,
+              survivors: [],
+              fallen: [],
+              lines: ["**Combat over - the party win!**",],
+            },
+          },
+        },),
+        { status: 200, headers: { "Content-Type": "application/json", }, },
+      ),
+    );
+
+    await pending;
+
+    expect(remembered,).toEqual([],);
+    expect(host.rendered,).toEqual([],);
+  });
 });
 
 describe("loadMessages", () => {

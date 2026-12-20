@@ -26,8 +26,16 @@ import {
 import type { DB, } from "../../db/schema";
 import { indexMessageSearchTokens, } from "../../search";
 import { resolveUserRole, } from "../../users/roles";
-import { toErrorMessage, uid, } from "../../utils";
 import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-history";
+
+import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-context-walk";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Chat-context helpers shared by the slash-command dispatch and the GM
+ * natural-language tool-execution path.
+ */
 
 /**
  * Persist a command system message into the chat, honoring message
@@ -39,6 +47,7 @@ import { dispatchCheckpointSummary, resolveDispatchWalk, } from "./command-conte
  * @param actorId - Actor attributed with the system message
  * @param text - System message text
  * @param untrusted - Store as `tool_result` so prompt history excludes it
+ * @param metadata - Optional JSON metadata persisted with the row
  * @throws {Error} When the message insert fails
  */
 export async function insertCommandSystemMessage(
@@ -48,6 +57,7 @@ export async function insertCommandSystemMessage(
   actorId: string,
   text: string,
   untrusted = false,
+  metadata?: Record<string, unknown>,
 ): Promise<void> {
   const sysMsgId = uid();
   let sysStoredContent = text;
@@ -90,6 +100,7 @@ export async function insertCommandSystemMessage(
       content_encoding: sysContentEncoding as ContentEncoding,
       status: MessageStatus.Confirmed,
       visibility: "visible",
+      metadata: metadata ? jsonStringifyOr(metadata, "null",) : null,
     },)
     .execute();
 
