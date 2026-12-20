@@ -46,14 +46,16 @@ export async function beginAudioRoute<T extends GenerationChatLink,>(
 
   const req = body as T;
   const db = database ?? getDatabase();
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
+
+  // Global hold after chat-linkage authorization so a paused system never
+  // masks its 403/404 refusals; before any provider work.
   if (await isGenerationHeld(db,)) {
     return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
       status: 409,
     },);
   }
-
-  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
-  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
   return { req, db, userId, resolvedChatId, discard, };

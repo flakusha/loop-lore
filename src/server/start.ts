@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 402
+// size-allow: 408
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
@@ -28,10 +28,12 @@ import { featuresForOpts, } from "../features/surface";
 import { bootstrapPeersFromConfig, } from "../federation/bootstrap-peers";
 import { isRelayNode, } from "../federation/peer-capabilities";
 import { initializeProviders, } from "../generation";
+import { isGenerationHeld, } from "../generation/global-hold";
 import { initDefaultHooks, } from "../generation/hooks";
 import { hydratePendingMessages, } from "../generation/pending-message-store";
 import { bindSharedQuotaEngine, } from "../generation/quota-engine";
 import { setVideoBackendInstances, } from "../generation/video-backend-instances";
+import { setVideoJobPumpHoldCheck, } from "../generation/video-jobs";
 import {
   applyStoredHarnessSettings,
   initHarnessAdminSettings,
@@ -538,6 +540,10 @@ export async function start() {
 
   // Release hooks compose from the manager's live instances, rebuilt per render.
   setVideoBackendInstances(() => serverManager.active);
+  // The lazy deferred-video pump runs on status/submit reads; give it the
+  // real global hold so a paused operator parks due jobs instead of
+  // resuming renders.
+  setVideoJobPumpHoldCheck(() => isGenerationHeld(database,));
 
   // ── Load all plugins (core → community → local) ──────
   // `authRequired` lets the loader warn when a plugin's `requiresAuth` /

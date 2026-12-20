@@ -107,6 +107,23 @@ describe("handleAmbientGeneration", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("global hold never masks a chat refusal and refuses an authorized start", async () => {
+    const { setConfig, } = await import("../admin/config");
+    const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
+    await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
+    try {
+      const foreign = await handleAmbientGeneration({ tags: ["rain",], chatId, }, db, strangerId,);
+      expect(foreign.status,).toBe(403,);
+
+      const held = await handleAmbientGeneration({ tags: ["rain",], }, db, ownerId,);
+      expect(held.status,).toBe(409,);
+      const json = await held.json() as { error: string };
+      expect(json.error,).toBe("Generation is paused by the operator - try again later",);
+    } finally {
+      await setConfig(db, GENERATION_PAUSED_KEY, "false", "test resume",);
+    }
+  });
+
   test("400s for an unknown provider id after passing validation", async () => {
     const res = await handleAmbientGeneration({ tags: ["rain",], provider: "nope", }, db, ownerId,);
     expect(res.status,).toBe(400,);

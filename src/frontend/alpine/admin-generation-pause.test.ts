@@ -2,11 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import "./i18n.test-helper";
+import { Value, } from "@sinclair/typebox/value";
 import { afterEach, expect, test, } from "bun:test";
 import type { ApiFetchMock, } from "../tests/test-types";
 import {
   adminGenerationPause,
+  GENERATION_PAUSE_KEY,
   GENERATION_PAUSE_URL,
+  generationPauseErrorMessage,
+  GenerationPauseResponse,
   readGenerationPause,
   writeGenerationPause,
 } from "./admin-generation-pause";
@@ -82,4 +86,24 @@ test("writeGenerationPause sends an optional reason", async () => {
   await writeGenerationPause(false, "operator done",);
 
   expect(JSON.parse(String(calls[0]?.opts?.body,),),).toEqual({ paused: false, reason: "operator done", },);
+});
+
+test("GenerationPauseResponse validates the admin wire shape", () => {
+  expect(GENERATION_PAUSE_KEY,).toBe("generation_paused",);
+  expect(Value.Check(GenerationPauseResponse, { paused: true, key: GENERATION_PAUSE_KEY, updatedAt: null, },),)
+    .toBe(true,);
+
+  expect(Value.Check(GenerationPauseResponse, { paused: true, key: GENERATION_PAUSE_KEY, },),).toBe(false,);
+});
+
+test("generationPauseErrorMessage maps auth states and falls back", () => {
+  expect(
+    generationPauseErrorMessage(
+      Object.assign(new Error("Forbidden",), { status: 403, },),
+      "admin.generationPause.loadFailed",
+    ),
+  ).toBe("You do not have permission to control generation.",);
+
+  expect(generationPauseErrorMessage(new Error("boom",), "admin.generationPause.loadFailed",),)
+    .toBe("Failed to load the generation pause state.",);
 });

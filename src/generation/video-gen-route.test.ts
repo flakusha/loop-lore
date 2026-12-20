@@ -169,8 +169,6 @@ if (ISOLATED) {
   mock.module("../assets/service/delete", () => ({
     ...realDelete,
     deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
-    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
-    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
       // Mirror the production delete effect (row + file); the real service is
       // mocked process-wide, so it cannot be called from this stub.
       if (opts.assetId === orphanAssetId) {
@@ -334,6 +332,38 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  test("global hold never masks chat refusals and refuses an authorized start", async () => {
+    const { setConfig, } = await import("../admin/config");
+    const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
+    await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
+    try {
+      const foreign = await handleVideoGeneration(
+        { prompt: "a clip", chatId: "no-such-chat", },
+        db,
+        "video-route-user",
+        "user",
+      );
+
+      expect(foreign.status,).toBe(403,);
+
+      const missingMessage = await handleVideoGeneration(
+        { prompt: "a clip", messageId: "no-such-message", },
+        db,
+        "video-route-user",
+        "user",
+      );
+
+      expect(missingMessage.status,).toBe(404,);
+
+      const held = await handleVideoGeneration({ prompt: "a clip", }, db, "video-route-user", "user",);
+      expect(held.status,).toBe(409,);
+      const body = (await held.json()) as { error: string };
+      expect(body.error,).toBe("Generation is paused by the operator - try again later",);
+    } finally {
+      await setConfig(db, GENERATION_PAUSED_KEY, "false", "test resume",);
+    }
   });
 
   test("404 when the linked message does not exist", async () => {

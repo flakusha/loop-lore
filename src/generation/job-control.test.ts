@@ -97,8 +97,8 @@ describe("generation job control", () => {
     store.track({ id: job.id, method: "POST", routePattern: "/api/v1/generation/video", userId: "user-a", },);
     const at = Date.now() + 60_000;
 
-    const first = await handleJobDefer(job.id, "user-a", { scheduledFor: at, },);
-    const second = await handleJobDefer(job.id, "user-a", { scheduledFor: at + 5_000, },);
+    const first = await handleJobDefer(job.id, "user-a", { scheduledFor: at, }, fixture.db,);
+    const second = await handleJobDefer(job.id, "user-a", { scheduledFor: at + 5_000, }, fixture.db,);
 
     expect(first.status,).toBe(200,);
     expect((await first.json()).data.scheduledFor,).toBe(at,);
@@ -115,7 +115,7 @@ describe("generation job control", () => {
     const job = makeJob("user-a", { resume, },);
     storeVideoJob(job,);
     store.track({ id: job.id, method: "POST", routePattern: "/api/v1/generation/video", userId: "user-a", },);
-    await handleJobDefer(job.id, "user-a", { scheduledFor: Date.now() + 60_000, },);
+    await handleJobDefer(job.id, "user-a", { scheduledFor: Date.now() + 60_000, }, fixture.db,);
 
     // Fast-forward: the pump is time-driven, not daemon-driven.
     job.scheduledFor = Date.now() - 1;
@@ -203,7 +203,7 @@ describe("generation job control", () => {
     storeVideoJob(other,);
 
     const before = Date.now();
-    const res = await handleJobDefer(job.id, "user-a", {},);
+    const res = await handleJobDefer(job.id, "user-a", {}, fixture.db,);
     const after = Date.now();
     expect(res.status,).toBe(200,);
     const body = (await res.json()) as { data: { scheduledFor: number } };
@@ -211,7 +211,7 @@ describe("generation job control", () => {
     expect(body.data.scheduledFor,).toBeLessThanOrEqual(after + DEFER_DEFAULT_MS,);
     expect(getVideoJob(job.id,)?.scheduledFor,).toBe(body.data.scheduledFor,);
 
-    const bad = await handleJobDefer(other.id, "user-a", { scheduledFor: "tomorrow", },);
+    const bad = await handleJobDefer(other.id, "user-a", { scheduledFor: "tomorrow", }, fixture.db,);
     expect(bad.status,).toBe(400,);
     expect(getVideoJob(other.id,)?.deferred,).toBeUndefined();
   });

@@ -348,7 +348,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     if (pumping) { return; }
     pumping = true;
     try {
-      if (await isPaused().catch(() => false)) { return; }
+      if (await isPaused()) { return; }
       while (inFlight.size < maxConcurrent) {
         const lease = budget.tryAcquire();
         if (!lease) { break; }
@@ -563,7 +563,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         throw new HarnessQueueError("harness_disabled", "the harness runtime is not composed",);
       }
 
-      if (await isPaused().catch(() => false)) {
+      if (await isPaused()) {
         throw new HarnessQueueError("generation_paused", "Generation is paused by the operator - try again later",);
       }
 

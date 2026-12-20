@@ -65,7 +65,6 @@ export class MattingService {
    * @returns The job handle to poll, or the reason the asset was rejected.
    */
   async startMatting({ assetId, ownerId, }: StartMattingOpts,): Promise<StartMattingResult> {
-    if (await isGenerationHeld(this.#database,)) { return { ok: false, error: "generation_paused", }; }
     const asset = await this.#loadAsset(assetId,);
     if (!asset) { return { ok: false, error: "asset_not_found", }; }
     if (asset.owner_id !== ownerId) { return { ok: false, error: "forbidden", }; }
@@ -75,6 +74,10 @@ export class MattingService {
 
     const provider = this.#resolveProvider();
     if (!provider) { return { ok: false, error: "not_eligible", }; }
+
+    // Global hold: checked only after the asset is known, owned and eligible,
+    // so a paused system never masks a 404/403/not_eligible refusal.
+    if (await isGenerationHeld(this.#database,)) { return { ok: false, error: "generation_paused", }; }
 
     const jobId = uid() as MattingJobId;
     const job: MattingJob = {

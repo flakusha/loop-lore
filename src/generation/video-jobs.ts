@@ -245,7 +245,11 @@ export function markVideoJobRetried(jobId: string, ownerId: string, retryJobId: 
 export type VideoJobPumpHoldCheck = () => boolean | Promise<boolean>;
 let pumpHoldCheck: VideoJobPumpHoldCheck | null = null;
 
-/** Install or clear the global-hold gate for the lazy deferred pump. Test seam. */
+/**
+ * Install or clear the global-hold gate for the lazy deferred pump.
+ * The server composition root (`src/server/start.ts`) installs the
+ * production check; tests swap their own or clear it.
+ */
 export function setVideoJobPumpHoldCheck(fn: VideoJobPumpHoldCheck | null,): void {
   pumpHoldCheck = fn;
 }
@@ -257,13 +261,9 @@ export function setVideoJobPumpHoldCheck(fn: VideoJobPumpHoldCheck | null,): voi
  * @returns {void}
  */
 export async function pumpDueVideoJobs(now = Date.now(),): Promise<void> {
-  if (pumpHoldCheck) {
-    try {
-      if (await pumpHoldCheck()) { return; }
-    } catch {
-      /* fail-open: same posture as isGenerationHeld */
-    }
-  }
+  // The hold check fails closed (see isGenerationHeld), so no catch here:
+  // an unreadable hold must park the pump, not resume jobs.
+  if (pumpHoldCheck && await pumpHoldCheck()) { return; }
 
   for (const job of listDueVideoJobs(now,)) {
     job.deferred = false;

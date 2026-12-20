@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 256
+// size-allow: 270
 // Cohesive settle continuation: dispatch-gate admission, failover, persistence and terminal marks are one sequence.
 
 /**
@@ -168,22 +168,19 @@ async function runVideoRender(job: {
 },): Promise<void> {
   // Defense-in-depth: never dispatch new work while globally paused.
   // Route/recovery gates should prevent this; re-park so lazy pump resumes later.
-  try {
-    if (await isGenerationHeld(job.database,)) {
-      const current = getVideoJob(job.jobId,);
-      if (current && current.status === "pending") {
-        const scheduledFor = Date.now() + 15_000;
-        current.started = false;
-        current.deferred = true;
-        current.scheduledFor = scheduledFor;
-        current.deadline += Math.max(0, scheduledFor - Date.now(),);
-        journalVideoJob(current,);
-      }
-
-      return;
+  // isGenerationHeld fails closed, so an unreadable hold re-parks here too.
+  if (await isGenerationHeld(job.database,)) {
+    const current = getVideoJob(job.jobId,);
+    if (current && current.status === "pending") {
+      const scheduledFor = Date.now() + 15_000;
+      current.started = false;
+      current.deferred = true;
+      current.scheduledFor = scheduledFor;
+      current.deadline += Math.max(0, scheduledFor - Date.now(),);
+      journalVideoJob(current,);
     }
-  } catch {
-    /* fail-open: same posture as isGenerationHeld */
+
+    return;
   }
 
   const log = getChildLogger("video-gen",);

@@ -226,7 +226,7 @@ export function generationRoutes(
 
   app.post(`${prefix}/generation/jobs/:id/defer`, async (ctx,) => {
     const auth = ctx as unknown as { userId?: string };
-    return handleJobDefer(ctx.params.id, auth.userId, readBody(ctx,),);
+    return handleJobDefer(ctx.params.id, auth.userId, readBody(ctx,), database,);
   }, {
     detail: {
       summary: "Delay an owned generation job",

@@ -688,6 +688,53 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     }
   });
 
+  it("keeps NSFW and chat refusals ahead of the global hold", async () => {
+    const { setConfig, } = await import("../admin/config");
+    const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
+    const { db, } = await createTestDb();
+    await insertUsers(db, "test-user", "Test User", {
+      id: "test-user" as never,
+      birth_date: "1990-01-01",
+      age_gate_accepted_at: "2026-01-01T00:00:00Z",
+    },);
+
+    await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
+    try {
+      const foreign = await handleImageGeneration(makeBody({ chatId: "no-such-chat", },), db, "test-user",);
+      expect(foreign.status,).toBe(403,);
+
+      initNsfwRuntimeConfig({ allowNsfw: false, consentRequired: true, useLlmClassifier: false, },);
+      const denied = await handleImageGeneration(makeBody({ chatId: "no-such-chat", },), db, "test-user",);
+      expect(denied.status,).toBe(403,);
+      const json = await denied.json() as { error: string };
+      expect(json.error,).toContain("NSFW access denied",);
+    } finally {
+      resetNsfwRuntimeConfig();
+      await db.destroy();
+    }
+  });
+
+  it("returns 409 for an authorized start while paused", async () => {
+    const { setConfig, } = await import("../admin/config");
+    const { GENERATION_PAUSED_KEY, } = await import("./global-hold");
+    const db = await migratedDb();
+    await insertUsers(db, "test-user", "Test User", {
+      id: "test-user" as never,
+      birth_date: "1990-01-01",
+      age_gate_accepted_at: "2026-01-01T00:00:00Z",
+    },);
+
+    await setConfig(db, GENERATION_PAUSED_KEY, "true", "test pause",);
+    try {
+      const res = await handleImageGeneration(makeBody(), db, "test-user",);
+      expect(res.status,).toBe(409,);
+      const json = await res.json() as { error: string };
+      expect(json.error,).toBe("Generation is paused by the operator - try again later",);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   // (10) Template path: unknown template → HTTP 404
 
   it("returns HTTP 404 when the prompt template is not found", async () => {

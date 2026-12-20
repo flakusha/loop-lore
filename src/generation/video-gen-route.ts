@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 258
 /**
  * POST /api/v1/generation/video — generate one video clip via a configured
  * ComfyUI video workflow (epic-video-generation Phase A / TASK-video-gen-route).
@@ -80,11 +81,6 @@ export async function handleVideoGeneration(
   }
 
   const db = database ?? getDatabase();
-  if (await isGenerationHeld(db,)) {
-    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
-      status: 409,
-    },);
-  }
 
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
@@ -100,6 +96,14 @@ export async function handleVideoGeneration(
       { error: `NSFW access denied: ${nsfwAccess.reason ?? "unknown"}`, status: 403, },
       { status: 403, },
     );
+  }
+
+  // Global hold after chat resolution and the NSFW gate so a paused system
+  // never masks their 403/404 refusals; before any provider or job work.
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
   }
 
   const providers = config.generation.providers.video;

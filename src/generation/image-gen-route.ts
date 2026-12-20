@@ -372,12 +372,6 @@ export async function handleImageGeneration(
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
   const db = database ?? getDatabase();
-  if (await isGenerationHeld(db,)) {
-    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
-      status: 409,
-    },);
-  }
-
   // Media generation is NSFW-capable: require the same base NSFW access
   // (global toggle, moderation state, age gate) as the chat/generation routes.
   const nsfwAccess = await canAccessNsfw(db, loadConfig(), userId,);
@@ -398,6 +392,14 @@ export async function handleImageGeneration(
   if (req.bindActorAvatar) {
     const denied = await resolveActorAccess(database ?? getDatabase(), req.bindActorAvatar, userId,);
     if (denied) { return denied; }
+  }
+
+  // Global hold after every authorization/eligibility refusal (401/403/404/
+  // NSFW) so a paused system never masks them; before any provider work.
+  if (await isGenerationHeld(db,)) {
+    return Response.json({ error: "Generation is paused by the operator - try again later", status: 409, }, {
+      status: 409,
+    },);
   }
 
   const discard = registerDiscardOnCancel(req.chatId, "image-queue",);

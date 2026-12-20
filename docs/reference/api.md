@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-439 of 1165 operations have no `summary`/`description` in the spec; those rows render as `—`.
+441 of 1167 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -222,6 +222,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/admin/federation/peers/{origin} | — |
 | PATCH | /api/v1/admin/federation/peers/{origin}/workload | — |
 | GET | /api/v1/admin/federation/usage | — |
+| GET | /api/v1/admin/generation/pause | — |
+| PUT | /api/v1/admin/generation/pause | — |
 | POST | /api/v1/admin/grading/aliases | Approve a free-to-paid model alias |
 | GET | /api/v1/admin/grading/characteristics | Get shadow-grading characteristics |
 | GET | /api/v1/admin/grading/decisions | Get grading decisions |
