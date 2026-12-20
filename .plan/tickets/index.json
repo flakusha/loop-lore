@@ -7092,7 +7092,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-llm-cancel-running-forgetprovider-drain.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "dea4dcb"
   },
   "BUG-LLMDECISION-ASSEMBLES-THE-PROMPT-OUTSIDE-THE-TRY-BLOCK-SO-AN": {
@@ -34801,7 +34801,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-cap-semantic-recall-topk-and-pre-budget-cost-across-memory-o.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-CAPABILITY-DISCLOSURE-LORE-CEILING": {
     "epic": "epic-lore-knowledge",
@@ -65273,7 +65273,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-routing-request-constraints.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "00bbc17"
   },
   "TASK-RPG-ACTOR-RESOLVED-SKILL-CHECKS-FROM-CHARACTER-SHEETS": {
