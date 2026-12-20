@@ -100,12 +100,13 @@ export function resolveRagUploadKind(bytes: Uint8Array, declaredMime: string,): 
 
 async function runCapture(bin: string, args: string[], timeoutMs: number,): Promise<string> {
   let proc: ReturnType<typeof Bun.spawn>;
+  const controller = new AbortController();
   try {
     proc = Bun.spawn([bin, ...args,], {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      signal: AbortSignal.timeout(timeoutMs,),
+      signal: controller.signal,
     },);
   } catch (error: unknown) {
     throw new RagExtractError(`Cannot start ${bin}: ${error instanceof Error ? error.message : String(error,)}`,);
@@ -115,11 +116,44 @@ async function runCapture(bin: string, args: string[], timeoutMs: number,): Prom
   // return typing still unions in the unpiped variants.
   const stdoutStream = proc.stdout as unknown as ReadableStream<Uint8Array>;
   const stderrStream = proc.stderr as unknown as ReadableStream<Uint8Array>;
+  const stdoutReader = stdoutStream.getReader();
+  const stderrReader = stderrStream.getReader();
+  const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>,): Promise<string> => {
+    const chunks: Uint8Array[] = [];
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) { break; }
+        chunks.push(part.value,);
+      }
+    } catch { /* cancelled at deadline: return what arrived */ }
+
+    return new TextDecoder().decode(Buffer.concat(chunks,),);
+  };
+
+  // ponytail: Bun.spawn has no setsid/detached option, so there is no
+  // portable process-group kill (kill(-pid) is ESRCH: the child is not a
+  // group leader). A grandchild inheriting the stdout pipe therefore
+  // cannot be killed from here; cancelling our readers instead bounds
+  // rejection to the deadline rather than pipe EOF. Orphaned
+  // grandchildren exit on their own; real poppler/tesseract are
+  // single-process, so this ceiling is stub-binary only.
+  const timer = setTimeout(() => {
+    controller.abort();
+    try {
+      proc.kill("SIGKILL",);
+    } catch { /* already exited */ }
+    void stdoutReader.cancel().catch(() => undefined);
+    void stderrReader.cancel().catch(() => undefined);
+  }, timeoutMs,);
+
   const [exitResult, stdoutResult, stderrResult,] = await Promise.allSettled([
     proc.exited,
-    new Response(stdoutStream,).text(),
-    new Response(stderrStream,).text(),
+    drain(stdoutReader,),
+    drain(stderrReader,),
   ],);
+
+  clearTimeout(timer,);
 
   const exitCode = exitResult?.status === "fulfilled" ? exitResult.value : -1;
   const stdout = stdoutResult?.status === "fulfilled" ? stdoutResult.value : "";
@@ -191,6 +225,7 @@ async function ocrPdfText(
     pdfPath,
     pagePrefix,
   ], remainingMs(),);
+
   const pages = (await fs.readdir(dir,))
     .filter((name,) => name.startsWith("page-",) && name.endsWith(".png",))
     .sort()

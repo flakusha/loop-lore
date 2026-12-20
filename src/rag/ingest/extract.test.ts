@@ -161,4 +161,24 @@ describe("extractPdfText resource bounds (stub binaries)", () => {
       await fs.rm(dir, { recursive: true, force: true, },);
     }
   });
+
+  test("pipe-holding grandchild cannot delay the deadline rejection", async () => {
+    const dir = await fs.mkdtemp(join(appTmpRoot("rag-extract-test",), "stub-",),);
+    try {
+      // Stub forks a grandchild that inherits stdout and outlives the
+      // direct child; Bun.spawn cannot group-kill it (see extract.ts
+      // ponytail note), so rejection must come from reader cancel,
+      // not pipe EOF. Grandchild self-terminates after 3s.
+      const pdftotext = await stubExact("pdftotext", "sleep 3 &\nwait", dir,);
+      const which = (name: string,): string | null => name === "pdftotext" ? pdftotext : null;
+
+      const started = Date.now();
+      await expect(extractPdfText(PDF_BYTES, { which, timeoutMs: 250, },),)
+        .rejects.toThrow(RagExtractError,);
+
+      expect(Date.now() - started,).toBeLessThan(2_000,);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, },);
+    }
+  });
 });
