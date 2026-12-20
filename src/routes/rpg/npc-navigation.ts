@@ -27,6 +27,7 @@ import { requireNsfwActorAccess, } from "../nsfw/shared";
 import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import { log, } from "./log";
 import {
+  findInvalidPatternTarget,
   moveBody,
   patternBody,
   stateQuery,
@@ -150,6 +151,14 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
             speed?: number;
           };
         };
+
+        const worldErr = await requireWorldAccess(database, body.worldId, userId, requestAuth(ctx,).userRole ?? null,);
+        if (worldErr) { return worldErr; }
+
+        const targetErr = await findInvalidPatternTarget(database, ctx.params.actorId, body.worldId, body.config,);
+        if (targetErr) {
+          return jsonError({ message: `${targetErr.field}: ${targetErr.message}`, status: HttpStatus.BadRequest, },);
+        }
 
         await svc().setMovementPattern(ctx.params.actorId, body.worldId, body.pattern, body.config,);
         return jsonResponse({ ok: true, },);

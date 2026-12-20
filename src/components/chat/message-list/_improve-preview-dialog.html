@@ -6,6 +6,8 @@
 -->
 <div
   class="modal-overlay"
+  x-trap-close="rejectImprovePreview"
+  x-trap="_improvePreview"
   x-show="_improvePreview"
   :class="{ open: !!_improvePreview }"
   @click.self="rejectImprovePreview()"

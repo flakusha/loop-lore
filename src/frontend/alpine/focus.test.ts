@@ -664,6 +664,69 @@ describe("focus.ts logic (fake DOM)", () => {
       handleEscapeKey();
       expect(trigger.focused,).toBe(true,);
     });
+
+    it("calls x-trap-close on Escape instead of assigning the open expression", () => {
+      const handlers = registerHandlers();
+      const inside = new FakeElement("button",);
+      const modal = containerWith([inside,],);
+      let assignment = "";
+      let closeCalls = 0;
+      const utilities: FocusDirectiveUtilities = {
+        effect: (callback,) => callback(),
+        cleanup: () => {},
+        evaluate: (expression,) => {
+          if (expression === "closeTokenModal") {
+            return () => {
+              closeCalls += 1;
+            };
+          }
+
+          assignment = expression;
+          return undefined;
+        },
+        evaluateLater: () => (callback,) => callback(true,),
+      };
+
+      handlers.get("trap-close",)!(modal as unknown as HTMLElement, { expression: "closeTokenModal", }, utilities,);
+      handlers.get("trap",)!(modal as unknown as HTMLElement, { expression: "tokenModalOpen", }, utilities,);
+
+      handleEscapeKey();
+      expect(closeCalls,).toBe(1,);
+      expect(assignment,).toBe("",);
+    });
+
+    it("accepts a non-assignable open expression when a close method is provided", () => {
+      const handlers = registerHandlers();
+      const inside = new FakeElement("button",);
+      const modal = containerWith([inside,],);
+      const evaluated: string[] = [];
+      let closeCalls = 0;
+      const utilities: FocusDirectiveUtilities = {
+        effect: (callback,) => callback(),
+        cleanup: () => {},
+        evaluate: (expression,) => {
+          evaluated.push(expression,);
+          return expression === "rejectImprovePreview"
+            ? () => {
+              closeCalls += 1;
+            }
+            : undefined;
+        },
+        evaluateLater: () => (callback,) => callback(true,),
+      };
+
+      handlers.get("trap-close",)!(
+        modal as unknown as HTMLElement,
+        { expression: "rejectImprovePreview", },
+        utilities,
+      );
+
+      handlers.get("trap",)!(modal as unknown as HTMLElement, { expression: "_improvePreview", }, utilities,);
+
+      handleEscapeKey();
+      expect(closeCalls,).toBe(1,);
+      expect(evaluated,).toEqual(["rejectImprovePreview",],);
+    });
   });
 
   describe("x-trap adoption in modal templates", () => {
@@ -697,6 +760,23 @@ describe("focus.ts logic (fake DOM)", () => {
       { file: "components/admin/system-panel.html", trap: "confirmOpen", },
     ];
 
+    const METHOD_CLOSE: { file: string; trap: string; close: string }[] = [
+      { file: "components/chat/branch-list-panel.html", trap: "mergeFor !== null", close: "mergeFor = null", },
+      { file: "components/chat/branch-list-panel.html", trap: "deleteFor !== null", close: "deleteFor = null", },
+      { file: "components/admin/integration-tokens-panel.html", trap: "revokeTarget !== null", close: "cancelRevoke", },
+      { file: "components/admin/worktree-grants-panel.html", trap: "revokeTarget !== null", close: "cancelRevoke", },
+      {
+        file: "components/harness/admin-harness-panel.html",
+        trap: "harnessProfileDeleteName !== ''",
+        close: "cancelHarnessProfileDelete",
+      },
+      {
+        file: "components/chat/message-list/_improve-preview-dialog.html",
+        trap: "_improvePreview",
+        close: "rejectImprovePreview",
+      },
+    ];
+
     it("every adopted modal carries x-trap wired to its open expression", () => {
       for (const { file, trap, } of ADOPTED) {
         expect(read(file,),).toContain(`x-trap="${trap}"`,);
@@ -712,6 +792,15 @@ describe("focus.ts logic (fake DOM)", () => {
         // must be registered before x-trap activates.
         expect(html.indexOf("x-trap-return",),).toBeLessThan(html.indexOf("x-trap=",),);
         expect(read(triggerFile ?? file,),).toContain(`data-testid="${returnTestId}"`,);
+      }
+    });
+
+    it("method-close modals declare x-trap-close before x-trap", () => {
+      for (const { file, trap, close, } of METHOD_CLOSE) {
+        const html = read(file,);
+        expect(html,).toContain(`x-trap-close="${close}"`,);
+        expect(html,).toContain(`x-trap="${trap}"`,);
+        expect(html.indexOf(`x-trap-close="${close}"`,),).toBeLessThan(html.indexOf(`x-trap="${trap}"`,),);
       }
     });
   });

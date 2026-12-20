@@ -272,13 +272,18 @@ export interface FocusDirectiveRegistry {
 }
 
 const trapReturnTargets = new WeakMap<HTMLElement, HTMLElement | null>();
-
+const trapCloseExpressions = new WeakMap<HTMLElement, string>();
 /**
- * Register the x-trap and x-trap-return Alpine directives.
+ * Register the x-trap, x-trap-return and x-trap-close Alpine directives.
  * x-trap: `<div x-trap="showModal">` traps Tab focus while the expression is
  * truthy, closes on Escape, and restores focus to the trigger.
  * x-trap-return: `<div x-trap-return="#modal-trigger">` names the element to
  * focus when the trap closes; defaults to the element active before opening.
+ * x-trap-close: `<div x-trap-close="closeModal">` closes the trap on Escape by
+ * evaluating this expression instead of assigning `<open expression> = false`.
+ * A bare method reference is invoked when it evaluates to a function, so the
+ * open expression may be read-only (`mergeFor !== null`). Declare it before
+ * x-trap: Alpine initialises directives in attribute order.
  * @param alpine - Alpine registry (globalThis.Alpine in the browser)
  */
 export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
@@ -287,6 +292,11 @@ export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
     const selector = raw.replace(/^['"]|['"]$/g, "",);
     const target = selector ? document.querySelector<HTMLElement>(selector,) : null;
     trapReturnTargets.set(el, target,);
+  },);
+
+  alpine.directive("trap-close", (el, binding,) => {
+    const expression = binding.expression?.trim() ?? "";
+    if (expression) { trapCloseExpressions.set(el, expression,); }
   },);
 
   alpine.directive("trap", (el, binding, utilities,) => {
@@ -311,6 +321,13 @@ export function registerFocusDirectives(alpine: FocusDirectiveRegistry,): void {
 
     const close = () => {
       deactivate(true,);
+      const closeExpression = trapCloseExpressions.get(el,);
+      if (closeExpression) {
+        const result = utilities.evaluate(closeExpression,);
+        if (typeof result === "function") { (result as () => void)(); }
+        return;
+      }
+
       if (expression) { utilities.evaluate(`${expression} = false`,); }
     };
 

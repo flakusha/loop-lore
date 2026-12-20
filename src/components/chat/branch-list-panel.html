@@ -114,6 +114,8 @@
   <!-- Merge confirmation: preview of what lands in the target branch -->
   <div
     class="modal-overlay"
+    x-trap-close="mergeFor = null"
+    x-trap="mergeFor !== null"
     x-show="mergeFor !== null"
     :class="{ open: mergeFor !== null }"
     @click.self="mergeFor = null"
@@ -152,6 +154,8 @@
   <!-- Delete confirmation: dropping a branch drops its messages for good -->
   <div
     class="modal-overlay"
+    x-trap-close="deleteFor = null"
+    x-trap="deleteFor !== null"
     x-show="deleteFor !== null"
     :class="{ open: deleteFor !== null }"
     @click.self="deleteFor = null"

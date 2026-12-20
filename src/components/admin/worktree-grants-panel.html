@@ -168,6 +168,8 @@
   <!-- Revoke confirmation modal (repo modal contract: x-show paired with :class open). -->
   <div
     class="modal-overlay"
+    x-trap-close="cancelRevoke"
+    x-trap="revokeTarget !== null"
     x-show="revokeTarget !== null"
     x-cloak
     :class="{ open: revokeTarget !== null }"

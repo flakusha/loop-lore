@@ -500,3 +500,150 @@ describe("npc navigation move validation", () => {
     expect(await locationOf(actorId,),).toBe(a,);
   });
 });
+
+describe("npc navigation pattern validation", () => {
+  let db: Kysely<DB>;
+  let userId: string;
+  let worldId: string;
+  let otherWorldId: string;
+  let locationA: string;
+  let locationB: string;
+  let foreignLocation: string;
+  let followTargetId: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    userId = uid();
+    await insertUsers(db, `pattern-${userId}`, "Pattern User", {
+      id: userId,
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    worldId = uid();
+    await insertWorlds(db, userId, "Pattern World", { id: worldId, } as never,);
+    otherWorldId = uid();
+    await insertWorlds(db, userId, "Foreign World", { id: otherWorldId, } as never,);
+    locationA = await insertLocations(db, worldId, "A",);
+    locationB = await insertLocations(db, worldId, "B",);
+    foreignLocation = await insertLocations(db, otherWorldId, "Foreign",);
+    followTargetId = uid();
+    await insertActors(db, "Follow NPC", { id: followTargetId, owner_id: userId, } as never,);
+    await insertNpcStates(db, followTargetId, worldId, { location_id: locationA, },);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  function appAs(actingUserId: string = userId,): Elysia {
+    return new Elysia({ name: "test-npc-nav-pattern", },)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId: actingUserId, userRole: "user", }),)
+      .use(npcNavigationRoutes({ database: db, config: {} as never, },),) as any;
+  }
+
+  async function makeNpc(ownerId: string = userId,): Promise<string> {
+    const npcId = uid();
+    await insertActors(db, "Pattern NPC", { id: npcId, owner_id: ownerId, } as never,);
+    await insertNpcStates(db, npcId, worldId, { location_id: null, },);
+    return npcId;
+  }
+
+  async function patternRequest(
+    actorId: string,
+    config: Record<string, unknown>,
+    actingUserId: string = userId,
+  ): Promise<Response> {
+    return appAs(actingUserId,).handle(
+      new Request(`http://localhost/api/rpg/npc-navigation/actors/${actorId}/pattern`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ worldId, pattern: "patrol", config, },),
+      },),
+    );
+  }
+
+  async function schedule(actorId: string,): Promise<Record<string, unknown>> {
+    const row = await db
+      .selectFrom("npc_states",)
+      .select("schedule",)
+      .where("actor_id", "=", actorId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    return JSON.parse(row.schedule ?? "{}",) as Record<string, unknown>;
+  }
+
+  test("a caller without world access cannot set the pattern", async () => {
+    const outsiderId = uid();
+    await insertUsers(db, `pattern-outsider-${outsiderId}`, "Outsider", {
+      id: outsiderId,
+      role: "user",
+      status: "active",
+      settings: "{}",
+    } as never,);
+
+    const actorId = await makeNpc(outsiderId,);
+    const res = await patternRequest(actorId, { patrolRoute: [locationA,], }, outsiderId,);
+
+    expect(res.status,).toBe(404,);
+    expect((await schedule(actorId,)).patrolRoute,).toBeUndefined();
+  });
+
+  test("a cross-world patrol waypoint is rejected", async () => {
+    const actorId = await makeNpc();
+    const res = await patternRequest(actorId, { patrolRoute: [locationA, foreignLocation,], },);
+
+    expect(res.status,).toBe(400,);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error,).toContain("config.patrolRoute",);
+    expect((await schedule(actorId,)).patrolRoute,).toBeUndefined();
+  });
+
+  test("an unknown patrol waypoint is rejected", async () => {
+    const actorId = await makeNpc();
+    const res = await patternRequest(actorId, { patrolRoute: [uid(),], },);
+
+    expect(res.status,).toBe(400,);
+    expect((await schedule(actorId,)).patrolRoute,).toBeUndefined();
+  });
+
+  test("a cross-world follow target is rejected", async () => {
+    const actorId = await makeNpc();
+    const foreignActorId = uid();
+    await insertActors(db, "Foreign NPC", { id: foreignActorId, owner_id: userId, } as never,);
+    await insertNpcStates(db, foreignActorId, otherWorldId, { location_id: foreignLocation, },);
+    const res = await patternRequest(actorId, { followTargetId: foreignActorId, },);
+
+    expect(res.status,).toBe(400,);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error,).toContain("config.followTargetId",);
+    expect((await schedule(actorId,)).followTargetId,).toBeUndefined();
+  });
+
+  test("an NPC cannot follow itself", async () => {
+    const actorId = await makeNpc();
+    const res = await patternRequest(actorId, { followTargetId: actorId, },);
+
+    expect(res.status,).toBe(400,);
+    expect((await schedule(actorId,)).followTargetId,).toBeUndefined();
+  });
+
+  test("a valid pattern persists", async () => {
+    const actorId = await makeNpc();
+    const res = await patternRequest(actorId, {
+      patrolRoute: [locationA, locationB,],
+      followTargetId,
+      speed: 4,
+    },);
+
+    expect(res.status,).toBe(200,);
+    const stored = await schedule(actorId,);
+    expect(stored.patrolRoute,).toEqual([locationA, locationB,],);
+    expect(stored.followTargetId,).toBe(followTargetId,);
+    expect(stored.movementPattern,).toBe("patrol",);
+    expect(stored.speed,).toBe(4,);
+  });
+});
