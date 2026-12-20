@@ -201,26 +201,6 @@ export async function handleGenerate({
     return jsonError({ message: `Provider resolution failed: ${errorMessage(error,)}`, status: 422, },);
   }
 
-  // Failover list up front (before tracking starts): pinned ⇒ single
-  // candidate, no rescue; unpinned ⇒ ToS pool filter truncates the chain
-  // at the restricted boundary before ranking. A named pool/pin error
-  // fails the turn cleanly as 422.
-  // D5 prognosis estimate: raw request prompt chars (ceil(chars/4)) — a
-  // lower bound, since the assembled prompt (buildPrompt below) is larger;
-  // candidates under this estimate still fail via the provider 429-fold.
-  const turnSignal: TaskSignal = {
-    ...INTERACTIVE_TURN,
-    requiresCapabilities: ["text",],
-    estimatedTokens: estimateTokensForPrompt(input.prompt ?? [],),
-  };
-
-  let failoverList: { name: string; provider: ResolvedProvider["provider"] }[];
-  try {
-    failoverList = buildFailoverList(resolved.resolvedProviderName, cfg, turnSignal, { pinned: target.pinned, },);
-  } catch (error) {
-    return jsonError({ message: errorMessage(error,), status: 422, },);
-  }
-
   // ── Resolve group participants (manual route) ─────────────────
   // Same wiring as prepare-generation.ts: the chat_participants table is
   // joined with actors to filter out users (actor_type='user'), and the
@@ -278,6 +258,29 @@ export async function handleGenerate({
 
   const chatFormat = cfg.templates?.llm?.chatFormats?.[input.format ?? ""];
   if (chatFormat !== undefined) { messages = applyChatFormat(messages, chatFormat,); }
+
+  // Failover list after prompt assembly: pinned ⇒ single candidate, no
+  // rescue; unpinned ⇒ ToS pool filter truncates the chain at the
+  // restricted boundary before ranking. A named pool/pin error fails the
+  // turn cleanly as 422.
+  // D5 prognosis estimate over the ASSEMBLED messages (system + history +
+  // lore sections as dispatched, incl. style/chat-format transforms;
+  // ceil(chars/4)): candidates whose remaining cap headroom is below it
+  // drop before ranking. Still an estimate — provider 429-fold remains
+  // the backstop.
+  const turnSignal: TaskSignal = {
+    ...INTERACTIVE_TURN,
+    requiresCapabilities: ["text",],
+    estimatedTokens: estimateTokensForPrompt(messages,),
+  };
+
+  let failoverList: { name: string; provider: ResolvedProvider["provider"] }[];
+  try {
+    failoverList = buildFailoverList(resolved.resolvedProviderName, cfg, turnSignal, { pinned: target.pinned, },);
+  } catch (error) {
+    return jsonError({ message: errorMessage(error,), status: 422, },);
+  }
+
   const { genOptions, temperature, maxTokens, resolvedStream, } = await resolveOptions({
     input,
     database,

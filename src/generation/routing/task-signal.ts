@@ -52,9 +52,10 @@ export interface TaskSignal extends RoutingConstraints {
 /**
  * Rough token estimate for a prompt: ceil(chars / 4) over message
  * contents. Honest only at a call site that already holds the prompt
- * text; callers with only a raw request prompt get a lower-bound
- * estimate (assembled prompts are larger — provider 429s remain the
- * backstop).
+ * text; the generate route passes the ASSEMBLED messages (system +
+ * history + lore, post style/chat-format transforms), so its estimate
+ * covers what is dispatched. Still an estimate — provider 429s remain
+ * the backstop.
  * @param messages - prompt messages (content-only view)
  * @returns estimated tokens for the prompt
  */

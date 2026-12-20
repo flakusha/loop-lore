@@ -29,6 +29,7 @@ import { executeToolCalls, } from "./generate-route/tool-execution";
 import { callWithFailover, } from "./providers/call-with-failover";
 import { getProvider, registerProvider, unregisterProvider, } from "./providers/registry";
 import { bindSharedQuotaEngine, getQuotaEngine, } from "./quota-engine";
+import { INSTANCE_POOL, sharedTokenLedger, } from "./routing/token-ledger";
 
 // Bun's mock.module is process-global and cannot be unmocked: without
 // --isolate, earlier files (e.g. generate-route/non-stream.test.ts) may have
@@ -1036,5 +1037,128 @@ describeReal("handleGenerate — prompt assembly path", () => {
     expect(data.ok,).toBe(true,);
     // PromptAssembler should have included the system prompt
     expect(data.content,).toBeDefined();
+  });
+},);
+
+describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
+  test("assembled system prompt inflates the estimate past a capped candidate headroom; tiny explicit prompt does not", async () => {
+    const primary = new MockLLMProvider();
+    const fallback = new MockLLMProvider();
+    let primaryCalls = 0;
+    let fallbackCalls = 0;
+    const primaryComplete = primary.complete.bind(primary,);
+    // Count only main dispatches: prompt assembly also fires aux calls
+    // (e.g. memory extraction) at the default provider.
+    primary.complete = async (req,) => {
+      if (req.auxTask === undefined) { primaryCalls++; }
+      return primaryComplete(req,);
+    };
+    const fallbackComplete = fallback.complete.bind(fallback,);
+    fallback.complete = async (req,) => {
+      if (req.auxTask === undefined) { fallbackCalls++; }
+      return fallbackComplete(req,);
+    };
+    primary.failOnCall = true;
+    registerProvider("prognosis-primary", primary,);
+    registerProvider("prognosis-fallback", fallback,);
+    // Large context window: the assembler budget derives from it, so
+    // the long system prompt below is neither dropped nor compacted
+    // (compaction would dispatch an aux summary call to the primary
+    // and pollute the call counts this test asserts on).
+    await upsertModelCapabilities(testDb, "prognosis-primary", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+    await upsertModelCapabilities(testDb, "prognosis-fallback", [
+      { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
+    ],);
+    // 200 tokens of headroom under the 1000/day cap (the pool filter
+    // reads the instance pool; see buildFailoverList).
+    sharedTokenLedger.record({
+      scope: INSTANCE_POOL,
+      provider: "prognosis-primary",
+      model: "mock-model",
+      tokens: 800,
+    },);
+
+    const config = makeConfig();
+    config.generation.defaultProvider = "prognosis-primary";
+    config.generation.defaultModels = { "prognosis-primary": "mock-model", "prognosis-fallback": "mock-model", };
+    config.generation.providers.openaiCompatible = [
+      {
+        name: "prognosis-primary",
+        label: "Primary",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+        tokensPerDay: 1000,
+      },
+      {
+        name: "prognosis-fallback",
+        label: "Fallback",
+        baseUrl: "https://api.example.com/v1",
+        apiKey: "k",
+        model: "mock-model",
+        timeout: 1000,
+        retries: 0,
+        allowUserApiKey: true,
+        models: {},
+      },
+    ];
+
+    try {
+      // Control: explicit tiny prompt — assembled == raw, estimate ~1
+      // token fits the headroom, so the capped primary is attempted
+      // (and fails), then the uncapped fallback serves the turn.
+      const controlChat = await seedChat(testDb, { id: "chat-prognosis-control", },);
+      const controlActor = await seedActor(testDb, { id: "actor-prognosis-control", },);
+      const controlMsg = await seedMessage(testDb, controlChat, controlActor,);
+      const controlRes = await handleGenerate({
+        body: makeRequest({
+          chatId: controlChat,
+          actorId: controlActor,
+          parentMessageId: controlMsg,
+          prompt: [{ role: "user" as const, content: "Hi", },],
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+      expect(controlRes.status,).toBe(200,);
+      expect(primaryCalls,).toBe(1,);
+      expect(fallbackCalls,).toBe(1,);
+
+      // Assembled path: no explicit prompt, long actor system prompt.
+      // The assembled messages (system + history + ...) far exceed the
+      // 200-token headroom, so prognosis drops the capped primary
+      // before dispatch — its complete() is never called again.
+      const chatId = await seedChat(testDb, { id: "chat-prognosis-assembled", },);
+      const actorId = await seedActor(testDb, {
+        id: "actor-prognosis-assembled",
+        system_prompt: "s".repeat(4000,),
+      },);
+      const msgId = await seedMessage(testDb, chatId, actorId, { status: "confirmed", },);
+      const res = await handleGenerate({
+        body: makeRequest({
+          chatId,
+          actorId,
+          parentMessageId: msgId,
+          stream: false,
+        },),
+        database: testDb,
+        config,
+        userId: "user-1",
+      },);
+      expect(res.status,).toBe(200,);
+      expect(primaryCalls,).toBe(1,);
+      expect(fallbackCalls,).toBe(2,);
+    } finally {
+      unregisterProvider("prognosis-primary",);
+      unregisterProvider("prognosis-fallback",);
+    }
   });
 },);
