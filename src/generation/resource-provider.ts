@@ -119,6 +119,7 @@ export async function callWithResource(
   const response = await callWithFailover(callList, {
     ...req,
     params: { ...req.params, maxTokens, },
+    ledgerUserId: resolved.userId,
     resolveApiKey: resolved.resolveApiKey,
   },);
 

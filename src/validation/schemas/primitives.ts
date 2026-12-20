@@ -173,6 +173,11 @@ export const GmConfigSchema = t.Object({
   ],),),
   // Hidden carriage opt-in (epic-hidden-carriage-context) — display-state, not GM execution.
   carriageEnabled: t.Optional(t.Boolean(),),
+  // Per-chat provider/model pin (autorouting): top-level selection keys;
+  // null clears the pin half (Auto). Enforcement is at dispatch.
+  provider: t.Optional(t.Union([t.String({ maxLength: MAX_GM_PROVIDER, },), t.Null(),],),),
+  model: t.Optional(t.Union([t.String({ maxLength: MAX_GM_MODEL, },), t.Null(),],),),
+  modelId: t.Optional(t.Union([t.String({ maxLength: MAX_GM_MODEL, },), t.Null(),],),),
 },);
 
 // ── Response schemas ──────────────────────────────────────

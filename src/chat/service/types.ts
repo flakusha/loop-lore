@@ -158,6 +158,13 @@ export interface UpdateChatParams {
   autonomyConfig?: Record<string, unknown>;
   /** Per-chat response streaming (null restores the server default). */
   streaming?: boolean | null;
+  /**
+   * Per-chat provider/model pin written into `gm_config` (autorouting
+   * write path). A field set to null/empty clears that half of the pin
+   * (Auto); an absent field leaves it unchanged. Persisting a pin is a
+   * selection only — it never grants a ToS acknowledgement.
+   */
+  chatPin?: { provider?: string | null; model?: string | null };
 }
 
 /** */

@@ -52,6 +52,10 @@ let capturedAcceptResponse: unknown = null;
 let capturedGenerateText: GenerateTextFn | null = null;
 let hooksAllowed = true;
 const generateTextCalls: Array<Record<string, unknown>> = [];
+/** When set, the mocked executeTurn passes these provider/model params
+ * (mirroring decisions/llm.ts + execute.ts resolution); null = defaults. */
+let mockGenerateParams: { provider?: string; model?: string } | null = null;
+const resolveProviderCalls: Array<{ provider?: string; model?: string }> = [];
 
 if (STRICTLY_ISOLATED) {
   mock.module("../../story", () => ({
@@ -72,8 +76,8 @@ if (STRICTLY_ISOLATED) {
         if (capturedGenerateText) {
           const params: Parameters<GenerateTextFn>[0] = {
             messages: [{ role: "user", content: "turn prompt", },],
-            provider: "actor-provider",
-            model: "actor-model",
+            provider: mockGenerateParams ? mockGenerateParams.provider : "actor-provider",
+            model: mockGenerateParams ? mockGenerateParams.model : "actor-model",
             temperature: 0.5,
             maxTokens: 100,
           };
@@ -106,14 +110,17 @@ const { triggerStoryModeGeneration, } = await import("./story-mode");
  */
 function makeDeps(): GenDeps {
   return {
-    resolveProvider: mock(async (args: { provider?: string; model?: string },) => ({
-      resolvedProviderName: args.provider ?? "test-provider",
-      resolvedModel: args.model ?? "test-model",
-      resolvedApiKey: "key",
-      provider: {
-        complete: async () => ({ content: "GM replies.", }),
-      },
-    })) as unknown as GenDeps["resolveProvider"],
+    resolveProvider: mock(async (args: { provider?: string; model?: string },) => {
+      resolveProviderCalls.push(args,);
+      return {
+        resolvedProviderName: args.provider ?? "test-provider",
+        resolvedModel: args.model ?? "test-model",
+        resolvedApiKey: "key",
+        provider: {
+          complete: async () => ({ content: "GM replies.", }),
+        },
+      };
+    },) as unknown as GenDeps["resolveProvider"],
     getSmk: () => null,
     ensureActorKey: mock(async () => {/* noop */},) as unknown as GenDeps["ensureActorKey"],
     getChatEncryptionLevel: mock(async () => "none") as unknown as GenDeps["getChatEncryptionLevel"],
@@ -192,6 +199,8 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
     capturedAcceptResponse = null;
     hooksAllowed = true;
     generateTextCalls.length = 0;
+    mockGenerateParams = null;
+    resolveProviderCalls.length = 0;
     const created = await createTestDb();
     db = created.db;
   },);
@@ -431,5 +440,59 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
 
     expect(messages,).toHaveLength(1,);
     expect(capturedAcceptResponse,).toBe(mockTurnResponse,);
+  }, 10000,);
+
+  test("story GM llmConfig beats per-chat pin", async () => {
+    // As decisions/llm.ts resolves actorModel ?? llmConfig into the
+    // generateText params: the GM llmConfig pair must win over the
+    // per-chat gm_config provider/model pin.
+    mockGenerateParams = { provider: "gm-provider", model: "gm-model", };
+    await seedStoryChat(db,);
+
+    await triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: JSON.stringify({
+        type: "llm",
+        llmConfig: { provider: "gm-provider", model: "gm-model", systemPrompt: "", temperature: 0.7, maxTokens: 100, },
+        provider: "chat-provider",
+        model: "chat-model",
+      },),
+      worldId: null,
+      deps: makeDeps(),
+    },);
+
+    // The generateText dispatch is the LAST resolve (after the default
+    // seed): it must carry the llmConfig pair, not the chat pin.
+    const dispatch = resolveProviderCalls[resolveProviderCalls.length - 1];
+    expect(dispatch,).toMatchObject({ provider: "gm-provider", model: "gm-model", },);
+  }, 10000,);
+
+  test("story actor without actorModels uses chat pin", async () => {
+    // Actor reply with no actorModels entry: execute.ts passes no
+    // provider/model params, so the chat pin is the fallback.
+    mockGenerateParams = {};
+    await seedStoryChat(db,);
+
+    await triggerStoryModeGeneration({
+      database: db,
+      config: { templates: { llm: {}, }, encryption: {}, } as never,
+      chatId: "chat-1",
+      parentMessageId: null,
+      userId: "user-1",
+      gmConfig: JSON.stringify({
+        type: "llm",
+        provider: "chat-provider",
+        model: "chat-model",
+      },),
+      worldId: null,
+      deps: makeDeps(),
+    },);
+
+    const dispatch = resolveProviderCalls[resolveProviderCalls.length - 1];
+    expect(dispatch,).toMatchObject({ provider: "chat-provider", model: "chat-model", },);
   }, 10000,);
 },);

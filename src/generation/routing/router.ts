@@ -114,6 +114,20 @@ export function cachedInputTokensFor(provider: string, model: string,): number |
   return cacheHints.get(`${provider}\u0000${model}`,);
 }
 
+/**
+ * Record cascade affinity: the provider/model that just served a turn
+ * likely holds the shared prompt prefix for the next cascade/chat turn,
+ * even when it reported no measured cache hits (first-turn cache
+ * creation is unreported by many providers). Floors the hint at 1 token
+ * ONLY when no measured hint exists — a real measured hit always wins.
+ * @param provider - provider instance name
+ * @param model - model id
+ */
+export function noteCascadeAffinity(provider: string, model: string,): void {
+  if (cachedInputTokensFor(provider, model,) === undefined) {
+    noteCachedInputTokens(provider, model, 1,);
+  }
+}
 /** Drop remembered hints. Test seam for isolated suites. */
 export function clearCachedInputTokens(): void {
   cacheHints.clear();

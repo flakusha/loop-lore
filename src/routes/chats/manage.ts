@@ -150,6 +150,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             customInstructions: hasExplicit("customInstructions",) ? body.customInstructions : undefined,
             autonomyConfig: hasExplicit("autonomyConfig",) ? body.autonomyConfig : undefined,
             streaming: hasExplicit("streaming",) ? body.streaming : undefined,
+            chatPin: hasExplicit("chatPin",) ? body.chatPin : undefined,
             userRole,
           },);
 

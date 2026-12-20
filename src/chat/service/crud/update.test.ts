@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../../config/schema";
 import { MessageStatus, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
+import type { GenDeps, } from "../../../generation/auto-gen/deps";
+import { prepareGeneration, } from "../../../generation/auto-gen/prepare-generation";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertActors, insertMessages, insertPromptTemplates, insertUsers, } from "../../../test-utils/insert-helpers";
 import { createChat, } from "../chats";
@@ -738,5 +741,117 @@ describe("updateChat streaming writer (chats.streaming)", () => {
     await updateChat(db, chatId, { streaming: false, },);
     await updateChat(db, chatId, { name: "Renamed", },);
     expect(await streamingOf(),).toBe(0,);
+  });
+});
+
+describe("updateChat chatPin write path (autorouting pin write)", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "pin-creator", "Pin Creator", { id: "user-pin", } as never,);
+    await insertActors(
+      db,
+      "Pin Creator",
+      { id: "user-pin", user_id: "user-pin", owner_id: "user-pin", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "Pin Story",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-pin",
+      participantIds: ["user-pin",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  /** Minimal GenDeps: capture what prepareGeneration asks resolveProvider for. */
+  function makeDeps(seen: { provider?: string; model?: string; pinned?: boolean }[],): GenDeps {
+    return {
+      resolveProvider: async (opts: { provider?: string; model?: string; pinned?: boolean },) => {
+        seen.push(opts,);
+        return {
+          resolvedProviderName: opts.provider ?? "provider-a",
+          resolvedModel: opts.model ?? "default-model",
+          resolveApiKey: async () => undefined,
+          provider: { capabilities: { streaming: false, }, },
+        };
+      },
+      createPromptAssembler: () => ({
+        assemble: async () => ({
+          messages: [],
+          tokenBudget: 4096,
+          sections: [{ name: "system", chars: 3, tokens: 1, dropped: false, },],
+          compression: { droppedTokens: 0, droppedSections: [], compacted: false, compactedTokens: 0, },
+        }),
+      }),
+      startGenerationTracking: async () => ({
+        attemptId: "attempt",
+        abortSignal: new AbortController().signal,
+      }),
+    } as unknown as GenDeps;
+  }
+
+  const pinConfig = {
+    generation: {
+      defaultProvider: "provider-a",
+      defaultModels: { "provider-a": "default-model", },
+    },
+  } as unknown as Config;
+
+  /** Run one prepare step (the next-turn seam) and return the resolve args. */
+  async function nextTurnResolveArgs() {
+    const seen: { provider?: string; model?: string; pinned?: boolean }[] = [];
+    await prepareGeneration({
+      d: makeDeps(seen,),
+      database: db,
+      config: pinConfig,
+      chatId,
+      parentMessageId: null,
+      userId: "user-pin",
+      actorId: "actor-unset",
+      isGroupChat: false,
+    },);
+    return seen[0];
+  }
+
+  it("chat pin written via settings seam is honored as strict pin on next turn; clearing pin restores auto routing", async () => {
+    // Write through the existing chat-settings seam (updateChat);
+    // values are trimmed before they land in gm_config.
+    expect(
+      await updateChat(db, chatId, { chatPin: { provider: " pin-p ", model: "pin-m", }, },),
+    ).toEqual({ ok: true, },);
+
+    const row = await db.selectFrom("chats",).select("gm_config",).where("id", "=", chatId,).executeTakeFirst();
+    const parsed = row?.gm_config ? JSON.parse(row.gm_config,) : null;
+    expect(parsed?.provider,).toBe("pin-p",);
+    expect(parsed?.model,).toBe("pin-m",);
+
+    // Next turn: the written pin is honored as a STRICT pin.
+    expect(await nextTurnResolveArgs(),).toMatchObject({
+      provider: "pin-p",
+      model: "pin-m",
+      pinned: true,
+    },);
+
+    // Clearing the pin (null fields) removes it and restores Auto.
+    expect(
+      await updateChat(db, chatId, { chatPin: { provider: null, model: null, }, },),
+    ).toEqual({ ok: true, },);
+
+    const cleared = await db.selectFrom("chats",).select("gm_config",).where("id", "=", chatId,).executeTakeFirst();
+    const clearedParsed = cleared?.gm_config ? JSON.parse(cleared.gm_config,) : null;
+    expect(clearedParsed?.provider,).toBeUndefined();
+    expect(clearedParsed?.model,).toBeUndefined();
+
+    const autoTurn = await nextTurnResolveArgs();
+    expect(autoTurn?.pinned,).toBe(false,);
+    expect(autoTurn?.provider,).toBe("provider-a",); // role-chain/default, unpinned
   });
 });

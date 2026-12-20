@@ -203,3 +203,16 @@ export async function readChatPin(db: Kysely<DB>, chatId: string,): Promise<Chat
   const row = await db.selectFrom("chats",).select(["gm_config",],).where("id", "=", chatId,).executeTakeFirst();
   return parseChatPin(row?.gm_config,);
 }
+
+/**
+ * Read the per-actor pin for one actor (`actors.settings` provider/model
+ * keys, same shape as the chat pin), or an empty pin when unset. Used by
+ * the group cascade so each participant routes by its own pin (Slice 10).
+ * @param db - database handle
+ * @param actorId - actor id
+ * @returns the pin, possibly empty
+ */
+export async function readActorPin(db: Kysely<DB>, actorId: string,): Promise<ChatPin> {
+  const row = await db.selectFrom("actors",).select(["settings",],).where("id", "=", actorId,).executeTakeFirst();
+  return parseChatPin(row?.settings,);
+}

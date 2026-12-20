@@ -28,7 +28,7 @@ import { getLogger, } from "../../logger";
 import { asError, uid, } from "../../utils";
 import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
-import { readChatPin, } from "../routing/pool";
+import { readActorPin, readChatPin, } from "../routing/pool";
 import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenDeps, } from "./deps";
@@ -85,13 +85,18 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
 
   const log = getLogger().child({ module: "auto-gen", },);
 
-  // Strict-select precedence (Slice 5): per-chat pin (`chats.gm_config`)
-  // beats the admin role chain; the cascade inherits the chat pin.
-  // Per-actor pins in the group cascade are Slice 10's seam.
+  // Strict-select precedence (Slices 5+10): per-actor pin
+  // (`actors.settings`) > per-chat pin (`chats.gm_config`) > admin role
+  // chain. Group-cascade participants route by their OWN pin; a
+  // participant with no pin falls through independently (chat pin, then
+  // role/auto) — routing is never made uniform across participants.
   let roleProvider: string | undefined;
   let roleModel: string | undefined;
   let pinned = false;
-  const chatPin = await readChatPin(database, chatId,);
+  const actorPin = await readActorPin(database, actorId,);
+  const chatPin = actorPin.provider !== undefined || actorPin.model !== undefined
+    ? actorPin
+    : await readChatPin(database, chatId,);
   if (chatPin.provider !== undefined || chatPin.model !== undefined) {
     roleProvider = chatPin.provider;
     roleModel = chatPin.model;

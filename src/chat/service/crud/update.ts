@@ -175,6 +175,25 @@ function buildChatUpdates(
     };
   }
 
+  // Per-chat provider/model pin (autorouting write path): through the
+  // existing gm_config seam. Trimmed non-empty strings set the pin;
+  // null/empty clears it (Auto). Persisting a pin never grants a ToS
+  // ack — enforcement stays at dispatch (Slice 5).
+  if (params.chatPin !== undefined) {
+    const pin = { ...(nextGmConfig ?? baseGmConfig), };
+    const applyPinValue = (key: string, value: string | null | undefined,): void => {
+      if (value === undefined) { return; }
+      const trimmed = value?.trim() ?? "";
+      if (trimmed) { pin[key] = trimmed; }
+      else { delete pin[key]; }
+    };
+    applyPinValue("provider", params.chatPin.provider,);
+    applyPinValue("model", params.chatPin.model,);
+    // Canonical `model` supersedes the legacy `modelId` alias on write.
+    if (params.chatPin.model !== undefined) { delete pin.modelId; }
+    nextGmConfig = pin;
+  }
+
   if (nextGmConfig !== undefined) {
     updates.gm_config = jsonStringifyOr(nextGmConfig,);
   }

@@ -9,8 +9,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Config, } from "../../config/schema";
-import { clearCachedInputTokens, noteCachedInputTokens, } from "../routing/router";
+import { clearCachedInputTokens, noteCachedInputTokens, noteCascadeAffinity, } from "../routing/router";
 import { AUTO_GEN, } from "../routing/task-signal";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { buildFailoverList, buildProviderFallbackMap, registerProvider, unregisterProvider, } from "./registry";
 import type { LLMProvider, } from "./types";
 
@@ -199,6 +200,88 @@ describeReal("buildFailoverList — cache-aware routing (BUG 10)", () => {
     // No signal => buildFailoverList must not route, even with a cache hint.
     const result = buildFailoverList("primary", config, undefined,);
     expect(names(result,),).toEqual(["primary", "fallback",],);
+  });
+},);
+
+describeReal("Slice 9 — cache affinity", () => {
+  const registered: string[] = [];
+
+  function reg(name: string, caps: LLMProvider["capabilities"] = {} as unknown as LLMProvider["capabilities"],): void {
+    registerProvider(name, fakeProvider(caps,),);
+    registered.push(name,);
+  }
+
+  beforeEach(() => {
+    clearCachedInputTokens();
+  },);
+
+  afterEach(() => {
+    clearCachedInputTokens();
+    for (const name of registered.splice(0,)) { unregisterProvider(name,); }
+  },);
+
+  it("cascade second turn prefers provider holding shared prefix", () => {
+    reg("s9-primary",);
+    reg("s9-affinity",);
+
+    // Turn 1 was served by s9-affinity with NO reported cache tokens:
+    // post-store notes cascade affinity for the serving provider/model,
+    // so turn 2 prefers it for the shared prefix.
+    noteCascadeAffinity("s9-affinity", "m-affinity",);
+
+    const config = configWith(["s9-primary", "s9-affinity",], {
+      defaultModels: { "s9-primary": "m-primary", "s9-affinity": "m-affinity", },
+    },);
+
+    const result = buildFailoverList("s9-primary", config, AUTO_GEN,);
+    expect(names(result,),).toEqual(["s9-affinity", "s9-primary",],);
+  });
+
+  it("absent cache data does not reorder candidates", () => {
+    reg("s9-a",);
+    reg("s9-b",);
+
+    const config = configWith(["s9-a", "s9-b",], {
+      defaultModels: { "s9-a": "m-a", "s9-b": "m-b", },
+    },);
+
+    const result = buildFailoverList("s9-a", config, AUTO_GEN,);
+    expect(names(result,),).toEqual(["s9-a", "s9-b",],);
+  });
+
+  it("cache hint never overrides capability or budget gate", () => {
+    // Capability gate: the hinted candidate declares a required
+    // capability false, so the router eligibility filter drops it
+    // despite the largest cache hint.
+    reg("s9-notools", { tools: false, } as unknown as LLMProvider["capabilities"],);
+    reg("s9-hasty", { tools: true, } as unknown as LLMProvider["capabilities"],);
+    noteCachedInputTokens("s9-notools", "m-notools", 4096,);
+
+    const capConfig = configWith(["s9-notools", "s9-hasty",], {
+      defaultModels: { "s9-notools": "m-notools", "s9-hasty": "m-hasty", },
+    },);
+    const capSignal = {
+      ...AUTO_GEN,
+      requiresCapabilities: ["tools",] as import("../routing/task-signal").TaskCapability[],
+    };
+    expect(names(buildFailoverList("s9-notools", capConfig, capSignal,),),).toEqual(["s9-hasty",],);
+
+    // Budget gate: the hinted candidate is instance-pool exhausted, so
+    // the Slice 8 ledger filter drops it before ranking ever sees it.
+    reg("s9-exhausted",);
+    reg("s9-fresh",);
+    noteCachedInputTokens("s9-exhausted", "m-exhausted", 4096,);
+    sharedTokenLedger.applyUsageReports({
+      scope: INSTANCE_POOL,
+      provider: "s9-exhausted",
+      model: "m-exhausted",
+      reports: [{ status: "exhausted", resetsAt: new Date(Date.now() + 3_600_000,).toISOString(), },],
+    },);
+
+    const budgetConfig = configWith(["s9-exhausted", "s9-fresh",], {
+      defaultModels: { "s9-exhausted": "m-exhausted", "s9-fresh": "m-fresh", },
+    },);
+    expect(names(buildFailoverList("s9-exhausted", budgetConfig, AUTO_GEN,),),).toEqual(["s9-fresh",],);
   });
 },);
 

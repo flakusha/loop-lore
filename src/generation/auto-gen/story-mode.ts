@@ -10,6 +10,7 @@ import { resolveSystemPrompt, } from "../../prompts";
 import { type GameMasterConfig, GameMasterService, } from "../../story";
 import type { GenerateTextFn, } from "../../story/game-master";
 import { jsonParseOr, } from "../../utils";
+import { parseChatPin, } from "../routing/pool";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
 import type { StoryModeOpts, } from "./story-mode-opts";
 import { storeStoryResponse, } from "./story-store";
@@ -67,7 +68,18 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
   // Resolve the chat's default provider once, to seed the metadata stored on
   // the generated message when no per-actor override is applied (e.g. Human
   // mode, or an actor with no actorModels entry).
-  const defaultResolved = await deps.resolveProvider({ userId, config, db: database, },);
+  // Story pin precedence (Slice 10): GM llmConfig / actorModels (already
+  // resolved into generateText params by the GM service) beat the
+  // per-chat pin (`gm_config` provider/model); an actor with no
+  // actorModels entry and no llmConfig uses the chat pin.
+  const chatPin = parseChatPin(gmConfigRaw,);
+  const defaultResolved = await deps.resolveProvider({
+    userId,
+    config,
+    db: database,
+    provider: chatPin.provider,
+    model: chatPin.model,
+  },);
   let usedProviderName = defaultResolved.resolvedProviderName;
   let usedModel = defaultResolved.resolvedModel;
 
@@ -80,8 +92,8 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
       userId,
       config,
       db: database,
-      provider: params.provider || undefined,
-      model: params.model || undefined,
+      provider: params.provider || chatPin.provider,
+      model: params.model || chatPin.model,
     },);
 
     usedProviderName = callResolved.resolvedProviderName;

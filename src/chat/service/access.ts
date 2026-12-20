@@ -74,6 +74,11 @@ export const GM_CONFIG_PRESENTATION_KEYS = [
   // behavior, not key mechanics, so they stay editable once the chat is online.
   "assistantTuning",
   "contentLanguage",
+  // Per-chat provider/model pin (gm_config.provider/model): a selection,
+  // mutable any time (including clearing back to Auto), like assistantTuning.
+  "provider",
+  "model",
+  "modelId",
 ] as const;
 
 /**

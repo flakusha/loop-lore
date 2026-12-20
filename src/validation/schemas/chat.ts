@@ -118,6 +118,13 @@ export const ChatUpdateBody = t.Object({
   autonomyConfig: t.Optional(
     t.Record(t.String(), t.Unknown(), { maxProperties: MAX_AUTONOMY_PROPERTIES, },),
   ),
+  // Per-chat provider/model pin; null/empty field clears that pin half.
+  chatPin: t.Optional(
+    t.Object({
+      provider: t.Optional(t.Union([t.String({ maxLength: 128, },), t.Null(),],),),
+      model: t.Optional(t.Union([t.String({ maxLength: 256, },), t.Null(),],),),
+    },),
+  ),
 },);
 
 /**
