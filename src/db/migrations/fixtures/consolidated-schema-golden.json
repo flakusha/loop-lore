@@ -5296,7 +5296,7 @@
       "type": "table",
       "name": "harness_calls",
       "tbl_name": "harness_calls",
-      "sql": "CREATE TABLE harness_calls (id text primary key, run_id text not null references harness_runs (id), principal_id text, principal_kind text, status text default 'ok' not null, command text, model text, git_sha text, turn_id text, error text, error_category text, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, constraint ck_harness_calls_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_calls_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
+      "sql": "CREATE TABLE harness_calls (id text primary key, run_id text not null references harness_runs (id), principal_id text, principal_kind text, status text default 'ok' not null, command text, model text, git_sha text, turn_id text, error text, error_category text, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, flavor text, constraint ck_harness_calls_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_calls_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
     },
     {
       "type": "table",
@@ -5314,7 +5314,7 @@
       "type": "table",
       "name": "harness_runs",
       "tbl_name": "harness_runs",
-      "sql": "CREATE TABLE harness_runs (id text primary key, principal_id text, principal_kind text, status text default 'ok' not null, task text not null, task_type text not null, command text, model text, git_sha text, branch text, turn_id text, instance_id text, error text, error_category text, tools text, tool_count integer, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, constraint ck_harness_runs_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_runs_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
+      "sql": "CREATE TABLE harness_runs (id text primary key, principal_id text, principal_kind text, status text default 'ok' not null, task text not null, task_type text not null, command text, model text, git_sha text, branch text, turn_id text, instance_id text, error text, error_category text, tools text, tool_count integer, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, flavor text, constraint ck_harness_runs_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_runs_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
     },
     {
       "type": "table",
@@ -19850,6 +19850,14 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 22,
+          "name": "flavor",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
@@ -20447,6 +20455,14 @@
         {
           "cid": 26,
           "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 27,
+          "name": "flavor",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
