@@ -128,6 +128,7 @@ const EXPECTED_COMMANDS = [
   "rewrite",
   "roll",
   "scene",
+  "search",
   "sfx",
   "skip",
   "sound",

@@ -298,6 +298,9 @@
     },
     {
       "name": "doctor"
+    },
+    {
+      "name": "search"
     }
   ],
   "roleGate": [
@@ -434,7 +437,8 @@
         "world-get",
         "world-update",
         "world-delete",
-        "doctor"
+        "doctor",
+        "search"
       ]
     },
     {
@@ -486,7 +490,8 @@
         "rag-preview",
         "stats",
         "summarize",
-        "world-update"
+        "world-update",
+        "search"
       ]
     },
     {

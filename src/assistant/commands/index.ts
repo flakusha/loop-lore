@@ -55,6 +55,7 @@ import "./reroll-emotion";
 import "./reunite";
 import "./review";
 import "./rewrite";
+import "./search";
 import "./sfx";
 import "./split";
 import "./stats";
