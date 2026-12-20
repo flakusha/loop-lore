@@ -18833,7 +18833,7 @@
     "label": "epic",
     "priority": "High",
     "source": ".plan/epics/epic-rag-ingestion.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "rag",
       "ingestion",
@@ -18852,7 +18852,7 @@
     "label": "epic",
     "priority": "High",
     "source": ".plan/epics/epic-rag-retrieval.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "rag",
       "retrieval",
@@ -18891,7 +18891,7 @@
     "label": "epic",
     "priority": "High",
     "source": ".plan/epics/epic-rag-vector-store.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "rag",
       "embeddings",
