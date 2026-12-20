@@ -44,7 +44,6 @@ import {
   trackTelemetry,
 } from "./telemetry";
 
-
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
