@@ -29032,6 +29032,24 @@
     "title": "Admin handlers lack explicit requireUserId (fail-open structural risk)",
     "type": "TASK"
   },
+  "TASK-ADMIN-HARNESS-ALPINE-SIZE-BUDGET": {
+    "hash": "pending",
+    "extid": "TASK-ADMIN-HARNESS-ALPINE-SIZE-BUDGET",
+    "type": "TASK",
+    "title": "admin harness alpine size budget",
+    "label": "task",
+    "priority": "P2",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "web",
+      "frontend",
+      "size"
+    ],
+    "source": ".plan/tickets/TASK-admin-harness-alpine-size-budget.md",
+    "status": "open"
+  },
   "TASK-ADMIN-LEDGER-SYNC-BACKUP-PROCESS-VISIBILITY": {
     "hash": "f9af3ab",
     "git_issue": "f9af3ab",
@@ -49955,6 +49973,41 @@
     "source": ".plan/tickets/TASK-harness-transparent-native-to-lean-ctx-adapter-for-file-ops.md",
     "status": "open"
   },
+  "TASK-HARNESS-TURN-CANCEL": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-TURN-CANCEL",
+    "type": "TASK",
+    "title": "harness turn cancel",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "chat",
+      "sse",
+      "cancel"
+    ],
+    "source": ".plan/tickets/TASK-harness-turn-cancel.md",
+    "status": "open"
+  },
+  "TASK-HARNESS-USAGE-AGGREGATE-FLAVOR-ROW-SPLIT": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-USAGE-AGGREGATE-FLAVOR-ROW-SPLIT",
+    "type": "TASK",
+    "title": "harness usage aggregate flavor row split",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "usage",
+      "analytics"
+    ],
+    "source": ".plan/tickets/TASK-harness-usage-aggregate-flavor-row-split.md",
+    "status": "open"
+  },
   "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK": {
     "hash": "6e72129",
     "extid": "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK",
@@ -70593,6 +70646,23 @@
     "status": "open",
     "git_issue": "52ef483"
   },
+  "TASK-TUI-HARNESS-PANES-SETTINGS-HINT": {
+    "hash": "pending",
+    "extid": "TASK-TUI-HARNESS-PANES-SETTINGS-HINT",
+    "type": "TASK",
+    "title": "TUI harness panes settings hint",
+    "label": "task",
+    "priority": "P2",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "tui",
+      "harness",
+      "ux"
+    ],
+    "source": ".plan/tickets/TASK-tui-harness-panes-settings-hint.md",
+    "status": "open"
+  },
   "TASK-TUI-I18N-LOCALE-WIRING": {
     "hash": "4744ada",
     "git_issue": "4744ada",
@@ -72471,6 +72541,23 @@
     ],
     "source": ".plan/tickets/TASK-web-embed-profile.md",
     "status": "Not Started"
+  },
+  "TASK-WEB-HARNESS-REPO-ACCESS-I18N-KEYS": {
+    "hash": "pending",
+    "extid": "TASK-WEB-HARNESS-REPO-ACCESS-I18N-KEYS",
+    "type": "TASK",
+    "title": "web harness repo access i18n keys",
+    "label": "task",
+    "priority": "P2",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "web",
+      "i18n"
+    ],
+    "source": ".plan/tickets/TASK-web-harness-repo-access-i18n-keys.md",
+    "status": "open"
   },
   "TASK-WEB-LAZY-SLASH-COMMAND-HINT-BAR-PORT-OF-COMMANDCOMPLETER": {
     "hash": "b326b54",
