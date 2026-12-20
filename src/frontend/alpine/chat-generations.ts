@@ -61,6 +61,16 @@ const sseReconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let nextSseConnectToken = 0;
 const sseConnectTokens = new Map<string, number>();
 
+// Harness-cancel seam (TASK-harness-turn-cancel): Lane A route
+// `POST /api/v1/harness/turns/:turnId/cancel`, body
+// `{chatId?, turnId?, reason?, source?, detail?}`, response
+// `{ok, turnId, state, message?}` (200 cancelled/already-finished,
+// 404 not-found, 403 forbidden, 409 not-cancellable).
+const harnessTurnCancelUrl = (turnId: string,) => `/api/v1/harness/turns/${encodeURIComponent(turnId,)}/cancel`;
+
+/** In-flight harness turn id per chat, learned from `harness-turn-started` frames. */
+const activeHarnessTurnIds = new Map<string, string>();
+
 /** Session-scoped replay cursor key for a chat's generation stream. */
 const sseSeqKey = (chatId: string,) => `loop-lore:gen:chat:${chatId}:lastSeq`;
 
@@ -285,6 +295,20 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         self.applyPendingMessageState(event.data,);
       },);
 
+      es.addEventListener("harness-turn-started", (event: MessageEvent,) => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        if (!acceptFrame(event,)) { return; }
+        const data = jsonParseOr<{ turnId?: unknown } | null>(event.data, null,);
+        if (typeof data?.turnId === "string" && data.turnId) {
+          activeHarnessTurnIds.set(chatId, data.turnId,);
+        }
+      },);
+
+      es.addEventListener("harness-turn-end", () => {
+        if (isStale() || self._generationEventSource !== es) { return; }
+        activeHarnessTurnIds.delete(chatId,);
+      },);
+
       // `harness-turn-end` and `stream-done` are both terminal for a stream;
       // whichever arrives first completes it, and the other is a no-op.
       let completed = false;
@@ -416,6 +440,37 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
     const chatId = this.activeChat;
 
+    // Harness turns never create a generation attempt, so the generation
+    // cancel below cannot reach them: when a harness turn is tracked for
+    // this chat, post its turn-id cancel first (best-effort; the local
+    // teardown in `finally` runs regardless). See harnessTurnCancelUrl.
+    const harnessTurnId = activeHarnessTurnIds.get(chatId,) ?? null;
+    if (harnessTurnId) {
+      try {
+        await apiFetch(harnessTurnCancelUrl(harnessTurnId,), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: jsonBody(
+            {
+              chatId,
+              turnId: harnessTurnId,
+              reason: "user_cancel",
+              source: "user",
+              detail: "User cancelled generation",
+            },
+          ),
+        },);
+      } catch (error) {
+        log.warn("harness turn cancel failed", {
+          chatId,
+          turnId: harnessTurnId,
+          error: String(error,),
+        },);
+      }
+    }
+
     try {
       const response = await apiFetch("/api/v1/generation/cancel", {
         method: "POST",
@@ -454,6 +509,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       // the next message load renders the persisted draft.
       this.isGenerating = false;
       this.activeAttemptId = null;
+      activeHarnessTurnIds.delete(chatId,);
       cancelSseReconnect(chatId,);
       sseConnectTokens.delete(chatId,);
       clearSseLastSeq(chatId,);

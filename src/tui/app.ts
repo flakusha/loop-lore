@@ -132,6 +132,7 @@ export class TUIApp {
     // Only the real boot owns the module-level models gate; tests inject per app.
     if (options.startLocalServer === undefined) { setServerReadyGate(whenServerReady,); }
     let sendTimeoutMs: number | undefined;
+    let harnessRunsLimit: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI, but keep
     // the reason so the first paint can say why the defaults are in use.
@@ -143,6 +144,7 @@ export class TUIApp {
       // first so the CLI and TUI look in the same directory.
       setEffectiveServerBind(config.server,);
       sendTimeoutMs = config.tui.sendTimeoutMs;
+      harnessRunsLimit = config.tui.harnessRunsLimit;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
       configError = asError(error,).message;
@@ -213,6 +215,7 @@ export class TUIApp {
     // ── Harness view (full-screen overlay, toggleable) ──────
     this.harness = createHarnessView({
       sessionToken,
+      runsLimit: harnessRunsLimit,
       onRequestRender: requestRender,
       whenServerReady: whenReady,
       getViewportRows: viewportRows,

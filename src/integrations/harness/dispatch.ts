@@ -60,6 +60,13 @@ import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-s
 import { DEFAULT_HARNESS_FLAVOR, } from "./flavor-factories";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, type HarnessIsolationVerdict, } from "./isolation-gate";
+import {
+  type LiveHarnessTurn,
+  liveTurnAborted,
+  noteLiveTurnProfile,
+  registerLiveHarnessTurn,
+  wrapFactoryForLiveTurn,
+} from "./live-turns";
 import { publishedCost, } from "./model-discovery";
 import { resolvePersonaVoice, } from "./persona-voice";
 import type { ProfileRegistry, } from "./profile-registry";
@@ -76,6 +83,7 @@ import {
   threadSecretMountEnv,
 } from "./thread-secret-mount";
 import { createHarnessTurnSink, } from "./turn-sink";
+import { harnessTurnStartedFrame, pushHarnessFrame, } from "./turn-sse";
 
 import {
   buildHarnessJobLedgerSection,
@@ -351,11 +359,51 @@ export async function admitHarnessTurn(options: DispatchHarnessTurnOptions,): Pr
 
 /**
  * Run one harness turn end to end: gate, run, record, persist.
+ *
+ * The turn is registered as a live turn keyed by its turn id for the whole
+ * dispatch (TASK-harness-turn-cancel), so the cancel route can signal the
+ * exact adapter sessions behind it through the shared in-flight entry; the
+ * entry is unregistered when the turn settles, whatever the outcome.
  * @param options - the gated profile, the prompt, and the chat binding
  * @returns the finished turn and the assistant row it landed in
  * @throws {HarnessDispatchError} when the gate refuses or the turn fails.
  */
 export async function dispatchHarnessTurn(
+  options: DispatchHarnessTurnOptions,
+): Promise<DispatchHarnessTurnOutcome> {
+  const turnId = options.turnKey ?? randomUUID();
+  let handle: LiveHarnessTurn | undefined;
+  const { turn, unregister, } = registerLiveHarnessTurn({
+    turnId,
+    chatId: options.chatId,
+    userId: options.userId,
+    actorId: options.actorId,
+    profile: options.profile ?? "default",
+    // Shared-connection fallback: only the selector-resolved profile names
+    // an adapter this turn may cancel (never a sibling turn on a guess).
+    cancelShared: async () => {
+      const profile = handle?.resolvedProfile;
+      if (profile !== undefined) { await options.runtime.registry.connection(profile,)?.cancel(); }
+    },
+  },);
+
+  handle = turn;
+  try {
+    return await runHarnessDispatch({
+      ...options,
+      turnKey: turnId,
+      runtime: {
+        ...options.runtime,
+        factory: wrapFactoryForLiveTurn(turn, options.runtime.factory,),
+      },
+    },);
+  } finally {
+    unregister();
+  }
+}
+
+/** The dispatch body behind the live-turn registration above. */
+async function runHarnessDispatch(
   options: DispatchHarnessTurnOptions,
 ): Promise<DispatchHarnessTurnOutcome> {
   // Admission (live role, thread binding and gate) runs in one serialized
@@ -582,6 +630,10 @@ export async function dispatchHarnessTurn(
     },
   },);
 
+  // The turn id a Stop action cancels by rides the live stream before the
+  // prompt runs; no buffer means the persisted rows carry the turn instead.
+  pushHarnessFrame(options.chatId, harnessTurnStartedFrame(turnKey,),);
+
   // Set for the chosen candidate: counts one ACP child request against the
   // same session budget the turn itself was admitted under. Shared probed
   // connections stay uncounted: their child spawns during the probe, so
@@ -607,6 +659,14 @@ export async function dispatchHarnessTurn(
         // runs. The turn is charged once (first attempt); later attempts only
         // re-read the candidate provider limits.
         authorizeCandidate: async (candidate,) => {
+          noteLiveTurnProfile(turnKey, candidate.profile,);
+          // A cancel that landed before this candidate was attempted (the
+          // pre-adapter window) stops the rotation instead of spending
+          // another profile on a turn the caller already stopped.
+          if (liveTurnAborted(turnKey,)) {
+            throw new HarnessDispatchError("turn_failed", "harness turn cancelled by caller",);
+          }
+
           // Per-session budget for the turn's tool work: the in-memory
           // counters (calls/repeats) plus the ACP profile's ledger limits.
           // Selection already denies an over-limit profile; this enforces the

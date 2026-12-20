@@ -34,7 +34,7 @@ import { SettingsUpdateAllowedKeys, } from "../../src/validation/schemas/setting
 
 export const SURFACES = ["web", "tui", "egui", "harness",] as const;
 export type Surface = (typeof SURFACES)[number];
-export type Disposition = "supported" | "read_only" | "local_only" | "not_applicable" | "deferred";
+export type Disposition = "supported" | "read_only" | "local_only" | "not_applicable" | "deferred" | "fixed";
 export type ConfigKeySource = "schema" | "settings" | "local";
 
 export interface SurfaceEntry {
@@ -50,7 +50,64 @@ export interface SurfaceEntry {
 export interface ConfigSurfaceTable {
   version: 1;
   keys: Record<string, SurfaceEntry>;
+  /** Hardcoded non-config values with a recorded disposition (TASK-tui-hardcoded-keymap-logging-runs-limit). */
+  fixed?: readonly FixedConfigValue[];
 }
+
+/** A value that is deliberately not a config key, classified in this manifest. */
+export interface FixedConfigValue {
+  key: string;
+  disposition: Disposition;
+  reason: string;
+  owner: string;
+  source: string;
+}
+
+/**
+ * TUI hardcoded values that stay fixed (no `tui.*` key): the global keymap
+ * and boot logger. `tui.harnessRunsLimit` is NOT here — it is a real config
+ * key and takes the derived `supported` row in `keys` above.
+ */
+export const FIXED_TUI_VALUES: readonly FixedConfigValue[] = [
+  {
+    key: "tui.globalKeybinds",
+    disposition: "fixed",
+    reason:
+      "global scheme (Esc/Ctrl+C/q, F1-F8, ?, b, Ctrl+L, Tab, sidebar arrows) is fixed; a configurable keymap is a ticket non-goal and no UI control exists that could honor it",
+    owner: "tui-frontend",
+    source: "src/tui/app-keys.ts",
+  },
+  {
+    key: "tui.f4Key",
+    disposition: "fixed",
+    reason:
+      "F4 currently toggles the help overlay in the fixed scheme; the binding is preserved and F4 stays reserved — any repurpose is owned by TASK-harness-topic-tui-surface",
+    owner: "tui-frontend",
+    source: "src/tui/app-keys.ts",
+  },
+  {
+    key: "tui.logLevel",
+    disposition: "fixed",
+    reason: "boot logger level is fixed at warn; the TUI log is a diagnostics sink, not an operator-tuned surface",
+    owner: "tui-frontend",
+    source: "src/tui/app.ts",
+  },
+  {
+    key: "tui.logConsole",
+    disposition: "fixed",
+    reason: "console transport is fixed off: a console write lands between rendered frames and corrupts the paint",
+    owner: "tui-frontend",
+    source: "src/tui/app.ts",
+  },
+  {
+    key: "tui.logPath",
+    disposition: "not_applicable",
+    reason:
+      "log path is derived from the instance dir (logs/tui.jsonl), never a config key and never caller- or network-supplied",
+    owner: "tui-frontend",
+    source: "src/tui/log-path.ts",
+  },
+];
 
 const DISPOSITIONS = new Set<Disposition>([
   "supported",
@@ -58,8 +115,9 @@ const DISPOSITIONS = new Set<Disposition>([
   "local_only",
   "not_applicable",
   "deferred",
+  "fixed",
 ],);
-const RATIONALE_REQUIRED = new Set<Disposition>(["not_applicable", "deferred",],);
+const RATIONALE_REQUIRED = new Set<Disposition>(["not_applicable", "deferred", "fixed",],);
 const KEY_SOURCES = new Set<ConfigKeySource>(["schema", "settings", "local",],);
 
 /** Browser-local keys: declared once here, never accepted as server config. */
@@ -231,7 +289,23 @@ export function deriveConfigSurface(): ConfigSurfaceTable {
     const entry = deriveEntry(key, sources,);
     if (entry) { keys[key] = entry; }
   }
-  return { version: 1, keys, };
+  return { version: 1, keys, fixed: FIXED_TUI_VALUES, };
+}
+
+/** Validate the fixed-value rows: known disposition, rationale, source path. */
+function fixedValueProblems(fixed: readonly FixedConfigValue[],): string[] {
+  const problems: string[] = [];
+  for (const entry of fixed) {
+    if (!DISPOSITIONS.has(entry.disposition,)) {
+      problems.push(`${entry.key}: invalid disposition ${String(entry.disposition,)}`,);
+    } else if (RATIONALE_REQUIRED.has(entry.disposition,) && (!entry.reason?.trim() || !entry.owner?.trim())) {
+      problems.push(`${entry.key}: ${entry.disposition} requires a reason and owner`,);
+    }
+    if (!entry.source?.trim()) {
+      problems.push(`${entry.key}: fixed value requires a source path`,);
+    }
+  }
+  return problems;
 }
 
 /**
@@ -282,6 +356,8 @@ export function checkConfigSurface(keys: string[], table: ConfigSurfaceTable,): 
       }
     }
   }
+
+  problems.push(...fixedValueProblems(table.fixed ?? [],),);
 
   return problems;
 }

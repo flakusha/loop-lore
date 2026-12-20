@@ -1015,6 +1015,44 @@ describeOrSkip("cancelGeneration", () => {
     },);
   });
 
+  test("posts the harness turn cancel when a harness turn is active", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ ok: true, },);
+    apiCalls.length = 0;
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    FakeEventSource.instances[0]!.emit(
+      "harness-turn-started",
+      JSON.stringify({ turnId: "turn-42", },),
+      "1",
+    );
+
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    const harnessCall = apiCalls.find((c,) => c.url === "/api/v1/harness/turns/turn-42/cancel");
+    expect(harnessCall,).toBeDefined();
+    expect(harnessCall!.init?.method,).toBe("POST",);
+    expect(JSON.parse(String(harnessCall!.init?.body,),),).toMatchObject({
+      chatId: "chat-1",
+      turnId: "turn-42",
+      reason: "user_cancel",
+      source: "user",
+    },);
+
+    expect(apiCalls.some((c,) => c.url === "/api/v1/generation/cancel"),).toBe(true,);
+    // Tracking is cleared by Stop: a second cancel does not repost it.
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(apiCalls.filter((c,) => c.url === "/api/v1/harness/turns/turn-42/cancel").length,).toBe(1,);
+  });
+
+  test("skips the harness turn cancel when no harness turn is active", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ ok: true, },);
+    apiCalls.length = 0;
+    const host = genHost();
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(apiCalls.some((c,) => c.url.includes("/harness/",)),).toBe(false,);
+    expect(apiCalls.some((c,) => c.url === "/api/v1/generation/cancel"),).toBe(true,);
+  });
   test("clears flags on acknowledgement", async () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ ok: true, },);

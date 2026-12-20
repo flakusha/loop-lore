@@ -7,6 +7,7 @@
  * Pure component.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
+import { clampHarnessRunsLimit, TUI_DEFAULTS, TuiSection, } from "../../config/sections/tui";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { stripRows, tick, } from "../test-support";
@@ -199,11 +200,15 @@ function route(
   files: SandboxFilesView = FILES,
   reports: import("./api-types").ReportRow[] = [],
   fileCalls: string[] = [],
+  runsCalls: string[] = [],
 ): void {
   setTailFetch(async () => new Response("", { status: 200, },));
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-      if (url.includes("/runs?",)) { return ok({ items: runs, } as T,); }
+      if (url.includes("/runs?",)) {
+        runsCalls.push(url,);
+        return ok({ items: runs, } as T,);
+      }
       if (url.includes("/queue",)) { return ok({ items: turns, } as T,); }
       if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
       if (url.includes("/escalations",)) { return ok({ items: escalations, } as T,); }
@@ -256,6 +261,33 @@ describe("HarnessView", () => {
     expect(rows,).toContain("Turn: turn-7",);
     expect(rows,).toContain("Cost: $0.2500",);
     expect(view.getRuns(),).toHaveLength(2,);
+  });
+
+  it("tui.harnessRunsLimit defaults to 25 and clamps into 1..200", () => {
+    expect(TUI_DEFAULTS.harnessRunsLimit,).toBe(25,);
+    expect(new TuiSection().harnessRunsLimit,).toBe(25,);
+    expect(new TuiSection({ harnessRunsLimit: 7, },).harnessRunsLimit,).toBe(7,);
+    expect(clampHarnessRunsLimit(0,),).toBe(1,);
+    expect(clampHarnessRunsLimit(9999,),).toBe(200,);
+    expect(clampHarnessRunsLimit(Number.NaN,),).toBe(25,);
+    expect(clampHarnessRunsLimit(undefined,),).toBe(25,);
+  });
+
+  it("sends the configured runs limit (default 25) to the runs query", async () => {
+    const runsCalls: string[] = [];
+    route(RUNS, [], [QUEUED_TURN,], [ESCALATION,], [MODEL,], SETTINGS, [LEDGER_ROW,], FILES, [], [], runsCalls,);
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(runsCalls[0],).toContain("limit=25",);
+
+    runsCalls.length = 0;
+    const custom = createHarnessView({ sessionToken: "tok", runsLimit: 7, getViewportRows: () => 30, },);
+    custom.show();
+    await custom.refresh();
+    await tick(2,);
+    expect(runsCalls[0],).toContain("limit=7",);
   });
 
   it("Up/Down move the selection; Enter reloads the detail", async () => {

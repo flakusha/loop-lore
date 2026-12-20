@@ -42,6 +42,7 @@ import { reportRoutes, } from "./reports";
 import { profileRoutes, } from "./settings-profiles";
 import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
 import { harnessTranscriptRoutes, } from "./transcripts";
+import { harnessTurnCancelRoutes, } from "./turn-cancel";
 
 /**
  * Narrow a validated query value to the closed `HarnessTaskType` union.
@@ -106,6 +107,10 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
     // `admin.system` permission as every endpoint here).
     .use(profileRoutes({ database, }, prefix,),)
     .use(harnessTranscriptRoutes({ database, }, prefix,),)
+    // Direct-turn cancel (TASK-harness-turn-cancel): self-guarded like the
+    // permission surface (authenticated caller; the admission cascade is
+    // re-run inside the cancel), so it mounts outside the admin guard.
+    .use(harnessTurnCancelRoutes({ database, }, prefix,),)
     .guard({ beforeHandle: guard, }, (app,) =>
       app
         .get(`${prefix}/harness/runs`, async (ctx,) => {

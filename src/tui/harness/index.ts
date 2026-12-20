@@ -18,6 +18,7 @@
  * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
+import { clampHarnessRunsLimit, } from "../../config/sections/tui";
 import { renderFramed, } from "../frame";
 import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
@@ -91,8 +92,6 @@ export {
   PRIORITY_KEY,
 } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
-
-const RUN_LIMIT = 25;
 const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 /** Inline prompts the overlay can open over the pane body. */
 type PromptMode = "run-filter" | "queue-filter" | "priority";
@@ -103,6 +102,8 @@ export interface HarnessViewOptions {
   sessionToken?: string;
   /** Repaint hook; the shell routes this to the pi-tui renderer. */
   onRequestRender?: () => void;
+  /** Recent runs to request (`tui.harnessRunsLimit`); default and bounds live in the tui config section. */
+  runsLimit?: number;
   /** Terminal row count source (the shell passes `tui.terminal.rows`). */
   getViewportRows?: () => number;
   /** Resolves when the bounded local-server boot settles. */
@@ -165,6 +166,7 @@ export class HarnessView implements Component, Focusable {
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
   private readonly whenServerReady: () => Promise<unknown>;
+  private readonly runsLimit: number;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -177,6 +179,7 @@ export class HarnessView implements Component, Focusable {
 
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
+    this.runsLimit = clampHarnessRunsLimit(options.runsLimit,);
     this.pending = new PendingPermissions();
     this.queue = new TurnQueue();
     this.escalations = new PendingEscalations();
@@ -636,7 +639,7 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? formatUsage(usage.data.items ?? [],).split("\n",) : [];
 
-    const result = await loadRuns(RUN_LIMIT, this.sessionToken, this.runFilters,);
+    const result = await loadRuns(this.runsLimit, this.sessionToken, this.runFilters,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];

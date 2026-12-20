@@ -10,12 +10,30 @@ export const TUI_DEFAULTS = {
   // aborts long RPG turns the server actually completes. Sized to the
   // server-side budget in `messages.generationTimeoutMs`.
   sendTimeoutMs: 300_000,
+  // Recent harness runs requested by the TUI harness view. Was the
+  // hardcoded RUN_LIMIT=25 in src/tui/harness/index.ts.
+  harnessRunsLimit: 25,
 };
+
+/** Inclusive bounds for `harnessRunsLimit`: a positive, capped page size. */
+export const HARNESS_RUNS_LIMIT_BOUNDS = { min: 1, max: 200, } as const;
+
+/**
+ * Clamp a configured harness runs limit into {@link HARNESS_RUNS_LIMIT_BOUNDS};
+ * non-finite/non-numeric values fall back to the shipped default.
+ * @param value - configured runs limit
+ * @returns bounded positive integer
+ */
+export function clampHarnessRunsLimit(value: number | undefined | null,): number {
+  if (typeof value !== "number" || !Number.isFinite(value,)) { return TUI_DEFAULTS.harnessRunsLimit; }
+  return Math.min(HARNESS_RUNS_LIMIT_BOUNDS.max, Math.max(HARNESS_RUNS_LIMIT_BOUNDS.min, Math.floor(value,),),);
+}
 
 /** */
 export class TuiSection {
   enabled = TUI_DEFAULTS.enabled;
   sendTimeoutMs = TUI_DEFAULTS.sendTimeoutMs;
+  harnessRunsLimit = TUI_DEFAULTS.harnessRunsLimit;
   // sessionToken intentionally has no default; absence = anonymous mode.
   sessionToken?: string;
 
@@ -26,6 +44,7 @@ export class TuiSection {
     Object.assign(this, overrides,);
     // Normalize empty string from TOML into undefined so an accidental
     // blank token doesn't ship as a Bearer header and trip 401s.
+    this.harnessRunsLimit = clampHarnessRunsLimit(this.harnessRunsLimit,);
     if (this.sessionToken === "") { this.sessionToken = undefined; }
   }
 }
@@ -40,6 +59,11 @@ export const tuiMeta = {
       type: "integer",
       default: TUI_DEFAULTS.sendTimeoutMs,
       description: "Send-message timeout in ms; covers one full assistant generation",
+    },
+    harnessRunsLimit: {
+      type: "integer",
+      default: TUI_DEFAULTS.harnessRunsLimit,
+      description: "Recent harness runs requested by the TUI harness view (bounded 1-200)",
     },
     sessionToken: {
       type: "string",
