@@ -8,6 +8,7 @@
  * the `actors.settings` blob the autorouting reader consumes
  * (`readActorPin`: `provider` / `model` keys, `modelId` legacy alias).
  */
+import { safeJsonParse, } from "../../utils";
 
 /** Form field values for the actor-pin inputs ("" = no actor pin). */
 export interface ActorPinFields {
@@ -26,15 +27,14 @@ export function actorPinFieldsFromSettings(
 ): ActorPinFields {
   let record: Record<string, unknown> = {};
   if (typeof settings === "string") {
-    try {
-      const parsed = JSON.parse(settings,) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed,)) {
-        record = parsed as Record<string, unknown>;
-      }
-    } catch { /* malformed settings read as no pin */ }
+    const parsed = safeJsonParse<Record<string, unknown>>(settings,);
+    if (parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value,)) {
+      record = parsed.value;
+    }
   } else if (settings && typeof settings === "object") {
     record = settings;
   }
+
   const provider = record.provider;
   const model = record.model ?? record.modelId;
   return {

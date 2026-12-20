@@ -184,6 +184,7 @@ describeOrSkip("saveCharacterEdit", () => {
       "edit-actor-pin-provider": "  pin-prov ",
       "edit-actor-pin-model": "pin-model",
     },);
+
     feHandler = () => new Response("{}", { status: 200, },);
 
     await page.saveCharacterEdit("actor-aria",);
@@ -200,6 +201,7 @@ describeOrSkip("saveCharacterEdit", () => {
       "edit-actor-pin-provider": "",
       "edit-actor-pin-model": "   ",
     },);
+
     feHandler = () => new Response("{}", { status: 200, },);
 
     await page.saveCharacterEdit("actor-aria",);

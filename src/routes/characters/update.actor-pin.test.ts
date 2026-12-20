@@ -111,6 +111,7 @@ describe("PUT /api/actors/:actorId — actorPin write path", () => {
         body: JSON.stringify({ displayName: "Renamed Pin Char", contentVersion: await currentVersion(db, actorId,), },),
       },),
     );
+
     expect(res.status,).toBe(200,);
     expect(await currentSettings(db, actorId,),).toEqual(before,);
   });

@@ -34,6 +34,7 @@ export function settingsWithActorPin(
     if (trimmed) { base[key] = trimmed; }
     else { delete base[key]; }
   };
+
   applyPinValue("provider", pin.provider,);
   applyPinValue("model", pin.model,);
   if (pin.model !== undefined) { delete base.modelId; }

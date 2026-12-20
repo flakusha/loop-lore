@@ -71,6 +71,7 @@ describe("applyActorPin", () => {
       actorPinProvider: payload.provider ?? "",
       actorPinModel: payload.model ?? "",
     },);
+
     expect(actorPinFieldsFromSettings(settings,),).toEqual({
       actorPinProvider: "prov-x",
       actorPinModel: "model-y",
