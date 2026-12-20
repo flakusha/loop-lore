@@ -28913,6 +28913,24 @@
     "title": "Additional Card Imports",
     "type": "TASK"
   },
+  "TASK-ADMIN-ANALYTICS-CONVERSATION-SCOPE": {
+    "hash": "327c32b",
+    "git_issue": "327c32b",
+    "extid": "TASK-ADMIN-ANALYTICS-CONVERSATION-SCOPE",
+    "type": "TASK",
+    "title": "admin analytics conversation scope",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "admin",
+      "analytics",
+      "frontend"
+    ],
+    "source": ".plan/tickets/TASK-admin-analytics-conversation-scope.md",
+    "status": "in_progress"
+  },
   "TASK-ADMIN-ASSISTANT-TOOLING-ALLOWLIST": {
     "epic": "epic-byok-local-models",
     "extid": "TASK-ADMIN-ASSISTANT-TOOLING-ALLOWLIST",
@@ -49443,6 +49461,25 @@
     "status": "Not Started",
     "git_issue": "f6a9b23"
   },
+  "TASK-HARNESS-OWNER-SCOPED-EVENTS": {
+    "hash": "ca5c5f1",
+    "git_issue": "ca5c5f1",
+    "extid": "TASK-HARNESS-OWNER-SCOPED-EVENTS",
+    "type": "TASK",
+    "title": "harness owner scoped events",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "sse",
+      "notifications",
+      "permissions"
+    ],
+    "source": ".plan/tickets/TASK-harness-owner-scoped-events.md",
+    "status": "open"
+  },
   "TASK-HARNESS-PEER-MAILBOX-OVER-ACP-FANOUT": {
     "hash": "bef0a6f",
     "extid": "TASK-HARNESS-PEER-MAILBOX-OVER-ACP-FANOUT",
@@ -49723,6 +49760,25 @@
     "source": ".plan/tickets/TASK-harness-secret-deny-alias-resolve-reprobe.md",
     "status": "open"
   },
+  "TASK-HARNESS-SESSION-RESUME": {
+    "hash": "d7b9877",
+    "git_issue": "d7b9877",
+    "extid": "TASK-HARNESS-SESSION-RESUME",
+    "type": "TASK",
+    "title": "harness session resume",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "session",
+      "resume",
+      "persistence"
+    ],
+    "source": ".plan/tickets/TASK-harness-session-resume.md",
+    "status": "open"
+  },
   "TASK-HARNESS-SKILL-DOCS-PROJECT-SPACES-ROW-SCOPING-NOTE": {
     "hash": "c173261",
     "git_issue": "c173261",
@@ -49765,6 +49821,25 @@
     "source": ".plan/tickets/TASK-harness-skills-runtime.md",
     "status": "Not Started",
     "git_issue": "cb0502c"
+  },
+  "TASK-HARNESS-STATS-BY-PROFILE-ROLLUP": {
+    "hash": "347cb9f",
+    "git_issue": "347cb9f",
+    "extid": "TASK-HARNESS-STATS-BY-PROFILE-ROLLUP",
+    "type": "TASK",
+    "title": "harness stats by profile rollup",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "stats",
+      "prometheus",
+      "admin"
+    ],
+    "source": ".plan/tickets/TASK-harness-stats-by-profile-rollup.md",
+    "status": "open"
   },
   "TASK-HARNESS-STATS-DASHBOARD": {
     "hash": "9349634",
@@ -49973,6 +50048,25 @@
     "source": ".plan/tickets/TASK-harness-transparent-native-to-lean-ctx-adapter-for-file-ops.md",
     "status": "open"
   },
+  "TASK-HARNESS-TURN-ASYNC-STREAMING": {
+    "hash": "e12c29f",
+    "git_issue": "e12c29f",
+    "extid": "TASK-HARNESS-TURN-ASYNC-STREAMING",
+    "type": "TASK",
+    "title": "harness turn async streaming",
+    "label": "task",
+    "priority": "P0",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "streaming",
+      "chat",
+      "frontend"
+    ],
+    "source": ".plan/tickets/TASK-harness-turn-async-streaming.md",
+    "status": "in_progress"
+  },
   "TASK-HARNESS-TURN-CANCEL": {
     "hash": "pending",
     "extid": "TASK-HARNESS-TURN-CANCEL",
@@ -49991,6 +50085,25 @@
     "source": ".plan/tickets/TASK-harness-turn-cancel.md",
     "status": "open"
   },
+  "TASK-HARNESS-USAGE-AGGREGATE-ENDPOINT": {
+    "hash": "495e7be",
+    "git_issue": "495e7be",
+    "extid": "TASK-HARNESS-USAGE-AGGREGATE-ENDPOINT",
+    "type": "TASK",
+    "title": "harness usage aggregate endpoint",
+    "label": "task",
+    "priority": "P0",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "usage",
+      "admin",
+      "analytics"
+    ],
+    "source": ".plan/tickets/TASK-harness-usage-aggregate-endpoint.md",
+    "status": "in_progress"
+  },
   "TASK-HARNESS-USAGE-AGGREGATE-FLAVOR-ROW-SPLIT": {
     "hash": "pending",
     "extid": "TASK-HARNESS-USAGE-AGGREGATE-FLAVOR-ROW-SPLIT",
@@ -50007,6 +50120,25 @@
     ],
     "source": ".plan/tickets/TASK-harness-usage-aggregate-flavor-row-split.md",
     "status": "open"
+  },
+  "TASK-HARNESS-USAGE-FLAVOR-DISCRIMINATOR": {
+    "hash": "632253a",
+    "git_issue": "632253a",
+    "extid": "TASK-HARNESS-USAGE-FLAVOR-DISCRIMINATOR",
+    "type": "TASK",
+    "title": "harness usage flavor discriminator",
+    "label": "task",
+    "priority": "P0",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "usage",
+      "db",
+      "migration"
+    ],
+    "source": ".plan/tickets/TASK-harness-usage-flavor-discriminator.md",
+    "status": "in_progress"
   },
   "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK": {
     "hash": "6e72129",
@@ -55438,6 +55570,25 @@
     "tags": [],
     "source": ".plan/tickets/TASK-MEDIA-FFPROBE-METADATA-EXTRACTION.md",
     "status": "open"
+  },
+  "TASK-MEMBER-HARNESS-PERMISSION-UI": {
+    "hash": "dfafd8d",
+    "git_issue": "dfafd8d",
+    "extid": "TASK-MEMBER-HARNESS-PERMISSION-UI",
+    "type": "TASK",
+    "title": "member harness permission ui",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "harness",
+      "permissions",
+      "frontend",
+      "member"
+    ],
+    "source": ".plan/tickets/TASK-member-harness-permission-ui.md",
+    "status": "in_progress"
   },
   "TASK-MEMORY-CHARACTER-INTEGRATION": {
     "epic": "epic-memory-knowledge-systems",
@@ -70574,6 +70725,24 @@
     "source": ".plan/tickets/TASK-tui-chat-structure-parity-sections-pins-backgrounds-folders.md",
     "status": "Not Started"
   },
+  "TASK-TUI-CONFIG-MENU-OVERLAY": {
+    "hash": "e58e822",
+    "git_issue": "e58e822",
+    "extid": "TASK-TUI-CONFIG-MENU-OVERLAY",
+    "type": "TASK",
+    "title": "tui config menu overlay",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "tui",
+      "config-menu",
+      "parity"
+    ],
+    "source": ".plan/tickets/TASK-tui-config-menu-overlay.md",
+    "status": "in_progress"
+  },
   "TASK-TUI-DEDUPE-API-BASE": {
     "epic": "epic-terminal-ui",
     "extid": "TASK-TUI-DEDUPE-API-BASE",
@@ -70662,6 +70831,25 @@
     ],
     "source": ".plan/tickets/TASK-tui-harness-panes-settings-hint.md",
     "status": "open"
+  },
+  "TASK-TUI-HARNESS-PROFILE-ADD-EDIT": {
+    "hash": "24feeac",
+    "git_issue": "24feeac",
+    "extid": "TASK-TUI-HARNESS-PROFILE-ADD-EDIT",
+    "type": "TASK",
+    "title": "tui harness profile add edit",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "tui",
+      "harness",
+      "profiles",
+      "parity"
+    ],
+    "source": ".plan/tickets/TASK-tui-harness-profile-add-edit.md",
+    "status": "in_progress"
   },
   "TASK-TUI-I18N-LOCALE-WIRING": {
     "hash": "4744ada",
@@ -72558,6 +72746,25 @@
     ],
     "source": ".plan/tickets/TASK-web-harness-repo-access-i18n-keys.md",
     "status": "open"
+  },
+  "TASK-WEB-HARNESS-REPO-ACCESS-TOGGLE": {
+    "hash": "eb6964f",
+    "git_issue": "eb6964f",
+    "extid": "TASK-WEB-HARNESS-REPO-ACCESS-TOGGLE",
+    "type": "TASK",
+    "title": "web harness repo access toggle",
+    "label": "task",
+    "priority": "P1",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "web",
+      "harness",
+      "settings",
+      "admin"
+    ],
+    "source": ".plan/tickets/TASK-web-harness-repo-access-toggle.md",
+    "status": "in_progress"
   },
   "TASK-WEB-LAZY-SLASH-COMMAND-HINT-BAR-PORT-OF-COMMANDCOMPLETER": {
     "hash": "b326b54",
