@@ -92,6 +92,7 @@ import * as validation_notifications from "@/validation/schemas/notifications";
 import * as validation_nsfw from "@/validation/schemas/nsfw";
 import * as validation_primitives from "@/validation/schemas/primitives";
 import * as validation_quests from "@/validation/schemas/quests";
+import * as validation_rag from "@/validation/schemas/rag";
 import * as validation_responses from "@/validation/schemas/responses";
 import * as validation_responsesAdmin from "@/validation/schemas/responses-admin";
 import * as validation_responsesFederation from "@/validation/schemas/responses-federation";
@@ -2589,6 +2590,12 @@ describe("playthroughsQuery", () => {
     checkJsonRoundTrip(routes_rpg_replayabilitySchemas.playthroughsQuery,));
 });
 
+describe("PricingPer1MBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_admin.PricingPer1MBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_admin.PricingPer1MBody,));
+});
+
 describe("professionIdParams", () => {
   test("accepts generated values", async () => checkAllValid(routes_rpg_professionsSchemas.professionIdParams,));
 
@@ -2690,6 +2697,54 @@ describe("QuickReplyTriggerSchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_primitives.QuickReplyTriggerSchema,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_primitives.QuickReplyTriggerSchema,));
+});
+
+describe("RagChunkResult", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagChunkResult,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagChunkResult,));
+});
+
+describe("RagConfigResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagConfigResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagConfigResponse,));
+});
+
+describe("RagDocumentListQuery", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagDocumentListQuery,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagDocumentListQuery,));
+});
+
+describe("RagDocumentListResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagDocumentListResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagDocumentListResponse,));
+});
+
+describe("RagDocumentSummary", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagDocumentSummary,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagDocumentSummary,));
+});
+
+describe("RagHistoryResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagHistoryResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagHistoryResponse,));
+});
+
+describe("RagQueryBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagQueryBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagQueryBody,));
+});
+
+describe("RagQueryResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_rag.RagQueryResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_rag.RagQueryResponse,));
 });
 
 describe("RaritySchema", () => {
@@ -3476,4 +3531,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 541 schemas discovered across 656 module(s).
+// 550 schemas discovered across 660 module(s).

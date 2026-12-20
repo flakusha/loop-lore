@@ -198,7 +198,8 @@
       "hint": "Beide leer lassen für Auto-Routing. Das Festlegen von Anbieter/Modell gewährt keine ToS-Bestätigung.",
       "tosWarning": "Warnung: Dieser Anbieter ist laut den Bedingungen seines Plans für Nicht-Programmierungsoberflächen auf Coding-Pläne beschränkt. Die Generierung kann fehlschlagen, wenn ein Administrator nicht die Bestätigung für die Nicht-Programmierungsnutzung erteilt hat.",
       "tosAck": "Ich verstehe, dass dieser Anbieter für die Nicht-Chat-Nutzung planbeschränkt ist, und möchte die Festlegung trotzdem speichern.",
-      "tosBlocked": "Bestätige die Planbeschränkung für den festgelegten Anbieter, bevor du speicherst."
+      "tosBlocked": "Bestätige die Planbeschränkung für den festgelegten Anbieter, bevor du speicherst.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "Chat-Typ",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "Festgelegter Anbieter",
@@ -648,7 +648,12 @@
       "importInstead": "Stattdessen eine Konfigurationsdatei importieren",
       "delete": "Löschen",
       "confirmDelete": "Löschen bestätigen",
-      "deleteProvider": "Provider {name} löschen"
+      "deleteProvider": "Provider {name} löschen",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "Wissensgraph",
     "kgAssets": "Assets",
@@ -3477,7 +3482,6 @@
     "install": "App installieren",
     "dismiss": "Installationshinweis schließen"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

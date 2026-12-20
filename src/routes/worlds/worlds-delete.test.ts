@@ -197,6 +197,7 @@ describe("handleDeleteWorld teardown", () => {
         created_at: Date.now(),
         updated_at: Date.now(),
       },).execute();
+
       await db.insertInto("rag_chunks",).values({
         id: uid(),
         document_id: docId,
@@ -206,8 +207,10 @@ describe("handleDeleteWorld teardown", () => {
         token_estimate: 1,
         created_at: Date.now(),
       },).execute();
+
       return docId;
     };
+
     const ownDoc = await seedDoc(worldId,);
     const otherDoc = await seedDoc(otherWorldId,);
 

@@ -143,6 +143,7 @@ async function runCapture(bin: string, args: string[], timeoutMs: number,): Prom
     try {
       proc.kill("SIGKILL",);
     } catch { /* already exited */ }
+
     void stdoutReader.cancel().catch(() => undefined);
     void stderrReader.cancel().catch(() => undefined);
   }, timeoutMs,);

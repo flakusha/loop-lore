@@ -49,6 +49,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId: string };
@@ -75,6 +76,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; updates: never };
@@ -100,6 +102,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as {
@@ -135,6 +138,7 @@ export function npcNavigationRoutes({ database, }: HandlerOpts, prefix = "/api",
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const body = ctx.body as { worldId: string; targetLocationId: string };

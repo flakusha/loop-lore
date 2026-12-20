@@ -198,7 +198,8 @@
       "hint": "Deixe ambos em branco para o roteamento automático. Fixar um provedor/modelo não concede qualquer aceitação dos ToS.",
       "tosWarning": "Aviso: este provedor está restrito pelo plano de codificação para superfícies que não são de programação, conforme seus termos de serviço. A geração poderá falhar, salvo se um administrador tiver concedido a aceitação para uso não relacionado à programação.",
       "tosAck": "Entendo que este provedor está restrito pelo plano para uso fora do chat e quero salvar a fixação mesmo assim.",
-      "tosBlocked": "Aceite a restrição do plano para o provedor fixado antes de salvar."
+      "tosBlocked": "Aceite a restrição do plano para o provedor fixado antes de salvar.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "Tipo de chat",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "Provedor fixado",
@@ -648,7 +648,12 @@
       "importInstead": "Importar um ficheiro de configuração em vez disso",
       "delete": "Eliminar",
       "confirmDelete": "Confirmar eliminação",
-      "deleteProvider": "Eliminar o provedor {name}"
+      "deleteProvider": "Eliminar o provedor {name}",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "Grafo de conhecimento",
     "kgAssets": "Ativos",
@@ -3477,7 +3482,6 @@
     "install": "Instalar aplicativo",
     "dismiss": "Dispensar convite de instalação"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

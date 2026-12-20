@@ -116,6 +116,7 @@ export function expandAuxCandidates(
     const models = entries.length > 0
       ? entries.map((e,) => e.model ?? candidate.model)
       : [candidate.model,];
+
     for (const model of models) {
       const key = `${candidate.name}\u0000${model}`;
       if (seen.has(key,)) { continue; }
@@ -123,6 +124,7 @@ export function expandAuxCandidates(
       expanded.push({ ...candidate, model, },);
     }
   }
+
   return expanded;
 }
 

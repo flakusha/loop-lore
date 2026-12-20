@@ -1053,11 +1053,13 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
       if (req.auxTask === undefined) { primaryCalls++; }
       return primaryComplete(req,);
     };
+
     const fallbackComplete = fallback.complete.bind(fallback,);
     fallback.complete = async (req,) => {
       if (req.auxTask === undefined) { fallbackCalls++; }
       return fallbackComplete(req,);
     };
+
     primary.failOnCall = true;
     registerProvider("prognosis-primary", primary,);
     registerProvider("prognosis-fallback", fallback,);
@@ -1068,9 +1070,11 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
     await upsertModelCapabilities(testDb, "prognosis-primary", [
       { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
     ],);
+
     await upsertModelCapabilities(testDb, "prognosis-fallback", [
       { id: "mock-model", contextWindow: 128_000, maxOutput: 1024, },
     ],);
+
     // 200 tokens of headroom under the 1000/day cap (the pool filter
     // reads the instance pool; see buildFailoverList).
     sharedTokenLedger.record({
@@ -1128,6 +1132,7 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
         config,
         userId: "user-1",
       },);
+
       expect(controlRes.status,).toBe(200,);
       expect(primaryCalls,).toBe(1,);
       expect(fallbackCalls,).toBe(1,);
@@ -1141,6 +1146,7 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
         id: "actor-prognosis-assembled",
         system_prompt: "s".repeat(4000,),
       },);
+
       const msgId = await seedMessage(testDb, chatId, actorId, { status: "confirmed", },);
       const res = await handleGenerate({
         body: makeRequest({
@@ -1153,6 +1159,7 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
         config,
         userId: "user-1",
       },);
+
       expect(res.status,).toBe(200,);
       expect(primaryCalls,).toBe(1,);
       expect(fallbackCalls,).toBe(2,);

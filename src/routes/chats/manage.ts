@@ -242,6 +242,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
             userId,
             (ctx as { userRole?: string | null }).userRole as string | null,
           );
+
           if ("code" in result) {
             const statusMap: Record<string, HttpStatusCode> = {
               not_found: HttpStatus.NotFound,

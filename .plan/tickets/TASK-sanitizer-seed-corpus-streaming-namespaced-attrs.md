@@ -3,7 +3,7 @@
 
 # TASK: sanitizer seed corpus plus streaming/namespaced-attr gaps (FU-8)
 
-**Status:** in_progress
+**Status:** In Progress
 **Status Note:** [2026-12-19] Code, tests and docs complete (`1eaa713d9`, `5fc9946ed`, residual-closeout lane); five sanitizer suites + stream-render: 117 pass / 0 fail. In Progress only for the landing full `bun run check` (verification owed).
 **Priority:** medium
 **Effort:** Medium

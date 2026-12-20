@@ -12,11 +12,11 @@ import {
   setStoryPaused,
 } from "./gm-config";
 import {
-  GM_CONFIG_PRESENTATION_KEYS,
-  presentationGmConfig,
   buildChatPin,
-  isChatPinRestricted,
   chatPinTosBlocked,
+  GM_CONFIG_PRESENTATION_KEYS,
+  isChatPinRestricted,
+  presentationGmConfig,
 } from "./gm-config-presentation";
 import {
   ASSISTANT_TUNING_DEFAULTS,
@@ -315,6 +315,7 @@ describe("chat pin ToS click-through", () => {
     expect(isChatPinRestricted("codex", null,),).toBe(true,);
   });
 });
+
 describe("buildActorModels", () => {
   test("trims values and drops blank models", () => {
     expect(buildActorModels({

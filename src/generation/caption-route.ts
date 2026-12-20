@@ -13,27 +13,27 @@
  * Ownership: only assets owned by the calling user are captioned; foreign or
  * unknown asset ids yield empty captions instead of leaking or overwriting.
  */
-import type { AssetRecord, } from "../assets/service";
-import type { ChatKey, } from "../crypto";
-import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
-import type { GenerateRequest, } from "./providers/types";
-import type { GenerationMessage, } from "./gen-types-options";
 import type { Kysely, } from "kysely";
-import type { Logger, } from "../logger/index";
-import { ModelRole, } from "../db/enums-core";
-import { checkChatAccess, } from "../chat/service";
-import { deriveChatKeyForChat, getSmk, } from "../crypto";
-import { forbiddenResponse, } from "../routes/http-utils";
-import { getAsset, getAssetData, } from "../assets/service";
-import { getDatabase, } from "../db/index";
-import { getLogger, } from "../logger/index";
-import { getProvider, resolveProvider, } from "./providers/registry";
-import { isGenerationHeld, } from "./global-hold";
-import { loadConfig, } from "../config/load";
 import { resolveModelCapabilities, } from "../admin/model-capabilities";
 import { resolveModelRole, } from "../admin/model-roles";
+import type { AssetRecord, } from "../assets/service";
+import { getAsset, getAssetData, } from "../assets/service";
+import { checkChatAccess, } from "../chat/service";
+import { loadConfig, } from "../config/load";
+import type { Config, } from "../config/schema";
+import type { ChatKey, } from "../crypto";
+import { deriveChatKeyForChat, getSmk, } from "../crypto";
+import { ModelRole, } from "../db/enums-core";
+import { getDatabase, } from "../db/index";
+import type { DB, } from "../db/schema";
+import type { Logger, } from "../logger/index";
+import { getLogger, } from "../logger/index";
 import { resolveSystemPrompt, } from "../prompts";
+import { forbiddenResponse, } from "../routes/http-utils";
+import type { GenerationMessage, } from "./gen-types-options";
+import { isGenerationHeld, } from "./global-hold";
+import { getProvider, resolveProvider, } from "./providers/registry";
+import type { GenerateRequest, } from "./providers/types";
 
 const MAX_CAPTION_BATCH = 5;
 const MAX_CAPTION_LENGTH = 500;
@@ -56,6 +56,7 @@ export async function resolveVisionRole(config: Config, db: Kysely<DB>,) {
 
   return role;
 }
+
 interface CaptionBody {
   chatId?: string;
   messageId?: string;

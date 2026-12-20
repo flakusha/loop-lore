@@ -166,6 +166,7 @@ export function entryVisibleToRole(entry: ToolRegistryEntry, role: string | null
   return ROLE_RANK[entry.minRole] <= rank &&
     (entry.sideEffects === "none" || rank >= ROLE_RANK[ChatParticipantRole.Member]);
 }
+
 /**
  * Catalog lines for the prompt section: names + one-line domains only —
  * never schemas.

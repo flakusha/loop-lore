@@ -152,6 +152,7 @@ describe("RAG context path", () => {
       title: "Handbook",
       chatId: seeded.chatId,
     },);
+
     expect(res.status,).toBe(201,);
 
     const messages = await ragContextSection.build(assembleCtx(seeded,),);

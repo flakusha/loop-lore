@@ -60,6 +60,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -85,6 +86,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -115,6 +117,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };
@@ -141,6 +144,7 @@ export function skillsProgressionRoutes({ database, }: HandlerOpts, prefix = "/a
         body.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const result = await svc().checkPrerequisites(body.actorId, body.prerequisites, body.worldId,);

@@ -198,7 +198,8 @@
       "hint": "Оставьте оба поля пустыми для автоматической маршрутизации. Фиксация провайдера/модели не даёт никакого принятия Условий использования.",
       "tosWarning": "Предупреждение: этот провайдер по условиям его плана ограничен кодинг-планом для непрограммных поверхностей. Генерация может завершиться неудачно, если администратор не предоставил подтверждение непрограммного использования.",
       "tosAck": "Я понимаю, что этот провайдер ограничен планом для использования вне чата, и всё же хочу сохранить фиксацию.",
-      "tosBlocked": "Подтвердите ограничение плана для зафиксированного провайдера перед сохранением."
+      "tosBlocked": "Подтвердите ограничение плана для зафиксированного провайдера перед сохранением.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "Тип чата",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "Зафиксированный провайдер",
@@ -648,7 +648,12 @@
       "importInstead": "Импортировать файл конфигурации",
       "delete": "Удалить",
       "confirmDelete": "Подтвердить удаление",
-      "deleteProvider": "Удалить провайдер {name}"
+      "deleteProvider": "Удалить провайдер {name}",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "Граф знаний",
     "kgAssets": "Ресурсы",
@@ -3477,7 +3482,6 @@
     "install": "Установить приложение",
     "dismiss": "Скрыть предложение установки"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

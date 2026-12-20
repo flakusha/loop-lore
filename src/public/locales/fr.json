@@ -198,7 +198,8 @@
       "hint": "Laissez les deux champs vides pour le routage automatique. Épingler un fournisseur/modèle n'accorde aucune acceptation des conditions d'utilisation (ToS).",
       "tosWarning": "Avertissement : ce fournisseur est limité à un usage codage par son forfait pour les surfaces non-programmation, selon ses conditions d'utilisation. La génération peut échouer sauf si un administrateur a accordé l'acceptation pour l'usage non-programmation.",
       "tosAck": "Je comprends que ce fournisseur est limité par son forfait pour un usage hors chat et je souhaite enregistrer l'épinglage malgré tout.",
-      "tosBlocked": "Confirmez la restriction du forfait pour le fournisseur épinglé avant d'enregistrer."
+      "tosBlocked": "Confirmez la restriction du forfait pour le fournisseur épinglé avant d'enregistrer.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "Type de chat",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "Fournisseur épinglé",
@@ -648,7 +648,12 @@
       "importInstead": "Importer un fichier de configuration à la place",
       "delete": "Supprimer",
       "confirmDelete": "Confirmer la suppression",
-      "deleteProvider": "Supprimer le fournisseur {name}"
+      "deleteProvider": "Supprimer le fournisseur {name}",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "Graphe de connaissances",
     "kgAssets": "Assets",
@@ -3477,7 +3482,6 @@
     "install": "Installer l'application",
     "dismiss": "Masquer l'invite d'installation"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

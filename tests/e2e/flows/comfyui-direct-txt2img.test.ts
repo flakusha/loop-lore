@@ -20,7 +20,7 @@ import { describe, expect, test, } from "bun:test";
 import { convertWorkflow, } from "../../../src/generation/comfyui-converter/index";
 import { loadPinnedObjectInfo, } from "../../../src/generation/comfyui-converter/schema-authority";
 import type { UiWorkflow, } from "../../../src/generation/comfyui-converter/types";
-import { ComfyUIClient, } from "../../../src/generation/providers/comfyui";
+import { ComfyUIClient, type ComfyUIWorkflow, } from "../../../src/generation/providers/comfyui";
 import {
   assertPlaceholdersResolved,
   buildSubstitutionVars,
@@ -36,6 +36,7 @@ async function reachable(): Promise<boolean> {
     const res = await fetch(`${BASE}/system_stats`, {
       signal: AbortSignal.timeout(3_000,),
     },);
+
     return res.ok;
   } catch {
     return false;
@@ -50,6 +51,7 @@ describe("live ComfyUI txt2img via converter (8188)", () => {
     const ui = await Bun.file(
       "configs/workflows/originals/sdxl-wf.json",
     ).json() as UiWorkflow;
+
     const snapshot = await loadPinnedObjectInfo();
     const { graph, report, } = convertWorkflow(ui, snapshot,);
     expect(report.unresolvedInputs,).toEqual([],);
@@ -61,7 +63,10 @@ describe("live ComfyUI txt2img via converter (8188)", () => {
       steps: 4,
       seed: 42,
     },);
-    const workflow = substituteWorkflow(graph, vars,);
+
+    // assertPlaceholdersResolved guarantees every string placeholder is bound;
+    // the substitutor type widens string leaves, so narrow back to the client shape.
+    const workflow = substituteWorkflow(graph, vars,) as ComfyUIWorkflow;
     assertPlaceholdersResolved(workflow, vars,);
 
     const client = new ComfyUIClient({
@@ -69,6 +74,7 @@ describe("live ComfyUI txt2img via converter (8188)", () => {
       timeout: 300_000,
       pollIntervalMs: 2_000,
     },);
+
     const { prompt_id, } = await client.submitWorkflow(workflow,);
     expect(prompt_id,).toBeTruthy();
 

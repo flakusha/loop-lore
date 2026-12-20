@@ -68,6 +68,7 @@ beforeAll(async () => {
     status: "active",
     settings: "{}",
   },).execute();
+
   registerProvider("codex", new MockLLMProvider(),);
 },);
 
@@ -139,6 +140,7 @@ describe("strict-select ToS gate", () => {
       config: cfg,
       pinned: true,
     },);
+
     expect(resolved.resolvedProviderName,).toBe("codex",);
     // Proceeding under the ack does not write a new grant.
     expect(getNonprogrammingTosAcks(),).toEqual({ codex: true, },);
@@ -179,6 +181,7 @@ describe("pin precedence", () => {
       cfg,
       database: fixture.db,
     },);
+
     expect(target.provider,).toBe(PIN_A,);
     expect(target.model,).toBe("model-a",);
     expect(target.pinned,).toBe(true,);
@@ -192,6 +195,7 @@ describe("pin precedence", () => {
       cfg,
       database: fixture.db,
     },);
+
     expect(pinned.provider,).toBe(PIN_B,);
     expect(pinned.pinned,).toBe(true,);
 
@@ -202,6 +206,7 @@ describe("pin precedence", () => {
       cfg,
       database: fixture.db,
     },);
+
     expect(unpinned.pinned,).toBe(false,);
     expect(unpinned.provider,).not.toBe(PIN_B,);
   });

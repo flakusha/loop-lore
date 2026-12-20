@@ -133,6 +133,7 @@ describe("ingestRagDocument", () => {
       ...base,
       scope: { userId: "user-1", worldId: "world-2", },
     },);
+
     expect(second.status,).toBe("unchanged",);
     expect(await chunkIds(first.documentId,),).toEqual(before,);
 
@@ -267,6 +268,7 @@ describe("ingestRagDocument", () => {
       embedCalls++;
       return fakeEmbed(value,);
     };
+
     const result = await ingestRagDocument(db, countingEmbed, doc({ text, },),);
     expect(result.status,).toBe("failed",);
     expect(result.reason,).toContain("chunk_budget_exceeded",);
@@ -275,6 +277,7 @@ describe("ingestRagDocument", () => {
     expect(embedCalls,).toBe(0,);
     const row = await db.selectFrom("rag_documents",).select("id",).where("id", "=", result.documentId,)
       .executeTakeFirst();
+
     expect(row,).toBeUndefined();
   });
 });

@@ -198,7 +198,8 @@
       "hint": "자동 라우팅을 사용하려면 둘 다 비워 두세요. 프로바이더/모델을 고정해도 서비스 약관(ToS)에 대한 승인에는 해당하지 않습니다.",
       "tosWarning": "경고: 이 프로바이더는 플랜 서비스 약관에 따라 비프로그래밍 화면에서는 코딩 플랜으로 제한됩니다. 관리자가 비프로그래밍 사용 승인을 부여하지 않은 경우 생성이 실패할 수 있습니다.",
       "tosAck": "이 프로바이더가 채팅이 아닌 용도에 플랜 제한이 있음을 이해하며, 그래도 핀을 저장하겠습니다.",
-      "tosBlocked": "저장하기 전에 고정 프로바이더에 대한 플랜 제한을 확인하세요."
+      "tosBlocked": "저장하기 전에 고정 프로바이더에 대한 플랜 제한을 확인하세요.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "채팅 유형",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "고정 프로바이더",
@@ -648,7 +648,12 @@
       "importInstead": "대신 설정 파일 가져오기",
       "delete": "삭제",
       "confirmDelete": "삭제 확인",
-      "deleteProvider": "제공자 {name} 삭제"
+      "deleteProvider": "제공자 {name} 삭제",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "지식 그래프",
     "kgAssets": "에셋",
@@ -3477,7 +3482,6 @@
     "install": "앱 설치",
     "dismiss": "설치 안내 닫기"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

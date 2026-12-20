@@ -138,6 +138,7 @@ describeOrSkip("world-map-zones", () => {
     const slow = new Promise<Response>((resolve,) => {
       releaseSlow = resolve;
     },);
+
     let calls = 0;
     fetchFn = async () => {
       calls++;

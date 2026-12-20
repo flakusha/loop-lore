@@ -198,7 +198,8 @@
       "hint": "自動ルーティングにするには両方を空欄にしてください。プロバイダー/モデルの固定は利用規約への確認にはなりません。",
       "tosWarning": "警告: このプロバイダーは、プランの利用規約により、非プログラミング向け機能ではコーディングプランに制限されています。管理者が非プログラミング利用の確認を付与していない場合、生成に失敗することがあります。",
       "tosAck": "このプロバイダーはチャット以外の用途でプラン制限を受けていることを理解しており、それでもピンを保存したいです。",
-      "tosBlocked": "保存する前に、固定プロバイダーに対するプラン制限を確認してください。"
+      "tosBlocked": "保存する前に、固定プロバイダーに対するプラン制限を確認してください。",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "チャットタイプ",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "固定プロバイダー",
@@ -648,7 +648,12 @@
       "importInstead": "代わりに設定ファイルをインポート",
       "delete": "削除",
       "confirmDelete": "削除を確認",
-      "deleteProvider": "プロバイダー {name} を削除"
+      "deleteProvider": "プロバイダー {name} を削除",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "ナレッジグラフ",
     "kgAssets": "アセット",
@@ -3477,7 +3482,6 @@
     "install": "アプリをインストール",
     "dismiss": "インストールの案内を閉じる"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

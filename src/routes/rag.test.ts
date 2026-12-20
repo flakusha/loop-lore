@@ -19,10 +19,8 @@ import {
 } from "../test-utils/insert-helpers";
 import { ragRoutes, } from "./rag";
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -312,6 +310,7 @@ describe("rag routes", () => {
     const chatId = `chat-${crypto.randomUUID()}`;
     await db.insertInto("chats",).values({ id: chatId, name: "Chat", created_by: ownerId, world_id: worldId, },)
       .execute();
+
     await db.insertInto("chat_owners",).values({ chat_id: chatId, user_id: ownerId, },).execute();
 
     const ownerApp = appAs(ownerId,);
@@ -321,6 +320,7 @@ describe("rag routes", () => {
       title: "Chat Doc",
       text: "Chat tide notes.",
     },);
+
     expect(upload.status,).toBe(201,);
     const uploaded = await upload.json() as { documentId: string };
 
@@ -371,15 +371,18 @@ describe("rag routes", () => {
         created_by: ownerId,
         world_id: worldId,
       },).execute();
+
       await db.insertInto("chat_owners",).values({ chat_id: chatId, user_id: ownerId, },).execute();
       return chatId;
     },),);
+
     const app = appAs(ownerId,);
     const uploads = await Promise.all(chatIds.map(async (chatId,) => {
       const response = await uploadJson(app, { chatId, sourceId: "notes.txt", title: "Notes", text: "Tide notes.", },);
       expect(response.status,).toBe(201,);
       return await response.json() as { documentId: string };
     },),);
+
     expect(uploads[0]!.documentId,).not.toBe(uploads[1]!.documentId,);
     const rows = await db.selectFrom("rag_documents",).select("source_id",).execute();
     expect(rows.map((row,) => row.source_id).sort(),).toEqual(chatIds.map((chatId,) => `${chatId}:notes.txt`).sort(),);
@@ -393,6 +396,7 @@ describe("rag routes", () => {
         const response = await uploadJson(app, { worldId, sourceId: `bulk-${i}`, text: `Bulk doc ${i}.`, },);
         expect(response.status,).toBe(201,);
       }
+
       const blocked = await uploadJson(app, { worldId, sourceId: "bulk-10", text: "One too many.", },);
       expect(blocked.status,).toBe(429,);
       expect(Number(blocked.headers.get("Retry-After",),),).toBeGreaterThan(0,);
@@ -403,6 +407,7 @@ describe("rag routes", () => {
         sourceId: "other-doc",
         text: "Other user doc.",
       },);
+
       expect(other.status,).toBe(201,);
     } finally {
       limiter.destroy();
@@ -843,6 +848,7 @@ describe("rag document lifecycle routes (F3)", () => {
       "Lifecycle Participant",
       { id: participantId, user_id: participantId, owner_id: participantId, } as never,
     );
+
     await insertChatParticipants(db, chatId, participantId, { role_in_chat: "member", },);
 
     const docId = await seedDocRow({

@@ -8,20 +8,20 @@
  * shared RAG service (scoped FTS + optional vector candidates). No results or
  * retrieval failures stay handled command results rather than throws.
  */
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
 import type { Kysely, } from "kysely";
-import type { RetrievedChunk, } from "../../rag/retrieve/types";
 import { callAux, } from "../../aux-pipeline";
-import { createRagService, } from "../../rag";
-import { quotaGate, } from "../quota/gate";
-import { requireWorldAccess, } from "../../routes/worlds/access";
+import type { Config, } from "../../config/schema";
 import { resolveRagConfig, } from "../../config/sections/rag";
+import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
-import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
+import { createRagService, } from "../../rag";
+import type { RetrievedChunk, } from "../../rag/retrieve/types";
+import { requireWorldAccess, } from "../../routes/worlds/access";
 import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
-import { wrapSection, } from "../xml-utils";
 import { wrapUntrusted, } from "../prompt/sections/system";
+import { quotaGate, } from "../quota/gate";
+import { wrapSection, } from "../xml-utils";
+import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 const RAG_COMMAND_TOP_K = 10;
 const RETRIEVAL_FAILED = "**RAG unavailable:** retrieval failed.";

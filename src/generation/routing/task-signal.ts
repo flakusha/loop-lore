@@ -74,6 +74,7 @@ function isDenseCodePoint(cp: number,): boolean {
     (cp >= 0x30000 && cp <= 0x3134f) /* CJK ext G/H */
   );
 }
+
 /**
  * Script-aware token estimate for a prompt, summed over message
  * contents. Per-codepoint bucket weights (in quarter tokens):
@@ -106,6 +107,7 @@ export function estimateTokensForPrompt(messages: readonly { content: string }[]
 
   return Math.ceil(quarters / 4,);
 }
+
 /** User-facing chat turn (generate route). Latency-sensitive. */
 export const INTERACTIVE_TURN: TaskSignal = Object.freeze({ taskType: "interactive-turn", },);
 

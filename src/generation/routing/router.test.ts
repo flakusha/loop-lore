@@ -13,15 +13,14 @@ import {
   hasRoutingConstraints,
   ModelRouter,
   noteCachedInputTokens,
+  noteCascadeAffinity,
   type RoutableModel,
   routingReorders,
-  noteCascadeAffinity,
 } from "./router";
 import type { GenerationRoutingConfig, } from "./routing-config";
 import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
 
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors

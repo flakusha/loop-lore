@@ -8,22 +8,22 @@
  * Asset Service — create asset
  */
 import type { AnyColumn, Kysely, } from "kysely";
-import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
-import type { DB, } from "../../../../../src/db/schema";
-import { AssetVisibility, StorageBackend, } from "../../../../../src/db/enums";
-import { computePerceptualHash, } from "./phash";
-import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
 import { encryptAssetBlob, } from "../../../../../src/crypto/asset-encryption";
-import { extractImageMetadata, } from "../metadata";
+import { AssetVisibility, StorageBackend, } from "../../../../../src/db/enums";
+import type { DB, } from "../../../../../src/db/schema";
 import { getChildLogger, } from "../../../../../src/logger";
-import { initialAlphaStatus, } from "./alpha-status";
-import { insertAssetReserved, } from "./reserve";
-import { isEncryptedAsset, } from "../encryption";
 import { scheduleAssetUploadBackup, } from "../../../../../src/resource/backup-scheduler";
-import { seedBaseTransform, } from "./transforms";
-import { syncAssetRagText, } from "./rag-text";
 import { uid, } from "../../../../../src/utils";
+import { isEncryptedAsset, } from "../encryption";
+import { extractImageMetadata, } from "../metadata";
+import { initialAlphaStatus, } from "./alpha-status";
+import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
+import { computePerceptualHash, } from "./phash";
+import { syncAssetRagText, } from "./rag-text";
+import { insertAssetReserved, } from "./reserve";
 import { writeThumbnail, } from "./thumbnail";
+import { seedBaseTransform, } from "./transforms";
+import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
 
 /**
  * Content hash stored on a local copy whose real dedup key is held by a

@@ -3,15 +3,15 @@
 /**
  * NSFW Moderation — per-chat / per-world override, plus effective-NSFW lookup.
  */
-import type { HandlerOpts, } from "./types";
 import { Elysia, t, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { checkChatAccess, } from "../../chat/service";
-import { jsonResponse, requireUserId, } from "../http-utils";
-import { moderationServerError, requireModerationAction, } from "./shared";
+import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { notFound, } from "../../validation/middleware";
+import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import { jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { moderationServerError, requireModerationAction, } from "./shared";
+import type { HandlerOpts, } from "./types";
 
 const nsfwOverrideBody = t.Object({
   override: t.Union([t.Literal("enabled",), t.Literal("disabled",), t.Null(),],),

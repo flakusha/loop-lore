@@ -78,6 +78,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const traits = await svc().getWorldTraits(actorId, ctx.params.worldId,);
@@ -103,6 +104,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         body.actor_id,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const trait = await svc().createWorldTrait(ctx.body as never,);
@@ -175,6 +177,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const traits = await svc().getLocationTraits(actorId, ctx.params.locationId,);
@@ -200,6 +203,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         body.actor_id,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const trait = await svc().createLocationTrait(ctx.body as never,);
@@ -271,6 +275,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const result = await svc().getAllTraitsForActor(ctx.params.actorId,);

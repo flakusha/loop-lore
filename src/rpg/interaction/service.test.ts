@@ -204,6 +204,7 @@ describe("interaction service", () => {
     const bonusOnly = JSON.parse(rows[3]!.modifiers ?? "[]",) as Array<
       { source: string; value: number; type?: string }
     >;
+
     expect(bonusOnly,).toContainEqual({ source: "advantage", value: 2, type: "bonus", },);
     expect(bonusOnly.some((modifier,) => modifier.source === "system.cancel"),).toBe(false,);
     const duplicatedCancelled = JSON.parse(rows[4]!.modifiers ?? "[]",) as Array<{ source: string; value: number }>;

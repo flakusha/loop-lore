@@ -80,6 +80,7 @@ export function resourceRoutes(opts: HandleOpts, prefix = "/api",) {
           ctx.params.worldId,
           ctx.query.locationId as Parameters<typeof listResources>[2],
         );
+
         return jsonResponse({ data: list, },);
       },
       {

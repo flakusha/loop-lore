@@ -6,28 +6,28 @@
 // resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
+import type { Kysely, } from "kysely";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, ModelLimits, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
-import type { Kysely, } from "kysely";
+import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
+import { getChildLogger, } from "../../logger";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
+import { orderByGenerationHistory, } from "../routing/generation-history";
+import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
+import { deriveCostPer1kTokens, } from "../routing/provider-pricing";
+import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
+import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { AnthropicProvider, } from "./anthropic";
+import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
-import { INSTANCE_POOL, sharedTokenLedger, } from "../routing/token-ledger";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import { assertPinnedAdmissible, buildCandidatePool, } from "../routing/pool";
-import { cachedInputTokensFor, hasRoutingConstraints, routingReorders, sharedRouter, } from "../routing/router";
-import { circuitBreaker, } from "./circuit-breaker";
-import { deriveCostPer1kTokens, } from "../routing/provider-pricing";
-import { getChildLogger, } from "../../logger";
-import { getNonprogrammingTosAcks, } from "../../integrations/harness/admin-settings";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
-import { orderByGenerationHistory, } from "../routing/generation-history";
-import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
+import type { FailoverEntry, LLMProvider, UserApiKeyResolver, } from "./types";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────

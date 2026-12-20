@@ -77,6 +77,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         body.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const profession = await svc().createProfession(ctx.body as never,);
@@ -105,6 +106,7 @@ export function professionsRoutes({ database, }: HandlerOpts, prefix = "/api",):
         ctx.params.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const { worldId, } = ctx.query as { worldId?: string };

@@ -187,6 +187,7 @@ function buildChatUpdates(
       if (trimmed) { pin[key] = trimmed; }
       else { delete pin[key]; }
     };
+
     applyPinValue("provider", params.chatPin.provider,);
     applyPinValue("model", params.chatPin.model,);
     // Canonical `model` supersedes the legacy `modelId` alias on write.

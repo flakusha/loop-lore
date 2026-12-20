@@ -41,6 +41,7 @@ export function blogPostRoutes(opts: HandlerOpts, prefix = "/api",) {
           scheduled_at?: string | null;
           metadata?: Record<string, unknown>;
         };
+
         const post = await svc.createPost({
           author_id: userId,
           title: b.title,

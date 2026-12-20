@@ -59,6 +59,7 @@ const AUX_TELEMETRY_EVENT = "aux.call";
 function getLog() {
   return getLogger().child({ module: "aux-pipeline", },);
 }
+
 /**
  * Call the auxiliary model with the shared AUX policy.
  *

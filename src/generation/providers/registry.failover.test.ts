@@ -260,10 +260,12 @@ describeReal("Slice 9 — cache affinity", () => {
     const capConfig = configWith(["s9-notools", "s9-hasty",], {
       defaultModels: { "s9-notools": "m-notools", "s9-hasty": "m-hasty", },
     },);
+
     const capSignal = {
       ...AUTO_GEN,
       requiresCapabilities: ["tools",] as import("../routing/task-signal").TaskCapability[],
     };
+
     expect(names(buildFailoverList("s9-notools", capConfig, capSignal,),),).toEqual(["s9-hasty",],);
 
     // Budget gate: the hinted candidate is instance-pool exhausted, so
@@ -281,6 +283,7 @@ describeReal("Slice 9 — cache affinity", () => {
     const budgetConfig = configWith(["s9-exhausted", "s9-fresh",], {
       defaultModels: { "s9-exhausted": "m-exhausted", "s9-fresh": "m-fresh", },
     },);
+
     expect(names(buildFailoverList("s9-exhausted", budgetConfig, AUTO_GEN,),),).toEqual(["s9-fresh",],);
   });
 },);

@@ -67,6 +67,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             body.actorId,
             requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
           );
+
           if (typeof actorId !== "string") { return actorId; }
 
           // Per-world rpg_xp opt-in (FEAT-gate-xp): an explicit worldId that is
@@ -118,6 +119,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
               actorId,
               requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
             );
+
             if (typeof actorErr !== "string") { return actorErr; }
             const rows = await getXpHistory(deps, actorId, limit ? Number(limit,) : 50,);
             return jsonResponse({ entries: rows, },);
@@ -223,6 +225,7 @@ export function xpLootRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
                 body.actorId,
                 requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
               );
+
               if (typeof actorErr !== "string") { return actorErr; }
             }
 

@@ -58,6 +58,7 @@ export async function selectStaleRagDocuments(
     .orderBy("d.updated_at", "asc",)
     .limit(limit,)
     .execute();
+
   return rows.map((r,) => r.id);
 }
 
@@ -88,8 +89,10 @@ export async function backfillRagEmbeddings(
         documentId,
         reason: result.reason ?? "unknown",
       },);
+
       break;
     }
+
     reindexed++;
   }
 

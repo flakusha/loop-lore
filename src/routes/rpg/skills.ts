@@ -83,6 +83,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
             actorId,
             requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
           );
+
           if (typeof gate !== "string") { return gate; }
           const skills = await svc().getActorSkills(actorId, worldId,);
           return jsonResponse({ skills, },);
@@ -127,6 +128,7 @@ export function skillsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
         body.actorId,
         requestAuth(ctx,) as Parameters<typeof requireNsfwActorAccess>[2],
       );
+
       if (typeof userId !== "string") { return userId; }
       try {
         const skill = await svc().createSkill(ctx.body as never,);

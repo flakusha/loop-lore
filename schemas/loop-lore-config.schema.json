@@ -311,6 +311,11 @@
           "default": 300000,
           "description": "Send-message timeout in ms; covers one full assistant generation"
         },
+        "harnessRunsLimit": {
+          "type": "integer",
+          "default": 25,
+          "description": "Recent harness runs requested by the TUI harness view (bounded 1-200)"
+        },
         "sessionToken": {
           "type": "string",
           "description": "Bearer token for authenticated chat routes; omit to run anonymous against solo deployments."

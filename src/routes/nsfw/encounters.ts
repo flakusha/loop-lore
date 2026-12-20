@@ -169,6 +169,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
               userId,
               requestAuth(ctx,).userRole,
             );
+
             if (worldErr) { return worldErr; }
             const encounters = await encounterService.listEncounters(ctx.params.worldId,);
             // World list is party-scoped: only encounters the caller is a

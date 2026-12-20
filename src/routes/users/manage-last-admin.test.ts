@@ -144,8 +144,10 @@ describe("manageRoutes last-admin guard", () => {
           created_at: Date.now(),
           updated_at: Date.now(),
         },).execute();
+
         return docId;
       };
+
       const ownDoc = await seedDoc({ scope_user_id: target, },);
       const otherDoc = await seedDoc({ scope_user_id: otherId, },);
       const worldDoc = await seedDoc({ scope_world_id: "some-world", },);
@@ -153,6 +155,7 @@ describe("manageRoutes last-admin guard", () => {
       const res = await makeApp(fixture.db,).handle(
         new Request(`http://localhost/api/users/${target}`, { method: "DELETE", },),
       );
+
       expect(res.status,).toBe(204,);
 
       const remaining = await fixture.db.selectFrom("rag_documents",).select("id",).execute();

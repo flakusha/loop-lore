@@ -363,6 +363,7 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
     windowMs: QUERY_LIMIT_WINDOW_MS,
     maxRequests: QUERY_LIMIT_MAX_REQUESTS,
   },);
+
   const rag = resolveRagConfig(opts.config?.rag,);
   const uploadLimiter = opts.uploadLimiter ?? defaultUploadLimiter;
 
@@ -496,10 +497,12 @@ export function ragRoutes(opts: RagRouteOpts, prefix = "/api",) {
           status: HttpStatus.TooManyRequests,
           code: ErrorCode.TooManyRequests,
         },);
+
         const headers = new Headers(base.headers,);
         for (const [name, value,] of Object.entries(rateLimitHeaders(limit, limit.resetSec,),)) {
           headers.set(name, value,);
         }
+
         return new Response(base.body, { status: base.status, headers, },);
       }
 

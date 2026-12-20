@@ -52,6 +52,7 @@ function makeAppWithConfig(database: Kysely<DB>, config: Config, userRole: strin
     userId: userRole ? `test-user-${userRole}` : null,
     userRole,
   }));
+
   return app.use(providersRoutes({ database, config, },),);
 }
 
@@ -164,6 +165,7 @@ describe("providers routes", () => {
       const res = await makeAppWithConfig(db, profileCfg,).handle(
         new Request("http://localhost/api/providers/codex/restriction",),
       );
+
       expect(res.status,).toBe(200,);
       expect(await res.json(),).toMatchObject({ name: "codex", restriction: "coding-plan-restricted", },);
     });
@@ -180,6 +182,7 @@ describe("providers routes", () => {
       const res = await makeAppWithConfig(db, profileCfg,).handle(
         new Request("http://localhost/api/providers/no-such-provider/restriction",),
       );
+
       expect(res.status,).toBe(200,);
       const body = await res.json() as Record<string, unknown>;
       expect(body,).toMatchObject({ name: "no-such-provider", restriction: null, },);
@@ -190,6 +193,7 @@ describe("providers routes", () => {
       const res = await makeAppWithConfig(db, profileCfg, null,).handle(
         new Request("http://localhost/api/providers/codex/restriction",),
       );
+
       expect(res.status,).toBe(401,);
     });
   });

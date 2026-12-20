@@ -21,6 +21,7 @@ describe("urgency weights by TaskSignal", () => {
       candidate({ name: "fast", avgLatencyMs: 50, },),
       candidate({ name: "mid", avgLatencyMs: 300, },),
     ],);
+
     expect(result.primary?.name,).toBe("fast",);
     expect(result.fallbacks.map((f,) => f.name),).toEqual(["mid", "slow",],);
   });
@@ -32,6 +33,7 @@ describe("urgency weights by TaskSignal", () => {
       candidate({ name: "cheap", costPer1kTokens: 0.1, },),
       candidate({ name: "mid", costPer1kTokens: 1, },),
     ],);
+
     expect(result.primary?.name,).toBe("cheap",);
     expect(result.fallbacks.map((f,) => f.name),).toEqual(["mid", "pricey",],);
   });
@@ -42,6 +44,7 @@ describe("urgency weights by TaskSignal", () => {
       candidate({ name: "unknown-latency", },),
       candidate({ name: "known", avgLatencyMs: 800, },),
     ],);
+
     expect(interactive.primary?.name,).toBe("known",);
     expect(interactive.fallbacks.map((f,) => f.name),).toEqual(["unknown-latency",],);
 
@@ -49,6 +52,7 @@ describe("urgency weights by TaskSignal", () => {
       candidate({ name: "unknown-price", },),
       candidate({ name: "known", costPer1kTokens: 9, },),
     ],);
+
     expect(autoGen.primary?.name,).toBe("known",);
     expect(autoGen.fallbacks.map((f,) => f.name),).toEqual(["unknown-price",],);
   });

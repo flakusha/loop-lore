@@ -198,7 +198,8 @@
       "hint": "اترك الحقلين فارغين للتوجيه التلقائي. تثبيت مزود/نموذج لا يمنح أي إقرار بشروط الاستخدام.",
       "tosWarning": "تحذير: هذا المزود مقيّد بخطة ترميز للأسطح غير البرمجية بموجب شروط استخدام خطته. قد يفشل التوليد ما لم يمنح مشرف الإقرار باستخدام غير البرمجة له.",
       "tosAck": "أفهم أن هذا المزود مقيّد بالخطة للاستخدام خارج الدردشة وأريد حفظ التثبيت على أي حال.",
-      "tosBlocked": "أقرّ بقيود الخطة على المزود المثبّت قبل الحفظ."
+      "tosBlocked": "أقرّ بقيود الخطة على المزود المثبّت قبل الحفظ.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "نوع المحادثة",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "المزود المثبّت",
@@ -648,7 +648,12 @@
       "importInstead": "استيراد ملف إعدادات بدلاً من ذلك",
       "delete": "حذف",
       "confirmDelete": "تأكيد الحذف",
-      "deleteProvider": "حذف المزوّد {name}"
+      "deleteProvider": "حذف المزوّد {name}",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "مخطط المعرفة",
     "kgAssets": "الأصول",
@@ -3477,7 +3482,6 @@
     "install": "تثبيت التطبيق",
     "dismiss": "تجاهل مطالبة التثبيت"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

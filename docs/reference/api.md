@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-445 of 1179 operations have no `summary`/`description` in the spec; those rows render as `—`.
+448 of 1183 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -872,6 +872,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/proactive-messaging/reset-backoff | Reset proactive messaging backoff |
 | POST | /api/v1/proactive-messaging/send | Send a proactive message |
 | GET | /api/v1/providers | List active providers |
+| GET | /api/v1/providers/{name}/restriction | Resolve a provider name's ToS restriction |
 | POST | /api/v1/questions/{id}/answer | Answer an RPG question |
 | DELETE | /api/v1/quests/{id} | Abandon quest |
 | GET | /api/v1/quests/{id} | Get quest |

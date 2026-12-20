@@ -5,13 +5,13 @@
  *
  * API endpoints for locale information and message translations.
  */
-import type { DB, } from "../db/schema";
-import type { Kysely, } from "kysely";
 import { Elysia, t, } from "elysia";
-import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import type { Kysely, } from "kysely";
+import type { DB, } from "../db/schema";
 import { getLocaleInfo, getSupportedLocales, isUiLocaleSelection, } from "../i18n/locale-registry";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
+import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 import { requestAuth, } from "./http-utils/handler-context";
 
 /** */

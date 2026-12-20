@@ -30,6 +30,7 @@
   "LOGGING_LEVEL": "logging.level",
   "TUI_ENABLED": "tui.enabled",
   "TUI_SENDTIMEOUTMS": "tui.sendTimeoutMs",
+  "TUI_HARNESSRUNSLIMIT": "tui.harnessRunsLimit",
   "DOCS_ENABLED": "docs.enabled",
   "AGEGATE_ENABLED": "ageGate.enabled",
   "AGEGATE_MINIMUMAGE": "ageGate.minimumAge",

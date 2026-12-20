@@ -9,9 +9,9 @@
  */
 import { afterAll, describe, expect, test, } from "bun:test";
 import { loadConfig, } from "../../config/load";
-import { createLogger, setGlobalLogger, } from "../../logger";
 import type { Config, } from "../../config/schema";
 import type { ProviderInstanceConfig, } from "../../config/schema/providers";
+import { createLogger, setGlobalLogger, } from "../../logger";
 import { MockLLMProvider, } from "../../test-utils/mock-provider";
 import { callWithFailover, } from "../providers/call-with-failover";
 import {

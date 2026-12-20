@@ -198,7 +198,8 @@
       "hint": "Deja ambos en blanco para el enrutamiento automático. Fijar un proveedor/modelo no otorga ninguna aceptación de los ToS.",
       "tosWarning": "Advertencia: este proveedor está restringido por su plan de codificación para superficies que no son de programación según sus términos de servicio. La generación puede fallar a menos que un administrador haya concedido la aceptación para uso no relacionado con programación.",
       "tosAck": "Entiendo que este proveedor está restringido por el plan para uso fuera del chat y quiero guardar la fijación de todos modos.",
-      "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar."
+      "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
     },
     "convertToGroup": {
       "label": "Tipo de chat",
@@ -210,7 +211,6 @@
     "duplicateCharacterHint": "Start a new character from this one in the composer",
     "duplicateCharacterNeedsChat": "Select a chat to duplicate a character"
   },
-
   "actor": {
     "pin": {
       "provider": "Proveedor fijado",
@@ -648,7 +648,12 @@
       "importInstead": "Importar un archivo de configuración en su lugar",
       "delete": "Eliminar",
       "confirmDelete": "Confirmar eliminación",
-      "deleteProvider": "Eliminar el proveedor {name}"
+      "deleteProvider": "Eliminar el proveedor {name}",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number"
     },
     "knowledgeGraph": "Grafo de conocimiento",
     "kgAssets": "Activos",
@@ -3477,7 +3482,6 @@
     "install": "Instalar aplicación",
     "dismiss": "Descartar aviso de instalación"
   },
-
   "rag": {
     "title": "Knowledge",
     "scopeLabel": "World scope",

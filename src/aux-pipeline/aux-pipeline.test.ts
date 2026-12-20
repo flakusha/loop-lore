@@ -474,6 +474,7 @@ describe("callAux model-level expansion (Item 8)", () => {
           requested.push(req.model,);
           throw new Error(`model ${req.model} unavailable`,);
         }
+
         return base.complete(req,);
       },
     };
@@ -494,6 +495,7 @@ describe("callAux model-level expansion (Item 8)", () => {
           success: false,
           latencyMs: 900,
         },);
+
         await seedTelemetry(testDb.db, {
           task: "transition",
           provider: "mock",
@@ -632,6 +634,7 @@ describe("callAux model-level expansion (Item 8)", () => {
     }
   });
 });
+
 describe("callAux graceful failure", () => {
   test("returns null when no model role is resolved", async () => {
     // Minimal in-memory DB + empty config: resolveModelRole returns null.

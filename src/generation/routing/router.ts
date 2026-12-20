@@ -131,6 +131,7 @@ export function noteCascadeAffinity(provider: string, model: string,): void {
     noteCachedInputTokens(provider, model, 1,);
   }
 }
+
 /** Drop remembered hints. Test seam for isolated suites. */
 export function clearCachedInputTokens(): void {
   cacheHints.clear();

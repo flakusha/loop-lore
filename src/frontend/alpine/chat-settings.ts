@@ -105,6 +105,7 @@ async function flushChatPinRestriction(host: ChatPinHost,): Promise<void> {
     if (host._chatPinProvider.trim() === name) { return; }
   }
 }
+
 export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   ...ownershipActions,
   ...ownersActions,

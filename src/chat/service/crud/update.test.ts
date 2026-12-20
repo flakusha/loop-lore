@@ -818,6 +818,7 @@ describe("updateChat chatPin write path (autorouting pin write)", () => {
       actorId: "actor-unset",
       isGroupChat: false,
     },);
+
     return seen[0];
   }
 

@@ -52,6 +52,7 @@ function moduleBucket(sf,) {
  * @param records
  */
 export function aggregateModules(records,) {
+  /** @type {Record<string, { lf: number; lh: number }>} */
   const modules = {};
 
   for (const r of records) {

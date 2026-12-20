@@ -49,6 +49,7 @@ export async function reindexRagDocument(
     .select(["id", "status",],)
     .where("id", "=", documentId,)
     .executeTakeFirst();
+
   if (!doc) { return { documentId, status: "failed", chunks: 0, embeddingIds: [], reason: "not_found", }; }
 
   const chunks = await db
@@ -57,9 +58,11 @@ export async function reindexRagDocument(
     .where("document_id", "=", documentId,)
     .orderBy("chunk_index", "asc",)
     .execute();
+
   if (chunks.length === 0) {
     return { documentId, status: "failed", chunks: 0, embeddingIds: [], reason: "empty_content", };
   }
+
   if (chunks.length > MAX_REINDEX_CHUNKS) {
     return {
       documentId,
@@ -83,6 +86,7 @@ export async function reindexRagDocument(
       .set({ status: "failed", },)
       .where("id", "=", documentId,)
       .execute();
+
     return {
       documentId,
       status: "failed",
@@ -115,6 +119,7 @@ export async function reindexRagDocument(
           created_at: now,
         },)
         .execute();
+
       embeddingIds.push(chunk.id,);
     }
 

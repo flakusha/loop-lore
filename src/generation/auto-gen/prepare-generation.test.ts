@@ -139,6 +139,7 @@ describe("prepareGeneration group cascade pins (Slice 10)", () => {
       type: "group",
       gm_config: opts.chatPin ? JSON.stringify(opts.chatPin,) : null,
     } as never,);
+
     for (const actor of opts.actors) {
       await insertActors(db, actor.id, {
         id: actor.id,

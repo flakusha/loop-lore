@@ -158,6 +158,7 @@ describe("deleteChat cascade", () => {
         created_at: Date.now(),
         updated_at: Date.now(),
       },).execute();
+
       await db.insertInto("rag_chunks",).values({
         id: crypto.randomUUID(),
         document_id: docId,
@@ -167,8 +168,10 @@ describe("deleteChat cascade", () => {
         token_estimate: 1,
         created_at: Date.now(),
       },).execute();
+
       return docId;
     };
+
     const ownDoc = await seedDoc(chatId,);
     const otherDoc = await seedDoc(otherChatId,);
 

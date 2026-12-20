@@ -629,6 +629,7 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
       "edit-actor-pin-tos-warning-text": "",
       "edit-actor-pin-tos-ack": "",
     },);
+
     feHandler = (url,) =>
       url.includes("/restriction",)
         ? new Response(
@@ -677,6 +678,7 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
       "edit-actor-pin-tos-warning-text": "",
       "edit-actor-pin-tos-ack": "",
     },);
+
     feHandler = (url,) =>
       url.includes("/restriction",)
         ? new Response(JSON.stringify({ name: "tos-plain-prov", restriction: null, },), { status: 200, },)
@@ -702,6 +704,7 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
       "edit-actor-pin-tos-warning-text": "",
       "edit-actor-pin-tos-ack": "",
     },);
+
     feHandler = (url,) =>
       url.includes("/restriction",)
         ? new Response(
@@ -733,6 +736,7 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
       "edit-actor-pin-tos-warning-text": "",
       "edit-actor-pin-tos-ack": "",
     },);
+
     feHandler = (url,) =>
       url.includes("/restriction",)
         ? new Response(JSON.stringify({ name: "tos-race-plain-prov", restriction: null, },), { status: 200, },)
@@ -755,6 +759,7 @@ describeOrSkip("saveCharacterEdit actor-pin ToS warning", () => {
       "edit-actor-pin-tos-warning-text": "",
       "edit-actor-pin-tos-ack": "",
     },);
+
     feHandler = (url,) => {
       if (url.includes("/restriction",)) { throw new Error("offline",); }
       return new Response("{}", { status: 200, },);

@@ -142,6 +142,7 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
       return;
     }
   }
+
   const body = jsonBody({
     displayName: editField("edit-name",),
     description: editField("edit-desc",),

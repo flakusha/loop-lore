@@ -188,6 +188,7 @@ describe("loadCharacterGallery", () => {
     const slow = new Promise<Response>((resolve,) => {
       releaseSlow = resolve;
     },);
+
     Object.assign(globalThis, {
       fetch: async (url: string,) => {
         if (url.includes("/actors/a1/",)) { return slow; }

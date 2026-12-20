@@ -36,6 +36,7 @@ async function seedDoc(sourceId: string, text: string, model: string, embeddings
     sourceId,
     text,
   }, { model, embeddings, },);
+
   expect(result.status,).toBe("ingested",);
   return result.documentId;
 }
@@ -47,6 +48,7 @@ async function embeddingModels(documentId: string,): Promise<string[]> {
     .select("e.model as model",)
     .where("c.document_id", "=", documentId,)
     .execute();
+
   return rows.map((r,) => r.model);
 }
 
@@ -56,6 +58,7 @@ async function docStatus(documentId: string,): Promise<string | undefined> {
     .select("status",)
     .where("id", "=", documentId,)
     .executeTakeFirst();
+
   return row?.status;
 }
 
@@ -75,6 +78,7 @@ describe("rag embedding backfill (F3/B9)", () => {
       calls++;
       return fakeEmbed(text,);
     };
+
     const summary = await backfillRagEmbeddings(db, countingEmbed, { model: CURRENT, },);
     expect(summary,).toEqual({ reindexed: 1, failed: 0, },);
     // Only the stale document's chunk was embedded.
@@ -98,6 +102,7 @@ describe("rag embedding backfill (F3/B9)", () => {
       calls++;
       throw new Error("provider down",);
     };
+
     const summary = await backfillRagEmbeddings(db, downEmbed, { model: CURRENT, },);
     expect(summary,).toEqual({ reindexed: 0, failed: 1, },);
     // Stop-on-provider-down: exactly one attempt, the other stale doc untouched.

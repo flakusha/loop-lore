@@ -97,6 +97,7 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   const chatPin = actorPin.provider !== undefined || actorPin.model !== undefined
     ? actorPin
     : await readChatPin(database, chatId,);
+
   if (chatPin.provider !== undefined || chatPin.model !== undefined) {
     roleProvider = chatPin.provider;
     roleModel = chatPin.model;

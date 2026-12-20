@@ -1053,6 +1053,7 @@ describeOrSkip("cancelGeneration", () => {
     expect(apiCalls.some((c,) => c.url.includes("/harness/",)),).toBe(false,);
     expect(apiCalls.some((c,) => c.url === "/api/v1/generation/cancel"),).toBe(true,);
   });
+
   test("clears flags on acknowledgement", async () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ ok: true, },);
