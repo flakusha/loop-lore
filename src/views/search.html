@@ -226,12 +226,32 @@
         <!-- Empty state -->
         <div
           class="empty-state"
-          x-show="queried && !loading && !error && total() === 0"
+          x-show="showEmptyState()"
           data-testid="omni-search-empty"
         >
           <span class="icon">🔍</span>
-          <div class="title" x-text="noResultsLabel()"></div>
-          <div class="description">{{{t("search.emptyHint")}}}</div>
+          <div
+            class="title"
+            x-text="isActiveCategoryEmpty() ? activeEmptyLabel() : noResultsLabel()"
+            data-testid="omni-search-empty-title"
+          >
+          </div>
+          <div
+            class="description"
+            x-text="isDegradedEmpty() ? $t('search.degradedHint') : $t('search.emptyHint')"
+            data-testid="omni-search-empty-hint"
+          >
+          </div>
+          <button
+            x-show="surface !== 'everywhere'"
+            type="button"
+            class="btn btn-secondary"
+            x-on:click="selectSurface('everywhere')"
+            data-testid="omni-search-widen"
+            style="margin-top: var(--space-3)"
+          >
+            {{{t("search.widenToEverywhere")}}}
+          </button>
         </div>
 
         <!-- Results wrapper: aria-busy + dim on re-run (F-9) -->

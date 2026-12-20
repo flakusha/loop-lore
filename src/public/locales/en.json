@@ -2801,7 +2801,11 @@
       "clauseCap": "Too many clauses — extra clauses dropped",
       "unresolvedValue": "Unresolved value",
       "conflictingScope": "Conflicting scope — last surface filter wins"
-    }
+    },
+    "noResultsIn": "No {surface} results for \"{query}\"",
+    "widenToEverywhere": "Search everywhere",
+    "degradedHint": "Some query parts could not be applied; results may be incomplete.",
+    "noResultsInEmpty": "No {surface} results"
   },
   "reminders": {
     "menu": "Remind me",

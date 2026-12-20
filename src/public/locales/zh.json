@@ -3281,7 +3281,11 @@
       "clauseCap": "Too many clauses — extra clauses dropped",
       "unresolvedValue": "Unresolved value",
       "conflictingScope": "Conflicting scope — last surface filter wins"
-    }
+    },
+    "noResultsIn": "在{surface}中没有“{query}”的结果",
+    "widenToEverywhere": "在所有范围搜索",
+    "degradedHint": "部分查询条件无法应用，结果可能不完整。",
+    "noResultsInEmpty": "{surface}中没有结果"
   },
   "npc": {
     "relationshipsTab": "Relationships",

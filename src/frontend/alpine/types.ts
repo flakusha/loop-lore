@@ -312,6 +312,11 @@ export interface OmniSearchState {
   submit: () => Promise<void>;
   total: () => number;
   noResultsLabel: () => string;
+  surfaceLabel: () => string;
+  isActiveCategoryEmpty: () => boolean;
+  isDegradedEmpty: () => boolean;
+  showEmptyState: () => boolean;
+  activeEmptyLabel: () => string;
   run: () => Promise<void>;
   openChat: (chatId: string,) => void;
   openAsset: (assetId: string,) => void;

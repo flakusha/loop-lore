@@ -70,6 +70,11 @@ interface SearchState {
   submit(): Promise<void>;
   total(): number;
   noResultsLabel(): string;
+  surfaceLabel(): string;
+  isActiveCategoryEmpty(): boolean;
+  isDegradedEmpty(): boolean;
+  showEmptyState(): boolean;
+  activeEmptyLabel(): string;
   run(): Promise<void>;
   openChat(chatId: string,): void;
   openAsset(assetId: string,): void;
@@ -787,5 +792,73 @@ describe("omniSearch notice strip (U4b)", () => {
 
     expect(t.noticeGroups(),).toEqual([],);
     t.destroy();
+  });
+});
+
+describe("omniSearch active-category empty / degraded-empty (M2/M12)", () => {
+  test("active category empty shows category label and widen affordance state", async () => {
+    handler = async () => Response.json({ chats: [], messages: [], assets: [], characters: [], },);
+    const s = fresh();
+    s.q = "tavern";
+    s.surface = "messages";
+    await s.run();
+
+    expect(s.total(),).toBe(0,);
+    expect(s.isActiveCategoryEmpty(),).toBe(true,);
+    expect(s.showEmptyState(),).toBe(true,);
+    expect(s.surfaceLabel(),).toBe("Messages",);
+    expect(s.activeEmptyLabel(),).toBe('No Messages results for "tavern"',);
+    expect(s.isDegradedEmpty(),).toBe(false,);
+
+    await s.selectSurface("everywhere",);
+    expect(s.surface,).toBe("everywhere",);
+    expect(s.isActiveCategoryEmpty(),).toBe(false,);
+  });
+
+  test("browse-empty on a non-everywhere chip is a visible active-category empty state", async () => {
+    handler = async () => Response.json({ chats: [], messages: [], assets: [], characters: [], },);
+    const s = fresh();
+    s.surface = "assets";
+    await s.run();
+
+    expect(s.queried,).toBe("",);
+    expect(s.total(),).toBe(0,);
+    expect(s.showEmptyState(),).toBe(true,);
+    expect(s.isActiveCategoryEmpty(),).toBe(true,);
+    expect(s.activeEmptyLabel(),).toBe("No Assets results",);
+  });
+
+  test("degraded-empty is distinguished when notices accompany zero results", async () => {
+    handler = async () =>
+      Response.json({
+        chats: [],
+        messages: [],
+        assets: [],
+        characters: [],
+        notices: [{ code: "unsupported-field", field: "mime", surface: "assets", },],
+      },);
+
+    const s = fresh();
+    s.q = "mime:image/png";
+    s.surface = "assets";
+    await s.run();
+
+    expect(s.total(),).toBe(0,);
+    expect(s.isDegradedEmpty(),).toBe(true,);
+    expect(s.isActiveCategoryEmpty(),).toBe(true,);
+    expect(s.showEmptyState(),).toBe(true,);
+    expect(s.noticeGroups()[0]!.label,).toBe("Assets",);
+  });
+
+  test("everywhere zero-results is not active-category empty", async () => {
+    handler = async () => Response.json({ chats: [], messages: [], assets: [], characters: [], },);
+    const s = fresh();
+    s.q = "tavern";
+    await s.run();
+
+    expect(s.total(),).toBe(0,);
+    expect(s.showEmptyState(),).toBe(true,);
+    expect(s.isActiveCategoryEmpty(),).toBe(false,);
+    expect(s.isDegradedEmpty(),).toBe(false,);
   });
 });

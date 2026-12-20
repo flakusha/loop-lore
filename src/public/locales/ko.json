@@ -3281,7 +3281,11 @@
       "clauseCap": "Too many clauses — extra clauses dropped",
       "unresolvedValue": "Unresolved value",
       "conflictingScope": "Conflicting scope — last surface filter wins"
-    }
+    },
+    "noResultsIn": "\"{query}\"에 대한 {surface} 결과가 없습니다",
+    "widenToEverywhere": "전체에서 검색",
+    "degradedHint": "일부 쿼리 부분을 적용할 수 없어 결과가 불완전할 수 있습니다.",
+    "noResultsInEmpty": "{surface} 결과가 없습니다"
   },
   "npc": {
     "relationshipsTab": "Relationships",

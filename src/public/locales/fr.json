@@ -3281,7 +3281,11 @@
       "clauseCap": "Too many clauses — extra clauses dropped",
       "unresolvedValue": "Unresolved value",
       "conflictingScope": "Conflicting scope — last surface filter wins"
-    }
+    },
+    "noResultsIn": "Aucun résultat dans {surface} pour \"{query}\"",
+    "widenToEverywhere": "Chercher partout",
+    "degradedHint": "Certaines parties de la requête n'ont pas pu être appliquées ; les résultats peuvent être incomplets.",
+    "noResultsInEmpty": "Aucun résultat dans {surface}"
   },
   "npc": {
     "relationshipsTab": "Relationships",

@@ -497,6 +497,65 @@ globalThis.omniSearch = function(): OmniSearchState {
     },
 
     /**
+     * Localized label for the active surface filter.
+     * @returns {string}
+     */
+    surfaceLabel() {
+      switch (this.surface) {
+        case "chats":
+          return t("search.chats",);
+        case "messages":
+          return t("search.messages",);
+        case "assets":
+          return t("search.assets",);
+        case "characters":
+          return t("search.characters",);
+        default:
+          return t("search.scope.everywhere",);
+      }
+    },
+
+    /**
+     * True when a non-everywhere surface is selected and the run returned no hits.
+     * @returns {boolean}
+     */
+    isActiveCategoryEmpty() {
+      return this.surface !== "everywhere" && this.total() === 0;
+    },
+
+    /**
+     * True when the run returned no hits but backend notices indicate
+     * the query was partially degraded (parse/unsupported/conflict).
+     * @returns {boolean}
+     */
+    isDegradedEmpty() {
+      return this.total() === 0 && this.notices.length > 0;
+    },
+
+    /**
+     * Empty-state visibility: a completed query/browse run with zero hits.
+     * Includes browse mode (empty q + non-everywhere chip) which sets
+     * queried to "" but still completes a run.
+     * @returns {boolean}
+     */
+    showEmptyState() {
+      const ran = this.queried !== "" || (this.announcement !== "" && this.surface !== "everywhere");
+      return ran && !this.loading && !this.error && this.total() === 0;
+    },
+
+    /**
+     * Empty-state heading for an active-category miss.
+     * @returns {string}
+     */
+    activeEmptyLabel() {
+      if (this.queried === "") {
+        return t("search.noResultsInEmpty", { surface: this.surfaceLabel(), },);
+      }
+
+      return t("search.noResultsIn", { surface: this.surfaceLabel(), query: this.queried, },);
+    },
+
+    /**
      * Run the unified search for the current input (debounced by the view).
      * @returns {Promise<void>}
      */

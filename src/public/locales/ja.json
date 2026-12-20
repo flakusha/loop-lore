@@ -3281,7 +3281,11 @@
       "clauseCap": "Too many clauses — extra clauses dropped",
       "unresolvedValue": "Unresolved value",
       "conflictingScope": "Conflicting scope — last surface filter wins"
-    }
+    },
+    "noResultsIn": "\"{query}\" に一致する{surface}の結果はありません",
+    "widenToEverywhere": "すべてを検索",
+    "degradedHint": "クエリの一部を適用できなかったため、結果が不完全な可能性があります。",
+    "noResultsInEmpty": "{surface}の結果はありません"
   },
   "npc": {
     "relationshipsTab": "Relationships",
