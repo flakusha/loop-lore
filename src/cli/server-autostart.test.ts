@@ -209,6 +209,12 @@ describe("ensureLocalServer", () => {
     expect(fake.signals,).toEqual(["SIGTERM",],);
   });
 
+  test("opposite scheme answering → mismatch error, no spawn", async () => {
+    probe = async (url,) => url.startsWith("https://",);
+    await expect(ensureLocalServer({ apiBase: BASE, },),).rejects.toThrow(/Scheme mismatch/,);
+    expect(fake.spawns,).toHaveLength(0,);
+  });
+
   test("non-loopback base → no spawn and no probe", async () => {
     expect(await ensureLocalServer({ apiBase: "https://api.example.com", },),).toBeUndefined();
     expect(fake.spawns,).toHaveLength(0,);
@@ -244,7 +250,7 @@ describe("ensureLocalServer", () => {
 
   test("concurrent callers share one handle and one child", async () => {
     let calls = 0;
-    probe = async () => ++calls >= 2;
+    probe = async (url,) => url.startsWith(BASE,) && ++calls >= 2;
     const [first, second,] = await Promise.all([
       ensureLocalServer({ apiBase: BASE, },),
       ensureLocalServer({ apiBase: BASE, },),
@@ -256,7 +262,7 @@ describe("ensureLocalServer", () => {
 
   test("process exit handler kills only the spawned child", async () => {
     let calls = 0;
-    probe = async () => ++calls >= 2;
+    probe = async (url,) => url.startsWith(BASE,) && ++calls >= 2;
     const before = process.listenerCount("exit",);
     const handle = await ensureLocalServer({ apiBase: BASE, },);
     const listeners = process.listeners("exit",).slice(before,);
