@@ -19,6 +19,7 @@ import type {
   EnvironmentalEffect,
 } from "../../battle/panel";
 
+import { showBattleResultOverlay, } from "../../vn/battle-result-overlay";
 import type { ActionHandler, } from "./dispatch";
 
 export type { ActionHandler, };
@@ -76,6 +77,8 @@ function renderBattleFromPayload(
 
   const panel = ctx as { renderBattlePanel(view: BattleView,): void } | null;
   panel?.renderBattlePanel(view,);
+  // Terminal summary in VN mode: result overlay over the stage (no-op in chat).
+  if (summary) { showBattleResultOverlay(summary,); }
 }
 
 /**

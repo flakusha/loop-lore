@@ -53,4 +53,40 @@ describe("renderBattleEndCard", () => {
       "The dust settles over the field.",
     ],);
   });
+
+  test("folds the complete battle log into a disclosure", () => {
+    restore = installBattleDom();
+    const card = renderBattleEndCard({
+      battleId: "b1",
+      over: true,
+      winner: "player",
+      rounds: 3,
+      survivors: ["Hero",],
+      fallen: ["Ogre",],
+      lines: ["**Combat over - the party win!**",],
+    }, [
+      {
+        type: "attack",
+        damage: 8,
+        critical: false,
+        description: "Hero strikes the ogre.",
+        roll: { natural: 15, modifier: 3, total: 18, dc: 14, hit: true, criticalMiss: false, },
+      },
+      { type: "heal", damage: 3, critical: false, description: "<script>alert(1)</script>", },
+    ],);
+
+    const cardEl = card as unknown as FakeEl;
+    const details = cardEl.children.at(-1,)!;
+    expect(details.tagName,).toBe("DETAILS",);
+    expect(details.dataset.testid,).toBe("battle-end-card-log",);
+    expect(details.children[0]!.textContent,).toBe("Battle log (2)",);
+
+    const log = details.children[1]!;
+    expect(log.className,).toBe("battle-log",);
+    expect(log.children,).toHaveLength(2,);
+    expect(log.children[0]!.children[1]!.textContent,).toBe("Hero strikes the ogre.",);
+    expect(log.children[0]!.children[2]!.className,).toBe("battle-skill-check",);
+    // Hostile text stays text: the log renderer never assigns innerHTML.
+    expect(log.children[1]!.children[1]!.textContent,).toBe("<script>alert(1)</script>",);
+  });
 });

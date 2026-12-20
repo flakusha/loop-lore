@@ -427,6 +427,80 @@
   }
 }
 
+/* ── Battle Result Overlay (terminal summary over the VN stage) ── */
+.vn-battle-result-overlay {
+  position: absolute;
+  inset: auto var(--space-3, 0.75rem) var(--space-3, 0.75rem);
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.vn-battle-result-card {
+  pointer-events: auto;
+  width: min(100%, 32rem);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-3, 0.75rem) var(--space-4, 1rem);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 35%);
+  animation: vn-battle-result-in 220ms ease-out;
+}
+
+.vn-battle-result-card.is-victory {
+  border-color: var(--accent-success, #4ade80);
+}
+
+.vn-battle-result-card.is-defeat {
+  border-color: var(--accent-red);
+}
+
+.vn-battle-result-title {
+  margin: 0 0 var(--space-1, 0.25rem);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.vn-battle-result-line {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.vn-battle-result-prose {
+  margin: var(--space-1, 0.25rem) 0 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.vn-battle-result-close {
+  margin-top: var(--space-2, 0.5rem);
+}
+
+.vn-battle-result-overlay[data-reduced-motion="true"] .vn-battle-result-card {
+  animation: none;
+}
+
+@keyframes vn-battle-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vn-battle-result-card {
+    animation: none;
+  }
+}
+
 /* ── Loading Indicator ──────────────────────────────────── */
 
 .vn-loading-indicator {
@@ -1078,6 +1152,51 @@
 
 .battle-log-text {
   color: var(--text-primary);
+}
+
+/* End-of-battle card: deterministic lines, optional prose, folded full log. */
+.battle-end-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 0.25rem);
+  margin-top: var(--space-3, 0.75rem);
+  padding: var(--space-3, 0.75rem);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+}
+
+.battle-end-card-line {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.battle-end-card-prose {
+  margin: var(--space-1, 0.25rem) 0 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.battle-end-card-log {
+  margin-top: var(--space-2, 0.5rem);
+}
+
+.battle-end-card-log-toggle {
+  cursor: pointer;
+  padding: var(--space-1, 0.25rem) 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.battle-end-card-log-toggle:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.battle-end-card-log .battle-log {
+  max-height: 14rem;
+  margin-top: var(--space-1, 0.25rem);
 }
 
 /* Skill-check chip: dice face, roll math and outcome. */
