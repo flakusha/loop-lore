@@ -1019,6 +1019,21 @@ describeOrSkip("cancelGeneration", () => {
     expect(host.toasts.length,).toBe(1,);
   });
 
+  test("clears the cursor of the cancelled chat even when the user switches chats mid-request", async () => {
+    stubGlobals(null,);
+    const host = genHost();
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "7",);
+    sessionStore.setItem("loop-lore:gen:chat:chat-2:lastSeq", "3",);
+    genHandler = () => {
+      host.activeChat = "chat-2";
+      return jsonRes({ ok: true, },);
+    };
+
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-2:lastSeq",),).toBe("3",);
+  });
+
   test("clears the persisted cursor so a fresh generation replays from id 1", async () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ ok: true, },);

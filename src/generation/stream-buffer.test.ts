@@ -104,9 +104,10 @@ describe("global stream buffer store", () => {
     expect(getBuffer("chat-y",),).toBeUndefined();
   });
 
-  test("scheduleBufferCleanup does not throw", () => {
+  test("scheduleBufferCleanup removes the buffer after the ttl", async () => {
     getOrCreateBuffer("chat-z",);
-    expect(() => scheduleBufferCleanup("chat-z",)).not.toThrow();
-    removeBuffer("chat-z",);
+    scheduleBufferCleanup("chat-z", 0,);
+    await new Promise((resolve,) => setTimeout(resolve, 10,));
+    expect(getBuffer("chat-z",),).toBeUndefined();
   });
 });

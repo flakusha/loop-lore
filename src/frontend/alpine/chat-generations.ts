@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 390
 import type {
   ChatState,
 } from "./types";
@@ -367,6 +368,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       return;
     }
 
+    const chatId = this.activeChat;
+
     try {
       const response = await apiFetch("/api/v1/generation/cancel", {
         method: "POST",
@@ -375,7 +378,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         },
         body: jsonBody(
           {
-            chatId: this.activeChat,
+            chatId,
             reason: "user_cancel",
             source: "user",
             detail: "User cancelled generation",
@@ -405,12 +408,9 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       // the next message load renders the persisted draft.
       this.isGenerating = false;
       this.activeAttemptId = null;
-      const cancelledChatId = this.activeChat;
-      cancelSseReconnect(cancelledChatId ?? "",);
-      if (cancelledChatId) {
-        sseConnectTokens.delete(cancelledChatId,);
-        clearSseLastSeq(cancelledChatId,);
-      }
+      cancelSseReconnect(chatId,);
+      sseConnectTokens.delete(chatId,);
+      clearSseLastSeq(chatId,);
 
       this._generationEventSource?.close();
       this._generationEventSource = null;
