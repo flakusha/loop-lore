@@ -146,10 +146,19 @@ export interface ExtractPdfOptions {
 async function ocrPdfText(
   pdfPath: string,
   dir: string,
-  timeoutMs: number,
+  deadlineMs: number,
   maxOcrPages: number,
   which?: ExtractPdfOptions["which"],
 ): Promise<string> {
+  // One total extraction deadline (not per-page): every sub-binary gets
+  // only the time left, so 50 OCR pages cannot stretch a 30 s budget
+  // into 25 minutes of subprocess work.
+  const remainingMs = (): number => {
+    const remaining = deadlineMs - Date.now();
+    if (remaining <= 0) { throw new RagExtractError("PDF extraction timed out",); }
+    return remaining;
+  };
+
   const pdftoppm = which ? findBinary("pdftoppm", { which, },) : findBinary("pdftoppm",);
   if (!pdftoppm) {
     throw new RagExtractError(
@@ -165,7 +174,23 @@ async function ocrPdfText(
   }
 
   const pagePrefix = join(dir, "page",);
-  await runCapture(pdftoppm, ["-png", "-r", "150", pdfPath, pagePrefix,], timeoutMs,);
+  // Page-range + scale caps: without them a small PDF declaring huge
+  // page counts/dimensions renders unbounded PNGs before the slice.
+  await runCapture(pdftoppm, [
+    "-png",
+    "-r",
+    "150",
+    "-f",
+    "1",
+    "-l",
+    String(maxOcrPages,),
+    "-scale-to-x",
+    "2000",
+    "-scale-to-y",
+    "-1",
+    pdfPath,
+    pagePrefix,
+  ], remainingMs(),);
   const pages = (await fs.readdir(dir,))
     .filter((name,) => name.startsWith("page-",) && name.endsWith(".png",))
     .sort()
@@ -173,7 +198,7 @@ async function ocrPdfText(
 
   const texts: string[] = [];
   for (const page of pages) {
-    const text = await runCapture(tesseract, [join(dir, page,), "stdout",], timeoutMs,);
+    const text = await runCapture(tesseract, [join(dir, page,), "stdout",], remainingMs(),);
     if (text.trim() !== "") { texts.push(text.trim(),); }
   }
 
@@ -211,9 +236,16 @@ export async function extractPdfText(
     await fs.writeFile(pdfPath, bytes,);
     await runCapture(pdftotext, ["-layout", pdfPath, txtPath,], timeoutMs,);
 
-    let text = await fs.readFile(txtPath, "utf8",).catch(() => "");
+    // Size-check on disk first: a compressible PDF can expand far past
+    // the cap, and reading it whole would load the bomb into memory.
+    const txtStat = await fs.stat(txtPath,).catch(() => undefined);
+    if (txtStat !== undefined && txtStat.size > MAX_EXTRACTED_TEXT_BYTES) {
+      throw new RagExtractError("Extracted PDF text exceeds the extraction limit",);
+    }
+
+    let text = txtStat === undefined ? "" : await fs.readFile(txtPath, "utf8",).catch(() => "");
     if (text.trim() === "") {
-      text = await ocrPdfText(pdfPath, dir, timeoutMs, maxOcrPages, options.which,);
+      text = await ocrPdfText(pdfPath, dir, Date.now() + timeoutMs, maxOcrPages, options.which,);
     }
 
     if (text.trim() === "") {

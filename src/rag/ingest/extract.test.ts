@@ -7,6 +7,9 @@
  * real pdftotext extraction is probe-gated like other binary tests.
  */
 import { describe, expect, test, } from "bun:test";
+import fs from "node:fs/promises";
+import { join, } from "node:path";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   extractPdfText,
   RagExtractError,
@@ -110,3 +113,52 @@ test.skipIf(!HAS_OCR,)("OCR path extracts text from a blank/raster PDF (probe-ga
   const text = await extractPdfText(makePdf("",),);
   expect(text.trim(),).not.toBe("",);
 },);
+
+describe("extractPdfText resource bounds (stub binaries)", () => {
+  async function stubExact(name: string, body: string, dir: string,): Promise<string> {
+    const scriptPath = join(dir, name,);
+    await fs.writeFile(scriptPath, `#!/bin/sh\n${body}\n`, { mode: 0o755, },);
+    return scriptPath;
+  }
+
+  test("OCR render is page-range and scale bounded", async () => {
+    const dir = await fs.mkdtemp(join(appTmpRoot("rag-extract-test",), "stub-",),);
+    try {
+      const argsFile = join(dir, "pdftoppm-args.txt",);
+      const pdftotext = await stubExact("pdftotext", 'while [ $# -gt 1 ]; do shift; done\n: > "$1"', dir,);
+      const pdftoppm = await stubExact(
+        "pdftoppm",
+        `for a in \"$@\"; do echo \"$a\"; done > ${argsFile}\nwhile [ $# -gt 1 ]; do shift; done\nprintf x > \"$1-1.png\"`,
+        dir,
+      );
+
+      const tesseract = await stubExact("tesseract", "echo ocr text", dir,);
+      const which = (name: string,): string | null =>
+        ({ pdftotext, pdftoppm, tesseract, } as Record<string, string>)[name] ?? null;
+
+      const text = await extractPdfText(PDF_BYTES, { which, maxOcrPages: 7, },);
+      expect(text,).toBe("ocr text",);
+      const args = await fs.readFile(argsFile, "utf8",);
+      expect(args,).toContain("-l\n7",);
+      expect(args,).toContain("-scale-to-x\n2000",);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("slow OCR binary is cut by the total deadline", async () => {
+    const dir = await fs.mkdtemp(join(appTmpRoot("rag-extract-test",), "stub-",),);
+    try {
+      const pdftotext = await stubExact("pdftotext", 'while [ $# -gt 1 ]; do shift; done\n: > "$1"', dir,);
+      const pdftoppm = await stubExact("pdftoppm", "exec sleep 5", dir,);
+      const tesseract = await stubExact("tesseract", "echo never", dir,);
+      const which = (name: string,): string | null =>
+        ({ pdftotext, pdftoppm, tesseract, } as Record<string, string>)[name] ?? null;
+
+      await expect(extractPdfText(PDF_BYTES, { which, timeoutMs: 250, },),)
+        .rejects.toThrow(RagExtractError,);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, },);
+    }
+  });
+});
