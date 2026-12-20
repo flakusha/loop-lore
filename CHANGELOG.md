@@ -13,7 +13,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **RAG retrieval scope hardening** — retrieval matching is now NULL-tolerant (world documents surface in prompts, other tenants stamped documents stay excluded), `public` documents are visible instance-wide within their world, `/rag-search` and the retrieve/document routes scope to the caller (chat documents are no longer readable by world access alone), and retrieved chunks enter the prompt framed as untrusted data with forged boundary closers neutralized.
 - **RAG uploads now embed in production** — the production mount wires the embedding provider into the RAG upload route (previously lexical-only), chat-scoped uploads prefix their source id with the chat id so identical filenames in different chats cannot collide, and uploads are rate-limited per user (10/min, 429 with `Retry-After`).
 
-
 ### Added
 
 - **RAG producers for assets and OpenWebUI knowledge (F5):** uploaded assets now mirror their alt text and filename into the RAG store as a user-scoped document (world/chat scope stamped only from active asset links, removed on asset delete, refreshed on alt-text edits), the dropped free-text note source kind is gone (RQ-2), and the OpenWebUI knowledge re-embed gains a production caller that ingests record text with rebuilt embeddings under an explicit opt-in (source vectors are never imported).
@@ -132,13 +131,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
-<<<<<<< .tmp/m.branch
 - **RAG knowledge panel** (`/views/rag`): minimal upload/search/status surface over the F6 routes - paginated metadata document list per world scope, scoped `POST /rag/query` search box, text upload, and the ephemeral (always-empty v1) history read; query text is never persisted client-side.
-||||||| .tmp/m.base
-=======
-- **RAG configuration section (`rag`):** retrieval and ingest knobs are now operator-configurable instead of hardcoded constants — enable flag, `topK`/`minScore`/`maxTokens`, rerank toggle, chunk size/overlap, fusion weights, upload size and per-document chunk budgets, per-user upload/query rate buckets, and a per-call retrieval deadline (2000 ms, the unified-search cap ceiling). Every field has an env override (`RAG_*`) and defaults reproduce the previous behaviour exactly; disabling RAG leaves prompts byte-identical. The rag prompt-section budget also honours the per-world context-share ratio like lore/memory.
-
->>>>>>> .tmp/m.upstream
+- **RAG configuration section (`rag`):** retrieval and ingest knobs are now operator-configurable instead of hardcoded constants - enable flag, `topK`/`minScore`/`maxTokens`, rerank toggle, chunk size/overlap, fusion weights, upload size and per-document chunk budgets, per-user upload/query rate buckets, and a per-call retrieval deadline (2000 ms, the unified-search cap ceiling). Every field has an env override (`RAG_*`) and defaults reproduce the previous behaviour exactly; disabling RAG leaves prompts byte-identical. The rag prompt-section budget also honours the per-world context-share ratio like lore/memory.
 - **Opt-in perceptual hash for image assets:** `assets.perceptualHash` (`ASSETS_PERCEPTUALHASH`, default off) stores a versioned 8x8 dHash (`dhash8x8:v1:<hex>`) on uploaded image assets as a similarity signal only - never part of the SHA-256 dedup key - skipping encrypted assets and backfilling a NULL hash on a dedupe hit, while a decode failure or the bounded timeout leaves the upload intact with a NULL value.
 - **Admin audit-log export and 365-day retention purge:** `GET /api/admin/audit/export?format=json|csv` (admin.system only, plus the NSFW capability for nsfw.gate.* filters) exports an explicit field allowlist with inline secrets/PII scrubbed and raw payload columns (meta, user/session/request ids) never selected; `runAuditRetentionPurge` in `src/logger/audit-retention.ts` purges audit rows older than 365 days via the chunked log-retention pass.
 
