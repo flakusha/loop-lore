@@ -316,7 +316,12 @@ async function readPayload(
   policy: WorkflowBindingConfig["bindingPolicy"],
   loadSnapshot: () => Promise<ObjectInfoSnapshot>,
 ): Promise<{ ok: true; payload: WorkflowPayload; unreferencedLive?: string[] } | { ok: false; reason: string }> {
-  const text = await readFile(path, "utf8",);
+  let text: string;
+  try {
+    text = await readFile(path, "utf8",);
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error,), };
+  }
   const graph = jsonParseOr<unknown>(text, undefined,);
   if (graph === undefined) { return { ok: false, reason: "not valid JSON", }; }
   let format: string | undefined;

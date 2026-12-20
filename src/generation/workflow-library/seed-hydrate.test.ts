@@ -12,7 +12,7 @@ import { Database, } from "bun:sqlite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { DB, } from "../../db/schema";
@@ -163,6 +163,32 @@ describe("seedWorkflowLibrary", () => {
     const reasons = Object.fromEntries(outcome.skipped.map((s,) => [s.id, s.reason,]),);
     expect(reasons.notjson,).toBe("not valid JSON",);
     expect(reasons.deadnode,).toContain("2",);
+  });
+
+  it("skips an unreadable file without failing the whole seed", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-unreadable-",),);
+    try {
+      await writeFile(
+        join(dir, "good-readable.json",),
+        JSON.stringify({
+          "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "{{model}}", }, },
+          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
+        },),
+      );
+      await symlink(
+        join(dir, "missing-target.json",),
+        join(dir, "missing-read.json",),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual(["good-readable",],);
+
+      const reasons = Object.fromEntries(outcome.skipped.map((s,) => [s.id, s.reason,]),);
+      expect(reasons["missing-read"],).toContain("missing-read.json",);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
   });
 
   it("skips Note-only stubs and video fragments, but keeps annotated image graphs", async () => {
