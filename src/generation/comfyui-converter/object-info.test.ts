@@ -9,9 +9,8 @@
  * SaveImageAdvanced); integration cases read the pinned fixture
  * snapshot in `fixtures/object-info.json` with a fresh parse per test.
  *
- * FINDING (no red test, suite stays green): `snapshotOf` throws a bare
- * TypeError when a live entry lacks `input` (object-info.ts:290-291) —
- * see FIXED-next-wave-1221u-C.md for the minimal repro.
+ * Missing or null `input` on a live entry is tolerated: `snapshotOf`
+ * guards the dereference and synthesizes empty input_order groups.
  */
 import { describe, expect, it, } from "bun:test";
 import { readFileSync, } from "node:fs";
@@ -144,6 +143,25 @@ describe("snapshotOf", () => {
 
   it("returns an empty snapshot for an empty payload", () => {
     expect(snapshotOf({},),).toEqual({},);
+  });
+
+  it("tolerates a live entry missing input entirely", () => {
+    const snapshot = snapshotOf({ Foo: {}, } as never,);
+    expect(snapshot.Foo?.input?.required,).toBeUndefined();
+    expect(snapshot.Foo?.input?.optional,).toBeUndefined();
+    expect(snapshot.Foo?.input_order,).toEqual({ required: [], optional: [], },);
+  });
+
+  it("tolerates null input and a null entry at the same dereference site", () => {
+    expect(snapshotOf({ Foo: { input: null, }, } as never,).Foo?.input_order,).toEqual({ required: [], optional: [], },);
+    expect(snapshotOf({ Foo: null, } as never,).Foo?.input_order,).toEqual({ required: [], optional: [], },);
+  });
+
+  it("tolerates input = {} and optional-only input", () => {
+    expect(snapshotOf({ Foo: { input: {}, }, },).Foo?.input_order,).toEqual({ required: [], optional: [], },);
+    const optOnly = snapshotOf({ Foo: { input: { optional: { denoise: ["FLOAT",], }, }, }, },);
+    expect(optOnly.Foo?.input?.required,).toBeUndefined();
+    expect(optOnly.Foo?.input_order,).toEqual({ required: [], optional: ["denoise",], },);
   });
 });
 

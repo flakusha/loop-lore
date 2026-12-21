@@ -278,21 +278,28 @@ export function phantomWidgets(className: string,): readonly string[] {
  * the snapshot’s `unknown[]` spec type — all dropped here. The snapshot
  * keeps `input` verbatim (COMBO option lists and bounds included) and
  * synthesizes `input_order` from declaration key order, which positional
- * widget mapping falls back to.
+ * widget mapping falls back to. A live entry missing `input` (or null)
+ * projects to an empty `input`/`input_order` rather than throwing, matching
+ * `orderedInputs`/`inputSpec` on the same malformed shape.
  * @param info - Live node info keyed by class name
  * @returns {ObjectInfoSnapshot}
  */
 export function snapshotOf(
-  info: Readonly<Record<string, { input: { required?: Record<string, unknown>; optional?: Record<string, unknown> } }>>,
+  info: Readonly<
+    Record<
+      string,
+      { input?: { required?: Record<string, unknown>; optional?: Record<string, unknown> } | null } | null | undefined
+    >
+  >,
 ): ObjectInfoSnapshot {
   const snapshot: Record<string, ObjectInfoSnapshot[string]> = {};
   for (const [name, entry,] of Object.entries(info,)) {
-    const required = Object.keys(entry.input.required ?? {},);
-    const optional = Object.keys(entry.input.optional ?? {},);
+    const required = Object.keys(entry?.input?.required ?? {},);
+    const optional = Object.keys(entry?.input?.optional ?? {},);
     snapshot[name] = {
       input: {
-        required: entry.input.required as Record<string, readonly unknown[]> | undefined,
-        optional: entry.input.optional as Record<string, readonly unknown[]> | undefined,
+        required: entry?.input?.required as Record<string, readonly unknown[]> | undefined,
+        optional: entry?.input?.optional as Record<string, readonly unknown[]> | undefined,
       },
       input_order: { required, optional, },
     };
