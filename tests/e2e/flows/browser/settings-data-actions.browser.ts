@@ -76,13 +76,7 @@ describe("Settings data actions E2E", () => {
     }
   }, 60_000,);
 
-  // SKIPPED: this spec cannot load while src/search has both the monolith
-  // dsl.ts and the dsl/ split; "./dsl" resolves to the stale monolith, so
-  // suggest.ts throws "Export named 'DSL_MAX_VALUE_LENGTH' not found" at
-  // import time and the whole file errors before any test runs. The SMK
-  // supply is already in place (helpers/browser-server.ts initSmk +
-  // helpers/server.ts throwaway default). Unskip once the split lands.
-  test.skip("keys tab: generating a key via the form persists an active actor key", async () => {
+  test("keys tab: generating a key via the form persists an active actor key", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page,);
     const keyName = `E2E Gen Key ${Date.now()}`;
@@ -126,8 +120,7 @@ describe("Settings data actions E2E", () => {
     }
   }, 60_000,);
 
-  // SKIPPED: same src/search file-load blocker as the generate test above.
-  test.skip("keys tab: revoking a key from the list marks it revoked", async () => {
+  test("keys tab: revoking a key from the list marks it revoked", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page,);
     const keyName = `E2E Revoke Key ${Date.now()}`;
@@ -147,7 +140,8 @@ describe("Settings data actions E2E", () => {
 
       await modal.locator("button.btn-primary",).click();
       expect((await createRes).ok(),).toBe(true,);
-      const keyRow = page.locator("[data-testid='settings-keys'] div",).filter({ hasText: keyName, },).last();
+      const keyRow = page.locator("[data-testid='settings-keys'] .space-y-2 > div",).filter({ hasText: keyName, },)
+        .first();
       await keyRow.waitFor({ state: "visible", timeout: 15_000, },);
 
       // Revoke through the list → confirmation modal.
