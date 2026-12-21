@@ -62,6 +62,10 @@ function stubAsyncStore(): AsyncStore {
 // loadConfig() runs template expansion, which logs through getLogger();
 // the app route modules no longer initialize a root logger as a side effect.
 createLogger({ level: "error", },);
+// This build-time generator boots the route surface but never serves traffic.
+// Solo auth (the default when AUTH_REQUIRED is unset) is allowed only in dev
+// run mode, so mirror `bun dev` instead of demanding a production JWT secret.
+process.env.LOOP_LORE_RUN_MODE ??= "dev";
 const config = loadConfig();
 const asyncStore = stubAsyncStore();
 const { db, } = await createTestDb() as unknown as { db: Kysely<DB> };

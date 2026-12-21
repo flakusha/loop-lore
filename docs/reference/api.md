@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-448 of 1185 operations have no `summary`/`description` in the spec; those rows render as `—`.
+449 of 1187 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -774,6 +774,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/messages/{id}/translations | Translate a message on demand |
 | GET | /api/v1/messages/{id}/translations/{locale} | — |
 | GET | /api/v1/messages/{id}/variant | — |
+| PATCH | /api/v1/messages/{id}/variant | — |
 | GET | /api/v1/messages/{id}/variants | — |
 | PUT | /api/v1/messages/{id}/visibility | — |
 | GET | /api/v1/messages/quick-emojis | Get available quick emoji list |
@@ -1078,6 +1079,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/worlds/{worldId}/autonomy | Get the autonomy config for a world |
 | PUT | /api/v1/worlds/{worldId}/autonomy/actor/{actorId} | Set a character's autonomy pacing override |
 | POST | /api/v1/worlds/{worldId}/autonomy/control | Pause, resume, or single-step a world's autonomy loop |
+| GET | /api/v1/worlds/{worldId}/autonomy/events | List a world's recent NPC action events |
 | GET | /api/v1/worlds/{worldId}/avatars/config/{actorId} | Get world avatar config |
 | PUT | /api/v1/worlds/{worldId}/avatars/config/{actorId} | Update world avatar config |
 | GET | /api/v1/worlds/{worldId}/chats | List world chats |
