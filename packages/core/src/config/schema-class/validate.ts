@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 267
-// Measured 267 code lines (2026-12-20): config validation rules share one pass.
+// size-allow: 325
+// Measured 325 code lines (2026-12-21): config validation rules share one pass.
 
 // src/config/schema-class/validate.ts — config validation
 import { AUTOROUTE_SCENARIOS, type Config, PROVIDER_AUTH_MODES, type ProviderInstanceConfig, } from "../schema";
