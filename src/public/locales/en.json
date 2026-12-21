@@ -3249,7 +3249,14 @@
     "statusDisabled": "Disabled",
     "repoAccess": {
       "status": "Repo access:",
-      "approvals": "Approvals live in the pending escalations section below (read-only here)."
+      "approvals": "Approvals live in the pending escalations section below (read-only here).",
+      "toggle": {
+        "enable": "Enable repo access",
+        "disable": "Disable repo access"
+      },
+      "confirm": {
+        "body": "Changing repo access affects whether harness runs can read and modify this repository. Confirm to apply this change."
+      }
     },
     "settingsLoadFailed": "Could not load harness settings.",
     "errorLoadSettings": "Could not load harness settings.",

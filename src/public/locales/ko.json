@@ -2968,7 +2968,14 @@
     },
     "repoAccess": {
       "status": "Repo access:",
-      "approvals": "Approvals live in the pending escalations section below (read-only here)."
+      "approvals": "Approvals live in the pending escalations section below (read-only here).",
+      "toggle": {
+        "enable": "리포지토리 접근 활성화",
+        "disable": "리포지토리 접근 비활성화"
+      },
+      "confirm": {
+        "body": "리포지토리 접근을 변경하면 하네스 실행이 이 리포지토리를 읽고 수정할 수 있는지 여부가 달라집니다. 변경을 적용하려면 확인하세요."
+      }
     },
     "assistant": {
       "title": "Harness",

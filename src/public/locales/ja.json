@@ -2968,7 +2968,14 @@
     },
     "repoAccess": {
       "status": "Repo access:",
-      "approvals": "Approvals live in the pending escalations section below (read-only here)."
+      "approvals": "Approvals live in the pending escalations section below (read-only here).",
+      "toggle": {
+        "enable": "リポジトリアクセスを有効にする",
+        "disable": "リポジトリアクセスを無効にする"
+      },
+      "confirm": {
+        "body": "リポジトリアクセスを変更すると、ハーネス実行がこのリポジトリの読み書きを行えるかどうかが変わります。変更を適用するには確認してください。"
+      }
     },
     "assistant": {
       "title": "Harness",

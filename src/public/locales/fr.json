@@ -2968,7 +2968,14 @@
     },
     "repoAccess": {
       "status": "Repo access:",
-      "approvals": "Approvals live in the pending escalations section below (read-only here)."
+      "approvals": "Approvals live in the pending escalations section below (read-only here).",
+      "toggle": {
+        "enable": "Activer l'accès au dépôt",
+        "disable": "Désactiver l'accès au dépôt"
+      },
+      "confirm": {
+        "body": "Modifier l'accès au dépôt contrôle si les exécutions du harness peuvent lire et modifier ce dépôt. Confirmez pour appliquer ce changement."
+      }
     },
     "assistant": {
       "title": "Harness",

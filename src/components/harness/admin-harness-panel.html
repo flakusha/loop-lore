@@ -280,7 +280,9 @@
         @click="toggleHarnessRepoAccess()"
         data-testid="harness-repo-access-toggle"
       >
-        <span x-text="harnessRepoAccessEnabled ? t('common.disable') : t('common.enable')"></span>
+        <span
+          x-text="harnessRepoAccessEnabled ? t('harness.repoAccess.toggle.disable') : t('harness.repoAccess.toggle.enable')"
+        ></span>
       </button>
       <span x-text="t('harness.repoAccess.approvals')"></span>
     </div>
@@ -538,14 +540,15 @@
       <div style="background: var(--bg-primary, #1b1f27); border: 1px solid var(--border-default); border-radius: 8px; padding: var(--space-5); max-width: 460px; width: 90%">
         <h3 style="font-size: 15px; font-weight: 600; margin: 0 0 var(--space-3)">
           <span x-text="t('harness.repoAccess.status')"></span>
-          <span x-text="harnessRepoAccessIntent ? t('common.enable') : t('common.disable')"></span>
+          <span
+            x-text="harnessRepoAccessIntent ? t('harness.repoAccess.toggle.enable') : t('harness.repoAccess.toggle.disable')"
+          ></span>
         </h3>
         <p
           style="font-size: 13px; line-height: 1.5; margin: 0 0 var(--space-2)"
           data-testid="harness-repo-access-modal-body"
         >
-          <span x-text="t('modals.areYouSure')"></span>
-          <span x-text="t('modals.thisCannotBeUndone')"></span>
+          <span x-text="t('harness.repoAccess.confirm.body')"></span>
         </p>
         <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 var(--space-4)">
           {{{t("harness.repoAccess.approvals")}}}
