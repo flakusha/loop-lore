@@ -2,11 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Tests for blender-gen-route.ts — idempotencyKey passthrough and the
- * capability-unavailable (501) mapping.
- *
- * Scope: route-boundary behavior only. The dispatch seam is mocked so no
- * honkbox I/O occurs.
+ * Tests for blender-gen-route.ts - backend resolution, idempotencyKey
+ * passthrough and the dispatch status mapping.
  */
 import { beforeEach, expect, it, mock, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -20,13 +17,19 @@ import { HonkboxBlenderUnavailableError, } from "../integrations/honkbox/blender
 import { HonkboxCapabilityUnavailableError, } from "../integrations/honkbox/provider";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, } from "../test-utils/insert-helpers";
+import * as realBlenderBackend from "./blender-backend";
 import type * as blenderGenRoute from "./blender-gen-route";
-import * as realBlenderDispatch from "./honkbox-blender-dispatch";
 
-/** Dispatch calls captured at the route boundary. */
-const dispatchCalls: Array<Record<string, unknown>> = [];
-/** When set, the mocked dispatch throws this (failure paths). */
+/** Submit calls captured at the backend boundary. */
+const submitCalls: Array<Record<string, unknown>> = [];
+/** Collect calls captured at the backend boundary. */
+const collectCalls: Array<Record<string, unknown>> = [];
+/** When set, the mocked submit throws this (failure paths). */
 let dispatchError: Error | null = null;
+/** When set, backend resolution refuses with this reason. */
+let resolveReason: string | null = null;
+/** Backend id the fake reports; the route must not branch on it. */
+let backendId: "honkbox" | "local" = "honkbox";
 
 const mockAsset = {
   id: "asset-1",
@@ -42,17 +45,28 @@ if (ISOLATED) {
     loadConfig: () => ({ assets: { uploadDir: "/tmp", }, }),
   }),);
 
-  mock.module("./honkbox-blender-dispatch", () => ({
-    ...realBlenderDispatch,
-    honkboxBlenderTarget: async () => ({
-      endpoint: { baseUrl: "http://127.0.0.1:9/v1", },
-      probe: {},
-    }),
-    dispatchHonkboxBlenderJob: async (opts: Record<string, unknown>,) => {
-      dispatchCalls.push(opts,);
-      if (dispatchError) { throw dispatchError; }
-      return { ok: true, asset: mockAsset, artifactId: "art-1", sizeBytes: 1, };
-    },
+  mock.module("./blender-backend", () => ({
+    ...realBlenderBackend,
+    resolveBlenderBackend: async () =>
+      resolveReason === null
+        ? {
+          ok: true,
+          backend: {
+            id: backendId,
+            capabilities: async () => ({ available: true, }),
+            submit: async (_request: unknown, options: Record<string, unknown>,) => {
+              submitCalls.push(options,);
+              if (dispatchError) { throw dispatchError; }
+              return { jobId: "job-1", };
+            },
+            collect: async (_jobId: string, options: Record<string, unknown>,) => {
+              collectCalls.push(options,);
+              return { ok: true, asset: mockAsset, artifactId: "art-1", sizeBytes: 1, };
+            },
+            cancel: async () => false,
+          },
+        }
+        : { ok: false, reason: resolveReason, },
   }),);
 
   ({ handleBlenderGeneration, } = await import("./blender-gen-route"));
@@ -80,13 +94,16 @@ function makeBody(overrides?: Record<string, unknown>,) {
   };
 }
 
-describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", () => {
+describeOrSkip("handleBlenderGeneration - backend resolution and status mapping", () => {
   beforeEach(() => {
-    dispatchCalls.length = 0;
+    submitCalls.length = 0;
+    collectCalls.length = 0;
     dispatchError = null;
+    resolveReason = null;
+    backendId = "honkbox";
   },);
 
-  it("forwards idempotencyKey to dispatch when supplied", async () => {
+  it("forwards idempotencyKey to submit when supplied", async () => {
     const res = await handleBlenderGeneration(
       makeBody({ idempotencyKey: "key-1", },),
       await migratedDb(),
@@ -94,20 +111,20 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
     );
 
     expect(res.status,).toBe(200,);
-    expect(dispatchCalls,).toHaveLength(1,);
-    expect(dispatchCalls[0]!["idempotencyKey"],).toBe("key-1",);
+    expect(submitCalls,).toHaveLength(1,);
+    expect(submitCalls[0]!["idempotencyKey"],).toBe("key-1",);
   });
 
-  it("omits idempotencyKey from dispatch when absent", async () => {
+  it("omits idempotencyKey from submit when absent", async () => {
     const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
     expect(res.status,).toBe(200,);
-    expect(dispatchCalls,).toHaveLength(1,);
-    expect("idempotencyKey" in (dispatchCalls[0] as object),).toBe(false,);
+    expect(submitCalls,).toHaveLength(1,);
+    expect("idempotencyKey" in (submitCalls[0] as object),).toBe(false,);
   });
 
-  it("returns 400 for a malformed idempotencyKey without dispatching", async () => {
+  it("returns 400 for a malformed idempotencyKey without submitting", async () => {
     for (const bad of ["", "x".repeat(129,), 42,]) {
-      dispatchCalls.length = 0;
+      submitCalls.length = 0;
       const res = await handleBlenderGeneration(
         makeBody({ idempotencyKey: bad, },),
         await migratedDb(),
@@ -115,8 +132,24 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
       );
 
       expect(res.status,).toBe(400,);
-      expect(dispatchCalls,).toHaveLength(0,);
+      expect(submitCalls,).toHaveLength(0,);
     }
+  });
+
+  it("returns 501 with the resolution reason when no backend is available", async () => {
+    resolveReason = 'Blender generation is disabled (integrations.blender.backend is "none").';
+    const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
+    expect(res.status,).toBe(501,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("disabled",);
+    expect(submitCalls,).toHaveLength(0,);
+  });
+
+  it("serves a local backend without a 501", async () => {
+    backendId = "local";
+    const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
+    expect(res.status,).toBe(200,);
+    expect(collectCalls,).toHaveLength(1,);
   });
 
   it("maps HonkboxCapabilityUnavailableError to 501", async () => {
@@ -131,6 +164,21 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
     expect(res.status,).toBe(400,);
   });
 
+  it("maps a local invalid request to 400", async () => {
+    dispatchError = new realBlenderBackend.BlenderBackendInvalidRequestError(
+      'local Blender backend does not support stage "attach_texture" yet',
+    );
+
+    const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
+    expect(res.status,).toBe(400,);
+  });
+
+  it("maps a vanished local backend to 501", async () => {
+    dispatchError = new realBlenderBackend.BlenderBackendUnavailableError("Blender binary disappeared",);
+    const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
+    expect(res.status,).toBe(501,);
+  });
+
   it("keeps 502 for genuine transport failures", async () => {
     dispatchError = new Error("socket hang up",);
     const res = await handleBlenderGeneration(makeBody(), await migratedDb(), "test-user",);
@@ -138,10 +186,12 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
   });
 },);
 
-describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
+describeOrSkip("handleBlenderGeneration - messageId ownership", () => {
   beforeEach(() => {
-    dispatchCalls.length = 0;
+    submitCalls.length = 0;
+    collectCalls.length = 0;
     dispatchError = null;
+    resolveReason = null;
   },);
 
   async function seededDb(): Promise<Kysely<DB>> {
@@ -192,7 +242,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
       );
 
       expect(res.status,).toBe(403,);
-      expect(dispatchCalls,).toHaveLength(0,);
+      expect(submitCalls,).toHaveLength(0,);
     } finally {
       await db.destroy();
     }
@@ -208,7 +258,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
       );
 
       expect(res.status,).toBe(404,);
-      expect(dispatchCalls,).toHaveLength(0,);
+      expect(submitCalls,).toHaveLength(0,);
     } finally {
       await db.destroy();
     }
@@ -224,7 +274,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
       );
 
       expect(res.status,).toBe(400,);
-      expect(dispatchCalls,).toHaveLength(0,);
+      expect(submitCalls,).toHaveLength(0,);
     } finally {
       await db.destroy();
     }
@@ -240,14 +290,14 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
       );
 
       expect(res.status,).toBe(200,);
-      expect(dispatchCalls,).toHaveLength(1,);
-      expect(dispatchCalls[0]!["links"],).toContainEqual({
+      expect(collectCalls,).toHaveLength(1,);
+      expect(collectCalls[0]!["links"],).toContainEqual({
         entityType: "message",
         entityId: "own-msg",
         label: "generated",
       },);
 
-      expect(dispatchCalls[0]!["links"],).toContainEqual({
+      expect(collectCalls[0]!["links"],).toContainEqual({
         entityType: "chat",
         entityId: "own-chat",
         label: "generated",

@@ -58,6 +58,10 @@ export const INTEGRATIONS_DEFAULTS = {
     enabled: false,
     relayUrls: [],
   },
+  blender: {
+    backend: "honkbox",
+    binaryPath: "",
+  },
 } satisfies IntegrationsConfig;
 
 export type IntegrationsSection = IntegrationsConfig;
@@ -229,6 +233,24 @@ export const integrationsMeta = {
       },
       required: ["enabled", "relayUrls",] as const,
     },
+    blender: {
+      type: "object",
+      description:
+        "Blender generation backend. honkbox (default) uses the sibling service; local runs the pinned binary on this host; none disables the route.",
+      properties: {
+        backend: {
+          type: "string",
+          enum: ["honkbox", "local", "none",],
+          default: INTEGRATIONS_DEFAULTS.blender.backend,
+        },
+        binaryPath: {
+          type: "string",
+          default: INTEGRATIONS_DEFAULTS.blender.binaryPath,
+          description: "Optional absolute Blender binary path; empty = PATH/common install dirs.",
+        },
+      },
+      required: ["backend", "binaryPath",] as const,
+    },
   },
   required: [
     "enabled",
@@ -240,5 +262,6 @@ export const integrationsMeta = {
     "discord",
     "irc",
     "nostr",
+    "blender",
   ] as const,
 };

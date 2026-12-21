@@ -37,8 +37,8 @@ import {
 } from "../integrations/honkbox/result-ingest";
 import { jsonParseOr, } from "../utils";
 import {
+  type PersistBlenderGlbResult,
   persistHonkboxBlenderGlb,
-  type PersistHonkboxBlenderGlbResult,
 } from "./blender-glb-persistence";
 
 const REQUIRED_FEATURES = ["jobs", "blender", "artifactDelivery", "events",] as const;
@@ -74,7 +74,7 @@ export interface DispatchHonkboxBlenderJobOptions extends HonkboxBlenderTarget {
 
 /** Persisted GLB, or a named terminal job outcome; errors throw. */
 export type DispatchHonkboxBlenderJobOutcome =
-  | PersistHonkboxBlenderGlbResult
+  | PersistBlenderGlbResult
   | { ok: false; reason: "cancelled" | "failed"; detail: string };
 
 /** @param opts - server config and database
@@ -210,6 +210,64 @@ async function collectBlenderFrames(
   return { ok: true, frames, };
 }
 
+/** Options for collecting one already-submitted honkbox Blender job. */
+export interface CollectHonkboxBlenderJobOptions extends HonkboxBlenderTarget {
+  readonly jobId: string;
+  readonly database: Kysely<DB>;
+  readonly uploadDir: string;
+  readonly ownerId: string;
+  readonly links: readonly AssetLinkInput[];
+  /** True when the calling route already holds a loop-lore scheduler slot. */
+  readonly localAdmission?: boolean;
+  /** Overall deadline for the SSE event-collection loop. Defaults to {@link COLLECT_DEADLINE_MS}. */
+  readonly deadlineMs?: number;
+}
+
+/** Wait one submitted Blender job's feed, persist its GLB and attach the links.
+ * @param opts - endpoint, job id, asset-store and link settings
+ * @returns the landed persist outcome (cancelled/failed/no-model never create an asset)
+ * @throws {HonkboxCapabilityUnavailableError} when the live contract cannot serve the job
+ * @throws {HonkboxArtifactValidationError|Error} on transport/integrity failure
+ */
+export async function collectHonkboxBlenderJob(
+  opts: CollectHonkboxBlenderJobOptions,
+): Promise<DispatchHonkboxBlenderJobOutcome> {
+  const config = honkboxCustomProviderConfig({ ...opts.endpoint, model: "default", },);
+  const dispatchOpts = { config, probe: opts.probe, localAdmission: opts.localAdmission ?? true, };
+  const events = await openHonkboxEventStream(dispatchOpts,);
+  // ponytail: no /jobs snapshot recovery here, unlike the image ingest - a
+  // dropped frame surfaces as no-model-artifact; add the reconcile pass when
+  // the route needs the same gap cover.
+  const collected = await collectBlenderFrames(
+    events,
+    opts.jobId,
+    opts.deadlineMs ?? COLLECT_DEADLINE_MS,
+  );
+
+  if (!collected.ok) { return collected; }
+
+  const persisted = await persistHonkboxBlenderGlb({
+    database: opts.database,
+    uploadDir: opts.uploadDir,
+    ownerId: opts.ownerId,
+    ingest: {
+      baseUrl: opts.endpoint.baseUrl,
+      ...(opts.endpoint.apiKey ? { apiKey: opts.endpoint.apiKey, } : {}),
+      probe: opts.probe,
+      jobId: opts.jobId,
+      frames: collected.frames,
+    },
+  },);
+
+  if (!persisted.ok) { return persisted; }
+
+  for (const link of opts.links) {
+    await linkAsset({ database: opts.database, assetId: persisted.asset.id, link, },);
+  }
+
+  return persisted;
+}
+
 /** Submit one Blender job and persist its GLB as a model asset with links.
  * @param opts - endpoint, typed Blender request, asset-store and link settings
  * @returns the landed persist outcome (cancelled/failed/no-model never create an asset)
@@ -235,36 +293,15 @@ export async function dispatchHonkboxBlenderJob(
     opts.idempotencyKey === undefined ? {} : { idempotencyKey: opts.idempotencyKey, },
   );
 
-  const events = await openHonkboxEventStream(dispatchOpts,);
-  // ponytail: no /jobs snapshot recovery here, unlike the image ingest — a
-  // dropped frame surfaces as no-model-artifact; add the reconcile pass when
-  // the route needs the same gap cover.
-  const collected = await collectBlenderFrames(
-    events,
-    submitted.job_id,
-    opts.collectDeadlineMs ?? COLLECT_DEADLINE_MS,
-  );
-
-  if (!collected.ok) { return collected; }
-
-  const persisted = await persistHonkboxBlenderGlb({
+  return collectHonkboxBlenderJob({
+    endpoint: opts.endpoint,
+    probe: opts.probe,
+    jobId: submitted.job_id,
     database: opts.database,
     uploadDir: opts.uploadDir,
     ownerId: opts.ownerId,
-    ingest: {
-      baseUrl: opts.endpoint.baseUrl,
-      ...(opts.endpoint.apiKey ? { apiKey: opts.endpoint.apiKey, } : {}),
-      probe: opts.probe,
-      jobId: submitted.job_id,
-      frames: collected.frames,
-    },
+    links: opts.links,
+    ...(opts.localAdmission === undefined ? {} : { localAdmission: opts.localAdmission, }),
+    ...(opts.collectDeadlineMs === undefined ? {} : { deadlineMs: opts.collectDeadlineMs, }),
   },);
-
-  if (!persisted.ok) { return persisted; }
-
-  for (const link of opts.links) {
-    await linkAsset({ database: opts.database, assetId: persisted.asset.id, link, },);
-  }
-
-  return persisted;
 }

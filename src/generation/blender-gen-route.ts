@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * POST /api/v1/generation/blender — one synchronous honkbox Blender run.
- * The typed job runs headless on honkbox; on success the GLB lands as a
- * model asset linked to the caller's chat/message. No local Blender bridge
- * fallback: a missing honkbox boundary is a hard failure.
+ * POST /api/v1/generation/blender - one synchronous Blender run on the
+ * selected backend (honkbox, or the local headless bridge). The typed job
+ * runs headless; on success the GLB lands as a model asset linked to the
+ * caller's chat/message. There is no automatic failover: a selected backend
+ * that cannot serve the request is a named 501.
  */
 
 import type { Kysely, } from "kysely";
@@ -18,11 +19,12 @@ import {
   HonkboxBlenderUnavailableError,
 } from "../integrations/honkbox/blender";
 import { HonkboxCapabilityUnavailableError, } from "../integrations/honkbox/provider";
-import { isGenerationHeld, } from "./global-hold";
 import {
-  dispatchHonkboxBlenderJob,
-  honkboxBlenderTarget,
-} from "./honkbox-blender-dispatch";
+  BlenderBackendInvalidRequestError,
+  BlenderBackendUnavailableError,
+  resolveBlenderBackend,
+} from "./blender-backend";
+import { isGenerationHeld, } from "./global-hold";
 import { resolveGenerationChat, } from "./route-guards";
 
 /** Blender submit passthrough plus the chat/message links the asset takes. */
@@ -80,16 +82,12 @@ export async function handleBlenderGeneration(
   }
 
   const config = loadConfig();
-  const target = await honkboxBlenderTarget({ config, database: db, },);
-  if (!target) {
-    return Response.json(
-      {
-        error: "No Blender generation provider configured. Set the honkbox provider in your config file.",
-        status: 501,
-      },
-      { status: 501, },
-    );
+  const resolution = await resolveBlenderBackend({ config, database: db, },);
+  if (!resolution.ok) {
+    return Response.json({ error: resolution.reason, status: 501, }, { status: 501, },);
   }
+
+  const backend = resolution.backend;
 
   const links: AssetLinkInput[] = [
     ...(req.messageId
@@ -100,53 +98,69 @@ export async function handleBlenderGeneration(
       : []),
   ];
 
-  let dispatched;
-  try {
-    dispatched = await dispatchHonkboxBlenderJob({
-      ...target,
-      request: {
-        manifest: req.manifest,
-        input: req.input,
-        stages: req.stages,
-        ...(req.params === undefined ? {} : { params: req.params, }),
-        engine: req.engine,
-        output: req.output,
-      } as BlenderJobRequest,
-      database: db,
-      uploadDir: config.assets.uploadDir,
-      ownerId: userId,
-      links,
-      ...(req.idempotencyKey === undefined ? {} : { idempotencyKey: req.idempotencyKey as string, }),
-    },);
-  } catch (error) {
-    // A malformed Blender request is the caller's fault; a capability that
-    // vanished between the target check and dispatch is 501 for this target;
-    // a genuine transport/probe failure is the provider's (502).
-    if (error instanceof HonkboxBlenderUnavailableError) {
-      return Response.json({ error: error.message, status: 400, }, { status: 400, },);
-    }
+  const jobOptions = {
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    ownerId: userId,
+    links,
+    ...(req.idempotencyKey === undefined ? {} : { idempotencyKey: req.idempotencyKey as string, }),
+  };
 
-    if (error instanceof HonkboxCapabilityUnavailableError) {
-      return Response.json({ error: error.message, status: 501, }, { status: 501, },);
-    }
+  const submitted = await backendCall(() =>
+    backend.submit({
+      manifest: req.manifest,
+      input: req.input,
+      stages: req.stages,
+      ...(req.params === undefined ? {} : { params: req.params, }),
+      engine: req.engine,
+      output: req.output,
+    } as BlenderJobRequest, jobOptions,)
+  );
 
-    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
-    return Response.json({ error: detail, status: 502, }, { status: 502, },);
-  }
+  if (submitted instanceof Response) { return submitted; }
 
-  if (!dispatched.ok) {
-    const status = dispatched.reason === "cancelled" ? 409 : 502;
-    return Response.json({ error: dispatched.detail, status, }, { status, },);
+  const collected = await backendCall(() => backend.collect(submitted.jobId, jobOptions,));
+  if (collected instanceof Response) { return collected; }
+
+  if (!collected.ok) {
+    const status = collected.reason === "cancelled" ? 409 : 502;
+    return Response.json({ error: collected.detail, status, }, { status, },);
   }
 
   return Response.json({
     data: {
-      id: dispatched.asset.id,
-      url: `/api/v1/assets/${dispatched.asset.id}/raw`,
-      filename: dispatched.asset.filename,
-      mimeType: dispatched.asset.mime_type,
-      artifactId: dispatched.artifactId,
-      sizeBytes: dispatched.sizeBytes,
+      id: collected.asset.id,
+      url: `/api/v1/assets/${collected.asset.id}/raw`,
+      filename: collected.asset.filename,
+      mimeType: collected.asset.mime_type,
+      artifactId: collected.artifactId,
+      sizeBytes: collected.sizeBytes,
     },
   },);
+}
+
+/** Map a backend throw to its status-coded refusal. */
+function blenderErrorResponse(error: unknown,): Response {
+  // A malformed Blender request is the caller's fault; a capability that
+  // vanished between resolution and dispatch is 501 for this backend; a
+  // genuine transport/probe failure is the provider's (502).
+  if (error instanceof HonkboxBlenderUnavailableError || error instanceof BlenderBackendInvalidRequestError) {
+    return Response.json({ error: error.message, status: 400, }, { status: 400, },);
+  }
+
+  if (error instanceof HonkboxCapabilityUnavailableError || error instanceof BlenderBackendUnavailableError) {
+    return Response.json({ error: error.message, status: 501, }, { status: 501, },);
+  }
+
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
+  return Response.json({ error: detail, status: 502, }, { status: 502, },);
+}
+
+/** Run one backend call, mapping a thrown error to its refusal response. */
+async function backendCall<T,>(call: () => Promise<T>,): Promise<T | Response> {
+  try {
+    return await call();
+  } catch (error) {
+    return blenderErrorResponse(error,);
+  }
 }

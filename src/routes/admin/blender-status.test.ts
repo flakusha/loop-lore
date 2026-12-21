@@ -31,7 +31,7 @@ function makeApp(userRole: string | null, discover?: () => Promise<BlenderDiscov
 
   const opts: BlenderStatusRouteOpts = {
     database: {} as Db,
-    config: {} as Config,
+    config: { integrations: { blender: { backend: "local", binaryPath: "", }, }, } as unknown as Config,
     ...(discover ? { discover, } : {}),
   };
 
@@ -55,7 +55,8 @@ test("GET /api/admin/blender-status reports the cached verdict", async () => {
 
   const res = await app.handle(new Request("http://localhost/api/admin/blender-status",),);
   expect(res.status,).toBe(200,);
-  const body = await res.json() as BlenderDiscoverySnapshot;
+  const body = await res.json() as BlenderDiscoverySnapshot & { backend: string };
+  expect(body.backend,).toBe("local",);
   expect(body.binary,).toBe("/opt/blender",);
   expect(body.version,).toBe("4.5.15",);
   expect(body.stages,).toEqual(["bake", "export-glb",],);

@@ -189,6 +189,8 @@
   "INTEGRATIONS_IRC_PASSWORD": "integrations.irc.password",
   "INTEGRATIONS_NOSTR_ENABLED": "integrations.nostr.enabled",
   "INTEGRATIONS_NOSTR_RELAYURLS": "integrations.nostr.relayUrls",
+  "INTEGRATIONS_BLENDER_BACKEND": "integrations.blender.backend",
+  "INTEGRATIONS_BLENDER_BINARYPATH": "integrations.blender.binaryPath",
   "PROMPT_LORETOKENBUDGET": "prompt.loreTokenBudget",
   "PROMPT_MEMORYTOKENBUDGET": "prompt.memoryTokenBudget",
   "PROMPT_RECOMMENDEDCONTEXTTOKENS": "prompt.recommendedContextTokens",

@@ -181,7 +181,7 @@ export function generationRoutes(
     detail: {
       summary: "Submit a Blender mesh job",
       description:
-        "Runs one headless Blender job on honkbox; on success the GLB is persisted as a model asset linked to the chat.",
+        "Runs one headless Blender job on the selected backend (honkbox or local); on success the GLB is persisted as a model asset linked to the chat.",
       tags: ["Generation",],
     },
   },);

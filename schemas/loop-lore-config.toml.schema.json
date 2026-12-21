@@ -3335,6 +3335,30 @@
             "enabled",
             "relayUrls"
           ]
+        },
+        "blender": {
+          "type": "object",
+          "description": "Blender generation backend. honkbox (default) uses the sibling service; local runs the pinned binary on this host; none disables the route.",
+          "properties": {
+            "backend": {
+              "type": "string",
+              "enum": [
+                "honkbox",
+                "local",
+                "none"
+              ],
+              "default": "honkbox"
+            },
+            "binaryPath": {
+              "type": "string",
+              "default": "",
+              "description": "Optional absolute Blender binary path; empty = PATH/common install dirs."
+            }
+          },
+          "required": [
+            "backend",
+            "binaryPath"
+          ]
         }
       },
       "required": [
@@ -3346,7 +3370,8 @@
         "telegram",
         "discord",
         "irc",
-        "nostr"
+        "nostr",
+        "blender"
       ]
     },
     "harness": {

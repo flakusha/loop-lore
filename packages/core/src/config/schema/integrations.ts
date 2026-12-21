@@ -120,6 +120,14 @@ export interface IntegrationGifsConfig {
   apiKey: string;
 }
 
+/** Blender generation backend selection and local binary override. */
+export interface IntegrationBlenderConfig {
+  /** honkbox (default) or the local headless bridge; none disables the route. */
+  backend: "honkbox" | "local" | "none";
+  /** Optional absolute Blender binary path; empty = PATH/common install dirs. */
+  binaryPath: string;
+}
+
 /** External integrations master config. Everything off by default (opt-in). */
 export interface IntegrationsConfig {
   /** Master switch — no adapter loads unless this is true. Default false. */
@@ -142,4 +150,6 @@ export interface IntegrationsConfig {
   irc: IntegrationIrcConfig;
   /** Nostr family. */
   nostr: IntegrationNostrConfig;
+  /** Blender generation backend. */
+  blender: IntegrationBlenderConfig;
 }
