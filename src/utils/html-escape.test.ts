@@ -36,4 +36,17 @@ describe("escapeSvgText", () => {
     expect(escapeSvgText("O'Brien 世界",),).toBe("O'Brien 世界",);
     expect(escapeSvgText("",),).toBe("",);
   });
+
+  test("does not double-encode already-escaped entities", () => {
+    expect(escapeSvgText("&amp;",),).toBe("&amp;amp;",);
+    expect(escapeSvgText("&lt;tag&gt;&quot;x&quot;",),).toBe(
+      "&amp;lt;tag&amp;gt;&amp;quot;x&amp;quot;",
+    );
+  });
+
+  test("escapes mixed raw content in one pass", () => {
+    expect(escapeSvgText(`a & b < c > "d" 'e'`,),).toBe(
+      "a &amp; b &lt; c &gt; &quot;d&quot; 'e'",
+    );
+  });
 });

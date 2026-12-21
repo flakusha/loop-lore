@@ -9,10 +9,11 @@
  * Resource contract: each test owns a unique `mkdtemp` fixture directory under
  * `.tmp/bridge-process`, removed in `afterEach`.
  */
-import { afterEach, beforeEach, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { createHash, } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { buildBridgeEnv, runBridgeProcess, type RunBridgeProcessOptions, } from "./bridge-process";
+import { bridgeScriptDigest, buildBridgeEnv, runBridgeProcess, type RunBridgeProcessOptions, } from "./bridge-process";
 
 const TMP_ROOT = ".tmp/bridge-process";
 mkdirSync(TMP_ROOT, { recursive: true, },);
@@ -123,4 +124,28 @@ test("an already-aborted signal returns cancelled without spawning", async () =>
 
   expect(result.cancelled,).toBe(true,);
   expect(existsSync(marker,),).toBe(false,);
+});
+
+const sha256 = (value: string | Uint8Array,): string => createHash("sha256",).update(value,).digest("hex",);
+
+describe("bridgeScriptDigest", () => {
+  test("hashes a string as sha256 hex", () => {
+    expect(bridgeScriptDigest("abc",),).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+
+    expect(bridgeScriptDigest("",),).toBe(sha256("",),);
+  });
+
+  test("hashes the exact bytes of Buffer and Uint8Array inputs", () => {
+    const bytes = new Uint8Array([0xe4, 0xb8, 0x96, 0xe7, 0x95, 0x8c,],);
+    expect(bridgeScriptDigest(bytes,),).toBe(sha256(bytes,),);
+    expect(bridgeScriptDigest(Buffer.from(bytes,),),).toBe(sha256(bytes,),);
+  });
+
+  test("produces the same digest for equal byte content across input types", () => {
+    const text = "probe-expression";
+    expect(bridgeScriptDigest(text,),).toBe(bridgeScriptDigest(Buffer.from(text,),),);
+    expect(bridgeScriptDigest(text,),).not.toBe(bridgeScriptDigest(`${text}\n`,),);
+  });
 });

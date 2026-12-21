@@ -51,4 +51,24 @@ describe("resolveApiBase", () => {
     process.env.LOOP_LORE_API_BASE_URL = " http://explicit:5000// ";
     expect(getApiBase(),).toBe("http://explicit:5000",);
   });
+
+  it("does not validate URLs: non-URL values pass through untouched", () => {
+    delete process.env.LOOP_LORE_API_BASE_URL;
+    expect(resolveApiBase("not-a-url",),).toBe("not-a-url",);
+    expect(resolveApiBase("http://default", "::not a url::",),).toBe("::not a url::",);
+  });
+
+  it("strips every trailing slash, not just the first", () => {
+    delete process.env.LOOP_LORE_API_BASE_URL;
+    expect(resolveApiBase("http://default:3000", "http://configured:3000///",),).toBe(
+      "http://configured:3000",
+    );
+  });
+
+  it("treats a whitespace-only env value as unset", () => {
+    process.env.LOOP_LORE_API_BASE_URL = "   ";
+    expect(resolveApiBase("http://default:3000", "http://configured:3000",),).toBe(
+      "http://configured:3000",
+    );
+  });
 });
