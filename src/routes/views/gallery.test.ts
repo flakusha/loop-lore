@@ -445,7 +445,7 @@ describe("views/gallery — buildGalleryNextPageUrl", () => {
 
 describe("views/gallery — loadGalleryPage", () => {
   let fixture: TestDb;
-  let db: DB;
+  let db: Kysely<DB>;
 
   const seedAsset = async (
     overrides: Partial<{ id: string; filename: string; assetType: string; createdAt: string; ownerId: string }> = {},

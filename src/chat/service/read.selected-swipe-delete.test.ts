@@ -85,8 +85,8 @@ describe("listMessages — selected_swipe_index clamp on variant delete", () => 
     const { data, } = await listMessages(tdb.db, { chatId, pageSize: 200, },);
     const row = data.find((m,) => m.id === variantRowId);
     return {
-      variantIndex: row?.variantIndex,
-      totalVariants: row?.totalVariants,
+      variantIndex: row?.variantIndex as number | undefined,
+      totalVariants: row?.totalVariants as number | undefined,
     };
   };
 

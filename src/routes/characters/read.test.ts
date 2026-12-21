@@ -10,10 +10,10 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import type { AuthFields, } from "../../http-utils/handler-context";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
+import type { AuthFields, } from "../http-utils/handler-context";
 import { loadVisibleActor, } from "./read";
 import type { HandlerOpts, } from "./types";
 
@@ -106,7 +106,8 @@ describe("loadVisibleActor", () => {
       }
     }
 
-    const body = await (hidden.ok ? null : hidden.response).json() as { error: string };
+    if (hidden.ok) { throw new Error("expected hidden actor to be rejected",); }
+    const body = await hidden.response.json() as { error: string };
     expect(body.error,).toBe("Actor not found",);
   });
 

@@ -78,6 +78,14 @@ class RecordingProvider implements LLMProvider {
     this.streamCalls.push(req,);
     return this.inner.stream(req, handler,);
   }
+
+  healthCheck() {
+    return this.inner.healthCheck();
+  }
+
+  listModels() {
+    return this.inner.listModels();
+  }
 }
 
 // ── Test DB ────────────────────────────────────────────────────

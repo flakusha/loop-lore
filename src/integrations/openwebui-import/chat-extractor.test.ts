@@ -950,18 +950,18 @@ describe("openwebui chat extractor — untrusted tree corpus", () => {
 
     expect(
       branchedNormalized.value.messages.length,
-    ).toBe(branchedExtracted.chats[0]?.messages.length,);
+    ).toBe(branchedExtracted.chats[0]!.messages.length,);
 
     expect(
       branchedNormalized.value.messages.map((m,) => m.sourceId),
-    ).toEqual(branchedExtracted.chats[0]?.messages.map((m,) => m.sourceId),);
+    ).toEqual(branchedExtracted.chats[0]!.messages.map((m,) => m.sourceId),);
 
     expect(
       cycleNormalized.value.messages.length,
-    ).toBe(cycleExtracted.chats[0]?.messages.length,);
+    ).toBe(cycleExtracted.chats[0]!.messages.length,);
 
     expect(
       cycleNormalized.value.messages.map((m,) => m.sourceId),
-    ).toEqual(cycleExtracted.chats[0]?.messages.map((m,) => m.sourceId),);
+    ).toEqual(cycleExtracted.chats[0]!.messages.map((m,) => m.sourceId),);
   });
 });

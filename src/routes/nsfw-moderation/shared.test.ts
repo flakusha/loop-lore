@@ -17,7 +17,7 @@
  * level (no need to boot the full HTTP layer).
  */
 import { Value, } from "@sinclair/typebox/value";
-import { describe, expect, test, } from "bun:test";
+import { beforeAll, describe, expect, test, } from "bun:test";
 import { createLogger, } from "../../logger";
 import { moderationClientError, moderationServerError, resolveFlagBody, } from "./shared";
 
