@@ -7,10 +7,11 @@
 # Secure Startup Operator Checklist
 
 Use this as a pre-flight pass before exposing a `loop-lore` instance. The shipped
-defaults favor zero-config solo use (`auth.required=false`,
-`registrationOpen=true`, `demoAutoSetup=true` —
-`packages/core/src/config/sections/auth.ts:6-22`), so a network-facing instance
-needs explicit hardening. Every item below names the config key or source doc
+defaults still include `auth.required=false` and `demoAutoSetup=true`
+(`packages/core/src/config/sections/auth.ts`), but solo/demo mode now boots only
+in `bun dev` run mode with `AUTH_REQUIRED` unset; every other run mode refuses
+boot until auth is required. A network-facing instance still needs explicit
+hardening beyond that. Every item below names the config key or source doc
 that governs it. This page changes no runtime behavior.
 
 ## Listener reality — read this first

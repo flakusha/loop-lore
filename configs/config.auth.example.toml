@@ -2,7 +2,7 @@
 # Domain: auth — authentication and sessions
 
 [auth]
-required = false
+required = false # solo/demo is allowed only in `bun dev` run mode with AUTH_REQUIRED unset
 guestAccess = false # true = visitors without an account get a read-mostly guest context
 registrationOpen = true
 # Idle session-row timeout. Keep in sync with jwtExpiresIn below:

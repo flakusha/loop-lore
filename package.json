@@ -12,7 +12,7 @@
     "loop-lore-lsp": "./bin/loop-lore-lsp.ts"
   },
   "scripts": {
-    "dev": "bun run build:frontend && bun run --watch src/server/index.ts",
+    "dev": "bun run build:frontend && LOOP_LORE_RUN_MODE=dev bun run --watch src/server/index.ts",
     "dev:two-instance": "bun scripts/dev/two-instance-harness.ts --boot",
     "start": "bun run src/server/index.ts",
     "watchdog": "bun src/server/watchdog/cli.ts",

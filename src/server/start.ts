@@ -360,8 +360,10 @@ export async function start() {
 
   // Demo autosetup observability: announce the passwordless demo account once
   // per boot (warn level) so operators see that the instance is in demo mode.
-  // Gated on auth.demoAutoSetup (default true); no password/hash is logged.
-  if (config.auth.demoAutoSetup === true) {
+  // Gated on auth.demoAutoSetup (default true) AND solo mode actually being
+  // active: required-auth runs never seed or use the demo solo user, so the
+  // warning would lie there. No password/hash is logged.
+  if (config.auth.demoAutoSetup === true && !config.auth.required) {
     serverLogger.warn(
       `Demo solo user enabled: username "${config.auth.demoUsername}" (admin-equivalent in solo mode); log in passwordlessly via POST /api/demo-login`,
     );

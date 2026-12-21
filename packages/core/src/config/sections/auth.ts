@@ -68,7 +68,9 @@ export const authMeta = {
     required: {
       type: "boolean",
       default: AUTH_DEFAULTS.required,
-      description: "Require remote multi-user auth",
+      description: "Require remote multi-user auth. Solo/demo mode (false) is allowed only in " +
+        "`bun dev` run mode with AUTH_REQUIRED unset; every other run mode must set true " +
+        "(registration + admin bootstrap).",
     },
     guestAccess: {
       type: "boolean",
@@ -107,7 +109,7 @@ export const authMeta = {
     demoAutoSetup: {
       type: "boolean",
       default: AUTH_DEFAULTS.demoAutoSetup,
-      description: "Auto-create sample data on first demo run",
+      description: "Auto-create sample data on first demo run (solo mode only; see auth.required)",
     },
     adminUsername: {
       type: "string",

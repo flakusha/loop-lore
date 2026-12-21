@@ -111,7 +111,7 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 
 ### Local Demo / Solo Sessions
 
-- No authentication required — `auth.required = false`
+- No authentication required — `auth.required = false` (allowed only in `bun dev` run mode with `AUTH_REQUIRED` unset)
 - Single implicit user (role: `solo`)
 - Session created on first request, persisted in DB
 - Works over HTTP or HTTPS (cert config optional)
@@ -154,7 +154,7 @@ Config keys defined in `src/config/schema/` → `AuthConfig`.
 Env overrides:
 
 ```shell
-AUTH_REQUIRED=true                  # true=multi-user, false=demo/solo
+AUTH_REQUIRED=true                  # true=multi-user; false=demo/solo (dev run mode only)
 AUTH_GUEST_ACCESS=false             # true=visitors without an account get a read-mostly guest context
 AUTH_REGISTRATION_OPEN=true         # allow /api/auth/register (must be enforced)
 SESSION_TIMEOUT_HOURS=24            # idle session timeout

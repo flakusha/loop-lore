@@ -4,6 +4,7 @@
 // Minimal public barrel for the config domain, used by packages/core/src/index.ts.
 
 export * from "./load";
+export * from "./run-mode";
 export * from "./schema";
 export * from "./schema-class";
 export * from "./sections";

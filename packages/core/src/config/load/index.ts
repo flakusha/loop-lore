@@ -40,6 +40,7 @@ export {
   MIN_JWT_SECRET_LENGTH,
   SESSION_JWT_DIVERGENCE_TOLERANCE_SEC,
   sessionJwtDivergenceWarning,
+  soloModeDisallowedReason,
   validateAuthSafety,
   validateDatabaseSafety,
 } from "./safety";

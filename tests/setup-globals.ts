@@ -23,6 +23,11 @@ if (typeof process !== "undefined") {
   // it itself and restores it.
   delete process.env.NO_COLOR;
 
+  // Solo/demo auth is allowed only in dev run mode with the auth environment
+  // unset. Test workers opt in globally; policy tests override these per test.
+  process.env.LOOP_LORE_RUN_MODE ??= "dev";
+  delete process.env.AUTH_REQUIRED;
+
   const { mkdtempSync, rmSync, } = await import("node:fs");
   const { dirname, join, } = await import("node:path");
   const { appTmpRoot, } = await import("../src/test-utils/tmp-root");

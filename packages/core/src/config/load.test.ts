@@ -17,6 +17,7 @@ import {
 } from "./load";
 import { resetDatabaseSafetyWarningsForTests, } from "./load/db-warnings";
 import { normalizeConfig, } from "./load/parse";
+import { isDevRunMode, } from "./run-mode";
 import type { Config, } from "./schema";
 import { createConfigSchema, } from "./schema-class";
 
@@ -1176,6 +1177,85 @@ describe("validateAuthSafety", () => {
     expect(() => {
       validateAuthSafety(authConfig({ required: true, jwtSecret: "change-me-now", },),);
     },).toThrow(/AUTH SAFETY/,);
+  });
+});
+
+describe("solo auth run-mode policy", () => {
+  /**
+   * @param overrides
+   */
+  function authConfig(overrides?: Partial<Config["auth"]>,): Config {
+    const defaults = structuredClone(createConfigSchema().defaults,);
+    Object.assign(defaults.auth, overrides,);
+    return defaults;
+  }
+
+  /** Set env vars; returns a restore fn. The preload leaves dev mode on. */
+  function withEnv(vars: Record<string, string | undefined>,): () => void {
+    const saved = new Map<string, string | undefined>();
+    for (const [key, value,] of Object.entries(vars,)) {
+      saved.set(key, process.env[key],);
+      if (value === undefined) { delete process.env[key]; }
+      else { process.env[key] = value; }
+    }
+    return () => {
+      for (const [key, value,] of saved) {
+        if (value === undefined) { delete process.env[key]; }
+        else { process.env[key] = value; }
+      }
+    };
+  }
+
+  test("rejects solo outside dev run mode", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects solo in dev when AUTH_REQUIRED is explicitly false", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: "false", },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("allows solo in dev with the auth environment unset", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },),)).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects solo when AUTH_REQUIRED came from env-file provenance", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: "dev", AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: false, },), { authModeEnvExplicit: true, },))
+        .toThrow(/AUTH POLICY/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("allows required auth outside dev run mode", () => {
+    const restore = withEnv({ LOOP_LORE_RUN_MODE: undefined, AUTH_REQUIRED: undefined, },);
+    try {
+      expect(() => validateAuthSafety(authConfig({ required: true, jwtSecret: "a".repeat(48,), },),)).not.toThrow();
+    } finally {
+      restore();
+    }
+  });
+
+  test("isDevRunMode matches only the exact dev value", () => {
+    expect(isDevRunMode({ LOOP_LORE_RUN_MODE: "dev", },),).toBe(true,);
+    expect(isDevRunMode({ LOOP_LORE_RUN_MODE: "development", },),).toBe(false,);
+    expect(isDevRunMode({},),).toBe(false,);
   });
 });
 

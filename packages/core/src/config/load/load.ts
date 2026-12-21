@@ -122,11 +122,16 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   }
 
   const envConfigPath = firstExisting(envConfigCandidates,);
+  // A flat AUTH_REQUIRED key in the env file is the same operator auth-mode
+  // override as the process env var; liftFlatEnvKeys() consumes the key, so
+  // record its presence before the merge.
+  let authRequiredFromEnvFile = false;
   if (envConfigPath) {
     const ext = envConfigPath.split(".",).pop() as string;
     try {
       const content = fs.readFileSync(envConfigPath, "utf8",);
       const parsed = parseFileContent(content, ext,);
+      authRequiredFromEnvFile = typeof parsed === "object" && parsed !== null && "AUTH_REQUIRED" in parsed;
       // Flat ENV_MAP-style keys (TELEMETRY_PII_SECRET, ...) hoist to their
       // nested config paths; explicit nested keys in the same file win.
       config = deepMerge(
@@ -181,7 +186,11 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   warnUnsupportedDbType(config.db?.type,);
   validateConfig(config,);
   validateDatabaseSafety(config,);
-  validateAuthSafety(config,);
+  // process.env also holds the per-instance env file by now (loaded above), so
+  // this covers process env + instance env; the flat env-file key was recorded
+  // before liftFlatEnvKeys() consumed it.
+  const authModeEnvExplicit = authRequiredFromEnvFile || process.env.AUTH_REQUIRED !== undefined;
+  validateAuthSafety(config, { authModeEnvExplicit, },);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {
     const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
@@ -195,7 +204,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     // the merged result so a bad promoted value cannot reach the runtime.
     validateConfig(config,);
     validateDatabaseSafety(config,);
-    validateAuthSafety(config,);
+    validateAuthSafety(config, { authModeEnvExplicit, },);
   }
 
   validatePiiSafety(config,);

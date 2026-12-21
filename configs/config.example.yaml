@@ -55,7 +55,7 @@ docs:
   # public: ["guide", "frontend", "assets", "actors"]    # uncomment to restrict visible sections
 
 auth:
-  required: false # true = remote auth, false = solo/demo mode
+  required: false # true = remote auth; false = solo/demo (dev run mode only, AUTH_REQUIRED unset)
   guestAccess: false # true = visitors without an account get a read-mostly guest context
   registrationOpen: true
   sessionTimeoutHours: 24

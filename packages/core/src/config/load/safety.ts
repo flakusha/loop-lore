@@ -5,6 +5,7 @@
 
 import { DbType, } from "../../../../../src/db/enums";
 import { getLogger, } from "../../logger";
+import { isDevRunMode, } from "../run-mode";
 import type { Config, } from "../schema";
 import { DB_PATH_ENV_VAR, } from "../state-dir";
 import {
@@ -123,6 +124,16 @@ export function validateDatabaseSafety(config: Config,): void {
  */
 export const MIN_JWT_SECRET_LENGTH = 32;
 
+/** Provenance inputs for the solo run-mode policy in {@link validateAuthSafety}. */
+export interface AuthSafetyOptions {
+  /**
+   * True when `AUTH_REQUIRED` was explicitly provided by an operator env source
+   * (process env, per-instance env file, or a flat env-file key). Defaults to
+   * checking the process environment.
+   */
+  authModeEnvExplicit?: boolean;
+}
+
 /**
  * True when `host` binds only the loopback interface: `localhost`,
  * `*.localhost`, the IPv4 loopback range 127.0.0.0/8, or `::1`. Wildcard
@@ -143,6 +154,26 @@ export function isLoopbackHost(host: string,): boolean {
 }
 
 /**
+ * Why solo/demo auth is disallowed for this process, or null when it is
+ * allowed. Solo is allowed only in `bun dev` run mode with the auth environment
+ * explicitly unset (`AUTH_REQUIRED` absent from every operator env source).
+ * @param options - auth-mode provenance from the config loader
+ * @returns the actionable refusal message, or null when solo is allowed
+ */
+export function soloModeDisallowedReason(options: AuthSafetyOptions = {},): string | null {
+  const devMode = isDevRunMode();
+  const authModeEnvExplicit = options.authModeEnvExplicit ?? process.env.AUTH_REQUIRED !== undefined;
+  if (devMode && !authModeEnvExplicit) { return null; }
+  return "AUTH POLICY: solo/demo mode (auth.required = false) is allowed only in " +
+    "`bun dev` run mode with AUTH_REQUIRED unset " +
+    `(run mode: ${devMode ? "dev" : "not dev"}, ` +
+    `AUTH_REQUIRED: ${authModeEnvExplicit ? "set" : "unset"}). ` +
+    "Fix: run the server with `bun dev` for solo mode, or set AUTH_REQUIRED=true " +
+    "and configure AUTH_JWT_SECRET plus AUTH_ADMIN_USERNAME/AUTH_ADMIN_PASSWORD " +
+    "for the first admin account.";
+}
+
+/**
  * Validate auth safety constraints.
  *
  * When `auth.required = true` (multi-user mode), JWTs are signed with
@@ -158,11 +189,15 @@ export function isLoopbackHost(host: string,): boolean {
  *
  * Solo mode (`auth.required = false`, the default) skips the secret-length
  * check entirely — solo users are auto-authenticated and never see JWTs.
+ * Solo is allowed only in `bun dev` run mode with `AUTH_REQUIRED` unset; see
+ * {@link soloModeDisallowedReason}.
  * @param config
- * @throws {Error} When auth is required but the JWT secret is missing or weak
+ * @param options - auth-mode provenance for the solo run-mode policy
+ * @throws {Error} When solo is disallowed for this run mode, or auth is required
+ * but the JWT secret is missing or weak
  * @returns {void}
  */
-export function validateAuthSafety(config: Config,): void {
+export function validateAuthSafety(config: Config, options: AuthSafetyOptions = {},): void {
   const { auth, } = config;
 
   // ── Coherence warning: session row TTL vs JWT lifetime ──
@@ -174,6 +209,15 @@ export function validateAuthSafety(config: Config,): void {
   }
 
   if (!auth.required) {
+    // Solo/demo mode is a dev-only convenience: it auto-authenticates every
+    // request as the solo super-user. Every other run mode must require
+    // registration + admin setup, and an explicitly set AUTH_REQUIRED (even
+    // "false") is an operator auth-mode override, so it disables solo too.
+    const soloDisallowed = soloModeDisallowedReason(options,);
+    if (soloDisallowed !== null) {
+      throw new Error(soloDisallowed,);
+    }
+
     // Solo mode auto-authenticates every request as the solo super-user
     // (authenticate.ts solo fallback), so a non-loopback bind exposes
     // admin-equivalent access to the entire network. Fail boot unless the
