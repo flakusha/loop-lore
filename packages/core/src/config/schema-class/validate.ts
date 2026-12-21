@@ -15,14 +15,7 @@ import {
   RECOMMENDED_CONTEXT_BOUNDS,
 } from "../sections/prompt";
 
-import { validateRagConfig, } from "../sections/rag";
 import { validateComfyUIModels, } from "./validate-comfyui";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 267
-// Measured 267 code lines (2026-12-20): config validation rules share one pass.
-// src/config/schema-class/validate.ts — config validation
 
 function validateByoKey(config: Config,): void {
   const secret = config.byoKey?.encryptionKey;
