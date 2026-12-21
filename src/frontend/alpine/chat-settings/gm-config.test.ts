@@ -197,19 +197,14 @@ describe("buildGmConfig", () => {
     expect(out.assistantTuning,).toEqual({ temperature: 1.2, maxTokens: 3000, },);
   });
 
-  test("persists output-style pov and verbosity valves", () => {
+  test("omits output-style pov and verbosity valves (persisted through gm-guidance route)", () => {
     const fields: GmSettingsFields = {
       ...fullFields,
       outputStylePov: "first",
       outputStyleVerbosity: "lush",
     };
     const out = buildGmConfig({}, fields, {},);
-    expect(out.outputStyle,).toEqual({
-      preset: "noir",
-      intensity: 0.9,
-      pov: "first",
-      verbosity: "lush",
-    },);
+    expect(out.outputStyle,).toEqual({ preset: "noir", intensity: 0.9, },);
   });
 
   test("llm-only config prunes human GM, escalation and custom length", () => {

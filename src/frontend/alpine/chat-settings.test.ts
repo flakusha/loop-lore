@@ -559,7 +559,7 @@ describe("chatSettings.saveChatSettings", () => {
     expect(styleCall?.body ? JSON.parse(styleCall.body,) : null,).toEqual({ pov: "first", verbosity: "terse", },);
     const body = bodyOf("/api/v1/chats/chat-1",);
     const gm = body.gmConfig as Record<string, unknown>;
-    expect(gm.outputStyle,).toEqual({ preset: "noir", intensity: 0.5, pov: "first", verbosity: "terse", },);
+    expect(gm.outputStyle,).toEqual({ preset: "noir", intensity: 0.5, },);
   });
 
   test("clears persisted valves through the gm-guidance patch when unset", async () => {

@@ -168,6 +168,8 @@ export const GmConfigSchema = t.Object({
       preset: t.Optional(OutputStylePresetSchema,),
       customInstruction: t.Optional(t.String({ maxLength: 5000, },),),
       intensity: t.Optional(t.Number({ minimum: 0, maximum: 1, },),),
+      pov: t.Optional(t.UnionEnum(["first", "third", "second", "narrator",],),),
+      verbosity: t.Optional(t.UnionEnum(["terse", "balanced", "lush",],),),
     },),
     t.Null(),
   ],),),

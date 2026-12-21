@@ -184,12 +184,12 @@ export function buildGmConfig(
     delete gmConfig.responseLengthCustom;
   }
 
-  if (fields.outputStylePreset || fields.outputStylePov || fields.outputStyleVerbosity) {
+  // POV/verbosity valves persist only through the runtime gm-guidance patch
+  // (single source of truth); the main chat PUT carries preset/intensity.
+  if (fields.outputStylePreset) {
     gmConfig.outputStyle = {
-      ...(fields.outputStylePreset && { preset: fields.outputStylePreset, }),
+      preset: fields.outputStylePreset,
       intensity: fields.outputStyleIntensity,
-      ...(fields.outputStylePov && { pov: fields.outputStylePov, }),
-      ...(fields.outputStyleVerbosity && { verbosity: fields.outputStyleVerbosity, }),
     };
   } else {
     delete gmConfig.outputStyle;

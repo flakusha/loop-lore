@@ -4,7 +4,7 @@
 import type { GameMasterType, } from "../../db/enums-config";
 import { ChatRenderingOverride, type ChatRenderingOverrideValue, } from "../../db/enums-core/chat";
 import type { ChatMode as DbChatMode, } from "../../db/enums-core/users";
-import type { OutputStylePreset, } from "../output-style";
+import type { OutputStylePov, OutputStylePreset, OutputStyleVerbosity, } from "../output-style";
 
 /**
  * Chat modes, aliased straight from the DB enum (`chats.mode`).
@@ -216,5 +216,7 @@ export interface GmConfig {
     preset?: OutputStylePreset;
     customInstruction?: string;
     intensity?: number;
+    pov?: OutputStylePov;
+    verbosity?: OutputStyleVerbosity;
   } | null;
 }
