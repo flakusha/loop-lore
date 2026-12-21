@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
+import { parseAlternateGreetings, } from "../../characters/greetings";
 import { assertNoCrossBoundaryWrite, } from "../../characters/world-boundary";
 import { updateWithVersionCheck, } from "../../db/optimistic-locking";
 import { can, } from "../../users/permissions";
@@ -273,9 +274,12 @@ function buildActorUpdates(
   if (outfits !== undefined) { updates.outfits = outfits; }
   if (welcomeMessage) { updates.welcome_message = welcomeMessage; }
   if (alternateGreetings !== undefined) {
-    const serialized = safeJsonStringify(alternateGreetings,);
-    if (serialized.ok) { updates.alternate_greetings = serialized.value; }
+    // Reuse the picker's normalizer (drops blanks, accepts either shape);
+    // the schema already bounds count and per-greeting length.
+    const encoded = safeJsonStringify(parseAlternateGreetings(alternateGreetings,),);
+    if (encoded.ok) { updates.alternate_greetings = encoded.value; }
   }
+
   if (mesExample) { updates.mes_example = mesExample; }
   if (scenario) { updates.scenario = scenario; }
   if (postHistoryInstructions) { updates.post_history_instructions = postHistoryInstructions; }
