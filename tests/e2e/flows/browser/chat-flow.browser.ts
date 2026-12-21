@@ -207,10 +207,7 @@ describe("Chat list panel", () => {
 });
 
 describe("Chat gallery upload linkage", () => {
-  // ponytail: deferred like the toggle tests above — chatState().init() never
-  // reaches loadChats() in the bundled chat page (alpine-init.js/chat-list.js/
-  // pages.js all ship chat-list code; the mounted instance's init exits before
-  // the fetch). Fails identically on dev; TASK-browser-chatflow-upload-deferred.
+  // SKIPPED: last spec run failed with: TimeoutError: _wrapApiCall: Timeout 15000ms exceeded while waiting for event "response" (chat-flow.browser.ts:255, waitForResponse link POST).
   test.skip("chat sidebar upload links the asset to the active chat", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page,);
@@ -269,7 +266,20 @@ describe("Chat gallery upload linkage", () => {
         "base64",
       );
 
-      await input.setInputFiles({ name: "chat-upload.png", mimeType: "image/png", buffer: png, },);
+      // setInputFiles (CDP DOM.setFileInputFiles) does not reach the
+      // Alpine-bound @change handler on this x-if-cloned input, so set the
+      // file and dispatch the change event in-page — the same event the
+      // browser fires after a real file-picker selection.
+      await page.evaluate((pngBase64: string,) => {
+        const input = document.querySelector(
+          "[data-testid='gallery-upload-input']",
+        ) as HTMLInputElement;
+        const dt = new DataTransfer();
+        const bytes = Uint8Array.from(atob(pngBase64,), (c,) => c.charCodeAt(0,),);
+        dt.items.add(new File([bytes as unknown as BlobPart,], "chat-upload.png", { type: "image/png", },),);
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true, },),);
+      }, png.toString("base64",),);
 
       const res = await uploadRes;
       expect(res.status(), `upload should succeed (got ${res.status()})`,).toBeLessThan(400,);

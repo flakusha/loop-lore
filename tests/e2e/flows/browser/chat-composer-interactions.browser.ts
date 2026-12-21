@@ -330,12 +330,13 @@ describe("Composer interactions (B7)", () => {
     }
   }, 60_000,);
 
-  // STILL BLOCKED (verified 2026-11-19): BUG-gif-picker-button-dead-in-real-chat-view-gifopen-never-flips
-  // is marked Done only by a registry-driven close (2026-10-26, git issue
-  // c926e5a); the runtime defect persists — E2E_SAFEGUARD=1 bun test this file
-  // times out waiting for [data-testid='gif-picker-panel'] after clicking the
-  // button. Keep skipped until the click path is actually fixed and the BUG
-  // ticket is reopened with a verified fix.
+  // STILL BLOCKED (verified 2026-12-21 via in-page probe): the click wiring
+  // works — the mounted chatState receives the click and toggleGifPicker()
+  // flips _gifOpen (reactive re-read confirms) — but the
+  // <template x-if="_gifOpen"> panel in src/components/chat/input-area.html
+  // never renders [data-testid='gif-picker-panel'], so the x-if template is
+  // not reactive in the served chat page (Alpine hydration gap in that
+  // subtree). Frontend fix required before this can be unskipped.
   test.skip("gif picker button opens the picker panel", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
