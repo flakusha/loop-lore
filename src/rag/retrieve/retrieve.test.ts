@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import type { EmbedFn, RagScope, } from "../ingest/types";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { createRagService, } from "../service";
+import { ragRetrieveLatency, ragRetrieveResultSamples, resetRagCounters, } from "../../observability/rag-counters";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { ingestRagDocument, } from "../ingest/ingest";
-import { ragRetrieveLatency, ragRetrieveResultSamples, resetRagCounters, } from "../../observability/rag-counters";
+import type { EmbedFn, RagScope, } from "../ingest/types";
+import { createRagService, } from "../service";
 import { retrieveRagContext, } from "./retrieve";
 
 const MODEL = "fake-embed";

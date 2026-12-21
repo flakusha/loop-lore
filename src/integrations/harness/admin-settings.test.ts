@@ -23,6 +23,7 @@ import {
   getHarnessAdminFileConfig,
   getHarnessAdminSettings,
   getNonprogrammingTosAcks,
+  HARNESS_SECRET_PROFILE_FIELDS,
   HARNESS_SETTINGS_ACKS_KEY,
   HARNESS_SETTINGS_ENABLED_KEY,
   HARNESS_SETTINGS_FREE_TIER_ACKS_KEY,
@@ -36,7 +37,6 @@ import {
   saveFreeTierTosAck,
   saveHarnessAdminSettings,
   saveNonprogrammingTosAck,
-  HARNESS_SECRET_PROFILE_FIELDS,
 } from "./admin-settings";
 import { fakeFactory, } from "./fakes";
 import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";

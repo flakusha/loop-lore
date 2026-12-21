@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
 
 import { Elysia, } from "elysia";
 import { parseAlternateGreetings, } from "../../characters/greetings";
@@ -15,6 +16,7 @@ import {
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
+import { type ActorPinPayload, settingsWithActorPin, } from "./actor-pin";
 import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
 import {
@@ -24,23 +26,6 @@ import {
   VOICE_DESCRIPTION_MAX_CHARS,
   voiceAttachError,
 } from "./voice";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
-
-import { type ActorPinPayload, settingsWithActorPin, } from "./actor-pin";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
 
 /**
  * @param opts - handler options (database)

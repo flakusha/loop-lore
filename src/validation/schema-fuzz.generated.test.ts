@@ -72,6 +72,7 @@ import * as validation_assets from "@/validation/schemas/assets";
 import * as validation_auth from "@/validation/schemas/auth";
 import * as validation_blog from "@/validation/schemas/blog";
 import * as validation_branchMerges from "@/validation/schemas/branch-merges";
+import * as validation_canvasScene from "@/validation/schemas/canvas-scene";
 import * as validation_characterRelations from "@/validation/schemas/character-relations";
 import * as validation_characterSources from "@/validation/schemas/character-sources";
 import * as validation_characterSystems from "@/validation/schemas/character-systems";
@@ -1177,6 +1178,30 @@ describe("BranchParams", () => {
   test("accepts generated values", async () => checkAllValid(routes_chats_branchShared.BranchParams,));
 
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_chats_branchShared.BranchParams,));
+});
+
+describe("CanvasSceneBindingSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneBindingSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneBindingSchema,));
+});
+
+describe("CanvasSceneMapSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneMapSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneMapSchema,));
+});
+
+describe("CanvasSceneSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneSchema,));
+});
+
+describe("CanvasSceneZoneSchema", () => {
+  test("accepts generated values", async () => checkAllValid(validation_canvasScene.CanvasSceneZoneSchema,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_canvasScene.CanvasSceneZoneSchema,));
 });
 
 describe("categoryParams", () => {
@@ -3549,4 +3574,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 553 schemas discovered across 662 module(s).
+// 557 schemas discovered across 667 module(s).

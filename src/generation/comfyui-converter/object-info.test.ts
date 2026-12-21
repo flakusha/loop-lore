@@ -153,7 +153,10 @@ describe("snapshotOf", () => {
   });
 
   it("tolerates null input and a null entry at the same dereference site", () => {
-    expect(snapshotOf({ Foo: { input: null, }, } as never,).Foo?.input_order,).toEqual({ required: [], optional: [], },);
+    expect(snapshotOf({ Foo: { input: null, }, } as never,).Foo?.input_order,).toEqual({
+      required: [],
+      optional: [],
+    },);
     expect(snapshotOf({ Foo: null, } as never,).Foo?.input_order,).toEqual({ required: [], optional: [], },);
   });
 
