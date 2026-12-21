@@ -13,6 +13,7 @@
  * Resource contract (parallel-safe): one private `:memory:` DB per test via
  * createTestDb/destroyTestDb; no shared paths, ports, env, or global state.
  */
+import type { SQLQueryBindings, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
 import { insertQueuedTurns, } from "../integrations/harness/queue-store";
@@ -100,7 +101,7 @@ describe("065 hot-path indexes (final schema)", () => {
   },);
 
   /** EXPLAIN QUERY PLAN detail lines for one statement shape. */
-  function plan(sqlText: string, params: unknown[] = [],): string {
+  function plan(sqlText: string, params: SQLQueryBindings[] = [],): string {
     const rows = fixture.sqlite.query(`EXPLAIN QUERY PLAN ${sqlText}`,).all(...params,) as { detail: string }[];
     return rows.map((row,) => row.detail).join("\n",);
   }
