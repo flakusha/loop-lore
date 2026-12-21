@@ -95,15 +95,15 @@ export async function queueOccupancy(
 ): Promise<Array<{ profile: string; queued: number; running: number }>> {
   const rows = await database
     .selectFrom("harness_queue_turns",)
-    .select(["profile", "status",],)
+    .select((eb,) => ["profile", "status", eb.fn.countAll<number>().as("count",),])
     .where("status", "in", [HarnessQueueTurnStatus.Queued, HarnessQueueTurnStatus.Running,],)
+    .groupBy(["profile", "status",],)
     .execute();
 
-  // ponytail: counts live rows in JS; move to grouped DB counts if the live set grows.
   const byProfile = new Map<string, { profile: string; queued: number; running: number }>();
   for (const row of rows) {
     const entry = byProfile.get(row.profile,) ?? { profile: row.profile, queued: 0, running: 0, };
-    entry[row.status === HarnessQueueTurnStatus.Queued ? "queued" : "running"]++;
+    entry[row.status === HarnessQueueTurnStatus.Queued ? "queued" : "running"] = Number(row.count,);
     byProfile.set(row.profile, entry,);
   }
 
