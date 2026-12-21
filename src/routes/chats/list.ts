@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { type Expression, type ExpressionBuilder, type SqlBool, } from "kysely";
+import { type Expression, type ExpressionBuilder, sql, type SqlBool, } from "kysely";
 import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
@@ -181,89 +181,83 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
           );
 
           // Shared filters. Archive state lives on chats.is_pinned
-          // (PinnedState enum: unpinned | pinned | archived).
-          let listQuery = database
+          // (PinnedState enum: unpinned | pinned | archived). Counter
+          // cutover (migration 122): min/max bounds and sort=unread read
+          // the trigger-maintained chats.visible_message_count /
+          // per-viewer chat_participants.unread_count — zero
+          // messages-table aggregates. All filtering, sorting and
+          // pagination happen in SQL; JS only shapes the page.
+          // ponytail: final `id ASC` tie-break makes SQL pagination
+          // deterministic where the old JS stable sort only inherited
+          // unspecified DB scan order on ties.
+          let baseQuery = database
             .selectFrom("chats",)
-            .selectAll()
             .where(visibleToViewer(userId, userRole,),);
 
           if (type) {
-            listQuery = listQuery.where("type", "=", type,);
+            baseQuery = baseQuery.where("type", "=", type,);
           }
 
           if (archived !== undefined) {
             const isArchived = archived === "true" || archived === "1";
-            listQuery = listQuery.where("is_pinned", isArchived ? "=" : "!=", "archived",);
+            baseQuery = baseQuery.where("is_pinned", isArchived ? "=" : "!=", "archived",);
           }
 
           if (world) {
-            listQuery = listQuery.where("world_id", "=", world,);
+            baseQuery = baseQuery.where("world_id", "=", world,);
           }
 
           if (updatedSince) {
-            listQuery = listQuery.where("updated_at", ">=", updatedSince,);
+            baseQuery = baseQuery.where("updated_at", ">=", updatedSince,);
           }
 
-          // Counter cutover (migration 122): min/max bounds and sort=unread
-          // read the trigger-maintained chats.visible_message_count /
-          // per-viewer chat_participants.unread_count — zero messages-table
-          // aggregates; the needsCounts grouped query is gone.
-          const allChats = await listQuery.execute();
-
-          let unreadByChat: Map<string, number> | null = null;
-          if (sort === "unread") {
-            if (userId === null) {
-              // Guest sort=unread reads visible_message_count: guests have no
-              // participant rows, so "never read" = count all visible — this
-              // exactly matches the previous COALESCE('') grouped-count fallback.
-              unreadByChat = new Map(Array.from(allChats, (c,) => [c.id, c.visible_message_count,] as const,),);
-            } else {
-              // Same source of truth as routes/activity.ts computeActivity.
-              const unreadRows = await database
-                .selectFrom("chat_participants",)
-                .select(["chat_id", "unread_count",],)
-                .where("actor_id", "=", userId,)
-                .execute();
-
-              unreadByChat = new Map(unreadRows.map((r,) => [r.chat_id, r.unread_count,] as const),);
-            }
+          if (minMessages !== undefined) {
+            baseQuery = baseQuery.where("visible_message_count", ">=", minMessages,);
           }
 
-          const visible = allChats.filter((chat,) => {
-            if (minMessages !== undefined && chat.visible_message_count < minMessages) { return false; }
-            if (maxMessages !== undefined && chat.visible_message_count > maxMessages) { return false; }
-            return true;
-          },);
+          if (maxMessages !== undefined) {
+            baseQuery = baseQuery.where("visible_message_count", "<=", maxMessages,);
+          }
 
-          const byUpdatedDesc = (
-            a: { updated_at: string },
-            b: { updated_at: string },
-          ): number => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0);
+          let listQuery = baseQuery.selectAll();
 
           switch (sort) {
             case "name":
-              visible.sort((a, b,) => (a.name < b.name ? -1 : a.name > b.name ? 1 : byUpdatedDesc(a, b,)));
+              listQuery = listQuery.orderBy("name", "asc",).orderBy("updated_at", "desc",);
               break;
             case "pinned-first":
-              visible.sort((a, b,) => {
-                const aPinned = a.is_pinned === "pinned" ? 0 : 1;
-                const bPinned = b.is_pinned === "pinned" ? 0 : 1;
-                return aPinned - bPinned || byUpdatedDesc(a, b,);
-              },);
+              listQuery = listQuery
+                .orderBy(sql<number>`CASE WHEN is_pinned = 'pinned' THEN 0 ELSE 1 END`, "asc",)
+                .orderBy("updated_at", "desc",);
 
               break;
-            case "unread": {
-              const unread = unreadByChat as Map<string, number>;
-              visible.sort((a, b,) => (unread.get(b.id,) ?? 0) - (unread.get(a.id,) ?? 0) || byUpdatedDesc(a, b,));
-              break;
-            }
+            case "unread":
+              // Authenticated: the viewer's own unread_count (missing
+              // participant row = 0, exactly the old Map fallback).
+              // Guests have no participant rows, so "never read" =
+              // visible_message_count — the previous COALESCE fallback.
+              listQuery = userId === null
+                ? listQuery.orderBy("visible_message_count", "desc",).orderBy("updated_at", "desc",)
+                : listQuery
+                  .orderBy(
+                    sql<
+                      number
+                    >`COALESCE((SELECT unread_count FROM chat_participants WHERE chat_id = chats.id AND actor_id = ${userId}), 0)`,
+                    "desc",
+                  )
+                  .orderBy("updated_at", "desc",);
 
+              break;
             default:
-              visible.sort(byUpdatedDesc,);
+              listQuery = listQuery.orderBy("updated_at", "desc",);
           }
 
-          const total = visible.length;
-          const chats = visible.slice(offset, offset + pageSize,);
+          listQuery = listQuery.orderBy("id", "asc",).limit(pageSize,).offset(offset,);
+
+          const countRow = await baseQuery.select(database.fn.countAll<number>().as("total",),).executeTakeFirst();
+          const chats = await listQuery.execute();
+
+          const total = countRow?.total ?? 0;
           return jsonPaginated({ data: chats, total, page, pageSize, },);
         },
         { query: ChatListQuery, },

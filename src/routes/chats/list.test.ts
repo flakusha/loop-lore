@@ -375,3 +375,173 @@ describe("GET /api/v1/chats — public chats in private worlds", () => {
     expect(ids,).not.toContain(privateChat,);
   });
 });
+
+// ── SQL pagination / sort semantics (next-wave-1221u-A) ────
+//
+// Pins the ORDER BY + LIMIT/OFFSET contract now executed in SQL: every
+// sort's primary key, its updated_at DESC tie-break, the final id ASC
+// tie-break, page boundaries, and filter combos against the total.
+
+const P_USER = "page-user";
+const PA = "chat-page-a";
+const PB = "chat-page-b";
+const PC = "chat-page-c";
+const PD = "chat-page-d";
+const PE = "chat-page-e";
+const PF = "chat-page-f";
+const PG_LO = "chat-page-g-low";
+const PG_HI = "chat-page-g-high";
+
+describe("GET /api/v1/chats — SQL sort and pagination", () => {
+  let db: Kysely<DB>;
+
+  async function listQuery(userId: string | null, userRole: string, query = "",): Promise<Paginated> {
+    const app = new Elysia({ name: "test-chats-list-sql-page", },)
+      .derive(() => ({ userId, userRole, sessionId: null, locale: "en", t: (k: string,) => k, }))
+      .use(v1Routes({ database: db, config: {} as never, asyncStore: stubAsyncStore(), },),) as unknown as Elysia;
+
+    const res = await app.handle(new Request(`http://localhost/api/v1/chats${query}`,),);
+    expect(res.status,).toBe(200,);
+    return await res.json() as Paginated;
+  }
+
+  const ids = (r: Paginated,): string[] => r.data.map((c,) => c.id);
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    await insertUsers(db, P_USER, P_USER, { id: P_USER as never, },);
+    await insertActors(db, P_USER, { id: P_USER as never, user_id: P_USER as never, owner_id: P_USER as never, },);
+
+    // Deliberately shuffled insert order: ordering must come from SQL.
+    await insertChats(db, "Zulu", P_USER, {
+      id: PD as never,
+      updated_at: "2026-06-04T00:00:00.000Z",
+      visible_message_count: 9,
+    },);
+
+    await insertChats(db, "Same", P_USER, {
+      id: PF as never,
+      updated_at: "2026-05-01T00:00:00.000Z",
+      visible_message_count: 0,
+    },);
+
+    await insertChats(db, "Alpha", P_USER, {
+      id: PC as never,
+      is_pinned: "pinned",
+      updated_at: "2026-06-02T00:00:00.000Z",
+      visible_message_count: 1,
+    },);
+
+    await insertChats(db, "Mid", P_USER, {
+      id: PE as never,
+      is_pinned: "archived",
+      updated_at: "2026-06-01T00:00:00.000Z",
+      visible_message_count: 5,
+    },);
+
+    await insertChats(db, "Same", P_USER, {
+      id: PB as never,
+      is_pinned: "pinned",
+      updated_at: "2026-06-03T00:00:00.000Z",
+      visible_message_count: 5,
+    },);
+
+    await insertChats(db, "Same", P_USER, {
+      id: PA as never,
+      is_pinned: "pinned",
+      updated_at: "2026-06-03T00:00:00.000Z",
+      visible_message_count: 5,
+    },);
+
+    await insertChatParticipants(db, PA, P_USER, { unread_count: 3, },);
+    await insertChatParticipants(db, PB, P_USER, { unread_count: 3, },);
+    await insertChatParticipants(db, PC, P_USER, { unread_count: 10, },);
+    await insertChatParticipants(db, PE, P_USER, { unread_count: 3, },);
+
+    await insertChats(db, "Guest Low", P_USER, {
+      id: PG_LO as never,
+      visibility: "public",
+      updated_at: "2026-06-10T00:00:00.000Z",
+      visible_message_count: 2,
+    },);
+
+    await insertChats(db, "Guest High", P_USER, {
+      id: PG_HI as never,
+      visibility: "public",
+      updated_at: "2026-06-09T00:00:00.000Z",
+      visible_message_count: 7,
+    },);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  test("default sort is updated_at DESC with id ASC breaking ties", async () => {
+    const res = await listQuery(P_USER, "user", "?archived=false&minMessages=0",);
+    // PA/PB share name+updated_at; PG_* are newer, so scope to the six
+    // private fixture chats via the archived=false + count window below.
+    const scoped = ids(res,).filter((id,) => [PA, PB, PC, PD, PF,].includes(id,));
+    expect(scoped,).toEqual([PD, PA, PB, PC, PF,],);
+    expect(res.pagination.total,).toBe(7,);
+  });
+
+  test("sort=name orders by name, then updated_at DESC, then id ASC", async () => {
+    const res = await listQuery(P_USER, "user", "?sort=name&minMessages=0&maxMessages=9",);
+    expect(ids(res,),).toEqual([PC, PG_HI, PG_LO, PE, PA, PB, PF, PD,],);
+  });
+
+  test("sort=pinned-first puts pinned chats first, newest first within groups", async () => {
+    const res = await listQuery(P_USER, "user", "?sort=pinned-first&minMessages=0&maxMessages=9",);
+    expect(ids(res,),).toEqual([PA, PB, PC, PG_LO, PG_HI, PD, PE, PF,],);
+  });
+
+  test("sort=unread uses the viewer's unread_count, missing participant counts as 0", async () => {
+    const res = await listQuery(P_USER, "user", "?sort=unread&minMessages=0&maxMessages=9",);
+    expect(ids(res,),).toEqual([PC, PA, PB, PE, PG_LO, PG_HI, PD, PF,],);
+  });
+
+  test("guest sort=unread orders by visible_message_count DESC", async () => {
+    const res = await listQuery(null, "guest", "?sort=unread",);
+    const guestIds = ids(res,);
+    expect(guestIds.indexOf(PG_HI,),).toBeGreaterThanOrEqual(0,);
+    expect(guestIds.indexOf(PG_HI,),).toBeLessThan(guestIds.indexOf(PG_LO,),);
+  });
+
+  test("pages slice the SQL-ordered rows; total stays the filtered count", async () => {
+    const q = "?archived=false&minMessages=5&pageSize=2";
+    const p1 = await listQuery(P_USER, "user", `${q}&page=1`,);
+    const p2 = await listQuery(P_USER, "user", `${q}&page=2`,);
+    const p3 = await listQuery(P_USER, "user", `${q}&page=3`,);
+    const p4 = await listQuery(P_USER, "user", `${q}&page=4`,);
+    expect([...ids(p1,), ...ids(p2,), ...ids(p3,),],).toEqual([PG_HI, PD, PA, PB,],);
+    expect(ids(p1,),).toEqual([PG_HI, PD,],);
+    expect(ids(p2,),).toEqual([PA, PB,],);
+    expect(ids(p3,),).toEqual([],);
+    expect(ids(p4,),).toEqual([],);
+    for (const p of [p1, p2, p3, p4,]) {
+      expect(p.pagination.total,).toBe(4,);
+      expect(p.pagination.pageSize,).toBe(2,);
+    }
+  });
+
+  test("defaults: page 1 at pageSize 50; pageSize 200 (the cap) is accepted", async () => {
+    const res = await listQuery(P_USER, "user",);
+    expect(res.pagination.page,).toBe(1,);
+    expect(res.pagination.pageSize,).toBe(50,);
+    const capped = await listQuery(P_USER, "user", "?pageSize=200",);
+    expect(capped.pagination.pageSize,).toBe(200,);
+    expect(capped.data.length,).toBe(capped.pagination.total,);
+  });
+
+  test("filter combos compose in SQL and an empty result reports total 0", async () => {
+    const combo = await listQuery(P_USER, "user", "?archived=false&minMessages=5&maxMessages=5&sort=name",);
+    expect(ids(combo,),).toEqual([PA, PB,],);
+    expect(combo.pagination.total,).toBe(2,);
+
+    const empty = await listQuery(P_USER, "user", "?minMessages=99",);
+    expect(empty.data,).toEqual([],);
+    expect(empty.pagination.total,).toBe(0,);
+  });
+});
