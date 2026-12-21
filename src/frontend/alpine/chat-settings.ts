@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 255
-import type { OutputStylePreset, } from "../../chat/output-style";
+import type { OutputStylePov, OutputStylePreset, OutputStyleVerbosity, } from "../../chat/output-style";
 import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
 import { convertActions, } from "./chat-settings/convert";
@@ -161,6 +161,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   // Output styling (genre/register/tone)
   _outputStylePreset: "" as "" | OutputStylePreset,
   _outputStyleIntensity: 0.5,
+  _outputStylePov: "" as "" | OutputStylePov,
+  _outputStyleVerbosity: "" as "" | OutputStyleVerbosity,
   // Hidden carriage opt-in (epic-hidden-carriage-context)
   _carriageEnabled: false,
   // Two-tier custom instructions — story tier (TASK-two-tier-custom-instructions)
@@ -254,6 +256,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._responseLengthCustom = fields.responseLengthCustom;
     this._outputStylePreset = fields.outputStylePreset;
     this._outputStyleIntensity = fields.outputStyleIntensity;
+    this._outputStylePov = fields.outputStylePov;
+    this._outputStyleVerbosity = fields.outputStyleVerbosity;
     this._carriageEnabled = fields.carriageEnabled;
     this._customInstructions = chat?.custom_instructions ?? "";
     const storyState = chat?.story_state ? jsonParseOr<Record<string, unknown>>(chat.story_state, {},) : {};
@@ -338,6 +342,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
         responseLengthCustom: this._responseLengthCustom,
         outputStylePreset: this._outputStylePreset,
         outputStyleIntensity: this._outputStyleIntensity,
+        outputStylePov: this._outputStylePov,
+        outputStyleVerbosity: this._outputStyleVerbosity,
         carriageEnabled: this._carriageEnabled,
         contentLanguage: this._chatContentLanguage,
       }, this._actorModels,);
@@ -379,6 +385,27 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
 
       // Content language rides in gmConfig.contentLanguage (the unified key);
       // the PUT handler retires the legacy story_state.autoTranslateLang alias.
+
+      // Output-style valves persist through the runtime gm-guidance patch so
+      // clearing them works even when no genre preset is set.
+      const hadStyleValves = existing.outputStyle?.pov !== undefined ||
+        existing.outputStyle?.verbosity !== undefined;
+      if (this._outputStylePov || this._outputStyleVerbosity || hadStyleValves) {
+        const styleRes = await apiFetch(`/api/v1/chats/${this.activeChat}/gm-guidance`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({
+            pov: this._outputStylePov || null,
+            verbosity: this._outputStyleVerbosity || null,
+          },),
+        },);
+        if (!styleRes.ok) {
+          const err = await safeResponseJson(styleRes,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
+          this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedSaveSettings",), },);
+          return;
+        }
+      }
 
       const chats = this.chats;
       const chat = chats.find((c,) => c.id === this.activeChat);

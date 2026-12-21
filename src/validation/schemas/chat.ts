@@ -243,6 +243,25 @@ export const ChatAutoTranslateBody = t.Object({
 export const GmGuidanceUpdateBody = t.Object({
   storyMode: t.Optional(t.Boolean(),),
   gmGuidance: t.Optional(GmGuidanceSchema,),
+  pov: t.Optional(
+    t.Nullable(
+      t.Union([
+        t.Literal("first",),
+        t.Literal("third",),
+        t.Literal("second",),
+        t.Literal("narrator",),
+      ],),
+    ),
+  ),
+  verbosity: t.Optional(
+    t.Nullable(
+      t.Union([
+        t.Literal("terse",),
+        t.Literal("balanced",),
+        t.Literal("lush",),
+      ],),
+    ),
+  ),
 },);
 
 export const ChatParticipantParams = t.Object({

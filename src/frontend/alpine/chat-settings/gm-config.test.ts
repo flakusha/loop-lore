@@ -56,6 +56,8 @@ const fullFields = {
   responseLengthCustom: 777,
   outputStylePreset: "noir",
   outputStyleIntensity: 0.9,
+  outputStylePov: "",
+  outputStyleVerbosity: "",
   carriageEnabled: true,
 } as const;
 
@@ -112,6 +114,8 @@ describe("readGmSettings", () => {
       responseLengthCustom: 1000,
       outputStylePreset: "",
       outputStyleIntensity: 0.5,
+      outputStylePov: "",
+      outputStyleVerbosity: "",
       carriageEnabled: false,
     },);
   });
@@ -146,7 +150,7 @@ describe("readGmSettings", () => {
       assistantTuning: { temperature: 1.5, maxTokens: 1500, },
       responseLengthPreset: "short",
       responseLengthCustom: 42,
-      outputStyle: { preset: "noir", intensity: 1, },
+      outputStyle: { preset: "noir", intensity: 1, pov: "first", verbosity: "terse", },
       carriageEnabled: true,
     } as GmConfig;
 
@@ -162,6 +166,8 @@ describe("readGmSettings", () => {
     expect(fields.responseLengthPreset,).toBe("short",);
     expect(fields.outputStylePreset,).toBe("noir",);
     expect(fields.outputStyleIntensity,).toBe(1,);
+    expect(fields.outputStylePov,).toBe("first",);
+    expect(fields.outputStyleVerbosity,).toBe("terse",);
     expect(fields.carriageEnabled,).toBe(true,);
   });
 });
@@ -189,6 +195,21 @@ describe("buildGmConfig", () => {
     expect(out.outputStyle,).toEqual({ preset: "noir", intensity: 0.9, },);
     expect(out.carriageEnabled,).toBe(true,);
     expect(out.assistantTuning,).toEqual({ temperature: 1.2, maxTokens: 3000, },);
+  });
+
+  test("persists output-style pov and verbosity valves", () => {
+    const fields: GmSettingsFields = {
+      ...fullFields,
+      outputStylePov: "first",
+      outputStyleVerbosity: "lush",
+    };
+    const out = buildGmConfig({}, fields, {},);
+    expect(out.outputStyle,).toEqual({
+      preset: "noir",
+      intensity: 0.9,
+      pov: "first",
+      verbosity: "lush",
+    },);
   });
 
   test("llm-only config prunes human GM, escalation and custom length", () => {

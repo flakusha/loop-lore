@@ -116,5 +116,7 @@ export interface GmConfig {
       | "western";
     customInstruction?: string;
     intensity?: number;
+    pov?: "first" | "third" | "second" | "narrator";
+    verbosity?: "terse" | "balanced" | "lush";
   } | null;
 }

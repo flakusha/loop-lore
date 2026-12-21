@@ -228,7 +228,7 @@ describe("chatSettings.openChatSettings", () => {
     assistantTuning: { temperature: 0.5, maxTokens: 900, },
     responseLengthPreset: "custom",
     responseLengthCustom: 300,
-    outputStyle: { preset: "epic", intensity: 0.9, },
+    outputStyle: { preset: "epic", intensity: 0.9, pov: "narrator", verbosity: "balanced", },
     carriageEnabled: true,
     renderingOverride: "visual_novel",
     vnLayout: "split",
@@ -280,6 +280,8 @@ describe("chatSettings.openChatSettings", () => {
     expect(host._responseLengthCustom,).toBe(300,);
     expect(host._outputStylePreset,).toBe("epic",);
     expect(host._outputStyleIntensity,).toBe(0.9,);
+    expect(host._outputStylePov,).toBe("narrator",);
+    expect(host._outputStyleVerbosity,).toBe("balanced",);
     expect(host._carriageEnabled,).toBe(true,);
 
     // VN presentation fields
@@ -542,6 +544,40 @@ describe("chatSettings.saveChatSettings", () => {
     const gm = body.gmConfig as Record<string, unknown>;
     expect(gm.type,).toBe("llm",);
     expect(gm.llmConfig,).toMatchObject({ model: "model-x", },);
+  });
+
+  test("saves output-style pov and verbosity through the gm-guidance patch", async () => {
+    const host = saveHost();
+    host._chatSettingsName = "New name";
+    host._outputStylePreset = "noir";
+    host._outputStylePov = "first";
+    host._outputStyleVerbosity = "terse";
+    await methods.saveChatSettings.call(host,);
+
+    const styleCall = calls.find((c,) => c.url === "/api/v1/chats/chat-1/gm-guidance");
+    expect(styleCall?.method,).toBe("PUT",);
+    expect(styleCall?.body ? JSON.parse(styleCall.body,) : null,).toEqual({ pov: "first", verbosity: "terse", },);
+    const body = bodyOf("/api/v1/chats/chat-1",);
+    const gm = body.gmConfig as Record<string, unknown>;
+    expect(gm.outputStyle,).toEqual({ preset: "noir", intensity: 0.5, pov: "first", verbosity: "terse", },);
+  });
+
+  test("clears persisted valves through the gm-guidance patch when unset", async () => {
+    const host = saveHost({
+      chats: [{
+        id: "chat-1",
+        name: "Old name",
+        gm_config: JSON.stringify({
+          outputStyle: { preset: "noir", intensity: 0.5, pov: "first", verbosity: "terse", },
+        },),
+      },],
+    },);
+    host._chatSettingsName = "New name";
+    await methods.saveChatSettings.call(host,);
+
+    const styleCall = calls.find((c,) => c.url === "/api/v1/chats/chat-1/gm-guidance");
+    expect(styleCall?.method,).toBe("PUT",);
+    expect(styleCall?.body ? JSON.parse(styleCall.body,) : null,).toEqual({ pov: null, verbosity: null, },);
   });
 
   test("sends the chat pin when set", async () => {

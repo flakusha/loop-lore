@@ -37,6 +37,35 @@
   </div>
 </div>
 <div class="form-group">
+  <label class="form-label" for="settings-output-style-pov">Point of View</label>
+  <select
+    class="form-input"
+    id="settings-output-style-pov"
+    x-model="_outputStylePov"
+    data-testid="settings-output-style-pov"
+  >
+    <option value="">Unset (no POV directive)</option>
+    <option value="first">First Person</option>
+    <option value="third">Third Person</option>
+    <option value="second">Second Person</option>
+    <option value="narrator">Narrator</option>
+  </select>
+</div>
+<div class="form-group">
+  <label class="form-label" for="settings-output-style-verbosity">Verbosity</label>
+  <select
+    class="form-input"
+    id="settings-output-style-verbosity"
+    x-model="_outputStyleVerbosity"
+    data-testid="settings-output-style-verbosity"
+  >
+    <option value="">Unset (no verbosity directive)</option>
+    <option value="terse">Terse</option>
+    <option value="balanced">Balanced</option>
+    <option value="lush">Lush</option>
+  </select>
+</div>
+<div class="form-group">
   <label class="form-label" for="settings-carriage">Hidden carriage context</label>
   <input
     type="checkbox"

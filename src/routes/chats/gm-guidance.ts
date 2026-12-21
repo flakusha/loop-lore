@@ -41,6 +41,8 @@ export function gmGuidanceRoutes(opts: HandlerOpts, prefix = "/api",) {
         const result = await updateGmGuidance(database, id, {
           storyMode: body.storyMode,
           gmGuidance: body.gmGuidance,
+          pov: body.pov,
+          verbosity: body.verbosity,
         },);
 
         if ("code" in result) {

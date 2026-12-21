@@ -10,7 +10,7 @@
  * 250L file-size guard.
  */
 
-import type { OutputStylePreset, } from "../../../chat/output-style";
+import type { OutputStylePov, OutputStylePreset, OutputStyleVerbosity, } from "../../../chat/output-style";
 import { jsonParseOr, safeJsonStringify, } from "../json";
 import type { GmConfig, } from "../types";
 import { applyChatPin, } from "./gm-config-presentation";
@@ -59,6 +59,10 @@ export interface GmSettingsFields {
   /** "" = no style directive (section stays off). */
   outputStylePreset: "" | OutputStylePreset;
   outputStyleIntensity: number;
+  /** "" = no point-of-view directive. */
+  outputStylePov: "" | OutputStylePov;
+  /** "" = no verbosity directive. */
+  outputStyleVerbosity: "" | OutputStyleVerbosity;
   /** Hidden carriage opt-in — flat TOML episode context injects when true. */
   carriageEnabled: boolean;
   /** Per-chat content language (gm_config.contentLanguage, the unified key). */
@@ -103,6 +107,8 @@ export function readGmSettings(config: GmConfig,): GmSettingsFields {
     responseLengthCustom: config.responseLengthCustom ?? 1000,
     outputStylePreset: config.outputStyle?.preset ?? "",
     outputStyleIntensity: config.outputStyle?.intensity ?? 0.5,
+    outputStylePov: config.outputStyle?.pov ?? "",
+    outputStyleVerbosity: config.outputStyle?.verbosity ?? "",
     carriageEnabled: config.carriageEnabled ?? false,
   };
 }
@@ -178,10 +184,12 @@ export function buildGmConfig(
     delete gmConfig.responseLengthCustom;
   }
 
-  if (fields.outputStylePreset) {
+  if (fields.outputStylePreset || fields.outputStylePov || fields.outputStyleVerbosity) {
     gmConfig.outputStyle = {
-      preset: fields.outputStylePreset,
+      ...(fields.outputStylePreset && { preset: fields.outputStylePreset, }),
       intensity: fields.outputStyleIntensity,
+      ...(fields.outputStylePov && { pov: fields.outputStylePov, }),
+      ...(fields.outputStyleVerbosity && { verbosity: fields.outputStyleVerbosity, }),
     };
   } else {
     delete gmConfig.outputStyle;
