@@ -12,7 +12,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { NSFWContentRating, } from "../../schemas";
-import { isAllowed, levelToRating, } from "./nsfw-rating";
+import { computeEffectiveLimit, isAllowed, levelToRating, } from "./nsfw-rating";
 import type { HookContext, } from "./types";
 
 const {
@@ -68,5 +68,117 @@ describe("isAllowed", () => {
   test("unknown level is allowed only when policy is already the strictest", () => {
     const extremeContext = { nsfwPolicy: "extreme", } as unknown as HookContext;
     expect(isAllowed("unknown_level", extremeContext,),).toBe(true,);
+  });
+});
+
+/**
+ * Minimal HookContext carrying only the fields `computeEffectiveLimit` reads.
+ */
+function makeContext(fields: Partial<HookContext>,): HookContext {
+  return {
+    chatId: "c1",
+    actorId: "a1",
+    userId: "u1",
+    content: "",
+    config: {} as HookContext["config"],
+    nsfwConfig: {} as HookContext["nsfwConfig"],
+    db: {} as HookContext["db"],
+    ...fields,
+  };
+}
+
+describe("computeEffectiveLimit", () => {
+  test("all three contract fields present: weakest link wins", () => {
+    const context = makeContext({
+      actorContentRating: "intense",
+      maxUserRating: "mild",
+      chatNsfwOverride: "extreme",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_MILD,);
+  });
+
+  test("all three equal: the limit equals that rating", () => {
+    const context = makeContext({
+      actorContentRating: "moderate",
+      maxUserRating: "moderate",
+      chatNsfwOverride: "moderate",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_MODERATE,);
+  });
+
+  test("actor is the weakest link", () => {
+    const context = makeContext({
+      actorContentRating: "sfw",
+      maxUserRating: "extreme",
+      chatNsfwOverride: "extreme",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFWContentRating.SFW,);
+  });
+
+  test("any contract field missing falls back to nsfwPolicy", () => {
+    const context = makeContext({
+      actorContentRating: "extreme",
+      maxUserRating: "extreme",
+      // chatNsfwOverride absent -> legacy policy path
+      nsfwPolicy: "intense",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_INTENSE,);
+  });
+
+  test("null chat override falls back to nsfwPolicy", () => {
+    const context = makeContext({
+      actorContentRating: "moderate",
+      maxUserRating: "moderate",
+      chatNsfwOverride: null,
+      nsfwPolicy: "mild",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_MILD,);
+  });
+
+  test("absent policy defaults to SFW (fail-closed)", () => {
+    const context = makeContext({ maxUserRating: "extreme", },);
+    expect(computeEffectiveLimit(context,),).toBe(NSFWContentRating.SFW,);
+  });
+
+  test("empty-string contract fields are treated as absent (falsy check)", () => {
+    const context = makeContext({
+      actorContentRating: "",
+      maxUserRating: "",
+      chatNsfwOverride: "",
+      nsfwPolicy: "moderate",
+    },);
+
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_MODERATE,);
+  });
+
+  test("unknown policy string fails closed to NSFW_EXTREME", () => {
+    const context = makeContext({ nsfwPolicy: "bogus", },);
+    expect(computeEffectiveLimit(context,),).toBe(NSFW_EXTREME,);
+  });
+
+  test("boundary: content at the limit is allowed, one step above is blocked", () => {
+    const context = makeContext({ nsfwPolicy: "moderate", },);
+    expect(isAllowed("moderate", context,),).toBe(true,);
+    expect(isAllowed("mild", context,),).toBe(true,);
+    expect(isAllowed("intense", context,),).toBe(false,);
+    expect(isAllowed("extreme", context,),).toBe(false,);
+  });
+
+  test("boundary: contract-driven limit governs isAllowed the same way", () => {
+    const context = makeContext({
+      actorContentRating: "mild",
+      maxUserRating: "intense",
+      chatNsfwOverride: "moderate",
+    },);
+
+    // Weakest link = actor (mild): moderate content exceeds the limit.
+    expect(isAllowed("mild", context,),).toBe(true,);
+    expect(isAllowed("moderate", context,),).toBe(false,);
+    expect(isAllowed("intense", context,),).toBe(false,);
   });
 });
