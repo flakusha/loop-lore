@@ -18,6 +18,7 @@ import { activeBranchId, } from "../../chat/service/branch-helpers";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
+import { emitPromptAssembled, } from "../prompt-events";
 import { compactWithCheckpoint, } from "../summary-checkpoint";
 import type { GenerationMessage, } from "../types";
 import type { GenerateRequest, } from "./types";
@@ -103,8 +104,11 @@ export async function buildPrompt({
     config: cfg,
     groupParticipantIds,
     includeExamples: wantsExamples,
+    parentMessageId: input.parentMessageId,
     task: "chat-reply",
   },);
+
+  await emitPromptAssembled(assembled, { chatId: input.chatId, actorId: input.actorId, task: "chat-reply", },);
 
   let messages = assembled.messages;
   let sections = assembled.sections;

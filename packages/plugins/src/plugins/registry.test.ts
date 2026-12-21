@@ -100,6 +100,20 @@ describe("Plugin Registry", () => {
       expect(refusal.message,).not.toContain("prompt",);
     });
 
+    test("rejects community prompt interceptors while allowing local ones", () => {
+      const interceptor = { name: "hook", handler: async () => null, };
+      registry.register(makePlugin("community", "community",),);
+
+      const refusal = refusalOf(() => registry.addPromptInterceptors("community", [interceptor,],),);
+      expect(refusal.reason,).toBe("capability",);
+      expect(refusal.capability,).toBe("promptInterceptors",);
+      expect(refusal.message,).toBe('Plugin "community" (community) cannot register promptInterceptors',);
+
+      registry.register(makePlugin("local", "local",),);
+      registry.addPromptInterceptors("local", [interceptor,],);
+      expect(registry.getAllPromptInterceptors().map((candidate,) => candidate.interceptor),).toEqual([interceptor,],);
+    });
+
     test("a community route without access fields is refused; gated routes register", () => {
       registry.register(makePlugin("community", "community",));
       const secret = "operator-secret-never-in-errors";

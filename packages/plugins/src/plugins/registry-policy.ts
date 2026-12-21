@@ -5,9 +5,11 @@ import type { LoadedPlugin, PluginCapability, PluginOrigin, RouteDefinition, Wri
 
 /** Extension points allowed for each plugin provenance. */
 export const PLUGIN_ORIGIN_CAPABILITIES = {
-  core: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations"],
+  // Prompt interceptors write into every prompt, so community plugins are
+  // denied exactly like migrations until a worker bridge can isolate them.
+  core: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors"],
   community: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers"],
-  local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations"],
+  local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations", "promptInterceptors"],
 } as const satisfies Record<PluginOrigin, readonly PluginCapability[]>;
 
 /**

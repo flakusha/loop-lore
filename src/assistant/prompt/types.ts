@@ -110,6 +110,12 @@ export interface PromptParams {
    * Default false - generation paths keep their side effects.
    */
   readOnly?: boolean;
+  /**
+   * Parent message of the turn being generated (the user message that
+   * triggered the reply). Null/absent for an initial greeting or a template
+   * preview. Threaded to plugin prompt interceptors.
+   */
+  parentMessageId?: string | null;
 }
 
 /** Why one scanned lore entry did or did not fire in one assembly. */
@@ -351,6 +357,8 @@ export interface AssembleContext {
    * render unfiltered (byte-identical pre-feature baseline).
    */
   injectables?: AssemblyInjectables;
+  /** Parent message of the generating turn; null when unknown. */
+  parentMessageId?: string | null;
   /**
    * Lore scan-trace sink: the assembler creates one array per assembly and
    * the lore section pushes one entry per scanned row (final gate outcome).
@@ -405,6 +413,8 @@ export const PRIORITY = {
   lore: 2,
   memories: 3,
   ragContext: 3,
+  /** Plugin prompt-interceptor contributions - droppable context. */
+  pluginPrompt: 3,
   dynamicContext: 0,
   recentEvents: 0,
   interactionContext: 0,
@@ -461,6 +471,7 @@ export const SECTION_LOSSLESSNESS = {
   lore: "lossy",
   memories: "lossy",
   ragContext: "lossy",
+  pluginPrompt: "lossy",
   dynamicContext: "lossless",
   recentEvents: "lossy",
   interactionContext: "lossless",

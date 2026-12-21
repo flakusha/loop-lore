@@ -27,6 +27,7 @@ import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { asError, uid, } from "../../utils";
 import { defaultTokenCount, } from "../context-window-config";
+import { emitPromptAssembled, } from "../prompt-events";
 import type { UserApiKeyResolver, } from "../providers/types";
 import { readActorPin, readChatPin, } from "../routing/pool";
 import { compactWithCheckpoint, } from "../summary-checkpoint";
@@ -154,8 +155,11 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
     groupParticipantIds,
     config,
     systemPromptOverride,
+    parentMessageId,
     task: "auto-reply",
   },);
+
+  await emitPromptAssembled(prompt, { chatId, actorId, task: "auto-reply", },);
 
   // Compact against the budget the assembler actually enforced, not the 32K
   // default: a model with a smaller context window would otherwise pass a

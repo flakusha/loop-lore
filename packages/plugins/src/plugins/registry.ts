@@ -21,6 +21,7 @@ import type {
   UIComponentDefinition,
   EventHandlerDefinition,
   MigrationDefinition,
+  PromptInterceptorDefinition,
 } from "./types";
 import { getChildLogger } from "../../../../src/logger";
 
@@ -135,6 +136,16 @@ class PluginRegistry {
   /**
    * @param pluginName
    * @param defs
+   * @throws When the plugin is unknown or cannot register prompt interceptors.
+   */
+  addPromptInterceptors(pluginName: string, defs: PromptInterceptorDefinition[],): void {
+    this.assertCanRegister(pluginName, "promptInterceptors",);
+    this.store.appendPromptInterceptors(pluginName, defs,);
+  }
+
+  /**
+   * @param pluginName
+   * @param defs
    * @throws When the plugin is unknown or cannot register migrations.
    */
   addMigrations(pluginName: string, defs: MigrationDefinition[]): void {
@@ -226,6 +237,11 @@ class PluginRegistry {
   /** Event handlers from enabled plugins in registration order. */
   getAllEventHandlers(): EventHandlerDefinition[] {
     return this.store.getAllEventHandlers();
+  }
+
+  /** Prompt interceptors from enabled plugins in registration order. */
+  getAllPromptInterceptors() {
+    return this.store.getAllPromptInterceptors();
   }
 
   /** Migrations from enabled plugins in registration order. */

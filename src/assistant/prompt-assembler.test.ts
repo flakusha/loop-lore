@@ -20,6 +20,7 @@ import type { Kysely, } from "kysely";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { registry, } from "../plugins/registry";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
   insertActors,
@@ -602,5 +603,47 @@ describe("PromptAssembler coordination-purpose exclusion", () => {
     const assembled = await assembler.assemble({ actorId, chatId: mainChatId, modelId: "mock", },);
 
     expect(assembled.messages.some((m,) => m.content.includes("main-chat-marker",)),).toBe(true,);
+  });
+});
+
+describe("PromptAssembler plugin prompt interceptors", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+  let userId: string;
+  let actorId: string;
+  let chatId: string;
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, sqlite, } = await createTestDb());
+    userId = uid();
+    actorId = uid();
+    chatId = uid();
+    await insertUsers(db, "tester-plugin-prompt", "Tester", { id: userId, } as never,);
+    await insertActors(db, "Alice", { id: actorId, user_id: userId, } as never,);
+    await insertChats(db, "Plugin prompt chat", userId, { id: chatId, },);
+    await insertChatParticipants(db, chatId, actorId,);
+    registry.register({
+      manifest: { name: "core", version: "1.0.0", description: "test", author: "test", },
+      origin: "core",
+      directory: "/tmp/core",
+    },);
+
+    registry.addPromptInterceptors("core", [{ name: "greet", handler: async () => "PLUGIN-HELLO", },],);
+  },);
+
+  afterAll(async () => {
+    registry.unregisterAll();
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  test("pluginPrompt section is assembled, reported and budgeted", async () => {
+    const assembled = await new PromptAssembler(db,).assemble({ actorId, chatId, modelId: "mock", },);
+
+    const report = assembled.sections.find((s,) => s.name === "pluginPrompt");
+    expect(report,).toBeDefined();
+    expect(report!.tokens,).toBeGreaterThan(0,);
+    expect(assembled.messages.some((m,) => m.content.includes("PLUGIN-HELLO",)),).toBe(true,);
   });
 });

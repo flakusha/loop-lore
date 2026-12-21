@@ -65,6 +65,7 @@ export function validatePluginManifest(manifest: unknown,): string[] {
   checkRoutes(m.apiRoutes, errors,);
   checkNamedHandlers(m.uiComponents, "uiComponents", "location", errors, false,);
   checkNamedHandlers(m.eventHandlers, "eventHandlers", "event", errors, true,);
+  checkNamedHandlers(m.promptInterceptors, "promptInterceptors", "name", errors, true,);
   checkMigrations(m.migrations, errors,);
   checkEntrypoints(m.entrypoints, errors,);
   checkInstallSource(m.installSource, errors,);

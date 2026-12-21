@@ -33,6 +33,7 @@ import { outfitContextSection, } from "./sections/outfit-context";
 import { outputLanguageSection, } from "./sections/output-language";
 import { styleSection, } from "./sections/output-style";
 import { pluginAgentRoleSection, } from "./sections/plugin-agent-role";
+import { pluginPromptSection, } from "./sections/plugin-prompt";
 import { postHistorySection, } from "./sections/post-history";
 import { ragContextSection, } from "./sections/rag-context";
 import { recentEventsSection, } from "./sections/recent-events";
@@ -88,6 +89,9 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   // Retrieved chat-scoped RAG documents; emits nothing (byte-identical
   // prompt) when the store has no hit for the latest user turn.
   ragContextSection,
+  // Plugin prompt interceptors (append-only contributions). Sits with the
+  // other retrieved-context sections; emits nothing when none are registered.
+  pluginPromptSection,
   eventSection,
   storyContextSection,
   travelSection,

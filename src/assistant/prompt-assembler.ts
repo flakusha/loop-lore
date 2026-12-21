@@ -44,6 +44,7 @@ import type {
   PromptSectionReport,
 } from "./prompt/types";
 
+import { appendPluginPromptFallback, } from "./prompt/sections/plugin-prompt";
 import { assembleWithTemplate, } from "./prompt/template-render";
 export type { AssembledPrompt, PromptParams, PromptSectionReport, } from "./prompt/types";
 
@@ -69,7 +70,9 @@ export class PromptAssembler {
     const templateOverrideId = chat.prompt_template_id ?? actorSettingsTemplateId(actor.settings,);
     if (templateOverrideId) {
       const fromTemplate = await assembleWithTemplate(this.db, ctx, templateOverrideId, params.userId ?? "",);
-      if (fromTemplate) { return fromTemplate; }
+      // Funnel-lite: a template that never references {{pluginPrompt}} must
+      // not silently skip every interceptor.
+      if (fromTemplate) { return appendPluginPromptFallback(ctx, fromTemplate,); }
     }
 
     const sections: PromptSectionReport[] = [];
@@ -361,6 +364,7 @@ export class PromptAssembler {
       isStory,
       injectables,
       randomFn: efParams.randomFn,
+      parentMessageId: efParams.parentMessageId ?? null,
       loreTrace: [],
     };
 

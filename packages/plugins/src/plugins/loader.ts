@@ -396,6 +396,7 @@ export async function initializePlugin({ db, manifest, origin, }: InitializePlug
       registerApiRoute: (def) => { registry.addRoutes(manifest.name, [def,],); },
       registerUiComponent: (def) => { registry.addUIComponents(manifest.name, [def,],); },
       registerEventHandler: (def) => { registry.addEventHandlers(manifest.name, [def,],); },
+      registerPromptInterceptor: (def) => { registry.addPromptInterceptors(manifest.name, [def,],); },
     },);
   } catch (error) {
     // Roll back the definitions the failed onLoad appended: `unregister`
@@ -458,6 +459,7 @@ function registerManifestExtensions(manifest: PluginManifest,): void {
   if (manifest.agentRoles?.length) { registry.addAgentRoles(manifest.name, manifest.agentRoles,); }
   if (manifest.uiComponents?.length) { registry.addUIComponents(manifest.name, manifest.uiComponents,); }
   if (manifest.eventHandlers?.length) { registry.addEventHandlers(manifest.name, manifest.eventHandlers,); }
+  if (manifest.promptInterceptors?.length) { registry.addPromptInterceptors(manifest.name, manifest.promptInterceptors,); }
 }
 
 /** Inputs for the plugin_state approval read/write pair. */

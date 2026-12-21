@@ -8,12 +8,19 @@ import type {
   UIComponentDefinition,
   EventHandlerDefinition,
   MigrationDefinition,
+  PromptInterceptorDefinition,
 } from "./types";
 
 /** A registered route paired with the plugin that registered it. */
 export interface RouteCandidate {
   plugin: string;
   route: RouteDefinition;
+}
+
+/** A registered prompt interceptor paired with the plugin that registered it. */
+export interface PromptInterceptorCandidate {
+  plugin: string;
+  interceptor: PromptInterceptorDefinition;
 }
 
 /** Stores per-plugin extension definitions and enabled state. */
@@ -24,6 +31,7 @@ export class RegistryStore {
   private uiComponents = new Map<string, UIComponentDefinition[]>();
   private eventHandlers = new Map<string, EventHandlerDefinition[]>();
   private migrations = new Map<string, MigrationDefinition[]>();
+  private promptInterceptors = new Map<string, PromptInterceptorDefinition[]>();
   private enabledMap = new Map<string, boolean>();
   /**
    * method + normalized path → registered candidates in plugin-grouped
@@ -209,6 +217,31 @@ getAllMigrations(): MigrationDefinition[] {
   }
 
   /**
+ * Append prompt-interceptor definitions for a plugin (see {@link appendRoutes}).
+ * @param {string} pluginName
+ * @param {PromptInterceptorDefinition[]} defs
+ * @returns {void}
+ */
+appendPromptInterceptors(pluginName: string, defs: PromptInterceptorDefinition[],): void {
+    this.promptInterceptors.set(pluginName, [...(this.promptInterceptors.get(pluginName,) ?? []), ...defs],);
+  }
+
+  /**
+ * Interceptors from enabled plugins in registration order, paired with their
+ * owning plugin so the runner can name both in a failure log.
+ * @returns {PromptInterceptorCandidate[]}
+ */
+getAllPromptInterceptors(): PromptInterceptorCandidate[] {
+    const out: PromptInterceptorCandidate[] = [];
+    for (const [plugin, defs] of this.promptInterceptors) {
+      if (!this.isEnabled(plugin)) continue;
+      for (const interceptor of defs) out.push({ plugin, interceptor, });
+    }
+
+    return out;
+  }
+
+  /**
  * @param pluginName key under which every registry was stored
  * @returns {void}
  */
@@ -219,6 +252,7 @@ removePlugin(pluginName: string): void {
     this.uiComponents.delete(pluginName);
     this.eventHandlers.delete(pluginName);
     this.migrations.delete(pluginName);
+    this.promptInterceptors.delete(pluginName);
     this.enabledMap.delete(pluginName);
     this.reindexRoutes();
   }
@@ -233,6 +267,7 @@ clear(): void {
     this.uiComponents.clear();
     this.eventHandlers.clear();
     this.migrations.clear();
+    this.promptInterceptors.clear();
     this.enabledMap.clear();
     this.routeIndex.clear();
   }

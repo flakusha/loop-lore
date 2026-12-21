@@ -24,7 +24,15 @@ export type { ContentProvenance, } from "../../../../src/characters/spec/charact
 export type PluginOrigin = "core" | "community" | "local";
 
 /** Extension points a plugin origin may register. */
-export const PLUGIN_CAPABILITIES = ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations",] as const;
+export const PLUGIN_CAPABILITIES = [
+  "routes",
+  "tools",
+  "agentRoles",
+  "uiComponents",
+  "eventHandlers",
+  "migrations",
+  "promptInterceptors",
+] as const;
 export type PluginCapability = typeof PLUGIN_CAPABILITIES[number];
 
 /** Write-authority ladder, weakest to strongest. */
@@ -84,6 +92,7 @@ export interface PluginManifest {
   apiRoutes?: RouteDefinition[];
   uiComponents?: UIComponentDefinition[];
   eventHandlers?: EventHandlerDefinition[];
+  promptInterceptors?: PromptInterceptorDefinition[];
   migrations?: MigrationDefinition[];
   configSchema?: PluginConfigSchema;
   config?: Record<string, unknown>;
@@ -140,6 +149,7 @@ export interface PluginContext {
   registerApiRoute(route: RouteDefinition): void;
   registerUiComponent(component: UIComponentDefinition): void;
   registerEventHandler(handler: EventHandlerDefinition): void;
+  registerPromptInterceptor(interceptor: PromptInterceptorDefinition): void;
 }
 
 // ── Extension Points ─────────────────────────────────────────
@@ -341,6 +351,37 @@ export interface EventHandlerDefinition {
   event: string;
   handler: (data: unknown) => Promise<void>;
   description?: string;
+}
+
+/** Text a prompt interceptor appends to the assembled prompt. */
+export type PromptContribution = string | { role: "system" | "user"; content: string };
+
+/**
+ * Read-only view of the turn an interceptor runs for. `readOnly` assemblies
+ * (budget advisor / debug stats) never invoke interceptors; the flag is carried
+ * for completeness. `parentMessageId` is null when the turn has no parent
+ * (initial greeting, template preview).
+ */
+export interface PromptInterceptContext {
+  db: Kysely<DB>;
+  actorId: string;
+  chatId: string;
+  worldId: string | null;
+  userId?: string;
+  task?: string | null;
+  parentMessageId?: string | null;
+  readOnly: boolean;
+}
+
+/**
+ * A plugin prompt interceptor: returns text appended to the prompt as its own
+ * section, in registration order. Append-only by contract - an interceptor
+ * never sees or rewrites the assembled messages.
+ */
+export interface PromptInterceptorDefinition {
+  /** Unique per plugin; used in logs and the debug report. */
+  name: string;
+  handler: (ctx: PromptInterceptContext) => Promise<PromptContribution[] | PromptContribution | null>;
 }
 
 /**
