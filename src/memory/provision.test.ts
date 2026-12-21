@@ -4,7 +4,11 @@
  * Tests privacy-aware filtering, scope checks, and token budget enforcement.
  */
 import { describe, expect, test, } from "bun:test";
+import { createLogger, } from "../logger";
 import { NSFWContentRating, } from "../schemas";
+import { createTestDb, } from "../test-utils/create-test-db";
+import { insertActorMemories, insertActors, } from "../test-utils/insert-helpers";
+import { getStoredVectors, storeEmbedding, } from "./embeddings";
 import { assertAssistantScopeMarking, provisionMemories, } from "./provision";
 import type { ProvisionContext, } from "./provision";
 import type { MemoryEntry, } from "./types";
@@ -377,6 +381,80 @@ describe("provisionMemories — privacy filtering", () => {
 });
 
 // ─── Token Budget ─────────────────────────────────────────────
+
+describe("provisionMemories — recall ACL parity", () => {
+  test("provision and vector recall return the same allow set for a viewer", async () => {
+    createLogger({ level: "error", },);
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const actorA = `parity-a-${crypto.randomUUID()}`;
+      const actorB = `parity-b-${crypto.randomUUID()}`;
+      await insertActors(db, "Parity A", { id: actorA, },);
+      await insertActors(db, "Parity B", { id: actorB, },);
+      const publicId = `parity-public-${crypto.randomUUID()}`;
+      const privateId = `parity-private-${crypto.randomUUID()}`;
+      const blockedId = `parity-blocked-${crypto.randomUUID()}`;
+      const sharedCharacterId = `parity-shared-char-${crypto.randomUUID()}`;
+
+      await insertActorMemories(db, actorA, "public fact", {
+        id: publicId,
+        scope: "character",
+        privacy: "public",
+      },);
+      await insertActorMemories(db, actorA, "private fact", {
+        id: privateId,
+        scope: "character",
+        privacy: "private",
+      },);
+      await insertActorMemories(db, actorA, "blocked fact", {
+        id: blockedId,
+        scope: "character",
+        privacy: "secret",
+        shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+      },);
+      await insertActorMemories(db, actorA, "shared character fact", {
+        id: sharedCharacterId,
+        scope: "character",
+        privacy: "shared",
+      },);
+
+      const memories: MemoryEntry[] = [
+        makeMemory({ id: publicId, actorId: actorA, scope: "character", privacy: "public", },),
+        makeMemory({ id: privateId, actorId: actorA, scope: "character", privacy: "private", },),
+        makeMemory({
+          id: blockedId,
+          actorId: actorA,
+          scope: "character",
+          privacy: "secret",
+          shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+        },),
+        makeMemory({ id: sharedCharacterId, actorId: actorA, scope: "character", privacy: "shared", },),
+      ];
+      for (const memory of memories) {
+        await storeEmbedding(db, memory.id, new Float32Array([1, 0,],), "m",);
+      }
+
+      const ctx = makeCtx({
+        viewerId: actorB,
+        ownerId: actorA,
+        participantIds: [actorA, actorB,],
+      },);
+      const provisionAllowed = provisionMemories(memories, ctx,).accepted.map((m,) => m.id).sort();
+      const recallAllowed = Array.from(
+        await getStoredVectors(db, memories.map((m,) => m.id), {
+          viewerId: actorB,
+          participantIds: [actorA, actorB,],
+        },),
+        ([id,],) => id,
+      ).sort();
+
+      expect(provisionAllowed,).toEqual([publicId,],);
+      expect(recallAllowed,).toEqual(provisionAllowed,);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
 
 describe("provisionMemories — token budget", () => {
   test("fits memories within budget", () => {

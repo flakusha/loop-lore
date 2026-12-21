@@ -356,6 +356,122 @@ describe("rankBySimilarity", () => {
   });
 });
 
+// ── Group ACL before ranking ────────────────────────────────────────────────
+
+describe("semanticRecall — group ACL before ranking", () => {
+  let db: Kysely<DB>;
+  let sqlite: { close(): void };
+
+  beforeEach(async () => {
+    createLogger({ level: "error", },);
+    const ctx = await createTestDb();
+    db = ctx.db;
+    sqlite = ctx.sqlite;
+  },);
+
+  afterEach(() => {
+    sqlite.close();
+  },);
+
+  test("drops a private memory before ranking so the viewer never recalls it", async () => {
+    const actorA = `acl-a-${crypto.randomUUID()}`;
+    const actorB = `acl-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL A", { id: actorA, },);
+    await insertActors(db, "ACL B", { id: actorB, },);
+    const privateId = await insertActorMemories(db, actorA, "A private secret", {
+      privacy: "private",
+      scope: "character",
+    },);
+    const publicId = await insertActorMemories(db, actorA, "A public fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+    await storeEmbedding(db, privateId, new Float32Array([0.6, 0.8,],), "m",);
+    await storeEmbedding(db, publicId, new Float32Array([0.6, 0.8,],), "m",);
+    nextEmbeddings = [[0.6, 0.8,],];
+
+    const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+    const stored = await getStoredVectors(db, [privateId, publicId,], acl,);
+    // rankBySimilarity consumes only vectorMap entries: unauthorized rows never reach it.
+    expect(Array.from(stored.keys(),),).toEqual([publicId,],);
+
+    const matches = await semanticRecall(db, [privateId, publicId,], "strong query", 10, 0, acl,);
+    expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+    expect(matches.some((m,) => m.memoryId === privateId),).toBe(false,);
+  });
+
+  test("withholds a blocked shareability memory but still recalls public memories", async () => {
+    const actorA = `acl-blocked-a-${crypto.randomUUID()}`;
+    const actorB = `acl-blocked-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL Blocked A", { id: actorA, },);
+    await insertActors(db, "ACL Blocked B", { id: actorB, },);
+    const withheldId = await insertActorMemories(db, actorA, "A withheld secret", {
+      privacy: "secret",
+      scope: "character",
+      shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
+    },);
+    const publicId = await insertActorMemories(db, actorA, "A public fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+    await storeEmbedding(db, withheldId, new Float32Array([1, 0,],), "m",);
+    await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
+    nextEmbeddings = [[1, 0,],];
+
+    const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+    const stored = await getStoredVectors(db, [withheldId, publicId,], acl,);
+    expect(stored.has(withheldId,),).toBe(false,);
+    expect(stored.has(publicId,),).toBe(true,);
+
+    const matches = await semanticRecall(db, [withheldId, publicId,], "withheld query", 10, 0, acl,);
+    expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+  });
+
+  test("truncation warnings count post-ACL candidates", async () => {
+    const actorA = `acl-cap-a-${crypto.randomUUID()}`;
+    const actorB = `acl-cap-b-${crypto.randomUUID()}`;
+    await insertActors(db, "ACL Cap A", { id: actorA, },);
+    await insertActors(db, "ACL Cap B", { id: actorB, },);
+    const candidateIds: string[] = [];
+    for (let i = 0; i < SEMANTIC_RECALL_CAP + 2; i++) {
+      const id = await insertActorMemories(db, actorA, `hidden ${i}`, {
+        privacy: "private",
+        scope: "character",
+      },);
+      await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
+      candidateIds.push(id,);
+    }
+    const publicId = await insertActorMemories(db, actorA, "visible fact", {
+      privacy: "public",
+      scope: "character",
+    },);
+    await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
+    candidateIds.push(publicId,);
+
+    const entries: Array<{ message: string | Record<string, unknown> }> = [];
+    const prevRoot = getLogger();
+    const root = createLogger({ level: "warn", console: false, },);
+    root.addTransport({
+      name: "acl-probe",
+      async write(entry,) {
+        entries.push(entry,);
+      },
+      async flush() {},
+    },);
+    setGlobalLogger(root,);
+    try {
+      nextEmbeddings = [[1, 0,],];
+      const acl = { viewerId: actorB, participantIds: [actorA, actorB,], };
+      const matches = await semanticRecall(db, candidateIds, "many hidden", 100, 0, acl,);
+      await root.flush();
+      expect(matches.map((m,) => m.memoryId),).toEqual([publicId,],);
+      expect(entries,).toHaveLength(0,);
+    } finally {
+      setGlobalLogger(prevRoot,);
+    }
+  });
+});
+
 // ── Storage round-trip ──────────────────────────────────────────────────────
 
 describe("embedding storage", () => {

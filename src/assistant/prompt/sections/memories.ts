@@ -145,6 +145,7 @@ export const memorySection: SectionBuilder = {
             queryText,
             mutable.length,
             promptCfg?.memorySemanticMinScore ?? PROMPT_DEFAULTS.memorySemanticMinScore,
+            { viewerId: ctx.actor.id, participantIds, },
           );
 
           if (matched.length > 0) {

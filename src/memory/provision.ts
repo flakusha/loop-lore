@@ -14,7 +14,7 @@ import { estimateTokens, } from "../chat/token-utils";
 import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import { NSFW_RATING_SEVERITY, type NSFWContentRating, } from "../schemas";
 import { selectWithinBudget, } from "./budget";
-import { evaluateShareability, parseShareability, } from "./shareability";
+import { canRecall, } from "./shareability";
 import type { MemoryEntry, MemoryPrivacy, } from "./types";
 
 // ─── Types ────────────────────────────────────────────────────
@@ -129,20 +129,11 @@ function evaluateMemory(
   const privacy = memory.privacy ?? "shared";
 
   // Shareability overrides privacy for secrets, never their spatial scope.
-  const secretDecision = privacy === "secret"
-    ? evaluateShareability({
-      privacy,
-      ownerId: memory.actorId ?? memory.userId ?? "",
-      viewerId: ctx.viewerId,
-      shareability: parseShareability(memory.shareability,),
-      trustModifier: ctx.trustModifier,
-      randomFn: ctx.randomFn,
-    },)
-    : null;
+  // Same shared predicate as retrieval-time semantic recall (no drift).
+  const sharedSecret = privacy === "secret" && canRecall(memory, ctx.viewerId, ctx.participantIds,);
+  if (privacy === "secret" && !sharedSecret) { return "privacy:secret_not_shared"; }
 
-  if (privacy === "secret" && secretDecision === "withhold") { return "privacy:secret_not_shared"; }
-
-  const scopeRejection = checkScope(memory, ctx, privacy, secretDecision === "share",);
+  const scopeRejection = checkScope(memory, ctx, privacy, sharedSecret,);
   if (scopeRejection) { return scopeRejection; }
 
   // Snapshot restore: never inject a fact from the viewer's future, or a
@@ -269,18 +260,15 @@ function checkPrivacy(
   memory: MemoryEntry,
   ctx: ProvisionContext,
 ): string | null {
-  const ownerId = memory.actorId ?? memory.userId ?? "";
   const privacy = memory.privacy ?? "shared";
 
-  if (privacy === "public" || privacy === "shared") {
-    return null;
+  if (privacy !== "public" && privacy !== "shared" && privacy !== "private") {
+    return "privacy:unknown";
   }
 
-  // Private: only owner sees
-  if (privacy === "private") {
-    if (ownerId !== ctx.viewerId) { return "privacy:private_not_owner"; }
-    return null;
+  if (!canRecall(memory, ctx.viewerId, ctx.participantIds,)) {
+    return privacy === "private" ? "privacy:private_not_owner" : "privacy:shareability_withheld";
   }
 
-  return "privacy:unknown";
+  return null;
 }

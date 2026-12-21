@@ -35,6 +35,8 @@ import {
   rerankViaLlamaCpp,
   resolveRerankModel,
 } from "./rerank";
+import { canRecall, } from "./shareability";
+import type { MemoryPrivacy, } from "./types";
 
 export { embedText, } from "./embed-provider";
 
@@ -54,6 +56,14 @@ export interface SemanticMatch {
   score: number;
   /** Original cosine similarity, preserved across rerank (not comparable to `score`). */
   cosineScore: number;
+}
+
+/** Viewer/participant context for the retrieval-time group ACL. */
+export interface RecallAcl {
+  /** Actor whose recall is being evaluated. */
+  viewerId: string;
+  /** Actor ids participating in the chat (shared-memory membership). */
+  participantIds?: readonly string[];
 }
 
 // ── Storage ────────────────────────────────────────────────────────────────
@@ -201,20 +211,61 @@ export function rankBySimilarity(
 }
 
 /**
+ * Drop candidate memory ids the viewer is not allowed to recall, preserving
+ * caller order. Runs before cap/ranking so unauthorized rows never consume
+ * top-K slots or the truncation-warning budget.
+ */
+async function filterAuthorizedMemoryIds(
+  db: Kysely<DB>,
+  memoryIds: string[],
+  acl?: RecallAcl,
+): Promise<string[]> {
+  if (acl === undefined || memoryIds.length === 0) { return memoryIds; }
+  const rows = await db
+    .selectFrom("actor_memories",)
+    .select(["id", "actor_id", "user_id", "scope", "privacy", "shareability",],)
+    .where("id", "in", memoryIds,)
+    .execute();
+
+  const allowed = new Set<string>();
+  for (const row of rows) {
+    if (
+      canRecall(
+        {
+          actorId: row.actor_id,
+          userId: row.user_id,
+          scope: row.scope,
+          privacy: row.privacy as MemoryPrivacy,
+          shareability: row.shareability,
+        },
+        acl.viewerId,
+        acl.participantIds ?? [],
+      )
+    ) { allowed.add(row.id,); }
+  }
+
+  return memoryIds.filter((id,) => allowed.has(id,));
+}
+
+/**
  * Load stored vectors for a list of memory ids (batch fetch).
  * @param db
  * @param memoryIds
+ * @param acl - optional viewer/participant ACL; unauthorized ids are dropped
+ *   before the cap so they never consume vector slots or truncation logs
  * @throws {Error}
  * @returns {Promise<Map<string, Float32Array<ArrayBufferLike>>>}
  */
 export async function getStoredVectors(
   db: Kysely<DB>,
   memoryIds: string[],
+  acl?: RecallAcl,
 ): Promise<Map<string, Float32Array>> {
+  const authorizedIds = await filterAuthorizedMemoryIds(db, memoryIds, acl,);
   // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
-  const cappedIds = memoryIds.slice(0, SEMANTIC_RECALL_CAP,);
+  const cappedIds = authorizedIds.slice(0, SEMANTIC_RECALL_CAP,);
   logRecallTruncation({
-    candidatesArrived: memoryIds.length,
+    candidatesArrived: authorizedIds.length,
     candidatesKept: cappedIds.length,
   },);
 
@@ -253,6 +304,8 @@ export async function getStoredVectors(
  * @param queryText
  * @param topK
  * @param minScore
+ * @param acl - optional viewer/participant ACL; unauthorized candidates are
+ *   filtered out before the cap so they never reach ranking or truncation logs
  * @throws {Error}
  * @returns {Promise<SemanticMatch[]>}
  */
@@ -262,13 +315,18 @@ export async function semanticRecall(
   queryText: string,
   topK = 10,
   minScore = 0.3,
+  acl?: RecallAcl,
 ): Promise<SemanticMatch[]> {
   if (candidateIds.length === 0) { return []; }
+  // ACL before cap/ranking: unauthorized rows never consume top-K slots or
+  // the SEMANTIC_RECALL_CAP truncation budget.
+  const authorizedCandidateIds = await filterAuthorizedMemoryIds(db, candidateIds, acl,);
+  if (authorizedCandidateIds.length === 0) { return []; }
   // ponytail: truncates in fetch order; rank-then-slice if candidate sets routinely exceed the cap
-  const cappedCandidateIds = candidateIds.slice(0, SEMANTIC_RECALL_CAP,);
+  const cappedCandidateIds = authorizedCandidateIds.slice(0, SEMANTIC_RECALL_CAP,);
   const cappedTopK = Math.min(topK, SEMANTIC_RECALL_CAP,);
   logRecallTruncation({
-    candidatesArrived: candidateIds.length,
+    candidatesArrived: authorizedCandidateIds.length,
     candidatesKept: cappedCandidateIds.length,
     topKArrived: topK,
     topKKept: cappedTopK,
