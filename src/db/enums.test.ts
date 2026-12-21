@@ -80,7 +80,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   TurnType: ["character_action", "narration", "gm_injection", "quest_update", "world_event",],
   TurnStatus: ["pending", "generating", "evaluating", "accepted", "regenerating", "failed", "escalated",],
   QuestType: ["time", "collection", "destruction", "rescue", "discovery", "social", "composite",],
-  QuestStatus: ["active", "completed", "failed", "abandoned",],
+  QuestStatus: ["offered", "active", "completed", "failed", "abandoned",],
   QuestProgressStatus: ["active", "completed", "failed", "ignored",],
   MemoryType: ["episodic", "semantic", "procedural",],
   LorePosition: ["before_char", "after_char", "in_char",],

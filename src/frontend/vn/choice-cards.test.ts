@@ -388,16 +388,15 @@ describeOrSkip("submitCustomChoice", () => {
       sceneIndex: 2,
     },);
 
-    // The typed card is selected locally; the seeded generated card is not,
-    // so the gate stays closed (same rule as a card pick).
-    expect(isVnDecisionPending(),).toBe(true,);
+    // The typed card is selected locally and its siblings are dismissed
+    // server-side (same rule as a card pick), so the gate reopens.
+    expect(isVnDecisionPending(),).toBe(false,);
     expect(getAccumulatedImpacts(),).toEqual({ relationships: {}, moods: {}, },);
 
-    // Re-render includes both cards: available generated card first, then the
-    // selected custom card (both carry the vn-choice-card base class).
+    // Re-render holds exactly the selected custom card.
     const cards = container.children[0]!.children.filter((c,) => c.className.includes("vn-choice-card",));
-    expect(cardLabels(cards,),).toEqual(["Go left", "I bolt the door",],);
-    expect(cards[1]!.className,).toBe("vn-choice-card vn-choice-card--selected",);
+    expect(cardLabels(cards,),).toEqual(["I bolt the door",],);
+    expect(cards[0]!.className,).toBe("vn-choice-card vn-choice-card--selected",);
     setChoicePending(false,);
   });
 

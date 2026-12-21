@@ -1109,7 +1109,8 @@ describe("HarnessView", () => {
       expect(stripped[1],).toContain(label![1]!,);
       const pane = PANE_ORDER.find((candidate,) => PANE_LABELS[candidate] === label![1]);
       expect(pane,).toBeDefined();
-      expect(rows,).toContain(PANE_HINTS[pane!],);
+      // The 80-col header clips long hints; pin the full hint at a width that fits.
+      expect(stripRows(view.render(160,),).join("\n",),).toContain(PANE_HINTS[pane!],);
       focused.push(label![1]!,);
       view.handleInput("\t",);
     }

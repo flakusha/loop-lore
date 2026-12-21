@@ -122,7 +122,6 @@ const EXPECTED_COMMANDS = [
   "rag-ask",
   "rag-decompose",
   "rag-preview",
-  "rag-reindex",
   "rag-search",
   "regen",
   "review",

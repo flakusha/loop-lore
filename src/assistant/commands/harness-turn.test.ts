@@ -302,12 +302,10 @@ describe("/harness", () => {
     const buffer = getBuffer(chatId,);
     expect(buffer,).toBeDefined();
     expect(buffer!.isDone,).toBe(false,);
-    const frameTypes: string[] = [];
-    let rowAtFirstFrame: Promise<string | undefined> | undefined;
+    let rowAtFirstChunk: Promise<string | undefined> | undefined;
     buffer!.subscribe((event,) => {
-      frameTypes.push(event.type,);
-      if (rowAtFirstFrame === undefined) {
-        rowAtFirstFrame = fixture.db
+      if (rowAtFirstChunk === undefined && event.type === "harness-chunk") {
+        rowAtFirstChunk = fixture.db
           .selectFrom("messages",)
           .select("role",)
           .where("chat_id", "=", chatId,)
@@ -320,10 +318,14 @@ describe("/harness", () => {
     gate.resolve();
     await waitForBufferDone(chatId,);
 
-    expect(frameTypes[0],).toBe("harness-chunk",);
-    expect(frameTypes[frameTypes.length - 1],).toBe("harness-turn-end",);
-    expect(rowAtFirstFrame,).toBeDefined();
-    expect(await rowAtFirstFrame!,).toBe("assistant",);
+    // The turn-started frame rides first so a Stop action can cancel by id;
+    // transcript frames follow only after the rows are persisted.
+    const frames = buffer!.replay().map((event,) => event.type);
+    expect(frames[0],).toBe("harness-turn-started",);
+    expect(frames.indexOf("harness-chunk",),).toBeGreaterThan(0,);
+    expect(frames[frames.length - 1],).toBe("harness-turn-end",);
+    expect(rowAtFirstChunk,).toBeDefined();
+    expect(await rowAtFirstChunk!,).toBe("assistant",);
     expect(logs.get("omp",)?.prompts,).toEqual(["do the thing",],);
 
     const rows = await fixture.db.selectFrom("messages",).selectAll().where("chat_id", "=", chatId,).execute();

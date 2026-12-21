@@ -340,12 +340,6 @@ export class HarnessView implements Component, Focusable {
           lines.push(`{red-fg}Settings unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
 
-        if (this.settings.getView() !== null) {
-          lines.push(
-            `{gray-fg}[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] on/off [m] metrics [s] save{/gray-fg}`,
-          );
-        }
-
         break;
       }
 
