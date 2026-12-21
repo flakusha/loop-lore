@@ -10,7 +10,11 @@ import type { LoadedPlugin, PromptInterceptContext, } from "../../../../packages
 import { createLogger, } from "../../../logger";
 import { registry, } from "../../../plugins/registry";
 import type { AssembleContext, AssembledPrompt, } from "../types";
-import { appendPluginPromptFallback, pluginPromptSection, } from "./plugin-prompt";
+import {
+  appendPluginPromptFallback,
+  buildPluginPromptMessages,
+  pluginPromptSection,
+} from "./plugin-prompt";
 
 function makePlugin(name: string, origin: "core" | "local" = "local",): LoadedPlugin {
   return {
@@ -146,6 +150,16 @@ describe("pluginPromptSection", () => {
 
     const messages = await pluginPromptSection.build(makeContext(),);
     expect(messages,).toHaveLength(20,);
+  });
+
+  test("buildPluginPromptMessages runs interceptors directly", async () => {
+    registry.register(makePlugin("p1",),);
+    registry.addPromptInterceptors("p1", [{ name: "direct", handler: async () => "DIRECT", },],);
+
+    const messages = await buildPluginPromptMessages(makeContext(),);
+
+    expect(messages,).toHaveLength(1,);
+    expect(messages[0]!.content,).toContain("DIRECT",);
   });
 });
 

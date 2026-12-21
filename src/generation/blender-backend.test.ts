@@ -9,6 +9,7 @@ import {
   type BlenderBackend,
   registerBlenderBackend,
   resolveBlenderBackend,
+  unregisterBlenderBackend,
 } from "./blender-backend";
 import type { HonkboxBlenderTarget, } from "./honkbox-blender-dispatch";
 
@@ -96,6 +97,13 @@ test("the local selection returns a registered available backend", async () => {
   expect(resolved.ok,).toBe(true,);
   if (!resolved.ok) { return; }
   expect(resolved.backend.id,).toBe("local",);
+});
+
+test("unregistering the local backend drops it from selection", async () => {
+  registerBlenderBackend(fakeLocal(),);
+  unregisterBlenderBackend("local",);
+  const resolved = await resolveBlenderBackend({ config: makeConfig("local",), database, },);
+  expect(resolved.ok,).toBe(false,);
 });
 
 test("the local selection refuses an unavailable backend with its reason", async () => {

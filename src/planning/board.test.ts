@@ -7,7 +7,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { PlanItemKind, PlanItemState, } from "../db/enums-story/plans";
-import { BOARD_COLUMNS, BOARD_KINDS, buildBoard, legalTargets, } from "./board";
+import { BOARD_COLUMNS, BOARD_KINDS, buildBoard, isPlanItemOverdue, legalTargets, } from "./board";
 import type { PlanItemRow, } from "./service";
 
 /**
@@ -141,6 +141,13 @@ describe("per-card links", () => {
       // Done cards and future due dates are not overdue.
       expect(byId.get("done",)?.overdue,).toBe(false,);
       expect(byId.get("future",)?.overdue,).toBe(false,);
+    });
+
+    test("isPlanItemOverdue: open past-due is overdue, done or undated is not", () => {
+      const now = new Date("2026-06-01T00:00:00.000Z",);
+      expect(isPlanItemOverdue({ state: PlanItemState.Todo, due_at: "2026-05-01T00:00:00.000Z", }, now,),).toBe(true,);
+      expect(isPlanItemOverdue({ state: PlanItemState.Done, due_at: "2026-05-01T00:00:00.000Z", }, now,),).toBe(false,);
+      expect(isPlanItemOverdue({ state: PlanItemState.Todo, due_at: null, }, now,),).toBe(false,);
     });
   });
 });
