@@ -34,7 +34,6 @@ import {
 const MAX_SYSTEM_PROMPT_LENGTH = 20_000;
 
 /** Bounds for author-supplied alternate greetings (shared with the card validator). */
-const ALTERNATE_GREETINGS_CAP = CONSTRAINTS.alternate_greetings!;
 const MAX_ALTERNATE_GREETINGS = CONSTRAINTS["alternate_greetings"]?.maxItems ?? 10;
 const MAX_ALTERNATE_GREETING_LENGTH = CONSTRAINTS["alternate_greetings"]?.maxItemLength ?? 5000;
 
@@ -73,11 +72,6 @@ export const ActorUpdateBody = t.Object({
     },),
   ),
   mesExample: t.Optional(t.String(),),
-  alternateGreetings: t.Optional(
-    t.Array(t.String({ maxLength: ALTERNATE_GREETINGS_CAP.maxItemLength, },), {
-      maxItems: ALTERNATE_GREETINGS_CAP.maxItems,
-    },),
-  ),
   scenario: t.Optional(t.String(),),
   postHistoryInstructions: t.Optional(t.String(),),
   creatorNotes: t.Optional(t.String(),),

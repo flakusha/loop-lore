@@ -33,20 +33,13 @@ export interface CharacterTemplate {
   /** Character version string */
   character_version?: string;
   /** Author growth toggle; default "dynamic" */
-  growth_mode?: "dynamic" | "static";
+  growth_mode?: GrowthMode;
   /** Opt-in LLM-assist pass; default false */
   llm_assist_enabled?: boolean;
   /** Tags for classification */
   tags?: string[];
   /** Creator attribution */
   creator?: string;
-
-  // ── Canonical character fields ────────────────────────────
-  alternate_greetings?: string[];
-  creator_notes?: string;
-  character_version?: string;
-  growth_mode?: GrowthMode;
-  llm_assist_enabled?: boolean;
 
   // ── Identity ────────────────────────────────────────────
   /** Identity — persisted as character_permanent_traits at seed time */

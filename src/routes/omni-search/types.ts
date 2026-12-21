@@ -24,6 +24,7 @@ export const OmniSearchQuery = t.Object({
   // OD-21/X-2: 500 in U1 (parser caps ≤8 field/≤16 total/≤100 per value unchanged).
   q: t.String({ minLength: 1, maxLength: 500, },),
   /** Per-surface cap. */
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50, },),),
   chatId: t.Optional(t.String({ format: "uuid", },),),
 },);
 

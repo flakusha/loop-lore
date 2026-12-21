@@ -6,10 +6,6 @@ import type {
 } from "./types";
 
 import {
-  chatGenerationPolling,
-} from "./chat-generation-polling";
-
-import {
   ErrorEvent,
 } from "../../validation/schemas/responses";
 
