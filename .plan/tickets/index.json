@@ -9246,6 +9246,20 @@
     "source": ".plan/tickets/BUG-quest-engine-double-advances-from-stale-in-memory-progress-a.md",
     "status": "done"
   },
+  "BUG-QUEST-ENGINE-PROCESSEVENT-HAS-ZERO-PRODUCTION-CALLERS": {
+    "hash": "ceef874",
+    "git_issue": "ceef874",
+    "extid": "BUG-QUEST-ENGINE-PROCESSEVENT-HAS-ZERO-PRODUCTION-CALLERS",
+    "type": "BUG",
+    "title": "quest engine processEvent has zero production callers",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-quest-engine-processevent-has-zero-production-callers.md",
+    "status": "in_progress"
+  },
   "BUG-QUEST-UPDATE-NOTIFICATIONS-IGNORE-THE-MUTED-WORLD-SCOPE": {
     "hash": "e10d22e",
     "git_issue": "e10d22e",
@@ -11822,6 +11836,20 @@
     "title": "vn choice FE/BE contract mismatch renders blank labels",
     "type": "BUG"
   },
+  "BUG-VN-CHOICE-PICK-LEAVES-SIBLINGS-AVAILABLE-AND-409-SEND-GATE-S": {
+    "hash": "690c6d2",
+    "git_issue": "690c6d2",
+    "extid": "BUG-VN-CHOICE-PICK-LEAVES-SIBLINGS-AVAILABLE-AND-409-SEND-GATE-S",
+    "type": "BUG",
+    "title": "VN choice pick leaves siblings available and 409 send gate stays closed",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-vn-choice-pick-leaves-siblings-available-and-409-send-gate-s.md",
+    "status": "in_progress"
+  },
   "BUG-VN-CHOICES-IDOR-GUARD-NON-COMPILING": {
     "epic": "",
     "extid": "BUG-VN-CHOICES-IDOR-GUARD-NON-COMPILING",
@@ -12250,6 +12278,20 @@
     "tags": [],
     "title": "world timelines unauthenticated read and create",
     "type": "BUG"
+  },
+  "BUG-WORLDS-LORE-AND-DESCRIPTION-NEVER-INJECTED-INTO-RPG-PROMPT": {
+    "hash": "3a0f8fc",
+    "git_issue": "3a0f8fc",
+    "extid": "BUG-WORLDS-LORE-AND-DESCRIPTION-NEVER-INJECTED-INTO-RPG-PROMPT",
+    "type": "BUG",
+    "title": "worlds lore and description never injected into RPG prompt",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-worlds-lore-and-description-never-injected-into-rpg-prompt.md",
+    "status": "in_progress"
   },
   "BUG-WSHANDLER-FLUSHPENDING-REBUF-USES-STALE-QUEUE-SLICE-OFF-BY-ONE": {
     "epic": "",
@@ -24939,6 +24981,20 @@
     "title": "resolveResponseLength wired but generation maxTokens not bound",
     "type": "FEAT"
   },
+  "FEAT-RUNTIME-ITEM-GENERATION-ENDPOINT": {
+    "hash": "4f02642",
+    "git_issue": "4f02642",
+    "extid": "FEAT-RUNTIME-ITEM-GENERATION-ENDPOINT",
+    "type": "FEAT",
+    "title": "runtime item generation endpoint",
+    "label": "feat",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/FEAT-runtime-item-generation-endpoint.md",
+    "status": "in_progress"
+  },
   "FEAT-SEED-CHARACTER-LOADOUTS-INTO-THE-WARDROBE-BRIDGE": {
     "hash": "eef6a66",
     "git_issue": "eef6a66",
@@ -25414,6 +25470,20 @@
     "tags": [],
     "title": "Worktree commit commands lack message file input",
     "type": "FEAT"
+  },
+  "FEAT-WORLD-LEVEL-GLOBAL-DIRECTIVE-SYSTEM-PROMPT-FIELD": {
+    "hash": "a4ef2f9",
+    "git_issue": "a4ef2f9",
+    "extid": "FEAT-WORLD-LEVEL-GLOBAL-DIRECTIVE-SYSTEM-PROMPT-FIELD",
+    "type": "FEAT",
+    "title": "world-level global directive system prompt field",
+    "label": "feat",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/FEAT-world-level-global-directive-system-prompt-field.md",
+    "status": "in_progress"
   },
   "FEAT-WORLD-LOCATIONS": {
     "epic": "epic-world-locations",

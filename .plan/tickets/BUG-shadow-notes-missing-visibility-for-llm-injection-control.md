@@ -7,7 +7,7 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** In Progress
+**Status:** Done
 **Status Note:** REOPENED 2026-12-20 (Lane A blocksplay-A): visibility column exists but create hardcodes user_visible (shadow.ts:72), body schema has no visibility field, fetch filters only status=hidden — column unreachable. See .tmp/research/rpg-gap-world-notes-2026-12-20.md gap 2.1.
 **Priority:** medium
 **Effort:** Medium
@@ -42,3 +42,5 @@ Prior Done claim conflicts with live code per research dossier above. Fix in rpg
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+**Resolved:** 2026-12-21 registry-driven close: git issue 11ab631 (registry tip: 7e6743851 Konstantin Fedotov Close issue)
