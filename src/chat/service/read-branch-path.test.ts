@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { ChatParticipantRole, MessageRole, } from "../../db/enums";
+import { ChatParticipantRole, MessageRole, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -96,6 +96,99 @@ describe("listMessages — active branch path (BUG-324a2c9)", () => {
     const { data, total, } = await listMessages(db, { chatId: otherChat, },);
     expect(total,).toBe(2,);
     expect(data.map((m,) => m.id),).toEqual([m1, m2,],);
+  });
+
+  test("list readback honors persisted selected_swipe_index, clamped to visible siblings", async () => {
+    const db: Kysely<DB> = tdb.db;
+    const vc = randomUUID();
+    await insertChats(db, "Variants", ownerId, { id: vc, type: "direct", mode: "direct", } as never,);
+    await insertChatParticipants(db, vc, ownerId, { role_in_chat: ChatParticipantRole.Owner, } as never,);
+
+    const parent = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "parent",
+      { selected_swipe_index: 1, } as never,
+    );
+
+    const s0 = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "s0",
+      { parent_id: parent, swipe_index: 0, } as never,
+    );
+
+    const s1 = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "s1",
+      { parent_id: parent, swipe_index: 1, } as never,
+    );
+
+    const hidden = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "hidden",
+      { parent_id: parent, swipe_index: 2, visibility: MessageVisibility.HiddenByModerator, } as never,
+    );
+
+    // A parent in another chat must not leak its selection into this chat.
+    const otherChat = randomUUID();
+    await insertChats(db, "Other", ownerId, { id: otherChat, type: "direct", mode: "direct", } as never,);
+    const foreignParent = await insertMessages(
+      db,
+      otherChat,
+      ownerId,
+      MessageRole.User,
+      "foreign",
+      { selected_swipe_index: 1, } as never,
+    );
+
+    const f0 = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "f0",
+      { parent_id: foreignParent, swipe_index: 0, } as never,
+    );
+
+    const f1 = await insertMessages(
+      db,
+      vc,
+      ownerId,
+      MessageRole.User,
+      "f1",
+      { parent_id: foreignParent, swipe_index: 1, } as never,
+    );
+
+    const rowFor = async (id: string,) => {
+      const { data, } = await listMessages(db, { chatId: vc, pageSize: 200, },);
+      return data.find((m,) => m.id === id);
+    };
+
+    // Persisted selection reflected; hidden sibling excluded from the count.
+    expect(await rowFor(s0,),).toMatchObject({ variantIndex: 1, totalVariants: 2, },);
+    expect(await rowFor(s1,),).toMatchObject({ variantIndex: 1, totalVariants: 2, },);
+    expect(await rowFor(hidden,),).toBeUndefined();
+    expect(await rowFor(f0,),).toMatchObject({ variantIndex: 0, },);
+    expect(await rowFor(f1,),).toMatchObject({ variantIndex: 0, },);
+
+    // NULL selection falls back to variant 0.
+    await db.updateTable("messages",).set({ selected_swipe_index: null, },).where("id", "=", parent,).execute();
+    expect(await rowFor(s1,),).toMatchObject({ variantIndex: 0, },);
+
+    // Out-of-range selection clamps to the last visible sibling.
+    await db.updateTable("messages",).set({ selected_swipe_index: 99, },).where("id", "=", parent,).execute();
+    expect(await rowFor(s0,),).toMatchObject({ variantIndex: 1, totalVariants: 2, },);
   });
 
   test("fractional/NaN/negative pagination params are floored/clamped, not 500s", async () => {

@@ -242,12 +242,12 @@ async function withVariantInfo(
   chatId: string,
   messages: Record<string, unknown>[],
 ): Promise<Record<string, unknown>[]> {
-  // Compute variant counts/indexes
+  // Compute variant counts and the persisted selected index per parent.
   const parentIdSet = new Set<string>();
   for (const m of messages) { if (m.parent_id) { parentIdSet.add(m.parent_id as string,); } }
   const parentIds = [...parentIdSet,];
   const variantCounts = new Map<string, number>();
-  const variantIndexes = new Map<string, number>();
+  const selectedByParent = new Map<string, number>();
 
   if (parentIds.length > 0) {
     const siblings = await database
@@ -260,22 +260,34 @@ async function withVariantInfo(
       .orderBy("created_at", "asc",)
       .execute();
 
-    const groups = new Map<string, { id: string; swipeIndex: number | null; createdAt: string }[]>();
     for (const s of siblings) {
       const pid = s.parent_id!;
-      if (!groups.has(pid,)) { groups.set(pid, [],); }
-      groups.get(pid,)!.push({ id: s.id, swipeIndex: s.swipe_index, createdAt: s.created_at, },);
+      variantCounts.set(pid, (variantCounts.get(pid,) ?? 0) + 1,);
     }
 
-    for (const [pid, items,] of groups) {
-      variantCounts.set(pid, items.length,);
-      for (const [idx, item,] of items.entries()) { variantIndexes.set(item.id, idx,); }
+    // Persisted selection (PATCH /messages/:id/variant, migration 061) lives
+    // on the parent row. NULL means legacy index 0. Clamp against the visible
+    // sibling set in this chat — the same set/order the GET variant selector
+    // addresses — so a hidden/deleted/out-of-range selection never leaks a
+    // sibling from another chat or a hidden row.
+    const parents = await database
+      .selectFrom("messages",)
+      .select(["id", "selected_swipe_index",],)
+      .where("id", "in", parentIds,)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    for (const p of parents) {
+      const count = variantCounts.get(p.id,) ?? 0;
+      const raw = p.selected_swipe_index;
+      const idx = raw === null || !Number.isFinite(raw,) ? 0 : Math.max(0, Math.floor(raw,),);
+      selectedByParent.set(p.id, count > 0 ? Math.min(idx, count - 1,) : 0,);
     }
   }
 
   return Array.from(messages, (m,) => ({
     ...m,
-    variantIndex: m.parent_id ? (variantIndexes.get(m.id as string,) ?? 0) : undefined,
+    variantIndex: m.parent_id ? (selectedByParent.get(m.parent_id as string,) ?? 0) : undefined,
     totalVariants: m.parent_id ? (variantCounts.get(m.parent_id as string,) ?? 1) : undefined,
   }),);
 }
