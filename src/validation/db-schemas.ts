@@ -594,6 +594,7 @@ export const QuestTypeSchema = t.UnionEnum([
   "social",
   "composite",
 ],);
+export const RecurrenceUnitSchema = t.UnionEnum(["day", "week", "month",],);
 export const ReferenceLaneSchema = t.UnionEnum(["image", "video", "audio",],);
 export const ReferenceScopeSchema = t.UnionEnum(["scenario", "scene", "shot",],);
 export const RelationshipEventTypeSchema = t.UnionEnum([
@@ -1034,6 +1035,11 @@ export const PlanItemsSchema = t.Object({
   parent_id: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
+  due_at: t.Optional(t.String(),),
+  priority: t.Optional(t.Number(),),
+  recurrence_unit: t.Optional(t.String(),),
+  recurrence_interval: t.Optional(t.Number(),),
+  quest_id: t.Optional(t.String(),),
 },);
 
 // ── plan_links ────────────────────────────────────────────

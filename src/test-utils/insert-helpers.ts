@@ -626,6 +626,11 @@ export async function insertPlanItems(
     parent_id?: string | null;
     created_at?: string;
     updated_at?: string;
+    due_at?: string | null;
+    priority?: number;
+    recurrence_unit?: string | null;
+    recurrence_interval?: number | null;
+    quest_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};

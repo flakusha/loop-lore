@@ -305,6 +305,11 @@ export interface PlanItems {
   parent_id: string | null;
   created_at: Generated<string>;
   updated_at: Generated<string>;
+  due_at: string | null;
+  priority: Generated<number>;
+  recurrence_unit: string | null;
+  recurrence_interval: number | null;
+  quest_id: string | null;
 }
 
 // ── plan_links ────────────────────────────────────────────

@@ -298,4 +298,65 @@ describe("RETURNING-backed writes", () => {
     expect(body.id,).toBe(id,);
     expect(body.title,).toBe("Renamed",);
   });
+
+  test("POST /api/plans round-trips the scheduling fields", async () => {
+    const req = new Request("http://localhost/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", },
+      body: JSON.stringify({
+        title: "Scheduled",
+        due_at: "2026-06-01T12:00:00.000Z",
+        priority: 3,
+        recurrence_unit: "month",
+        recurrence_interval: 2,
+      },),
+    },);
+
+    const res = await makeApp(db, "user1",).handle(req,);
+
+    expect(res.status,).toBe(201,);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.due_at,).toBe("2026-06-01T12:00:00.000Z",);
+    expect(body.priority,).toBe(3,);
+    expect(body.recurrence_unit,).toBe("month",);
+    expect(body.recurrence_interval,).toBe(2,);
+  });
+
+  test("PATCH /api/plans/:id clears a recurrence pair together", async () => {
+    const id = await insertPlanItems(db, "user1", "Recurring", {
+      due_at: "2026-01-01T00:00:00.000Z",
+      recurrence_unit: "day",
+      recurrence_interval: 1,
+    },);
+
+    const req = new Request(`http://localhost/api/plans/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", },
+      body: JSON.stringify({ recurrence_unit: null, recurrence_interval: null, },),
+    },);
+
+    const res = await makeApp(db, "user1",).handle(req,);
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.recurrence_unit,).toBeNull();
+    expect(body.recurrence_interval,).toBeNull();
+  });
+
+  test("POST /api/plans rejects a non-positive recurrence interval with 400", async () => {
+    const req = new Request("http://localhost/api/plans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", },
+      body: JSON.stringify({
+        title: "Bad",
+        due_at: "2026-01-01T00:00:00.000Z",
+        recurrence_unit: "day",
+        recurrence_interval: 0,
+      },),
+    },);
+
+    const res = await makeApp(db, "user1",).handle(req,);
+
+    expect(res.status,).toBe(400,);
+  });
 });

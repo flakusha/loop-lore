@@ -1342,6 +1342,11 @@ export const SCHEMA = new SchemaManifest()
     parent_id: col("text",),
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
+    due_at: col("text",),
+    priority: col("integer", { notNull: true, hasDefault: true, },),
+    recurrence_unit: col("text",),
+    recurrence_interval: col("integer",),
+    quest_id: col("text",),
   },)
   .table("plan_links", {
     from_id: col("text", { notNull: true, },),

@@ -24,6 +24,11 @@ function row(overrides: Partial<PlanItemRow> = {},): PlanItemRow {
     kind: PlanItemKind.Step,
     position: 0,
     parent_id: null,
+    due_at: null,
+    priority: 0,
+    recurrence_unit: null,
+    recurrence_interval: null,
+    quest_id: null,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -111,5 +116,31 @@ describe("per-card links", () => {
     const card = board[0]?.lanes[0]?.cards.find((entry,) => entry.id === "a");
 
     expect(card?.related,).toEqual([{ id: "b", title: "B", },],);
+  });
+
+  describe("scheduling projection", () => {
+    test("a card carries due, priority and overdue from its row", () => {
+      const now = new Date("2026-06-01T00:00:00.000Z",);
+      const items = [
+        row({ id: "late", due_at: "2026-05-01T00:00:00.000Z", priority: 2, },),
+        row({ id: "done", state: PlanItemState.Done, due_at: "2026-05-01T00:00:00.000Z", },),
+        row({ id: "future", due_at: "2026-07-01T00:00:00.000Z", },),
+      ];
+
+      const cards = buildBoard({ items, now, },)
+        .flatMap((column,) => column.lanes.flatMap((lane,) => lane.cards));
+
+      const byId = new Map(cards.map((card,) => [card.id, card,]),);
+
+      expect(byId.get("late",),).toMatchObject({
+        dueAt: "2026-05-01T00:00:00.000Z",
+        priority: 2,
+        overdue: true,
+      },);
+
+      // Done cards and future due dates are not overdue.
+      expect(byId.get("done",)?.overdue,).toBe(false,);
+      expect(byId.get("future",)?.overdue,).toBe(false,);
+    });
   });
 });

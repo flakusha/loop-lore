@@ -19,7 +19,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../chat/service";
-import { PlanItemKind, PlanItemState, PlanLinkRelation, } from "../db/enums-story/plans";
+import { PlanItemKind, PlanItemState, PlanLinkRelation, RecurrenceUnit, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
 import { asError, } from "../utils";
@@ -34,6 +34,11 @@ const PlanItemResponseSchema = t.Object({
   kind: t.String(),
   position: t.Number(),
   parent_id: t.Union([t.String(), t.Null(),],),
+  due_at: t.Union([t.String(), t.Null(),],),
+  priority: t.Number(),
+  recurrence_unit: t.Union([t.String(), t.Null(),],),
+  recurrence_interval: t.Union([t.Number(), t.Null(),],),
+  quest_id: t.Union([t.String(), t.Null(),],),
   created_at: t.String(),
   updated_at: t.String(),
 },);
@@ -94,16 +99,25 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           }
         }
 
-        const item = await service.create({
-          owner_id: userId,
-          title: body.title,
-          chat_id: body.chat_id as string | null | undefined,
-          kind: body.kind as PlanItemKind | undefined,
-          position: body.position as number | undefined,
-          parent_id: body.parent_id as string | null | undefined,
-        },);
+        try {
+          const item = await service.create({
+            owner_id: userId,
+            title: body.title,
+            chat_id: body.chat_id as string | null | undefined,
+            kind: body.kind as PlanItemKind | undefined,
+            position: body.position as number | undefined,
+            parent_id: body.parent_id as string | null | undefined,
+            due_at: body.due_at as string | null | undefined,
+            priority: body.priority as number | undefined,
+            recurrence_unit: body.recurrence_unit as RecurrenceUnit | null | undefined,
+            recurrence_interval: body.recurrence_interval as number | null | undefined,
+            quest_id: body.quest_id as string | null | undefined,
+          },);
 
-        return jsonResponse(item, 201,);
+          return jsonResponse(item, 201,);
+        } catch (err) {
+          return jsonError(asError(err,).message, 400,);
+        }
       },
       {
         body: t.Object({
@@ -112,6 +126,11 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           kind: t.Optional(t.String(),),
           position: t.Optional(t.Number(),),
           parent_id: t.Optional(t.Union([t.String(), t.Null(),],),),
+          due_at: t.Optional(t.Union([t.String(), t.Null(),],),),
+          priority: t.Optional(t.Number(),),
+          recurrence_unit: t.Optional(t.Union([t.String(), t.Null(),],),),
+          recurrence_interval: t.Optional(t.Union([t.Number(), t.Null(),],),),
+          quest_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
       },
     )
@@ -138,15 +157,24 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         if (existing instanceof Response) { return existing; }
 
         const body = ctx.body as Record<string, unknown>;
-        const item = await service.update(ctx.params.id, {
-          title: body.title as string | undefined,
-          kind: body.kind as PlanItemKind | undefined,
-          position: body.position as number | undefined,
-          parent_id: body.parent_id as string | null | undefined,
-        },);
+        try {
+          const item = await service.update(ctx.params.id, {
+            title: body.title as string | undefined,
+            kind: body.kind as PlanItemKind | undefined,
+            position: body.position as number | undefined,
+            parent_id: body.parent_id as string | null | undefined,
+            due_at: body.due_at as string | null | undefined,
+            priority: body.priority as number | undefined,
+            recurrence_unit: body.recurrence_unit as RecurrenceUnit | null | undefined,
+            recurrence_interval: body.recurrence_interval as number | null | undefined,
+            quest_id: body.quest_id as string | null | undefined,
+          },);
 
-        if (!item) { return jsonError("Not found", 404,); }
-        return jsonResponse(item,);
+          if (!item) { return jsonError("Not found", 404,); }
+          return jsonResponse(item,);
+        } catch (err) {
+          return jsonError(asError(err,).message, 400,);
+        }
       },
       {
         body: t.Object({
@@ -154,6 +182,11 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
           kind: t.Optional(t.String(),),
           position: t.Optional(t.Number(),),
           parent_id: t.Optional(t.Union([t.String(), t.Null(),],),),
+          due_at: t.Optional(t.Union([t.String(), t.Null(),],),),
+          priority: t.Optional(t.Number(),),
+          recurrence_unit: t.Optional(t.Union([t.String(), t.Null(),],),),
+          recurrence_interval: t.Optional(t.Union([t.Number(), t.Null(),],),),
+          quest_id: t.Optional(t.Union([t.String(), t.Null(),],),),
         },),
       },
     )
