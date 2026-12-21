@@ -229,3 +229,276 @@ describe("normalizeChatImport — OpenWebUI chat JSON", () => {
     expect(st.format,).toBe("sillytavern",);
   });
 });
+
+/** Every non-null parentId in a valid-tree import points at an earlier output message. */
+function expectValidLinkage(messages: ImportedChat["messages"],): void {
+  const seen = new Set<string>();
+  for (const m of messages) {
+    if (m.parentId !== null && m.parentId !== undefined) { expect(seen.has(m.parentId,),).toBe(true,); }
+    if (m.sourceId) { seen.add(m.sourceId,); }
+  }
+}
+
+describe("normalizeChatImport — OpenWebUI untrusted tree corpus", () => {
+  test("missing parent: terminates, keeps chain contents (FINDING: dangling parentId preserved verbatim)", () => {
+    // FINDING(next-wave-1221u-D): normalizer.ts:571-572 copies the raw parentId into the
+    // output, so a missing parent yields parentId "ghost" with no output message "ghost".
+    const doc = {
+      title: "Missing parent",
+      history: {
+        currentId: "b",
+        messages: {
+          a: { id: "a", parentId: "ghost", role: "user", content: "A", timestamp: 1_700_000_000, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_001, },
+        },
+      },
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expect(imported.messages.map((m,) => m.sourceId),).toEqual(["a", "b",],);
+    expect(imported.messages[1]!.parentId,).toBe("a",);
+  });
+
+  test("parent cycle with currentId: terminates with each message once (FINDING: cyclic parentIds preserved)", () => {
+    // FINDING(next-wave-1221u-D): normalizer.ts:415-424 guards the walk with `seen`, but
+    // :571-572 still emits a<->b parentIds — a consumer walking parents can loop.
+    const doc = {
+      title: "Cycle",
+      history: {
+        currentId: "a",
+        messages: {
+          a: { id: "a", parentId: "b", role: "user", content: "A", timestamp: 1_700_000_000, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_001, },
+        },
+      },
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["B", "A",],);
+    expect(new Set(imported.messages.map((m,) => m.sourceId),).size,).toBe(2,);
+  });
+
+  test("self-parent with currentId: single message, no loop (FINDING: parentId === sourceId preserved)", () => {
+    const doc = {
+      title: "Self",
+      history: {
+        currentId: "a",
+        messages: { a: { id: "a", parentId: "a", role: "user", content: "A", timestamp: 1_700_000_000, }, },
+      },
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["A",],);
+  });
+
+  test("parent cycle without currentId: rejected as no importable messages (FINDING: valid rows dropped)", () => {
+    // FINDING(next-wave-1221u-D): normalizer.ts:451-462 finds no roots in a pure cycle, so
+    // openWebUiActivePath returns [] and the whole file is rejected despite usable rows.
+    const doc = {
+      title: "Cycle no current",
+      history: {
+        messages: {
+          a: { id: "a", parentId: "b", role: "user", content: "A", timestamp: 1_700_000_000, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_001, },
+        },
+      },
+    };
+
+    const result = normalizeChatImport(JSON.stringify(doc,),);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("no importable messages",); }
+  });
+
+  test("duplicate ids (history map and array): last wins, output ids unique (FINDING: silent loss, no warning)", () => {
+    // FINDING(next-wave-1221u-D): normalizer.ts:407-408/517-518 build byId by overwrite, so
+    // the first duplicate's content disappears with skipped=0 and no warning.
+    const fromHistory = expectOk(normalizeChatImport(JSON.stringify({
+      title: "Dup history",
+      history: {
+        currentId: "b",
+        messages: {
+          k1: { id: "a", parentId: null, role: "user", content: "first", timestamp: 1_700_000_000, },
+          k2: { id: "a", parentId: null, role: "user", content: "second", timestamp: 1_700_000_001, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_002, },
+        },
+      },
+    },),),);
+
+    expect(fromHistory.messages.map((m,) => m.content),).toEqual(["second", "B",],);
+    expect(fromHistory.skipped,).toBe(0,);
+
+    const fromArray = expectOk(normalizeChatImport(JSON.stringify({
+      title: "Dup array",
+      currentId: "b",
+      messages: [
+        { id: "a", parentId: null, role: "user", content: "first", timestamp: 1_700_000_000, },
+        { id: "a", parentId: null, role: "user", content: "second", timestamp: 1_700_000_001, },
+        { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_002, },
+      ],
+    },),),);
+
+    expect(fromArray.messages.map((m,) => m.content),).toEqual(["second", "B",],);
+    expect(new Set(fromArray.messages.map((m,) => m.sourceId),).size,).toBe(fromArray.messages.length,);
+  });
+
+  test("deep valid chain (1500): full length, linkage preserved root-to-leaf", () => {
+    const messages: Record<string, unknown> = {};
+    let parentId: string | null = null;
+    for (let i = 0; i < 1500; i += 1) {
+      const id = `m${i}`;
+      messages[id] = {
+        id,
+        parentId,
+        role: i % 2 === 0 ? "user" : "assistant",
+        content: `c${i}`,
+        timestamp: 1_700_000_000 + i,
+      };
+
+      parentId = id;
+    }
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      title: "Deep",
+      history: { currentId: "m1499", messages, },
+    },),),);
+
+    expect(imported.messages.length,).toBe(1500,);
+    expect(imported.messages[0]!.sourceId,).toBe("m0",);
+    expect(imported.messages[0]!.parentId,).toBeNull();
+    expect(imported.messages[1499]!.sourceId,).toBe("m1499",);
+    expect(imported.messages[1499]!.parentId,).toBe("m1498",);
+    expectValidLinkage(imported.messages,);
+  });
+
+  test("valid branched tree: active path only, linkage points backwards", () => {
+    const doc = {
+      title: "Valid branches",
+      history: {
+        currentId: "leaf",
+        messages: {
+          root: { id: "root", parentId: null, role: "user", content: "root", timestamp: 1_700_000_000, },
+          mid: { id: "mid", parentId: "root", role: "assistant", content: "mid", timestamp: 1_700_000_001, },
+          leaf: { id: "leaf", parentId: "mid", role: "user", content: "leaf", timestamp: 1_700_000_002, },
+          side: { id: "side", parentId: "root", role: "assistant", content: "side branch", timestamp: 1_700_000_003, },
+          sideLeaf: { id: "sideLeaf", parentId: "side", role: "user", content: "side leaf", timestamp: 1_700_000_004, },
+        },
+      },
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.sourceId),).toEqual(["root", "mid", "leaf",],);
+    expectValidLinkage(imported.messages,);
+  });
+
+  test("empty exports are rejected, never an ok empty chat", () => {
+    for (
+      const raw of [
+        "{}",
+        JSON.stringify({ title: "Empty", history: { currentId: "x", messages: {}, }, },),
+        JSON.stringify({ title: "Empty", history: { messages: {}, }, },),
+      ]
+    ) {
+      const result = normalizeChatImport(raw,);
+      expect(result.ok,).toBe(false,);
+    }
+  });
+
+  test("malformed JSON shapes never throw and yield a ParseResult", () => {
+    const corpus = [
+      "null",
+      "[]",
+      "42",
+      '"a string"',
+      "true",
+      "{not json",
+      JSON.stringify({ history: [], },),
+      JSON.stringify({ history: { messages: "nope", currentId: "a", }, },),
+      JSON.stringify({ history: { messages: [1, 2, 3,], }, },),
+      JSON.stringify({ messages: "nope", },),
+      JSON.stringify({ messages: [null, 42, "str", [],], },),
+      JSON.stringify({ chat: { history: "nope", }, messages: 42, },),
+    ];
+
+    for (const raw of corpus) {
+      const result = normalizeChatImport(raw,);
+      expect(typeof result.ok,).toBe("boolean",);
+      if (!result.ok) { expect(typeof result.error,).toBe("string",); }
+    }
+  });
+
+  test("non-object entries, bad content are skipped with counts", () => {
+    const doc = {
+      title: "Bad rows",
+      currentId: "c",
+      messages: [
+        null,
+        42,
+        { id: "a", parentId: null, role: "user", content: 123, timestamp: 1_700_000_000, },
+        { id: "b", parentId: "a", role: "assistant", content: { nope: true, }, timestamp: 1_700_000_001, },
+        { id: "c", parentId: "b", role: "user", content: "ok", timestamp: 1_700_000_002, },
+      ],
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["ok",],);
+    expect(imported.skipped,).toBe(2,);
+  });
+
+  test("numeric role is skipped as empty-role; surrounding valid rows survive", () => {
+    const doc = {
+      title: "Bad role type",
+      currentId: "c",
+      messages: [
+        { id: "a", parentId: null, role: 42, content: "x", timestamp: 1_700_000_000, },
+        { id: "b", parentId: "a", role: "USER ", content: "y", timestamp: 1_700_000_001, },
+        { id: "c", parentId: "b", role: "bogus", content: "z", timestamp: 1_700_000_002, },
+      ],
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["y",],);
+    expect(imported.skipped,).toBe(2,);
+    expect(imported.warnings.some((w,) => w.includes("empty role",)),).toBe(true,);
+  });
+
+  test("unknown currentId falls back deterministically (rerun identical)", () => {
+    const doc = {
+      title: "Ghost current",
+      history: {
+        currentId: "ghost",
+        messages: {
+          a: { id: "a", parentId: null, role: "user", content: "A", timestamp: 1_700_000_000, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_001, },
+        },
+      },
+    };
+
+    const raw = JSON.stringify(doc,);
+    const first = expectOk(normalizeChatImport(raw,),);
+    const second = expectOk(normalizeChatImport(raw,),);
+    expect(second,).toEqual(first,);
+    expect(first.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expectValidLinkage(first.messages,);
+  });
+
+  test("nested chat.history variant imports with linkage intact", () => {
+    const doc = {
+      chat: {
+        title: "Nested",
+        history: {
+          currentId: "b",
+          messages: {
+            a: { id: "a", parentId: null, role: "user", content: "A", timestamp: 1_700_000_000, },
+            b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1_700_000_001, },
+          },
+        },
+      },
+    };
+
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.name,).toBe("Nested",);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expectValidLinkage(imported.messages,);
+  });
+});

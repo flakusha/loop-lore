@@ -545,3 +545,261 @@ function makeMissingCurrentFixtureDb(dbPath: string,): Database {
 
   return db;
 }
+
+interface CorpusRow {
+  id: string;
+  role: string;
+  parentId: string | null;
+  content: string;
+  ts: number;
+}
+
+/** Minimal chat_message-rows fixture for tree-corpus chats. */
+function makeCorpusRowsDb(dbPath: string, rows: CorpusRow[], currentId: string | null,): Database {
+  const db = new Database(dbPath,);
+  db.exec(`
+    CREATE TABLE chat (id TEXT PRIMARY KEY, title TEXT, chat TEXT, current_message_id TEXT);
+    CREATE TABLE chat_message (
+      id TEXT, chat_id TEXT, role TEXT, parent_id TEXT,
+      content TEXT, output TEXT, model_id TEXT, created_at INTEGER
+    );
+  `,);
+
+  const insChat = db.query("INSERT INTO chat (id, title, chat, current_message_id) VALUES ('c1', 'Corpus', '{}', ?)",);
+  insChat.run(currentId,);
+  const insRow = db.query(
+    "INSERT INTO chat_message (id, chat_id, role, parent_id, content, output, model_id, created_at) VALUES (?, 'c1', ?, ?, ?, NULL, NULL, ?)",
+  );
+
+  db.transaction(() => {
+    for (const r of rows) { insRow.run(r.id, r.role, r.parentId, JSON.stringify(r.content,), r.ts,); }
+  },)();
+
+  return db;
+}
+
+/** Minimal legacy-blob fixture: chat column verbatim, no chat_message table. */
+function makeCorpusBlobDb(dbPath: string, blob: string, currentId: string | null,): Database {
+  const db = new Database(dbPath,);
+  db.exec("CREATE TABLE chat (id TEXT PRIMARY KEY, title TEXT, chat TEXT, current_message_id TEXT);",);
+  db.query("INSERT INTO chat (id, title, chat, current_message_id) VALUES ('c1', 'Corpus blob', ?, ?)",)
+    .run(blob, currentId,);
+
+  return db;
+}
+
+describe("openwebui chat extractor — untrusted tree corpus", () => {
+  let dir: string;
+  afterEach(() => {
+    if (dir) { fs.rmSync(dir, { recursive: true, force: true, },); }
+  },);
+
+  test("rows with missing parent: terminates, keeps chain (FINDING: dangling parentId preserved verbatim)", () => {
+    // FINDING(next-wave-1221u-D): chat-extractor.ts:439 copies the raw parentId into the
+    // output, so a missing parent yields parentId "ghost" with no output message "ghost".
+    // Mirrors the normalizer finding at normalizer.ts:571-572.
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "a", role: "user", parentId: "ghost", content: "A", ts: 1710000000, },
+      { id: "b", role: "assistant", parentId: "a", content: "B", ts: 1710000001, },
+    ], "b",).close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expect(chat.messages[1]?.parentId,).toBe("a",);
+  });
+
+  test("rows parent cycle with current: terminates, each once (FINDING: cyclic parentIds preserved)", () => {
+    // FINDING(next-wave-1221u-D): chat-extractor.ts:295-309 guards the walk with `seen`, but
+    // :439 still emits a<->b parentIds.
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "a", role: "user", parentId: "b", content: "A", ts: 1710000000, },
+      { id: "b", role: "assistant", parentId: "a", content: "B", ts: 1710000001, },
+    ], "a",).close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["B", "A",],);
+    expect(new Set(chat.messages.map((m,) => m.sourceId),).size,).toBe(2,);
+  });
+
+  test("rows self-parent with current: single message, no loop (FINDING: parentId === sourceId preserved)", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "a", role: "user", parentId: "a", content: "A", ts: 1710000000, },
+    ], "a",).close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["A",],);
+  });
+
+  test("rows pure cycle without current: chat emitted with zero messages (FINDING: valid rows dropped)", () => {
+    // FINDING(next-wave-1221u-D): chat-extractor.ts:311-338/380-383 finds no roots/leaves in a
+    // pure cycle and returns [], so buildImportedChat emits an empty-messages chat; the
+    // normalizer instead rejects the whole file (normalizer.ts:451-462,1221-1223).
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "a", role: "user", parentId: "b", content: "A", ts: 1710000000, },
+      { id: "b", role: "assistant", parentId: "a", content: "B", ts: 1710000001, },
+    ], null,).close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages,).toEqual([],);
+  });
+
+  test("blob duplicate ids: last wins, output ids unique (FINDING: silent loss, no warning)", () => {
+    // FINDING(next-wave-1221u-D): chat-extractor.ts:344-345 builds byId by overwrite, so the
+    // first duplicate's content disappears with skipped=0 and no warning.
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const blob = JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "first", timestamp: 1710000000, },
+        { id: "a", role: "user", content: "second", timestamp: 1710000001, },
+        { id: "b", role: "assistant", content: "B", parentId: "a", timestamp: 1710000002, },
+      ],
+      currentId: "b",
+    },);
+
+    makeCorpusBlobDb(dbPath, blob, "b",).close();
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["second", "B",],);
+    expect(chat.skipped,).toBe(0,);
+    expect(new Set(chat.messages.map((m,) => m.sourceId),).size,).toBe(chat.messages.length,);
+  });
+
+  test("rows duplicate ids: last wins, output ids unique (FINDING: silent loss, no warning)", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "a", role: "user", parentId: null, content: "first", ts: 1710000000, },
+      { id: "a", role: "user", parentId: null, content: "second", ts: 1710000001, },
+      { id: "b", role: "assistant", parentId: "a", content: "B", ts: 1710000002, },
+    ], "b",).close();
+
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["second", "B",],);
+  });
+
+  test("deep valid rows chain (600): full length, linkage preserved root-to-leaf", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const rows: CorpusRow[] = [];
+    for (let i = 0; i < 600; i += 1) {
+      rows.push({
+        id: `m${i}`,
+        role: i % 2 === 0 ? "user" : "assistant",
+        parentId: i === 0 ? null : `m${i - 1}`,
+        content: `c${i}`,
+        ts: 1710000000 + i,
+      },);
+    }
+
+    makeCorpusRowsDb(dbPath, rows, "m599",).close();
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.length,).toBe(600,);
+    expect(chat.messages[0]?.sourceId,).toBe("m0",);
+    expect(chat.messages[0]?.parentId,).toBeNull();
+    expect(chat.messages[599]?.sourceId,).toBe("m599",);
+    expect(chat.messages[599]?.parentId,).toBe("m598",);
+    const seen = new Set<string>();
+    for (const m of chat.messages) {
+      if (m.parentId !== null && m.parentId !== undefined) { expect(seen.has(m.parentId,),).toBe(true,); }
+      if (m.sourceId) { seen.add(m.sourceId,); }
+    }
+  });
+
+  test("malformed blob JSON and empty blob: chat skipped with warning, no throw", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const db = new Database(dbPath,);
+    db.exec("CREATE TABLE chat (id TEXT PRIMARY KEY, title TEXT, chat TEXT, current_message_id TEXT);",);
+    const ins = db.query("INSERT INTO chat (id, title, chat, current_message_id) VALUES (?, ?, ?, ?)",);
+    ins.run("bad-json", "Bad", "{not json", "x",);
+    ins.run("empty-obj", "Empty", "{}", null,);
+    ins.run("empty-string", "Blank", "", null,);
+    db.close();
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    expect(extracted.chats,).toEqual([],);
+    expect(extracted.warnings.length,).toBe(3,);
+    expect(extracted.warnings.every((w,) => w.includes("no importable messages",)),).toBe(true,);
+  });
+
+  test("blob non-object entries are ignored; valid entry survives", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const blob = JSON.stringify({
+      messages: [null, 42, "s", [], { id: "a", role: "user", content: "hi", timestamp: 1710000000, },],
+      currentId: "a",
+    },);
+
+    makeCorpusBlobDb(dbPath, blob, "a",).close();
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["hi",],);
+  });
+
+  test("blob history map with junk values and blank id: junk ignored, valid chain survives", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    const blob = JSON.stringify({
+      history: {
+        currentId: "b",
+        messages: {
+          a: { id: "a", role: "user", content: "A", timestamp: 1710000000, },
+          junk: 42,
+          "": { id: "", role: "user", content: "blank", timestamp: 1710000001, },
+          b: { id: "b", role: "assistant", content: "B", parentId: "a", timestamp: 1710000002, },
+        },
+      },
+    },);
+
+    makeCorpusBlobDb(dbPath, blob, "b",).close();
+    const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const chat = extracted.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expect(chat.messages[1]?.parentId,).toBe("a",);
+  });
+
+  test("unknown current_message_id on branched rows: latest-leaf fallback, deterministic rerun", () => {
+    // NOTE(next-wave-1221u-D): extractor fallback (chat-extractor.ts:360-378 picks the latest
+    // assistant/user leaf) diverges from the normalizer fallback (normalizer.ts:451-485 picks
+    // the earliest root then latest child); the same tree can import different paths per entry
+    // point. Pinned here as implemented extractor contract; see FIXED-next-wave-1221u-D.md.
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeCorpusRowsDb(dbPath, [
+      { id: "b1", role: "user", parentId: null, content: "root", ts: 1710000000, },
+      { id: "b2", role: "assistant", parentId: "b1", content: "old branch", ts: 1710000001, },
+      { id: "b3", role: "assistant", parentId: "b1", content: "new branch", ts: 1710000002, },
+    ], "ghost",).close();
+
+    const first = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    const second = extractOpenWebUiChatsFromSnapshot(dbPath,);
+    expect(JSON.stringify(second,),).toBe(JSON.stringify(first,),);
+    const chat = first.chats[0];
+    if (!chat) { throw new Error("expected one chat",); }
+    expect(chat.messages.map((m,) => m.sourceId),).toEqual(["b1", "b3",],);
+    expect(chat.warnings.some((w,) => w.includes("active leaf",)),).toBe(true,);
+  });
+});
