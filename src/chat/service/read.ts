@@ -254,19 +254,24 @@ async function withVariantInfo(
   const selectedByParent = new Map<string, number>();
 
   if (parentIds.length > 0) {
-    const siblings = await database
-      .selectFrom("messages",)
-      .select(["id", "parent_id", "swipe_index", "created_at",],)
-      .where("parent_id", "in", parentIds,)
-      .where("chat_id", "=", chatId,)
-      .where("visibility", "=", "visible",)
-      .orderBy("swipe_index", "asc",)
-      .orderBy("created_at", "asc",)
-      .execute();
+    // One query per parent so each can use the parent-leading 065 index
+    // (parent_id, chat_id, visibility, swipe_index, created_at) in index
+    // order with no temp sort; an IN-list over >=2 parents cannot.
+    for (const parentId of parentIds) {
+      const siblings = await database
+        .selectFrom("messages",)
+        .select(["id", "parent_id", "swipe_index", "created_at",],)
+        .where("parent_id", "=", parentId,)
+        .where("chat_id", "=", chatId,)
+        .where("visibility", "=", "visible",)
+        .orderBy("swipe_index", "asc",)
+        .orderBy("created_at", "asc",)
+        .execute();
 
-    for (const s of siblings) {
-      const pid = s.parent_id!;
-      variantCounts.set(pid, (variantCounts.get(pid,) ?? 0) + 1,);
+      for (const s of siblings) {
+        const pid = s.parent_id!;
+        variantCounts.set(pid, (variantCounts.get(pid,) ?? 0) + 1,);
+      }
     }
 
     // Persisted selection (PATCH /messages/:id/variant, migration 061) lives
