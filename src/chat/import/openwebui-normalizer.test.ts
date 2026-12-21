@@ -292,9 +292,10 @@ describe("normalizeChatImport — OpenWebUI untrusted tree corpus", () => {
     expect(imported.messages.map((m,) => m.content),).toEqual(["A",],);
   });
 
-  test("parent cycle without currentId: rejected as no importable messages (FINDING: valid rows dropped)", () => {
-    // FINDING(next-wave-1221u-D): normalizer.ts:451-462 finds no roots in a pure cycle, so
-    // openWebUiActivePath returns [] and the whole file is rejected despite usable rows.
+  test("parent cycle without currentId: cycle broken at earliest message, no rows dropped", () => {
+    // Fixed FINDING(next-wave-1221u-D): openWebUiActivePath used to find no roots in a pure
+    // cycle and return [], dropping valid rows; the shared rule now breaks the cycle at the
+    // earliest-created record and imports all rows with a warning.
     const doc = {
       title: "Cycle no current",
       history: {
@@ -305,9 +306,12 @@ describe("normalizeChatImport — OpenWebUI untrusted tree corpus", () => {
       },
     };
 
-    const result = normalizeChatImport(JSON.stringify(doc,),);
-    expect(result.ok,).toBe(false,);
-    if (!result.ok) { expect(result.error,).toContain("no importable messages",); }
+    const imported = expectOk(normalizeChatImport(JSON.stringify(doc,),),);
+    expect(imported.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expect(imported.messages[0]?.parentId,).toBe(null,);
+    expect(imported.messages[1]?.parentId,).toBe("a",);
+    expect(imported.warnings.some((w,) => w.includes("parent cycle",)),).toBe(true,);
+    expectValidLinkage(imported.messages,);
   });
 
   test("duplicate ids (history map and array): last wins, output ids unique (FINDING: silent loss, no warning)", () => {

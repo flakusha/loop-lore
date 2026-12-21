@@ -446,7 +446,7 @@ describe("openwebui chat extractor", () => {
     expect(chat.warnings.some((w,) => w.includes("chronological order",)),).toBe(true,);
   });
 
-  test("blob without current id picks latest assistant/user leaf", () => {
+  test("blob without current id walks the earliest root to the latest leaf", () => {
     dir = makeTmpRoot();
     const dbPath = path.join(dir, "webui.db",);
     const db = makeMissingCurrentFixtureDb(dbPath,);
@@ -458,7 +458,7 @@ describe("openwebui chat extractor", () => {
 
     expect(chat.messages.map((m,) => m.sourceId),).toEqual(["b1", "b3",],);
     expect(chat.messages.map((m,) => m.content),).toEqual(["root", "new branch",],);
-    expect(chat.warnings.some((w,) => w.includes("active leaf",)),).toBe(true,);
+    expect(chat.warnings.some((w,) => w.includes("root-to-latest",)),).toBe(true,);
   });
 
   test("repairs dangling/self/cyclic row parents to root with warnings", () => {
@@ -556,6 +556,7 @@ function makeBadGraphFixtureDb(dbPath: string,): Database {
 
   return db;
 }
+
 /** Normalized-schema fixture whose contents exercise every readMessageContent shape. */
 function makeArrayContentFixtureDb(dbPath: string,): Database {
   const db = new Database(dbPath,);
@@ -736,10 +737,10 @@ describe("openwebui chat extractor — untrusted tree corpus", () => {
     expect(chat.messages.map((m,) => m.content),).toEqual(["A",],);
   });
 
-  test("rows pure cycle without current: chat emitted with zero messages (FINDING: valid rows dropped)", () => {
-    // FINDING(next-wave-1221u-D): chat-extractor.ts:311-338/380-383 finds no roots/leaves in a
-    // pure cycle and returns [], so buildImportedChat emits an empty-messages chat; the
-    // normalizer instead rejects the whole file (normalizer.ts:451-462,1221-1223).
+  test("rows pure cycle without current: cycle broken at earliest message, no rows dropped", () => {
+    // Fixed FINDING(next-wave-1221u-D): selectActivePath used to find no roots/leaves in a
+    // pure cycle and return [], so buildImportedChat emitted an empty-messages chat; the
+    // shared rule now breaks the cycle at the earliest-created record and imports all rows.
     dir = makeTmpRoot();
     const dbPath = path.join(dir, "webui.db",);
     makeCorpusRowsDb(dbPath, [
@@ -750,7 +751,9 @@ describe("openwebui chat extractor — untrusted tree corpus", () => {
     const extracted = extractOpenWebUiChatsFromSnapshot(dbPath,);
     const chat = extracted.chats[0];
     if (!chat) { throw new Error("expected one chat",); }
-    expect(chat.messages,).toEqual([],);
+    expect(chat.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",],],);
+    expect(chat.messages.map((m,) => m.content),).toEqual(["A", "B",],);
+    expect(chat.warnings.some((w,) => w.includes("parent cycle",)),).toBe(true,);
   });
 
   test("blob duplicate ids: last wins, output ids unique (FINDING: silent loss, no warning)", () => {
@@ -875,11 +878,9 @@ describe("openwebui chat extractor — untrusted tree corpus", () => {
     expect(chat.messages[1]?.parentId,).toBe("a",);
   });
 
-  test("unknown current_message_id on branched rows: latest-leaf fallback, deterministic rerun", () => {
-    // NOTE(next-wave-1221u-D): extractor fallback (chat-extractor.ts:360-378 picks the latest
-    // assistant/user leaf) diverges from the normalizer fallback (normalizer.ts:451-485 picks
-    // the earliest root then latest child); the same tree can import different paths per entry
-    // point. Pinned here as implemented extractor contract; see FIXED-next-wave-1221u-D.md.
+  test("unknown current_message_id on branched rows: shared root-to-latest fallback, deterministic rerun", () => {
+    // Aligned with the normalizer: both entry points share selectOpenWebUiActivePath,
+    // so the same tree imports the same rows regardless of entry point.
     dir = makeTmpRoot();
     const dbPath = path.join(dir, "webui.db",);
     makeCorpusRowsDb(dbPath, [
@@ -894,6 +895,73 @@ describe("openwebui chat extractor — untrusted tree corpus", () => {
     const chat = first.chats[0];
     if (!chat) { throw new Error("expected one chat",); }
     expect(chat.messages.map((m,) => m.sourceId),).toEqual(["b1", "b3",],);
-    expect(chat.warnings.some((w,) => w.includes("active leaf",)),).toBe(true,);
+    expect(chat.warnings.some((w,) => w.includes("root-to-latest",)),).toBe(true,);
+  });
+
+  test("cross-module consistency: same corpus through extractor and normalizer agrees", () => {
+    // Branched tree without current id and a pure parent cycle both go through
+    // selectOpenWebUiActivePath, so both entry points must yield the same shape.
+    dir = makeTmpRoot();
+    const branchedDb = path.join(dir, "branched.db",);
+    makeCorpusRowsDb(branchedDb, [
+      { id: "x1", role: "user", parentId: null, content: "root", ts: 1710000000, },
+      { id: "x2", role: "assistant", parentId: "x1", content: "old branch", ts: 1710000001, },
+      { id: "x3", role: "assistant", parentId: "x1", content: "new branch", ts: 1710000002, },
+    ], null,).close();
+
+    const cycleDb = path.join(dir, "cycle.db",);
+    makeCorpusRowsDb(cycleDb, [
+      { id: "a", role: "user", parentId: "b", content: "A", ts: 1710000000, },
+      { id: "b", role: "assistant", parentId: "a", content: "B", ts: 1710000001, },
+    ], null,).close();
+
+    const branchedExtracted = extractOpenWebUiChatsFromSnapshot(branchedDb, { chatIds: ["c1",], },);
+    const cycleExtracted = extractOpenWebUiChatsFromSnapshot(cycleDb, { chatIds: ["c1",], },);
+
+    const branchedDoc = {
+      title: "Corpus",
+      history: {
+        messages: {
+          x1: { id: "x1", parentId: null, role: "user", content: "root", timestamp: 1710000000, },
+          x2: { id: "x2", parentId: "x1", role: "assistant", content: "old branch", timestamp: 1710000001, },
+          x3: { id: "x3", parentId: "x1", role: "assistant", content: "new branch", timestamp: 1710000002, },
+        },
+      },
+    };
+
+    const cycleDoc = {
+      title: "Corpus",
+      history: {
+        messages: {
+          a: { id: "a", parentId: "b", role: "user", content: "A", timestamp: 1710000000, },
+          b: { id: "b", parentId: "a", role: "assistant", content: "B", timestamp: 1710000001, },
+        },
+      },
+    };
+
+    const branchedNormalized = normalizeChatImport(JSON.stringify(branchedDoc,),);
+    expect(branchedNormalized.ok,).toBe(true,);
+    const cycleNormalized = normalizeChatImport(JSON.stringify(cycleDoc,),);
+    expect(cycleNormalized.ok,).toBe(true,);
+    if (!branchedNormalized.ok || !cycleNormalized.ok) { throw new Error("expected normalized chats",); }
+
+    expect(branchedExtracted.chats.length,).toBe(1,);
+    expect(cycleExtracted.chats.length,).toBe(1,);
+
+    expect(
+      branchedNormalized.value.messages.length,
+    ).toBe(branchedExtracted.chats[0]?.messages.length,);
+
+    expect(
+      branchedNormalized.value.messages.map((m,) => m.sourceId),
+    ).toEqual(branchedExtracted.chats[0]?.messages.map((m,) => m.sourceId),);
+
+    expect(
+      cycleNormalized.value.messages.length,
+    ).toBe(cycleExtracted.chats[0]?.messages.length,);
+
+    expect(
+      cycleNormalized.value.messages.map((m,) => m.sourceId),
+    ).toEqual(cycleExtracted.chats[0]?.messages.map((m,) => m.sourceId),);
   });
 });

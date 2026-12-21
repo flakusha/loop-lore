@@ -4,6 +4,7 @@
 // Cohesive single-source extractor: schema detect, chat/message row mapping and snapshot/DB readers share types; sibling splits (folder-tag/memory-note) already separate other sources.
 
 import { Database, } from "bun:sqlite";
+import { selectOpenWebUiActivePath, } from "../../chat/import/normalizer";
 import { finalizeMessages, type PendingMessage, } from "../../chat/import/timestamps";
 import type { ImportedChat, } from "../../chat/import/types";
 import { ChatMode, ChatType, MessageRole, MessageVisibility, } from "../../db/enums";
@@ -153,23 +154,6 @@ function normalizeRole(roleRaw: unknown,): { role: MessageRole; isUser: boolean 
   return null;
 }
 
-function timestampValue(value: unknown,): number {
-  if (typeof value === "number" && Number.isFinite(value,)) { return value; }
-  return Number.POSITIVE_INFINITY;
-}
-
-function compareRecordsByCreatedThenId(a: MsgRecord, b: MsgRecord,): number {
-  const d = timestampValue(a.timestamp,) - timestampValue(b.timestamp,);
-  if (d !== 0) { return d; }
-  return a.id.localeCompare(b.id,);
-}
-
-function compareRecordsByLatestThenId(a: MsgRecord, b: MsgRecord,): number {
-  const d = timestampValue(b.timestamp,) - timestampValue(a.timestamp,);
-  if (d !== 0) { return d; }
-  return a.id.localeCompare(b.id,);
-}
-
 function tableColumns(db: Database, table: string,): Set<string> {
   const rows = db.query<{ name: string }, []>(`PRAGMA table_info("${table.replace(/"/g, '""',)}")`,).all();
   return new Set(rows.map((r,) => r.name),);
@@ -292,97 +276,6 @@ function blobToRecords(chatBlob: string | null,): { records: MsgRecord[]; curren
   return { records: out, currentId, };
 }
 
-function walkAncestry(byId: Map<string, MsgRecord>, leafId: string,): string[] {
-  const path: string[] = [];
-  const seen = new Set<string>();
-  let cur: string | null = leafId;
-  while (cur !== null && !seen.has(cur,)) {
-    seen.add(cur,);
-    path.push(cur,);
-    const entry = byId.get(cur,);
-    const parent = entry?.parentId ?? null;
-    cur = parent !== null && byId.has(parent,) ? parent : null;
-  }
-
-  path.reverse();
-  return path;
-}
-
-function deterministicRootToLatestPath(records: MsgRecord[], byId: Map<string, MsgRecord>,): string[] {
-  const children = new Map<string, MsgRecord[]>();
-  const roots: MsgRecord[] = [];
-  for (const record of records) {
-    const parent = record.parentId;
-    if (parent !== null && byId.has(parent,) && parent !== record.id) {
-      const list = children.get(parent,) ?? [];
-      list.push(record,);
-      children.set(parent, list,);
-    } else {
-      roots.push(record,);
-    }
-  }
-
-  const sortedRoots = [...roots,].sort(compareRecordsByCreatedThenId,);
-  let cur = sortedRoots[0] ?? null;
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  while (cur !== null && !seen.has(cur.id,)) {
-    seen.add(cur.id,);
-    ids.push(cur.id,);
-    const kids = (children.get(cur.id,) ?? []).filter((k,) => !seen.has(k.id,));
-    kids.sort(compareRecordsByLatestThenId,);
-    cur = kids[0] ?? null;
-  }
-
-  return ids;
-}
-
-function selectActivePath(
-  records: MsgRecord[],
-  currentMessageId: string | null,
-): { ids: string[]; warning: string | null } {
-  const byId = new Map<string, MsgRecord>();
-  for (const r of records) { byId.set(r.id, r,); }
-
-  if (currentMessageId && byId.has(currentMessageId,)) {
-    return { ids: walkAncestry(byId, currentMessageId,), warning: null, };
-  }
-
-  const hasParentLinks = records.some((r,) => r.parentId !== null && byId.has(r.parentId,) && r.parentId !== r.id);
-  if (!hasParentLinks) {
-    const sorted = [...records,].sort(compareRecordsByCreatedThenId,);
-    return {
-      ids: sorted.map((r,) => r.id),
-      warning: "OpenWebUI current_message_id was missing; imported messages in chronological order.",
-    };
-  }
-
-  const childIds = new Set<string>();
-  for (const r of records) {
-    if (r.parentId !== null && byId.has(r.parentId,) && r.parentId !== r.id) { childIds.add(r.parentId,); }
-  }
-
-  const leaves = records.filter((r,) => !childIds.has(r.id,));
-  const assistantUserLeaves = leaves.filter((r,) => {
-    const role = typeof r.role === "string" ? r.role.trim().toLowerCase() : "";
-    return role === "assistant" || role === "user";
-  },);
-
-  const leafPool = (assistantUserLeaves.length > 0 ? assistantUserLeaves : leaves).sort(compareRecordsByLatestThenId,);
-  const pickedLeaf = leafPool[0] ?? null;
-  if (pickedLeaf) {
-    return {
-      ids: walkAncestry(byId, pickedLeaf.id,),
-      warning: "OpenWebUI current_message_id was missing; imported active leaf by latest assistant/user timestamp.",
-    };
-  }
-
-  return {
-    ids: deterministicRootToLatestPath(records, byId,),
-    warning: "OpenWebUI current_message_id was missing; imported a deterministic root-to-latest leaf path.",
-  };
-}
-
 /**
  * Repair the output parent graph in place: duplicate source ids keep the
  * last entry, dangling/self parents become root, and cycles break at the
@@ -450,7 +343,11 @@ function buildImportedChat(
   currentMessageId: string | null,
   sourceLabel: "chat_message" | "legacy_blob",
 ): ImportedChat {
-  const { ids, warning: pathWarning, } = selectActivePath(records, currentMessageId,);
+  const { ids, warning: pathWarning, } = selectOpenWebUiActivePath(
+    records.map((r,) => ({ id: r.id, parentId: r.parentId, timestamp: r.timestamp, })),
+    currentMessageId,
+  );
+
   const byId = new Map<string, MsgRecord>();
   for (const record of records) { byId.set(record.id, record,); }
 

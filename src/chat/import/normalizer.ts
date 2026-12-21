@@ -399,59 +399,108 @@ function openWebUiMessageRecords(
   return out;
 }
 
-/** @returns active leaf path ids (root -> leaf). */
+/** @returns active leaf path ids (root -> leaf) via the shared OpenWebUI path rule. */
 function openWebUiActivePath(
   records: OpenWebUiMessageRecord[],
   currentId: unknown,
 ): { ids: string[]; warning: string | null } {
-  const byId = new Map<string, Record<string, unknown>>();
-  for (const record of records) { byId.set(record.id, record.entry,); }
+  const adapted: OpenWebUiPathRecord[] = records.map((r,) => ({
+    id: r.id,
+    parentId: firstString(r.entry.parentId, r.entry.parent_id,),
+    timestamp: r.entry.timestamp ?? r.entry.created_at ?? r.entry.createdAt ?? r.entry.ts,
+  }));
 
-  const leaf = typeof currentId === "string" && currentId.trim() !== "" && byId.has(currentId,) ? currentId : null;
-  if (leaf !== null) {
+  return selectOpenWebUiActivePath(
+    adapted,
+    typeof currentId === "string" && currentId.trim() !== "" ? currentId : null,
+  );
+}
+
+/**
+ * Minimal message fields the shared OpenWebUI active-path selection needs.
+ */
+export interface OpenWebUiPathRecord {
+  /** Stable source message id. */
+  id: string;
+  /** Resolved parent id; may reference a missing id (dangling) or the record itself (self). */
+  parentId: string | null;
+  /** Raw timestamp value; non-finite values sort last. */
+  timestamp: unknown;
+}
+
+function openWebUiTimestampValue(timestamp: unknown,): number {
+  return typeof timestamp === "number" && Number.isFinite(timestamp,) ? timestamp : Number.POSITIVE_INFINITY;
+}
+
+function comparePathRecordsByCreatedThenId(a: OpenWebUiPathRecord, b: OpenWebUiPathRecord,): number {
+  const d = openWebUiTimestampValue(a.timestamp,) - openWebUiTimestampValue(b.timestamp,);
+  if (d !== 0) { return d; }
+  return a.id.localeCompare(b.id,);
+}
+
+function comparePathRecordsByLatestThenId(a: OpenWebUiPathRecord, b: OpenWebUiPathRecord,): number {
+  const d = openWebUiTimestampValue(b.timestamp,) - openWebUiTimestampValue(a.timestamp,);
+  if (d !== 0) { return d; }
+  return a.id.localeCompare(b.id,);
+}
+
+/**
+ * Shared OpenWebUI active-path rule, used by both the JSON normalizer and the
+ * DB snapshot extractor so both entry points import the same rows:
+ * follow the export's currentId ancestry when present; otherwise, when parent
+ * links exist, walk from the earliest-created root and always follow the
+ * latest-timestamp child (ties by id) — a deterministic root-to-latest path;
+ * without parent links, import in chronological order. A pure parent cycle
+ * with no current id has no roots, so the cycle breaks at the earliest-created
+ * record and its rows are imported instead of being dropped silently.
+ * @param records - all message records of one chat (duplicate ids: last map write wins)
+ * @param currentId - the export's current message id, or null when missing/unknown
+ * @returns ordered ids (root -> leaf) and a warning when the currentId was not usable
+ */
+export function selectOpenWebUiActivePath(
+  records: readonly OpenWebUiPathRecord[],
+  currentId: string | null,
+): { ids: string[]; warning: string | null } {
+  const byId = new Map<string, OpenWebUiPathRecord>();
+  for (const record of records) { byId.set(record.id, record,); }
+
+  const walkAncestry = (leafId: string,): string[] => {
     const path: string[] = [];
     const seen = new Set<string>();
-    let cur: string | null = leaf;
+    let cur: string | null = leafId;
     while (cur !== null && !seen.has(cur,)) {
       seen.add(cur,);
       path.push(cur,);
       const entry = byId.get(cur,);
-      const parent = entry ? firstString(entry.parentId, entry.parent_id,) : null;
+      const parent = entry?.parentId ?? null;
       cur = parent !== null && byId.has(parent,) ? parent : null;
     }
 
     path.reverse();
-    return { ids: path, warning: null, };
+    return path;
+  };
+
+  const usableCurrent = currentId !== null && currentId.trim() !== "" && byId.has(currentId,) ? currentId : null;
+  if (usableCurrent !== null) {
+    return { ids: walkAncestry(usableCurrent,), warning: null, };
   }
 
-  const ts = (entry: Record<string, unknown>,): number => {
-    const n = entry.timestamp ?? entry.created_at ?? entry.createdAt ?? entry.ts;
-    return typeof n === "number" && Number.isFinite(n,) ? n : Number.POSITIVE_INFINITY;
-  };
-
-  const byCreatedThenId = (a: OpenWebUiMessageRecord, b: OpenWebUiMessageRecord,): number => {
-    const d = ts(a.entry,) - ts(b.entry,);
-    if (d !== 0) { return d; }
-    return a.id.localeCompare(b.id,);
-  };
-
   const hasParentLinks = records.some((r,) => {
-    const p = firstString(r.entry.parentId, r.entry.parent_id,);
-    return p !== null && byId.has(p,) && p !== r.id;
+    return r.parentId !== null && byId.has(r.parentId,) && r.parentId !== r.id;
   },);
 
   if (!hasParentLinks) {
-    const sorted = [...records,].sort(byCreatedThenId,);
+    const sorted = [...records,].sort(comparePathRecordsByCreatedThenId,);
     return {
       ids: sorted.map((r,) => r.id),
-      warning: "OpenWebUI currentId was missing; imported messages in chronological order.",
+      warning: "OpenWebUI current id was missing; imported messages in chronological order.",
     };
   }
 
-  const children = new Map<string, OpenWebUiMessageRecord[]>();
-  const roots: OpenWebUiMessageRecord[] = [];
+  const children = new Map<string, OpenWebUiPathRecord[]>();
+  const roots: OpenWebUiPathRecord[] = [];
   for (const record of records) {
-    const parent = firstString(record.entry.parentId, record.entry.parent_id,);
+    const parent = record.parentId;
     if (parent !== null && byId.has(parent,) && parent !== record.id) {
       const list = children.get(parent,) ?? [];
       list.push(record,);
@@ -461,13 +510,21 @@ function openWebUiActivePath(
     }
   }
 
-  const byLatestThenId = (a: OpenWebUiMessageRecord, b: OpenWebUiMessageRecord,): number => {
-    const d = ts(b.entry,) - ts(a.entry,);
-    if (d !== 0) { return d; }
-    return a.id.localeCompare(b.id,);
-  };
+  // A pure cycle leaves `roots` empty; break it at the earliest-created record
+  // so every row is still imported (the shared parent-graph repair then flags it).
+  let cycleBroken = false;
+  let rootPool = roots;
+  if (rootPool.length === 0) {
+    const anchor = [...records,].sort(comparePathRecordsByCreatedThenId,)[0] ?? null;
+    if (anchor === null) {
+      return { ids: [], warning: "OpenWebUI current id was missing; no importable messages were found.", };
+    }
 
-  const sortedRoots = [...roots,].sort(byCreatedThenId,);
+    cycleBroken = true;
+    rootPool = [anchor,];
+  }
+
+  const sortedRoots = [...rootPool,].sort(comparePathRecordsByCreatedThenId,);
   let cur = sortedRoots[0] ?? null;
   const ids: string[] = [];
   const seen = new Set<string>();
@@ -475,13 +532,15 @@ function openWebUiActivePath(
     seen.add(cur.id,);
     ids.push(cur.id,);
     const kids = (children.get(cur.id,) ?? []).filter((k,) => !seen.has(k.id,));
-    kids.sort(byLatestThenId,);
+    kids.sort(comparePathRecordsByLatestThenId,);
     cur = kids[0] ?? null;
   }
 
   return {
     ids,
-    warning: "OpenWebUI currentId was missing; imported a deterministic root-to-latest leaf path.",
+    warning: cycleBroken
+      ? "OpenWebUI parent cycle with no current id; the cycle was broken at the earliest message and a deterministic root-to-latest leaf path was imported."
+      : "OpenWebUI current id was missing; imported a deterministic root-to-latest leaf path.",
   };
 }
 
