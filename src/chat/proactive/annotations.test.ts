@@ -17,6 +17,7 @@ import {
   createAnnotation,
   isAnnotationExpired,
   listMemoryAnnotations,
+  MAX_MEMORY_ANNOTATIONS,
   removeMemoryAnnotationsForChat,
 } from "./annotations";
 
@@ -221,6 +222,19 @@ describe("annotation TTL listing, sweep, and chat purge", () => {
     const listed = listMemoryAnnotations("chat-sweep",);
     expect(listed.length,).toBe(1,);
     expect(listed[0]?.body,).toBe("trigger",);
+    clearMemoryAnnotations();
+  });
+
+  test("hard cap evicts oldest non-expiring annotations first", async () => {
+    clearMemoryAnnotations();
+    for (let i = 0; i < MAX_MEMORY_ANNOTATIONS + 5; i++) {
+      await createAnnotation(db, { chatId: "chat-cap", actorId: "owner", kind: "note", body: `n${i}`, },);
+    }
+
+    const listed = listMemoryAnnotations("chat-cap",);
+    expect(listed.length,).toBe(MAX_MEMORY_ANNOTATIONS,);
+    expect(listed[0]?.body,).toBe("n5",);
+    expect(listed.at(-1,)?.body,).toBe(`n${MAX_MEMORY_ANNOTATIONS + 4}`,);
     clearMemoryAnnotations();
   });
 

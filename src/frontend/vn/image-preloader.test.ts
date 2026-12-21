@@ -129,9 +129,31 @@ describe("preloadImage", () => {
     const second = preloadImage(url,);
     latestImage().dispatch("error",);
     expect(await first,).toEqual({ url, loaded: false, error: `Failed to load: ${url}`, },);
-    const result = await second;
-    expect(result.loaded,).toBe(false,);
-    expect(result.error,).toBeUndefined();
+    expect(await second,).toEqual({ url, loaded: false, error: `Failed to load: ${url}`, },);
+  });
+
+  test("times out a hung load, drops the in-flight entry, and ignores a late load", async () => {
+    const url = "https://cdn.test/hung.png";
+    const pending = preloadImage(url, 20,);
+    expect(await pending,).toEqual({ url, loaded: false, error: `Timed out loading: ${url}`, },);
+    latestImage().dispatch("load",);
+    expect(isImageCached(url,),).toBe(false,);
+
+    const retry = preloadImage(url,);
+    expect(FakeImage.instances,).toHaveLength(2,);
+    latestImage().dispatch("load",);
+    expect(await retry,).toEqual({ url, loaded: true, },);
+  });
+
+  test("a failed load drops the in-flight entry so a retry reloads", async () => {
+    const url = "https://cdn.test/retry.png";
+    const pending = preloadImage(url,);
+    latestImage().dispatch("error",);
+    await pending;
+    const retry = preloadImage(url,);
+    expect(FakeImage.instances,).toHaveLength(2,);
+    latestImage().dispatch("load",);
+    expect(await retry,).toEqual({ url, loaded: true, },);
   });
 });
 
@@ -218,6 +240,19 @@ describe("cache management", () => {
     clearCache();
     expect(getCacheSize(),).toBe(0,);
     expect(getCachedImage("https://cdn.test/bulk-51.png",),).toBeUndefined();
+  });
+
+  test("clearCache cancels in-flight preloads and their timers, ignoring late loads", async () => {
+    const url = "https://cdn.test/cancelled.png";
+    const pending = preloadImage(url, 60_000,);
+    clearCache();
+    expect(await pending,).toEqual({ url, loaded: false, error: `Failed to load: ${url}`, },);
+    latestImage().dispatch("load",);
+    expect(isImageCached(url,),).toBe(false,);
+    const retry = preloadImage(url,);
+    expect(FakeImage.instances,).toHaveLength(2,);
+    latestImage().dispatch("load",);
+    expect(await retry,).toEqual({ url, loaded: true, },);
   });
 });
 

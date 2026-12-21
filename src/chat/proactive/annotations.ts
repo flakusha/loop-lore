@@ -50,8 +50,13 @@ export interface CreateAnnotationInput {
 /** Map of annotation id → in-memory annotation, scoped per process. */
 const memoryStore = new Map<string, Annotation>();
 
-/** Sweep threshold: expired entries are purged once the map grows past this. */
-const MAX_ANNOTATION_ENTRIES = 200;
+/**
+ * Hard ceiling for process-local note/quest annotations.
+ * ponytail: insertion-order (oldest-first) eviction in createAnnotation caps
+ * the in-memory store; upgrade to DB persistence (or a default TTL) when
+ * note/quest volume or durability beyond process lifetime matters.
+ */
+export const MAX_MEMORY_ANNOTATIONS = 200;
 
 /**
  * Opportunistically purge expired entries once the map reaches the sweep
@@ -60,7 +65,7 @@ const MAX_ANNOTATION_ENTRIES = 200;
  * @param now - current time (injectable for tests)
  */
 function sweepExpiredAnnotations(now: Date = new Date(),): void {
-  if (memoryStore.size < MAX_ANNOTATION_ENTRIES) { return; }
+  if (memoryStore.size < MAX_MEMORY_ANNOTATIONS) { return; }
   for (const [id, annotation,] of memoryStore) {
     if (isAnnotationExpired(annotation, now,)) {
       memoryStore.delete(id,);
@@ -179,5 +184,11 @@ export async function createAnnotation(
 
   sweepExpiredAnnotations();
   memoryStore.set(annotation.id, annotation,);
+  while (memoryStore.size > MAX_MEMORY_ANNOTATIONS) {
+    const oldest = memoryStore.keys().next().value;
+    if (oldest === undefined) { break; }
+    memoryStore.delete(oldest,);
+  }
+
   return annotation;
 }
