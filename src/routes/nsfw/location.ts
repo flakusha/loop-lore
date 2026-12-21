@@ -13,6 +13,22 @@ import {
 } from "./shared";
 import type { HandlerOpts, } from "./types";
 
+async function resolveLocationWorld(
+  ctx: { params: { locationId: string } },
+  database: HandlerOpts["database"],
+  userId: string,
+  guard: typeof requireWorldAccess | typeof requireWorldOwner,
+): Promise<Response | null> {
+  const location = await database
+    .selectFrom("locations",)
+    .select("world_id",)
+    .where("id", "=", ctx.params.locationId,)
+    .executeTakeFirst();
+
+  if (!location) { return jsonError("Location not found", 404,); }
+  return guard(database, location.world_id, userId, requestAuth(ctx,).userRole,);
+}
+
 /**
  * @param opts
  * @param prefix
@@ -34,14 +50,7 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           try {
             // Read scope mirrors the mutation guard: the location's world
             // decides who may see its NSFW config.
-            const location = await database
-              .selectFrom("locations",)
-              .select("world_id",)
-              .where("id", "=", ctx.params.locationId,)
-              .executeTakeFirst();
-
-            if (!location) { return jsonError("Location not found", 404,); }
-            const worldErr = await requireWorldAccess(database, location.world_id, userId, requestAuth(ctx,).userRole,);
+            const worldErr = await resolveLocationWorld(ctx, database, userId, requireWorldAccess,);
             if (worldErr) { return worldErr; }
             const configObj = await locationService.getConfig(ctx.params.locationId,);
             return jsonResponse(configObj,);
@@ -60,20 +69,10 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           try {
             // Mutation guard: only the owner (or admin via capability) of the
             // world this location belongs to may rewrite its NSFW config.
-            const location = await database
-              .selectFrom("locations",)
-              .select("world_id",)
-              .where("id", "=", ctx.params.locationId,)
-              .executeTakeFirst();
-
-            if (!location) { return jsonError("Location not found", 404,); }
-            const worldErr = await requireWorldOwner(database, location.world_id, userId, requestAuth(ctx,).userRole,);
+            const worldErr = await resolveLocationWorld(ctx, database, userId, requireWorldOwner,);
             if (worldErr) { return worldErr; }
             const body = ctx.body as Record<string, unknown>;
-            const success = await locationService.updateConfig(
-              ctx.params.locationId,
-              body,
-            );
+            const success = await locationService.updateConfig(ctx.params.locationId, body,);
 
             return jsonResponse({ success, },);
           } catch (error) {

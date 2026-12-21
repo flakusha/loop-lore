@@ -13,7 +13,7 @@ import {
 import { type HandlerOpts, } from "../actor-auth.js";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils.js";
 import { requestAuth, } from "../http-utils/handler-context";
-import { isReadablePost, } from "./post-read-policy.js";
+import { loadReadablePost, } from "./post-read-policy.js";
 export const BlogRagSourcesListResponse = ListResponse(BlogPostResponse,);
 
 /**
@@ -36,8 +36,7 @@ export function blogRagRoutes(opts: HandlerOpts, prefix = "/api",) {
       // source list must not reveal a non-public post's existence nor its
       // private source URIs. Denials answer 404 (not 403) so post
       // existence is not leaked.
-      const post = await svc.getPost(ctx.params.id,);
-      if (post === undefined || !isReadablePost(post, userId, can(userRole, "admin.settings",),)) {
+      if (!await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),)) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, t, },);
       }
 

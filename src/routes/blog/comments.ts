@@ -22,7 +22,7 @@ import {
   requireUserId,
 } from "../http-utils.js";
 import { requestAuth, } from "../http-utils/handler-context";
-import { isReadablePost, } from "./post-read-policy.js";
+import { loadReadablePost, } from "./post-read-policy.js";
 export const BlogCommentListResponse = ListResponse(BlogCommentResponse,);
 
 /**
@@ -41,15 +41,11 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       const { userRole, } = extractAuth(ctx,);
       const t = requestAuth(ctx,).t;
 
-      const post = await svc.getPost(ctx.params.id,);
       // Same row-level read policy as GET /api/blog/posts/:id
       // (BUG-blog-comments-post-accepts-non-public-posts): the 404 must be
       // indistinguishable from a missing post so non-public posts are
       // neither commentable nor enumerable.
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, t, },);
       }
 
@@ -81,11 +77,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       const { userRole, } = extractAuth(ctx,);
       // Same post-level read policy as the rest of the blog surface: the
       // comment thread must not reveal a non-public post's existence.
-      const post = await svc.getPost(ctx.params.id,);
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
       }
 
@@ -119,11 +111,7 @@ export function blogCommentRoutes(opts: HandlerOpts, prefix = "/api",) {
       const { userRole, } = extractAuth(ctx,);
       // Gate on the parent post first (same read policy) so a comment id
       // cannot be used to probe a non-public post's existence.
-      const post = await svc.getPost(ctx.params.id,);
-      if (
-        post === undefined ||
-        !isReadablePost(post, userId, can(userRole, "admin.settings",),)
-      ) {
+      if (await loadReadablePost(svc, ctx.params.id, userId, can(userRole, "admin.settings",),) === undefined) {
         return jsonError({ message: "errors.notFound", status: HttpStatus.NotFound, },);
       }
 
