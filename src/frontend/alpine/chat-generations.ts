@@ -46,6 +46,7 @@ import {
 
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 /** Parse one harness frame body; malformed data yields an empty payload. */
 function harnessPayload(raw: string,): Record<string, unknown> {
@@ -189,8 +190,12 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         active = Boolean(data.isActive,);
         const serverSeq = typeof data.lastSeq === "number" ? data.lastSeq : null;
         // A server cursor behind the persisted one means the buffer was
-        // evicted/recreated; restart replay instead of dropping every frame.
-        if (serverSeq !== null && lastEventId !== null && serverSeq < lastEventId) {
+        // evicted/recreated; an equal cursor while still active can also be a
+        // recreated buffer, so restart replay instead of dropping fresh frames.
+        if (
+          serverSeq !== null && lastEventId !== null &&
+          (serverSeq < lastEventId || (serverSeq === lastEventId && active))
+        ) {
           lastEventId = null;
           clearSseLastSeq(chatId,);
         }
@@ -394,9 +399,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
           if (isSuperseded()) { return; }
           const serverSeq = data && typeof data.lastSeq === "number" ? data.lastSeq : null;
-          // No buffer or a cursor at/behind the persisted one means the buffer
-          // was evicted/recreated (lastSeq is the NEXT id, so equality would
-          // reject that frame); drop the stale cursor so fresh ids are not
+          // No buffer or an at-or-behind cursor means the buffer was
+          // evicted/recreated; drop the stale cursor so fresh ids are not
           // rejected as duplicates.
           if (serverSeq === null || serverSeq <= lastEventId) {
             lastEventId = null;
@@ -420,8 +424,6 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
     void validateSeedAndOpen();
   },
-
-  ...chatGenerationPolling,
 
   /**
    * @returns {Promise<void>}

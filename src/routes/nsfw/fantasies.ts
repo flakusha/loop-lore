@@ -13,6 +13,38 @@ import {
 import type { HandlerOpts, } from "./types";
 
 /**
+ * Authorize an NSFW fantasy write request (auth, actor ownership, route consent).
+ * @param ctx - Elysia handler context
+ * @param body - parsed request body
+ * @param database - database handle
+ * @param config - server config
+ * @returns parsed request body + actor id on success, else the error response
+ */
+async function authorizeFantasyWrite(
+  ctx: unknown,
+  body: Record<string, unknown>,
+  database: HandlerOpts["database"],
+  config: HandlerOpts["config"],
+): Promise<Response | { body: Record<string, unknown>; actorId: string }> {
+  const userId = requireUserId(ctx,);
+  if (typeof userId !== "string") { return userId; }
+  const actorId = (body.actorId as string) ?? "";
+  const chatId = (body.chatId as string) ?? null;
+
+  const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
+  if (typeof ownership !== "string") { return ownership; }
+
+  const consent = await requireNsfwRouteAccess(database, config, userId, {
+    chatId,
+    actorId,
+  },);
+
+  if (!consent.ok) { return nsfwAccessErrorResponse(consent.reason,); }
+
+  return { body, actorId, };
+}
+
+/**
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { nsfw: { fantasies: { ...; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
@@ -44,21 +76,10 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
         `${prefix}/nsfw/fantasies`,
         async (ctx,) => {
           try {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
             const body = ctx.body as Record<string, unknown>;
-            const actorId = (body.actorId as string) ?? "";
-            const chatId = (body.chatId as string) ?? null;
-
-            const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
-            if (typeof ownership !== "string") { return ownership; }
-
-            const consent = await requireNsfwRouteAccess(database, config, userId, {
-              chatId,
-              actorId,
-            },);
-
-            if (!consent.ok) { return nsfwAccessErrorResponse(consent.reason,); }
+            const authorized = await authorizeFantasyWrite(ctx, body, database, config,);
+            if (authorized instanceof Response) { return authorized; }
+            const { actorId, } = authorized;
 
             const fantasy = await fantasyService.createFantasy({
               database,
@@ -79,21 +100,10 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
         `${prefix}/nsfw/fantasies/discover`,
         async (ctx,) => {
           try {
-            const userId = requireUserId(ctx,);
-            if (typeof userId !== "string") { return userId; }
             const body = ctx.body as Record<string, unknown>;
-            const actorId = (body.actorId as string) ?? "";
-            const chatId = (body.chatId as string) ?? null;
-
-            const ownership = await requireNsfwActorAccess(database, actorId, ctx,);
-            if (typeof ownership !== "string") { return ownership; }
-
-            const consent = await requireNsfwRouteAccess(database, config, userId, {
-              chatId,
-              actorId,
-            },);
-
-            if (!consent.ok) { return nsfwAccessErrorResponse(consent.reason,); }
+            const authorized = await authorizeFantasyWrite(ctx, body, database, config,);
+            if (authorized instanceof Response) { return authorized; }
+            const { actorId, } = authorized;
 
             const result = await fantasyService.attemptDiscovery(
               actorId,

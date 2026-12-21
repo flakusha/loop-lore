@@ -882,6 +882,57 @@ describeOrSkip("connectGenerationSSE", () => {
     genHandler = null;
   });
 
+  test("persisted cursor equal to a recreated buffer lastSeq accepts the same id", async () => {
+    stubGlobals(null,);
+    genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: 2, generation: null, },);
+    sessionStore.setItem("loop-lore:gen:chat:chat-1:lastSeq", "2",);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    await settle();
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+    const es = FakeEventSource.instances[0]!;
+    es.emit("stream-update", "fresh-2", "2",);
+    expect(host._streamContent,).toBe("fresh-2",);
+    expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBe("2",);
+    host._cleanupSSE();
+    genHandler = null;
+  });
+
+  test("reconcile resets a cursor equal to server lastSeq and accepts the same id", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+    apiCalls.length = 0;
+    genHandler = () => jsonRes({ isActive: true, attemptId: "a1", lastSeq: 2, generation: null, },);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+    };
+
+    try {
+      const host = genHost();
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+      const first = FakeEventSource.instances[0]!;
+      first.emit("stream-update", "stale-2", "2",);
+      first.readyState = FakeEventSource.CLOSED;
+      first.emit("error",);
+      await settle();
+      expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
+
+      await vi.advanceTimersByTime(500,);
+      expect(FakeEventSource.instances.length,).toBe(2,);
+      FakeEventSource.instances[1]!.emit("stream-update", "fresh-2", "2",);
+      expect(host._streamContent,).toBe("fresh-2",);
+      host._cleanupSSE();
+    } finally {
+      genHandler = null;
+      vi.useRealTimers();
+    }
+  });
+
   test("persisted cursor equal to the server lastSeq does not drop the next frame", async () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ isActive: false, attemptId: null, lastSeq: 2, generation: null, },);
