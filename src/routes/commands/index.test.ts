@@ -74,6 +74,29 @@ describe("GET /api/commands", () => {
     }
   });
 
+  it("exposes the read-only capability manifest shape", async () => {
+    const app = makeApp("user-1",);
+    const res = await app.handle(new Request("http://localhost/api/commands",),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      data: { name: string; summary: string; category: string; capabilities: string[] }[];
+    };
+
+    const names = body.data.map((e,) => e.name);
+    expect(new Set(names,).size,).toBe(names.length,);
+    expect(names,).toEqual(listCommands(),);
+    for (const entry of body.data) {
+      expect(entry.summary,).toBe("commands." + entry.name,);
+      expect(entry.category.length,).toBeGreaterThan(0,);
+      expect(Array.isArray(entry.capabilities,),).toBe(true,);
+      expect("mutatesState" in entry,).toBe(false,);
+    }
+
+    const probe = body.data.find((e,) => e.name === TEST_COMMAND);
+    expect(probe?.capabilities,).toEqual(["read-chat",],);
+    expect(probe?.category,).toBe("read-chat",);
+  });
+
   it("includes the omni-search /search command with its description key", async () => {
     const app = makeApp("user-1",);
     const res = await app.handle(new Request("http://localhost/api/commands",),);

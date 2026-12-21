@@ -24,7 +24,11 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { getCommandRequirement, getCommandValves, listCommands, } from "../../assistant/commands/registry";
+import {
+  getCommandRequirement,
+  getCommandValves,
+  listCommandCapabilityManifest,
+} from "../../assistant/commands/registry";
 import { type CommandValveSpec, valveSpecs, } from "../../assistant/commands/valves";
 import { type DB, getDatabase, } from "../../db/index";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas/primitives";
@@ -34,7 +38,11 @@ import { fetchChatAndRole, } from "../messages/command-context";
 
 interface CommandDescriptor {
   name: string;
-
+  /** Read-only manifest summary pointer (the description i18n key). */
+  summary: string;
+  /** Existing grouping from the live registry: first capability tag. */
+  category: string;
+  capabilities: string[];
   descriptionKey: string;
   /** Minimum participant role, when the registry pins one (display-only). */
 
@@ -72,11 +80,14 @@ export function commandsRoutes(opts: { prefix?: string; database?: Kysely<DB> },
         const query = ctx.query as { chatId?: unknown } | undefined;
         const chatId = typeof query?.chatId === "string" ? query.chatId : undefined;
 
-        const data: CommandDescriptor[] = listCommands().map((name,) => ({
-          name,
-          descriptionKey: `commands.${name}`,
-          requiredRole: getCommandRequirement(name,),
-          ...commandValves(name,),
+        const data: CommandDescriptor[] = listCommandCapabilityManifest().map((entry,) => ({
+          name: entry.name,
+          summary: entry.summary,
+          category: entry.category,
+          capabilities: entry.capabilities,
+          descriptionKey: entry.summary,
+          requiredRole: getCommandRequirement(entry.name,),
+          ...commandValves(entry.name,),
         }));
 
         // Chat-scoped display hint only: the slash dispatch gate stays the
@@ -109,7 +120,7 @@ export function commandsRoutes(opts: { prefix?: string; database?: Kysely<DB> },
         detail: {
           summary: "List registered chat commands",
           description: "Returns the live command registry the assistant exposes to chat clients. " +
-            "Each item: name, descriptionKey (i18n catalog key commands.<name>), optional requiredRole " +
+            "Each item: name, summary/descriptionKey (i18n catalog key commands.<name>), category (first capability tag), capabilities, optional requiredRole " +
             "(display-only participant-role minimum), and optional valves — the command's named-argument " +
             "schema reduced to display specs [{ name, type, default?, enum? }] by valveSpecs; omitted when " +
             "the command declares none. With ?chatId, roleInChat echoes the caller's chat role. " +

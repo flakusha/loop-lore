@@ -310,3 +310,39 @@ export function getCommandValves(name: string,): TObject | undefined {
 export function getCommandNetworkHosts(name: string,): string[] | undefined {
   return handlers.get(name.toLowerCase(),)?.allowedNetworkHosts;
 }
+
+/** One read-only entry of the command capability manifest. */
+export interface CommandCapabilityManifestEntry {
+  name: string;
+  /** Summary pointer from existing metadata: the commands.<name> i18n key. */
+  summary: string;
+  /** Existing grouping: the first declared capability tag. */
+  category: string;
+  capabilities: CapabilityTag[];
+  requiredRole?: ChatParticipantRole;
+}
+
+/**
+ * Derive the read-only capability manifest from the live registry.
+ * Covers exactly the advertised commands (listCommands(), stubs excluded)
+ * once each, in registration order. Pure derivation: no handler, parser, or
+ * dispatch behavior changes. No mutatesState field is emitted: the registry
+ * carries no such flag, so it is omitted rather than invented.
+ * @returns Manifest entries with non-empty name/summary/category.
+ */
+export function listCommandCapabilityManifest(): CommandCapabilityManifestEntry[] {
+  const manifest: CommandCapabilityManifestEntry[] = [];
+  for (const [name, registration,] of handlers) {
+    if (!registration.available) { continue; }
+    const capabilities = registration.capabilities ?? [];
+    manifest.push({
+      name,
+      summary: "commands." + name,
+      category: capabilities[0] ?? "uncategorized",
+      capabilities: [...capabilities,],
+      ...(registration.requiredRole ? { requiredRole: registration.requiredRole, } : {}),
+    },);
+  }
+
+  return manifest;
+}

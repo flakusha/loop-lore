@@ -77,8 +77,15 @@ export {
   getCommand,
   getCommandRequirement,
   listAllCommands,
+  listCommandCapabilityManifest,
   listCommands,
   registerCommand,
   satisfiesRole,
 } from "./registry";
-export type { CommandContext, CommandHandler, CommandOptions, CommandResult, } from "./registry";
+export type {
+  CommandCapabilityManifestEntry,
+  CommandContext,
+  CommandHandler,
+  CommandOptions,
+  CommandResult,
+} from "./registry";

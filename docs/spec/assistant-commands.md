@@ -288,6 +288,8 @@ one — each argument reduced to display fields (`name`, `type`, `default`,
 hint strip) render usage hints from it; the response never exposes raw
 TypeBox internals.
 
+The same route is the read-only capability manifest: each entry also carries `summary` (the `commands.<name>` i18n key), `category` (first declared capability tag), and `capabilities`, derived purely from the live registry by `listCommandCapabilityManifest()`. No `mutatesState` field is emitted: the registry carries no such flag.
+
 ## Pipe operator
 
 Location: src/assistant/commands/pipe.ts (split + emit contract),
