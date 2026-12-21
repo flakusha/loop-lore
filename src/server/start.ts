@@ -44,6 +44,7 @@ import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-pro
 import { runBootIntegrityGate, } from "../integrity/boot";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/grading-characteristics-catalog";
+import { loadRankingOverrides, } from "../models/ranking-overrides";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
 import { loadAllPlugins, } from "../plugins";
 import { configureDocsNav, } from "../routes/views/layout";
@@ -309,6 +310,9 @@ export async function start() {
   setLimitHitEventsEnabled(limitHitEventsEnabled,);
   const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
   setRoutingCatalog(characteristics,);
+  // Ranking override policy (kill switches, pins, excludes, bans): one
+  // boot-time holder so routing never reads system_config on the hot path.
+  await loadRankingOverrides(database,);
   if (features.harness) {
     initHarnessRuntime(harnessAcp, undefined, { characteristics, characteristicTieBreak, },);
   }

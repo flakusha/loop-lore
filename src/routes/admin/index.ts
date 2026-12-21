@@ -24,6 +24,7 @@ import { keyRotationRoutes, } from "./key-rotation";
 import { llamaSwapRoutes, } from "./llama-swap";
 import { mfaConfigRoutes, } from "./mfa-config";
 import { modelCapabilitiesRoutes, } from "./model-capabilities";
+import { modelRankingsRoutes, } from "./model-rankings";
 import { modelRolesRoutes, } from "./model-roles";
 import { newsRoutes, } from "./news";
 import { providersRoutes, } from "./providers";
@@ -132,5 +133,6 @@ export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
     .use(watchdogRoutes(opts, prefix,),)
     .use(integrityRoutes(opts, prefix,),)
     .use(gradingRoutes(opts, prefix,),)
-    .use(generationPauseRoutes(opts, prefix,),);
+    .use(generationPauseRoutes(opts, prefix,),)
+    .use(modelRankingsRoutes(opts, prefix,),);
 }

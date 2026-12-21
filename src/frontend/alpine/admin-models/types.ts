@@ -69,6 +69,19 @@ export interface FineTuneCandidate {
   ownedBy: string | null;
 }
 
+/** One ranking source row rendered in the admin panel. */
+export interface RankingSourceInfo {
+  name: string;
+  authority: string;
+  description: string;
+}
+
+/** GET/PUT payload for the ranking override document. */
+export interface RankingOverridesDocument {
+  overrides: Record<string, unknown>;
+  sources?: RankingSourceInfo[];
+}
+
 /** */
 export interface ModelsState {
   providers: ProviderInfo[];
@@ -100,6 +113,9 @@ export interface ModelsState {
   loadingCapabilities: boolean;
   editingCapability: string | null;
   capabilityFilter: string;
+  rankingOverridesJson: string;
+  rankingOverridesError: string;
+  rankingSources: RankingSourceInfo[];
   loadModels(): Promise<void>;
   loadProviderModels(name: string,): Promise<void>;
   loadModelRoles(): Promise<void>;
@@ -123,6 +139,8 @@ export interface ModelsState {
   loadModelCapabilities(): Promise<void>;
   saveCapabilityOverride(providerId: string, modelId: string, fields: Record<string, unknown>,): Promise<void>;
   clearCapabilityOverride(providerId: string, modelId: string,): Promise<void>;
+  loadRankingOverrides(): Promise<void>;
+  saveRankingOverrides(): Promise<void>;
   formatCtxWindow(val: number | null,): string;
   trainingDispatchWired: boolean;
   fineTuneCandidates(): FineTuneCandidate[];

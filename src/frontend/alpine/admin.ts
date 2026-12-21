@@ -165,6 +165,7 @@ adminGlobals.adminPage = function() {
           this.loadSdStatus();
           this.loadSdConfig();
           this.loadModelCapabilities();
+          this.loadRankingOverrides();
           this.loadComparisonHistory();
           this.loadModelNews();
           break;
