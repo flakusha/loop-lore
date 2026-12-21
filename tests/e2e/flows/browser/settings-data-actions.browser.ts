@@ -76,11 +76,12 @@ describe("Settings data actions E2E", () => {
     }
   }, 60_000,);
 
-  // SKIPPED with evidence (see TASK-provide-smk-secret-in-browser-test-server-config-so-key-gene):
-  // POST /api/v1/keys answers 500
-  // in the e2e server environment (encryption-key generation requires the SMK
-  // secret, which the test config does not provide), so the keys-tab UI flow
-  // cannot pass end to end today.
+  // SKIPPED: this spec cannot load while src/search has both the monolith
+  // dsl.ts and the dsl/ split; "./dsl" resolves to the stale monolith, so
+  // suggest.ts throws "Export named 'DSL_MAX_VALUE_LENGTH' not found" at
+  // import time and the whole file errors before any test runs. The SMK
+  // supply is already in place (helpers/browser-server.ts initSmk +
+  // helpers/server.ts throwaway default). Unskip once the split lands.
   test.skip("keys tab: generating a key via the form persists an active actor key", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page,);
@@ -125,7 +126,7 @@ describe("Settings data actions E2E", () => {
     }
   }, 60_000,);
 
-  // SKIPPED with evidence — same 500 on POST /api/v1/keys as above.
+  // SKIPPED: same src/search file-load blocker as the generate test above.
   test.skip("keys tab: revoking a key from the list marks it revoked", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page,);
