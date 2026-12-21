@@ -7,7 +7,7 @@
  * Split from `branches.ts` to keep the service under the file-size gate;
  * both helpers are Kysely-only and branch-table-specific.
  */
-import { type Kysely, sql, } from "kysely";
+import { type Kysely, type RawBuilder, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { checkChatAccess, } from "./access";
 import type { ChatBranchWithMeta, ListBranchesResult, } from "./branches";
@@ -17,6 +17,31 @@ export const BRANCH_NOT_FOUND: ServiceError = {
   code: "not_found",
   message: "Branch not found in chat",
 };
+
+/**
+ * Shared `WITH RECURSIVE chain` fragment walking `messages.parent_id` from
+ * `tipId` up to the root. Depth is unique along a single-parent chain, so
+ * `ORDER BY depth DESC` is a total root-to-tip order. Cycles are not detected
+ * and yield duplicate ids up to `maxDepth`; the nearest-tip rows survive.
+ * @param chatId
+ * @param tipId
+ * @param maxDepth Must be >= 1.
+ * @returns {RawBuilder} The recursive CTE to compose under a SELECT.
+ */
+export function messagePathChain(
+  chatId: string,
+  tipId: string,
+  maxDepth: number,
+): RawBuilder<unknown> {
+  return sql`
+    WITH RECURSIVE chain(id, parent_id, depth) AS (
+      SELECT id, parent_id, 0 FROM messages WHERE id = ${tipId} AND chat_id = ${chatId}
+      UNION ALL
+      SELECT m.id, m.parent_id, c.depth + 1
+        FROM messages m JOIN chain c ON m.id = c.parent_id
+       WHERE m.chat_id = ${chatId} AND c.depth < ${maxDepth - 1}
+    )`;
+}
 
 /**
  * Walk `messages.parent_id` from `tipId` up to the root, returning
@@ -38,13 +63,7 @@ export async function walkMessagePath(
 ): Promise<string[]> {
   if (maxDepth <= 0) { return []; }
   const rows = await sql<{ id: string }>`
-    WITH RECURSIVE chain(id, parent_id, depth) AS (
-      SELECT id, parent_id, 0 FROM messages WHERE id = ${tipId} AND chat_id = ${chatId}
-      UNION ALL
-      SELECT m.id, m.parent_id, c.depth + 1
-        FROM messages m JOIN chain c ON m.id = c.parent_id
-       WHERE m.chat_id = ${chatId} AND c.depth < ${maxDepth - 1}
-    )
+    ${messagePathChain(chatId, tipId, maxDepth,)}
     SELECT id FROM chain ORDER BY depth DESC
   `.execute(db,);
 

@@ -9,6 +9,7 @@ import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { getModerationBlock, } from "./access";
+import { messagePathChain, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
 import type {
   ListMessagesParams,
@@ -208,19 +209,10 @@ async function listActiveBranchPage(
   if (!branch) { return null; }
 
   const offset = (page - 1) * pageSize;
-  // ponytail: recursive CTE inlined from walkMessagePath (branch-helpers.ts,
-  // out of this lane's touch scope) so the visible-count and the page slice
-  // happen in SQL instead of loading the full path + all rows and slicing in
-  // JS. Depth is unique along a single-parent chain, so ORDER BY depth DESC
-  // is a total root-to-tip order — no extra tie-break needed.
-  const chain = sql`
-    WITH RECURSIVE chain(id, parent_id, depth) AS (
-      SELECT id, parent_id, 0 FROM messages WHERE id = ${branch.parent_message_id} AND chat_id = ${chatId}
-      UNION ALL
-      SELECT m.id, m.parent_id, c.depth + 1
-        FROM messages m JOIN chain c ON m.id = c.parent_id
-       WHERE m.chat_id = ${chatId} AND c.depth < 999
-    )`;
+  // The count and the page slice run in SQL over the shared recursive CTE so
+  // the full path is never loaded into JS. Depth is unique along a
+  // single-parent chain, so ORDER BY depth DESC is a total root-to-tip order.
+  const chain = messagePathChain(chatId, branch.parent_message_id, 1000,);
 
   // Visibility filter keeps the count contract (invisible rows are hidden).
   const countResult = await sql<{ total: number }>`
