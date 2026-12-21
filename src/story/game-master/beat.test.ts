@@ -82,8 +82,8 @@ async function makePatrolWorld(name: string,) {
 
   const locA = uid();
   const locB = uid();
-  await insertLocations(db, worldId, "a", { id: locA, },);
-  await insertLocations(db, worldId, "b", { id: locB, },);
+  await insertLocations(db, worldId, "a", { id: locA, connections: JSON.stringify([locB,],), },);
+  await insertLocations(db, worldId, "b", { id: locB, connections: JSON.stringify([locA,],), },);
   await insertLocationStates(db, locA, worldId,);
   await insertLocationStates(db, locB, worldId,);
 
