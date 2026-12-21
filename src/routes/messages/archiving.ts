@@ -25,6 +25,52 @@ function resolveArchiveRetentionDays(raw: string | undefined,): number {
   return Number.isFinite(parsed,) && parsed >= 1 ? parsed : ARCHIVE_RETENTION_DAYS_DEFAULT;
 }
 
+type AuthorizedMessageResult = { ok: true } | { ok: false; response: Response };
+
+/**
+ * Authorize an archive/restore target message: authenticate the caller, load
+ * the message and chat, and enforce chat ownership or admin.chat.
+ * @param ctx - Elysia request context (auth fields read via requestAuth)
+ * @param database - Kysely handle
+ * @param id - Message id from route params
+ * @returns `{ ok: true }`, or `{ ok: false, response }` to return verbatim
+ */
+async function loadAuthorizedMessage(
+  ctx: unknown,
+  database: HandlerOpts["database"],
+  id: string,
+): Promise<AuthorizedMessageResult> {
+  const reqAuth = requestAuth(ctx,);
+  const userId = requireUserId(ctx,);
+  if (typeof userId !== "string") { return { ok: false, response: userId, }; }
+
+  const message = await database
+    .selectFrom("messages",)
+    .selectAll()
+    .where("id", "=", id,)
+    .executeTakeFirst();
+
+  if (!message) {
+    return { ok: false, response: notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",), };
+  }
+
+  const chat = await database
+    .selectFrom("chats",)
+    .select("id",)
+    .where("id", "=", message.chat_id,)
+    .executeTakeFirst();
+
+  if (
+    !chat ||
+    (!(await isChatOwner(database, message.chat_id, userId,)) &&
+      !can(reqAuth.userRole, "admin.chat",))
+  ) {
+    return { ok: false, response: notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",), };
+  }
+
+  return { ok: true, };
+}
+
 /**
  * @param opts
  * @param prefix
@@ -37,31 +83,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/messages/:id/archive`,
       async (ctx,) => {
-        const reqAuth = requestAuth(ctx,);
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
-
-        const message = await database
-          .selectFrom("messages",)
-          .selectAll()
-          .where("id", "=", id,)
-          .executeTakeFirst();
-
-        if (!message) { return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",); }
-        const chat = await database
-          .selectFrom("chats",)
-          .select("id",)
-          .where("id", "=", message.chat_id,)
-          .executeTakeFirst();
-
-        if (
-          !chat ||
-          (!(await isChatOwner(database, message.chat_id, userId,)) &&
-            !can(reqAuth.userRole, "admin.chat",))
-        ) {
-          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
-        }
+        const auth = await loadAuthorizedMessage(ctx, database, id,);
+        if (!auth.ok) { return auth.response; }
 
         await database
           .updateTable("messages",)
@@ -76,31 +100,9 @@ export function archivingRoutes(opts: HandlerOpts, prefix = "/api",) {
     .post(
       `${prefix}/messages/:id/restore`,
       async (ctx,) => {
-        const reqAuth = requestAuth(ctx,);
-        const userId = requireUserId(ctx,);
-        if (typeof userId !== "string") { return userId; }
         const id = (ctx.params as { id: string }).id;
-
-        const message = await database
-          .selectFrom("messages",)
-          .selectAll()
-          .where("id", "=", id,)
-          .executeTakeFirst();
-
-        if (!message) { return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",); }
-        const chat = await database
-          .selectFrom("chats",)
-          .select("id",)
-          .where("id", "=", message.chat_id,)
-          .executeTakeFirst();
-
-        if (
-          !chat ||
-          (!(await isChatOwner(database, message.chat_id, userId,)) &&
-            !can(reqAuth.userRole, "admin.chat",))
-        ) {
-          return notFound(reqAuth.t?.("messages.messageNotFound",) ?? "Message not found",);
-        }
+        const auth = await loadAuthorizedMessage(ctx, database, id,);
+        if (!auth.ok) { return auth.response; }
 
         await database
           .updateTable("messages",)
