@@ -96,6 +96,8 @@ function redBluePngBase64(): string {
   return png.toString("base64",);
 }
 
+const HEALTHY = (await probe("/health",))?.ok === true;
+
 describe("local llama-swap proxy", () => {
   test("resolver defaults to loopback proxy base", () => {
     delete process.env.LLAMA_SWAP_BASE_URL;
@@ -103,9 +105,8 @@ describe("local llama-swap proxy", () => {
     process.env.LLAMA_SWAP_BASE_URL = BASE;
   });
 
-  test("presence: proxy answers /health, /running and lists known models", async () => {
+  test.skipIf(!HEALTHY,)("presence: proxy answers /health, /running and lists known models", async () => {
     const health = await probe("/health",);
-    if (!health) { return; }
     expect(health.ok,).toBe(true,);
 
     const running = await probe("/running",);
@@ -121,13 +122,9 @@ describe("local llama-swap proxy", () => {
     const ids = (roster?.data ?? []).map((m,) => m.id);
     expect(ids,).toContain("llama-d3-2b",);
     expect(ids,).toContain("comfyui_auto",);
-  });
+  },);
 
-  test("live: one completion through the app provider", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: one completion through the app provider", async () => {
     const provider = new OpenAiCompatibleProvider({
       name: "e2e-local",
       label: "e2e local",
@@ -149,11 +146,7 @@ describe("local llama-swap proxy", () => {
     expect(text.trim().length,).toBeGreaterThan(0,);
   }, 300_000,);
 
-  test("live: vision describes the red half through the app provider", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: vision describes the red half through the app provider", async () => {
     const provider = new OpenAiCompatibleProvider({
       name: "e2e-local-vision",
       label: "e2e local vision",
@@ -179,11 +172,7 @@ describe("local llama-swap proxy", () => {
     expect(text.toLowerCase(),).toContain("left",);
   }, 300_000,);
 
-  test("live: decision model answers a choice question via systemone", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: decision model answers a choice question via systemone", async () => {
     const res = await fetch(`${BASE}/v1/systemone`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
@@ -217,11 +206,7 @@ describe("local llama-swap proxy", () => {
     expect(q1?.confidence,).toBeGreaterThanOrEqual(0,);
   }, 120_000,);
 
-  test("live: app decision client answers a registry choice on the real proxy", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: app decision client answers a registry choice on the real proxy", async () => {
     const question = buildChoiceQuestion("intent",);
     expect(question,).not.toBeNull();
     if (!question || question.type !== "choice") { return; }
@@ -243,11 +228,7 @@ describe("local llama-swap proxy", () => {
     expect(Object.keys(question.criteria,),).toContain(choice,);
   }, 180_000,);
 
-  test("live: sdcpp renders an image while the proxy stays healthy", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: sdcpp renders an image while the proxy stays healthy", async () => {
     const gen = await fetch(`${BASE}/upstream/${SD_MODEL}/sdcpp/v1/img_gen`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
@@ -268,11 +249,7 @@ describe("local llama-swap proxy", () => {
     expect(running?.ok,).toBe(true,);
   }, 600_000,);
 
-  test("live: embedding model returns a vector when configured", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: embedding model returns a vector when configured", async () => {
     const res = await fetch(`${BASE}/v1/embeddings`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
@@ -286,11 +263,7 @@ describe("local llama-swap proxy", () => {
     expect((body.data?.[0]?.embedding ?? []).length,).toBeGreaterThan(0,);
   }, 300_000,);
 
-  test("live: app memory seam embeds through the local model", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: app memory seam embeds through the local model", async () => {
     const prev = {
       api: process.env.EMBEDDINGS_API,
       base: process.env.EMBEDDINGS_BASE_URL,
@@ -318,11 +291,7 @@ describe("local llama-swap proxy", () => {
   }, 300_000,);
 
   // Comfy leg runs before the release leg: the release drains the pool.
-  test("live: comfyui renders the fixture workflow", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: comfyui renders the fixture workflow", async () => {
     const file = Bun.file("tests/e2e/fixtures/comfy-sdxl-basic.json",);
     if (!(await file.exists())) { return; }
     const workflow = await file.json();
@@ -347,11 +316,7 @@ describe("local llama-swap proxy", () => {
   }, 600_000,);
 
   // Release leg runs last: it unloads everything the suite loaded.
-  test("live: app release hook drains the proxy pool", async () => {
-    if (!LIVE) { return; }
-    const health = await probe("/health",);
-    if (!health?.ok) { return; }
-
+  test.skipIf(!LIVE || !HEALTHY,)("live: app release hook drains the proxy pool", async () => {
     // Ensure at least the tiny decision model is resident so the drain
     // asserts something (TTL may have evicted everything since prior legs).
     await fetch(`${BASE}/v1/systemone`, {

@@ -66,10 +66,12 @@ async function loadWorkflow(): Promise<ComfyUIWorkflow | null> {
   return await getWorkflowLoader().loadWorkflow({ name: WORKFLOW, vars, },);
 }
 
+const HEALTHY = await reachable();
+const CAN_RENDER = LIVE && WORKFLOW !== "" && HEALTHY;
+
 describe("local ComfyUI via llama-swap", () => {
-  test("presence: proxy is healthy and advertises comfyui_auto", async () => {
+  test.skipIf(!HEALTHY,)("presence: proxy is healthy and advertises comfyui_auto", async () => {
     const health = await probe("/health",);
-    if (!health) { return; }
     expect(health.ok,).toBe(true,);
 
     const models = await probe("/v1/models",);
@@ -77,11 +79,9 @@ describe("local ComfyUI via llama-swap", () => {
     const roster = models ? await models.json() as { data?: Array<{ id?: string }> } : null;
     const ids = (roster?.data ?? []).map((model,) => model.id);
     expect(ids,).toContain("comfyui_auto",);
-  });
+  },);
 
-  test("live: submit an operator-supplied workflow and collect outputs", async () => {
-    if (!LIVE || !WORKFLOW) { return; }
-    if (!(await reachable())) { return; }
+  test.skipIf(!CAN_RENDER,)("live: submit an operator-supplied workflow and collect outputs", async () => {
     const workflow = await loadWorkflow();
     if (!workflow) { return; }
 

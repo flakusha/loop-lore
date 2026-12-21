@@ -43,11 +43,10 @@ async function reachable(): Promise<boolean> {
   }
 }
 
-describe("live ComfyUI txt2img via converter (8188)", () => {
-  test("converted sdxl-wf submits and produces an image", async () => {
-    if (!LIVE) { return; }
-    if (!(await reachable())) { return; }
+const CAN_RUN = LIVE && await reachable();
 
+describe("live ComfyUI txt2img via converter (8188)", () => {
+  test.skipIf(!CAN_RUN,)("converted sdxl-wf submits and produces an image", async () => {
     const ui = await Bun.file(
       "configs/workflows/originals/sdxl-wf.json",
     ).json() as UiWorkflow;
