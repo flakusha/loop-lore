@@ -3,31 +3,52 @@
 
 /**
  * Scenario → model ranking: pick the best-ranked candidate model for a
- * named use case. An explicit operator/model override bypasses ranking.
+ * named use case. Each scenario lists metric preferences best-first; the
+ * first preference with an admissible row decides. An explicit override
+ * bypasses ranking entirely.
  *
- * ponytail: substring identity match, same compromise as fit-lookup and
- * global-score; replace with a shared model-identity map when provider
- * catalogs standardize.
+ * Identity and metric parsing come from the shared read model
+ * (`model-identity`, `ranking-metric`) instead of local substring rules.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, } from "../utils";
 import { toDate, } from "../utils/date";
+import type { ModelIdentity, } from "./model-identity";
+import { parseModelIdentity, parseSubjectKey, sameModel, } from "./model-identity";
+import { parseMetric, storedMetricNames, } from "./ranking-metric";
 import { latestRankings, } from "./rankings";
 import { separable, } from "./reaction-score";
 
+/** Ranking row fields this resolver reads (structural subset of the stored row). */
+interface ScenarioRankingRow {
+  subject_key: string;
+  metric: string;
+  value: number;
+  source: string;
+  expires_at: string | null;
+  meta: string;
+}
+
+/** One scenario's ranking preferences. */
+export interface ScenarioRanking {
+  /** Metric preferences, best first, as canonical `<capability>/<metric>` names. */
+  metrics: readonly string[];
+  /** Where the measurement lives: boards publish global rows, fit/reaction grades are instance-local. */
+  scope: "global" | "instance";
+}
+
 /**
- * Known scenarios and the ranking row that represents them.
- * `scope` is where the measurement lives: boards publish global rows,
- * fit/reaction grades are instance-local.
+ * Known scenarios and their ordered ranking preferences. Scenario names are
+ * stable config values; only the preference lists grow.
  */
 export const SCENARIO_RANKINGS = {
-  general: { metric: "quality_score", scope: "global", },
-  chat: { metric: "arena_score", scope: "global", },
-  coding: { metric: "pass_at_1", scope: "global", },
-  local: { metric: "fit_score", scope: "instance", },
-  observed: { metric: "reaction_rate", scope: "instance", },
-} as const;
+  general: { metrics: ["general/quality_score",], scope: "global", },
+  chat: { metrics: ["chat/arena_score", "general/quality_score",], scope: "global", },
+  coding: { metrics: ["coding/pass_at_1",], scope: "global", },
+  local: { metrics: ["hardware-fit/fit_score",], scope: "instance", },
+  observed: { metrics: ["chat/reaction_rate",], scope: "instance", },
+} as const satisfies Record<string, ScenarioRanking>;
 
 export type ScenarioKey = keyof typeof SCENARIO_RANKINGS;
 
@@ -42,49 +63,107 @@ export interface ScenarioRecommendation {
   bypassed: boolean;
 }
 
-/**
- * Canonical model identity from a ranking subject or a configured model id.
- * Strips `provider:` prefixes and qualifier suffixes; keeps the namespaced
- * identity plus its leaf so bare configured ids compare exactly, not by substring.
- */
-function modelIdentity(value: string,): { full: string; leaf: string } {
-  const afterScheme = value.includes(":",) ? value.slice(value.indexOf(":",) + 1,) : value;
-  const segments = (afterScheme.split("|",)[0] ?? "").trim().toLowerCase().split("/",);
-  const leaf = segments[segments.length - 1] ?? "";
-  return { full: segments.join("/",), leaf, };
-}
-
-/** A bare configured id matches a namespaced ranking subject by exact leaf, never substring. */
-function sameModel(candidate: { full: string; leaf: string }, subject: { full: string; leaf: string },): boolean {
-  return subject.full === candidate.full ||
-    (!candidate.full.includes("/",) && subject.leaf === candidate.leaf);
-}
-
 /** Reaction grades key subjects on provider|model_id; other metrics use model identity alone. */
-function rankedSubject(
-  subjectKey: string,
+function rankedSubject(subjectKey: string, metric: string,): { identity: ModelIdentity; provider: string | null } {
+  const identity = parseModelIdentity(subjectKey,);
+  if (parseMetric(metric,).canonical !== "chat/reaction_rate") { return { identity, provider: null, }; }
+  return { identity, provider: parseSubjectKey(subjectKey,).provider ?? null, };
+}
+
+/** Published, finite reaction signal; null when the grade cannot be routed on. */
+function reactionSignal(row: ScenarioRankingRow,): { score: number; stdError: number } | null {
+  const meta = jsonParseOr<{ published?: unknown; std_error?: unknown }>(row.meta ?? "", {},);
+  if (meta.published !== true || typeof meta.std_error !== "number" || !Number.isFinite(meta.std_error,)) {
+    return null;
+  }
+
+  return { score: row.value, stdError: meta.std_error, };
+}
+
+/** True when a better rank is statistically inseparable from the incumbent, so it must not replace it. */
+function inseparableImprovement(
+  better: boolean,
+  signal: { score: number; stdError: number } | null,
+  bestSignal: { score: number; stdError: number } | null,
+): boolean {
+  return better && signal !== null && bestSignal !== null &&
+    !separable(
+      { score: signal.score, stdError: signal.stdError, published: true, sampleSize: 0, },
+      { score: bestSignal.score, stdError: bestSignal.stdError, published: true, sampleSize: 0, },
+    );
+}
+
+/** Rows for one preference, including the legacy metric names older writers stored. */
+async function rankingRows(
+  db: Kysely<DB>,
+  scope: ScenarioRanking["scope"],
   metric: string,
-): { identity: { full: string; leaf: string }; provider: string | null } {
-  if (metric === "reaction_rate") {
-    const separator = subjectKey.indexOf("|",);
-    if (separator > 0) {
-      return {
-        identity: modelIdentity(subjectKey.slice(separator + 1,),),
-        provider: subjectKey.slice(0, separator,),
-      };
+): Promise<ScenarioRankingRow[]> {
+  const rows: ScenarioRankingRow[] = [];
+  for (const name of storedMetricNames(metric,)) {
+    rows.push(...await latestRankings(db, { scope, metric: name, },),);
+  }
+
+  return rows;
+}
+
+/** Best admissible candidate for one metric; null when no row matches. */
+function bestForMetric(
+  candidates: readonly string[],
+  rows: readonly ScenarioRankingRow[],
+  metric: string,
+): ScenarioRecommendation | null {
+  const now = Date.now();
+  const isReaction = parseMetric(metric,).canonical === "chat/reaction_rate";
+  let best: ScenarioRecommendation | null = null;
+  let bestSignal: { score: number; stdError: number } | null = null;
+
+  for (const candidate of candidates) {
+    const identity = parseModelIdentity(candidate,);
+    for (const row of rows) {
+      if (row.expires_at !== null && toDate(row.expires_at,).getTime() <= now) { continue; }
+      const { identity: subject, provider, } = rankedSubject(row.subject_key, metric,);
+      if (!sameModel(identity, subject,)) { continue; }
+
+      // Unpublished or unusable grades are evidence-free: never route on them.
+      let signal: { score: number; stdError: number } | null = null;
+      if (isReaction) {
+        signal = reactionSignal(row,);
+        if (signal === null) { continue; }
+      }
+
+      const better = best === null || row.value > (best.value ?? Number.NEGATIVE_INFINITY);
+      if (inseparableImprovement(better, signal, bestSignal,)) { break; }
+
+      if (better) {
+        best = {
+          modelId: candidate,
+          provider,
+          metric,
+          value: row.value,
+          source: row.source,
+          bypassed: false,
+        };
+
+        bestSignal = signal;
+      }
+
+      break;
     }
   }
 
-  return { identity: modelIdentity(subjectKey,), provider: null, };
+  return best;
 }
 
 /**
  * Resolve a model for a use-case scenario.
  *
  * Resolution order: an explicit override (when it names a candidate) wins
- * outright; otherwise the highest fresh ranking value among the candidates
- * wins. No ranking row, unknown scenario, or empty candidate list yields
- * null so callers keep their manual default.
+ * outright; otherwise the scenario's metric preferences are tried in order and
+ * the highest fresh ranking value among the candidates wins. Expired rows and
+ * unpublished reaction grades are never routed. No ranking row, unknown
+ * scenario, or empty candidate list yields null so callers keep their manual
+ * default.
  *
  * @param db - typed database
  * @param scenario - use-case name from {@link SCENARIO_RANKINGS}
@@ -101,61 +180,25 @@ export async function recommendScenarioModel(
   const spec = SCENARIO_RANKINGS[scenario as ScenarioKey];
   if (spec === undefined || candidates.length === 0) { return null; }
 
+  const preferences: readonly string[] = spec.metrics;
   const override = opts.overrideModel?.trim();
   if (override && candidates.includes(override,)) {
-    return { modelId: override, provider: null, metric: spec.metric, value: null, source: "override", bypassed: true, };
+    return {
+      modelId: override,
+      provider: null,
+      metric: preferences[0] ?? "general/quality_score",
+      value: null,
+      source: "override",
+      bypassed: true,
+    };
   }
 
-  const rows = await latestRankings(db, { scope: spec.scope, metric: spec.metric, },);
-  const now = Date.now();
-  const isReaction = spec.metric === "reaction_rate";
-  let best: ScenarioRecommendation | null = null;
-  let bestSignal: { score: number; stdError: number } | null = null;
-
-  for (const candidate of candidates) {
-    const identity = modelIdentity(candidate,);
-    for (const row of rows) {
-      if (row.expires_at !== null && toDate(row.expires_at,).getTime() <= now) { continue; }
-      const { identity: subject, provider, } = rankedSubject(row.subject_key, spec.metric,);
-      if (!sameModel(identity, subject,)) { continue; }
-
-      // Unpublished or unusable grades are evidence-free: never route on them.
-      let signal: { score: number; stdError: number } | null = null;
-      if (isReaction) {
-        const meta = jsonParseOr<{ published?: unknown; std_error?: unknown }>(row.meta ?? "", {},);
-        if (
-          meta.published !== true ||
-          typeof meta.std_error !== "number" || !Number.isFinite(meta.std_error,)
-        ) { continue; }
-
-        signal = { score: row.value, stdError: meta.std_error, };
-      }
-
-      const better = best === null || row.value > (best.value ?? Number.NEGATIVE_INFINITY);
-      if (
-        better && signal !== null && bestSignal !== null &&
-        !separable(
-          { score: signal.score, stdError: signal.stdError, published: true, sampleSize: 0, },
-          { score: bestSignal.score, stdError: bestSignal.stdError, published: true, sampleSize: 0, },
-        )
-      ) { break; }
-
-      if (better) {
-        best = {
-          modelId: candidate,
-          provider,
-          metric: spec.metric,
-          value: row.value,
-          source: row.source,
-          bypassed: false,
-        };
-
-        bestSignal = signal;
-      }
-
-      break;
-    }
+  for (const metric of preferences) {
+    const rows = await rankingRows(db, spec.scope, metric,);
+    if (rows.length === 0) { continue; }
+    const best = bestForMetric(candidates, rows, metric,);
+    if (best !== null) { return best; }
   }
 
-  return best;
+  return null;
 }

@@ -190,3 +190,18 @@ export function parseMetric(value: string,): ParsedMetric {
 
   return { capability: "general", metric: raw, canonical: composeMetric("general", raw,), };
 }
+
+/**
+ * Every stored name that means the same metric: the given value, its canonical
+ * name, and any legacy aliases. Rows written before the taxonomy use the alias.
+ * @param value - metric name, canonical or legacy
+ */
+export function storedMetricNames(value: string,): string[] {
+  const raw = value.trim();
+  if (raw === "") { return []; }
+  const { canonical, } = parseMetric(raw,);
+  const aliases = Object.entries(LEGACY_ALIASES,)
+    .filter(([, target,],) => target === canonical)
+    .map(([legacy,],) => legacy);
+  return [...new Set([raw, canonical, ...aliases,],),];
+}

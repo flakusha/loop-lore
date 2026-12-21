@@ -44,7 +44,7 @@ describe("recommendScenarioModel", () => {
       expect(result,).toEqual({
         modelId: "model-a",
         provider: null,
-        metric: "quality_score",
+        metric: "general/quality_score",
         value: null,
         source: "override",
         bypassed: true,
@@ -65,9 +65,11 @@ describe("recommendScenarioModel", () => {
     }
   });
 
-  it("publishes the known scenario-to-metric map", () => {
-    expect(SCENARIO_RANKINGS.general.metric,).toBe("quality_score",);
-    expect(Object.keys(SCENARIO_RANKINGS,),).toContain("chat",);
+  it("publishes the known scenario ranking preferences", () => {
+    expect(SCENARIO_RANKINGS.general.metrics,).toEqual(["general/quality_score",],);
+    expect(SCENARIO_RANKINGS.chat.metrics,).toEqual(["chat/arena_score", "general/quality_score",],);
+    expect(SCENARIO_RANKINGS.local.scope,).toBe("instance",);
+    expect(Object.keys(SCENARIO_RANKINGS,),).toHaveLength(5,);
   });
 
   // Resource contract: each test owns one in-memory DB from createTestDb and
@@ -186,6 +188,57 @@ describe("recommendScenarioModel", () => {
 
       const result = await recommendScenarioModel(db, "observed", ["model-a", "model-b",],);
       expect(result?.modelId,).toBe("model-a",);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("prefers the first metric with a match and falls back in order", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(db, row({ subjectKey: "hf:org/model-a", value: 0.9, },),);
+      await recordRanking(db, row({ subjectKey: "hf:org/model-b", metric: "arena_score", value: 0.4, },),);
+
+      const preferred = await recommendScenarioModel(db, "chat", ["model-a", "model-b",],);
+      expect(preferred?.modelId,).toBe("model-b",);
+      expect(preferred?.metric,).toBe("chat/arena_score",);
+
+      // model-a has no arena row, so the second preference decides.
+      const fallback = await recommendScenarioModel(db, "chat", ["model-a",],);
+      expect(fallback?.modelId,).toBe("model-a",);
+      expect(fallback?.metric,).toBe("general/quality_score",);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("skips an expired preferred metric and falls back", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(
+        db,
+        row({
+          subjectKey: "hf:org/model-a",
+          metric: "arena_score",
+          value: 0.9,
+          expiresAt: "2020-01-01T00:00:00.000Z",
+        },),
+      );
+
+      await recordRanking(db, row({ subjectKey: "hf:org/model-a", value: 0.6, },),);
+
+      const result = await recommendScenarioModel(db, "chat", ["model-a",],);
+      expect(result?.metric,).toBe("general/quality_score",);
+      expect(result?.value,).toBe(0.6,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("returns null when no preference has a ranking row", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      expect(await recommendScenarioModel(db, "chat", ["model-a",],),).toBeNull();
     } finally {
       sqlite.close();
     }

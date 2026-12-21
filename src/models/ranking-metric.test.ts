@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, it, } from "bun:test";
-import { composeMetric, METRICS, parseMetric, } from "./ranking-metric";
+import { composeMetric, METRICS, parseMetric, storedMetricNames, } from "./ranking-metric";
 
 /** Legacy metric name → canonical capability/metric. */
 const LEGACY: readonly (readonly [string, string,])[] = [
@@ -50,5 +50,18 @@ describe("parseMetric", () => {
       const parsed = parseMetric(legacy,);
       expect(composeMetric(parsed.capability, parsed.metric,),).toBe(canonical,);
     }
+  });
+});
+
+describe("storedMetricNames", () => {
+  it("returns canonical and legacy names for one metric", () => {
+    expect(storedMetricNames("quality_score",),).toContain("general/quality_score",);
+    expect(storedMetricNames("general/quality_score",),).toContain("quality_score",);
+    expect(storedMetricNames("chat/arena_score",),).toContain("arena_score",);
+  });
+
+  it("keeps unknown names queryable and drops empty", () => {
+    expect(storedMetricNames("mystery_metric",),).toEqual(["mystery_metric", "general/mystery_metric",],);
+    expect(storedMetricNames("",),).toEqual([],);
   });
 });
