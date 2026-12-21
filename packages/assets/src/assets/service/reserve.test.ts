@@ -38,7 +38,7 @@ function assetValues(ownerId: string, id: string, sizeBytes: number, filename: s
     owner_id: ownerId,
     filename,
     mime_type: "image/png",
-    asset_type: "image",
+    asset_type: AssetType.Image,
     size_bytes: sizeBytes,
     storage_path: `assets/${id}`,
   };
