@@ -1789,6 +1789,24 @@ describe("GenerateBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_xpLootSchemas.GenerateBody,));
 });
 
+describe("GeneratedStoryItemResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.GeneratedStoryItemResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.GeneratedStoryItemResponse,));
+});
+
+describe("GenerateStoryItemBody", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.GenerateStoryItemBody,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.GenerateStoryItemBody,));
+});
+
+describe("GenerateStoryItemsResponse", () => {
+  test("accepts generated values", async () => checkAllValid(validation_storyItems.GenerateStoryItemsResponse,));
+
+  test("survives a JSON round-trip", async () => checkJsonRoundTrip(validation_storyItems.GenerateStoryItemsResponse,));
+});
+
 describe("GenerationStatusSchema", () => {
   test("accepts generated values", async () => checkAllValid(validation_primitives.GenerationStatusSchema,));
 
@@ -3531,4 +3549,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", async () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 550 schemas discovered across 660 module(s).
+// 553 schemas discovered across 662 module(s).

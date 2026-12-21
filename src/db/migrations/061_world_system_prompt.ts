@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 060_world_system_prompt — world-level global directive on `worlds`.
+ * 061_world_system_prompt — world-level global directive on `worlds`.
  *
  * Nullable free text; NULL = no world directive. Precedence in the system
  * section: caller override > chat prompt_override > world directive >

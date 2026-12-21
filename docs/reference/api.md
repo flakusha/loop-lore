@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-448 of 1183 operations have no `summary`/`description` in the spec; those rows render as `—`.
+448 of 1185 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -877,6 +877,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/quests/{id} | Abandon quest |
 | GET | /api/v1/quests/{id} | Get quest |
 | PUT | /api/v1/quests/{id} | Update quest |
+| POST | /api/v1/quests/{id}/accept | Accept quest |
 | POST | /api/v1/quests/{id}/progress | Update quest progress |
 | GET | /api/v1/quests/{id}/progress/{chatId} | Get quest progress by chat |
 | GET | /api/v1/rag/config | Get RAG query configuration |
@@ -1133,6 +1134,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/worlds/{worldId}/items/{itemId} | Get item definition |
 | PUT | /api/v1/worlds/{worldId}/items/{itemId} | Update item definition |
 | GET | /api/v1/worlds/{worldId}/items/{itemId}/instances | List instances of item |
+| POST | /api/v1/worlds/{worldId}/items/generate | Generate item definitions |
 | GET | /api/v1/worlds/{worldId}/license | Read world license |
 | PUT | /api/v1/worlds/{worldId}/license | Replace world license |
 | GET | /api/v1/worlds/{worldId}/license/manifest | License manifest |

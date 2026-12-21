@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 061_quest_offered_giver_assignee — quest offer lifecycle on `quests`.
+ * 062_quest_offered_giver_assignee — quest offer lifecycle on `quests`.
  *
  * Nullable actor bindings: `giver_actor_id` is the actor offering the
  * quest, `assignee_actor_id` the actor it is offered to. Both NULL on
