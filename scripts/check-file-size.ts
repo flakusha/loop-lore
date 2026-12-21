@@ -62,9 +62,7 @@ const REPO_ROOT = resolve(import.meta.dir, "..",);
 // called out (see BUG-size-strict-pre-existing-dev-drift); packages/ joined when
 // the package cut moved the core sources out of src/ — a file that leaves the
 // scanned tree would otherwise escape the budget silently. tests/ stays exempt:
-// flows and helpers are test specifications. scripts/worktree/ is the giwt fork
-// pending deletion (AGENTS.md "Related: loop-lore's fork") — splitting it is
-// wasted work, the canonical giwt files carry the fix now.
+// flows and helpers are test specifications.
 const GLOBS = [
   "src/**/*.ts",
   "scripts/**/*.ts",
@@ -200,9 +198,7 @@ if (import.meta.main) {
   for (const pattern of GLOBS) {
     const glob = new Glob(pattern,);
     for await (const file of glob.scan({ cwd: REPO_ROOT, },)) {
-      if (
-        file.includes(".test.",) || file.includes("/migrations/",) || file.startsWith("scripts/worktree/",)
-      ) { continue; }
+      if (file.includes(".test.",) || file.includes("/migrations/",)) { continue; }
       const text = await Bun.file(resolve(REPO_ROOT, file,),).text();
       if (text.includes(GENERATED_MARKER,)) { continue; }
       const fileLimit = sizeAllowFor(text, LIMIT,);

@@ -212,6 +212,7 @@
     "src/build/copy-icons.ts",
     "src/build/compress.ts",
     // UNWIRED, owned elsewhere — NOT dead (TASK-delete-or-wire-dead-modules-
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     // flagged-in-glm-review-sweep triaged these; each needs a product call, not
     // a deletion):
     //   activitypub-keys.ts -> prerequisite for FEAT-activitypub-federation
