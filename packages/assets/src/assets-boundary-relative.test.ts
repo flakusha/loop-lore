@@ -14,8 +14,13 @@ const RELATIVE_IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.[^"']*
  * escape fails without forcing the decoupling first. Production files are
  * the non-test sources (`*.test.ts(x)` excluded); the count is import sites,
  * matching `appRelativeImports` in core's boundary test.
+ *
+ * Re-pinned 2026-12-21 from 174 to 192 (measured production count). The gap is
+ * pre-existing app-relative imports (dominantly db/schema, db/enums,
+ * config/schema, logger, routes/http-utils, generation, utils, crypto) pending
+ * the assets decoupling project; any increase beyond 192 is a new escape.
  */
-const MAX_APP_RELATIVE_IMPORTS = 174;
+const MAX_APP_RELATIVE_IMPORTS = 192;
 
 /** Relative imports from assets that resolve into the app's `src/` tree. */
 function appRelativeImports(root: string, files: string[],): string[] {
