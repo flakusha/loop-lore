@@ -5,7 +5,7 @@
 // liftFlatEnvKeys, applyProviderEnvVars).
 
 import { describe, expect, test, } from "bun:test";
-import type { Config, } from "../schema";
+import { type Config, PROVIDER_AUTH_MODES, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
 import { envJsonSchema, } from "../schema-class/env-schema";
 import { ENV_MAP, } from "./constants";
@@ -627,5 +627,103 @@ describe("JWT issuer env name", () => {
 
   test("auth.jwtIssuer defaults to the legacy-mode empty string", () => {
     expect(freshConfig().auth.jwtIssuer,).toBe("",);
+  });
+});
+
+describe("LLM_PROVIDER_AUTH_MODE contract (PROVIDER_AUTH_MODES frozen list)", () => {
+  test("PROVIDER_AUTH_MODES is exactly the shipped three-mode list, in order", () => {
+    expect([...PROVIDER_AUTH_MODES,],).toEqual(["api-key", "subscription", "subscription-signin",],);
+  });
+
+  test("each listed mode is accepted and lands on the provider", () => {
+    for (const mode of PROVIDER_AUTH_MODES) {
+      const restore = withEnv({
+        LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+        LLM_PROVIDER_AUTH_MODE: mode,
+      },);
+      try {
+        const config = freshConfig();
+        applyProviderEnvVars(config,);
+        expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe(mode,);
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  test("mode matching normalizes case but never admits other spellings", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: " Subscription ",
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe("subscription",);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an unlisted value is rejected with the exact error text (fails closed)", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "bogus",
+    },);
+    try {
+      expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(
+        'LLM_PROVIDER_AUTH_MODE: unknown auth mode "bogus". Expected one of: api-key, subscription, subscription-signin',
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("case sensitivity: letter-case is normalized away, other spellings still fail", () => {
+    // The env loader lowercases and trims before matching, so "Api-Key" is
+    // admitted; underscore/no-dash spellings are not in the list and fail.
+    for (const [mode, ok,] of [["Api-Key", true,], ["API_KEY", false,], ["apiKey", false,],] as const) {
+      const restore = withEnv({
+        LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+        LLM_PROVIDER_AUTH_MODE: mode,
+      },);
+      try {
+        const config = freshConfig();
+        if (ok) {
+          applyProviderEnvVars(config,);
+          expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBe("api-key",);
+        } else {
+          expect(() => applyProviderEnvVars(config,)).toThrow(/unknown auth mode/,);
+        }
+      } finally {
+        restore();
+      }
+    }
+  });
+
+  test("empty string is a present-but-unrecognised value and fails closed", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: "",
+    },);
+    try {
+      expect(() => applyProviderEnvVars(freshConfig(),)).toThrow(/unknown auth mode ""/,);
+    } finally {
+      restore();
+    }
+  });
+
+  test("unset authMode leaves the provider unproven (authMode undefined)", () => {
+    const restore = withEnv({
+      LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
+      LLM_PROVIDER_AUTH_MODE: undefined,
+    },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      expect(config.generation.providers.openaiCompatible[0]?.authMode,).toBeUndefined();
+    } finally {
+      restore();
+    }
   });
 });

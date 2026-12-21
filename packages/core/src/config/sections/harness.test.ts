@@ -9,7 +9,12 @@ import { describe, expect, it, } from "bun:test";
 import { fileURLToPath, } from "node:url";
 import { jsonSchema, } from "../schema-class/json-schema";
 import type { HarnessAcpConfig, } from "../schema/harness";
-import { HARNESS_FLAVORS, HARNESS_TRANSPORTS, HarnessFsRootRequiredError, } from "../schema/harness";
+import {
+  HARNESS_AUTH_MODES,
+  HARNESS_FLAVORS,
+  HARNESS_TRANSPORTS,
+  HarnessFsRootRequiredError,
+} from "../schema/harness";
 import {
   HARNESS_DEFAULT_COOLDOWN_MS,
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
@@ -317,6 +322,37 @@ describe("harness.acp config section", () => {
     // Validation error text is derived from these lists — keep them in sync.
     expect(() => validateAcpProfiles(acp([profile({ tiers: { bogus: { model: "a/b", capabilities: [], }, }, },),],),))
       .toThrow(/allowed: good, fast/,);
+  });
+});
+
+describe("harness auth modes (HARNESS_AUTH_MODES frozen contract)", () => {
+  it("is exactly the shipped five-mode list, in order", () => {
+    expect([...HARNESS_AUTH_MODES,],).toEqual(
+      ["api-key", "byok", "local", "subscription", "subscription-signin",],
+    );
+  });
+
+  it("accepts every listed mode through validateAcpProfiles", () => {
+    for (const mode of HARNESS_AUTH_MODES) {
+      expect(() => validateAcpProfiles(acp([profile({ authMode: mode, },),],),)).not.toThrow();
+    }
+  });
+
+  it("accepts an absent authMode (undefined = unproven)", () => {
+    expect(() => validateAcpProfiles(acp([profile({},),],),)).not.toThrow();
+  });
+
+  it("rejects an unlisted value with the exact derived error", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "bogus", },),],),)).toThrow(
+      'harness.acp.profiles["p1"]: unknown authMode "bogus" (allowed: api-key, byok, local, subscription, subscription-signin)',
+    );
+  });
+
+  it("is case-sensitive: other casings of listed modes are rejected", () => {
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "API-KEY", },),],),)).toThrow(
+      /unknown authMode "API-KEY"/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ authMode: "Local", },),],),)).toThrow(/unknown authMode "Local"/,);
   });
 });
 
