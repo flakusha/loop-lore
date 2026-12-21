@@ -21,6 +21,7 @@ import type { DB, } from "../../db/schema";
 import { initializePlugin, resetPluginInit, } from "../../plugins/loader";
 import { getComponentsForMountPoint, } from "../../plugins/mount-points";
 import { registry, } from "../../plugins/registry";
+import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
 import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
@@ -30,6 +31,34 @@ import { log, } from "./log";
 import { pluginMgmtRoutes, } from "./mgmt";
 import type { ScanAvailablePluginsOpts, } from "../../plugins/loader";
 import { requestAuth, } from "../http-utils/handler-context";
+
+/** Resolve the admin-checked plugin toggle target, or a denial/not-found/state response. */
+function resolvePluginToggle(
+  ctx: { params?: unknown; userRole?: string | null },
+  enable: boolean,
+): { name: string; plugin: LoadedPlugin } | Response {
+  const { userRole, } = requestAuth(ctx,);
+  if (!can(userRole, "admin.system",)) {
+    return forbidden("Admin access required",);
+  }
+
+  const params: unknown = ctx.params;
+  const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
+    ? params.name
+    : "";
+
+  const plugin = registry.getPlugin(name,);
+  if (!plugin) {
+    return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
+  }
+
+  const message = enable ? "Plugin already enabled" : "Plugin already disabled";
+  if (registry.isEnabled(name,) === enable) {
+    return jsonError({ message, status: HttpStatus.BadRequest, },);
+  }
+
+  return { name, plugin, };
+}
 
 /**
  * @param root0
@@ -110,24 +139,9 @@ export function pluginRoutes(
     .post(
       `${prefix}/plugins/:name/enable`,
       async (ctx,) => {
-        const { userRole, } = requestAuth(ctx,);
-        if (!can(userRole, "admin.system",)) {
-          return forbidden("Admin access required",);
-        }
-
-        const params: unknown = ctx.params;
-        const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
-          ? params.name
-          : "";
-
-        const plugin = registry.getPlugin(name,);
-        if (!plugin) {
-          return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
-        }
-
-        if (registry.isEnabled(name,)) {
-          return jsonError({ message: "Plugin already enabled", status: HttpStatus.BadRequest, },);
-        }
+        const target = resolvePluginToggle(ctx, true,);
+        if (target instanceof Response) { return target; }
+        const { name, plugin, } = target;
 
         registry.setEnabled(name, true,);
 
@@ -179,24 +193,9 @@ export function pluginRoutes(
     .post(
       `${prefix}/plugins/:name/disable`,
       async (ctx,) => {
-        const { userRole, } = requestAuth(ctx,);
-        if (!can(userRole, "admin.system",)) {
-          return forbidden("Admin access required",);
-        }
-
-        const params: unknown = ctx.params;
-        const name = typeof params === "object" && params !== null && "name" in params && typeof params.name === "string"
-          ? params.name
-          : "";
-
-        const plugin = registry.getPlugin(name,);
-        if (!plugin) {
-          return jsonError({ message: "Plugin not found", status: HttpStatus.NotFound, },);
-        }
-
-        if (!registry.isEnabled(name,)) {
-          return jsonError({ message: "Plugin already disabled", status: HttpStatus.BadRequest, },);
-        }
+        const target = resolvePluginToggle(ctx, false,);
+        if (target instanceof Response) { return target; }
+        const { name, plugin, } = target;
 
         registry.setEnabled(name, false,);
 

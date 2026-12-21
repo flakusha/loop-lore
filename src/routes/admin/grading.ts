@@ -127,6 +127,28 @@ function refCount(raw: string | null,): number | null {
   return Array.isArray(parsed,) ? parsed.length : null;
 }
 
+/** @param ctx - request surface; @returns admin user id or the denial response */
+function adminGuard(ctx: GradingCtx,): string | Response {
+  return requirePermissionUserId(requestAuth(ctx,), "admin.system",);
+}
+
+/** @param ctx - request surface; @param message - invalid-window fallback text */
+function badWindow(ctx: GradingCtx, message: string,): Response {
+  return jsonError({
+    message: requestAuth(ctx,).t?.("admin.invalidSince",) ?? message,
+    status: HttpStatus.BadRequest,
+    code: ErrorCode.BadRequest,
+  },);
+}
+
+/** @param ctx - request surface; @param message - invalid-window fallback text */
+function parseWindow(ctx: GradingCtx, message: string,): { sinceIso: string; limit: number } | Response {
+  const sinceMs = parseSinceWindow(ctx.query?.since,);
+  const limit = parseLimit(ctx.query?.limit,);
+  if (sinceMs === null || limit === null) { return badWindow(ctx, message,); }
+  return { sinceIso: toDate(sinceMs,).toISOString(), limit, };
+}
+
 /**
  * @param opts - database handle
  * @param prefix - route prefix (`/api` in production)
@@ -138,21 +160,12 @@ export function gradingRoutes(
 ): Elysia {
   return new Elysia({ name: "admin-grading", },)
     .get(`${prefix}/admin/grading/characteristics`, async (ctx: GradingCtx,) => {
-      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
+      const userId = adminGuard(ctx,);
       if (typeof userId !== "string") { return userId; }
 
-      const sinceMs = parseSinceWindow(ctx.query?.since,);
-      const limit = parseLimit(ctx.query?.limit,);
-      if (sinceMs === null || limit === null) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("admin.invalidSince",) ??
-            "Invalid `since` / `limit` parameter (max 7d window)",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.BadRequest,
-        },);
-      }
-
-      const sinceIso = toDate(sinceMs,).toISOString();
+      const range = parseWindow(ctx, "Invalid `since` / `limit` parameter (max 7d window)",);
+      if (range instanceof Response) { return range; }
+      const { sinceIso, limit, } = range;
       const found = await opts.database
         .selectFrom("model_characteristics",)
         .select([
@@ -235,21 +248,12 @@ export function gradingRoutes(
       },
     },)
     .get(`${prefix}/admin/grading/runs`, async (ctx: GradingCtx,) => {
-      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
+      const userId = adminGuard(ctx,);
       if (typeof userId !== "string") { return userId; }
 
-      const sinceMs = parseSinceWindow(ctx.query?.since,);
-      const limit = parseLimit(ctx.query?.limit,);
-      if (sinceMs === null || limit === null) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("admin.invalidSince",) ??
-            "Invalid `since` / `limit` parameter (max 7d window)",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.BadRequest,
-        },);
-      }
-
-      const sinceIso = toDate(sinceMs,).toISOString();
+      const range = parseWindow(ctx, "Invalid `since` / `limit` parameter (max 7d window)",);
+      if (range instanceof Response) { return range; }
+      const { sinceIso, limit, } = range;
       const found = await opts.database
         .selectFrom("grading_runs",)
         .select([
@@ -312,18 +316,11 @@ export function gradingRoutes(
       },
     },)
     .get(`${prefix}/admin/grading/decisions`, async (ctx: GradingCtx,) => {
-      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
+      const userId = adminGuard(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       const sinceMs = parseSinceWindow(ctx.query?.since,);
-      if (sinceMs === null) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("admin.invalidSince",) ?? "Invalid `since` parameter (max 7d window)",
-          status: HttpStatus.BadRequest,
-          code: ErrorCode.BadRequest,
-        },);
-      }
-
+      if (sinceMs === null) { return badWindow(ctx, "Invalid `since` parameter (max 7d window)",); }
       const sinceIso = toDate(sinceMs,).toISOString();
       const found = await opts.database
         .selectFrom("model_characteristics",)
@@ -424,7 +421,7 @@ export function gradingRoutes(
       },
     },)
     .post(`${prefix}/admin/grading/aliases`, async (ctx: GradingAliasCtx,) => {
-      const userId = requirePermissionUserId(requestAuth(ctx,), "admin.system",);
+      const userId = adminGuard(ctx,);
       if (typeof userId !== "string") { return userId; }
 
       try {
