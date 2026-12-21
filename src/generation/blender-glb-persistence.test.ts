@@ -7,7 +7,7 @@
  */
 import { afterAll, afterEach, describe, expect, test, } from "bun:test";
 import { createHash, randomUUID, } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { HonkboxArtifactValidationError, } from "../integrations/honkbox/artifacts";
 import { HONKBOX_BLENDER_ARTIFACT_KIND, } from "../integrations/honkbox/blender-ingest";
@@ -15,7 +15,7 @@ import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "../integrat
 import { type HonkboxJobEvent, } from "../integrations/honkbox/result-ingest";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, } from "../test-utils/insert-helpers";
-import { persistHonkboxBlenderGlb, } from "./blender-glb-persistence";
+import { BlenderGlbValidationError, persistBlenderGlb, persistHonkboxBlenderGlb, } from "./blender-glb-persistence";
 
 const GLB = Buffer.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0,],);
 const scratchRoot = join(process.cwd(), ".tmp", "glb-persistence-tests",);
@@ -164,6 +164,64 @@ describe("persistHonkboxBlenderGlb", () => {
     }
 
     expect(failure,).toBeInstanceOf(HonkboxArtifactValidationError,);
+    expect(await db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
+  });
+});
+
+describe("persistBlenderGlb", () => {
+  test("stores a backend-staged GLB as a model asset", async () => {
+    const { db, ownerId, } = await makeDb();
+    const uploadDir = makeUploadDir();
+    const stagedPath = join(makeUploadDir(), "staged.glb",);
+    writeFileSync(stagedPath, GLB,);
+    const sha256 = createHash("sha256",).update(GLB,).digest("hex",);
+
+    const result = await persistBlenderGlb({
+      database: db,
+      uploadDir,
+      ownerId,
+      staged: {
+        artifactId: sha256,
+        path: stagedPath,
+        sha256,
+        sizeBytes: GLB.byteLength,
+        contentType: "model/gltf-binary",
+      },
+      altText: "local Blender export",
+    },);
+
+    expect(result.ok,).toBe(true,);
+    if (!result.ok) { return; }
+    expect(result.artifactId,).toBe(sha256,);
+    expect(result.asset.asset_type,).toBe("model",);
+    expect(readFileSync(join(uploadDir, result.asset.storage_path,),),).toEqual(GLB,);
+  });
+
+  test("refuses a staged size mismatch before any asset write", async () => {
+    const { db, ownerId, } = await makeDb();
+    const stagedPath = join(makeUploadDir(), "staged.glb",);
+    writeFileSync(stagedPath, GLB,);
+    let failure: unknown;
+
+    try {
+      await persistBlenderGlb({
+        database: db,
+        uploadDir: makeUploadDir(),
+        ownerId,
+        staged: {
+          artifactId: "stale",
+          path: stagedPath,
+          sha256: createHash("sha256",).update(GLB,).digest("hex",),
+          sizeBytes: GLB.byteLength + 1,
+          contentType: "model/gltf-binary",
+        },
+        altText: "local Blender export",
+      },);
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure,).toBeInstanceOf(BlenderGlbValidationError,);
     expect(await db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
   });
 });

@@ -12,13 +12,16 @@ import { createHash, randomUUID, } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { join, } from "node:path";
 import { getAssetLinks, } from "../assets/service/links";
+import type { Config, } from "../config/schema";
 import { AssetLinkEntity, } from "../db/enums";
 import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "../integrations/honkbox/capabilities";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, } from "../test-utils/insert-helpers";
 import {
+  collectHonkboxBlenderJob,
   dispatchHonkboxBlenderJob,
   type HonkboxBlenderTarget,
+  honkboxBlenderTarget,
 } from "./honkbox-blender-dispatch";
 
 const GLB = Buffer.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0,],);
@@ -287,5 +290,40 @@ describe("dispatchHonkboxBlenderJob", () => {
     },);
 
     expect(await db.selectFrom("assets",).select("id",).execute(),).toHaveLength(0,);
+  });
+});
+
+describe("collectHonkboxBlenderJob", () => {
+  test("collects an already-submitted job and stores its GLB", async () => {
+    const { db, ownerId, } = await makeDb();
+    const uploadDir = makeUploadDir();
+    stubHonkbox(successFeed(), {},);
+
+    const outcome = await collectHonkboxBlenderJob({
+      ...target(),
+      jobId: JOB_ID,
+      database: db,
+      uploadDir,
+      ownerId,
+      links: [],
+    },);
+
+    expect(outcome.ok,).toBe(true,);
+    if (!outcome.ok) { return; }
+    expect(outcome.artifactId,).toBe(ARTIFACT_ID,);
+    expect(outcome.asset.asset_type,).toBe("model",);
+    expect(readFileSync(join(uploadDir, outcome.asset.storage_path,),),).toEqual(GLB,);
+  });
+});
+
+describe("honkboxBlenderTarget", () => {
+  test("is undefined when honkbox is not configured", async () => {
+    const { db, } = await makeDb();
+    const resolved = await honkboxBlenderTarget({
+      config: { generation: {}, } as unknown as Config,
+      database: db,
+    },);
+
+    expect(resolved,).toBeUndefined();
   });
 });
