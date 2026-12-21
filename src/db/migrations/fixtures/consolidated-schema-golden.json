@@ -638,6 +638,12 @@
     },
     {
       "type": "index",
+      "name": "idx_chat_branches_chat_created",
+      "tbl_name": "chat_branches",
+      "sql": "CREATE INDEX idx_chat_branches_chat_created ON chat_branches (chat_id, created_at, id)"
+    },
+    {
+      "type": "index",
       "name": "idx_chat_keys_chat_id",
       "tbl_name": "chat_keys",
       "sql": "CREATE UNIQUE INDEX idx_chat_keys_chat_id on chat_keys (chat_id)"
@@ -1040,6 +1046,18 @@
     },
     {
       "type": "index",
+      "name": "idx_harness_queue_turns_status_owner",
+      "tbl_name": "harness_queue_turns",
+      "sql": "CREATE INDEX idx_harness_queue_turns_status_owner ON harness_queue_turns (status, owner_slug)"
+    },
+    {
+      "type": "index",
+      "name": "idx_harness_queue_turns_status_priority",
+      "tbl_name": "harness_queue_turns",
+      "sql": "CREATE INDEX idx_harness_queue_turns_status_priority ON harness_queue_turns (status, priority DESC, created_at ASC, id ASC)"
+    },
+    {
+      "type": "index",
       "name": "idx_honeypot_indicators_expiry",
       "tbl_name": "honeypot_indicators",
       "sql": "CREATE INDEX idx_honeypot_indicators_expiry on honeypot_indicators (expires_at)"
@@ -1328,6 +1346,12 @@
     },
     {
       "type": "index",
+      "name": "idx_message_reminders_user_remind",
+      "tbl_name": "message_reminders",
+      "sql": "CREATE INDEX idx_message_reminders_user_remind ON message_reminders (user_id, remind_at)"
+    },
+    {
+      "type": "index",
       "name": "idx_message_search_tokens_lookup",
       "tbl_name": "message_search_tokens",
       "sql": "CREATE INDEX idx_message_search_tokens_lookup on message_search_tokens (scope, term)"
@@ -1379,6 +1403,12 @@
       "name": "idx_messages_chat_created",
       "tbl_name": "messages",
       "sql": "CREATE INDEX idx_messages_chat_created on messages (chat_id, created_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_messages_chat_visibility_created",
+      "tbl_name": "messages",
+      "sql": "CREATE INDEX idx_messages_chat_visibility_created ON messages (chat_id, visibility, created_at)"
     },
     {
       "type": "index",
@@ -1439,6 +1469,12 @@
       "name": "idx_messages_parent",
       "tbl_name": "messages",
       "sql": "CREATE INDEX idx_messages_parent on messages (parent_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_messages_parent_chat_visibility_swipe_created",
+      "tbl_name": "messages",
+      "sql": "CREATE INDEX idx_messages_parent_chat_visibility_swipe_created ON messages (parent_id, chat_id, visibility, swipe_index, created_at)"
     },
     {
       "type": "index",
@@ -1919,6 +1955,12 @@
       "name": "idx_scheduled_messages_due",
       "tbl_name": "scheduled_messages",
       "sql": "CREATE INDEX idx_scheduled_messages_due ON scheduled_messages (status, send_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_scheduled_messages_chat_send",
+      "tbl_name": "scheduled_messages",
+      "sql": "CREATE INDEX idx_scheduled_messages_chat_send ON scheduled_messages (chat_id, send_at)"
     },
     {
       "type": "index",
