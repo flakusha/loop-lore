@@ -2231,7 +2231,10 @@
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
     "noSceneState": "No scene state yet",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom"
   },
   "mood": {
     "adjustHappiness": "Adjust Happiness",

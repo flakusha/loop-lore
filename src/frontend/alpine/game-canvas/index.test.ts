@@ -552,6 +552,44 @@ test("keydown maps arrows and Enter/Space, and ignores modified keys", async () 
   expect(cycle,).toHaveBeenCalledTimes(4,);
 });
 
+test("zoom steps scale the fitted cell size and clamp at both ends", async () => {
+  const component = await sceneComponent();
+  const canvas = component._canvas();
+  expect(canvas,).not.toBeNull();
+  if (!canvas) { return; }
+
+  // 480px container / 10 cols fits at the 48px cap; zoom multiplies the fit.
+  expect(component._cellSize(canvas,),).toBe(48,);
+  component.zoomIn();
+  expect(component.zoomLevel,).toBe(1.5,);
+  expect(component._cellSize(canvas,),).toBe(72,);
+  component.zoomIn();
+  expect(component._cellSize(canvas,),).toBe(96,);
+  component.zoomIn();
+  expect(component._cellSize(canvas,),).toBe(144,);
+  component.zoomIn();
+  expect(component.zoomLevel,).toBe(3,);
+  expect(component._cellSize(canvas,),).toBe(144,);
+  component.zoomOut();
+  expect(component._cellSize(canvas,),).toBe(96,);
+  component.resetZoom();
+  expect(component.zoomLevel,).toBe(1,);
+  expect(component._cellSize(canvas,),).toBe(48,);
+  component.zoomOut();
+  expect(component.zoomLevel,).toBe(1,);
+});
+
+test("keydown maps +/−/0 to zoom steps and reset", async () => {
+  const component = await sceneComponent();
+  component.onCanvasKeydown(keyEvent("+",).event,);
+  expect(component.zoomLevel,).toBe(1.5,);
+  component.onCanvasKeydown(keyEvent("-",).event,);
+  expect(component.zoomLevel,).toBe(1,);
+  component.zoomIn();
+  component.onCanvasKeydown(keyEvent("0",).event,);
+  expect(component.zoomLevel,).toBe(1,);
+});
+
 test("a successful refresh announces the diff analysis", async () => {
   // The game-state route serves the snapshot inside the { data } envelope.
   apiFetchMock.mockImplementation(async () => Response.json({ data: SCENE, },));
@@ -586,4 +624,15 @@ test("the refresh button has a 44px touch target", () => {
   expect(canvasHtml,).toContain("game-canvas__refresh",);
   expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-height:\s*44px/,);
   expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-width:\s*44px/,);
+});
+
+test("zoom controls and the scroll wrapper are in the template", () => {
+  expect(canvasHtml,).toContain("game-canvas__scroll",);
+  expect(canvasHtml,).toContain('@click="zoomIn()"',);
+  expect(canvasHtml,).toContain('@click="zoomOut()"',);
+  expect(canvasHtml,).toContain('@click="resetZoom()"',);
+  expect(canvasHtml,).toContain('data-testid="game-canvas-zoom-level"',);
+  expect(canvasHtml,).toContain("gameCanvas.zoomIn",);
+  expect(canvasHtml,).toContain("gameCanvas.zoomOut",);
+  expect(canvasHtml,).toContain("gameCanvas.zoomReset",);
 });

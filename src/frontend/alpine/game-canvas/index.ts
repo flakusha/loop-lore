@@ -26,6 +26,8 @@ import { type CanvasZone, loadZoneLayer, } from "./zones";
 const POLL_INTERVAL_MS = 15_000;
 const MIN_CELL = 16;
 const MAX_CELL = 48;
+/** Zoom levels applied over the fitted cell size (1 = fit-to-column). */
+const ZOOM_LEVELS: readonly number[] = [1, 1.5, 2, 3,];
 
 /** Canvas-root selector — teardown is scoped to these, never whole chat scopes. */
 export const GAME_CANVAS_ROOT_SELECTOR = "[x-data='gameCanvas()']";
@@ -71,6 +73,8 @@ export interface GameCanvasComponent {
   announcement: string;
   /** Last good zone layer; a failed read never clears it. */
   zones: CanvasZone[];
+  /** Zoom multiplier over the fitted cell size (1 = fit-to-column). */
+  zoomLevel: number;
   loading: boolean;
   error: string | null;
   init(): Promise<void>;
@@ -83,13 +87,17 @@ export interface GameCanvasComponent {
   cycleToken(delta: number,): void;
   /** Select the token under the cursor via selectAt (no second hit test). */
   activateToken(): void;
-  /** Arrow keys cycle tokens; Enter/Space selects the current one. */
+  /** Arrow keys cycle tokens; Enter/Space selects; +/− zoom, 0 resets. */
   onCanvasKeydown(event: KeyboardEvent,): void;
+  /** Step zoom along ZOOM_LEVELS; no redraw when already at that end. */
+  zoomIn(): void;
+  zoomOut(): void;
+  resetZoom(): void;
   /** Locate the canvas element (raw closure scope has no Alpine $refs proxy). */
   _canvas(): HTMLCanvasElement | null;
   /** Redraw the canvas from the current gameState (private render pass). */
   _draw(): void;
-  /** Cell size: floor(container width / grid width) clamped to 16–48 px. */
+  /** Cell size: fitted cell (16–48 px) scaled by zoomLevel. */
   _cellSize(canvas: HTMLCanvasElement,): number;
 }
 
@@ -184,6 +192,7 @@ export interface GameCanvasComponent {
     cursorIndex: -1,
     announcement: "",
     zones: [],
+    zoomLevel: 1,
     loading: false,
     error: null,
 
@@ -423,11 +432,57 @@ export interface GameCanvasComponent {
           event.preventDefault();
           component.activateToken();
           break;
+        case "+":
+        case "=":
+          event.preventDefault();
+          component.zoomIn();
+          break;
+        case "-":
+        case "_":
+          event.preventDefault();
+          component.zoomOut();
+          break;
+        case "0":
+          event.preventDefault();
+          component.resetZoom();
+          break;
       }
     },
 
     /**
-     * Cell size: floor(container width / grid width) clamped to 16–48 px.
+     * Step one zoom level in (max 3x); redraws at the new cell size.
+     * @returns {void}
+     */
+    zoomIn(): void {
+      const next = ZOOM_LEVELS.find((level,) => level > reactive.zoomLevel + 1e-9);
+      if (next === undefined) { return; }
+      reactive.zoomLevel = next;
+      component._draw();
+    },
+
+    /**
+     * Step one zoom level out (min 1x fit); redraws at the new cell size.
+     * @returns {void}
+     */
+    zoomOut(): void {
+      const next = ZOOM_LEVELS.filter((level,) => level < reactive.zoomLevel - 1e-9).at(-1,);
+      if (next === undefined) { return; }
+      reactive.zoomLevel = next;
+      component._draw();
+    },
+
+    /**
+     * Return to the 1x fit-to-column zoom and redraw.
+     * @returns {void}
+     */
+    resetZoom(): void {
+      if (reactive.zoomLevel === 1) { return; }
+      reactive.zoomLevel = 1;
+      component._draw();
+    },
+
+    /**
+     * Cell size: fitted cell (floor(container / grid) clamped 16–48 px) scaled by zoomLevel.
      * @param canvas - canvas whose container drives the cell size
      * @returns cell size in CSS px
      */
@@ -436,11 +491,12 @@ export interface GameCanvasComponent {
       if (!grid || grid.width <= 0) { return MIN_CELL; }
       const cols = Math.min(grid.width, MAX_RENDER_CELLS,);
       const available = containerWidth(canvas, root?.clientWidth,);
-      const cell = Math.min(Math.max(Math.floor(available / grid.width,), MIN_CELL,), MAX_CELL,);
-      // Keep the drawn grid inside the container: a wider grid would be
+      const fitted = Math.min(Math.max(Math.floor(available / grid.width,), MIN_CELL,), MAX_CELL,);
+      // Keep the fitted grid inside the container: a wider grid would be
       // scaled down by CSS (max-width), blurring it and skewing click hits.
-      if (cols * cell > available) { return Math.max(Math.floor(available / cols,), 1,); }
-      return cell;
+      // Zoom past fit scrolls instead (the template wraps the canvas).
+      const base = cols * fitted > available ? Math.max(Math.floor(available / cols,), 1,) : fitted;
+      return Math.max(1, Math.round(base * (reactive?.zoomLevel ?? 1),),);
     },
 
     /**

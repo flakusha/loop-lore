@@ -18,7 +18,7 @@
   <style>
   .game-canvas__canvas {
     display: block;
-    max-width: 100%;
+    max-width: none;
     background: #fff;
     border: 1px solid #e5e7eb;
     border-radius: 4px;
@@ -32,6 +32,20 @@
   .game-canvas__refresh {
     min-width: 44px;
     min-height: 44px;
+  }
+  .game-canvas__zoom {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .game-canvas__scroll {
+    overflow: auto;
+    max-width: 100%;
+  }
+  .game-canvas__level {
+    font-size: 12px;
+    color: #374151;
+    min-width: 38px;
+    text-align: center;
   }
   .game-canvas__detail {
     margin-top: 6px;
@@ -48,20 +62,51 @@
     >
       {{{t("gameCanvas.refresh")}}}
     </button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="zoomOut()"
+      :aria-label="t('gameCanvas.zoomOut')"
+      data-testid="game-canvas-zoom-out"
+    >
+      −
+    </button>
+    <span
+      class="game-canvas__level"
+      x-text="Math.round(zoomLevel * 100) + '%'"
+      data-testid="game-canvas-zoom-level"
+    ></span>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="zoomIn()"
+      :aria-label="t('gameCanvas.zoomIn')"
+      data-testid="game-canvas-zoom-in"
+    >
+      +
+    </button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__zoom"
+      @click="resetZoom()"
+      :aria-label="t('gameCanvas.zoomReset')"
+      data-testid="game-canvas-zoom-reset"
+    >
+      {{{t("gameCanvas.zoomReset")}}}
+    </button>
     <span x-show="loading" x-cloak class="spinner"></span>
     <span x-show="error" x-cloak x-text="error" class="game-canvas__error" data-testid="game-canvas-error"></span>
   </div>
 
-  <canvas
-    x-ref="canvas"
-    class="game-canvas__canvas"
-    tabindex="0"
-    role="application"
-    aria-label="Game state grid. Left or Right arrow moves between tokens; Enter or Space selects the current token."
-    @click="onCanvasClick($event)"
-    @keydown="onCanvasKeydown($event)"
-    data-testid="game-canvas-grid"
-  >Game state grid with selectable tokens; arrow keys move between tokens and Enter selects.</canvas>
+  <div class="game-canvas__scroll">
+    <canvas
+      x-ref="canvas"
+      class="game-canvas__canvas"
+      tabindex="0"
+      role="application"
+      aria-label="Game state grid. Left or Right arrow moves between tokens; Enter or Space selects the current token; plus and minus zoom, 0 resets zoom."
+      @click="onCanvasClick($event)"
+      @keydown="onCanvasKeydown($event)"
+      data-testid="game-canvas-grid"
+    >Game state grid with selectable tokens; arrow keys move between tokens and Enter selects.</canvas>
+  </div>
 
   <!-- One polite live region carries token focus/selection and diff analysis. -->
   <div
