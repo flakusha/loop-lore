@@ -23,6 +23,7 @@ import { getScheduler, startAppScheduler, } from "./cron";
 import type { Db, } from "./db";
 import { featuresForOpts, type FeatureSurface, } from "./features/surface";
 import type { TranslatorFn, } from "./i18n/types";
+import type { MessageBridge, } from "./integrations/bridge";
 import { getLogger, } from "./logger";
 import { authenticateRequest, } from "./middleware/auth";
 import {
@@ -74,6 +75,9 @@ export interface AppDeps {
   config: Config;
   /** Resolved capability surface; defaults to the config profile when absent. */
   features?: FeatureSurface;
+  /** Optional MessageBridge override for v1 routes; defaults to the
+   * config-derived MFA bridge when absent. */
+  bridge?: MessageBridge;
   /** Start the cron scheduler here (default true). Production boot passes
    * false and starts it after migrations, so no job tick can race a fresh
    * DB schema. */
@@ -342,7 +346,7 @@ export function createApp(deps: AppDeps,) {
 
   registerPlugins(app, { database, config, asyncStore, features, },);
 
-  app.use(v1Routes({ database, config, asyncStore, features, },),);
+  app.use(v1Routes({ database, config, asyncStore, features, bridge: deps.bridge, },),);
   // `all("/api/:resource/*")` here matched /api/v1/* too, causing a
   // double-prefix redirect loop (/api/v1/x → /api/v1/v1/x → 404).
 

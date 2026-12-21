@@ -24,6 +24,7 @@ import { initSmk, } from "@/crypto";
 import type { DB, } from "@/db/schema";
 import { createApp, } from "@/elysia-app";
 import { getProvider, initializeProviders, registerProvider, } from "@/generation";
+import type { MessageBridge, } from "@/integrations/bridge";
 import { createLogger, setGlobalLogger, } from "@/logger";
 import { resetSoloUserCache, } from "@/middleware/index";
 import { resetLoginRateLimiter, } from "@/routes/auth";
@@ -355,6 +356,7 @@ function mergeGeneration(base: Config["generation"], overrides: Partial<Config["
  * Create and start a test server on a random port.
  * @param overrides Optional partial config overrides (e.g. { auth: { required: true } }).
  * @param registerMock Whether to auto-register MockLLMProvider as "mock-provider" (for generation e2e).
+ * @param bridge Optional MessageBridge injected into createApp (for delivery-flow e2e).
  * Returns { url, db, config, mockProvider, close }.
  *
  * Usage:
@@ -365,6 +367,7 @@ function mergeGeneration(base: Config["generation"], overrides: Partial<Config["
 export async function createTestServer(
   overrides?: Omit<Partial<Config>, "auth"> & { auth?: Partial<Config["auth"]> },
   registerMock = false,
+  bridge?: MessageBridge,
 ): Promise<TestServer> {
   const db = createTestDb();
   // Create temp upload dir under the OS temp dir — NEVER in project dir or user home.
@@ -420,6 +423,7 @@ export async function createTestServer(
     const app = createApp({
       database: db,
       config,
+      bridge,
       handleNonApiRequest: async () => new Response("Not found", { status: 404, },),
       handleApiRequest,
     },);

@@ -9,10 +9,11 @@
  * schema validation, single-use email verification, password reset with
  * session revocation, generic unknown-token errors, and the token limiter.
  *
- * Plaintext codes are seeded through the production `issueAccountToken`
- * issuer because `createTestServer` cannot inject a MessageBridge, so the
- * request endpoints always answer 503 today (covered below; the request ->
- * deliver -> consume happy path stays blocked on that production seam).
+ * The main server runs without a MessageBridge so the request endpoints stay
+ * fail-closed (503). A second server injects a capturing fake bridge to cover
+ * the request -> deliver -> consume happy path for verification and reset;
+ * plaintext codes are also seeded through the production `issueAccountToken`
+ * issuer where delivery is not under test.
  *
  * Sessions are minted directly (see helpers/session.ts): the login endpoint
  * is rate limited per IP process-wide, so a full-suite run would otherwise
@@ -21,6 +22,8 @@
 
 import { verifyPassword, } from "@/auth/password";
 import { UserRole, } from "@/db/enums";
+import type { AdapterMessage, } from "@/integrations/adapter";
+import type { MessageBridge, } from "@/integrations/bridge";
 import {
   AccountTokenPurpose,
   hashAccountToken,
@@ -384,5 +387,192 @@ describe("Account codes + password reset E2E", () => {
 
     expect(await tokenCount(),).toBe(tokensBefore,);
     expect(await userRow(),).toEqual(userBefore,);
+  });
+});
+
+describe("Account codes + password reset E2E (injected MessageBridge)", () => {
+  let server: TestServer;
+  const sent: AdapterMessage[] = [];
+
+  const fakeBridge: MessageBridge = {
+    send(_target, message,) {
+      sent.push(message,);
+      return Promise.resolve({
+        ok: true,
+        adapter: "capture",
+        id: message.id,
+        idempotencyKey: `test-${message.id}`,
+      },);
+    },
+    onMessage() {},
+    receive() {
+      return true;
+    },
+  };
+
+  beforeAll(async () => {
+    server = await createTestServer({ auth: { required: true, }, }, false, fakeBridge,);
+    await seedUsers(server.db,);
+    await server.db
+      .updateTable("users",)
+      .set({ email: TEST_EMAIL, email_verified_at: null, },)
+      .where("id", "=", SEED.user.id,)
+      .execute();
+  },);
+
+  beforeEach(() => {
+    accountMailLimiter.clear();
+    accountTokenLimiter.clear();
+    sent.length = 0;
+  },);
+
+  afterEach(() => {
+    accountMailLimiter.clear();
+    accountTokenLimiter.clear();
+  },);
+
+  afterAll(async () => {
+    if (server) { await server.close(); }
+  },);
+
+  test("verification request delivers a 64-hex code that verifies the email once", async () => {
+    const session = await createTestSession(server.db, SEED.user.id, UserRole.User,);
+    const before = (await server.db.selectFrom("account_tokens",).select("id",).execute()).length;
+
+    const requested = await postJson(
+      server,
+      "/api/v1/auth/email/verify/request",
+      { email: TEST_EMAIL, },
+      session,
+    );
+
+    expect(requested.status,).toBe(200,);
+    expect(requested.body.ok,).toBe(true,);
+    expect(sent.length,).toBe(1,);
+
+    const message = sent[0];
+    expect(message?.target,).toBe(TEST_EMAIL,);
+    const code = message?.body.match(/[a-f0-9]{64}/,)?.[0] ?? "";
+    expect(code,).toMatch(/^[a-f0-9]{64}$/,);
+
+    const tokenRow = await server.db
+      .selectFrom("account_tokens",)
+      .select(["consumed_at", "purpose",],)
+      .where("token_hash", "=", hashAccountToken(code,),)
+      .executeTakeFirst();
+
+    expect(tokenRow?.purpose,).toBe(AccountTokenPurpose.VerifyEmail,);
+    expect(tokenRow?.consumed_at,).toBeNull();
+
+    const afterRequest = (await server.db.selectFrom("account_tokens",).select("id",).execute()).length;
+    expect(afterRequest,).toBe(before + 1,);
+
+    const verified = await postJson(server, "/api/v1/auth/email/verify", { token: code, }, session,);
+    expect(verified.status,).toBe(200,);
+    expect(verified.body.ok,).toBe(true,);
+
+    const user = await server.db
+      .selectFrom("users",)
+      .select(["email_verified_at",],)
+      .where("id", "=", SEED.user.id,)
+      .executeTakeFirst();
+
+    expect(typeof user?.email_verified_at,).toBe("number",);
+
+    const consumedRow = await server.db
+      .selectFrom("account_tokens",)
+      .select(["consumed_at",],)
+      .where("token_hash", "=", hashAccountToken(code,),)
+      .executeTakeFirst();
+
+    expect(consumedRow?.consumed_at,).not.toBeNull();
+
+    const replay = await postJson(server, "/api/v1/auth/email/verify", { token: code, }, session,);
+    expect(replay.status,).toBe(400,);
+    expect(replay.body.code,).toBe("BAD_REQUEST",);
+  });
+
+  test("password forgot delivers a 64-hex code that resets the password once", async () => {
+    const session = await createTestSession(server.db, SEED.user.id, UserRole.User,);
+    const before = await server.db
+      .selectFrom("users",)
+      .select(["secret_hash",],)
+      .where("id", "=", SEED.user.id,)
+      .executeTakeFirst();
+
+    const oldHash = before?.secret_hash ?? "";
+    expect(oldHash.length,).toBeGreaterThan(0,);
+
+    const requested = await postJson(
+      server,
+      "/api/v1/auth/password/forgot",
+      { email: TEST_EMAIL, },
+      session,
+    );
+
+    expect(requested.status,).toBe(200,);
+    expect(requested.body.ok,).toBe(true,);
+    expect(sent.length,).toBe(1,);
+
+    const message = sent[0];
+    expect(message?.target,).toBe(TEST_EMAIL,);
+    const code = message?.body.match(/[a-f0-9]{64}/,)?.[0] ?? "";
+    expect(code,).toMatch(/^[a-f0-9]{64}$/,);
+
+    const tokenRow = await server.db
+      .selectFrom("account_tokens",)
+      .select(["consumed_at", "purpose",],)
+      .where("token_hash", "=", hashAccountToken(code,),)
+      .executeTakeFirst();
+
+    expect(tokenRow?.purpose,).toBe(AccountTokenPurpose.ResetPassword,);
+    expect(tokenRow?.consumed_at,).toBeNull();
+
+    const reset = await postJson(
+      server,
+      "/api/v1/auth/password/reset",
+      { token: code, password: "new-password-e2e", },
+      session,
+    );
+
+    expect(reset.status,).toBe(200,);
+    expect(reset.body.ok,).toBe(true,);
+
+    const updated = await server.db
+      .selectFrom("users",)
+      .select(["secret_hash",],)
+      .where("id", "=", SEED.user.id,)
+      .executeTakeFirst();
+
+    const newHash = updated?.secret_hash ?? "";
+    expect(newHash,).not.toBe(oldHash,);
+    expect(await verifyPassword("new-password-e2e", newHash,),).toBe(true,);
+
+    const sessions = await server.db
+      .selectFrom("sessions",)
+      .select("id",)
+      .where("user_id", "=", SEED.user.id,)
+      .execute();
+
+    expect(sessions.length,).toBe(0,);
+
+    const consumedRow = await server.db
+      .selectFrom("account_tokens",)
+      .select(["consumed_at",],)
+      .where("token_hash", "=", hashAccountToken(code,),)
+      .executeTakeFirst();
+
+    expect(consumedRow?.consumed_at,).not.toBeNull();
+
+    const fresh = await createTestSession(server.db, SEED.user.id, UserRole.User,);
+    const replay = await postJson(
+      server,
+      "/api/v1/auth/password/reset",
+      { token: code, password: "another-password", },
+      fresh,
+    );
+
+    expect(replay.status,).toBe(400,);
+    expect(replay.body.code,).toBe("BAD_REQUEST",);
   });
 });
