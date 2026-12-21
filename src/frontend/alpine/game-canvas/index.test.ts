@@ -262,7 +262,19 @@ test("a token resolving a zone posts travel once; a redraw does not repeat it", 
     if (url.includes("/vn-choices?sceneIndex=",)) { return Response.json({ choices: [], },); }
     if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
     if (url.includes("/zone-at?",)) { return Response.json({ data: { id: "z1", locationId: "loc-b", }, },); }
-    if (url.endsWith("/game-state",)) { return Response.json(component.gameState,); }
+    if (url.endsWith("/canvas-scene",)) {
+      return Response.json({
+        schemaVersion: 1,
+        chatId: "chat-1",
+        binding: null,
+        map: null,
+        zones: [],
+        state: component.gameState?.state ?? null,
+        analysis: component.gameState?.analysis ?? null,
+        objects: [],
+      },);
+    }
+
     return Response.json({ ok: true, },);
   },);
 
@@ -307,14 +319,34 @@ async function makeBoundComponent(): Promise<GameCanvasComponent> {
   return component;
 }
 
-/** Serve the bound payload; `zonesStatus` drives the zone-read outcome. */
-function serveBound(zonesStatus = 200,): void {
+/** Build a CanvasScene response bound to map-1 by default. */
+function boundScene(overrides: Record<string, unknown> = {},): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    chatId: "chat-1",
+    binding: { mapId: "map-1", originX: 0, originY: 0, cellSize: 2, },
+    map: {
+      id: "map-1",
+      name: "Overworld",
+      width: 20,
+      height: 16,
+      tileAssetId: null,
+      tileUrl: null,
+    },
+    zones: [boundZone,],
+    state: boundPayload.state,
+    analysis: boundPayload.analysis,
+    objects: [],
+    ...overrides,
+  };
+}
+/** Serve the bound scene; `sceneStatus` drives the scene-read outcome. */
+function serveBound(sceneStatus = 200,): void {
   apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/game-state",)) { return Response.json({ data: boundPayload, },); }
-    if (url.endsWith("/zones",)) {
-      return zonesStatus === 200
-        ? Response.json({ data: [boundZone,], },)
-        : new Response(null, { status: zonesStatus, },);
+    if (url.endsWith("/canvas-scene",)) {
+      return sceneStatus === 200
+        ? Response.json(boundScene(),)
+        : new Response(null, { status: sceneStatus, },);
     }
 
     if (url.includes("/zone-at?",)) { return Response.json({ data: { id: "z1", locationId: "loc-b", }, },); }
@@ -348,7 +380,7 @@ test("a bound state draws zones behind tokens and a bare-ground click resolves t
   expect(component.selected,).toBeNull();
 });
 
-test("a failed zone read keeps the last good layer", async () => {
+test("a failed scene read keeps the last good layer", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeBoundComponent();
   serveBound();
@@ -358,22 +390,20 @@ test("a failed zone read keeps the last good layer", async () => {
   serveBound(500,);
   await component.refresh();
   expect(component.zones,).toEqual([boundZone,],);
+  expect(component.error,).toBe("Game state load failed (500)",);
 });
 
-test("a served binding draws zones behind a bare grid", async () => {
+test("refresh consumes canvas-scene in one fetch and draws zones behind a bare grid", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeBoundComponent();
-  apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/game-state",)) {
-      return Response.json({
-        data: { ...boundPayload, state: { grid: boundPayload.state.grid, entities: [], }, },
+  apiFetchMock.mockImplementation(async (url: string,) =>
+    url.endsWith("/canvas-scene",)
+      ? Response.json(boundScene({
         binding: { mapId: "map-1", originX: 0, originY: 0, cellSize: 1, },
-      },);
-    }
-
-    if (url.endsWith("/zones",)) { return Response.json({ data: [boundZone,], },); }
-    return Response.json({ ok: true, },);
-  },);
+        state: { grid: boundPayload.state.grid, entities: [], },
+      },),)
+      : Response.json({ ok: true, },)
+  );
 
   await component.refresh();
 
@@ -383,14 +413,30 @@ test("a served binding draws zones behind a bare grid", async () => {
     transform: { originX: 0, originY: 0, cellSize: 1, },
   },);
 
-  expect(apiFetchMock.mock.calls.some(([url,],) => url.includes("/maps/map-1/zones",)),).toBe(true,);
+  expect(drawSceneMock.mock.calls.at(-1,)?.[8],).toBeNull();
+  expect(apiFetchMock.mock.calls.map(([url,],) => url),).toEqual(["/api/v1/chats/chat-1/canvas-scene",],);
 });
+test("a failed scene read keeps the last good layer", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeBoundComponent();
+  serveBound();
+  await component.refresh();
+  expect(component.zones.length,).toBe(1,);
 
+  serveBound(500,);
+  await component.refresh();
+  expect(component.zones,).toEqual([boundZone,],);
+  expect(component.error,).toBe("Game state load failed (500)",);
+});
 test("a malformed binding degrades to the bare grid without blanking", async () => {
   const component = await makeBoundComponent();
   apiFetchMock.mockImplementation(async (url: string,) =>
-    url.endsWith("/game-state",)
-      ? Response.json({ data: { ...boundPayload, state: { ...boundPayload.state, cellSize: 0, }, }, },)
+    url.endsWith("/canvas-scene",)
+      ? Response.json(boundScene({
+        binding: null,
+        zones: [],
+        state: { ...boundPayload.state, cellSize: 0, },
+      },),)
       : Response.json({ ok: true, },)
   );
 
@@ -403,14 +449,11 @@ test("a malformed binding degrades to the bare grid without blanking", async () 
 test("a bound grid wider than the render cap shows an explicit unsupported state", async () => {
   const component = await makeBoundComponent();
   apiFetchMock.mockImplementation(async (url: string,) =>
-    url.endsWith("/game-state",)
-      ? Response.json({
-        data: {
-          ...boundPayload,
-          state: { ...boundPayload.state, grid: { width: 100, height: 8, }, },
-        },
-      },)
-      : Response.json({ data: [boundZone,], },)
+    url.endsWith("/canvas-scene",)
+      ? Response.json(boundScene({
+        state: { ...boundPayload.state, grid: { width: 100, height: 8, }, },
+      },),)
+      : Response.json({ ok: true, },)
   );
 
   drawSceneMock.mockClear();
@@ -421,6 +464,57 @@ test("a bound grid wider than the render cap shows an explicit unsupported state
   expect(String(drawPlaceholderMock.mock.calls.at(-1,)?.[4],),).toContain("too large",);
 });
 
+test("a scene tile URL loads once and draws under the grid; an absent tile draws none", async () => {
+  const globalRecord = globalThis as Record<string, unknown>;
+  const originalImage = globalRecord.Image;
+  const created: { image: FakeImage | null } = { image: null, };
+  class FakeImage {
+    src = "";
+    onload: (() => void) | null = null;
+    constructor() {
+      created.image = this;
+    }
+  }
+
+  try {
+    currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+    const component = await makeBoundComponent();
+    globalRecord.Image = FakeImage;
+    apiFetchMock.mockImplementation(async (url: string,) =>
+      url.endsWith("/canvas-scene",)
+        ? Response.json(boundScene({
+          map: {
+            id: "map-1",
+            name: "Overworld",
+            width: 20,
+            height: 16,
+            tileAssetId: "tile-1",
+            tileUrl: "/api/v1/assets/tile-1/raw?expires=1&sig=s",
+          },
+        },),)
+        : Response.json({ ok: true, },)
+    );
+
+    await component.refresh();
+    expect(created.image?.src,).toBe("/api/v1/assets/tile-1/raw?expires=1&sig=s",);
+    expect(drawSceneMock.mock.calls.at(-1,)?.[8],).toBeNull();
+
+    created.image?.onload?.();
+    expect(drawSceneMock.mock.calls.at(-1,)?.[8],).toBe(created.image,);
+    expect(toastMock.mock.calls.length,).toBe(0,);
+
+    apiFetchMock.mockImplementation(async (url: string,) =>
+      url.endsWith("/canvas-scene",)
+        ? Response.json(boundScene(),)
+        : Response.json({ ok: true, },)
+    );
+
+    await component.refresh();
+    expect(drawSceneMock.mock.calls.at(-1,)?.[8],).toBeNull();
+  } finally {
+    globalRecord.Image = originalImage;
+  }
+});
 test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);
@@ -591,8 +685,16 @@ test("keydown maps +/−/0 to zoom steps and reset", async () => {
 });
 
 test("a successful refresh announces the diff analysis", async () => {
-  // The game-state route serves the snapshot inside the { data } envelope.
-  apiFetchMock.mockImplementation(async () => Response.json({ data: SCENE, },));
+  apiFetchMock.mockImplementation(async () =>
+    Response.json(boundScene({
+      binding: null,
+      map: null,
+      zones: [],
+      state: SCENE.state,
+      analysis: SCENE.analysis,
+    },),)
+  );
+
   const component = makeComponent(new FakeRoot(),);
   await component.init();
 

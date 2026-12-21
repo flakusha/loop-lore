@@ -31,8 +31,8 @@ export interface GameCanvasItem {
 
 /** Latest-state API payload consumed by the canvas. */
 export interface GameStateBody {
-  messageId: string;
-  createdAt: string;
+  messageId?: string;
+  createdAt?: string;
   state: {
     grid: { width: number; height: number };
     entities: GameCanvasEntity[];
@@ -174,6 +174,7 @@ function drawZones(
  * @param selectedId - id of the selected entity, or null
  * @param dpr - device pixel ratio (1 = no scaling)
  * @param layer - optional zone layer drawn behind the tokens
+ * @param tileImage - optional loaded map tile drawn below grid and zones
  * @returns nothing
  */
 export function drawScene(
@@ -185,6 +186,7 @@ export function drawScene(
   selectedId: string | null,
   dpr: number,
   layer?: DrawZoneLayer,
+  tileImage?: CanvasImageSource | null,
 ): void {
   const { entities, items, caption, } = state;
   const canvas = ctx.canvas;
@@ -192,6 +194,7 @@ export function drawScene(
   const cssHeight = rows * cell;
   sizeBackingStore(canvas, ctx, cssWidth, cssHeight, dpr,);
   ctx.clearRect(0, 0, cssWidth, cssHeight,);
+  if (tileImage) { ctx.drawImage(tileImage, 0, 0, cssWidth, cssHeight,); }
 
   // Grid lines.
   ctx.strokeStyle = "#e5e7eb";

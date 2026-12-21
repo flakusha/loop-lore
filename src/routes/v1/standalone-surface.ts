@@ -27,6 +27,7 @@ import { createMcpRoutes, } from "../../integrations/loop-lore-facade/mcp/routes
 import { createFacadeRoutes, } from "../../integrations/loop-lore-facade/routes";
 import { createMcpHttpRoutes, } from "../../integrations/mcp/http-server";
 import { agencyRoutes, } from "../agency";
+import { canvasSceneRoutes, } from "../canvas-scene";
 import { configMenuRoutes, } from "../config-menu";
 import { gameStateRoutes, } from "../game-state";
 import { locationExplorerRoutes, } from "../location-explorer";
@@ -60,6 +61,7 @@ export function standaloneSurface(opts: RegisterPluginsOpts,) {
       .use(agencyRoutes({ database: handleOpts.database, }, prefix,),)
       .use(locationExplorerRoutes(handleOpts, prefix,),)
       .use(gameStateRoutes(handleOpts, prefix,),)
+      .use(canvasSceneRoutes(handleOpts, prefix,),)
       .use(storyOrchestrationRoutes(handleOpts, prefix,),)
       .use(configMenuRoutes({ database: handleOpts.database, }, prefix,),)
       .use(omniSearchRoutes({ database: handleOpts.database, config, }, prefix,),)

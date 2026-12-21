@@ -48,6 +48,8 @@ export interface RenderInput {
   ctx: CanvasRenderingContext2D;
   payload: GameStateBody | null;
   zones: CanvasZone[];
+  /** Loaded tile image drawn under zones; absent/null keeps the bare grid. */
+  tileImage?: CanvasImageSource | null;
   selectedId: string | null;
   cell: number;
   dpr: number;
@@ -61,7 +63,7 @@ export interface RenderInput {
  * @returns nothing
  */
 export function renderScene(input: RenderInput,): void {
-  const { canvas, ctx, payload, zones, selectedId, cell, dpr, maxWidth, } = input;
+  const { canvas, ctx, payload, zones, tileImage, selectedId, cell, dpr, maxWidth, } = input;
   if (!payload) {
     drawPlaceholder(canvas, ctx, dpr, maxWidth,);
     return;
@@ -87,5 +89,15 @@ export function renderScene(input: RenderInput,): void {
 
   const cols = Math.min(payload.state.grid.width, MAX_RENDER_CELLS,);
   const rows = Math.min(payload.state.grid.height, MAX_RENDER_CELLS,);
-  drawScene(ctx, payload.state, cols, rows, cell, selectedId, dpr, transform ? { zones, transform, } : undefined,);
+  drawScene(
+    ctx,
+    payload.state,
+    cols,
+    rows,
+    cell,
+    selectedId,
+    dpr,
+    transform ? { zones, transform, } : undefined,
+    tileImage,
+  );
 }

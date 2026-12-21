@@ -21,11 +21,22 @@ interface CtxCalls {
   fillText: unknown[][];
   fillRect: number[][];
   arc: number[][];
+  drawImage: unknown[][];
+  order: string[];
 }
 
 /** Canvas stub: real width/height attrs plus a CSS-px style box. */
 function stubCanvas() {
-  const calls: CtxCalls = { setTransform: [], clearRect: [], fillText: [], fillRect: [], arc: [], };
+  const calls: CtxCalls = {
+    setTransform: [],
+    clearRect: [],
+    fillText: [],
+    fillRect: [],
+    arc: [],
+    drawImage: [],
+    order: [],
+  };
+
   const noop = () => undefined;
   const ctx = {
     canvas: null as unknown as { width: number; height: number; style: Record<string, string> },
@@ -40,6 +51,11 @@ function stubCanvas() {
     },
     fillRect: (...args: number[]) => {
       calls.fillRect.push(args,);
+      calls.order.push("fillRect",);
+    },
+    drawImage: (...args: unknown[]) => {
+      calls.drawImage.push(args,);
+      calls.order.push("drawImage",);
     },
     strokeRect: noop,
     strokeStyle: "",
@@ -132,6 +148,30 @@ describe("drawScene zone layer", () => {
     expect(calls.fillRect[0],).toEqual([48, 24, 24, 24,],);
     // Token centre of cell (2,1) sits inside that rectangle.
     expect(calls.arc[0]?.slice(0, 2,),).toEqual([60, 36,],);
+  });
+});
+
+describe("drawScene map tile", () => {
+  test("draws a loaded tile below zones across the full CSS box", () => {
+    const { ctx, calls, } = stubCanvas();
+    const tile = { width: 64, height: 64, } as unknown as CanvasImageSource;
+    const layer = {
+      zones: [{ id: "z1", name: "Gate", x: 0, y: 0, width: 2, height: 2, locationId: null, },],
+      transform: { originX: 0, originY: 0, cellSize: 1, },
+    };
+
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null, 1, layer, tile,);
+
+    expect(calls.drawImage,).toEqual([[tile, 0, 0, 240, 192,],],);
+    expect(calls.order[0],).toBe("drawImage",);
+    expect(calls.order[1],).toBe("fillRect",);
+  });
+
+  test("draws no image when the tile is absent", () => {
+    const { ctx, calls, } = stubCanvas();
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null, 1,);
+
+    expect(calls.drawImage,).toEqual([],);
   });
 });
 

@@ -32,6 +32,7 @@ export * from "./character-relations";
 export * from "./story-items";
 export * from "./lore";
 export * from "./world-state";
+export * from "./canvas-scene";
 export * from "./world-setup";
 export * from "./wardrobe";
 export * from "./api-keys";

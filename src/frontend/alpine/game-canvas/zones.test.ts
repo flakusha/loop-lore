@@ -3,7 +3,7 @@
 
 /**
  * Tests for frontend/alpine/game-canvas/zones.ts — chat world reads and the
- * zone layer fetch, with the world-route fetch mocked out (no network).
+ * single-request CanvasScene fetch, with the API fetch mocked out (no network).
  */
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
@@ -16,13 +16,22 @@ if (ISOLATED) {
 }
 
 // A static import would evaluate the module before the mock.module registration.
-const { fetchMapZones, loadZoneLayer, readChatWorld, } = await import("./zones");
+const { fetchCanvasScene, readChatWorld, } = await import("./zones");
 
 const realAlpine = (globalThis as Record<string, unknown>).Alpine;
 
-function okZones() {
+function okScene() {
   return new Response(
-    JSON.stringify({ data: [{ id: "z1", name: "Gate", x: 0, y: 0, width: 2, height: 2, locationId: null, },], },),
+    JSON.stringify({
+      schemaVersion: 1,
+      chatId: "c1",
+      binding: null,
+      map: null,
+      zones: [{ id: "z1", name: "Gate", x: 0, y: 0, width: 2, height: 2, locationId: null, },],
+      state: null,
+      analysis: null,
+      objects: [],
+    },),
     {
       status: 200,
       headers: { "Content-Type": "application/json", },
@@ -60,59 +69,48 @@ describeOrSkip("readChatWorld", () => {
   });
 },);
 
-describeOrSkip("fetchMapZones", () => {
-  test("hits the map zones route and returns the zones", async () => {
-    apiFetchMock.mockImplementation(async () => okZones());
-    const zones = await fetchMapZones("w 1", "m/2", () => false,);
-    expect(zones,).toEqual([{ id: "z1", name: "Gate", x: 0, y: 0, width: 2, height: 2, locationId: null, },],);
+describeOrSkip("fetchCanvasScene", () => {
+  test("hits the canvas-scene route once and returns the scene", async () => {
+    apiFetchMock.mockImplementation(async () => okScene());
+    const result = await fetchCanvasScene("chat/1", () => false,);
+    expect(result.status,).toBe("ok",);
+    if (result.status === "ok") {
+      expect(result.scene.zones,).toEqual([
+        { id: "z1", name: "Gate", x: 0, y: 0, width: 2, height: 2, locationId: null, },
+      ],);
+    }
+
+    expect(apiFetchMock.mock.calls.length,).toBe(1,);
     const [url, init,] = apiFetchMock.mock.calls[0] ?? [];
-    expect(url,).toBe("/api/v1/worlds/w%201/maps/m%2F2/zones",);
+    expect(url,).toBe("/api/v1/chats/chat%2F1/canvas-scene",);
     expect((init?.headers as unknown as Record<string, string>).Accept,).toBe("application/json",);
+    expect((init as unknown as { allowNon2xx?: boolean } | undefined)?.allowNon2xx,).toBe(true,);
   });
 
-  test("keeps the last good layer on a failed read", async () => {
-    expect(await fetchMapZones("w1", "m1", () => false,),).toBeNull();
+  test("classifies 404 as not-found", async () => {
+    expect(await fetchCanvasScene("c1", () => false,),).toEqual({ status: "not-found", },);
+  });
+
+  test("classifies other HTTP failures with their status", async () => {
+    apiFetchMock.mockImplementation(async () => new Response(null, { status: 500, },));
+    expect(await fetchCanvasScene("c1", () => false,),).toEqual({ status: "http-error", httpStatus: 500, },);
   });
 
   test("drops a late response after a swap", async () => {
-    apiFetchMock.mockImplementation(async () => okZones());
-    expect(await fetchMapZones("w1", "m1", () => true,),).toBeNull();
+    apiFetchMock.mockImplementation(async () => okScene());
+    expect(await fetchCanvasScene("c1", () => true,),).toEqual({ status: "destroyed", },);
   });
 
-  test("drops a body without a zone list", async () => {
-    apiFetchMock.mockImplementation(async () => new Response("{}", { status: 200, },));
-    expect(await fetchMapZones("w1", "m1", () => false,),).toBeNull();
+  test("classifies a malformed body as malformed", async () => {
+    apiFetchMock.mockImplementation(async () => new Response("null", { status: 200, },));
+    expect(await fetchCanvasScene("c1", () => false,),).toEqual({ status: "malformed", },);
   });
 
-  test("drops a thrown fetch", async () => {
+  test("classifies a thrown fetch as failed with its message", async () => {
     apiFetchMock.mockImplementation(async () => {
       throw new Error("down",);
     },);
 
-    expect(await fetchMapZones("w1", "m1", () => false,),).toBeNull();
-  });
-},);
-
-describeOrSkip("loadZoneLayer", () => {
-  test("draws nothing when the state has no map binding", async () => {
-    expect(await loadZoneLayer({}, () => false,),).toEqual([],);
-    expect(apiFetchMock.mock.calls.length,).toBe(0,);
-  });
-
-  test("keeps the last good layer when no world is bound", async () => {
-    delete (globalThis as Record<string, unknown>).Alpine;
-    expect(await loadZoneLayer({ mapId: "m1", }, () => false,),).toBeNull();
-    expect(apiFetchMock.mock.calls.length,).toBe(0,);
-  });
-
-  test("delegates a bound map to the zones route", async () => {
-    (globalThis as Record<string, unknown>).Alpine = {
-      store: () => ({ currentChat: { world_id: "w1", current_location_id: "l1", }, }),
-    };
-
-    apiFetchMock.mockImplementation(async () => okZones());
-    const zones = await loadZoneLayer({ mapId: "m1", }, () => false,);
-    expect(zones?.length,).toBe(1,);
-    expect(String(apiFetchMock.mock.calls[0]?.[0] ?? "",),).toContain("/api/v1/worlds/w1/maps/m1/zones",);
+    expect(await fetchCanvasScene("c1", () => false,),).toEqual({ status: "failed", message: "down", },);
   });
 },);

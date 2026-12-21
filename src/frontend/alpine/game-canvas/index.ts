@@ -13,15 +13,13 @@
  */
 
 import { parseGridTransform, } from "../../../game-state/grid-transform";
-import { safeResponseJson, } from "../../../utils";
-import { apiFetch, } from "../htmx";
 import { activeChatId, } from "../story-state/derived";
 import { clampCell, describeAnalysis, describeToken, } from "./a11y";
 import { pointerToPixels, resolveAt, } from "./click";
 import type { GameCanvasEntity, GameStateBody, } from "./draw";
 import { containerWidth, MAX_RENDER_CELLS, renderScene, } from "./render";
 import { createCanvasWriteback, } from "./writeback";
-import { type CanvasZone, loadZoneLayer, } from "./zones";
+import { type CanvasSceneMap, type CanvasZone, fetchCanvasScene, } from "./zones";
 
 const POLL_INTERVAL_MS = 15_000;
 const MIN_CELL = 16;
@@ -114,10 +112,39 @@ export interface GameCanvasComponent {
   // would draw into a swapped-in canvas.
   let root: HTMLElement | null = null;
   let destroyed = false;
+  // Loaded map tile image, cached by asset id so re-minted signed URLs on
+  // each poll never re-fetch/replace the same map background.
+  let tileKey: string | null = null;
+  let tileImage: CanvasImageSource | null = null;
   // Alpine's reactive proxy for this component; mutate through it so
   // x-show bindings update (raw `component` mutations bypass reactivity).
   let reactive: GameCanvasComponent = null as unknown as GameCanvasComponent;
   const writeSelection = createCanvasWriteback(() => destroyed);
+  /**
+   * Load the bound map tile when the map/asset changes. Absent/unchanged
+   * maps keep the current image (or none) without any error surface.
+   * @param map - bound map from the scene, or null when unbound
+   * @returns {void}
+   */
+  const syncTile = (map: CanvasSceneMap | null,): void => {
+    const url = map?.tileUrl ?? null;
+    const key = url ? map?.tileAssetId ?? url : null;
+    if (key === tileKey) { return; }
+    tileKey = key;
+    tileImage = null;
+    if (!key || !url) { return; }
+    const ImageCtor = (globalThis as { Image?: new() => HTMLImageElement }).Image;
+    if (typeof ImageCtor !== "function") { return; }
+    const img = new ImageCtor();
+    img.onload = () => {
+      if (destroyed || tileKey !== key) { return; }
+      tileImage = img;
+      component._draw();
+    };
+
+    img.src = url;
+  };
+
   /**
    * Hand a drawn-space point to the server-owned writeback. A token hit
    * resolves its own cell; bare ground resolves the clicked cell through the
@@ -241,6 +268,8 @@ export interface GameCanvasComponent {
     destroy(): void {
       destroyed = true;
       root = null;
+      tileKey = null;
+      tileImage = null;
       resizeObserver?.disconnect();
       resizeObserver = null;
       observedTarget = null;
@@ -281,55 +310,53 @@ export interface GameCanvasComponent {
       component.loading = true;
       component.error = null;
       try {
-        const res = await apiFetch(`/api/v1/chats/${chatId}/game-state`, {
-          headers: { Accept: "application/json", },
-          allowNon2xx: true,
-        },);
+        const result = await fetchCanvasScene(chatId, () => destroyed,);
+        if (destroyed || result.status === "destroyed") { return; }
 
-        if (destroyed) { return; }
-
-        if (res.status === 404) {
-          // No state yet for this chat — placeholder, not an error banner.
+        if (result.status === "not-found") {
+          // No scene yet for this chat — placeholder, not an error banner.
           component.gameState = null;
           component.analysis = null;
           component.selected = null;
           component.cursorIndex = -1;
+          component.zones = [];
           component.announcement = "No game state yet";
-        } else if (!res.ok) {
-          component.error = `Game state load failed (${String(res.status,)})`;
+          syncTile(null,);
+        } else if (result.status === "http-error") {
+          component.error = `Game state load failed (${String(result.httpStatus,)})`;
+        } else if (result.status === "malformed") {
+          throw new Error("Malformed JSON response",);
+        } else if (result.status === "failed") {
+          throw new Error(result.message,);
         } else {
-          const payload = await safeResponseJson(res,) as {
-            data?: GameStateBody;
-            binding?: ServedBinding | null;
-          } | null;
-
-          if (payload === null) {
-            throw new Error("Malformed JSON response",);
-          }
-
-          const data = payload.data;
-          if (data === undefined || data === null) {
-            throw new Error("Malformed JSON response",);
-          }
-
-          const body = bindSnapshot(data, payload.binding ?? null,);
-          component.gameState = body;
-          component.analysis = body.analysis ?? null;
-          // Zone layer: a failed read resolves to null and keeps the last
-          // good layer, so a poll failure never blanks the overlay.
-          const zones = await loadZoneLayer(body.state, () => destroyed,);
-          if (destroyed) { return; }
-          if (zones !== null) { component.zones = zones; }
-          // Drop a stale selection if the entity vanished from the new state.
-          if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
+          const { scene, } = result;
+          component.zones = scene.zones ?? [];
+          syncTile(scene.map,);
+          if (!scene.state) {
+            component.gameState = null;
+            component.analysis = null;
             component.selected = null;
-          }
-
-          if (component.cursorIndex >= body.state.entities.length) {
             component.cursorIndex = -1;
-          }
+            component.announcement = "No game state yet";
+          } else {
+            const body = bindSnapshot({
+              state: scene.state,
+              analysis: scene.analysis ?? { movements: [], added: [], removed: [], },
+            }, scene.binding,);
 
-          component.announcement = describeAnalysis(component.analysis,);
+            component.gameState = body;
+            component.analysis = body.analysis;
+            // Drop a stale selection if the entity vanished from the new state.
+            if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
+              component.selected = null;
+            }
+
+            if (component.cursorIndex >= body.state.entities.length) {
+              component.cursorIndex = -1;
+            }
+
+            component.announcement = describeAnalysis(component.analysis,);
+          }
         }
       } catch (error) {
         component.error = error instanceof Error ? error.message : String(error,);
@@ -521,6 +548,7 @@ export interface GameCanvasComponent {
         ctx,
         payload: component.gameState,
         zones: component.zones,
+        tileImage,
         selectedId: component.gameState?.state.entities[component.cursorIndex]?.id ?? component.selected?.id ?? null,
         cell: component._cellSize(canvas,),
         dpr: currentDpr(),

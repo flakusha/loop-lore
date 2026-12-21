@@ -2,13 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Zone layer for the in-chat canvas — map + zone reads through the existing
- * world routes (the same chat-authorized surface the click writeback uses).
- * A failed read resolves to null so the caller keeps its last good layer
- * instead of blanking the canvas.
+ * CanvasScene read model for the in-chat canvas — one fetch replaces the
+ * former game-state -> zones -> maps waterfall. The click writeback still
+ * reads the chat world binding through {@link readChatWorld}.
  */
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import type { GameStateBody, } from "./draw";
 
 /** Zone rectangle in map-tile (world) coordinates. */
 export interface CanvasZone {
@@ -44,47 +44,72 @@ export function readChatWorld(): ChatWorld {
   };
 }
 
-/**
- * Fetch every zone of one map through `GET /worlds/:worldId/maps/:mapId/zones`.
- * @param worldId - world owning the map
- * @param mapId - map whose zones are listed
- * @param isDestroyed - aborts late responses after an htmx swap
- * @returns the zones, or null when the read failed (caller keeps last good)
- */
-export async function fetchMapZones(
-  worldId: string,
-  mapId: string,
-  isDestroyed: () => boolean,
-): Promise<CanvasZone[] | null> {
-  try {
-    const res = await apiFetch(
-      `/api/v1/worlds/${encodeURIComponent(worldId,)}/maps/${encodeURIComponent(mapId,)}/zones`,
-      { headers: { Accept: "application/json", }, },
-    );
-
-    if (isDestroyed() || !res.ok) { return null; }
-    const body = await safeResponseJson(res,) as { data?: CanvasZone[] } | null;
-    if (!body || !Array.isArray(body.data,)) { return null; }
-    return body.data;
-  } catch {
-    return null;
-  }
+/** Chat grid -> map binding served by the scene. */
+export interface CanvasSceneBinding {
+  mapId: string;
+  originX: number;
+  originY: number;
+  cellSize: number;
 }
 
+/** Bound world map; `tileUrl` is a signed URL or null when no tile exists. */
+export interface CanvasSceneMap {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  tileAssetId: string | null;
+  tileUrl: string | null;
+}
+
+/** One CanvasScene view-model payload from GET /chats/:id/canvas-scene. */
+export interface CanvasScene {
+  schemaVersion: number;
+  chatId: string;
+  binding: CanvasSceneBinding | null;
+  map: CanvasSceneMap | null;
+  zones: CanvasZone[];
+  state: GameStateBody["state"] | null;
+  analysis: GameStateBody["analysis"] | null;
+  objects: unknown[];
+}
+
+/** Outcome of one scene fetch; callers branch without catching. */
+export type CanvasSceneResult =
+  | { status: "ok"; scene: CanvasScene }
+  | { status: "not-found" }
+  | { status: "destroyed" }
+  | { status: "http-error"; httpStatus: number }
+  | { status: "malformed" }
+  | { status: "failed"; message: string };
+
 /**
- * Resolve the zone layer for a freshly polled state.
- * @param state - state payload (only `mapId` is read)
- * @param isDestroyed - aborts late responses after an htmx swap
- * @returns the zones to draw, `[]` when the state has no map binding, or
- *   null when the layer could not be read (caller keeps the last good layer)
+ * Fetch the chat CanvasScene in one request.
+ * @param chatId - chat whose scene is read
+ * @param isDestroyed - drops a late response after an htmx swap
+ * @returns the parsed scene or the failure classification
  */
-export async function loadZoneLayer(
-  state: { mapId?: unknown },
+export async function fetchCanvasScene(
+  chatId: string,
   isDestroyed: () => boolean,
-): Promise<CanvasZone[] | null> {
-  const mapId = typeof state.mapId === "string" ? state.mapId : null;
-  if (!mapId) { return []; }
-  const { worldId, } = readChatWorld();
-  if (!worldId) { return null; }
-  return fetchMapZones(worldId, mapId, isDestroyed,);
+): Promise<CanvasSceneResult> {
+  try {
+    const res = await apiFetch(
+      `/api/v1/chats/${encodeURIComponent(chatId,)}/canvas-scene`,
+      { headers: { Accept: "application/json", }, allowNon2xx: true, },
+    );
+
+    if (isDestroyed()) { return { status: "destroyed", }; }
+    if (res.status === 404) { return { status: "not-found", }; }
+    if (!res.ok) { return { status: "http-error", httpStatus: res.status, }; }
+    const scene = await safeResponseJson(res,) as CanvasScene | null;
+    if (isDestroyed()) { return { status: "destroyed", }; }
+    if (!scene || typeof scene !== "object" || Array.isArray(scene,)) {
+      return { status: "malformed", };
+    }
+
+    return { status: "ok", scene, };
+  } catch (error) {
+    return { status: "failed", message: error instanceof Error ? error.message : String(error,), };
+  }
 }
