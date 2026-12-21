@@ -383,6 +383,67 @@ function selectActivePath(
   };
 }
 
+/**
+ * Repair the output parent graph in place: duplicate source ids keep the
+ * last entry, dangling/self parents become root, and cycles break at the
+ * link that would revisit an already-seen id (seen-guard point).
+ * @param pending - pending messages about to be finalized
+ * @returns the number of parent links repaired
+ */
+function repairOpenWebUiParentGraph(pending: PendingMessage[],): number {
+  const lastIndexBySourceId = new Map<string, number>();
+  pending.forEach((message, index,) => {
+    if (typeof message.sourceId === "string" && message.sourceId !== "") {
+      lastIndexBySourceId.set(message.sourceId, index,);
+    }
+  },);
+
+  const kept = pending.filter((message, index,) =>
+    typeof message.sourceId !== "string" || message.sourceId === "" ||
+    lastIndexBySourceId.get(message.sourceId,) === index
+  );
+
+  pending.splice(0, pending.length, ...kept,);
+
+  const outputIds = new Set(
+    pending.map((m,) => m.sourceId).filter((id,): id is string => typeof id === "string" && id !== ""),
+  );
+
+  let repairs = 0;
+  for (const message of pending) {
+    if (message.parentId != null && (message.parentId === message.sourceId || !outputIds.has(message.parentId,))) {
+      message.parentId = null;
+      repairs += 1;
+    }
+  }
+
+  const bySourceId = new Map(
+    pending.filter((m,) => typeof m.sourceId === "string" && m.sourceId !== "").map((m,) => [m.sourceId!, m,]),
+  );
+
+  for (let i = pending.length - 1; i >= 0; i -= 1) {
+    const start = pending[i]!;
+    if (typeof start.sourceId !== "string" || start.sourceId === "") { continue; }
+    const seen = new Set<string>([start.sourceId,],);
+    let node = start;
+    while (node.parentId != null) {
+      const parentId = node.parentId;
+      if (seen.has(parentId,)) {
+        node.parentId = null;
+        repairs += 1;
+        break;
+      }
+
+      seen.add(parentId,);
+      const parent = bySourceId.get(parentId,);
+      if (!parent) { break; }
+      node = parent;
+    }
+  }
+
+  return repairs;
+}
+
 function buildImportedChat(
   chat: ChatRow,
   records: MsgRecord[],
@@ -442,9 +503,19 @@ function buildImportedChat(
     },);
   }
 
+  const parentRepairs = repairOpenWebUiParentGraph(pending,);
+  const duplicateIds = records.length - new Set(records.map((r,) => r.id),).size;
+
   const warnings: string[] = [];
   warnings.push(`OpenWebUI source chat id: ${chat.id} (${sourceLabel})`,);
   if (pathWarning) { warnings.push(pathWarning,); }
+  if (duplicateIds > 0) { warnings.push(`${duplicateIds} duplicate message id(s) were overwritten (last wins).`,); }
+  if (parentRepairs > 0) {
+    warnings.push(
+      `${parentRepairs} message parent link(s) were repaired (missing, self, or cyclic parents set to root).`,
+    );
+  }
+
   if (emptyRoleSkipped > 0) { warnings.push(`${emptyRoleSkipped} message(s) with an empty role were skipped.`,); }
   if (sawUnsupportedBlock) { warnings.push(OPENWEBUI_UNSUPPORTED_BLOCK_WARNING,); }
   if (modelIds.size > 0) {

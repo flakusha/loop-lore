@@ -236,6 +236,119 @@ describe("normalizeChatImport — rejections", () => {
   });
 });
 
+describe("normalizeChatImport — OpenWebUI parent-graph repair", () => {
+  test("repairs a dangling parent to root and warns once", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "A", parentId: "ghost", },
+        { id: "b", role: "assistant", content: "B", parentId: "a", },
+      ],
+      currentId: "b",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",],],);
+    expect(imported.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+    expect(imported.warnings.some((w,) => w.includes("duplicate",)),).toBe(false,);
+  });
+
+  test("repairs a self-parent to root", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [{ id: "a", role: "user", content: "A", parentId: "a", },],
+      currentId: "a",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,],],);
+    expect(imported.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
+
+  test("breaks a 2-cycle at the seen-guard link", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "A", parentId: "b", },
+        { id: "b", role: "assistant", content: "B", parentId: "a", },
+      ],
+      currentId: "b",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",],],);
+    expect(imported.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
+
+  test("breaks a longer cycle at the seen-guard link", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "A", parentId: "c", },
+        { id: "b", role: "assistant", content: "B", parentId: "a", },
+        { id: "c", role: "user", content: "C", parentId: "b", },
+      ],
+      currentId: "c",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",], [
+      "c",
+      "b",
+    ],],);
+
+    expect(imported.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
+
+  test("reports duplicate ids in a messages array (last wins)", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "first", },
+        { id: "a", role: "user", content: "second", },
+        { id: "b", role: "assistant", content: "B", parentId: "a", },
+      ],
+      currentId: "b",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.content, m.parentId,]),).toEqual([["a", "second", null,], [
+      "b",
+      "B",
+      "a",
+    ],],);
+
+    expect(imported.warnings.some((w,) => w.includes("1 duplicate message id(s) were overwritten",)),).toBe(true,);
+    expect(imported.warnings.some((w,) => w.includes("parent link(s) were repaired",)),).toBe(false,);
+  });
+
+  test("reports duplicate ids and repairs dangling parent in history-map format", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      history: {
+        messages: {
+          k1: { id: "a", role: "user", content: "first", },
+          k2: { id: "a", role: "user", content: "second", parentId: "ghost", },
+          k3: { id: "b", role: "assistant", content: "B", parentId: "a", },
+        },
+        currentId: "b",
+      },
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.content, m.parentId,]),).toEqual([["a", "second", null,], [
+      "b",
+      "B",
+      "a",
+    ],],);
+
+    expect(imported.warnings.some((w,) => w.includes("1 duplicate message id(s) were overwritten",)),).toBe(true,);
+    expect(imported.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
+
+  test("leaves a valid tree's parents and warnings unchanged", () => {
+    const imported = expectOk(normalizeChatImport(JSON.stringify({
+      messages: [
+        { id: "a", role: "user", content: "A", },
+        { id: "b", role: "assistant", content: "B", parentId: "a", },
+      ],
+      currentId: "b",
+    },),),);
+
+    expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",],],);
+    expect(imported.warnings.some((w,) => w.includes("repaired",) || w.includes("duplicate",)),).toBe(false,);
+    expect(imported.skipped,).toBe(0,);
+  });
+});
+
 describe("sqlite UTC timestamps", () => {
   const ms = Date.UTC(2024, 0, 2, 3, 4, 5,);
 

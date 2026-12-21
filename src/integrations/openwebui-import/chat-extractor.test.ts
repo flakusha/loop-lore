@@ -460,8 +460,102 @@ describe("openwebui chat extractor", () => {
     expect(chat.messages.map((m,) => m.content),).toEqual(["root", "new branch",],);
     expect(chat.warnings.some((w,) => w.includes("active leaf",)),).toBe(true,);
   });
+
+  test("repairs dangling/self/cyclic row parents to root with warnings", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeBadGraphFixtureDb(dbPath,).close();
+
+    const dangling = extractBadGraphChat(dbPath, "rows-dangling",);
+    expect(dangling.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["r1", null,], ["r2", "r1",],],);
+    expect(dangling.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+
+    const selfParent = extractBadGraphChat(dbPath, "rows-self",);
+    expect(selfParent.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["s1", null,],],);
+    expect(selfParent.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+
+    const cycle2 = extractBadGraphChat(dbPath, "rows-cycle2",);
+    expect(cycle2.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["c1", null,], ["c2", "c1",],],);
+    expect(cycle2.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+
+    const cycle3 = extractBadGraphChat(dbPath, "rows-cycle3",);
+    expect(cycle3.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["t1", null,], ["t2", "t1",], [
+      "t3",
+      "t2",
+    ],],);
+
+    expect(cycle3.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
+
+  test("reports duplicate blob ids (last wins) and repairs history-map dangling parent", () => {
+    dir = makeTmpRoot();
+    const dbPath = path.join(dir, "webui.db",);
+    makeBadGraphFixtureDb(dbPath,).close();
+
+    const dupArray = extractBadGraphChat(dbPath, "blob-dup",);
+    expect(dupArray.messages.map((m,) => [m.sourceId, m.content, m.parentId,]),).toEqual([["a", "second", null,], [
+      "b",
+      "B",
+      "a",
+    ],],);
+
+    expect(dupArray.warnings.some((w,) => w.includes("1 duplicate message id(s) were overwritten",)),).toBe(true,);
+    expect(dupArray.warnings.some((w,) => w.includes("legacy_blob",)),).toBe(true,);
+
+    const histDup = extractBadGraphChat(dbPath, "blob-hist",);
+    expect(histDup.messages.map((m,) => [m.sourceId, m.content, m.parentId,]),).toEqual([["a", "second", null,], [
+      "b",
+      "B",
+      "a",
+    ],],);
+
+    expect(histDup.warnings.some((w,) => w.includes("1 duplicate message id(s) were overwritten",)),).toBe(true,);
+    expect(histDup.warnings.some((w,) => w.includes("1 message parent link(s) were repaired",)),).toBe(true,);
+  });
 });
 
+/** Extract one chat from the bad-graph fixture DB. */
+function extractBadGraphChat(dbPath: string, chatId: string,) {
+  const extracted = extractOpenWebUiChatsFromSnapshot(dbPath, { chatIds: [chatId,], },);
+  const chat = extracted.chats[0];
+  if (!chat) { throw new Error(`expected chat ${chatId}`,); }
+  return chat;
+}
+
+/** Fixture with dangling/self/cyclic parents (rows) and duplicate ids (blobs). */
+function makeBadGraphFixtureDb(dbPath: string,): Database {
+  const db = new Database(dbPath,);
+  db.exec(`
+    CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);
+    INSERT INTO alembic_version (version_num) VALUES ('3b7e1c9a5f20');
+    CREATE TABLE chat (
+      id TEXT PRIMARY KEY, user_id TEXT, title TEXT, chat TEXT, meta TEXT,
+      folder_id TEXT, current_message_id TEXT, created_at INTEGER, updated_at INTEGER
+    );
+    CREATE TABLE chat_message (
+      id TEXT PRIMARY KEY, chat_id TEXT, role TEXT, parent_id TEXT,
+      content TEXT, output TEXT, model_id TEXT, created_at INTEGER
+    );
+    INSERT INTO chat (id, title, chat, current_message_id) VALUES
+      ('rows-dangling', 'Dangling', '{}', 'r2'),
+      ('rows-self', 'Self', '{}', 's1'),
+      ('rows-cycle2', 'Cycle2', '{}', 'c2'),
+      ('rows-cycle3', 'Cycle3', '{}', 't3'),
+      ('blob-dup', 'BlobDup', '{"messages":[{"id":"a","role":"user","content":"first"},{"id":"a","role":"user","content":"second"},{"id":"b","role":"assistant","content":"B","parentId":"a"}],"currentId":"b"}', NULL),
+      ('blob-hist', 'BlobHist', '{"history":{"messages":{"k1":{"id":"a","role":"user","content":"first"},"k2":{"id":"a","role":"user","content":"second","parentId":"ghost"},"k3":{"id":"b","role":"assistant","content":"B","parentId":"a"}},"currentId":"b"}}', NULL);
+    INSERT INTO chat_message (id, chat_id, role, parent_id, content, created_at) VALUES
+      ('r1', 'rows-dangling', 'user', 'ghost', '"R1"', 1710000001),
+      ('r2', 'rows-dangling', 'assistant', 'r1', '"R2"', 1710000002),
+      ('s1', 'rows-self', 'user', 's1', '"S1"', 1710000011),
+      ('c1', 'rows-cycle2', 'user', 'c2', '"C1"', 1710000021),
+      ('c2', 'rows-cycle2', 'assistant', 'c1', '"C2"', 1710000022),
+      ('t1', 'rows-cycle3', 'user', 't3', '"T1"', 1710000031),
+      ('t2', 'rows-cycle3', 'assistant', 't1', '"T2"', 1710000032),
+      ('t3', 'rows-cycle3', 'user', 't2', '"T3"', 1710000033);
+  `,);
+
+  return db;
+}
 /** Normalized-schema fixture whose contents exercise every readMessageContent shape. */
 function makeArrayContentFixtureDb(dbPath: string,): Database {
   const db = new Database(dbPath,);
