@@ -71,7 +71,8 @@ export async function resolveAssetRagScope(
 
 /**
  * Re-stamp an asset_text document's scope from current links (link/unlink
- * paths): scope-only update, no re-embed. No-op when no document exists.
+ * paths): scope-only update, no re-embed. No-op when no document exists or
+ * the resolved scope already equals the stored scope.
  * @param database - request-scoped Kysely handle
  * @param asset - asset identity fields
  */
@@ -80,12 +81,28 @@ export async function restampAssetRagScope(
   asset: Pick<AssetRecord, "id" | "owner_id">,
 ): Promise<void> {
   const scope = await resolveAssetRagScope(database, asset,);
+  const userId = scope.userId ?? null;
+  const worldId = scope.worldId ?? null;
+  const chatId = scope.chatId ?? null;
+  const existing = await database.selectFrom("rag_documents",)
+    .select(["scope_user_id", "scope_world_id", "scope_chat_id",],)
+    .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,)
+    .where("source_id", "=", asset.id,)
+    .executeTakeFirst();
+  if (!existing) { return; }
+  if (
+    (existing.scope_user_id ?? null) === userId &&
+    (existing.scope_world_id ?? null) === worldId &&
+    (existing.scope_chat_id ?? null) === chatId
+  ) {
+    return;
+  }
   await database
     .updateTable("rag_documents",)
     .set({
-      scope_user_id: scope.userId ?? null,
-      scope_world_id: scope.worldId ?? null,
-      scope_chat_id: scope.chatId ?? null,
+      scope_user_id: userId,
+      scope_world_id: worldId,
+      scope_chat_id: chatId,
       updated_at: Date.now(),
     },)
     .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,)

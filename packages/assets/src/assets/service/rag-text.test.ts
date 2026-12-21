@@ -428,7 +428,7 @@ describeReal("asset_text scope resolution, restamp and removal", () => {
     }
   });
 
-  test("restampAssetRagScope: an unchanged scope still writes the row in place (updated_at refresh)", async () => {
+  test("restampAssetRagScope: an unchanged scope is a true no-op (row byte-identical)", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
       const { assetId, ownerId, } = await seedAsset(db, "restamp-same",);
@@ -440,20 +440,19 @@ describeReal("asset_text scope resolution, restamp and removal", () => {
       expect(afterFirst?.updated_at,).toBeGreaterThan(1000,);
 
       // Reset the timestamp to a known-past value; a second identical restamp
-      // still updates the row in place (scope-only write, no change detection).
+      // is a true no-op: the row, updated_at included, is byte-identical.
       await db.updateTable("rag_documents",).set({ updated_at: 1000, },)
         .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,).where("source_id", "=", assetId,).execute();
-      const beforeSecond = Date.now();
+      const beforeSecond = await ragDocFor(db, assetId,);
       await restampAssetRagScope(db, { id: assetId, owner_id: ownerId, },);
 
       const afterSecond = await ragDocFor(db, assetId,);
-      expect(afterSecond?.scope_user_id,).toBe(ownerId,);
-      expect(afterSecond?.updated_at,).toBeGreaterThanOrEqual(beforeSecond,);
+      expect(afterSecond,).toEqual(beforeSecond,);
+      expect(afterSecond?.updated_at,).toBe(1000,);
     } finally {
       sqlite.close();
     }
   });
-
   test("restampAssetRagScope: an asset without a document is a no-op", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
