@@ -221,9 +221,13 @@ export async function completeGeneration({ attemptId, result, db, }: CompleteGen
 
   active.events?.onComplete?.(attemptId, result,);
 
-  // Clean up tracking
+  // Clean up tracking. Only drop the chat mapping when it still points at this
+  // attempt: a replacement generation may have registered for the same chat
+  // while the DB write above was in flight.
   activeGenerations.delete(attemptId,);
-  chatToAttempt.delete(active.chatId,);
+  if (chatToAttempt.get(active.chatId,) === attemptId) {
+    chatToAttempt.delete(active.chatId,);
+  }
 }
 
 // ── Error handling ────────────────────────────────────────
@@ -238,13 +242,15 @@ export async function completeGeneration({ attemptId, result, db, }: CompleteGen
  */
 export async function failGeneration({ attemptId, error, db, }: FailGenerationOpts,): Promise<void> {
   const active = activeGenerations.get(attemptId,);
+  // Mirror completeGeneration: an attempt that is no longer tracked is already
+  // terminal (or owned by another process). Writing Failed here would flip a
+  // Completed row back to Failed and fire onError twice.
+  if (!active) { return; }
 
   // Capture partial content before cleanup
-  if (active) {
-    const partialContent = active.repetitionDetector.getBufferText();
-    if (partialContent) {
-      storePartialContent(attemptId, partialContent,);
-    }
+  const partialContent = active.repetitionDetector.getBufferText();
+  if (partialContent) {
+    storePartialContent(attemptId, partialContent,);
   }
 
   // DB write must NEVER block in-memory cleanup: if the DB is down, the
@@ -263,7 +269,7 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
         completed_at: new Date().toISOString(),
         // Persist the truncation point on failure too — even an error
         // mid-stream leaves a partial visible response.
-        ...(active ? { last_rendered_chunk_index: active.lastRenderedChunkIndex, } : {}),
+        last_rendered_chunk_index: active.lastRenderedChunkIndex,
       },
     },);
   } catch (dbError: unknown) {
@@ -274,10 +280,10 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
     );
   }
 
-  active?.events?.onError?.(attemptId, error,);
+  active.events?.onError?.(attemptId, error,);
 
-  if (active) {
-    activeGenerations.delete(attemptId,);
+  activeGenerations.delete(attemptId,);
+  if (chatToAttempt.get(active.chatId,) === attemptId) {
     chatToAttempt.delete(active.chatId,);
   }
 }
