@@ -14,6 +14,7 @@ import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
 import { type ActorPinTosGuard, buildActorPin, createActorPinTosGuard, } from "./actor-pin";
+import { readAlternateGreetings, } from "./characters-edit-alternate-greetings";
 
 let actorPinTosGuard: ActorPinTosGuard | undefined;
 
@@ -151,6 +152,7 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     appearance: editField("edit-appearance",),
     defaultOutfit: editField("edit-outfit",) || undefined,
     welcomeMessage: editField("edit-greeting",),
+    alternateGreetings: readAlternateGreetings(),
     scenario: editField("edit-scenario",),
     mesExample: editField("edit-example",),
     postHistoryInstructions: editField("edit-post-history",),

@@ -13,6 +13,7 @@
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { avatarFocusSection, } from "./avatar-focus-section";
+import { alternateGreetingsSection, } from "./character-edit-alternate-greetings";
 import { INTERNAL_TRAITS_SECTION, PROACTIVE_SECTION, } from "./character-edit-sections";
 import { growthSection, } from "./character-growth-section";
 import { panelsSection, } from "./character-panels-section";
@@ -98,6 +99,7 @@ export interface EditFormValues {
   appearance: string;
   defaultOutfit: string;
   welcome: string;
+  alternateGreetings: string[];
   scenario: string;
   mesExample: string;
   postHistory: string;
@@ -212,6 +214,7 @@ ${avatarFocusSection(v,)}
         <div class="form-group"><label class="form-label" for="edit-greeting">Welcome Message</label><textarea class="form-input form-textarea" id="edit-greeting" rows="4">${
     escapeHtml(v.welcome,)
   }</textarea></div>
+${alternateGreetingsSection(v.alternateGreetings, nonceAttr,)}
         <div class="form-group"><label class="form-label" for="edit-scenario">Scenario</label><textarea class="form-input form-textarea" id="edit-scenario" rows="3">${
     escapeHtml(v.scenario,)
   }</textarea></div>

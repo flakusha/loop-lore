@@ -248,6 +248,7 @@ function buildActorUpdates(
     defaultOutfit,
     outfits,
     welcomeMessage,
+    alternateGreetings,
     mesExample,
     scenario,
     postHistoryInstructions,
@@ -271,6 +272,10 @@ function buildActorUpdates(
   if (defaultOutfit !== undefined) { updates.default_outfit = defaultOutfit; }
   if (outfits !== undefined) { updates.outfits = outfits; }
   if (welcomeMessage) { updates.welcome_message = welcomeMessage; }
+  if (alternateGreetings !== undefined) {
+    const serialized = safeJsonStringify(alternateGreetings,);
+    if (serialized.ok) { updates.alternate_greetings = serialized.value; }
+  }
   if (mesExample) { updates.mes_example = mesExample; }
   if (scenario) { updates.scenario = scenario; }
   if (postHistoryInstructions) { updates.post_history_instructions = postHistoryInstructions; }

@@ -13,6 +13,7 @@ const BASE: EditFormValues = {
   appearance: "Tall with silver hair",
   defaultOutfit: "Travel cloak",
   welcome: "Hello!",
+  alternateGreetings: [],
   scenario: "At the tavern",
   mesExample: "<user>hi</user>",
   postHistory: "keep it short",
@@ -57,6 +58,18 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("warm",);
     expect(html,).toContain("At the tavern",);
     expect(html,).toContain("keep it short",);
+  });
+
+  test("renders saved alternate greetings escaped with add control", () => {
+    const html = buildEditFormHtml({
+      ...BASE,
+      alternateGreetings: ["<b>Hi</b>", "Second greeting",],
+    },);
+    expect(html,).toContain('data-testid="alternate-greetings-editor"',);
+    expect(html,).toContain("&lt;b&gt;Hi&lt;/b&gt;",);
+    expect(html,).not.toContain("<b>Hi</b>",);
+    expect(html,).toContain("Second greeting",);
+    expect(html,).toContain("initAlternateGreetings",);
   });
 
   test("renders the gallery picker button next to the avatar controls", () => {

@@ -180,6 +180,23 @@ describeOrSkip("saveCharacterEdit", () => {
     expect(assignedUrls,).toEqual(["/views/characters",],);
   });
 
+  test("sends non-empty alternate greetings in DOM order", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", "char-data-version": "3", },);
+    els.set("edit-alt-greeting-rows", makeEl(),);
+    (host.document as Record<string, unknown>)["querySelectorAll"] = () => [
+      makeEl("First greeting",),
+      makeEl("   ",),
+      makeEl("Second greeting",),
+    ];
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect(body["alternateGreetings"],).toEqual(["First greeting", "Second greeting",],);
+  });
+
   test("sends the trimmed actor pin on save", async () => {
     await import("./characters-edit-form");
     seedForm({

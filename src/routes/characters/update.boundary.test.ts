@@ -160,6 +160,29 @@ describe("PUT /api/actors/:actorId — character/world boundary", () => {
     expect(row?.description,).toBe("card text",);
   });
 
+  test("persists alternateGreetings as JSON", async () => {
+    const greetings = ["Hello, traveler.", "The road is long.",];
+    const res = await appWithAuth(db, ownerId,).handle(
+      new Request(`${BASE}/api/actors/${actorId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({
+          alternateGreetings: greetings,
+          contentVersion: await currentVersion(db, actorId,),
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db
+      .selectFrom("actors",)
+      .select("alternate_greetings",)
+      .where("id", "=", actorId,)
+      .executeTakeFirst();
+
+    expect(JSON.parse(row?.alternate_greetings ?? "null",),).toEqual(greetings,);
+  });
+
   test("unauthenticated caller still gets 401 (guard sits behind auth)", async () => {
     const res = await appWithAuth(db, null,).handle(
       new Request(`${BASE}/api/actors/${actorId}`, {

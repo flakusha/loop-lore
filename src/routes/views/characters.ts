@@ -3,6 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
+import { parseAlternateGreetings, } from "../../characters/greetings";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { parseChatPin, } from "../../generation/routing/pool";
@@ -142,6 +143,7 @@ async function serveCharacterEditForm(
   const appearance = (actor as { appearance?: string | null }).appearance ?? "";
   const defaultOutfit = (actor as { default_outfit?: string | null }).default_outfit ?? "";
   const welcome = actor.welcome_message ?? "";
+  const alternateGreetings = parseAlternateGreetings(actor.alternate_greetings,);
   const scenario = actor.scenario ?? "";
   const mesExample = actor.mes_example ?? "";
   const postHistory = actor.post_history_instructions ?? "";
@@ -191,6 +193,7 @@ async function serveCharacterEditForm(
       appearance,
       defaultOutfit,
       welcome,
+      alternateGreetings,
       scenario,
       mesExample,
       postHistory,

@@ -6,6 +6,7 @@
  */
 
 import { t, } from "elysia";
+import { CONSTRAINTS, } from "../../characters/validator/constants";
 import {
   ActorTypeSchema,
   AgentTypeSchema,
@@ -23,6 +24,8 @@ import {
  * that is injected into every generation.
  */
 const MAX_SYSTEM_PROMPT_LENGTH = 20_000;
+const MAX_ALTERNATE_GREETINGS = CONSTRAINTS["alternate_greetings"]?.maxItems ?? 10;
+const MAX_ALTERNATE_GREETING_LENGTH = CONSTRAINTS["alternate_greetings"]?.maxItemLength ?? 5000;
 
 export const ActorCreateBody = t.Object({
   displayName: DisplayName,
@@ -53,6 +56,11 @@ export const ActorUpdateBody = t.Object({
   defaultOutfit: t.Optional(t.String(),),
   outfits: t.Optional(t.String(),),
   welcomeMessage: t.Optional(t.String(),),
+  alternateGreetings: t.Optional(
+    t.Array(t.String({ maxLength: MAX_ALTERNATE_GREETING_LENGTH, },), {
+      maxItems: MAX_ALTERNATE_GREETINGS,
+    },),
+  ),
   mesExample: t.Optional(t.String(),),
   scenario: t.Optional(t.String(),),
   postHistoryInstructions: t.Optional(t.String(),),

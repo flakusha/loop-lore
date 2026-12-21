@@ -76,6 +76,7 @@ declare global {
   var onActorPinTosAckChange: (input: HTMLInputElement,) => void;
   var initJournalKeyphrases: (characterId: string,) => Promise<void>;
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
+  var initAlternateGreetings: () => void;
   var updateAvatarFocusPreview: (event?: Event,) => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
   var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;

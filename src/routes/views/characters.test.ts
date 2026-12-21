@@ -155,8 +155,15 @@ describe("views/characters", () => {
         post_history_instructions: "p",
       },);
 
+      await db
+        .updateTable("actors",)
+        .set({ alternate_greetings: JSON.stringify(["Saved <greeting>", "Second greeting",],), },)
+        .where("id", "=", id,)
+        .execute();
       const html = await (await serveCharacterEditForm(id, db, ADMIN,)).text();
       expect(html,).toContain("Hero",);
+      expect(html,).toContain("Saved &lt;greeting&gt;",);
+      expect(html,).toContain("Second greeting",);
       expect(html,).toContain("desc &lt;&amp;&gt;",);
       expect(html,).toContain("calm",);
       expect(html,).toContain("hi",);
