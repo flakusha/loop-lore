@@ -18,7 +18,8 @@
  */
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
-import { resolveFlagBody, } from "./shared";
+import { createLogger, } from "../../logger";
+import { moderationClientError, moderationServerError, resolveFlagBody, } from "./shared";
 
 describe("resolveFlagBody schema", () => {
   test("accepts status='confirmed' (canonical disposition)", () => {
@@ -56,5 +57,78 @@ describe("resolveFlagBody schema", () => {
 
   test("rejects a non-string status", () => {
     expect(Value.Check(resolveFlagBody, { resolution: "kept", status: 42, },),).toBe(false,);
+  });
+});
+
+/**
+ * Error-mapping helpers used by the moderation route catch blocks.
+ *
+ * Contract: a curated domain denial (plain Error, no `code`, no driver
+ * markers) keeps its message at 400 via `moderationClientError`; anything
+ * infra-shaped (non-Error values, Error with a string `code`, SQL/fs text
+ * in the message) is answered with the generic 500 so driver text never
+ * reaches the wire. `moderationServerError` always answers the generic 500
+ * for reads.
+ */
+describe("moderationClientError / moderationServerError", () => {
+  beforeAll(() => {
+    createLogger({ level: "error", },);
+  },);
+
+  /**
+   * @param res
+   */
+  async function bodyOf(res: Response,): Promise<{ error: string; code: string }> {
+    return res.json() as Promise<{ error: string; code: string }>;
+  }
+
+  test("moderationClientError keeps a curated Error message at 400", async () => {
+    const res = moderationClientError("resolveFlag", new Error("flag already resolved",),);
+    expect(res.status,).toBe(400,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("flag already resolved",);
+    expect(body.code,).toBe("BAD_REQUEST",);
+  });
+
+  test("moderationClientError maps a non-Error thrown value to the generic 500", async () => {
+    const res = moderationClientError("resolveFlag", "sqlite disaster",);
+    expect(res.status,).toBe(500,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.code,).toBe("SERVER_ERROR",);
+    expect(body.error,).not.toContain("sqlite disaster",);
+  });
+
+  test("moderationClientError maps an Error carrying a string code to the generic 500", async () => {
+    const infra = new Error("constraint failed somewhere",);
+    (infra as Error & { code: string }).code = "SQLITE_CONSTRAINT";
+    const res = moderationClientError("setRatingOverride", infra,);
+    expect(res.status,).toBe(500,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("constraint failed",);
+  });
+
+  test("moderationClientError maps SQL-marker text without a code to the generic 500", async () => {
+    const res = moderationClientError("resolveFlag", new Error("no such table: nsfw_flags",),);
+    expect(res.status,).toBe(500,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("nsfw_flags",);
+  });
+
+  test("moderationServerError answers the generic 500 even for a curated Error", async () => {
+    const res = moderationServerError("listFlags", new Error("curated read denial",),);
+    expect(res.status,).toBe(500,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.error,).not.toContain("curated read denial",);
+  });
+
+  test("moderationServerError hides a non-Error value entirely", async () => {
+    const res = moderationServerError("listFlags", 42,);
+    expect(res.status,).toBe(500,);
+    const body = await bodyOf(res,);
+    expect(body.error,).toBe("Internal server error",);
   });
 });

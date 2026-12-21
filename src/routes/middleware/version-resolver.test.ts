@@ -24,7 +24,7 @@ import type { DB, } from "../../db/schema";
 import { createApp, } from "../../elysia-app";
 import { requestIdMiddleware, } from "../../middleware/request-id";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { apiVersionDerive, resolveVersion, versionResolver, } from "./version-resolver";
+import { apiVersionDerive, resolveVersion, versionGate, versionResolver, } from "./version-resolver";
 
 describe("resolveVersion (helper)", () => {
   it("returns '1' for /api/v1/ URL path", () => {
@@ -139,6 +139,90 @@ describe("versionResolver (Elysia plugin)", () => {
 
     expect(res.status,).toBe(200,);
     expect(capturedVersion,).toBe("1",);
+  });
+});
+
+/**
+ * `versionGate()` direct plugin behavior: rejects a request that names an
+ * unsupported version with a 400 error envelope, and passes everything else
+ * (supported version, no version, malformed/non-version input) through
+ * untouched. The gate is a pure function of the request, so these tests
+ * mount it standalone on a probe app via the plugin itself.
+ */
+describe("versionGate (Elysia plugin)", () => {
+  const app = new Elysia()
+    .use(versionGate(),)
+    .all("/*", () => new Response("ok",),);
+
+  /**
+   * Type-narrow the Elysia app fixture to its handle() surface for tests.
+   * @param request
+   */
+  function handle(request: Request,): Promise<Response> {
+    return (app as { handle: (r: Request,) => Promise<Response> }).handle(request,);
+  }
+
+  test("passes through a supported /api/v1/ path", async () => {
+    const res = await handle(new Request("http://localhost/api/v1/chats",),);
+    expect(res.status,).toBe(200,);
+    expect(await res.text(),).toBe("ok",);
+  });
+
+  test("passes through a request naming no version at all", async () => {
+    const res = await handle(new Request("http://localhost/api/chats",),);
+    expect(res.status,).toBe(200,);
+  });
+
+  test("passes through a supported Accept-header version", async () => {
+    const res = await handle(
+      new Request("http://localhost/api/chats", { headers: { Accept: "application/vnd.loop-lore.v1+json", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("passes through a plain application/json Accept header", async () => {
+    const res = await handle(
+      new Request("http://localhost/api/chats", { headers: { Accept: "application/json", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("passes through a malformed path prefix that is not a numeric version (/api/vfoo/)", async () => {
+    const res = await handle(new Request("http://localhost/api/vfoo/chats",),);
+    expect(res.status,).toBe(200,);
+  });
+
+  test("rejects an unsupported path version with a 400 envelope naming the version and the supported list", async () => {
+    const res = await handle(new Request("http://localhost/api/v2/chats",),);
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string; code: string };
+    expect(body.error,).toBe(
+      'Unsupported API version "2". Supported versions: 1.',
+    );
+
+    expect(body.code,).toBe("BAD_REQUEST",);
+  });
+
+  test("rejects an unsupported Accept-header version with a 400", async () => {
+    const res = await handle(
+      new Request("http://localhost/api/chats", { headers: { Accept: "application/vnd.loop-lore.v3+json", }, },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain('Unsupported API version "3"',);
+  });
+
+  test("the URL path version wins over the Accept header when they disagree", async () => {
+    const res = await handle(
+      new Request("http://localhost/api/v2/chats", { headers: { Accept: "application/vnd.loop-lore.v1+json", }, },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain('"2"',);
   });
 });
 

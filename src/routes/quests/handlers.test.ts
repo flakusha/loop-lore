@@ -15,10 +15,12 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import { uid, } from "../../utils";
 import {
   checkQuestAccess,
   checkWorldAccess,
   handleAbandonQuest,
+  handleAcceptQuest,
   handleCreateQuest,
   handleListQuests,
   handleProgress,
@@ -296,5 +298,98 @@ describe("quest handlers", () => {
       const res = await handleProgress(db, "nope", undefined, "owner", "user", {},);
       expect(res.status,).toBe(404,);
     });
+  });
+});
+
+/**
+ * `handleAcceptQuest` end-to-end over a real in-memory DB (fresh per test):
+ * offered -> active transition, assignee binding, and the exact error
+ * Result for not-found / no-access / already-accepted / non-acceptable
+ * status (409 Conflict carrying the engine's message).
+ */
+describe("handleAcceptQuest", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+  let questId: string;
+  let assigneeId: string;
+
+  beforeEach(async () => {
+    ({ db, sqlite, } = await createTestDb());
+    await insertUsers(db, "owner", "Owner", { id: "owner" as never, },);
+    await insertUsers(db, "other", "Other", { id: "other" as never, },);
+    await insertActors(db, "Owner Actor", { id: "owner" as never, actor_type: "user" as never, },);
+    await insertActors(db, "Hero", { id: "hero" as never, actor_type: "user" as never, },);
+    await insertWorlds(db, "owner", "Accept World", { id: "world-acc" as never, },);
+    assigneeId = "hero";
+    questId = await insertQuests(db, "world-acc", "owner", "Offered Quest", "collection" as never, 5, {
+      id: "quest-acc" as never,
+      status: "offered" as never,
+    },);
+  },);
+
+  afterEach(async () => {
+    await db.destroy();
+    sqlite.close();
+  },);
+
+  /**
+   * @param id
+   */
+  async function rowOf(id: string,): Promise<{ status: string; assignee_actor_id: string | null }> {
+    return db.selectFrom("quests",).select(["status", "assignee_actor_id",],).where("id", "=", id,)
+      .executeTakeFirstOrThrow() as unknown as Promise<{ status: string; assignee_actor_id: string | null }>;
+  }
+
+  test("accepts an offered quest: returns the quest at active + accepted=true and persists the transition", async () => {
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { quest: { status: string }; accepted: boolean };
+    expect(body.accepted,).toBe(true,);
+    expect(body.quest.status,).toBe("active",);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("binds assigneeActorId from the body onto the quest row", async () => {
+    const res = await handleAcceptQuest(db, questId, "owner", "user", { assigneeActorId: assigneeId, },);
+    expect(res.status,).toBe(200,);
+    expect((await rowOf(questId,)).assignee_actor_id,).toBe(assigneeId,);
+  });
+
+  test("returns 404 Quest not found for an unknown quest id", async () => {
+    const res = await handleAcceptQuest(db, uid(), "owner", "user",);
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Quest not found",);
+  });
+
+  test("returns 404 (not 403) for a non-owner stranger without admin capability", async () => {
+    const res = await handleAcceptQuest(db, questId, "other", "user",);
+    expect(res.status,).toBe(404,);
+    expect((await rowOf(questId,)).status,).toBe("offered",);
+  });
+
+  test("an admin can accept another user's quest", async () => {
+    const res = await handleAcceptQuest(db, questId, "admin-id", "admin",);
+    expect(res.status,).toBe(200,);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("an already-active quest is a no-op accept: accepted=false, status stays active", async () => {
+    await db.updateTable("quests",).set({ status: "active", },).where("id", "=", questId,).execute();
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { accepted: boolean };
+    expect(body.accepted,).toBe(false,);
+    expect((await rowOf(questId,)).status,).toBe("active",);
+  });
+
+  test("a completed quest is rejected with 409 Conflict naming the status", async () => {
+    await db.updateTable("quests",).set({ status: "completed", },).where("id", "=", questId,).execute();
+    const res = await handleAcceptQuest(db, questId, "owner", "user",);
+    expect(res.status,).toBe(409,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("completed",);
+    expect(body.error,).toContain("cannot accept",);
+    expect((await rowOf(questId,)).status,).toBe("completed",);
   });
 });
