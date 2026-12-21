@@ -73,6 +73,9 @@ let nextRerank:
   | { results: { index: number; score?: unknown; relevance_score?: unknown }[] }
   | null = null;
 
+/** When set, the fake /api/embed endpoint holds its response until it resolves. */
+let embedGate: Promise<void> | undefined;
+
 /** Clear both captured-request bodies (helper keeps tsgo from narrowing the vars). */
 function resetEmbedBodies(): void {
   lastEmbedBody = undefined;
@@ -97,6 +100,7 @@ const server = Bun.serve({
     const pathname = new URL(req.url,).pathname;
     if (pathname === "/api/embed") {
       lastEmbedBody = await req.json() as { model?: string; input?: string[] };
+      if (embedGate) { await embedGate; }
       if (nextEmbeddings === null) {
         return Response.json({ error: "embedding model not loaded", }, { status: 500, },);
       }
@@ -933,5 +937,100 @@ describe("semanticRecall", () => {
     expect(rerankHits,).toBe(0,);
     expect(matches.map((m,) => m.memoryId),).toEqual(["rerank-1", "rerank-2",],);
     expect(matches[0]?.score,).toBeCloseTo(1, 4,);
+  });
+
+  // ── Failure propagation of the embed/vector legs (Promise.all, :336) ────────
+
+  test("embedText rejection rejects the whole recall with no partial results", async () => {
+    await storeEmbedding(db, "recall-a", new Float32Array([0.6, 0.8,],), "m",);
+    nextEmbeddings = { error: "model exploded", };
+
+    // Unlike the rerank stage, the embed leg is not wrapped in a fail-open
+    // handler: the Promise.all pair fails closed and rejects the recall.
+    const recall = semanticRecall(db, ["recall-a",], "boom",);
+    expect(recall,).rejects.toThrow("model exploded",);
+  });
+
+  test("getStoredVectors rejection rejects the whole recall", async () => {
+    // A proxy that throws when the vector table is selected simulates a
+    // failing storage layer without touching the real db.
+    const breakingDb = new Proxy(db, {
+      get(target, prop, receiver,) {
+        if (prop === "selectFrom") {
+          return (table: string,) => {
+            if (table === "memory_embeddings") {
+              throw new Error("vector store unavailable",);
+            }
+            return (Reflect.get(target, prop, receiver,) as (t: string,) => unknown).call(target, table,);
+          };
+        }
+        return Reflect.get(target, prop, receiver,);
+      },
+    },);
+
+    nextEmbeddings = [[0.6, 0.8,],];
+    const recall = semanticRecall(breakingDb as unknown as Kysely<DB>, ["recall-a",], "db boom",);
+    expect(recall,).rejects.toThrow("vector store unavailable",);
+  });
+
+  test("an empty query string is still embedded (no query short-circuit)", async () => {
+    nextEmbeddings = [[0.6, 0.8,],];
+    resetEmbedBodies();
+
+    await semanticRecall(db, ["recall-a",], "",);
+
+    expect(lastEmbedBody,).toBeDefined();
+    expect(lastEmbedBody?.input,).toEqual(["",],);
+  });
+
+  test("zero stored vectors still embed the query and return an empty list", async () => {
+    // Candidate ids without any stored vector rows: the embed leg still runs.
+    nextEmbeddings = [[0.6, 0.8,],];
+    resetEmbedBodies();
+
+    const matches = await semanticRecall(db, ["recall-no-vector",], "still embeds",);
+
+    expect(lastEmbedBody,).toBeDefined();
+    expect(lastEmbedBody?.input,).toEqual(["still embeds",],);
+    expect(matches,).toEqual([],);
+  });
+
+  test("a rejection after the sibling promise resolved leaks no unhandled rejection", async () => {
+    // Vector leg resolves fast (real db); the embed leg is held by the gate,
+    // so its rejection lands strictly after Promise.all already has one
+    // resolved input. Promise.all must keep handling that rejection.
+    const gate = Promise.withResolvers<void>();
+    embedGate = gate.promise;
+    nextEmbeddings = { error: "late embed explosion", };
+
+    let unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown,) => {
+      unhandled.push(reason,);
+    };
+    process.on("unhandledRejection", onUnhandled,);
+
+    try {
+      const recall = semanticRecall(db, ["recall-a",], "late boom",);
+      // One macrotask turn guarantees the vector leg (synchronous SQLite +
+      // microtasks) has settled while the embed leg is still gated.
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+      gate.resolve();
+
+      await recall.then(
+        () => {
+          throw new Error("recall should have rejected",);
+        },
+        (error: unknown,) => {
+          expect((error as Error).message,).toBe("late embed explosion",);
+        },
+      );
+
+      // A tick for any unhandled-rejection bookkeeping after the rejection.
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+      expect(unhandled,).toEqual([],);
+    } finally {
+      embedGate = undefined;
+      process.off("unhandledRejection", onUnhandled,);
+    }
   });
 });
