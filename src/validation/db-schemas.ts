@@ -713,7 +713,14 @@ export const TurnStatusSchema = t.UnionEnum([
   "failed",
   "escalated",
 ],);
-export const TurnStrategySchema = t.UnionEnum(["round_robin", "scene_based", "initiative", "quest_driven", "hybrid",],);
+export const TurnStrategySchema = t.UnionEnum([
+  "round_robin",
+  "scene_based",
+  "initiative",
+  "quest_driven",
+  "hybrid",
+  "ai_selector",
+],);
 export const TurnTypeSchema = t.UnionEnum([
   "character_action",
   "narration",

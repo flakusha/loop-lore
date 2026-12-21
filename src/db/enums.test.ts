@@ -38,7 +38,7 @@ const EXPECTED_ENUMS: Record<string, string[]> = {
   ChatType: ["direct", "group",],
   ChatMode: ["direct", "group", "story", "battle",],
   ChatPurpose: ["main", "side", "notes", "assistant", "roleplay", "rpg", "social", "guided", "validation",],
-  TurnStrategy: ["round_robin", "scene_based", "initiative", "quest_driven", "hybrid",],
+  TurnStrategy: ["round_robin", "scene_based", "initiative", "quest_driven", "hybrid", "ai_selector",],
   ActorType: ["user", "character", "narrator", "system",],
   AgentType: ["none", "ai", "narrator", "npc",],
   ChatParticipantRole: ["member", "owner", "observer", "guest", "gm",],

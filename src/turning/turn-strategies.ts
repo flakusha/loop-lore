@@ -17,6 +17,8 @@ import type { GroupTurnContext, TurnParticipant, TurnStrategyFn, } from "./types
 
 import { TurnStrategy, } from "../db/enums";
 import type { TurnStrategy as TurnStrategyType, } from "../db/enums";
+import { getChildLogger, } from "../logger";
+import { TURN_SELECTION_STOP, } from "./classifier-selection";
 
 /**
  * Weighted random selection using talkativity scores.
@@ -228,10 +230,49 @@ export const hybridSelect: TurnStrategyFn = (
   return sceneBasedSelect(participants, currentActorId, currentTurn, turnOrder, context, lastActorId,);
 };
 
+/**
+ * AI selector: classifier-proposed actor first; STOP asks the caller to end
+ * the round, and any missing/invalid pick fails closed to deterministic
+ * round-robin so a flaky classifier never stalls the cascade.
+ * @param participants
+ * @param currentActorId
+ * @param currentTurn
+ * @param turnOrder
+ * @param context
+ * @param lastActorId
+ * @returns the classifier actorId, STOP to end the round, or the round-robin fallback
+ */
+export const aiSelectorSelect: TurnStrategyFn = (
+  participants,
+  currentActorId,
+  currentTurn,
+  turnOrder,
+  context,
+  lastActorId,
+) => {
+  const pick = (context as GroupTurnContext | undefined)?.classifierPick;
+  if (pick?.actorId === TURN_SELECTION_STOP) { return TURN_SELECTION_STOP; }
+  const classifierActorId = classifierPickActorId(participants, context, lastActorId,);
+  if (classifierActorId) { return classifierActorId; }
+  const log = getChildLogger("turn-strategies",);
+  if (pick) {
+    log?.warn("ai_selector refused classifier pick; falling back to round-robin", {
+      requestedActorId: pick.actorId,
+      lastActorId,
+    },);
+  } else {
+    log?.debug("ai_selector refused missing classifier pick; falling back to round-robin", {
+      lastActorId,
+    },);
+  }
+  return roundRobinSelect(participants, currentActorId, currentTurn, turnOrder, context, lastActorId,);
+};
+
 export const STRATEGY_MAP: Record<TurnStrategyType, TurnStrategyFn> = {
   [TurnStrategy.RoundRobin]: roundRobinSelect,
   [TurnStrategy.SceneBased]: sceneBasedSelect,
   [TurnStrategy.Initiative]: initiativeSelect,
   [TurnStrategy.QuestDriven]: questDrivenSelect,
   [TurnStrategy.Hybrid]: hybridSelect,
+  [TurnStrategy.AiSelector]: aiSelectorSelect,
 };

@@ -21,6 +21,8 @@ import {
   type ClassifierCandidate,
   parseTurnSelection,
   resolveTurnClassifierPick,
+  TURN_SELECTION_STOP,
+  TURN_SELECTION_STOP_CANDIDATE,
 } from "./classifier-selection";
 
 beforeAll(() => {
@@ -54,6 +56,23 @@ describe("parseTurnSelection", () => {
   it("discards non-JSON output", () => {
     expect(parseTurnSelection("Alpha should act next", CANDIDATES,),).toBeNull();
   });
+
+  it("accepts the STOP sentinel only when it is an offered candidate", () => {
+    const withStop = [...CANDIDATES, TURN_SELECTION_STOP_CANDIDATE,];
+    expect(
+      parseTurnSelection('{"actorId":"STOP","beatType":"narration"}', withStop,),
+    ).toEqual({ actorId: TURN_SELECTION_STOP, beatType: "narration", },);
+    expect(parseTurnSelection('{"actorId":"STOP","beatType":"narration"}', CANDIDATES,),)
+      .toBeNull();
+  });
+
+  it("accepts STOP without a beatType (ends the round)", () => {
+    const withStop = [...CANDIDATES, TURN_SELECTION_STOP_CANDIDATE,];
+    expect(parseTurnSelection('{"actorId":"STOP"}', withStop,),)
+      .toEqual({ actorId: TURN_SELECTION_STOP, beatType: "narration", },);
+    expect(parseTurnSelection('{"actorId":"STOP","beatType":"song"}', withStop,),)
+      .toBeNull();
+  });
 });
 
 const PROVIDER = "turn-classifier-test-provider";
@@ -72,7 +91,7 @@ function stubConfig(): Config {
 
 /** Deterministic user-message text resolveTurnClassifierPick builds. */
 function userTextFor(): string {
-  return "Candidates:\n- a1: Alpha\n- a2: Beta\n\nLatest message:\nHello there";
+  return "Candidates:\n- a1: Alpha\n- a2: Beta\n- STOP: end the round (no next actor)\n\nLatest message:\nHello there";
 }
 
 describe("resolveTurnClassifierPick", () => {
@@ -107,6 +126,30 @@ describe("resolveTurnClassifierPick", () => {
       },);
 
       expect(pick,).toEqual({ actorId: "a2", beatType: "narration", },);
+    } finally {
+      unregisterProvider(PROVIDER,);
+      await db.destroy();
+    }
+  });
+
+  it("resolves the STOP sentinel into a STOP pick", async () => {
+    const { db, } = await createTestDb();
+    const mock = new MockLLMProvider();
+    mock.setInputReply("intent", userTextFor(), '{"actorId":"STOP","beatType":"narration"}',);
+    unregisterProvider(PROVIDER,);
+    registerProvider(PROVIDER, mock,);
+    await insertModelRoleOverrides(db, PROVIDER, MODEL, { role: ModelRole.Auxiliary, } as never,);
+    await insertModelRoleOverrides(db, PROVIDER, MODEL, { role: ModelRole.Classifier, } as never,);
+    try {
+      const pick = await resolveTurnClassifierPick({
+        config: stubConfig(),
+        db,
+        chatId: "chat-x",
+        userMessage: "Hello there",
+        participants: CANDIDATES,
+      },);
+
+      expect(pick,).toEqual({ actorId: TURN_SELECTION_STOP, beatType: "narration", },);
     } finally {
       unregisterProvider(PROVIDER,);
       await db.destroy();
