@@ -71,6 +71,7 @@ export async function nsfwFlaggedAssetIds(
     .where("asset_id", "in", [...ids,],)
     .where("tag", "in", [...NSFW_ASSET_TAGS,],)
     .execute();
+
   for (const row of declared) { flagged.add(row.asset_id,); }
 
   return flagged;

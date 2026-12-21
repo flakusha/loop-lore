@@ -90,6 +90,7 @@ describeOrSkip("image-edit ComfyUI progress", () => {
       message: "Executing KSampler...",
     },);
   });
+
   test("execute injects the emotion modifier into template params", async () => {
     const provider = new CapturingProvider();
     let builtWith: Record<string, unknown> = {};
@@ -100,9 +101,11 @@ describeOrSkip("image-edit ComfyUI progress", () => {
         return {};
       },
     };
+
     await provider.execute({ ...request, params: { emotion: "happy", }, }, spyTemplate, {
       ownerId: "emotion-user",
     },);
+
     expect(builtWith["emotion_modifier"],).toContain("smiling",);
   });
 },);

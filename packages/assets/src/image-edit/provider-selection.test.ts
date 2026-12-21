@@ -90,6 +90,7 @@ describe("image-edit provider selection", () => {
         },
       },
     } as unknown as Config;
+
     const database = {} as Kysely<DB>;
     try {
       delete process.env.HONKBOX_BASE_URL;

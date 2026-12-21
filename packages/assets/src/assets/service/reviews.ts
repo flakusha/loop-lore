@@ -23,6 +23,7 @@ export interface AssetReviewRecord {
 export async function getAssetReview(database: Kysely<DB>, assetId: string,): Promise<AssetReviewRecord | null> {
   const row = await database.selectFrom("asset_reviews",).selectAll().where("asset_id", "=", assetId,)
     .executeTakeFirst();
+
   return (row as AssetReviewRecord | undefined) ?? null;
 }
 
@@ -47,6 +48,7 @@ export async function flagAsset(
       reason: reason ?? null,
     },).execute();
   }
+
   const rec = await getAssetReview(database, assetId,);
   logger?.info("asset review flagged", { assetId, actorId, state: "flagged", },);
   return rec!;
@@ -79,6 +81,7 @@ export async function decideAsset(
       reason: reason ?? null,
     },).execute();
   }
+
   const rec = await getAssetReview(database, assetId,);
   logger?.info("asset review decided", { assetId, actorId, state, },);
   return rec;

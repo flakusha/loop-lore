@@ -557,12 +557,14 @@ describe("POST /api/v1/image-edit/run", () => {
       parameters: [],
       build: () => ({}),
     };
+
     templateRegistry.register(template,);
 
     try {
       const res = await authedApp.handle(
         jsonRequest(`${BASE}/run`, "POST", { template_id: template.id, backend: "honkbox", params: {}, },),
       );
+
       // The capability gate runs before the adapter, so an unconfigured
       // honkbox is a named 503 rather than a provider-level 500.
       expect(res.status,).toBe(503,);
@@ -853,6 +855,7 @@ describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
         status?: unknown;
         meta?: { api_version?: unknown };
       };
+
       expect(typeof body.error,).toBe("string",);
 
       if (errorCase.sharedEnvelope) {
@@ -876,6 +879,7 @@ describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
       parameters: [],
       build: () => ({}),
     };
+
     templateRegistry.register(template,);
     const originalExecute = comfyuiProvider.execute;
     comfyuiProvider.execute = async () => [];
@@ -905,6 +909,7 @@ describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
       parameters: [{ name: "input_image", type: "image", label: "Input image", default: "", required: false, },],
       build: () => ({}),
     };
+
     templateRegistry.register(template,);
 
     try {
@@ -945,6 +950,7 @@ describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
       ],
       build: () => ({}),
     };
+
     templateRegistry.register(template,);
 
     try {
@@ -977,12 +983,14 @@ describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
       parameters: [],
       build: () => ({}),
     };
+
     templateRegistry.register(template,);
     const originalExecute = comfyuiProvider.execute;
     comfyuiProvider.execute = async () => {
       await insertAssets(db, ownerId, "matrix-dangling.png", "image/png", AssetType.Image, 16, "matrix-dangling.png", {
         id: assetId,
       },);
+
       return [{ id: assetId, filename: "matrix-dangling.png", url: `/assets/${assetId}`, mimeType: "image/png", },];
     };
 
@@ -1022,6 +1030,7 @@ describe("stale doc-comment guard", () => {
           walk(full,);
           continue;
         }
+
         if (!entry.name.endsWith(".ts",)) { continue; }
         if (fs.readFileSync(full, "utf8",).includes(stalePath,)) { offenders.push(full,); }
       }

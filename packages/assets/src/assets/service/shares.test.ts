@@ -212,6 +212,7 @@ describe("shareAsset", () => {
       // The failed insert must not have escalated the visibility label.
       const asset = await db.selectFrom("assets",).select("visibility",).where("id", "=", ASSET_ID,)
         .executeTakeFirstOrThrow();
+
       expect(asset.visibility,).toBe("private",);
       expect(await getAssetShares(db, ASSET_ID,),).toEqual([],);
     } finally {
@@ -229,6 +230,7 @@ describe("shareAsset", () => {
         sharedWithId: peerId,
         sharedById: ownerId,
       },);
+
       const second = await shareAsset({
         database: db,
         assetId: ASSET_ID,

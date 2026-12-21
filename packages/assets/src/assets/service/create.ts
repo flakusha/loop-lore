@@ -295,6 +295,7 @@ export async function createAsset(
         .where("content_hash", "=", hash,)
         .where("owner_id", "=", input.ownerId,)
         .where("encryption_tier", "=", encryptionTier,);
+
       return (encryptedKeyId === null
         ? base.where("encrypted_key_id", "is", null,)
         : base.where("encrypted_key_id", "=", encryptedKeyId,)).executeTakeFirst();
@@ -316,6 +317,7 @@ export async function createAsset(
       if (phash !== null && existing.phash === null) {
         await database.updateTable("assets",).set({ phash, },).where("id", "=", existing.id,)
           .where("phash", "is", null,).execute();
+
         existing.phash = phash;
       }
 

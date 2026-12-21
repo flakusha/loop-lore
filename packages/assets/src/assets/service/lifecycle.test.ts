@@ -48,6 +48,7 @@ async function seedAsset(
     `${opts.id}.png`,
     { id: opts.id, created_at: opts.createdAt, archived_at: opts.archivedAt ?? null, },
   );
+
   for (let i = 0; i < (opts.liveLinks ?? 0); i++) {
     await insertAssetLinks(db, opts.id, AssetLinkEntity.Actor, `actor-${crypto.randomUUID()}`,);
   }
@@ -131,6 +132,7 @@ describe("asset lifecycle", () => {
     const dry = await evictAssetsOverQuota(
       { database: db, uploadDir, maxBytes: 150, maxEvictions: 2, dryRun: true, },
     );
+
     expect(dry.ids,).toEqual([a, b,],);
     expect(dry.deleted,).toBe(0,);
 

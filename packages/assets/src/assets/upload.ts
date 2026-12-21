@@ -108,6 +108,7 @@ export async function handleUpload({
   // A spoofed declaration or name cannot beat the bytes (SVG stays blocked).
   const mimeType = mimeFromBytes(buffer,) ??
     (file.type && file.type !== "application/octet-stream" ? file.type : mimeFromExtension(file.name,));
+
   const mimeError = validateMimeType(mimeType,);
   if (mimeError) { return badRequestResponse(mimeError,); }
 
@@ -131,16 +132,20 @@ export async function handleUpload({
         "Chat upload requested but serverEncryptionKey is missing; refusing to store the upload unencrypted",
         new Error("missing serverEncryptionKey",),
       );
+
       return internalErrorResponse("Could not encrypt the upload for this chat",);
     }
+
     const smk = getSmk();
     if (!smk) {
       getChildLogger("assets.controller",)?.error(
         "Chat upload requested but SMK is unavailable; refusing to store the upload unencrypted",
         new Error("SMK unavailable",),
       );
+
       return internalErrorResponse("Could not encrypt the upload for this chat",);
     }
+
     try {
       chatKey = await deriveChatKeyForChat(database, chatId, smk,);
     } catch (error) {
@@ -148,6 +153,7 @@ export async function handleUpload({
         "Chat key derivation failed; refusing to store the upload unencrypted",
         error instanceof Error ? error : new Error(String(error,),),
       );
+
       return internalErrorResponse("Could not encrypt the upload for this chat",);
     }
   }
@@ -182,6 +188,7 @@ export async function handleUpload({
       ? quotaExceededResponse(error,)
       : storageUnavailableResponse(error,);
   }
+
   const { asset, duplicate, } = created;
 
   const body = {

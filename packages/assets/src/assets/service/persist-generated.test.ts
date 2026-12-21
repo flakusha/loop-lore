@@ -215,6 +215,7 @@ describeReal("persistGeneratedImages", () => {
         "=",
         "phash-on",
       ).executeTakeFirstOrThrow()).id;
+
       // A real decodable image: makeMinimalPng is header-only.
       const image = await sharp({
         create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
@@ -247,6 +248,7 @@ describeReal("persistGeneratedImages", () => {
         "=",
         "phash-off",
       ).executeTakeFirstOrThrow()).id;
+
       const image = await sharp({
         create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
       },).png().toBuffer();
@@ -276,6 +278,7 @@ describeReal("persistGeneratedImages", () => {
         "=",
         "phash-dedupe",
       ).executeTakeFirstOrThrow()).id;
+
       const image = await sharp({
         create: { width: 16, height: 16, channels: 3, background: { r: 10, g: 200, b: 30, }, },
       },).png().toBuffer();

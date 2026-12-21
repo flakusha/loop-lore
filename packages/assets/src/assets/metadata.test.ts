@@ -207,6 +207,7 @@ describe("extractImageMetadata", () => {
         0,
         0, // VP8L, declared size 5, no payload
       ],);
+
       const result = extractImageMetadata(buf,);
       expect(result.format,).toBe("webp",);
       expect(result.width,).toBe(0,);

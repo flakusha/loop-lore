@@ -64,6 +64,7 @@ describe("validateMimeType", () => {
       "image/x-exr",
       "image/openraster",
     ];
+
     for (const mime of allowed) {
       expect(validateMimeType(mime,),).toBeNull();
     }

@@ -10,6 +10,23 @@
  */
 
 /** Named error for a honkbox edit run whose probe is absent or unreachable. */
+import type { Kysely, } from "kysely";
+import type { Config, } from "../../../../src/config/schema";
+import type { DB, } from "../../../../src/db/schema";
+import {
+  getHonkboxCapabilities,
+  type HonkboxProbeResult,
+  isHonkboxFeatureEnabled,
+} from "../../../../src/integrations/honkbox";
+import {
+  type HonkboxEndpoint,
+  resolveHonkboxEndpoint,
+} from "../../../../src/integrations/honkbox/endpoint";
+import {
+  HonkboxEditProvider,
+} from "./providers/honkbox-provider";
+import type { ImageEditProvider, WorkflowTemplate, } from "./types";
+
 export const HONKBOX_EDIT_CAPABILITY_UNAVAILABLE =
   "Honkbox image edits unavailable: capability probe is absent or unreachable";
 
@@ -30,23 +47,6 @@ export function honkboxEditCapabilityGate(
   if (!probe?.ok) { return "unavailable"; }
   return isHonkboxFeatureEnabled(probe, "imageOps",) ? "allowed" : "unsupported";
 }
-
-import type { Kysely, } from "kysely";
-import type { Config, } from "../../../../src/config/schema";
-import type { DB, } from "../../../../src/db/schema";
-import {
-  getHonkboxCapabilities,
-  type HonkboxProbeResult,
-  isHonkboxFeatureEnabled,
-} from "../../../../src/integrations/honkbox";
-import {
-  type HonkboxEndpoint,
-  resolveHonkboxEndpoint,
-} from "../../../../src/integrations/honkbox/endpoint";
-import {
-  HonkboxEditProvider,
-} from "./providers/honkbox-provider";
-import type { ImageEditProvider, WorkflowTemplate, } from "./types";
 
 /** @param template - the resolved image-edit template
  * @returns whether the template can be rendered by honkbox's edits route

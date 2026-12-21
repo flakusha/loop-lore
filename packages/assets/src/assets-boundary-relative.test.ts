@@ -46,6 +46,7 @@ function sourceFiles(dir: string,): string[] {
     if (entry.isDirectory()) { found.push(...sourceFiles(path,),); }
     else if (/\.tsx?$/.test(entry.name,)) { found.push(path,); }
   }
+
   return found;
 }
 

@@ -30,9 +30,11 @@ describe("serveFile", () => {
     const privateRes = await serveFile(EXISTING, "application/json", {
       visibility: AssetVisibility.Private,
     },);
+
     const sharedRes = await serveFile(EXISTING, "application/json", {
       visibility: AssetVisibility.Shared,
     },);
+
     expect(privateRes.headers.get("Cache-Control",),).toBe("private, no-store",);
     expect(sharedRes.headers.get("Cache-Control",),).toBe("private, no-store",);
   });

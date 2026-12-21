@@ -97,6 +97,7 @@ describe("mimeFromExtension", () => {
       ["a.stl", "model/stl",],
       ["a.3mf", "model/3mf",],
     ];
+
     for (const [name, mime,] of cases) {
       expect(mimeFromExtension(name,),).toBe(mime,);
     }
@@ -161,6 +162,7 @@ describe("extensionForMime", () => {
       ["model/stl", "stl",],
       ["model/3mf", "3mf",],
     ];
+
     for (const [mime, ext,] of cases) {
       expect(extensionForMime(mime,),).toBe(ext,);
     }

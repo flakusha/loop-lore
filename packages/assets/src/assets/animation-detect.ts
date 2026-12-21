@@ -37,6 +37,7 @@ function skipGifSubBlocks(buf: Uint8Array, offset: number,): number {
     if (size === 0) { break; }
     offset += size;
   }
+
   return offset;
 }
 
@@ -67,6 +68,7 @@ function detectGifAnimation(buf: Uint8Array,): AnimationInfo {
       if (buf[offset + 1] === 0xF9 && offset + 7 < buf.length && buf[offset + 2]! >= 4) {
         pendingCs = buf[offset + 4]! | (buf[offset + 5]! << 8);
       }
+
       offset = skipGifSubBlocks(buf, offset + 2,);
       continue;
     }
@@ -77,6 +79,7 @@ function detectGifAnimation(buf: Uint8Array,): AnimationInfo {
         totalCs += pendingCs;
         hasDelay = true;
       }
+
       pendingCs = 0;
       const imgPacked = buf[offset + 9]!;
       offset += 10;

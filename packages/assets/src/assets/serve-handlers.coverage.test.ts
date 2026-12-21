@@ -234,6 +234,7 @@ describe("handleServeRaw", () => {
         ownerId: fx.ownerId,
         action: "raw",
       },);
+
       const res = await handleServeRaw({
         database: fx.db,
         assetId: fx.assetId,
@@ -265,6 +266,7 @@ describe("handleServeRaw", () => {
         action: "raw",
         epoch: assetSigningEpoch(asset, [],),
       },);
+
       const serveWithToken = () =>
         handleServeRaw({
           database: fx.db,
@@ -405,6 +407,7 @@ describe("handleServeRaw", () => {
         ownerId: fx.ownerId,
         action: "raw",
       },);
+
       const res = await handleServeRaw({
         database: fx.db,
         assetId: ghostId,

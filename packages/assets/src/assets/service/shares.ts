@@ -115,6 +115,7 @@ export async function shareAsset({
     .where("asset_id", "=", assetId,)
     .where("shared_with_id", "=", sharedWithId,)
     .executeTakeFirst();
+
   if (existing) { return existing; }
 
   const id = uid();
@@ -128,6 +129,7 @@ export async function shareAsset({
     if (/FOREIGN KEY constraint failed/i.test(msg,)) {
       throw new ShareTargetNotFoundError();
     }
+
     if (/UNIQUE constraint failed|constraint failed.*unique/i.test(msg,)) {
       const row = await database
         .selectFrom("asset_shares",)
@@ -135,12 +137,15 @@ export async function shareAsset({
         .where("asset_id", "=", assetId,)
         .where("shared_with_id", "=", sharedWithId,)
         .executeTakeFirst();
+
       if (row) { return row; }
     }
+
     getChildLogger("assets:shares",)?.warn(
       "share insert failed",
       { error: error instanceof Error ? error.stack ?? error.message : String(error,), },
     );
+
     return null; /* unknown insert failure */
   }
 

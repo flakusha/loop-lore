@@ -160,6 +160,7 @@ export async function resolveForServe(
       action: opts.signedUrlAction,
       expiresAt: opts.signedUrlExpires!,
     };
+
     let result = await verifyAssetUrl({ ...verifyOpts, epoch, },);
 
     if (!result.valid) {

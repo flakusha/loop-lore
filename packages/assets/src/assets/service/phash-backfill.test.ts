@@ -61,6 +61,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
       "eligible.png",
       { id: "eligible", },
     );
+
     // No file on disk: a non-image must be skipped by mime, never read.
     const nonImageId = await insertAssets(
       db,
@@ -72,6 +73,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
       "note.txt",
       { id: "non-image", },
     );
+
     // No file on disk either: encryption is checked before the read.
     const encryptedId = await insertAssets(
       db,
@@ -83,6 +85,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
       "encrypted.png",
       { id: "encrypted", encryption_tier: "standard", encrypted_key_id: "chat-key-1", },
     );
+
     const missingId = await insertAssets(
       db,
       ownerId,
@@ -93,6 +96,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
       "missing.png",
       { id: "missing", },
     );
+
     store(uploadDir, "corrupt.png", Buffer.from("not an image",),);
     const corruptId = await insertAssets(
       db,
@@ -104,6 +108,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
       "corrupt.png",
       { id: "corrupt", },
     );
+
     const alreadyHashed = "dhash8x8:v1:0000000000000000";
     const alreadyId = await insertAssets(
       db,
@@ -131,6 +136,7 @@ test("fills only eligible rows and never aborts on a bad file", async () => {
     for (const id of [nonImageId, encryptedId, missingId, corruptId,]) {
       expect(byId.get(id,),).toBeNull();
     }
+
     expect(byId.get(alreadyId,),).toBe(alreadyHashed,);
   } finally {
     dispose();
@@ -158,6 +164,7 @@ test("a second run fills nothing", async () => {
       uploadDir,
       batchSize: DEFAULT_PHASH_BACKFILL_BATCH_SIZE,
     },);
+
     expect(first.filled,).toBe(1,);
 
     const second = await backfillPerceptualHashes({ database: db, uploadDir, },);
@@ -166,8 +173,10 @@ test("a second run fills nothing", async () => {
       filled: 0,
       skipped: { nonImage: 0, encrypted: 0, missingFile: 0, undecodable: 0, },
     },);
+
     const row = await db.selectFrom("assets",).select("phash",).where("id", "=", assetId,)
       .executeTakeFirstOrThrow();
+
     expect(row.phash,).toBe(await encodeDHash(IMAGE_PNG,),);
   } finally {
     dispose();

@@ -111,6 +111,7 @@ describe("PATCH /api/assets/:id — visibility is owner-only", () => {
       const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
         jsonRequest(`/api/assets/${fx.assetId}`, "PATCH", { visibility: "workspace", },),
       );
+
       expect(res.status,).toBe(400,);
     } finally {
       await cleanup(fx,);
@@ -125,6 +126,7 @@ describe("PUT /api/assets/:id/transform — framing metadata is owner-only", () 
       const res = await makeApp(fx.db, fx.outsiderId, fx.uploadDir,).handle(
         jsonRequest(`/api/assets/${fx.assetId}/transform`, "PUT", { zoom: 2, },),
       );
+
       expect(res.status,).toBe(404,);
 
       // The owner-only GET must not resolve the denied values (whatever the
@@ -132,6 +134,7 @@ describe("PUT /api/assets/:id/transform — framing metadata is owner-only", () 
       const peek = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
         new Request(`http://localhost/api/assets/${fx.assetId}/transform`,),
       );
+
       if (peek.status === 200) {
         const body = await peek.json() as { zoom?: number };
         expect(body.zoom,).not.toBe(2,);
@@ -170,6 +173,7 @@ describe("DELETE /api/assets/:id — hard delete is owner-only", () => {
       const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
         new Request(`http://localhost/api/assets/${fx.assetId}`, { method: "DELETE", },),
       );
+
       expect(res.status,).toBe(204,);
       expect(await assetRow(fx,),).toBeUndefined();
       expect(existsSync(fx.assetFile,),).toBe(false,);
@@ -235,11 +239,13 @@ describe("upload authorization", () => {
       const ownerView = await makeApp(fx.db, fx.ownerId, fx.uploadDir,).handle(
         new Request(`http://localhost/api/assets/${fx.assetId}`,),
       );
+
       expect(ownerView.status,).toBe(200,);
 
       const strangerView = await makeApp(fx.db, fx.outsiderId, fx.uploadDir,).handle(
         new Request(`http://localhost/api/assets/${fx.assetId}`,),
       );
+
       expect(strangerView.status,).toBe(404,);
     } finally {
       await cleanup(fx,);

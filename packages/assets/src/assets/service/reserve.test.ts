@@ -66,6 +66,7 @@ describe("insertAssetReserved", () => {
       expect(Number(result[0]!.numInsertedOrUpdatedRows,),).toBe(1,);
       const stored = await db.selectFrom("assets",).selectAll()
         .where("id", "=", assetId,).executeTakeFirstOrThrow();
+
       expect(stored.owner_id,).toBe(ownerId,);
       expect(stored.filename,).toBe("first.png",);
       expect(stored.size_bytes,).toBe(1024,);
@@ -78,6 +79,7 @@ describe("insertAssetReserved", () => {
       const assetId = crypto.randomUUID();
       const insert = (executor: Kysely<DB>, filename: string,) =>
         executor.insertInto("assets",).values(assetValues(ownerId, assetId, 1024, filename,),).execute();
+
       await insertAssetReserved(db, AssetType.Image, (executor,) => insert(executor, "first.png",),);
 
       let caught: unknown = null;
@@ -92,6 +94,7 @@ describe("insertAssetReserved", () => {
       expect(await assetCount(db,),).toBe(1,);
       const stored = await db.selectFrom("assets",).selectAll()
         .where("id", "=", assetId,).executeTakeFirstOrThrow();
+
       expect(stored.filename,).toBe("first.png",);
     },);
   });
@@ -105,6 +108,7 @@ describe("insertAssetReserved", () => {
         hard_limit_bytes: 1500,
         eviction_policy: StorageEvictionPolicy.OldestFirst,
       },);
+
       const firstId = crypto.randomUUID();
       const secondId = crypto.randomUUID();
       await insertAssetReserved(
@@ -130,6 +134,7 @@ describe("insertAssetReserved", () => {
       expect(await assetCount(db,),).toBe(1,);
       const gone = await db.selectFrom("assets",).selectAll()
         .where("id", "=", secondId,).executeTakeFirst();
+
       expect(gone,).toBeUndefined();
     },);
   });
@@ -174,6 +179,7 @@ describe("insertAssetReserved", () => {
 
       const stored = await db.selectFrom("assets",).selectAll()
         .where("id", "=", assetId,).executeTakeFirst();
+
       expect(stored?.filename,).toBe("tx.png",);
     },);
   });

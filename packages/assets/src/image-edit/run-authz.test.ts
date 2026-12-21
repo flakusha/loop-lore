@@ -47,6 +47,7 @@ beforeEach(async () => {
   await insertMessages(db, FOREIGN_CHAT, STRANGER, MessageRole.User, "not yours", {
     id: FOREIGN_MESSAGE as never,
   },);
+
   await insertChats(db, "Other Own Chat", OWNER, { id: OTHER_CHAT as never, },);
   await insertChatParticipants(db, OTHER_CHAT, OWNER, { role_in_chat: "owner", },);
   await insertMessages(db, OTHER_CHAT, OWNER, MessageRole.User, "other", {

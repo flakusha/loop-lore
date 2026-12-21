@@ -134,6 +134,7 @@ describe("handleUpload encryption fail-closed", () => {
           },
         } as unknown as Config,
       },);
+
       expect(res.status,).toBe(500,);
     } finally {
       await initSmk({
@@ -143,6 +144,7 @@ describe("handleUpload encryption fail-closed", () => {
         compressAlgorithm: "gzip",
       },);
     }
+
     const rows = await db.selectFrom("assets",).select("encryption_tier",).where("owner_id", "=", userId,).execute();
     const standards = rows.filter((r,) => r.encryption_tier === "standard");
     expect(standards,).toHaveLength(0,);
@@ -165,6 +167,7 @@ describe("handleUpload encryption fail-closed", () => {
         },
       } as unknown as Config,
     },);
+
     expect(res.status,).toBe(500,);
     const rows = await db.selectFrom("assets",).select("encryption_tier",).where("owner_id", "=", userId,).execute();
     const standards = rows.filter((r,) => r.encryption_tier === "standard");

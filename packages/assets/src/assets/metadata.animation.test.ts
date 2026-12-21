@@ -108,6 +108,7 @@ function apng(frames: number,): Uint8Array {
       0,
       0,
     ],);
+
   return new Uint8Array([
     ...PNG_SIGNATURE,
     ...pngChunk("IHDR", [...u32be(2,), ...u32be(2,), 8, 6, 0, 0, 0,],),
@@ -221,6 +222,7 @@ describe("detectAnimation", () => {
       0,
       0,
     ],);
+
     expect(detectAnimation(truncated, "webp",),).toEqual({ frames: 1, durationMs: null, },);
   });
 });

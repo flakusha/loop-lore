@@ -82,6 +82,7 @@ export async function backfillPerceptualHashes(
       .orderBy("id",)
       .limit(limit,)
       .execute();
+
     if (rows.length === 0) { break; }
     cursor = rows[rows.length - 1]!.id;
 
@@ -92,6 +93,7 @@ export async function backfillPerceptualHashes(
         summary.skipped.nonImage++;
         continue;
       }
+
       if (isEncryptedAsset(row,)) {
         summary.skipped.encrypted++;
         continue;
@@ -106,6 +108,7 @@ export async function backfillPerceptualHashes(
           assetId: row.id,
           error: error instanceof Error ? error.message : String(error,),
         },);
+
         continue;
       }
 
@@ -121,6 +124,7 @@ export async function backfillPerceptualHashes(
         .where("id", "=", row.id,)
         .where("phash", "is", null,)
         .execute();
+
       summary.filled++;
     }
   }

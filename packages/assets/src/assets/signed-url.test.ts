@@ -238,6 +238,7 @@ describe("signed asset URLs", () => {
       epoch: mintedEpoch,
       now: NOW,
     },);
+
     const verifyWith = (epoch: string,) =>
       verifyAssetUrl({
         secret: SECRET,
@@ -253,6 +254,7 @@ describe("signed asset URLs", () => {
     expect(await verifyWith(mintedEpoch,),).toEqual({ valid: true, },);
     expect(await verifyWith(assetSigningEpoch({ ...asset, visibility: "public", }, ["share-1",],),),)
       .toEqual({ valid: false, reason: "bad_signature", },);
+
     expect(await verifyWith(assetSigningEpoch(asset, [],),),)
       .toEqual({ valid: false, reason: "bad_signature", },);
   });

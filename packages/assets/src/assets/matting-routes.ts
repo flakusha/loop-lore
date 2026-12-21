@@ -141,6 +141,7 @@ async function handleServeMatted(opts: ServeMattedOpts,): Promise<Response> {
   if (!derivative) {
     return notFoundResponse("Matted derivative not found",);
   }
+
   if (isEncryptedAsset(derivative,)) {
     return badRequestResponse("Encrypted asset previews are not supported",);
   }

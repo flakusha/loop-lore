@@ -27,8 +27,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
-import { AssetAlphaStatus, AssetVisibility, TransformContext, } from "../../../../src/db/enums";
-import { AssetLinkEntity, } from "../../../../src/db/enums";
+import { AssetAlphaStatus, AssetLinkEntity, AssetVisibility, TransformContext, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { getChildLogger, } from "../../../../src/logger";
 import {
@@ -216,14 +215,17 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
             ) {
               return badRequestResponse("Invalid visibility. Must be private, shared, or public",);
             }
+
             const updatedVis = await updateAssetVisibility({
               database,
               assetId: ctx.params.id,
               visibility: body.visibility as AssetVisibility,
               actorId: userId,
             },);
+
             if (!updatedVis) { return notOwnerResponse("Asset",); }
           }
+
           const updatedMeta = await updateAssetMetadata({
             database,
             assetId: ctx.params.id,
@@ -232,9 +234,11 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
             license: body.license,
             attribution: body.attribution,
           },);
+
           if (body.alt_text !== undefined || body.license !== undefined || body.attribution !== undefined) {
             if (!updatedMeta) { return notOwnerResponse("Asset",); }
           }
+
           return jsonResponse({ id: ctx.params.id, ok: true, },);
         },),)
       .delete(`${prefix}/assets/:id`, (ctx,) =>
@@ -277,6 +281,7 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
         const transform = explicitOnly
           ? await getAssetTransform(database, ctx.params.id, context as TransformContext,)
           : await resolveAssetTransform(database, ctx.params.id, context as TransformContext,);
+
         if (!transform) { return notFoundResponse("No transform for this context",); }
         return jsonResponse(transform,);
       },)
@@ -432,15 +437,18 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           ) {
             return badRequestResponse("entityType and entityId are required",);
           }
+
           let label: string | undefined;
           if (body.label !== undefined) {
             if (typeof body.label !== "string") {
               return badRequestResponse("label must be a string",);
             }
+
             const trimmed = body.label.trim();
             if (trimmed.length > 200) {
               return badRequestResponse("label must be at most 200 characters",);
             }
+
             label = trimmed.length === 0 ? undefined : trimmed;
           }
 
@@ -509,6 +517,7 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
             if (err instanceof ShareTargetNotFoundError) {
               return badRequestResponse("actor_id is invalid",);
             }
+
             throw err;
           }
 

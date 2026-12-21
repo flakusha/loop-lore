@@ -7,16 +7,18 @@
  * (RQ-6), alt_text updates re-ingest, and delete removes the document.
  */
 import type { Kysely, } from "kysely";
+import { AssetLinkEntity, AssetType, WorldVisibility, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import { ingestRagDocument, } from "../../../../../src/rag/ingest/ingest";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import {
   insertAssets,
+  insertChats,
   insertRagDocuments,
   insertUsers,
   insertWorlds,
-  insertChats,
 } from "../../../../../src/test-utils/insert-helpers";
+import { linkAsset, } from "./links";
 import {
   ASSET_TEXT_SOURCE_KIND,
   assetRagText,
@@ -71,6 +73,7 @@ async function insertAsset(
     encryption_tier: opts.encryptionTier ?? "public",
     encrypted_key_id: opts.encryptedKeyId ?? null,
   },).execute();
+
   return id;
 }
 
@@ -274,9 +277,11 @@ describe("syncAssetRagText", () => {
       expect(doc,).toBeDefined();
       const chunks = await db.selectFrom("rag_chunks",).selectAll()
         .where("document_id", "=", doc!.id,).execute();
+
       expect(chunks.length,).toBeGreaterThan(0,);
       const embeddings = await db.selectFrom("rag_chunk_embeddings",).selectAll()
         .where("chunk_id", "in", chunks.map((c,) => c.id),).execute();
+
       expect(embeddings.length,).toBe(0,);
     },);
   });
@@ -296,6 +301,7 @@ describe("removeAssetRagText", () => {
         text: "hand-written note sharing the asset id",
         scope: { userId: ownerId, },
       },);
+
       expect(manual.status,).toBe("ingested",);
 
       await removeAssetRagText(db, assetId,);
@@ -311,9 +317,7 @@ describe("removeAssetRagText", () => {
     },);
   });
 });
-},);
-
-describeReal("asset_text scope resolution, restamp and removal", () => {
+const describeReal = describe;
   /** Seed one user + one bare asset row (no RAG document yet). */
   async function seedAsset(
     db: Kysely<DB>,
@@ -330,6 +334,7 @@ describeReal("asset_text scope resolution, restamp and removal", () => {
       10,
       `raw/${username}.png`,
     );
+
     return { assetId, ownerId, };
   }
 
@@ -427,6 +432,7 @@ describeReal("asset_text scope resolution, restamp and removal", () => {
       sqlite.close();
     }
   });
+
 
   test("restampAssetRagScope: an unchanged scope is a true no-op (row byte-identical)", async () => {
     const { db, sqlite, } = await createTestDb();

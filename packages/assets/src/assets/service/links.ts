@@ -22,6 +22,7 @@ async function restampAfterLinkChange(database: Kysely<DB>, assetId: string,): P
       .select("owner_id",)
       .where("id", "=", assetId,)
       .executeTakeFirst();
+
     if (asset) { await restampAssetRagScope(database, { id: assetId, owner_id: asset.owner_id, },); }
   } catch (error: unknown) {
     getChildLogger("assets/service/links",)?.warn("asset rag scope restamp failed", {

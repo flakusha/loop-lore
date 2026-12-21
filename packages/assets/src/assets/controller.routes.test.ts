@@ -213,6 +213,7 @@ describe("PATCH /api/assets/:id", () => {
       expect(json.ok,).toBe(true,);
       const row = await fx.db.selectFrom("assets",).select("visibility",).where("id", "=", fx.assetId,)
         .executeTakeFirst();
+
       expect(row?.visibility,).toBe("shared",);
     } finally {
       await cleanup(fx,);
@@ -376,6 +377,7 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       // owner-only, so the readable-but-foreign case must be denied.
       await fx.db.updateTable("assets",).set({ visibility: AssetVisibility.Public, },).where("id", "=", fx.assetId,)
         .execute();
+
       const res = await makeApp(fx.db, fx.outsiderId, fx.uploadDir, (c,) => {
         c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
       },).handle(
@@ -394,9 +396,11 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
         c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
       },);
+
       const mint = await app.handle(
         new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
       );
+
       expect(mint.status,).toBe(200,);
       const { url, } = (await mint.json()) as { url: string };
 
@@ -415,9 +419,11 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
         c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
       },);
+
       const mint = await app.handle(
         new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
       );
+
       expect(mint.status,).toBe(200,);
       const { url, } = (await mint.json()) as { url: string };
 
@@ -436,9 +442,11 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
         c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
       },);
+
       const mint = await app.handle(
         new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
       );
+
       expect(mint.status,).toBe(200,);
       const { url, } = (await mint.json()) as { url: string };
 
@@ -475,6 +483,7 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
         .set({ encryption_tier: "standard", encrypted_key_id: "test-key-id", },)
         .where("id", "=", fx.assetId,)
         .execute();
+
       const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
         c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
       },).handle(
@@ -849,6 +858,7 @@ describe("handleUpload", () => {
         ...encoder.encode("mimetype",),
         ...encoder.encode("image/openraster",),
       ],);
+
       const form = new FormData();
       form.append("file", bytesFile("scene.ora", bytes,),);
       const res = await handleUpload({
@@ -914,6 +924,7 @@ describe("GET /api/assets/:id/similar", () => {
     try {
       await fx.db.updateTable("assets",).set({ phash: hash("0000000000000000",), },)
         .where("id", "=", fx.assetId,).execute();
+
       const close = await insertAssets(
         fx.db,
         fx.ownerId,
@@ -926,6 +937,7 @@ describe("GET /api/assets/:id/similar", () => {
           phash: hash("0000000000000001",),
         },
       );
+
       const mid = await insertAssets(
         fx.db,
         fx.ownerId,
@@ -938,9 +950,11 @@ describe("GET /api/assets/:id/similar", () => {
           phash: hash("0000000000000007",),
         },
       );
+
       await insertAssets(fx.db, fx.ownerId, "far.png", "image/png", AssetType.Image, 10, "similar/far.png", {
         phash: hash("ffffffffffffffff",),
       },);
+
       await insertAssets(
         fx.db,
         fx.outsiderId,
@@ -975,6 +989,7 @@ describe("GET /api/assets/:id/similar", () => {
       const foreign = await app.handle(
         new Request(`http://localhost/api/assets/${fx.assetId}/similar`,),
       );
+
       const missing = await app.handle(
         new Request(`http://localhost/api/assets/${randomUUID()}/similar`,),
       );
@@ -995,6 +1010,7 @@ describe("GET /api/assets/:id/similar", () => {
         const res = await app.handle(
           new Request(`http://localhost/api/assets/${fx.assetId}/similar?${query}`,),
         );
+
         expect(res.status,).toBe(400,);
       }
     } finally {

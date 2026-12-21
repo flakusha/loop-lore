@@ -224,8 +224,10 @@ describe("createAsset idempotent upload", () => {
     await insertUsers(db, "share-target", "Share Target",);
     const ownerId = (await db.selectFrom("users",).select("id",).where("username", "=", "share-owner",)
       .executeTakeFirstOrThrow()).id;
+
     const targetId = (await db.selectFrom("users",).select("id",).where("username", "=", "share-target",)
       .executeTakeFirstOrThrow()).id;
+
     await insertUsers(db, "share-target-2", "Share Target 2",);
     const target2Id = (await db.selectFrom("users",).select("id",).where("username", "=", "share-target-2",)
       .executeTakeFirstOrThrow()).id;
@@ -256,6 +258,7 @@ describe("createAsset idempotent upload", () => {
         },
         uploadDir,
       },);
+
       expect(created.asset.visibility,).toBe(AssetVisibility.Private,);
 
       const share = await shareAsset({
@@ -264,10 +267,12 @@ describe("createAsset idempotent upload", () => {
         sharedWithId: targetId,
         sharedById: ownerId,
       },);
+
       expect(share,).not.toBeNull();
 
       const row = await db.selectFrom("assets",).select("visibility",).where("id", "=", created.asset.id,)
         .executeTakeFirstOrThrow();
+
       expect(row.visibility,).toBe(AssetVisibility.Shared,);
 
       // Re-sharing the same pair returns the existing row instead of inserting.
@@ -277,6 +282,7 @@ describe("createAsset idempotent upload", () => {
         sharedWithId: targetId,
         sharedById: ownerId,
       },);
+
       expect(again?.id,).toBe(share?.id,);
 
       // A UNIQUE conflict the pre-check could not see (a concurrent insert)
@@ -284,12 +290,14 @@ describe("createAsset idempotent upload", () => {
       await sqlite.exec(
         "CREATE TRIGGER share_unique BEFORE INSERT ON asset_shares BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: asset_shares.asset_id'); END;",
       );
+
       const raced = await shareAsset({
         database: db,
         assetId: created.asset.id,
         sharedWithId: target2Id,
         sharedById: ownerId,
       },);
+
       expect(raced,).toBeNull();
     } finally {
       sqlite.close();

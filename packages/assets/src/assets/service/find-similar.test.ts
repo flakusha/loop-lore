@@ -67,6 +67,7 @@ describe("rankSimilarHashes", () => {
       { id: "v2", phash: "dhash8x8:v2:0000000000000000", },
       { id: "ok", phash: hash("0000000000000000",), },
     ],);
+
     expect(ranked.map((r,) => r.id),).toEqual(["ok",],);
   });
 
@@ -76,6 +77,7 @@ describe("rankSimilarHashes", () => {
       { id: "b", phash: hash("0000000000000001",), }, // distance 1
       { id: "a", phash: hash("0000000000000001",), }, // distance 1
     ], { limit: 2, },);
+
     expect(ranked.map((r,) => r.id),).toEqual(["a", "b",],);
     expect(ranked.map((r,) => r.distance),).toEqual([1, 1,],);
   });
@@ -96,6 +98,7 @@ describe("rankSimilarHashes", () => {
       id: `id-${String(i,).padStart(2, "0",)}`,
       phash: target,
     }),);
+
     expect(rankSimilarHashes(target, many,),).toHaveLength(DEFAULT_SIMILAR_LIMIT,);
   });
 });
@@ -108,6 +111,7 @@ describe("findSimilarAssets", () => {
       await insertUsers(db, "finder-b", "Finder B",);
       const ownerA = await db.selectFrom("users",).select("id",).where("username", "=", "finder-a",)
         .executeTakeFirstOrThrow();
+
       const ownerB = await db.selectFrom("users",).select("id",).where("username", "=", "finder-b",)
         .executeTakeFirstOrThrow();
 
@@ -139,6 +143,7 @@ describe("findSimilarAssets", () => {
       await insertUsers(db, "finder-null", "Finder Null",);
       const owner = await db.selectFrom("users",).select("id",).where("username", "=", "finder-null",)
         .executeTakeFirstOrThrow();
+
       const noHash = await insertAssets(db, owner.id, "none.png", "image/png", AssetType.Image, 10, "raw/aa/bb/n.png",);
 
       expect(await findSimilarAssets(db, noHash,),).toEqual([],);
@@ -154,9 +159,11 @@ describe("findSimilarAssets", () => {
       await insertUsers(db, "finder-hash", "Finder Hash",);
       const owner = await db.selectFrom("users",).select("id",).where("username", "=", "finder-hash",)
         .executeTakeFirstOrThrow();
+
       const a = await insertAssets(db, owner.id, "a.png", "image/png", AssetType.Image, 10, "raw/aa/bb/a.png", {
         phash: hash("0000000000000000",),
       },);
+
       const b = await insertAssets(db, owner.id, "b.png", "image/png", AssetType.Image, 10, "raw/aa/bb/b.png", {
         phash: hash("0000000000000003",),
       },);
@@ -170,6 +177,7 @@ describe("findSimilarAssets", () => {
         maxDistance: 2,
         excludeId: a,
       },);
+
       expect(withExclude.map((r,) => r.id),).toEqual([b,],);
     } finally {
       sqlite.close();

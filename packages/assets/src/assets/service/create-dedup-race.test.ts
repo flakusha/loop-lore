@@ -241,6 +241,7 @@ describe("createAsset concurrent dedup", () => {
       // Both race at the public tier: one writes, one loses and re-reads.
       const insertPublic = () =>
         createAsset({ database: db, input: { ...base, ownerId, encryptionTier: "public", }, uploadDir, },);
+
       const raced = await Promise.all([insertPublic(), insertPublic(),],);
 
       // The loser must be handed the public row it collided with, not the chat
@@ -436,6 +437,7 @@ describe("createAsset concurrent dedup", () => {
         expect(r.asset.id,).toBe(local[0]!.id,);
         expect(r.asset.content_hash,).toBe(local[0]!.content_hash,);
       }
+
       expect(results.filter((r,) => !r.duplicate).length,).toBe(1,);
       expect(results.filter((r,) => r.duplicate).length,).toBe(1,);
 
@@ -487,6 +489,7 @@ describe("createAsset concurrent dedup", () => {
         foreignPath,
         { content_hash: contentHash, encryption_tier: "public", encrypted_key_id: null, },
       );
+
       const input: CreateAssetInput = {
         ownerId,
         filename: "foreign.png",
@@ -514,6 +517,7 @@ describe("createAsset concurrent dedup", () => {
         expect(r.asset.id,).toBe(local[0]!.id,);
         expect(r.asset.content_hash,).toBe(local[0]!.content_hash,);
       }
+
       expect(results.filter((r,) => !r.duplicate).length,).toBe(1,);
       expect(results.filter((r,) => r.duplicate).length,).toBe(1,);
     } finally {

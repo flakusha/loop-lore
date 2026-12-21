@@ -199,6 +199,7 @@ export class ComfyUIEditProvider implements ImageEditProvider {
         },);
       },
     },);
+
     const database = getDatabase();
     const uploadDir = this.#uploadDir ?? config.assets.uploadDir;
 

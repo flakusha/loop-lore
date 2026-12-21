@@ -66,6 +66,7 @@ export function hammingDistance(a: bigint, b: bigint,): number {
     distance += Number(diff & 1n,);
     diff >>= 1n;
   }
+
   return distance;
 }
 
@@ -122,6 +123,7 @@ export async function findSimilarAssets(
     .select(["id", "owner_id", "phash",],)
     .where("id", "=", assetId,)
     .executeTakeFirst();
+
   if (!source || parseDHash(source.phash,) === null) { return []; }
 
   return findSimilarForOwner(database, source.owner_id, source.phash!, { ...opts, excludeId: source.id, },);

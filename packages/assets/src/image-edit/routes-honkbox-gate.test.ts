@@ -63,11 +63,13 @@ const capableProbe: HonkboxProbeResult = {
   supported: true,
   latencyMs: 0,
 };
+
 const unreachableProbe: HonkboxProbeResult = {
   ok: false,
   reason: "unreachable",
   detail: "stubbed connection refusal",
 };
+
 const unsupportedVersionProbe: HonkboxProbeResult = { ...capableProbe, supported: false, };
 const noImageOpsProbe: HonkboxProbeResult = {
   ok: true,
@@ -125,6 +127,7 @@ beforeAll(async () => {
     ...REAL_CONFIG_LOAD,
     loadConfig: () => ({ generation: { providers: { sd: [], }, }, }),
   }),);
+
   mock.module("./provider-selection", () => ({
     ...REAL_PROVIDER_SELECTION,
     honkboxProbeForImgEdit: async () => probe,
@@ -174,6 +177,7 @@ describe("POST /api/v1/image-edit/run honkbox capability gate", () => {
       error: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
       code: "SERVICE_UNAVAILABLE",
     },);
+
     expect(dispatched,).toBe(0,);
   });
 
@@ -187,6 +191,7 @@ describe("POST /api/v1/image-edit/run honkbox capability gate", () => {
       error: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
       code: "SERVICE_UNAVAILABLE",
     },);
+
     expect(dispatched,).toBe(0,);
   });
 
@@ -200,6 +205,7 @@ describe("POST /api/v1/image-edit/run honkbox capability gate", () => {
       error: HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
       code: "BAD_REQUEST",
     },);
+
     expect(dispatched,).toBe(0,);
   });
 
@@ -213,6 +219,7 @@ describe("POST /api/v1/image-edit/run honkbox capability gate", () => {
       error: HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
       code: "BAD_REQUEST",
     },);
+
     expect(dispatched,).toBe(0,);
   });
 });

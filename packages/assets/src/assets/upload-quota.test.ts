@@ -83,6 +83,7 @@ function listFiles(dir: string,): string[] {
     return entry.isDirectory() ? listFiles(path,) : [path,];
   },);
 }
+
 /** Seed an asset AND its file so eviction and the reference set agree. */
 async function seedAsset(opts: {
   id: string;
@@ -97,6 +98,7 @@ async function seedAsset(opts: {
     id: opts.id,
     created_at: opts.createdAt,
   },);
+
   if (opts.link) { await insertAssetLinks(db, opts.id, opts.link, "entity-1",); }
   return join(uploadDir, storagePath,);
 }
@@ -135,6 +137,7 @@ describe("upload-time storage quota", () => {
       asset_class: StorageBudgetScope.Image,
       hard_limit_bytes: 10_000_000,
     },);
+
     const missingDir = join(tmpdir(), "loop-lore-upload-quota-absent-7c1e",);
 
     const res = await upload(pngForm(), missingDir,);
@@ -147,12 +150,14 @@ describe("upload-time storage quota", () => {
       asset_class: StorageBudgetScope.Audio,
       hard_limit_bytes: 1,
     },);
+
     expect((await upload()).status,).toBe(201,);
 
     await insertInstanceStorageBudgets(db, {
       asset_class: StorageBudgetScope.Image,
       hard_limit_bytes: 1,
     },);
+
     expect((await upload(pngForm(9, 7,),)).status,).toBe(429,);
 
     expect(await db.selectFrom("assets",).select("id",).execute(),).toHaveLength(1,);
@@ -175,6 +180,7 @@ describe("upload-time storage quota", () => {
       createdAt: "2026-02-01T00:00:00.000Z",
       link: AssetLinkEntity.Message,
     },);
+
     await insertInstanceStorageBudgets(db, {
       asset_class: StorageBudgetScope.Image,
       hard_limit_bytes: 1_000,
@@ -200,6 +206,7 @@ describe("upload-time storage quota", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       link: AssetLinkEntity.Character,
     },);
+
     await insertInstanceStorageBudgets(db, {
       asset_class: StorageBudgetScope.Image,
       hard_limit_bytes: 1_000,
@@ -222,6 +229,7 @@ describe("upload-time storage quota", () => {
     expect((await upload()).status,).toBe(429,);
     const row = await db.selectFrom("assets",).select("archived_at",).where("id", "=", "old-unref",)
       .executeTakeFirstOrThrow();
+
     expect(row.archived_at,).toBeNull();
     expect(existsSync(oldFile,),).toBe(true,);
   });
@@ -237,6 +245,7 @@ describe("upload-time storage quota", () => {
       upload(pngForm(40, 30,),),
       upload(pngForm(400, 300,),),
     ],);
+
     expect(results.map((res,) => res.status),).toEqual([201, 201, 201,],);
 
     const rows = await db.selectFrom("assets",).select(["id", "size_bytes", "storage_path",],).execute();
@@ -260,6 +269,7 @@ describe("upload-time storage quota", () => {
     const results = await Promise.all(
       Array.from({ length: 8, }, (_, index,) => upload(pngForm(40 + index, 30 + index,),),),
     );
+
     const statuses = results.map((res,) => res.status);
     expect(statuses.filter((status,) => status === 201),).toHaveLength(3,);
     expect(statuses.filter((status,) => status === 429),).toHaveLength(5,);

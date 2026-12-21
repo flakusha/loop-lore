@@ -129,6 +129,7 @@ function containsWithin(bytes: Uint8Array, needle: Uint8Array, limit: number,): 
     while (matched < needle.length && bytes[index + matched] === needle[matched]) { matched++; }
     if (matched === needle.length) { return true; }
   }
+
   return false;
 }
 
@@ -147,5 +148,6 @@ export function mimeFromBytes(bytes: Uint8Array,): string | null {
   ) {
     return "image/openraster";
   }
+
   return null;
 }

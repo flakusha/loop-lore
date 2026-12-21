@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeParseFloat, } from "@loop-lore/core/utils/parse-number";
 import { allocateNodeId, } from "../../../../../../src/generation/node-id";
 import type { ComfyUIWorkflow, } from "../../../../../../src/generation/providers/comfyui";
 import { getChildLogger, } from "../../../../../../src/logger";
@@ -21,9 +22,9 @@ export function parseLoraString(loraStr: string,): LoraEntry[] {
     const colonIdx = trimmed.lastIndexOf(":",);
     if (colonIdx > 0) {
       const path = trimmed.slice(0, colonIdx,);
-      const strength = Number.parseFloat(trimmed.slice(colonIdx + 1,),);
-      if (path && !Number.isNaN(strength,)) {
-        entries.push({ path, strength, },);
+      const parsed = safeParseFloat(trimmed.slice(colonIdx + 1,),);
+      if (path && parsed.ok) {
+        entries.push({ path, strength: parsed.value, },);
       } else {
         getChildLogger("image-edit:lora",)?.warn({ message: `Skipping malformed LoRA entry: ${trimmed}`, },);
       }

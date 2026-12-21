@@ -37,6 +37,7 @@ export function assetRagText(asset: Pick<AssetRecord, "alt_text" | "filename">,)
   const parts = [asset.alt_text?.trim(), asset.filename?.trim(),].filter(
     (part,): part is string => part !== undefined && part !== "",
   );
+
   return parts.length > 0 ? parts.join("\n",) : null;
 }
 
@@ -58,12 +59,14 @@ export async function resolveAssetRagScope(
     .filter((link,) => link.entity_type === AssetLinkEntity.World)
     .map((link,) => link.entity_id)
     .sort();
+
   if (worldIds[0]) { scope.worldId = worldIds[0]; }
 
   const chatIds = links
     .filter((link,) => link.entity_type === AssetLinkEntity.Chat)
     .map((link,) => link.entity_id)
     .sort();
+
   if (chatIds[0]) { scope.chatId = chatIds[0]; }
 
   return scope;
@@ -139,6 +142,7 @@ export async function syncAssetRagText(
     scope: await resolveAssetRagScope(database, asset,),
     meta: { assetId: asset.id, filename: asset.filename, },
   };
+
   const result = await ingestRagDocument(database, embed, input,);
   if (result.status === "failed" && result.reason?.startsWith("embedding_failed",)) {
     // Embedder down: keep the document lexically searchable instead of

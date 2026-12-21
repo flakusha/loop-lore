@@ -59,6 +59,7 @@ test("insertAssetReserved inserts the row in its own transaction; the row is rea
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     const values = assetValues(ownerId,);
     const result = await insertAssetReserved(db, AssetType.Image, insertAsset(values,),);
 
@@ -114,6 +115,7 @@ test("insertAssetReserved skips the quota check for a zero-row conflict insert",
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     // A budget so tight that ANY real insert would be refused.
     await insertInstanceStorageBudgets(db, { asset_class: StorageBudgetScope.Image, hard_limit_bytes: 10, },);
 
@@ -148,6 +150,7 @@ test("insertAssetReserved refuses an insert past the hard limit and rolls the ro
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     await insertInstanceStorageBudgets(db, { asset_class: StorageBudgetScope.Image, hard_limit_bytes: 10, },);
 
     const error = await refusedOrNull(
@@ -174,6 +177,7 @@ test("insertAssetReserved governs memory assets by the total budget", async () =
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     await insertInstanceStorageBudgets(db, { asset_class: StorageBudgetScope.Total, hard_limit_bytes: 10, },);
 
     const error = await refusedOrNull(insertAssetReserved(
@@ -196,6 +200,7 @@ test("insertAssetReserved ignores budgets that do not govern the asset class", a
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     // A tight budget on an unrelated class must not refuse this insert.
     await insertInstanceStorageBudgets(db, { asset_class: StorageBudgetScope.Other, hard_limit_bytes: 10, },);
 
@@ -215,6 +220,7 @@ test("insertAssetReserved on a caller transaction runs in it: a refusal rolls ba
     await insertUsers(db, "quota-owner", "Quota Owner",);
     const ownerId = (await db.selectFrom("users",).select("id",)
       .where("username", "=", "quota-owner",).executeTakeFirstOrThrow()).id;
+
     await insertInstanceStorageBudgets(db, { asset_class: StorageBudgetScope.Image, hard_limit_bytes: 10, },);
 
     const within = insertAsset(assetValues(ownerId,),);

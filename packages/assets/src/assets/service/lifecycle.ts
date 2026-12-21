@@ -9,6 +9,7 @@
  * The live-link veto is re-checked right before every delete, so a link that
  * appears between the candidate query and the delete still wins.
  */
+import { toDate, } from "@loop-lore/core/utils/date";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../../src/db/schema";
 import { getChildLogger, } from "../../../../../src/logger";
@@ -40,7 +41,7 @@ const DEFAULT_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** SQLite `datetime('now')` text form, matching `assets.created_at`. */
 function sqliteTimestamp(epochMs: number,): string {
-  return new Date(epochMs,).toISOString().slice(0, 19,).replace("T", " ",);
+  return toDate(epochMs,).toISOString().slice(0, 19,).replace("T", " ",);
 }
 
 /**
@@ -62,6 +63,7 @@ export async function setAssetArchived(
     .where("id", "=", opts.assetId,)
     .where("owner_id", "=", opts.ownerId,)
     .executeTakeFirst();
+
   return Number(result.numUpdatedRows ?? 0,) > 0;
 }
 
@@ -150,6 +152,7 @@ export async function evictAssetsOverQuota(
     .selectFrom("assets",)
     .select((eb,) => eb.fn.sum("size_bytes",).as("total",))
     .executeTakeFirst();
+
   let totalBytes = Number(totalRow?.total ?? 0,);
   if (totalBytes <= opts.maxBytes) { return { ids: [], deleted: 0, freedBytes: 0, }; }
 

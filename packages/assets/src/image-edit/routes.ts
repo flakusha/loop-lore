@@ -214,6 +214,7 @@ export async function handleRun(
     const gate = honkboxEditCapabilityGate(
       await honkboxProbeForImgEdit({ config: loadConfig(), database: db, },),
     );
+
     if (gate === "unavailable") {
       return jsonError({
         message: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
@@ -221,6 +222,7 @@ export async function handleRun(
         status: HttpStatus.ServiceUnavailable,
       },);
     }
+
     if (gate === "unsupported") {
       return jsonError({
         message: HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
@@ -229,6 +231,7 @@ export async function handleRun(
       },);
     }
   }
+
   if (!template.backends.includes(body.backend,)) {
     return jsonError({
       message: `Template "${body.template_id}" does not support backend "${body.backend}"`,

@@ -322,6 +322,7 @@ describe("deleteAsset", () => {
         server_hash: null,
         payload: JSON.stringify({ assetId: ASSET_ID, storagePath: STORAGE_PATH, },),
       },).execute();
+
       await db.insertInto("backup_records",).values({
         id: unrelatedId,
         resource_type: "asset",
@@ -330,6 +331,7 @@ describe("deleteAsset", () => {
         server_hash: null,
         payload: JSON.stringify({ assetId: otherAssetId, storagePath: "raw/other.png", },),
       },).execute();
+
       await db.insertInto("backup_records",).values({
         id: "backup-other-owner",
         resource_type: "asset",
@@ -343,14 +345,17 @@ describe("deleteAsset", () => {
 
       const matching = await db.selectFrom("backup_records",).select("id",).where("id", "=", matchingId,)
         .executeTakeFirst();
+
       expect(matching,).toBeUndefined();
 
       const unrelated = await db.selectFrom("backup_records",).select("id",).where("id", "=", unrelatedId,)
         .executeTakeFirst();
+
       expect(unrelated?.id,).toBe(unrelatedId,);
 
       const otherOwner = await db.selectFrom("backup_records",).select("id",).where("id", "=", "backup-other-owner",)
         .executeTakeFirst();
+
       expect(otherOwner?.id,).toBe("backup-other-owner",);
     } finally {
       sqlite.close();
@@ -365,6 +370,7 @@ describe("deleteAsset", () => {
       await seedWithFile(db, uploadDir,);
       const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
         .executeTakeFirstOrThrow();
+
       // Pretty-printed JSON: a text LIKE on `"assetId":"<id>"` misses the space.
       await db.insertInto("backup_records",).values({
         id: "backup-pretty",
@@ -378,6 +384,7 @@ describe("deleteAsset", () => {
       expect(await deleteAsset({ database: db, assetId: ASSET_ID, uploadDir, },),).toBe(true,);
       const row = await db.selectFrom("backup_records",).select("id",).where("id", "=", "backup-pretty",)
         .executeTakeFirst();
+
       expect(row,).toBeUndefined();
     } finally {
       sqlite.close();
@@ -392,6 +399,7 @@ describe("deleteAsset", () => {
       await seedWithFile(db, uploadDir,);
       const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
         .executeTakeFirstOrThrow();
+
       await db.insertInto("backup_records",).values({
         id: "backup-blocked",
         resource_type: "asset",
@@ -400,6 +408,7 @@ describe("deleteAsset", () => {
         server_hash: null,
         payload: JSON.stringify({ assetId: ASSET_ID, },),
       },).execute();
+
       sqlite.exec(
         "CREATE TRIGGER block_backup_delete BEFORE DELETE ON backup_records " +
           "BEGIN SELECT RAISE(ABORT, 'simulated backup failure'); END;",
@@ -409,6 +418,7 @@ describe("deleteAsset", () => {
       expect(existsSync(join(uploadDir, STORAGE_PATH,),),).toBe(false,);
       const record = await db.selectFrom("assets",).select("id",).where("id", "=", ASSET_ID,)
         .executeTakeFirst();
+
       expect(record,).toBeUndefined();
     } finally {
       sqlite.close();

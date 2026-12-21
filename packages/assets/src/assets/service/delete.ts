@@ -35,6 +35,7 @@ export async function hasLiveLink(database: Kysely<DB>, assetId: string,): Promi
     .where("asset_id", "=", assetId,)
     .where("archived_at", "is", null,)
     .executeTakeFirst();
+
   return row !== undefined;
 }
 
@@ -109,6 +110,7 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
       "=",
       AssetLinkEntity.Asset,
     ).execute();
+
     await trx.deleteFrom("asset_transforms",).where("asset_id", "=", assetId,).execute();
     await trx.deleteFrom("asset_shares",).where("asset_id", "=", assetId,).execute();
     for (const table of ["actors", "characters", "personas",] as const) {

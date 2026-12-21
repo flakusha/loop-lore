@@ -129,6 +129,7 @@ async function seedEncryptedChat(fx: Fixture,) {
   const chatId = `chat-${randomUUID()}`;
   await fx.db.insertInto("chats",).values({ id: chatId, name: chatId, type: "direct", created_by: fx.ownerId, },)
     .execute();
+
   await fx.db.insertInto("chat_participants",).values([
     { chat_id: chatId, actor_id: actorA, role_in_chat: "member", },
     { chat_id: chatId, actor_id: actorB, role_in_chat: "member", },
@@ -296,6 +297,7 @@ describe("encrypted asset previews", () => {
         compressThreshold: 128,
         compressAlgorithm: "gzip",
       },);
+
     const smkOff = () => initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
 
     test("download decrypts the blob to a hardened attachment", async () => {
@@ -330,6 +332,7 @@ describe("encrypted asset previews", () => {
         const { chatId, assetId, } = await seedEncryptedChat(fx,);
         const row = await fx.db.selectFrom("assets",).select("storage_path",).where("id", "=", assetId,)
           .executeTakeFirstOrThrow();
+
         rmSync(join(fx.uploadDir, row.storage_path,),);
 
         const opts = {
@@ -340,6 +343,7 @@ describe("encrypted asset previews", () => {
           actorRole: "user",
           chatId,
         };
+
         expect((await handleServeRaw(opts,)).status,).toBe(404,);
         expect((await handleDownload(opts,)).status,).toBe(404,);
       } finally {
@@ -370,6 +374,7 @@ describe("encrypted asset previews", () => {
           actorRole: "user",
           chatId,
         };
+
         expect((await handleServeRaw(opts,)).status,).toBe(500,);
         expect((await handleDownload(opts,)).status,).toBe(500,);
       } finally {
