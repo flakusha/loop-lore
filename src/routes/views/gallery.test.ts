@@ -9,9 +9,9 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { renameAssetTag, } from "../../assets/service/tags";
-import { AssetLinkEntity, } from "../../db/enums";
+import { AssetLinkEntity, AssetTagScope, AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertActors,
   insertAssetLinks,
@@ -20,7 +20,14 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { formatSize, } from "../../utils/format-size";
-import { galleryMediaContext, inheritedHiddenAssetIds, serveGalleryGrid, } from "./gallery";
+import {
+  buildGalleryNextPageUrl,
+  galleryMediaContext,
+  GRID_PAGE_SIZE,
+  inheritedHiddenAssetIds,
+  loadGalleryPage,
+  serveGalleryGrid,
+} from "./gallery";
 import { renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
 import { type GalleryAssetItem, previewForAssetType, } from "./view-models/gallery-grid";
 
@@ -387,5 +394,202 @@ describe("views/gallery — galleryMediaContext", () => {
     const ctx = await galleryMediaContext(db3, [], "mowner",);
     expect(ctx.tagMap.size,).toBe(0,);
     expect(ctx.nsfwIds.size,).toBe(0,);
+  });
+});
+
+const PAGE_DATA_KEYS = ["rows", "tagMap", "nsfwIds", "page", "pageSize", "hasMore", "facets",] as const;
+
+describe("views/gallery — buildGalleryNextPageUrl", () => {
+  test("preserves filter, tag and sort params and appends page + append=1", () => {
+    const params = new URLSearchParams("type=image&tag=landscape&sort=name",);
+    expect(buildGalleryNextPageUrl("/dynamic/gallery/grid", params, 2,),).toBe(
+      "/dynamic/gallery/grid?type=image&tag=landscape&sort=name&page=2&append=1",
+    );
+  });
+
+  test("sets page=1 explicitly when asked", () => {
+    expect(buildGalleryNextPageUrl("/dynamic/gallery/grid", undefined, 1,),).toBe(
+      "/dynamic/gallery/grid?page=1&append=1",
+    );
+  });
+
+  test("handles an undefined params bag", () => {
+    expect(buildGalleryNextPageUrl("/dynamic/gallery/search", undefined, 2,),).toBe(
+      "/dynamic/gallery/search?page=2&append=1",
+    );
+  });
+
+  test("replaces an existing page param instead of duplicating it", () => {
+    const params = new URLSearchParams("page=5&type=audio",);
+    const url = buildGalleryNextPageUrl("/dynamic/gallery/grid", params, 6,);
+
+    expect(url,).toBe("/dynamic/gallery/grid?page=6&type=audio&append=1",);
+    expect(url.split("page=",),).toHaveLength(2,);
+  });
+
+  test("encodes special characters in param values", () => {
+    const params = new URLSearchParams({ q: "a b&c=d", tag: "<x>", },);
+    const url = buildGalleryNextPageUrl("/dynamic/gallery/search", params, 2,);
+
+    expect(url,).toContain("q=a+b%26c%3Dd",);
+    expect(url,).toContain("tag=%3Cx%3E",);
+  });
+
+  test("keeps params that are present but empty", () => {
+    const params = new URLSearchParams("q=&type=all",);
+    const url = buildGalleryNextPageUrl("/dynamic/gallery/grid", params, 2,);
+
+    expect(url,).toBe("/dynamic/gallery/grid?q=&type=all&page=2&append=1",);
+  });
+});
+
+describe("views/gallery — loadGalleryPage", () => {
+  let fixture: TestDb;
+  let db: DB;
+
+  const seedAsset = async (
+    overrides: Partial<{ id: string; filename: string; assetType: string; createdAt: string; ownerId: string }> = {},
+  ) => {
+    const id = overrides.id ?? crypto.randomUUID();
+    await db.insertInto("assets",)
+      .values({
+        id,
+        owner_id: overrides.ownerId ?? "user-1",
+        filename: overrides.filename ?? id,
+        mime_type: "application/octet-stream",
+        asset_type: (overrides.assetType ?? "image") as AssetType,
+        size_bytes: 1024,
+        storage_path: `/uploads/${id}`,
+        created_at: overrides.createdAt ?? "2026-01-01T00:00:00Z",
+      },)
+      .execute();
+
+    return id;
+  };
+
+  const seedUser = async (): Promise<string> => insertUsers(db, "u1", "U1", { id: "user-1", },);
+
+  test("returns the same page shape as the first-page loader (all fields present)", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await seedAsset({ id: "a-1", filename: "a.png", },);
+
+    const page = await loadGalleryPage({ database: db, actorRole: "admin", },);
+
+    expect(Object.keys(page,).sort(),).toEqual([...PAGE_DATA_KEYS,].sort(),);
+    expect(page.page,).toBe(1,);
+    expect(page.pageSize,).toBe(GRID_PAGE_SIZE,);
+    expect(page.rows,).toHaveLength(1,);
+    expect(page.rows[0]!.id,).toBe("a-1",);
+    expect(page.tagMap,).toBeInstanceOf(Map,);
+    expect(page.nsfwIds,).toBeInstanceOf(Set,);
+    expect(page.hasMore,).toBe(false,);
+    expect(page.facets,).toEqual({ types: { image: 1, }, tags: {}, },);
+    await destroyTestDb(fixture,);
+  });
+
+  test("page beyond range returns empty items and hasMore=false", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await seedAsset({ id: "a-1", filename: "a.png", },);
+
+    const page = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("page=42",), actorRole: "admin", },
+    );
+
+    expect(page.page,).toBe(42,);
+    expect(page.rows,).toEqual([],);
+    expect(page.hasMore,).toBe(false,);
+    await destroyTestDb(fixture,);
+  });
+
+  test("passes the type filter through to the query", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await seedAsset({ id: "img-1", filename: "img.png", assetType: "image", },);
+    await seedAsset({ id: "aud-1", filename: "aud.mp3", assetType: "audio", },);
+
+    const filtered = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("type=audio",), actorRole: "admin", },
+    );
+
+    expect(filtered.rows.map((r,) => r.id),).toEqual(["aud-1",],);
+    expect(filtered.facets.types,).toEqual({ audio: 1, },);
+
+    const invalid = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("type=bogus",), actorRole: "admin", },
+    );
+
+    expect(invalid.rows,).toHaveLength(2,);
+
+    const all = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("type=all",), actorRole: "admin", },
+    );
+
+    expect(all.rows,).toHaveLength(2,);
+    await destroyTestDb(fixture,);
+  });
+
+  test("honors sort=name and sort=newest ordering", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    await seedAsset({ id: "b.png", filename: "b.png", createdAt: "2026-01-02T00:00:00Z", },);
+    await seedAsset({ id: "a.png", filename: "a.png", createdAt: "2026-01-03T00:00:00Z", },);
+    await seedAsset({ id: "c.png", filename: "c.png", createdAt: "2026-01-01T00:00:00Z", },);
+
+    const byName = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("sort=name",), actorRole: "admin", },
+    );
+
+    expect(byName.rows.map((r,) => r.filename),).toEqual(["a.png", "b.png", "c.png",],);
+
+    const byNewest = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("sort=newest",), actorRole: "admin", },
+    );
+
+    expect(byNewest.rows.map((r,) => r.id),).toEqual(["a.png", "b.png", "c.png",],);
+    await destroyTestDb(fixture,);
+  });
+
+  test("passes the tag filter through to the query", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    const tagged = await seedAsset({ id: "tagged.png", filename: "tagged.png", },);
+    await seedAsset({ id: "plain.png", filename: "plain.png", },);
+    await insertAssetTags(db, tagged, "landscape", { id: "t-1", scope: AssetTagScope.Global, },);
+
+    const page = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("tag=landscape",), actorRole: "admin", },
+    );
+
+    expect(page.rows.map((r,) => r.id),).toEqual(["tagged.png",],);
+    expect(page.facets.tags,).toEqual({ landscape: 1, },);
+    expect(page.tagMap.get("tagged.png",),).toEqual(["landscape",],);
+    await destroyTestDb(fixture,);
+  });
+
+  test("echoes page/pageSize and facets over the full matched set", async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    await seedUser();
+    for (const t of [AssetType.Image, AssetType.Image, AssetType.Video,]) {
+      await seedAsset({ assetType: t, },);
+    }
+
+    const page = await loadGalleryPage(
+      { database: db, params: new URLSearchParams("page=1",), actorRole: "admin", },
+    );
+
+    expect(page.page,).toBe(1,);
+    expect(page.pageSize,).toBe(GRID_PAGE_SIZE,);
+    expect(page.rows,).toHaveLength(3,);
+    expect(page.hasMore,).toBe(false,);
+    expect(page.facets.types,).toEqual({ image: 2, video: 1, },);
+    await destroyTestDb(fixture,);
   });
 });
