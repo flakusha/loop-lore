@@ -292,13 +292,9 @@ describe("failGeneration", () => {
     expect(activeGenerations.has("other-attempt",),).toBe(true,);
     expect(chatToAttempt.get("other-chat",),).toBe("other-attempt",);
     expect(activeGenerations.has("missing",),).toBe(false,);
-    expect(updates.length,).toBe(1,);
-
-    const update = updates[0]!;
-    expect(update.status,).toBe(GenerationStatus.Failed,);
-    expect(update.error_message,).toBe("nope",);
-    expect(typeof update.completed_at,).toBe("string",);
-    expect("last_rendered_chunk_index" in update,).toBe(false,);
+    // Unknown attempts are already terminal: no DB write (F1 guard, mirrors
+    // completeGeneration and the lifecycle.test.ts F1 cases).
+    expect(updates,).toEqual([],);
   });
 
   it("still cleans state and fires onError when the DB update rejects", async () => {
