@@ -67,6 +67,8 @@ interface LocalBlenderJob {
   readonly inputPath: string;
   readonly steps: readonly { readonly stage: BridgeStage; readonly params: Record<string, unknown> }[];
   readonly timeoutMs: number;
+  /** Kills the running bridge process and stops the stage loop. */
+  readonly controller: AbortController;
   cancelled: boolean;
   finished: boolean;
 }
@@ -248,6 +250,7 @@ export class LocalBlenderBackend implements BlenderBackend {
         inputPath,
         steps,
         timeoutMs,
+        controller: new AbortController(),
         cancelled: false,
         finished: false,
       },);
@@ -286,8 +289,13 @@ export class LocalBlenderBackend implements BlenderBackend {
           params: { ...step.params, inputPath: current, outputPath, },
           ...(this.#opts.binary === undefined ? {} : { binary: this.#opts.binary, }),
           timeoutMs: job.timeoutMs,
+          signal: job.controller.signal,
           instanceId: "blender-local",
         },);
+
+        if (job.cancelled) {
+          return { ok: false, reason: "cancelled", detail: `local Blender job ${jobId} was cancelled`, };
+        }
 
         if (!result.ok) {
           if (result.status === "invalid") {
@@ -324,8 +332,13 @@ export class LocalBlenderBackend implements BlenderBackend {
           params: { inputPath: current, outputPath: join(job.workdir, "model.glb",), },
           ...(this.#opts.binary === undefined ? {} : { binary: this.#opts.binary, }),
           timeoutMs: job.timeoutMs,
+          signal: job.controller.signal,
           instanceId: "blender-local",
         },);
+
+        if (job.cancelled) {
+          return { ok: false, reason: "cancelled", detail: `local Blender job ${jobId} was cancelled`, };
+        }
 
         if (!result.ok) {
           return { ok: false, reason: "failed", detail: result.message, };
@@ -374,8 +387,9 @@ export class LocalBlenderBackend implements BlenderBackend {
     const job = jobs.get(jobId,);
     if (!job || job.finished) { return false; }
     job.cancelled = true;
-    // ponytail: cooperative between stages only; killing the running process
-    // needs an AbortSignal seam in runBridgeProcess (phase 2).
+    // Aborts the running bridge process (process-group kill); the stage loop
+    // also stops between stages.
+    job.controller.abort();
     return true;
   }
 }

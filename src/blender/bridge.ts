@@ -67,6 +67,8 @@ export interface BlenderJobSpec {
   binary?: string;
   timeoutMs?: number;
   instanceId?: string;
+  /** Aborts the running process (process-group kill). */
+  signal?: AbortSignal;
 }
 
 export type BlenderJobResult =
@@ -217,8 +219,13 @@ export async function runBlenderJob(spec: BlenderJobSpec,): Promise<BlenderJobRe
         scriptDigest: bridgeScriptDigest(recipe,),
         maxStreamChars: BLENDER_MAX_STREAM_CHARS,
         fallbackBinary: "blender",
+        signal: spec.signal,
       },
     );
+
+    if (out.cancelled) {
+      return { ok: false, status: "failed", message: "Blender job cancelled", provenance: out.provenance, };
+    }
 
     if (out.timedOut) {
       return { ok: false, status: "timeout", message: "Blender job timed out", provenance: out.provenance, };

@@ -31,6 +31,8 @@ export interface BridgeProcessOutcome {
   stderr: string;
   exitCode: number | null;
   timedOut: boolean;
+  /** The caller's AbortSignal fired and the process group was killed. */
+  cancelled?: boolean;
   provenance: BridgeProvenance;
   spawnError?: string;
 }
@@ -43,6 +45,12 @@ export interface RunBridgeProcessOptions {
   /** Provenance binary when argv carries none. */
   fallbackBinary: string;
   cwd?: string;
+  /** Extra child vars merged after the scrub; never scrubbed (caller-trusted escape hatch). */
+  env?: Record<string, string | undefined>;
+  /** Parent-env names kept even though they look secret (escape hatch). */
+  allowEnv?: readonly string[];
+  /** Abort the child: the process group is killed like a timeout. */
+  signal?: AbortSignal;
 }
 
 /** @returns a SHA-256 digest of the exact bytes invoked. */
@@ -51,13 +59,55 @@ export function bridgeScriptDigest(value: string | Buffer | Uint8Array,): string
 }
 
 /**
+ * Secret-looking env segment dropped from a bridge child. Matching is on
+ * whole underscore-delimited segments, so `PATH`, `HOME`, `LANG`,
+ * `CUDA_VISIBLE_DEVICES` or `BLENDER_USER_CONFIG` pass while
+ * `OPENAI_API_KEY`, `HF_TOKEN`, `AWS_SECRET_ACCESS_KEY` or `DB_PASSWORD` go.
+ */
+const SECRET_ENV_SEGMENT = /(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|APIKEY)(_|$)/i;
+
+/** Escape hatches for {@link buildBridgeEnv}. */
+export interface BridgeEnvOverrides {
+  /** Extra vars merged last, unscrubbed (the caller chose them). */
+  env?: Record<string, string | undefined>;
+  /** Parent-env names kept despite the secret scrub. */
+  allowEnv?: readonly string[];
+}
+
+/**
+ * Build the child environment: the parent env minus secret-looking names.
+ * @returns a scrubbed copy; the parent env is never mutated
+ */
+export function buildBridgeEnv(
+  parent: Record<string, string | undefined> = process.env,
+  { env, allowEnv, }: BridgeEnvOverrides = {},
+): Record<string, string> {
+  const allowed = new Set(allowEnv ?? [],);
+  const child: Record<string, string> = {};
+  for (const [name, value,] of Object.entries(parent,)) {
+    if (value === undefined) { continue; }
+    if (!allowed.has(name,) && SECRET_ENV_SEGMENT.test(name,)) { continue; }
+    child[name] = value;
+  }
+
+  for (const [name, value,] of Object.entries(env ?? {},)) {
+    if (value === undefined) { delete child[name]; }
+    else { child[name] = value; }
+  }
+
+  return child;
+}
+
+/**
  * Run one bridge child. Never throws on spawn failure: the error is
  * reported as `spawnError` with a null exit code (callers that ignore it
- * keep their previous "exited with unknown" wording).
+ * keep their previous "exited with unknown" wording). The child env is
+ * scrubbed by {@link buildBridgeEnv}; aborting `signal` kills the process
+ * group and resolves with `cancelled: true`, `exitCode: null`, `timedOut: false`.
  */
 export async function runBridgeProcess(
   argv: string[],
-  { timeoutMs, scriptDigest, maxStreamChars, fallbackBinary, cwd, }: RunBridgeProcessOptions,
+  { timeoutMs, scriptDigest, maxStreamChars, fallbackBinary, cwd, env, allowEnv, signal, }: RunBridgeProcessOptions,
 ): Promise<BridgeProcessOutcome> {
   const startedAt = new Date().toISOString();
   const started = Date.now();
@@ -72,6 +122,17 @@ export async function runBridgeProcess(
     timedOut,
   });
 
+  if (signal?.aborted) {
+    return {
+      stdout: "",
+      stderr: "",
+      exitCode: null,
+      timedOut: false,
+      cancelled: true,
+      provenance: stamp(null, false,),
+    };
+  }
+
   const detached = process.platform !== "win32";
   let proc;
   let spawnError: string | undefined;
@@ -81,6 +142,7 @@ export async function runBridgeProcess(
       stdout: "pipe",
       stderr: "pipe",
       cwd,
+      env: buildBridgeEnv(process.env, { env, allowEnv, },),
       detached,
       onExit(_child, _exitCode, _signal, error,) {
         if (error) { spawnError ??= error.message ?? String(error,); }
@@ -122,25 +184,40 @@ export async function runBridgeProcess(
     timedOut.resolve(true,);
   }, timeoutMs,);
 
+  const aborted = Promise.withResolvers<boolean>();
+  const onAbort = () => {
+    killTree();
+    aborted.resolve(true,);
+  };
+
+  signal?.addEventListener("abort", onAbort, { once: true, },);
+  if (signal?.aborted) { onAbort(); }
+
+  const drainAfterKill = async () => {
+    // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
+    const grace = Promise.withResolvers<void>();
+    timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
+    await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
+    stdout.stop();
+    stderr.stop();
+  };
+
   try {
-    const expired = await Promise.race([
-      proc.exited.then(() => false, () => false,),
-      timedOut.promise,
+    const stop = await Promise.race([
+      proc.exited.then(() => null, () => null,),
+      timedOut.promise.then(() => "timeout" as const),
+      aborted.promise.then(() => "cancelled" as const),
     ],);
 
-    if (expired) {
-      // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
-      const grace = Promise.withResolvers<void>();
-      timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
-      await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
-      stdout.stop();
-      stderr.stop();
+    if (stop) {
+      await drainAfterKill();
       return {
         stdout: stdout.text(),
         stderr: stderr.text(),
         exitCode: null,
-        timedOut: true,
-        provenance: stamp(null, true,),
+        timedOut: stop === "timeout",
+        ...(stop === "cancelled" ? { cancelled: true, } : {}),
+        provenance: stamp(null, stop === "timeout",),
         spawnError,
       };
     }
@@ -156,5 +233,6 @@ export async function runBridgeProcess(
     };
   } finally {
     clearTimeout(timer,);
+    signal?.removeEventListener("abort", onAbort,);
   }
 }
