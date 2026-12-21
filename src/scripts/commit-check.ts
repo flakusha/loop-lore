@@ -209,10 +209,8 @@ async function main(): Promise<void> {
 
     // The hook lets stdout through to the developer's terminal (it only reads
     // the exit code), so the rejection reasons stay a direct human report.
-    // eslint-disable-next-line no-console
     console.log("Invalid commit message:",);
     for (const warn of commitInfo.warnings) {
-      // eslint-disable-next-line no-console
       console.log(`  ${warn}`,);
     }
 
@@ -225,7 +223,6 @@ async function main(): Promise<void> {
   if (commits.length === 0) {
     // ANSI green is a terminal affordance; a structured log line would carry
     // the escape codes as noise.
-    // eslint-disable-next-line no-console
     console.log(green("No commits to validate",),);
     process.exit(0,);
   }
@@ -235,20 +232,16 @@ async function main(): Promise<void> {
 
   if (failures.length === 0) {
     // ANSI green is terminal-only output.
-    // eslint-disable-next-line no-console
     console.log(green(`${commits.length} commits valid`,),);
     process.exit(0,);
   }
 
   // Human-readable report of which commits failed and why; `bun run commit:lint`
   // is read by a person fixing their history, so it stays on stdout verbatim.
-  // eslint-disable-next-line no-console
   console.log("Invalid commits found:",);
   for (const f of failures) {
-    // eslint-disable-next-line no-console
     console.log(`  ${f.message}`,);
     for (const warn of f.warnings) {
-      // eslint-disable-next-line no-console
       console.log(`    ${warn}`,);
     }
   }

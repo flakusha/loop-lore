@@ -214,25 +214,11 @@
     // UNWIRED, owned elsewhere — NOT dead (TASK-delete-or-wire-dead-modules-
     // flagged-in-glm-review-sweep triaged these; each needs a product call, not
     // a deletion):
-    //   nsfw-context.ts -> owned by wire-deadcode
     //   activitypub-keys.ts -> prerequisite for FEAT-activitypub-federation
     //     (BUG-activitypub-actor-keys-table... says keep until that FEAT lands)
-    //   touch.ts, mobile-composer.ts -> open WIRE tickets under
-    //     epic-frontend-keynav-mobile; mobile-composer.ts is NOT wired yet
-    //     (no partial includes src/components/chat/mobile-composer.html and
-    //     mobileComposer is never published on globalThis - including that
-    //     partial today throws ReferenceError) - wiring it is tracked by
-    //     WIRE-frontend-mobile-sticky-bottom-composer (git issue 5aea351)
     //   (keynav-help.ts removed 2026-10-25: wired into layout.html + the
     //     Alpine bundle by a11y-keynav-phase3)
-    //   transport/index.ts + transport/test/harness.ts -> CONTESTED:
-    //     epic-transport-expansion.md lists both as Built deliverables
-    "src/assistant/prompt/sections/nsfw-context.ts",
     "src/crypto/activitypub-keys.ts",
-    "src/frontend/alpine/mobile-composer.ts",
-    "src/frontend/touch.ts",
-    "src/transport/index.ts",
-    "src/transport/test/harness.ts",
 
     // Sample-plugin public API types
     // Dead scaffolding deliberately kept for the plugin extension

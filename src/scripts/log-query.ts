@@ -257,7 +257,6 @@ export async function main(): Promise<number> {
   if (entries.length === 0) { return 0; }
   // Query output IS the product: JSONL for jq or an aligned table, asserted
   // verbatim by the operator piping it — a timestamped log line would corrupt it.
-  // eslint-disable-next-line no-console
   console.log(
     args.format === "table"
       ? formatTable(entries,)

@@ -278,7 +278,6 @@ function bumpVersion(bumpType: "major" | "minor" | "patch", shouldTag: boolean,)
 
   // Release narration for the operator running the command: these lines
   // report what just changed on disk / in the remote, not a diagnostic.
-  // eslint-disable-next-line no-console
   console.log(`Bumping ${getTagVersion()} → ${next} (${bumpType})`,);
   setPackageJsonVersion(next,);
 
@@ -286,14 +285,12 @@ function bumpVersion(bumpType: "major" | "minor" | "patch", shouldTag: boolean,)
     // Tagging is a post-testing human decision — only the explicit --tag flag
     // may create one. Agents must never run with --tag.
     // Release narration, see above.
-    // eslint-disable-next-line no-console
     console.log(`Creating tag: ${next}`,);
     // argv array, but `stdio: inherit` so the operator still sees git's output.
     execFileSync("git", ["tag", "-a", next, "-m", `Release ${next}`,], { stdio: "inherit", },);
     execFileSync("git", ["push", "origin", next,], { stdio: "inherit", },);
   } else {
     // Release narration, see above.
-    // eslint-disable-next-line no-console
     console.log("package.json updated — tag NOT created (tagging = post-testing human decision; add --tag to tag)",);
   }
 
@@ -308,13 +305,11 @@ function syncPackageJson(): void {
 
   if (tagVersion === pkgVersion) {
     // CI-facing report of the current state.
-    // eslint-disable-next-line no-console
     console.log(`package.json already in sync (${pkgVersion})`,);
     return;
   }
 
   // CI-facing report of the current state.
-  // eslint-disable-next-line no-console
   console.log(`Syncing package.json: ${pkgVersion} → ${tagVersion}`,);
   setPackageJsonVersion(tagVersion,);
 }
@@ -363,7 +358,6 @@ function main(): void {
     case "predict":
       // Machine-readable output: `bun run version` prints the bare predicted
       // version for shell consumers to capture verbatim.
-      // eslint-disable-next-line no-console
       console.log(predictVersion(),);
       return;
   }

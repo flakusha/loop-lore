@@ -95,11 +95,8 @@ export async function main(): Promise<number> {
   const summary = await runBackfill(db, { dryRun: args.dryRun, },);
   // Human-facing report block on stdout; the summary is the product of this
   // script and the test suite asserts on it, so it stays a direct write.
-  // eslint-disable-next-line no-console
   console.log("--- backfill:users:encryption-secret summary ---",);
-  // eslint-disable-next-line no-console
   console.log(`missing keys : ${summary.missing}`,);
-  // eslint-disable-next-line no-console
   console.log(`${summary.dryRun ? "would update" : "updated"} : ${summary.updated}`,);
   return 0;
 }

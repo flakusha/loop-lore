@@ -202,15 +202,6 @@ const tsRules = {
   ],
 };
 
-// Stub rules for rules referenced in eslint-disable comments in scripts.
-// These rules exist in older unicorn/sonarjs configs but not in current plugins.
-const stubRuleDefs = {
-  meta: { schema: false },
-  create() {
-    return {};
-  },
-};
-
 export default [
   {
     ignores: [
@@ -292,9 +283,16 @@ export default [
       // line never reaches `log_entries` or the JSONL file. The frontend carries an
       // explicit exemption below — it writes human-facing output with no request
       // context to bind a child logger to. Standalone scripts under `src/scripts/`
-      // are held to the rule too; each one routes its diagnostics through a
-      // module-scoped logger and marks the remaining human report lines inline.
+      // print human-facing reports directly and are exempted below.
       "no-console": "error",
+    },
+  },
+  // Standalone backend CLI scripts print human-facing reports to stdout/stderr;
+  // they have no server logger pipeline to route through.
+  {
+    files: ["src/scripts/**/*.ts"],
+    rules: {
+      "no-console": "off",
     },
   },
   // JSDoc: require-param / require-returns are off (contradict AGENTS.md policy).
@@ -393,8 +391,7 @@ export default [
       "@typescript-eslint/no-unnecessary-template-expression": "off",
       "no-restricted-globals": "off",
       // Banned-pattern enforcement on frontend is owned by ESLint (not a separate
-      // script). Warn-level so `check` stays green while surfacing debt; promote
-      // to "error" after the existing occurrences are cleaned up.
+      // script). `no-explicit-any` is currently off for the frontend.
       "@typescript-eslint/no-explicit-any": "off",
       "no-console": "off",
     },
@@ -514,8 +511,6 @@ export default [
   // also live in tsconfig.scripts.json, not the src project, so no typed rules.
   {
     files: ["scripts/**/*.ts"],
-    // Test files stay out: CLI-glue block, and *.test.ts was never linted.
-    ignores: ["scripts/**/*.test.ts"],
     languageOptions: {
       parser: tseslint.parser,
       globals: {
@@ -528,45 +523,11 @@ export default [
       "local/options-object-params": "off",
     },
   },
-  // Scripts (JS modules): provide stub rule definitions so eslint-disable comments
-  // referencing non-existent rules (unicorn/name-replacements, etc.) don't cause
-  // "Definition for rule not found" errors. Stub rules are no-ops.
-  {
-    files: ["scripts/**/*.mjs"],
-    plugins: {
-      unicorn: {
-        rules: {
-          "name-replacements": stubRuleDefs,
-          "consistent-boolean-name": stubRuleDefs,
-          "prefer-string-replace-all": stubRuleDefs,
-          "prefer-switch": stubRuleDefs,
-          "no-lonely-if": stubRuleDefs,
-          "import-style": stubRuleDefs,
-        },
-      },
-      sonarjs: {
-        rules: {
-          "no-os-command-from-path": stubRuleDefs,
-        },
-      },
-    },
-    rules: {
-      "unicorn/name-replacements": "off",
-      "unicorn/consistent-boolean-name": "off",
-      "unicorn/prefer-string-replace-all": "off",
-      "unicorn/prefer-switch": "off",
-      "unicorn/no-lonely-if": "off",
-      "unicorn/import-style": "off",
-      "sonarjs/no-os-command-from-path": "off",
-    },
-  },
   // parseInt/parseFloat (bare + Number. member forms) stay banned in tests,
   // e2e and scripts; every other custom ban is off there (see the blocks
-  // above). scripts/**/*.test.ts is
-  // excluded because no config supplies those files a TypeScript parser yet.
+  // above).
   {
     files: ["src/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
-    ignores: ["scripts/**/*.test.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...parseNumberSelectors],
     },
