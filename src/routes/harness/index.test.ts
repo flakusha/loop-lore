@@ -347,6 +347,7 @@ describe("harnessRoutes", () => {
             usageClasses: string[];
             subscriptionBacked: boolean;
             restriction: string;
+            tosMatrixVersion: number;
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
             nonprogrammingTosAcknowledged: boolean;
@@ -366,6 +367,7 @@ describe("harnessRoutes", () => {
         usageClasses: ["api", "local",],
         subscriptionBacked: false,
         restriction: "unrestricted-api",
+        tosMatrixVersion: 1,
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
         nonprogrammingTosAcknowledged: false,

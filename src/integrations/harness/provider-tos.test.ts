@@ -7,14 +7,21 @@
  * parallel-safe.
  */
 import { describe, expect, it, } from "bun:test";
-import { HARNESS_FLAVORS, } from "../../config/schema/harness";
+import { HARNESS_FLAVORS, type HarnessFlavor, } from "../../config/schema/harness";
 import { DEFAULT_HARNESS_FLAVOR, } from "./flavor-factories";
 import {
+  deriveTosRestriction,
+  entitlementForAuthMode,
   HARNESS_PROVIDER_TOS,
+  HARNESS_PROVIDER_TOS_APPLICABILITY,
   HARNESS_USAGE_CLASSES,
+  providerTosApplicability,
   providerTosGated,
   providerTosInfo,
   providerTosRestriction,
+  TOS_ENTITLEMENTS,
+  TOS_MATRIX_VERSION,
+  type TosRestriction,
 } from "./provider-tos";
 
 describe("HARNESS_PROVIDER_TOS matrix", () => {
@@ -143,5 +150,101 @@ describe("providerTosGated (fail-closed dispatch gate input)", () => {
       // Programming gate unchanged: cursor stays ungated there.
       expect(providerTosGated("cursor",),).toBe(false,);
     });
+  });
+});
+
+describe("ProviderTosApplicability matrix", () => {
+  const DEFAULT_RESTRICTION: Record<HarnessFlavor, TosRestriction> = {
+    omp: "unrestricted-api",
+    opencode: "unrestricted-api",
+    codex: "coding-plan-restricted",
+    "claude-code": "coding-plan-restricted",
+    hermes: "unrestricted-api",
+    openclaw: "unrestricted-api",
+    antigravity: "coding-plan-restricted",
+    "gemini-cli": "coding-plan-restricted",
+    cline: "unrestricted-api",
+    cursor: "coding-plan-restricted",
+    goose: "unrestricted-api",
+    kiro: "unrestricted-api",
+  };
+
+  it("derives the same restriction as the pre-matrix resolver for every flavor x auth mode", () => {
+    const apiModes = ["api-key", "byok", "apikey", "api_key",];
+    const subscriptionModes = ["subscription", "subscription-signin", "oauth", "sign-in", "signin", "chatgpt-signin",];
+    for (const flavor of HARNESS_FLAVORS) {
+      for (const mode of apiModes) {
+        expect(providerTosRestriction(flavor, mode,),).toBe("unrestricted-api",);
+      }
+      expect(providerTosRestriction(flavor, "local",),).toBe("local",);
+      for (const mode of subscriptionModes) {
+        expect(providerTosRestriction(flavor, mode,),).toBe("coding-plan-restricted",);
+      }
+      expect(providerTosRestriction(flavor,),).toBe(DEFAULT_RESTRICTION[flavor],);
+      expect(providerTosRestriction(flavor, "mystery-mode",),).toBe(DEFAULT_RESTRICTION[flavor],);
+      expect(deriveTosRestriction(HARNESS_PROVIDER_TOS_APPLICABILITY[flavor].unknown,),).toBe(
+        DEFAULT_RESTRICTION[flavor],
+      );
+    }
+    for (const mode of [...apiModes, ...subscriptionModes, "local", undefined, "mystery-mode",]) {
+      expect(providerTosRestriction("bedrock", mode,),).toBe("coding-plan-restricted",);
+    }
+  });
+
+  it("allows codex chat on api-key but keeps codex subscription chat unknown", () => {
+    const api = providerTosApplicability("codex", entitlementForAuthMode("api-key",),);
+    const subscription = providerTosApplicability("codex", entitlementForAuthMode("subscription-signin",),);
+    expect(api.uses.chat.verdict,).toBe("allowed",);
+    expect(subscription.uses.chat.verdict,).toBe("unknown",);
+    expect(subscription.uses.chat.optIn,).toBe("admin-ack",);
+  });
+
+  it("denies raw proxy for a cursor subscription while BYOK cursor is api", () => {
+    expect(providerTosApplicability("cursor", "subscription",).channels.rawProxy,).toBe("denied",);
+    const byok = providerTosApplicability("cursor", entitlementForAuthMode("byok",),);
+    expect(byok.entitlement,).toBe("api",);
+    expect(byok.channels.rawProxy,).toBe("allowed",);
+  });
+
+  it("denies the dead gemini-cli consumer entitlement with an effective date", () => {
+    const consumer = providerTosApplicability("gemini-cli", "subscription",);
+    expect(consumer.uses.chat.verdict,).toBe("denied",);
+    expect(consumer.uses.chat.effectiveFrom,).toBe("2026-06-18",);
+  });
+
+  it("gives every row a provenance record", () => {
+    for (const flavor of HARNESS_FLAVORS) {
+      for (const entitlement of TOS_ENTITLEMENTS) {
+        const row = HARNESS_PROVIDER_TOS_APPLICABILITY[flavor][entitlement];
+        expect(row.entitlement,).toBe(entitlement,);
+        expect(row.matrixVersion,).toBe(TOS_MATRIX_VERSION,);
+        expect(row.dataUse.provenance.checkedAt,).toBeTruthy();
+        for (const use of Object.values(row.uses,)) {
+          expect(["explicit-official", "inferred", "community-report",],).toContain(use.confidence,);
+          expect(["official-terms", "official-help", "community", "repo-inference",],).toContain(use.sourceKind,);
+          expect(use.checkedAt,).toBeTruthy();
+        }
+      }
+    }
+  });
+
+  it("never marks an allowed or denied use as ackable", () => {
+    for (const flavor of HARNESS_FLAVORS) {
+      for (const entitlement of TOS_ENTITLEMENTS) {
+        for (const use of Object.values(HARNESS_PROVIDER_TOS_APPLICABILITY[flavor][entitlement].uses,)) {
+          if (use.verdict !== "unknown") { expect(use.optIn,).toBe("none",); }
+        }
+      }
+    }
+  });
+
+  it("never silently allows a non-coding subscription use", () => {
+    for (const flavor of HARNESS_FLAVORS) {
+      const row = HARNESS_PROVIDER_TOS_APPLICABILITY[flavor].subscription;
+      for (const useClass of ["chat", "roleplay", "assistant", "image-generation", "background-aux",] as const) {
+        expect(row.uses[useClass].verdict,).not.toBe("allowed",);
+      }
+      expect(Object.values(row.uses,).some((use,) => use.verdict !== "allowed"),).toBe(true,);
+    }
   });
 });

@@ -20,7 +20,7 @@
  * ref — env NAME only, value resolved at provider construction and never
  * copied into shared config/chat/actor state), which classifies
  * `coding-plan-restricted` fail-closed. A name with no configured instance
- * falls back to the harness-flavor default via `providerTosInfo` — known
+ * falls back to the harness-flavor default via `providerTosRestriction` — known
  * subscription-capable flavors (codex, claude-code, cursor, …) fail closed
  * to restricted; unknown names are admitted (registry membership implies an
  * endpoint provider with no subscription-auth proof in config).
@@ -29,7 +29,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/profile-admission";
-import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
+import { providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
 import { jsonParseOr, } from "../../utils";
 import { deriveCostPer1kTokens, type PricingPer1M, sanitizePricingPer1M, } from "./provider-pricing";
 import { type TaskSignal, type TaskType, usesForTaskType, } from "./task-signal";
@@ -111,7 +111,7 @@ export function instanceRestriction(name: string, cfg?: Config,): TosRestriction
   const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
   if (profile) { return providerTosRestriction(profile.harness, profile.authMode,); }
   try {
-    return providerTosInfo(name,).restriction;
+    return providerTosRestriction(name,);
   } catch {
     return undefined;
   }

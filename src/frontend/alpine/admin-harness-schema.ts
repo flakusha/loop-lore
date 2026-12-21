@@ -220,6 +220,8 @@ export const HarnessProfileSettingsSchema = Type.Object({
   subscriptionBacked: Type.Boolean(),
   /** Non-programming entitlement restriction (flavor x auth-mode); optional for cached clients. */
   restriction: Type.Optional(Type.String(),),
+  /** Provider ToS matrix version the acks are keyed by; optional for cached clients. */
+  tosMatrixVersion: Type.Optional(Type.Number(),),
   /** Locale key (`harness.tos.note.*`) of the provider ToS note. */
   noteKey: Type.String(),
   tosGrayzoneAcknowledged: Type.Boolean(),

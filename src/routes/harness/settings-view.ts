@@ -24,6 +24,7 @@ import {
   HARNESS_PROVIDER_TOS,
   providerTosInfo,
   providerTosRestriction,
+  TOS_MATRIX_VERSION,
 } from "../../integrations/harness/provider-tos";
 import { getRepoAccessSettings, } from "../../integrations/harness/repo-access";
 
@@ -42,6 +43,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   usageClasses: string[];
   subscriptionBacked: boolean;
   restriction: string;
+  tosMatrixVersion: number;
   noteKey: string;
   tosGrayzoneAcknowledged: boolean;
   nonprogrammingTosAcknowledged: boolean;
@@ -57,6 +59,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     usageClasses: [...tos.usageClasses,],
     subscriptionBacked: tos.subscriptionBacked,
     restriction: providerTosRestriction(p.flavor, p.authMode,),
+    tosMatrixVersion: TOS_MATRIX_VERSION,
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
     nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
