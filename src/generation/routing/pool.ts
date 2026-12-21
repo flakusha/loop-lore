@@ -32,7 +32,7 @@ import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/p
 import { providerTosInfo, providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
 import { jsonParseOr, } from "../../utils";
 import { deriveCostPer1kTokens, type PricingPer1M, sanitizePricingPer1M, } from "./provider-pricing";
-import type { TaskSignal, TaskType, } from "./task-signal";
+import { type TaskSignal, type TaskType, usesForTaskType, } from "./task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, type TokenLedger, type TokenPoolScope, } from "./token-ledger";
 import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
@@ -40,17 +40,15 @@ import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-disco
 export type SurfaceClass = "programming" | "non-programming";
 
 /**
- * Map a task type to its surface class. `background` (embeddings) and
- * `reranking` are provider-API mechanics, not chat surfaces, so they stay
- * on the programming side of the filter (no-op).
+ * Map a task type to its surface class: `non-programming` iff any default
+ * ToS use is not `coding`. This preserves the historical split (chat,
+ * auto-gen and AUX gated; harness, embeddings and rerank no-op) while the
+ * use taxonomy becomes the single source.
  * @param taskType - caller-declared task class
  * @returns the surface class
  */
 export function surfaceClass(taskType: TaskType,): SurfaceClass {
-  return taskType === "interactive-turn" || taskType === "auto-gen" ||
-      (taskType !== "harness" && taskType !== "background" && taskType !== "reranking")
-    ? "non-programming"
-    : "programming";
+  return usesForTaskType(taskType,).every((use,) => use === "coding") ? "programming" : "non-programming";
 }
 
 /** True when the task type serves a non-programming surface. */

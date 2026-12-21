@@ -32,6 +32,20 @@ export type HarnessTaskClass = "planning" | "design" | "review" | "grading" | "m
 /** Capability names a signal can require of a candidate model. */
 export type TaskCapability = "text" | "image" | "embeddings" | "rerank" | "streaming" | "tools" | "thinking";
 
+/** Closed set of provider-ToS use classes a dispatch can require. */
+export const TOS_USE_CLASSES = [
+  "coding", // harness/programming turns, including repo tool use
+  "chat", // interactive user<->model conversation
+  "roleplay", // story mode, character chat, proactive continuation
+  "assistant", // user-facing assistant commands / content features
+  "image-generation", // image/video/audio generation
+  "agentic-tool-use", // tool-calling loop; composes with another use
+  "background-aux", // titles, tags, embeddings, rerank, moderation, memory, translation
+] as const;
+
+/** One provider-ToS use class; see {@link TOS_USE_CLASSES}. */
+export type TosUseClass = (typeof TOS_USE_CLASSES)[number];
+
 /** What the dispatcher knows about the request before it reaches a provider. */
 export interface TaskSignal extends RoutingConstraints {
   taskType: TaskType;
@@ -41,6 +55,8 @@ export interface TaskSignal extends RoutingConstraints {
   estimatedTokens?: number;
   /** Capabilities a candidate must have to be eligible. */
   requiresCapabilities?: TaskCapability[];
+  /** Explicit ToS use classes; overrides {@link usesForTaskType}. */
+  uses?: TosUseClass[];
   /** Higher = more important; higher priority may be routed to a stronger model. */
   priority?: number;
   /** Wall-clock budget for the call. */
@@ -133,6 +149,42 @@ export const RERANKING: TaskSignal = Object.freeze({
  */
 export function toTaskSignal(task: AuxTaskName,): TaskSignal {
   return { taskType: task, };
+}
+
+/**
+ * Default provider-ToS use classes for a dispatch surface.
+ *
+ * `agentic-tool-use` is composable: it is added to the surface use when the
+ * dispatch advertises tool calling, and every returned use must pass.
+ * `auto-gen` defaults to `chat`; story/character callers declare `roleplay`
+ * through {@link TaskSignal.uses} because the signal does not carry the mode.
+ * @param taskType - caller-declared task class
+ * @param requiresCapabilities - capabilities the dispatch requires
+ * @returns the use classes the dispatch must be eligible for
+ */
+export function usesForTaskType(
+  taskType: TaskType,
+  requiresCapabilities?: readonly TaskCapability[],
+): TosUseClass[] {
+  const tools = requiresCapabilities?.includes("tools",) === true;
+  if (taskType === "harness") { return tools ? ["coding", "agentic-tool-use",] : ["coding",]; }
+  if (taskType === "interactive-turn") { return tools ? ["chat", "agentic-tool-use",] : ["chat",]; }
+  if (taskType === "auto-gen") { return ["chat",]; }
+  // Embeddings/rerank are provider-API mechanics with no user-facing
+  // surface; the ToS pool filter has always left them on the programming
+  // side (no-op), so they keep classifying as `coding` here.
+  if (taskType === "background" || taskType === "reranking") { return ["coding",]; }
+  return ["background-aux",];
+}
+
+/**
+ * Required use classes for a signal, honoring an explicit
+ * {@link TaskSignal.uses} override.
+ * @param signal - the dispatch signal
+ * @returns the required use classes
+ */
+export function usesForSignal(signal: TaskSignal,): TosUseClass[] {
+  return signal.uses ?? usesForTaskType(signal.taskType, signal.requiresCapabilities,);
 }
 
 /**

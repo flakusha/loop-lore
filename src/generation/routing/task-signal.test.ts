@@ -15,6 +15,8 @@ import {
   RERANKING,
   toHarnessTaskType,
   toTaskSignal,
+  usesForSignal,
+  usesForTaskType,
 } from "./task-signal";
 
 describe("toHarnessTaskType", () => {
@@ -53,6 +55,63 @@ describe("toTaskSignal", () => {
     expect(AUTO_GEN.taskType,).toBe("auto-gen",);
     expect(BACKGROUND.taskType,).toBe("background",);
     expect(RERANKING.taskType,).toBe("reranking",);
+  });
+});
+
+describe("usesForTaskType", () => {
+  it("maps a harness dispatch to coding", () => {
+    expect(usesForTaskType("harness",),).toEqual(["coding",],);
+  });
+
+  it("composes agentic-tool-use with the surface use when tools are required", () => {
+    expect(usesForTaskType("harness", ["tools",],),).toEqual(["coding", "agentic-tool-use",],);
+    expect(usesForTaskType("interactive-turn", ["tools",],),).toEqual(["chat", "agentic-tool-use",],);
+  });
+
+  it("maps an interactive turn without tools to chat", () => {
+    expect(usesForTaskType("interactive-turn",),).toEqual(["chat",],);
+  });
+
+  it("maps every AUX job name to background-aux", () => {
+    const auxNames = [
+      "transition",
+      "intent",
+      "memory",
+      "nsfw",
+      "moderation",
+      "gm-tool",
+      "prompt-improve",
+      "prompt-analysis",
+      "injection-check",
+      "message-action",
+      "chat-title",
+      "rag-ask",
+      "carriage",
+      "adapt",
+      "immersion-audit",
+      "image-prompt",
+      "minimax-prompt",
+      "battle-summary",
+      "context-compaction",
+    ] as const;
+    for (const task of auxNames) {
+      expect(usesForTaskType(task,),).toEqual(["background-aux",],);
+    }
+  });
+
+  it("keeps embeddings and rerank on the programming side", () => {
+    expect(usesForTaskType("background",),).toEqual(["coding",],);
+    expect(usesForTaskType("reranking",),).toEqual(["coding",],);
+  });
+});
+
+describe("usesForSignal", () => {
+  it("honors an explicit override over the default mapping", () => {
+    expect(usesForSignal({ taskType: "auto-gen", uses: ["roleplay",], },),).toEqual(["roleplay",],);
+  });
+
+  it("falls back to the task-type mapping", () => {
+    expect(usesForSignal(INTERACTIVE_TURN,),).toEqual(["chat",],);
   });
 });
 

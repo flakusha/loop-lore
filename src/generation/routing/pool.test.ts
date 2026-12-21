@@ -13,8 +13,10 @@ import {
   buildCandidatePool,
   instanceRestriction,
   parseChatPin,
+  type SurfaceClass,
+  surfaceClass,
 } from "./pool";
-import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, } from "./task-signal";
+import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, type TaskType, } from "./task-signal";
 import { INSTANCE_POOL, TokenLedger, } from "./token-ledger";
 import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
@@ -397,5 +399,42 @@ describe("parseChatPin", () => {
         }
       });
     });
+  });
+});
+
+describe("surfaceClass", () => {
+  test("is unchanged for every existing task type", () => {
+    const aux: readonly TaskType[] = [
+      "transition",
+      "intent",
+      "memory",
+      "nsfw",
+      "moderation",
+      "gm-tool",
+      "prompt-improve",
+      "prompt-analysis",
+      "injection-check",
+      "message-action",
+      "chat-title",
+      "rag-ask",
+      "carriage",
+      "adapt",
+      "immersion-audit",
+      "image-prompt",
+      "minimax-prompt",
+      "battle-summary",
+      "context-compaction",
+    ];
+    const expected: readonly (readonly [TaskType, SurfaceClass,])[] = [
+      ["interactive-turn", "non-programming",],
+      ["auto-gen", "non-programming",],
+      ["harness", "programming",],
+      ["background", "programming",],
+      ["reranking", "programming",],
+      ...aux.map((task,) => [task, "non-programming",] as const),
+    ];
+    for (const [task, surface,] of expected) {
+      expect(surfaceClass(task,),).toBe(surface,);
+    }
   });
 });
