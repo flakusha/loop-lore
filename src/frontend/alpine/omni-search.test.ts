@@ -278,6 +278,8 @@ describe("omniSearch entry state (U4)", () => {
     expect(replaceCalls,).toEqual([],);
 
     await s.selectSurface("assets",);
+    expect(s.chatId,).toBe("",);
+    expect(calls[1],).toBe(`/api/v1/search?q=${encodeURIComponent("in:assets tavern",)}`,);
     expect(replaceCalls,).toHaveLength(1,);
     expect(replaceCalls[0]!.url,).toBe(
       `/views/search?q=tavern&in=assets&scope=federation`,
@@ -356,6 +358,51 @@ describe("omniSearch entry state (U4)", () => {
     expect(s.invalidChatId,).toBe(true,);
     expect(calls,).toEqual(["/api/v1/search?q=tavern",],);
     expect(s.noticesText(),).toContain("invalid chat filter",);
+    s.destroy();
+  });
+
+  test("deep link to a non-message surface ignores chatId", async () => {
+    locationState.search = `?q=tavern&in=assets&chatId=${CHAT_ID}`;
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+
+    await s.init();
+
+    expect(s.chatId,).toBe("",);
+    expect(calls,).toEqual([`/api/v1/search?q=${encodeURIComponent("in:assets tavern",)}`,],);
+    s.destroy();
+  });
+
+  test("switching to a non-message surface drops chatId from state, URL, and request", async () => {
+    locationState.search = `?q=tavern&in=messages&chatId=${CHAT_ID}`;
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    await s.init();
+    expect(s.chatId,).toBe(CHAT_ID,);
+
+    await s.selectSurface("chats",);
+
+    expect(s.chatId,).toBe("",);
+    expect(calls[1],).toBe(`/api/v1/search?q=${encodeURIComponent("in:chats tavern",)}`,);
+    expect(replaceCalls[0]!.url,).toBe("/views/search?q=tavern&in=chats",);
+    s.destroy();
+  });
+
+  test("local notices clear only when the surface actually changes", async () => {
+    locationState.search = "?q=tavern&in=bogus";
+    handler = async () => Response.json(body(),);
+    const s = fresh();
+    await s.init();
+    expect(s.invalidIn,).toBe(true,);
+
+    await s.submit();
+    expect(s.invalidIn,).toBe(true,);
+
+    await s.selectSurface("everywhere",);
+    expect(s.invalidIn,).toBe(true,);
+
+    await s.selectSurface("chats",);
+    expect(s.invalidIn,).toBe(false,);
     s.destroy();
   });
 

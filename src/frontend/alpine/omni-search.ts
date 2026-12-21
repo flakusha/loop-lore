@@ -44,6 +44,10 @@ function isSurface(value: string,): value is OmniSearchSurface {
   return value === "everywhere" || (SURFACES as readonly string[]).includes(value,);
 }
 
+/** Surfaces whose result set includes the messages group (chatId is meaningful). */
+function includesMessages(surface: OmniSearchSurface,): boolean {
+  return surface === "messages" || surface === "everywhere";
+}
 /**
  * @param spec - field registry entry
  * @returns Surfaces where this field is supported (not `missing`).
@@ -224,7 +228,7 @@ globalThis.omniSearch = function(): OmniSearchState {
         this.invalidIn = true;
       }
 
-      const rawChatId = params.get("chatId",);
+      const rawChatId = includesMessages(this.surface,) ? params.get("chatId",) : null;
       if (rawChatId !== null && rawChatId !== "" && UUID_RE.test(rawChatId,)) {
         this.chatId = rawChatId;
         this.invalidChatId = false;
@@ -265,6 +269,7 @@ globalThis.omniSearch = function(): OmniSearchState {
       if (this.surface !== "everywhere") { params.set("in", this.surface,); }
       else { params.delete("in",); }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       if (this.chatId !== "" && this.surface === "messages") { params.set("chatId", this.chatId,); }
       else { params.delete("chatId",); }
 
@@ -476,7 +481,13 @@ globalThis.omniSearch = function(): OmniSearchState {
      * @returns {Promise<void>}
      */
     async selectSurface(surface: OmniSearchSurface,) {
+      const changed = this.surface !== surface;
       this.surface = surface;
+      if (changed) { this.invalidIn = false; }
+      if (!includesMessages(surface,)) {
+        this.chatId = "";
+        this.invalidChatId = false;
+      }
       this.writeUrl();
       await this.run();
     },
