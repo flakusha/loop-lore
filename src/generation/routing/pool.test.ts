@@ -16,7 +16,14 @@ import {
   type SurfaceClass,
   surfaceClass,
 } from "./pool";
-import { AUTO_GEN, estimateTokensForPrompt, INTERACTIVE_TURN, type TaskType, } from "./task-signal";
+import {
+  AUTO_GEN,
+  estimateTokensForPrompt,
+  INTERACTIVE_TURN,
+  type TaskSignal,
+  type TaskType,
+  type TosUseClass,
+} from "./task-signal";
 import { INSTANCE_POOL, TokenLedger, } from "./token-ledger";
 import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
@@ -106,7 +113,7 @@ describe("buildCandidatePool", () => {
     const cfg = cfgWith([instance({ name: "api-p", apiKey: "k", },),],);
     const mixed = buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "api-p", },], cfg, {},);
     expect(mixed.admitted.map((c,) => c.name),).toEqual(["api-p",],);
-    expect(mixed.excluded,).toEqual(["tos_nonprogramming_unacknowledged:codex",],);
+    expect(mixed.excluded,).toEqual(["tos_nonprogramming_unacknowledged:codex:chat",],);
 
     expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
       /tos_nonprogramming_unacknowledged:codex/,
@@ -114,6 +121,11 @@ describe("buildCandidatePool", () => {
 
     expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
       /cursor/,
+    );
+
+    // The empty-pool error lists excluded members WITH the use that excluded them.
+    expect(() => buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", }, { name: "cursor", },], cfg, {},)).toThrow(
+      /codex:chat/,
     );
 
     const acked = buildCandidatePool(INTERACTIVE_TURN, [{ name: "codex", },], cfg, { codex: true, },);
@@ -126,6 +138,36 @@ describe("buildCandidatePool", () => {
     expect(pool.admitted.map((c,) => c.name),).toEqual(["codex",],);
     expect(pool.excluded,).toEqual([],);
     expect(AUTO_GEN.taskType,).toBe("auto-gen",);
+  });
+
+  test("explicitly denied use is excluded even when acked, and the pool skips to the next candidate", () => {
+    const cfg = {
+      ...cfgWith([instance({ name: "api-p", apiKey: "k", },),],),
+      harness: {
+        acp: {
+          enabled: true,
+          profiles: [{ name: "gemini-sub", harness: "gemini-cli", authMode: "subscription", },],
+        },
+      },
+    } as unknown as Config;
+    const signal: TaskSignal = { taskType: "auto-gen", uses: ["chat",], };
+    const pool = buildCandidatePool(signal, [{ name: "gemini-sub", }, { name: "api-p", },], cfg, {
+      "gemini-sub": true,
+    },);
+    expect(pool.admitted.map((c,) => c.name),).toEqual(["api-p",],);
+    expect(pool.excluded,).toEqual(["tos_use_denied:gemini-sub:chat",],);
+  });
+
+  test("unknown use without a per-use ack is excluded with the named error; a chat ack does not admit roleplay", () => {
+    const cfg = cfgWith([],);
+    const chatAck = (): ReadonlySet<TosUseClass> => new Set(["chat",],);
+    const roleplay: TaskSignal = { taskType: "auto-gen", uses: ["roleplay",], };
+    expect(() => buildCandidatePool(roleplay, [{ name: "codex", },], cfg, {}, { ackedUsesFor: chatAck, },))
+      .toThrow(/tos_nonprogramming_unacknowledged:codex:roleplay/,);
+
+    const chat: TaskSignal = { taskType: "auto-gen", uses: ["chat",], };
+    const admitted = buildCandidatePool(chat, [{ name: "codex", },], cfg, {}, { ackedUsesFor: chatAck, },);
+    expect(admitted.admitted.map((c,) => c.name),).toEqual(["codex",],);
   });
 });
 
@@ -142,6 +184,24 @@ describe("assertPinnedAdmissible", () => {
     expect(acks,).toEqual({ codex: true, },);
     expect(() => assertPinnedAdmissible("api-p", cfgWith([instance({ name: "api-p", apiKey: "k", },),],), {},))
       .not.toThrow();
+  });
+
+  test("a restricted use hard-errors even under a legacy ack", () => {
+    const cfg = {
+      ...cfgWith([],),
+      harness: {
+        acp: {
+          enabled: true,
+          profiles: [{ name: "gemini-sub", harness: "gemini-cli", authMode: "subscription", },],
+        },
+      },
+    } as unknown as Config;
+    expect(() => assertPinnedAdmissible("gemini-sub", cfg, {}, ["chat",],)).toThrow(
+      /tos_use_denied:gemini-sub:chat/,
+    );
+    expect(() => assertPinnedAdmissible("gemini-sub", cfg, { "gemini-sub": true, }, ["chat",],)).toThrow(
+      /tos_use_denied/,
+    );
   });
 });
 

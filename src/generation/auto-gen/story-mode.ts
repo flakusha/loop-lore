@@ -109,7 +109,9 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
     // unchanged.
     const pinInForce = Boolean(params.provider || params.model || chatPin.provider || chatPin.model,);
     if (pinInForce) {
-      assertPinnedAdmissible(callResolved.resolvedProviderName, config, getNonprogrammingTosAcks(),);
+      assertPinnedAdmissible(callResolved.resolvedProviderName, config, getNonprogrammingTosAcks(), [
+        "roleplay",
+      ],);
     }
 
     const response = await callResolved.provider.complete({

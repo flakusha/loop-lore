@@ -31,7 +31,7 @@ import { callWithFailover, } from "../generation/providers/call-with-failover";
 import { getProvider, resolveProvider, } from "../generation/providers/registry";
 import { ByoKeyDecryptError, } from "../generation/providers/user-api-key";
 import { assertPinnedAdmissible, buildCandidatePool, } from "../generation/routing/pool";
-import { toTaskSignal, } from "../generation/routing/task-signal";
+import { toTaskSignal, usesForSignal, } from "../generation/routing/task-signal";
 import { getSchedulerManager, } from "../generation/scheduler";
 import { getNonprogrammingTosAcks, } from "../integrations/harness/admin-settings";
 import { PriorityLevel, } from "../llm";
@@ -113,7 +113,12 @@ export async function callAux(
     const model = pinModel ?? (providerName ? config.generation?.defaultModels?.[providerName] ?? "" : "");
     if (!providerName || !model) { return null; }
     try {
-      assertPinnedAdmissible(providerName, config, getNonprogrammingTosAcks(),);
+      assertPinnedAdmissible(
+        providerName,
+        config,
+        getNonprogrammingTosAcks(),
+        usesForSignal(toTaskSignal(task,),),
+      );
     } catch {
       // Aux contract: a denied pin returns null, never throws.
       return null;

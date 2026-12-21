@@ -28,11 +28,24 @@
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { NONPROGRAMMING_TOS_UNACKNOWLEDGED, } from "../../integrations/harness/profile-admission";
-import { providerTosRestriction, type TosRestriction, } from "../../integrations/harness/provider-tos";
+import {
+  type AckedUsesFor,
+  LEGACY_NONPROGRAMMING_USES,
+  legacyAckedUses,
+  NONPROGRAMMING_TOS_UNACKNOWLEDGED,
+  TOS_USE_DENIED,
+} from "../../integrations/harness/profile-admission";
+import {
+  entitlementForAuthMode,
+  providerTosApplicability,
+  providerTosInfo,
+  providerTosRestriction,
+  type TosRestriction,
+  type UseApplicability,
+} from "../../integrations/harness/provider-tos";
 import { jsonParseOr, } from "../../utils";
 import { deriveCostPer1kTokens, type PricingPer1M, sanitizePricingPer1M, } from "./provider-pricing";
-import { type TaskSignal, type TaskType, usesForTaskType, } from "./task-signal";
+import { type TaskSignal, type TaskType, type TosUseClass, usesForSignal, usesForTaskType, } from "./task-signal";
 import { INSTANCE_POOL, sharedTokenLedger, type TokenLedger, type TokenPoolScope, } from "./token-ledger";
 import { type ProviderUsageSnapshot, sharedUsageDiscovery, } from "./usage-discovery";
 
@@ -111,49 +124,107 @@ export function instanceRestriction(name: string, cfg?: Config,): TosRestriction
   const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
   if (profile) { return providerTosRestriction(profile.harness, profile.authMode,); }
   try {
+    // Known harness flavor: its matrix default. Unknown endpoint names stay
+    // unclassifiable (admitted), as before the matrix refactor.
+    providerTosInfo(name,);
     return providerTosRestriction(name,);
   } catch {
     return undefined;
   }
 }
 
-/** Whether this member is excluded from a non-programming pool. */
+/**
+ * Per-use applicability for a candidate the legacy restriction gates, or
+ * null when it is not gated at all (api/local entitlement). The row is the
+ * matrix entry for the proven flavor x entitlement; a name with no matrix
+ * entry resolves to the fail-closed unknown-flavor row.
+ * @param name - registry provider/instance/profile name
+ * @param cfg - server config, when available
+ * @returns the use table, or null when the candidate is not ToS-gated
+ */
+function gatedUseApplicability(
+  name: string,
+  cfg: Config | undefined,
+): Record<TosUseClass, UseApplicability> | null {
+  if (instanceRestriction(name, cfg,) !== "coding-plan-restricted") { return null; }
+  const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
+  const instance = findInstanceConfig(name, cfg,);
+  const authMode = profile?.authMode ?? instance?.authMode ??
+    (instance?.subscriptionCredentialEnv ? "subscription" : undefined);
+  return providerTosApplicability(profile?.harness ?? name, entitlementForAuthMode(authMode,),).uses;
+}
+
+/**
+ * The named ToS denial for one candidate against the required uses, or null
+ * when admitted. A `denied` use is never admitted, ack or not; an `unknown`
+ * use needs an ack for that exact use.
+ * @param name - candidate name
+ * @param cfg - server config, when available
+ * @param uses - required use classes
+ * @param ackedUses - uses acknowledged in force for this candidate
+ * @returns `tos_use_denied:<name>:<use>` / `tos_nonprogramming_unacknowledged:<name>:<use>`, or null
+ */
+function useDenialCode(
+  name: string,
+  cfg: Config | undefined,
+  uses: readonly TosUseClass[],
+  ackedUses: ReadonlySet<TosUseClass>,
+): string | null {
+  const applicability = gatedUseApplicability(name, cfg,);
+  if (!applicability) { return null; }
+  for (const use of uses) {
+    const verdict = applicability[use].verdict;
+    if (verdict === "denied") { return `${TOS_USE_DENIED}:${name}:${use}`; }
+    if (verdict === "unknown" && !ackedUses.has(use,)) {
+      return `${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:${name}:${use}`;
+    }
+  }
+  return null;
+}
+
+/** Whether this member is excluded from a non-programming pool under the legacy binary ack. */
 export function isExcludedFromNonProgramming(
   name: string,
   cfg: Config | undefined,
   acks: Readonly<Record<string, boolean>>,
 ): boolean {
-  return instanceRestriction(name, cfg,) === "coding-plan-restricted" && acks[name] !== true;
+  return useDenialCode(name, cfg, LEGACY_NONPROGRAMMING_USES, legacyAckedUses(acks, name,),) !== null;
 }
 
 /**
- * Throw the named hard-block error when a PINNED provider is
- * coding-plan-restricted without the admin non-programming ack in force.
+ * Throw the named hard-block error when a PINNED provider is not admissible
+ * for the required uses: an explicitly denied use is never admitted, and an
+ * unknown use needs an ack for that exact use. Pinned is never substituted.
  * @param name - pinned provider/profile name
  * @param cfg - server config, when available
- * @param acks - admin non-programming ack map (profile/instance name → bool)
- * @throws {Error} named hard-block error when the pinned provider is
- * coding-plan-restricted without the admin non-programming ack
+ * @param acks - legacy admin non-programming ack map (profile/instance name → bool)
+ * @param uses - required use classes; defaults to the legacy non-programming set
+ * @param ackedUsesFor - per-use ack resolver; defaults to the legacy binary ack mapping
+ * @throws {Error} named hard-block error when the pinned provider is denied
  */
 export function assertPinnedAdmissible(
   name: string,
   cfg: Config | undefined,
   acks: Readonly<Record<string, boolean>>,
+  uses: readonly TosUseClass[] = LEGACY_NONPROGRAMMING_USES,
+  ackedUsesFor: AckedUsesFor = (acked,) => legacyAckedUses(acks, acked,),
 ): void {
-  if (isExcludedFromNonProgramming(name, cfg, acks,)) {
-    throw new Error(
-      `${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:${name}: pinned provider "${name}" is ` +
-        `coding-plan-restricted for non-programming surfaces and has no admin ` +
-        `non-programming acknowledgement in force; disabled by instance policy — ` +
-        `ask an admin or switch to Auto`,
-    );
-  }
+  const code = useDenialCode(name, cfg, uses, ackedUsesFor(name,),);
+  if (!code) { return; }
+  const use = code.slice(code.lastIndexOf(":",) + 1,);
+  const detail = code.startsWith(`${TOS_USE_DENIED}:`,)
+    ? `is explicitly denied the "${use}" use by provider terms; no acknowledgement can admit it`
+    : `requires an admin acknowledgement for the "${use}" use and none is in force`;
+  throw new Error(
+    `${code}: pinned provider "${name}" ${detail}; disabled by instance policy — ` +
+      `ask an admin or switch to Auto`,
+  );
 }
 
 /** Result of {@link buildCandidatePool}. */
 export interface CandidatePool<T,> {
   admitted: T[];
-  /** ToS denial codes (`tos_nonprogramming_unacknowledged:<name>`) for dropped members. */
+  /** ToS denial codes (`tos_nonprogramming_unacknowledged|tos_use_denied:<name>:<use>`) for dropped members. */
   excluded: string[];
 }
 
@@ -169,6 +240,11 @@ export interface BuildCandidatePoolOpts<T,> {
   pinnedName?: string;
   /** Discovered-usage snapshot lookup; defaults to the shared discovery cache peek. */
   usageSnapshotFor?: (name: string,) => ProviderUsageSnapshot | null;
+  /**
+   * Per-use ack resolver; defaults to the legacy binary ack mapped onto its
+   * non-programming uses (Slice 3 replaces it with the composite store).
+   */
+  ackedUsesFor?: AckedUsesFor;
 }
 
 /** Candidate pricing fields the USD conversion reads (absent = unknown). */
@@ -255,11 +331,14 @@ export function buildCandidatePool<T extends { name: string },>(
     return { admitted: [...candidates,], excluded: [], };
   }
 
+  const requiredUses = usesForSignal(signal,);
+  const ackedUsesFor = opts.ackedUsesFor ?? ((name: string,) => legacyAckedUses(acks, name,));
   const admitted: T[] = [];
   const excluded: string[] = [];
   for (const candidate of candidates) {
-    if (isExcludedFromNonProgramming(candidate.name, cfg, acks,)) {
-      excluded.push(`${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:${candidate.name}`,);
+    const code = useDenialCode(candidate.name, cfg, requiredUses, ackedUsesFor(candidate.name,),);
+    if (code) {
+      excluded.push(code,);
     } else {
       admitted.push(candidate,);
     }
