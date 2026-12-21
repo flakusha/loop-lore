@@ -7,7 +7,12 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
-import { AllocationValidationError, getStatAllocation, putStatAllocation, } from "./stat-allocation.js";
+import {
+  AllocationValidationError,
+  getStatAllocation,
+  putStatAllocation,
+  validateAllocation,
+} from "./stat-allocation.js";
 
 describe("stat allocation service", () => {
   let db: Kysely<DB>;
@@ -134,5 +139,88 @@ describe("stat allocation service", () => {
 
   test("get returns null when absent", async () => {
     expect(await getStatAllocation({ database: db, }, `missing-${crypto.randomUUID()}`,),).toBeNull();
+  });
+
+  test("validateAllocation accepts the standard array with a scoped trait", async () => {
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    await expect(validateAllocation({ database: db, }, worldId, stats, ["fast_reflexes",],),).resolves.toBeUndefined();
+  });
+
+  test("validateAllocation accepts a spend of exactly the budget", async () => {
+    // 15/14/13/12/10/8 costs 9+7+5+4+2+0 = 27 = budget
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    await expect(validateAllocation({ database: db, }, worldId, stats, [],),).resolves.toBeUndefined();
+  });
+
+  test("validateAllocation rejects an over-budget spend", async () => {
+    // 15/14/13/12/11/8 costs 9+7+5+4+3+0 = 28 > 27
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 11, cha: 8, };
+    const error = await validateAllocation({ database: db, }, worldId, stats, [],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error,).toBeInstanceOf(AllocationValidationError,);
+    expect(error.code,).toBe("budget",);
+  });
+
+  test("validateAllocation rejects a stat below the world minimum", async () => {
+    const stats = { str: 7, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, worldId, stats, [],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("stat_range",);
+  });
+
+  test("validateAllocation rejects a stat above the world maximum", async () => {
+    const stats = { str: 16, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, worldId, stats, [],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("stat_range",);
+  });
+
+  test("validateAllocation rejects an unknown world", async () => {
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, `missing-${crypto.randomUUID()}`, stats, [],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("unknown_world",);
+  });
+
+  test("validateAllocation rejects worlds that do not require stats", async () => {
+    const noStatsWorld = await insertWorlds(db, userId, "Validate No Stats World", {
+      requires_stats: 0,
+      stat_point_budget: 27,
+      stat_min: 8,
+      stat_max: 15,
+    },);
+
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, noStatsWorld, stats, [],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("stats_not_required",);
+  });
+
+  test("validateAllocation rejects an out-of-scope trait", async () => {
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, worldId, stats, ["shadow_step",],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("trait_scope",);
+  });
+
+  test("validateAllocation rejects an unknown trait id", async () => {
+    const stats = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, };
+    const error = await validateAllocation({ database: db, }, worldId, stats, ["nope",],).catch(
+      (caught: unknown,) => caught as AllocationValidationError,
+    );
+
+    expect(error.code,).toBe("unknown_trait",);
   });
 });
