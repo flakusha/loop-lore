@@ -83,6 +83,7 @@ const host = globalThis as unknown as {
 const originalDocument = host.document;
 const originalLocation = host.location;
 let els: Map<string, FakeEl>;
+let altGreetingEls: FakeEl[];
 let assignedUrls: string[];
 
 const page = globalThis as unknown as {
@@ -104,9 +105,11 @@ beforeEach(() => {
   toastCalls = [];
   feHandler = null;
   els = new Map();
+  altGreetingEls = [];
   assignedUrls = [];
   host.document = {
     querySelector: (sel: string,) => (sel.startsWith("#",) ? els.get(sel.slice(1,),) ?? null : null),
+    querySelectorAll: (sel: string,) => (sel === "[data-alt-greeting]" ? altGreetingEls : []),
     createElement: () => makeEl(),
   } as unknown as Document;
 
@@ -178,6 +181,52 @@ describeOrSkip("saveCharacterEdit", () => {
     expect(body["avatarFocusY"],).toBe(80,);
     expect(toastCalls,).toEqual([{ type: "success", message: "Character saved", },],);
     expect(assignedUrls,).toEqual(["/views/characters",],);
+  });
+
+  test("saves alternate greetings from the repeatable control", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "2",
+      "edit-alt-greeting-list": "",
+    },);
+    altGreetingEls = [makeEl("First",), makeEl("Second",),];
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    const body = JSON.parse(put.opts!.body as string,) as Record<string, unknown>;
+    expect(body["alternateGreetings"],).toEqual(["First", "Second",],);
+  });
+
+  test("sends an empty array when every alternate greeting was removed", async () => {
+    await import("./characters-edit-form");
+    seedForm({
+      "edit-name": "Aria",
+      "char-data-version": "2",
+      "edit-alt-greeting-list": "",
+    },);
+    altGreetingEls = [];
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    const body = JSON.parse(put.opts!.body as string,) as Record<string, unknown>;
+    expect(body["alternateGreetings"],).toEqual([],);
+  });
+
+  test("omits alternate greetings when an older form has no control", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", "char-data-version": "2", },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const put = fetchCalls.find((c,) => c.opts?.method === "PUT")!;
+    const body = JSON.parse(put.opts!.body as string,) as Record<string, unknown>;
+    expect("alternateGreetings" in body,).toBe(false,);
   });
 
   test("sends non-empty alternate greetings in DOM order", async () => {
