@@ -58,9 +58,9 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     this._variants = [];
   },
 
-  // BE GET /messages/:id/variant?variantIndex=N is stateless (returns the
-  // sibling at index, persists nothing), so apply the selection locally as a
-  // preview swap on the originating bubble instead of reloading the list.
+  // PATCH persists the selection on the parent row (validated against the
+  // visible sibling set server-side); apply the returned sibling locally as
+  // a preview swap on the originating bubble instead of reloading the list.
   /**
    * @param {string} messageId
    * @param {number} index
@@ -69,8 +69,10 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
   async selectVariantByIndex(messageId: string, index: number,) {
     log.info("selectVariantByIndex", { messageId, index, },);
     try {
-      const res = await apiFetch(`/api/v1/messages/${messageId}/variant?variantIndex=${index}`, {
-        method: "GET",
+      const res = await apiFetch(`/api/v1/messages/${messageId}/variant`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: jsonBody({ variantIndex: index, },),
       },);
 
       if (!res.ok) {
@@ -83,7 +85,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
       const msg = this.messages.find((m,) => m.id === messageId);
       if (msg && typeof selected.content === "string") {
         msg.content = selected.content;
-        msg.variantIndex = index;
+        // Clamp an out-of-range readback to the legacy default (0).
+        msg.variantIndex = msg.totalVariants && (index < 0 || index >= msg.totalVariants) ? 0 : index;
       } else {
         await this.loadMessages();
       }
@@ -157,7 +160,10 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     log.info("switchVariant", { messageId, direction, },);
     const msg = this.messages.find((m,) => m.id === messageId);
     if (!msg?.totalVariants || msg.totalVariants <= 1) { return; }
-    const newIdx = ((msg.variantIndex ?? 0) + direction + msg.totalVariants) % msg.totalVariants;
+    const current = msg.variantIndex && msg.variantIndex >= 0 && msg.variantIndex < msg.totalVariants
+      ? msg.variantIndex
+      : 0;
+    const newIdx = (current + direction + msg.totalVariants) % msg.totalVariants;
     await this.selectVariantByIndex(messageId, newIdx,);
   },
 

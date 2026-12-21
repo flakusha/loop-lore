@@ -20,6 +20,21 @@ import { readRoutes, } from "./read";
 const testConfig = {} as unknown as Config;
 
 /**
+ * @param app
+ * @param id
+ * @param variantIndex
+ */
+function patchVariant(app: Elysia, id: string, variantIndex: number,): Promise<Response> {
+  return app.handle(
+    new Request(`http://localhost/api/messages/${id}/variant`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", },
+      body: JSON.stringify({ variantIndex, },),
+    },),
+  );
+}
+
+/**
  * @param db
  * @param userId
  * @param userRole
@@ -316,6 +331,34 @@ describe("readRoutes coverage", () => {
     expect(res.status,).toBe(404,);
   });
 
+  test("patch variant persists selection on the parent row", async () => {
+    const app = makeApp(db, owner, "user",);
+    const res = await patchVariant(app, swipeA, 1,);
+    expect(res.status,).toBe(200,);
+    expect(((await res.json()) as { id: string }).id,).toBe(swipeB,);
+    const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
+      .executeTakeFirst();
+    expect(parent?.selected_swipe_index,).toBe(1,);
+  });
+
+  test("patch variant 400 for out-of-range index leaves selection unchanged", async () => {
+    const app = makeApp(db, owner, "user",);
+    const res = await patchVariant(app, swipeA, 99,);
+    expect(res.status,).toBe(400,);
+    const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
+      .executeTakeFirst();
+    expect(parent?.selected_swipe_index,).toBe(1,);
+  });
+
+  test("patch variant 404 for a stranger and does not write", async () => {
+    const app = makeApp(db, stranger, "user",);
+    const res = await patchVariant(app, swipeA, 0,);
+    expect(res.status,).toBe(404,);
+    const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
+      .executeTakeFirst();
+    expect(parent?.selected_swipe_index,).toBe(1,);
+  });
+
   // BUG-get-messages-id-variants-toctou: singular selector must re-authorize
   // the parent's CURRENT chat, same as the /variants list endpoint.
   test("variant endpoints deny when parent was moved to an unreadable chat", async () => {
@@ -521,6 +564,15 @@ describe("readRoutes hidden-message visibility", () => {
 
     expect(visible.status,).toBe(200,);
     expect(((await visible.json()) as { id: string }).id,).toBe(swipeA,);
+  });
+
+  test("patch variant cannot select a hidden sibling", async () => {
+    const app = makeApp(db, stranger, "user",);
+    const res = await patchVariant(app, swipeA, 2,);
+    expect(res.status,).toBe(400,);
+    const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
+      .executeTakeFirst();
+    expect(parent?.selected_swipe_index ?? null,).toBeNull();
   });
 
   test("direct read of a hidden variant id is 404 for a stranger", async () => {

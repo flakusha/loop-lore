@@ -491,6 +491,14 @@ export const NotificationTypeSchema = t.UnionEnum([
   "blog_comment",
   "system",
 ],);
+export const NpcActionKindSchema = t.UnionEnum([
+  "movement",
+  "travel",
+  "discovery",
+  "trade",
+  "bdi_reflection",
+  "gm_beat",
+],);
 export const NpcRelationshipTypeSchema = t.UnionEnum([
   "stranger",
   "acquaintance",
@@ -2537,6 +2545,7 @@ export const MessagesSchema = t.Object({
   record_hash: t.Optional(t.String(),),
   merge_id: t.Optional(t.String(),),
   outfit_id: t.Optional(t.String(),),
+  selected_swipe_index: t.Optional(t.Number(),),
 },);
 
 // ── story_turns ────────────────────────────────────────────
@@ -4574,4 +4583,16 @@ export const MaintenanceStateSchema = t.Object({
   last_success_at: t.String(),
   job_name: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
+},);
+
+// ── npc_action_events ────────────────────────────────────────────
+export const NpcActionEventsSchema = t.Object({
+  world_id: t.String(),
+  tick_index: t.Number(),
+  kind: t.String(),
+  summary: t.String(),
+  created_at: t.Number(),
+  chat_id: t.Optional(t.String(),),
+  actor_ref: t.Optional(t.String(),),
+  subject_ref: t.Optional(t.String(),),
 },);

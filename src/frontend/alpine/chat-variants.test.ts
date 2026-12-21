@@ -106,17 +106,26 @@ describeOrSkip("chatVariants.openVariants", () => {
 },);
 
 describeOrSkip("chatVariants.selectVariantByIndex", () => {
-  test("GETs stateless select and swaps bubble content locally", async () => {
+  test("PATCHes the selection and swaps bubble content locally", async () => {
     const ctx = buildCtx();
     Object.assign(ctx, chatVariants,);
     handler = async () => Response.json({ id: "v2", content: "B", },);
     await chatVariants.selectVariantByIndex!.call(ctx as never, "m1", 1,);
-    expect(calls[0]?.url,).toBe("/api/v1/messages/m1/variant?variantIndex=1",);
-    expect(calls[0]?.opts.method,).toBe("GET",);
-    expect(calls[0]?.opts.body,).toBeUndefined();
+    expect(calls[0]?.url,).toBe("/api/v1/messages/m1/variant",);
+    expect(calls[0]?.opts.method,).toBe("PATCH",);
+    expect(JSON.parse(String(calls[0]?.opts.body,),),).toEqual({ variantIndex: 1, },);
     expect(ctx.messages[0]?.content,).toBe("B",);
     expect(ctx.messages[0]?.variantIndex,).toBe(1,);
     expect(ctx._variantsOpen,).toBe(false,);
+  });
+
+  test("clamps an out-of-range readback index to 0", async () => {
+    const ctx = buildCtx();
+    Object.assign(ctx, chatVariants,);
+    handler = async () => Response.json({ id: "v2", content: "B", },);
+    await chatVariants.selectVariantByIndex!.call(ctx as never, "m1", 99,);
+    expect(ctx.messages[0]?.content,).toBe("B",);
+    expect(ctx.messages[0]?.variantIndex,).toBe(0,);
   });
 
   test("toasts on invalid index without touching content", async () => {
@@ -143,7 +152,7 @@ describeOrSkip("chatVariants.selectVariantByIndex", () => {
     expect(ctx._variantsOpen,).toBe(false,);
   });
 
-  test("toasts when the PUT itself fails", async () => {
+  test("toasts when the PATCH itself fails", async () => {
     const ctx = buildCtx();
     Object.assign(ctx, chatVariants,);
     handler = async () => {
@@ -173,13 +182,15 @@ describeOrSkip("chatVariants.closeVariants", () => {
 },);
 
 describeOrSkip("chatVariants.switchVariant", () => {
-  test("routes through stateless select with wrapped index", async () => {
+  test("routes through persisting select with wrapped index", async () => {
     const ctx = buildCtx();
     Object.assign(ctx, chatVariants,);
     handler = async () => Response.json({ id: "v2", content: "B", },);
     await chatVariants.switchVariant!.call(ctx as never, "m1", 1,);
-    expect(calls[0]?.url,).toBe("/api/v1/messages/m1/variant?variantIndex=1",);
+    expect(calls[0]?.url,).toBe("/api/v1/messages/m1/variant",);
+    expect(calls[0]?.opts.method,).toBe("PATCH",);
     expect(ctx.messages[0]?.content,).toBe("B",);
+    expect(ctx.messages[0]?.variantIndex,).toBe(1,);
   });
 },);
 

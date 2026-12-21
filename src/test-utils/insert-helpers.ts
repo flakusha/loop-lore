@@ -3494,6 +3494,7 @@ export async function insertMessages(
     record_hash?: string;
     merge_id?: string | null;
     outfit_id?: string | null;
+    selected_swipe_index?: number | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = opts ?? {};
@@ -7514,4 +7515,28 @@ export async function insertMaintenanceState(
     ...restOpts,
   },);
   return (restOpts as Record<string, unknown>).job_name as string;
+}
+
+/** Insert a npc_action_events row. */
+export async function insertNpcActionEvents(
+  db: Db,
+  world_id: string,
+  tick_index: number,
+  kind: string,
+  summary: string,
+  created_at: number,
+  opts?: { id?: string; chat_id?: string | null; actor_ref?: string | null; subject_ref?: string | null },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = opts ?? {};
+  const id = providedId ?? crypto.randomUUID();
+  await insertRow(db, "npc_action_events", {
+    id,
+    world_id,
+    tick_index,
+    kind,
+    summary,
+    created_at,
+    ...restOpts,
+  },);
+  return id;
 }

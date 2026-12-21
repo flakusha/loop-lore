@@ -292,4 +292,5 @@ export interface DB {
   saved_searches: import("./schema-core").SavedSearches;
   cron_job_state: import("./schema-core").CronJobState;
   maintenance_state: import("./schema-core").MaintenanceState;
+  npc_action_events: import("./schema-core").NpcActionEvents;
 }

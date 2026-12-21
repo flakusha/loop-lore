@@ -1258,6 +1258,17 @@ export const SCHEMA = new SchemaManifest()
     nsfw_hidden: col("integer", { notNull: true, hasDefault: true, },),
     created_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("npc_action_events", {
+    id: col("text", { primaryKey: true, },),
+    world_id: col("text", { notNull: true, },),
+    chat_id: col("text",),
+    tick_index: col("integer", { notNull: true, },),
+    kind: col("text", { notNull: true, },),
+    actor_ref: col("text",),
+    subject_ref: col("text",),
+    summary: col("text", { notNull: true, },),
+    created_at: col("integer", { notNull: true, },),
+  },)
   .table("npc_memories", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     world_id: col("text", { notNull: true, },),
@@ -2934,6 +2945,7 @@ export const SCHEMA = new SchemaManifest()
     record_hash: col("text", { notNull: true, hasDefault: true, },),
     merge_id: col("text",),
     outfit_id: col("text",),
+    selected_swipe_index: col("integer",),
   },)
   // ── NSFW & Moderation ──────────────────────────────────────────────
   .table("content_flags", {

@@ -34,6 +34,8 @@ import type { HandlerOpts, } from "./types";
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { messages: { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
+const MessageVariantPatchBody = t.Object({ variantIndex: t.Integer({ minimum: 0, },), },);
+
 export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
   // BUG-regex-transform-runs-at-store-time-not-render-time: transforms
@@ -202,10 +204,8 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         response: { 200: t.Array(MessageVariantItemSchema,), 401: ErrorResponse, 404: ErrorResponse, },
       },
     )
-    // BUG-chat-minors-variant-put-never-persists: the former PUT never
-    // wrote anything — it only SELECTed siblings and returned one. Demoted
-    // to a stateless GET (matches docs/reference/api.md); the client keeps
-    // the selection locally since no selected-variant column exists.
+    // Selecting a variant by index (stateless readback by index; the
+    // persisting write is the PATCH below, migration 061).
     .get(
       `${prefix}/messages/:id/variant`,
       async (ctx,) => {
@@ -256,6 +256,66 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
       {
         params: MessageIdParams,
         query: MessageVariantQuery,
+        response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      },
+    )
+    .patch(
+      `${prefix}/messages/:id/variant`,
+      async (ctx,) => {
+        const auth = requestAuth(ctx,);
+        const id = (ctx.params as { id: string }).id;
+        const { variantIndex, } = ctx.body as typeof MessageVariantPatchBody.static;
+
+        const msgResult = await getMessageWithAccess(
+          database,
+          id,
+          auth.userId,
+          auth.userRole,
+        );
+
+        if (isServiceError(msgResult,)) { return serviceErrorToResponse(msgResult,); }
+        const message = msgResult;
+        const parentId = message.parent_id as string | null;
+
+        // Same TOCTOU re-auth as the GET selector: gate on the parent's
+        // CURRENT chat, never a client-supplied chat id.
+        let parentChatId = message.chat_id as string;
+        if (parentId) {
+          const recheck = await getMessageWithAccess(database, parentId, auth.userId, auth.userRole,);
+          if (isServiceError(recheck,)) { return serviceErrorToResponse(recheck,); }
+          parentChatId = recheck.chat_id as string;
+        }
+
+        const variants = await database
+          .selectFrom("messages",)
+          .selectAll()
+          .where("parent_id", "=", message.parent_id as string,)
+          .where("chat_id", "=", message.chat_id as string,)
+          .where("visibility", "=", "visible",)
+          .orderBy("swipe_index", "asc",)
+          .orderBy("created_at", "asc",)
+          .execute();
+
+        const selected = variants[variantIndex];
+        if (!selected || !parentId) {
+          return jsonError({
+            message: auth.t?.("messages.invalidVariantIndex",) ?? "Invalid variant index",
+            status: HttpStatus.BadRequest,
+          },);
+        }
+
+        await database
+          .updateTable("messages",)
+          .set({ selected_swipe_index: variantIndex, },)
+          .where("id", "=", parentId,)
+          .where("chat_id", "=", parentChatId,)
+          .execute();
+
+        return jsonResponse(selected,);
+      },
+      {
+        params: MessageIdParams,
+        body: MessageVariantPatchBody,
         response: { 200: MessageVariantItemSchema, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
       },
     );

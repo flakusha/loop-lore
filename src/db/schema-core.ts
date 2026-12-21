@@ -1338,6 +1338,7 @@ export interface Messages {
   record_hash: Generated<string>;
   merge_id: string | null;
   outfit_id: string | null;
+  selected_swipe_index: number | null;
 }
 
 // ── vn_choices ────────────────────────────────────────────
@@ -2694,4 +2695,17 @@ export interface MaintenanceState {
   job_name: string;
   last_success_at: string;
   updated_at: Generated<string>;
+}
+
+// ── npc_action_events ────────────────────────────────────────────
+export interface NpcActionEvents {
+  id: string;
+  world_id: string;
+  chat_id: string | null;
+  tick_index: number;
+  kind: string;
+  actor_ref: string | null;
+  subject_ref: string | null;
+  summary: string;
+  created_at: number;
 }
