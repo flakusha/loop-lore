@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { GrowthMode, } from "../../../../../../src/characters/spec/growth";
 import type { ActorVisibility, ContentRating, UserRole, } from "../../../../../../src/db/enums";
 
 /** */
@@ -39,6 +40,13 @@ export interface CharacterTemplate {
   tags?: string[];
   /** Creator attribution */
   creator?: string;
+
+  // ── Canonical character fields ────────────────────────────
+  alternate_greetings?: string[];
+  creator_notes?: string;
+  character_version?: string;
+  growth_mode?: GrowthMode;
+  llm_assist_enabled?: boolean;
 
   // ── Identity ────────────────────────────────────────────
   /** Identity — persisted as character_permanent_traits at seed time */

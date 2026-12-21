@@ -14,10 +14,10 @@
 
 The user-facing character-template surface is a strict subset of the character surface the application already edits and exports. Two parallel types define the same config shape and they have drifted:
 
-- the YAML/loader type `CharacterTemplateConfig` (`src/config/sections/templates.ts:191-213`) — name/description/personality/appearance/scenario/welcome/system_prompt/mes_example/tags/creator/visibility/content_rating/target_roles/is_template/is_default + wardrobe (default_outfit/outfits/loadouts);
-- the seeder type `CharacterTemplate` (`src/config/sections/characters/types.ts:7-67`) — the same, **plus** identity (species/subrace/gender/age/homeland/culture) and `avatar`.
+- the YAML/loader type `CharacterTemplateConfig` (`packages/core/src/config/sections/templates.ts:199-224`; `src/config/sections/templates.ts` is only a re-export stub) — name/description/personality/appearance/scenario/welcome/system_prompt/mes_example/tags/creator/visibility/content_rating/target_roles/is_template/is_default + wardrobe (default_outfit/outfits/loadouts) + the five canonical optional fields `alternate_greetings`, `creator_notes`, `character_version`, `growth_mode`, `llm_assist_enabled` (names from `src/characters/spec/character.ts:207-226`, caps from `src/characters/validator/constants.ts:26,29-30`);
+- the seeder type `CharacterTemplate` (`packages/core/src/config/sections/characters/types.ts:7-73`; `src/config/sections/characters/types.ts` is only a re-export stub) — the same, **plus** identity (species/subrace/gender/age/homeland/culture) and `avatar`.
 
-Everything below is absent from **both**, yet supported elsewhere.
+Everything below except the five canonical fields above is absent from **both**, yet supported elsewhere.
 
 ### Group A — column exists, no template field, no seed write (zero migration)
 
@@ -30,7 +30,7 @@ Everything below is absent from **both**, yet supported elsewhere.
 | `growth_mode` | `:414` | `:198` |
 | `llm_assist_enabled` | `:415` | `:199` |
 
-`seedTemplate` (`src/characters/seed/templates.ts:113-139`) writes none of them, so a template can never seed an alternate greeting or turn growth on. Writing `alternate_greetings:` in `character.yaml` is silently dropped — the type does not list the field and the seeder reads only the fields it knows.
+`seedTemplate` (`src/characters/seed/templates.ts:67-155`) writes none of the Group B fields; the five canonical Group A fields above are now typed on both template types and copied into the seeded actor row.
 
 ### Group B — canonical only, needs new wiring (no `actors` column)
 

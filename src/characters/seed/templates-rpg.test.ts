@@ -16,6 +16,7 @@
 import { describe, expect, test, } from "bun:test";
 import type { CharactersConfig, } from "../../config/schema";
 import { createLogger, } from "../../logger";
+import { captureWarnings, } from "../../test-utils/capture-warnings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { seedCharacterTemplates, } from ".";
 
@@ -136,6 +137,50 @@ describe("seedCharacterTemplates — RPG sheets", () => {
       expect(result.created,).toBe(0,);
       expect(result.errors.length,).toBeGreaterThan(0,);
       expect(result.errors.join(" ",),).toContain("unknown discipline",);
+    } finally {
+      await db.destroy();
+    }
+  });
+});
+
+describe("seedCharacterTemplates — canonical optional fields", () => {
+  test("persists five canonical fields without a dropped-key warning", async () => {
+    const { db, } = await createTestDb();
+    try {
+      createLogger({ level: "error", },);
+
+      const canonical: CharactersConfig = {
+        enabled: true,
+        templates: [{
+          id: "tpl-canonical-fields",
+          name: "Canonical Fields Sage",
+          description: "Template with canonical optional fields",
+          alternate_greetings: ["x",],
+          creator_notes: "Author note",
+          character_version: "1.2.3",
+          growth_mode: "static",
+          llm_assist_enabled: true,
+        },],
+      };
+
+      const warnings = await captureWarnings(async () => {
+        const result = await seedCharacterTemplates(db, canonical,);
+        expect(result.created,).toBe(1,);
+        expect(result.errors,).toEqual([],);
+      }, /unknown key|dropped|TemplateConfigWarning/i,);
+      expect(warnings,).toEqual([],);
+
+      const actor = await db.selectFrom("actors",)
+        .select(["alternate_greetings", "creator_notes", "character_version", "growth_mode", "llm_assist_enabled",],)
+        .where("display_name", "=", "Canonical Fields Sage",)
+        .executeTakeFirst();
+
+      expect(actor,).toBeDefined();
+      expect(actor!.alternate_greetings,).toBe('["x"]',);
+      expect(actor!.creator_notes,).toBe("Author note",);
+      expect(actor!.character_version,).toBe("1.2.3",);
+      expect(actor!.growth_mode,).toBe("static",);
+      expect(actor!.llm_assist_enabled,).toBe(1,);
     } finally {
       await db.destroy();
     }
