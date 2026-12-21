@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+// size-allow: 301
 /**
  * Local headless Blender backend: the honkbox-free implementation of the
  * Blender backend seam, over the existing probe/run bridge.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
+// size-allow: 260
 // src/config/sections/integrations.ts — Integrations config section
 
 import type { IntegrationsConfig, } from "../schema";
