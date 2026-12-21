@@ -40,12 +40,10 @@ describe("extractProperNouns", () => {
     expect(found.map((e,) => e.name),).toEqual(["Elena",],);
   });
 
-  // FINDING: COMMON_WORDS is matched against the whole regex match, so a
-  // common sentence-starter glued to a real proper noun ("However Elena")
-  // is neither filtered nor split — the extractor returns the glued phrase
-  // as the entity name (entities.ts:27 checks COMMON_WORDS.has(name) where
-  // name is the full multiword match).
-  test("FINDING: a common word prefix does not glue onto the following proper noun", () => {
+  // A common sentence-starter fused to a real proper noun in one regex
+  // match ("However Elena") has the common prefix stripped, leaving the
+  // proper noun as the entity name.
+  test("a common word prefix does not glue onto the following proper noun", () => {
     expect(extractProperNouns("However Elena smiled.",).map((e,) => e.name),).toEqual(["Elena",],);
   });
 
