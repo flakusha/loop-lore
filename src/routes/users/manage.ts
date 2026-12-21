@@ -22,6 +22,7 @@ import {
 } from "../../validation/schemas";
 import { wouldRemoveLastAdmin, } from "../admin/users";
 import { HttpStatus, jsonError, jsonNoContent, jsonResponse, requireUserId, } from "../http-utils";
+import { prepareUserProfilePatch, } from "./settings-patch";
 import type { UsersRoutesOpts, } from "./types";
 
 /**
@@ -85,28 +86,8 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
 
           const updates: Record<string, unknown> = {};
           if (body.displayName !== undefined) { updates.display_name = body.displayName; }
-          if (body.settings) {
-            if (typeof body.settings !== "object" || Array.isArray(body.settings,)) {
-              return jsonError({ message: "settings must be an object", status: HttpStatus.BadRequest, },);
-            }
-
-            // Whole-blob writes obey the same allowlist and value shapes.
-            const rejection = settingsBodyRejection(body.settings as Record<string, unknown>,);
-            if (rejection) { return rejection; }
-
-            const settingsResult = safeJsonStringify(body.settings,);
-            if (!settingsResult.ok) {
-              return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
-            }
-
-            updates.settings = settingsResult.value;
-          }
-
-          // An empty patch would compile to `UPDATE users SET  WHERE …` —
-          // reject it instead of issuing invalid SQL.
-          if (Object.keys(updates,).length === 0) {
-            return jsonError({ message: "No fields to update", status: HttpStatus.BadRequest, },);
-          }
+          const rejection = prepareUserProfilePatch(body.settings, updates,);
+          if (rejection) { return rejection; }
 
           // Check target user exists
           const targetUser = await opts.database

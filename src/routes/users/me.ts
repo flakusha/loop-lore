@@ -22,6 +22,7 @@ import {
   UserProfileUpdateBody,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { prepareUserProfilePatch, } from "./settings-patch";
 import type { UsersRoutesOpts, } from "./types";
 
 /**
@@ -83,29 +84,8 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             updates.birth_date = body.birthDate;
           }
 
-          if (body.settings) {
-            if (typeof body.settings !== "object" || Array.isArray(body.settings,)) {
-              return jsonError({ message: "settings must be an object", status: HttpStatus.BadRequest, },);
-            }
-
-            // Whole-blob writes must obey the same allowlist and value shapes
-            // as the merge routes (RA-03).
-            const rejection = settingsBodyRejection(body.settings as Record<string, unknown>,);
-            if (rejection) { return rejection; }
-
-            const settingsResult = safeJsonStringify(body.settings,);
-            if (!settingsResult.ok) {
-              return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
-            }
-
-            updates.settings = settingsResult.value;
-          }
-
-          // An empty patch would compile to `UPDATE users SET  WHERE …` —
-          // reject it instead of issuing invalid SQL.
-          if (Object.keys(updates,).length === 0) {
-            return jsonError({ message: "No fields to update", status: HttpStatus.BadRequest, },);
-          }
+          const rejection = prepareUserProfilePatch(body.settings, updates,);
+          if (rejection) { return rejection; }
 
           await opts.database.updateTable("users",).set(updates,).where("id", "=", userId,).execute();
 
