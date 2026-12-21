@@ -20,6 +20,7 @@ import {
   insertChats,
   insertMessages,
   insertUsers,
+  insertWorlds,
 } from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
 import { ragContextSection, } from "./rag-context";
@@ -52,6 +53,7 @@ afterEach(async () => {
 interface SeededChat {
   userId: string;
   chatId: string;
+  worldId?: string;
 }
 
 async function seedChat(): Promise<SeededChat> {
@@ -74,7 +76,7 @@ async function seedChat(): Promise<SeededChat> {
 
 function uploadApp(userId: string | null,) {
   const app = new Elysia({ name: "test-rag-upload", },);
-  if (userId) { app.derive(() => ({ userId, userRole: "member", })); }
+  if (userId) { app.derive(() => ({ userId, userRole: "user", })); }
   return app.use(ragRoutes({ database: fixture.db, embed, },),);
 }
 
@@ -88,7 +90,7 @@ async function upload(userId: string | null, body: Record<string, unknown>,) {
   );
 }
 
-function assembleCtx({ userId, chatId, }: SeededChat,): AssembleContext {
+function assembleCtx({ userId, chatId, worldId, }: SeededChat,): AssembleContext {
   return {
     db: fixture.db,
     actor: {
@@ -102,7 +104,7 @@ function assembleCtx({ userId, chatId, }: SeededChat,): AssembleContext {
       mes_example: null,
       agent_role: null,
     },
-    chat: { id: chatId, mode: "chat", world_id: null, current_location_id: null, },
+    chat: { id: chatId, mode: "chat", world_id: worldId ?? null, current_location_id: null, },
     params: { actorId: userId, chatId, modelId: "test-model", userId, },
     isStory: false,
     tokenBudget: 4096,
@@ -236,7 +238,7 @@ describe("RAG context path", () => {
       text: "The tide gate opens at dusk.",
       title: "World Notes",
       sourceId: "world-notes",
-    }, "user",);
+    },);
 
     expect(res.status,).toBe(201,);
 

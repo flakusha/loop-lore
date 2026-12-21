@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 062_npc_action_events - auditable record of NPC actions produced by
+ * 064_npc_action_events - auditable record of NPC actions produced by
  * autonomy dispatch targets (travel/migration, discovery/trade, BDI
  * reflection, GM beats).
  *

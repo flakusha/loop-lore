@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 061_hot_path_queue_and_message_indexes — composite indexes for the hot
+ * 065_hot_path_queue_and_message_indexes — composite indexes for the hot
  * paths the index audit proved were sorting or scanning:
  * - harness queue claim orders queued turns by priority DESC, created_at,
  *   id (queue-store.ts claimNextQueuedTurn); the existing

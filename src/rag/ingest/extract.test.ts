@@ -53,7 +53,6 @@ function makePdf(text: string,): Uint8Array {
 }
 
 const HAS_PDFTOTEXT = Bun.which("pdftotext",) !== null;
-const HAS_OCR = HAS_PDFTOTEXT && Bun.which("pdftoppm",) !== null && Bun.which("tesseract",) !== null;
 
 describe("sniffRagFileKind", () => {
   test("detects PDF magic, utf8 text, and binary content", () => {
@@ -107,11 +106,11 @@ test.skipIf(!HAS_PDFTOTEXT,)(
   },
 );
 
-// Deploy-image-only coverage: the dev host has no tesseract (round-6 D6/D7),
-// so a real OCR round-trip stays probe-gated off here by construction.
-test.skipIf(!HAS_OCR,)("OCR path extracts text from a blank/raster PDF (probe-gated)", async () => {
-  const text = await extractPdfText(makePdf("",),);
-  expect(text.trim(),).not.toBe("",);
+// A blank page has nothing for OCR to read, so the contract worth pinning is
+// the loud failure: never a silent empty string, whichever binary is missing.
+test.skipIf(!HAS_PDFTOTEXT,)("a page with no text never silently yields empty OCR output (probe-gated)", async () => {
+  await expect(extractPdfText(makePdf("",),),)
+    .rejects.toThrow(/OCR yielded nothing|requires the (pdftoppm|tesseract)/,);
 },);
 
 describe("extractPdfText resource bounds (stub binaries)", () => {

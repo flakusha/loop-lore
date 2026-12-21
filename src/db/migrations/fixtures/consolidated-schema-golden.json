@@ -5674,7 +5674,7 @@
       "type": "table",
       "name": "messages",
       "tbl_name": "messages",
-      "sql": "CREATE TABLE messages (id text primary key, chat_id text not null references chats (id), actor_id text not null references actors (id), parent_id text references messages (id), role text not null, content text not null, key_id text, content_format text default 'markdown' not null, content_type text default 'text' not null, content_encoding text default 'identity' not null, emotion text, model_id text, provider text, token_count_prompt integer, token_count_completion integer, token_count_total integer, token_cost real, generation_time_ms integer, tokens_per_second real, status text default 'visible' not null, visibility text default 'visible' not null, hidden_by text, hidden_reason text, idempotency_key text, continuation_index integer, swipe_index integer, created_at text default (datetime('now')) not null, edited_at text, attachments text, archived_at text, row_version integer default 0 not null, section_id text references chat_sections (id) on delete set null, tool_calls text, thinking text, metadata text, e2e_payload text, e2e_session_id text references e2e_sessions (id) on delete set null, e2e_sender_eph_pub_jwk text, e2e_chain_index integer, content_plaintext text, content_version integer default 0 not null, record_hash text default '' not null, merge_id text references branch_merges (id) on delete set null, outfit_id text)"
+      "sql": "CREATE TABLE messages (id text primary key, chat_id text not null references chats (id), actor_id text not null references actors (id), parent_id text references messages (id), role text not null, content text not null, key_id text, content_format text default 'markdown' not null, content_type text default 'text' not null, content_encoding text default 'identity' not null, emotion text, model_id text, provider text, token_count_prompt integer, token_count_completion integer, token_count_total integer, token_cost real, generation_time_ms integer, tokens_per_second real, status text default 'visible' not null, visibility text default 'visible' not null, hidden_by text, hidden_reason text, idempotency_key text, continuation_index integer, swipe_index integer, created_at text default (datetime('now')) not null, edited_at text, attachments text, archived_at text, row_version integer default 0 not null, section_id text references chat_sections (id) on delete set null, tool_calls text, thinking text, metadata text, e2e_payload text, e2e_session_id text references e2e_sessions (id) on delete set null, e2e_sender_eph_pub_jwk text, e2e_chain_index integer, content_plaintext text, content_version integer default 0 not null, record_hash text default '' not null, merge_id text references branch_merges (id) on delete set null, outfit_id text, selected_swipe_index integer)"
     },
     {
       "type": "table",
@@ -5932,7 +5932,7 @@
       "type": "table",
       "name": "quests",
       "tbl_name": "quests",
-      "sql": "CREATE TABLE quests (id text primary key, world_id text not null references worlds (id), creator_id text not null references actors (id), name text not null, description text, type text not null, category text default 'side' not null, status text default 'active' not null, priority integer default 0 not null, config text default '{}' not null, progress integer default 0 not null, target integer not null, start_time text, deadline text, time_location_id text references locations (id), rewards text default '{}' not null, narrative_hooks text default '[]' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, completed_at text, content_version integer default 0 not null, record_hash text default '' not null)"
+      "sql": "CREATE TABLE quests (id text primary key, world_id text not null references worlds (id), creator_id text not null references actors (id), name text not null, description text, type text not null, category text default 'side' not null, status text default 'active' not null, priority integer default 0 not null, config text default '{}' not null, progress integer default 0 not null, target integer not null, start_time text, deadline text, time_location_id text references locations (id), rewards text default '{}' not null, narrative_hooks text default '[]' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, completed_at text, content_version integer default 0 not null, record_hash text default '' not null, giver_actor_id text references actors (id) on delete set null, assignee_actor_id text references actors (id) on delete set null)"
     },
     {
       "type": "table",
@@ -6364,7 +6364,7 @@
       "type": "table",
       "name": "worlds",
       "tbl_name": "worlds",
-      "sql": "CREATE TABLE worlds (id text primary key, owner_id text not null references users (id), name text not null, description text, lore text, publication_status text default 'draft' not null, kind text default 'rpg' not null, visibility text default 'private' not null, scan_depth integer default 100 not null, token_budget integer default 2000 not null, difficulty_modifier real default 1 not null, difficulty_reroll text default 'none' not null, difficulty_state text default 'alive' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, nsfw_override text, rpg_enabled integer default 0 not null, content_version integer default 0 not null, record_hash text default '' not null, rpg_dice integer default 0 not null, rpg_checks integer default 0 not null, rpg_combat integer default 0 not null, rpg_xp integer default 0 not null, rpg_loot integer default 0 not null, rpg_quests integer default 0 not null, rules text default ('{}') not null, autonomy_config text default ('{}') not null, rpg_skills integer default 0 not null, requires_stats integer default 0 not null, stat_point_budget integer default 27 not null, stat_min integer default 8 not null, stat_max integer default 15 not null, prompt_budget_ratio real default 1 not null)"
+      "sql": "CREATE TABLE worlds (id text primary key, owner_id text not null references users (id), name text not null, description text, lore text, publication_status text default 'draft' not null, kind text default 'rpg' not null, visibility text default 'private' not null, scan_depth integer default 100 not null, token_budget integer default 2000 not null, difficulty_modifier real default 1 not null, difficulty_reroll text default 'none' not null, difficulty_state text default 'alive' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, nsfw_override text, rpg_enabled integer default 0 not null, content_version integer default 0 not null, record_hash text default '' not null, rpg_dice integer default 0 not null, rpg_checks integer default 0 not null, rpg_combat integer default 0 not null, rpg_xp integer default 0 not null, rpg_loot integer default 0 not null, rpg_quests integer default 0 not null, rules text default ('{}') not null, autonomy_config text default ('{}') not null, rpg_skills integer default 0 not null, requires_stats integer default 0 not null, stat_point_budget integer default 27 not null, stat_min integer default 8 not null, stat_max integer default 15 not null, prompt_budget_ratio real default 1 not null, system_prompt text)"
     },
     {
       "type": "table",
@@ -6563,6 +6563,24 @@
       "name": "world_lore_entries_fts_au",
       "tbl_name": "world_lore_entries",
       "sql": "CREATE TRIGGER world_lore_entries_fts_au AFTER UPDATE OF keys, key_groups ON world_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'world'; INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'world', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
+    },
+    {
+      "type": "index",
+      "name": "idx_npc_action_events_world_tick",
+      "tbl_name": "npc_action_events",
+      "sql": "CREATE INDEX idx_npc_action_events_world_tick on npc_action_events (world_id, tick_index, created_at)"
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_npc_action_events_1",
+      "tbl_name": "npc_action_events",
+      "sql": ""
+    },
+    {
+      "type": "table",
+      "name": "npc_action_events",
+      "tbl_name": "npc_action_events",
+      "sql": "CREATE TABLE npc_action_events (id text primary key, world_id text not null references worlds (id) on delete cascade, chat_id text, tick_index integer not null, kind text not null, actor_ref text, subject_ref text, summary text not null, created_at integer not null)"
     }
   ],
   "tables": {
@@ -24737,6 +24755,14 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 44,
+          "name": "selected_swipe_index",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
@@ -28913,11 +28939,47 @@
           "notnull": 1,
           "dflt_value": "''",
           "pk": 0
+        },
+        {
+          "cid": 22,
+          "name": "giver_actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 23,
+          "name": "assignee_actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
         {
           "id": 0,
+          "seq": 0,
+          "table": "actors",
+          "from": "assignee_actor_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "SET NULL",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "actors",
+          "from": "giver_actor_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "SET NULL",
+          "match": "NONE"
+        },
+        {
+          "id": 2,
           "seq": 0,
           "table": "locations",
           "from": "time_location_id",
@@ -28927,7 +28989,7 @@
           "match": "NONE"
         },
         {
-          "id": 1,
+          "id": 3,
           "seq": 0,
           "table": "actors",
           "from": "creator_id",
@@ -28937,7 +28999,7 @@
           "match": "NONE"
         },
         {
-          "id": 2,
+          "id": 4,
           "seq": 0,
           "table": "worlds",
           "from": "world_id",
@@ -35989,6 +36051,14 @@
           "notnull": 1,
           "dflt_value": "1",
           "pk": 0
+        },
+        {
+          "cid": 33,
+          "name": "system_prompt",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
@@ -36072,6 +36142,94 @@
         }
       ],
       "foreignKeys": []
+    },
+    "npc_action_events": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "world_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "tick_index",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "actor_ref",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "subject_ref",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "summary",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "worlds",
+          "from": "world_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
     }
   }
 }

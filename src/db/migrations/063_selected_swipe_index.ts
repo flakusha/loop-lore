@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 061_selected_swipe_index - persist the user-selected swipe on the parent
+ * 063_selected_swipe_index - persist the user-selected swipe on the parent
  * message row. Nullable: NULL means no explicit selection (legacy behavior,
  * index 0). The index addresses the visible sibling set ordered by
  * swipe_index/created_at, matching GET /messages/:id/variant.
