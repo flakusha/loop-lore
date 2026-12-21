@@ -10,13 +10,59 @@
 // prompt-building UX, not persisted work). Callers own persistence of the
 // dispatch result.
 
+import { randomUUID, } from "node:crypto";
 import type { AssistantWorkflowConfig, } from "../config/sections/templates";
+import { emitAssistantTrace, isAssistantTraceEnabled, } from "./workflow-routing";
 import { startWorkflow, type WorkflowRun, } from "./workflow-runner";
 
 /** One active run: template + mutable progress */
 export interface WorkflowSession {
+  /** Trace correlation id (assigned on start/restore when absent). */
+  id?: string;
   workflow: AssistantWorkflowConfig;
   run: WorkflowRun;
+}
+
+/** Session lifecycle moments reported in trace facts (S2). */
+export type WorkflowSessionTraceEvent = "started" | "filled" | "cancelled" | "ready";
+
+/** Secret-free trace fact for one session transition; values never included. */
+export interface WorkflowSessionTraceFact {
+  sessionId: string | undefined;
+  workflowId: string;
+  chatId: string | undefined;
+  event: WorkflowSessionTraceEvent;
+  /** Ids of steps with a value present — ids only, never the values. */
+  filledStepIds: string[];
+  ready: boolean;
+}
+
+/**
+ * Build a trace fact for a session transition (pure; builds only on call).
+ * @param session - Active session
+ * @param event - Transition being reported
+ * @param chatId - Owning chat, when known to the caller
+ * @returns Fact with session/workflow ids, filled step ids, readiness
+ */
+export function sessionTraceFact(
+  session: WorkflowSession,
+  event: WorkflowSessionTraceEvent,
+  chatId?: string,
+): WorkflowSessionTraceFact {
+  return {
+    sessionId: session.id,
+    workflowId: session.workflow.id,
+    chatId,
+    event,
+    filledStepIds: Object.keys(session.run.values,),
+    ready: missingStepIds(session,).length === 0,
+  };
+}
+
+/** Emit a session trace fact when trace is enabled; no-op (no build) otherwise. */
+export function emitSessionTrace(session: WorkflowSession, event: WorkflowSessionTraceEvent, chatId?: string,): void {
+  if (!isAssistantTraceEnabled()) { return; }
+  emitAssistantTrace("workflow-session", { ...sessionTraceFact(session, event, chatId,), },);
 }
 
 /** Chat id -> active session */
@@ -29,8 +75,9 @@ const sessions: Record<string, WorkflowSession> = {};
  * @returns The new session
  */
 export function startSession(chatId: string, workflow: AssistantWorkflowConfig,): WorkflowSession {
-  const session: WorkflowSession = { workflow, run: startWorkflow(workflow,), };
+  const session: WorkflowSession = { id: randomUUID(), workflow, run: startWorkflow(workflow,), };
   sessions[chatId] = session;
+  emitSessionTrace(session, "started", chatId,);
   return session;
 }
 
@@ -49,8 +96,10 @@ export function getSession(chatId: string,): WorkflowSession | undefined {
  * @returns True when a session was active
  */
 export function cancelSession(chatId: string,): boolean {
-  if (sessions[chatId] === undefined) { return false; }
+  const session = sessions[chatId];
+  if (session === undefined) { return false; }
   delete sessions[chatId];
+  emitSessionTrace(session, "cancelled", chatId,);
   return true;
 }
 
@@ -86,6 +135,7 @@ export function nextStepId(session: WorkflowSession,): string | undefined {
  * @returns {void}
  */
 export function restoreSession(chatId: string, session: WorkflowSession,): void {
+  session.id ??= randomUUID();
   sessions[chatId] = session;
 }
 

@@ -24,9 +24,16 @@ import { commandActiveChat, fetchChatAndRole, insertCommandSystemMessage, } from
 import { jsonParseOr, toErrorMessage, } from "../utils";
 import type { CommandContext, CommandResult, } from "./commands/registry";
 import { getCommand, getCommandRequirement, satisfiesRole, } from "./commands/registry";
-import { detectGmTool, GM_TOOL_NAMES, gmToolKeywordGate, isGmToolKeywordGateEnabled, } from "./gm-tool-detection";
+import {
+  buildGmToolTrace,
+  detectGmTool,
+  GM_TOOL_NAMES,
+  gmToolKeywordGate,
+  isGmToolKeywordGateEnabled,
+} from "./gm-tool-detection";
 import type { GmToolDetection, GmToolName, } from "./gm-tool-detection";
 import { type GuardBudget, type GuardOutcome, runGuardedToolCall, } from "./guard/pipeline";
+import { emitAssistantTrace, isAssistantTraceEnabled, } from "./workflow-routing";
 
 /** Confidence threshold for executing a detected tool request. */
 const CONFIDENCE_THRESHOLD = 0.7;
@@ -130,6 +137,12 @@ function budgetStopOutcome(command: string, outcome: GuardOutcome,): GmToolOutco
   };
 }
 
+/** Emit a GM tool trace fact when enabled; builds nothing otherwise (S2). */
+function traceGm(detection: GmToolDetection, opts: Parameters<typeof buildGmToolTrace>[1],): void {
+  if (!isAssistantTraceEnabled()) { return; }
+  emitAssistantTrace("gm-tool-execution", { ...buildGmToolTrace(detection, opts,), },);
+}
+
 /**
  * Attempt to execute a GM tool request expressed in natural language.
  * @param opts - Database, config, actor, chat, and message content
@@ -193,6 +206,7 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
   }
 
   if (!detection || detection.name === "none" || detection.confidence < CONFIDENCE_THRESHOLD) {
+    if (detection) { traceGm(detection, { confirmation: "not-reached", outcome: "not-actionable", },); }
     logger.debug("GM tool detection not actionable", {
       name: detection?.name ?? null,
       confidence: detection?.confidence ?? null,
@@ -246,6 +260,12 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
     }, database,);
 
     if (!outcome.allowed) {
+      traceGm(detection, {
+        command: mapping.command,
+        confirmation: "guard-denied",
+        outcome: outcome.budgetExceeded?.hard === true ? "budget-exceeded" : "guard-denied",
+      },);
+
       logger.warn("GM tool request denied by the capability guard", {
         command: mapping.command,
         reason: outcome.reason,
@@ -276,6 +296,7 @@ export async function executeGmToolRequest(opts: GmToolRequestOptions,): Promise
   }
 
   await insertCommandSystemMessage(database, config, chatId, actorId, result.systemMessage,);
+  traceGm(detection, { command: mapping.command, confirmation: "guard-approved", outcome: "executed", },);
   logger.info("GM tool request executed", { tool: toolName, command: mapping.command, },);
   return {
     handled: true,

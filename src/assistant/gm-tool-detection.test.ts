@@ -10,10 +10,12 @@ import { getRegexTelemetrySnapshot, resetRegexTelemetry, setRegexTelemetryEnable
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertUsers, } from "../test-utils/insert-helpers";
 import {
+  buildGmToolTrace,
   detectGmTool,
   gmToolKeywordGate,
   isGmToolKeywordGateEnabled,
   parseGmToolDetection,
+  summarizeGmToolArgs,
 } from "./gm-tool-detection";
 import { executeGmToolRequest, } from "./gm-tool-execution";
 
@@ -219,5 +221,69 @@ describe("executeGmToolRequest keyword gate", () => {
       resetRegexTelemetry();
       await destroyTestDb(fixture,);
     }
+  });
+});
+
+describe("GM tool trace redaction (S2)", () => {
+  it("summarizes types/lengths only — never raw values", () => {
+    const summary = summarizeGmToolArgs({
+      dice: "2d20-secret-content",
+      modifier: 3,
+      flagged: true,
+      tags: ["a", "b",],
+      nested: { warp: "x", },
+      missing: null,
+    },);
+
+    expect(summary,).toEqual({
+      dice: "string(len=19)",
+      flagged: "boolean",
+      missing: "null",
+      modifier: "number",
+      nested: "object",
+      tags: "array(len=2)",
+    },);
+
+    expect(JSON.stringify(summary,),).not.toContain("2d20-secret-content",);
+  });
+
+  it("redacts sensitive-keyed values entirely", () => {
+    const summary = summarizeGmToolArgs({
+      apiKey: "sk-live-123456",
+      token: "tok-abcdef",
+      prompt: "raw user prompt text",
+      dice: "d6",
+    },);
+
+    expect(summary.apiKey,).toBe("[REDACTED]",);
+    expect(summary.token,).toBe("[REDACTED]",);
+    expect(summary.prompt,).toBe("[REDACTED]",);
+    const serialized = JSON.stringify(summary,);
+    expect(serialized,).not.toContain("sk-live-123456",);
+    expect(serialized,).not.toContain("tok-abcdef",);
+    expect(serialized,).not.toContain("raw user prompt text",);
+  });
+
+  it("builds a trace fact with tool, command, confirmation, outcome", () => {
+    const fact = buildGmToolTrace(
+      {
+        requested: true,
+        name: "roll_dice",
+        params: { dice: "d20", apiKey: "sk-x", },
+        confidence: 0.9,
+        source: "aux-llm",
+      },
+      { command: "roll", confirmation: "guard-approved", outcome: "executed", },
+    );
+
+    expect(fact,).toMatchObject({
+      tool: "roll_dice",
+      command: "roll",
+      confirmation: "guard-approved",
+      outcome: "executed",
+    },);
+
+    expect(JSON.stringify(fact,),).not.toContain("sk-x",);
+    expect(JSON.stringify(fact,),).not.toContain('d20"',);
   });
 });

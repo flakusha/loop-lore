@@ -338,6 +338,7 @@ describe("readRoutes coverage", () => {
     expect(((await res.json()) as { id: string }).id,).toBe(swipeB,);
     const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
       .executeTakeFirst();
+
     expect(parent?.selected_swipe_index,).toBe(1,);
   });
 
@@ -347,6 +348,7 @@ describe("readRoutes coverage", () => {
     expect(res.status,).toBe(400,);
     const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
       .executeTakeFirst();
+
     expect(parent?.selected_swipe_index,).toBe(1,);
   });
 
@@ -356,6 +358,7 @@ describe("readRoutes coverage", () => {
     expect(res.status,).toBe(404,);
     const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
       .executeTakeFirst();
+
     expect(parent?.selected_swipe_index,).toBe(1,);
   });
 
@@ -572,6 +575,7 @@ describe("readRoutes hidden-message visibility", () => {
     expect(res.status,).toBe(400,);
     const parent = await db.selectFrom("messages",).select("selected_swipe_index",).where("id", "=", parentId,)
       .executeTakeFirst();
+
     expect(parent?.selected_swipe_index ?? null,).toBeNull();
   });
 
