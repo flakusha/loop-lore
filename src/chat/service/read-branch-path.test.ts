@@ -199,4 +199,100 @@ describe("listMessages — active branch path (BUG-324a2c9)", () => {
     const negative = await listMessages(tdb.db, { chatId, page: -3, pageSize: -5, },);
     expect(negative.data,).toHaveLength(1,);
   });
+
+  test("SQL paging keeps root-to-tip order (not created_at) and visible-only total across pages", async () => {
+    const db: Kysely<DB> = tdb.db;
+    const deepChat = randomUUID();
+    await insertChats(db, "Deep", ownerId, { id: deepChat, type: "direct", mode: "direct", } as never,);
+    await insertChatParticipants(db, deepChat, ownerId, { role_in_chat: ChatParticipantRole.Owner, } as never,);
+    // created_at DESCENDS along the path: created_at order would reverse it.
+    const pRoot = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "p-root",
+      { created_at: "2026-01-01T00:00:05.000Z", } as never,
+    );
+
+    const p1 = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "p1",
+      { parent_id: pRoot, swipe_index: 0, created_at: "2026-01-01T00:00:04.000Z", } as never,
+    );
+
+    const pHidden = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "hidden",
+      { parent_id: p1, visibility: MessageVisibility.HiddenByUser, created_at: "2026-01-01T00:00:03.000Z", } as never,
+    );
+
+    const p3 = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "p3",
+      { parent_id: pHidden, swipe_index: 0, created_at: "2026-01-01T00:00:02.000Z", } as never,
+    );
+
+    const pTip = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "tip",
+      { parent_id: p3, created_at: "2026-01-01T00:00:01.000Z", } as never,
+    );
+
+    // Off-path swipe siblings must never surface, only inflate variant counts.
+    const altP1 = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "alt-p1",
+      { parent_id: pRoot, swipe_index: 1, created_at: "2026-01-01T00:00:00.500Z", } as never,
+    );
+
+    const altP3 = await insertMessages(
+      db,
+      deepChat,
+      ownerId,
+      MessageRole.User,
+      "alt-p3",
+      { parent_id: pHidden, swipe_index: 1, created_at: "2026-01-01T00:00:00.250Z", } as never,
+    );
+
+    const forked = await forkBranch(db, { chatId: deepChat, messageId: pTip, actorId: ownerId, },);
+    if ("code" in forked) { throw new Error(`fork failed: ${forked.code}`,); }
+
+    const all = await listMessages(db, { chatId: deepChat, page: 1, pageSize: 10, },);
+    expect(all.total,).toBe(4,);
+    expect(all.data.map((m,) => m.id),).toEqual([pRoot, p1, p3, pTip,],);
+    expect(all.data.map((m,) => m.id),).not.toContain(pHidden,);
+    expect(all.data.map((m,) => m.id),).not.toContain(altP1,);
+    expect(all.data.map((m,) => m.id),).not.toContain(altP3,);
+    expect(all.data.find((m,) => m.id === p1)?.totalVariants,).toBe(2,);
+    expect(all.data.find((m,) => m.id === p3)?.totalVariants,).toBe(2,);
+
+    const page1 = await listMessages(db, { chatId: deepChat, page: 1, pageSize: 2, },);
+    expect(page1.total,).toBe(4,);
+    expect(page1.data.map((m,) => m.id),).toEqual([pRoot, p1,],);
+    const page2 = await listMessages(db, { chatId: deepChat, page: 2, pageSize: 2, },);
+    expect(page2.total,).toBe(4,);
+    expect(page2.data.map((m,) => m.id),).toEqual([p3, pTip,],);
+    const lastPartial = await listMessages(db, { chatId: deepChat, page: 2, pageSize: 3, },);
+    expect(lastPartial.total,).toBe(4,);
+    expect(lastPartial.data.map((m,) => m.id),).toEqual([pTip,],);
+    const overflow = await listMessages(db, { chatId: deepChat, page: 99, pageSize: 2, },);
+    expect(overflow.total,).toBe(4,);
+    expect(overflow.data,).toEqual([],);
+  });
 });

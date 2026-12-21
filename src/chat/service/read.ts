@@ -4,12 +4,11 @@
 /**
  * Message read operations: access check, listing, variants.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { getModerationBlock, } from "./access";
-import { walkMessagePath, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
 import type {
   ListMessagesParams,
@@ -208,27 +207,40 @@ async function listActiveBranchPage(
 
   if (!branch) { return null; }
 
-  const pathIds = await walkMessagePath(database, chatId, branch.parent_message_id,);
-  if (pathIds.length === 0) { return { data: [], total: 0, }; }
+  const offset = (page - 1) * pageSize;
+  // ponytail: recursive CTE inlined from walkMessagePath (branch-helpers.ts,
+  // out of this lane's touch scope) so the visible-count and the page slice
+  // happen in SQL instead of loading the full path + all rows and slicing in
+  // JS. Depth is unique along a single-parent chain, so ORDER BY depth DESC
+  // is a total root-to-tip order — no extra tie-break needed.
+  const chain = sql`
+    WITH RECURSIVE chain(id, parent_id, depth) AS (
+      SELECT id, parent_id, 0 FROM messages WHERE id = ${branch.parent_message_id} AND chat_id = ${chatId}
+      UNION ALL
+      SELECT m.id, m.parent_id, c.depth + 1
+        FROM messages m JOIN chain c ON m.id = c.parent_id
+       WHERE m.chat_id = ${chatId} AND c.depth < 999
+    )`;
 
   // Visibility filter keeps the count contract (invisible rows are hidden).
-  const visible = await database
-    .selectFrom("messages",)
-    .selectAll()
-    .where("id", "in", pathIds,)
-    .where("chat_id", "=", chatId,)
-    .where("visibility", "=", "visible",)
-    .execute();
+  const countResult = await sql<{ total: number }>`
+    ${chain}
+    SELECT COUNT(*) AS total
+      FROM chain c JOIN messages m ON m.id = c.id
+     WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
+  `.execute(database,);
 
-  const byId = new Map(visible.map((row,) => [row.id, row,]),);
-  const ordered = pathIds
-    .map((id,) => byId.get(id,))
-    .filter((row,): row is (typeof visible)[number] => row !== undefined);
+  const pageRows = await sql<DB["messages"]>`
+    ${chain}
+    SELECT m.*
+      FROM chain c JOIN messages m ON m.id = c.id
+     WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
+     ORDER BY c.depth DESC
+     LIMIT ${pageSize} OFFSET ${offset}
+  `.execute(database,);
 
-  const offset = (page - 1) * pageSize;
-  const messages = ordered.slice(offset, offset + pageSize,);
-  const enriched = await withVariantInfo(database, chatId, messages,);
-  return { data: enriched as unknown as Record<string, unknown>[], total: ordered.length, };
+  const enriched = await withVariantInfo(database, chatId, pageRows.rows as unknown as Record<string, unknown>[],);
+  return { data: enriched as unknown as Record<string, unknown>[], total: Number(countResult.rows[0]?.total ?? 0,), };
 }
 
 /**
