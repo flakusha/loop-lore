@@ -169,6 +169,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Chat composer popover panels stay open on the click that opened them** — clicking the GIF, emoji, prompt-improve or schedule toggle opened its `x-if` panel and closed it again in the same click, because the panel's `@click.outside` listener is registered on `document` while the opening click was still propagating; the four toggle buttons now stop propagation so the opening click never reaches the outside handler. The gif-picker browser test is unskipped and passes.
+
 - **HTMX partials resolve shared includes (character/world create toolbars work)** — partials served at `/partials/...` now expand component includes like full views do instead of rendering the directive literally in the dialog; the character-create modal gains the shared text toolbar on its description, personality, appearance, scenario, first-message and voice-description fields, and the world create/edit/wizard modal toolbars now render for the same reason.
 
 - **Stat allocation panel no longer errors on first load** — loading a character with no stored allocation yet (the designed 404 from `GET /api/v1/rpg/stat-allocation/:actorId`) reached the panel as a generic "Failed to load stat allocation" error because the fetch rejected on non-2xx before the 404 guard could treat it as the empty state; the stored-allocation fetch now tolerates non-2xx so 404 stays silent while real failures still surface.

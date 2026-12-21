@@ -132,7 +132,7 @@
         title="Insert emoji"
         aria-label="Insert emoji"
         :disabled="!activeChat"
-        @click.prevent="toggleEmojiPicker()"
+        @click.prevent.stop="toggleEmojiPicker()"
         data-testid="emoji-picker-button"
       >😀</button>
       <template x-if="_emojiPickerOpen">
@@ -331,7 +331,7 @@
           class="btn btn-ghost btn-sm prompt-improve-toggle"
           title="Improve levels"
           :disabled="!activeChat || _improving"
-          @click.prevent="open = !open"
+          @click.prevent.stop="open = !open"
           data-testid="prompt-improve-menu"
         >▾</button>
         <template x-if="open">
@@ -369,7 +369,7 @@
         class="btn btn-ghost"
         title="Insert GIF"
         :disabled="!activeChat"
-        @click.prevent="toggleGifPicker()"
+        @click.prevent.stop="toggleGifPicker()"
         data-testid="gif-picker-button"
       >🎞️</button>
       <template x-if="_gifOpen">
@@ -403,7 +403,7 @@
         class="btn btn-ghost"
         title="Schedule send"
         :disabled="!activeChat || _scheduling"
-        @click.prevent="toggleSchedulePicker()"
+        @click.prevent.stop="toggleSchedulePicker()"
         data-testid="schedule-button"
       >🕒</button>
       <template x-if="_scheduleOpen">

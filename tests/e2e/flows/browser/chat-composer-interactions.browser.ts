@@ -330,14 +330,7 @@ describe("Composer interactions (B7)", () => {
     }
   }, 60_000,);
 
-  // STILL BLOCKED (verified 2026-12-21 via in-page probe): the click wiring
-  // works — the mounted chatState receives the click and toggleGifPicker()
-  // flips _gifOpen (reactive re-read confirms) — but the
-  // <template x-if="_gifOpen"> panel in src/components/chat/input-area.html
-  // never renders [data-testid='gif-picker-panel'], so the x-if template is
-  // not reactive in the served chat page (Alpine hydration gap in that
-  // subtree). Frontend fix required before this can be unskipped.
-  test.skip("gif picker button opens the picker panel", async () => {
+  test("gif picker button opens the picker panel", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
 
