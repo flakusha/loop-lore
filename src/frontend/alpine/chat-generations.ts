@@ -46,7 +46,6 @@ import {
 
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
-const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 /** Parse one harness frame body; malformed data yields an empty payload. */
 function harnessPayload(raw: string,): Record<string, unknown> {
