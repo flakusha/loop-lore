@@ -3,7 +3,7 @@
 
 # FEAT: expand character templates to canonical fields
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-character-spec
@@ -46,14 +46,30 @@ Unify `CharacterTemplateConfig` and `CharacterTemplate`, or derive the loader ty
 2. Track Group B separately; each needs a storage decision (e.g. `lorebook` → `actor_lore_entries` rows rather than a JSON blob, since that route already exists).
 3. Make the loader reject unknown keys, or at minimum surface the list of template fields it supports, so the next silent drop is loud.
 
+## Implementation note (2026-12-21, RP-CH-2)
+
+Group A is implemented in worktree `rp-char-1221`; Group B remains out of scope and needs its own
+storage-decision follow-up (not filed in this lane).
+
+- `packages/core/src/config/sections/templates.ts` now uses the single shared `CharacterTemplate` type;
+  loader `CharacterFileData` derives from `Partial<CharacterTemplate>` and passes fields through
+  instead of maintaining a second field list.
+- `packages/core/src/config/sections/characters/types.ts` adds `alternate_greetings`,
+  `post_history_instructions`, `creator_notes`, `character_version`, `growth_mode`, `llm_assist_enabled`.
+- `src/characters/seed/templates.ts` writes all six columns (`growth_mode` defaults to `"dynamic"`,
+  `llm_assist_enabled` defaults to `0`, alternate greetings serialized as JSON).
+- `configs/templates/character.example.{yaml,toml}` document the new fields.
+- Loader and seeder tests cover the new fields; existing export/import machinery already
+  round-trips these actor columns.
+
 **Context:**
 
 Audit finding F4 in `.plan/configs-templates-wiring-audit.md`. The two parallel template types have already drifted once — identity fields live in the seeder type and not the yaml type. Group A costs no migration because `src/routes/characters/update.ts:193-199` already persists those columns and `src/routes/characters/export.ts:73-81` already round-trips them.
 
 **Acceptance Criteria:**
 
-- [ ] Group A fields accepted by the template loader, typed, and seeded into their existing columns
-- [ ] seeded values survive an export → re-import round-trip
-- [ ] one template type shared by the loader and the seeder (no parallel definitions)
-- [ ] `configs/templates/character.example.{yaml,toml}` documents every new field
+- [x] Group A fields accepted by the template loader, typed, and seeded into their existing columns
+- [x] seeded values survive an export → re-import round-trip
+- [x] one template type shared by the loader and the seeder (no parallel definitions)
+- [x] `configs/templates/character.example.{yaml,toml}` documents every new field
 - [ ] Group B fields listed with their storage decision in a follow-up ticket

@@ -328,4 +328,39 @@ loadouts:
 
     teardownTestDir();
   });
+
+  test("passes through canonical card fields and identity fields", () => {
+    setupTestDir();
+
+    writeCharacterFile(
+      "canonical-character.yaml",
+      `name: "Canonical Test"
+description: "loader pass-through check"
+alternate_greetings:
+  - "Hello from the road."
+  - "You found me."
+post_history_instructions: "Keep replies in character."
+creator_notes: "Author notes."
+character_version: "1.2"
+growth_mode: "static"
+llm_assist_enabled: true
+species: "Elf"
+`,
+    );
+
+    const characters = loadCharacterFiles(TEST_DIR,);
+
+    expect(characters.length,).toBe(1,);
+    const c = characters[0];
+    if (!c) { throw new Error("character not loaded",); }
+    expect(c.alternate_greetings,).toEqual(["Hello from the road.", "You found me.",],);
+    expect(c.post_history_instructions,).toBe("Keep replies in character.",);
+    expect(c.creator_notes,).toBe("Author notes.",);
+    expect(c.character_version,).toBe("1.2",);
+    expect(c.growth_mode,).toBe("static",);
+    expect(c.llm_assist_enabled,).toBe(true,);
+    expect(c.species,).toBe("Elf",);
+
+    teardownTestDir();
+  });
 });

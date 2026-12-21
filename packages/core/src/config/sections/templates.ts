@@ -7,7 +7,7 @@ import type {
   DetailLevel,
   SdGenMode,
 } from "../../../../../src/generation/prompt-templates";
-import type { CharacterLoadoutTemplate, CharacterOutfitTemplate, } from "./characters/types";
+import type { CharacterLoadoutTemplate, CharacterOutfitTemplate, CharacterTemplate, } from "./characters/types";
 import type { ClassifiersTemplateConfig, } from "./templates-classifiers";
 import type { WorkflowTemplateConfig, } from "./templates-workflow";
 
@@ -198,29 +198,7 @@ export interface TemplatesConfig {
 /** Character template configuration loaded from configs/templates/character.yaml */
 export interface CharacterTemplateConfig {
   merge: MergeStrategy;
-  templates: {
-    id?: string;
-    name: string;
-    description: string;
-    personality?: string;
-    /** General look / body / face — immutable visual base. Required. */
-    appearance?: string;
-    scenario?: string;
-    welcome_message?: string;
-    system_prompt?: string;
-    mes_example?: string;
-    tags?: string[];
-    creator?: string;
-    visibility?: "private" | "public";
-    content_rating?: "sfw" | "nsfw_mild" | "nsfw_moderate" | "nsfw_intense" | "nsfw_extreme";
-    target_roles?: ("admin" | "user" | "viewer" | "solo")[];
-    is_template?: boolean;
-    is_default?: boolean;
-    // ── Wardrobe / Outfits (epic-wardrobe-avatar-variants.md) ──
-    default_outfit?: string;
-    outfits?: CharacterOutfit[];
-    loadouts?: CharacterLoadout[];
-  }[];
+  templates: CharacterTemplate[];
 }
 
 /** Wardrobe outfit descriptor — the canonical `CharacterOutfitTemplate`. */

@@ -78,6 +78,45 @@ describe("seedCharacterTemplates", () => {
     expect(actor,).toBeDefined();
   });
 
+  test("seeds canonical card fields into the actor row", async () => {
+    const config: CharactersConfig = {
+      enabled: true,
+      templates: [{
+        name: "Canonical Seed",
+        description: "Seeded with card fields",
+        alternate_greetings: ["Hello, traveler.", "You again.",],
+        post_history_instructions: "Stay in character.",
+        creator_notes: "Author note.",
+        character_version: "2.1",
+        growth_mode: "static",
+        llm_assist_enabled: true,
+      },],
+    };
+
+    const result = await seedCharacterTemplates(db, config,);
+
+    expect(result.created,).toBe(1,);
+    const actor = await db
+      .selectFrom("actors",)
+      .select([
+        "alternate_greetings",
+        "post_history_instructions",
+        "creator_notes",
+        "character_version",
+        "growth_mode",
+        "llm_assist_enabled",
+      ],)
+      .where("display_name", "=", "Canonical Seed",)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(actor.alternate_greetings ?? "null",),).toEqual(["Hello, traveler.", "You again.",],);
+    expect(actor.post_history_instructions,).toBe("Stay in character.",);
+    expect(actor.creator_notes,).toBe("Author note.",);
+    expect(actor.character_version,).toBe("2.1",);
+    expect(actor.growth_mode,).toBe("static",);
+    expect(actor.llm_assist_enabled,).toBe(1,);
+  });
+
   test("seeds wardrobe fallback from appearance when outfits omitted", async () => {
     const config: CharactersConfig = {
       enabled: true,

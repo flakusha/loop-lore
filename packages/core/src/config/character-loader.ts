@@ -9,39 +9,13 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { ContentRating, } from "../../../../src/characters/spec";
 import { findMainRepoRoot, } from "../utils/git-worktree";
-import type { CharacterLoadoutTemplate, CharacterOutfitTemplate, } from "./sections/characters/types";
+import type { CharacterTemplate, } from "./sections/characters/types";
 import type { CharacterTemplateConfig, } from "./sections/templates";
 
 // ── Types ─────────────────────────────────────────────────────
 
-interface CharacterFileData {
-  /** Single character definition */
-  name?: string;
-  description?: string;
-  personality?: string;
-  /** General look / body / face — immutable visual base. Required. */
-  appearance?: string;
-  scenario?: string;
-  welcome_message?: string;
-  system_prompt?: string;
-  mes_example?: string;
-  tags?: string[];
-  creator?: string;
-  id?: string;
-  visibility?: "private" | "public";
-  content_rating?: ContentRating;
-  target_roles?: ("admin" | "user" | "viewer" | "solo")[];
-  is_template?: boolean;
-  is_default?: boolean;
-
-  // ── Wardrobe / Outfits (epic-wardrobe-avatar-variants.md) ──
-  // Optional. Existing emotion-only character files keep working without these.
-  default_outfit?: string;
-  outfits?: CharacterOutfitTemplate[];
-  loadouts?: CharacterLoadoutTemplate[];
-
+interface CharacterFileData extends Partial<CharacterTemplate> {
   /** Multi-character file: array of character definitions */
   templates?: CharacterFileData[];
 }
@@ -115,55 +89,20 @@ function parseCharacterFile(filePath: string,): CharacterFileData {
  * @param data
  * @returns void
  */
+function toTemplate(t: CharacterFileData,): CharacterTemplate {
+  const { templates: _nested, ...rest } = t;
+  return { ...rest, name: t.name ?? "", description: t.description ?? "", };
+}
+
 function normalizeTemplates(data: CharacterFileData,): CharacterTemplateConfig["templates"] {
   // Multi-character file: has templates array
   if (data.templates && Array.isArray(data.templates,)) {
-    return Array.from(data.templates, (t,) => ({
-      id: t.id,
-      name: t.name ?? "",
-      description: t.description ?? "",
-      personality: t.personality,
-      appearance: t.appearance,
-      scenario: t.scenario,
-      welcome_message: t.welcome_message,
-      system_prompt: t.system_prompt,
-      mes_example: t.mes_example,
-      tags: t.tags,
-      creator: t.creator,
-      visibility: t.visibility,
-      content_rating: t.content_rating,
-      target_roles: t.target_roles,
-      is_template: t.is_template,
-      is_default: t.is_default,
-      default_outfit: t.default_outfit,
-      outfits: t.outfits,
-      loadouts: t.loadouts,
-    }),);
+    return Array.from(data.templates, toTemplate,);
   }
 
   // Single character file: has name + description
   if (data.name && data.description) {
-    return [{
-      id: data.id,
-      name: data.name,
-      description: data.description,
-      personality: data.personality,
-      appearance: data.appearance,
-      scenario: data.scenario,
-      welcome_message: data.welcome_message,
-      system_prompt: data.system_prompt,
-      mes_example: data.mes_example,
-      tags: data.tags,
-      creator: data.creator,
-      visibility: data.visibility,
-      content_rating: data.content_rating,
-      target_roles: data.target_roles,
-      is_template: data.is_template,
-      is_default: data.is_default,
-      default_outfit: data.default_outfit,
-      outfits: data.outfits,
-      loadouts: data.loadouts,
-    },];
+    return [toTemplate(data,),];
   }
 
   return [];

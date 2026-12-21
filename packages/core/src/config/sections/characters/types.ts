@@ -19,10 +19,22 @@ export interface CharacterTemplate {
   scenario?: string;
   /** Welcome message */
   welcome_message?: string;
+  /** Alternate greetings shown in the new-chat picker (primary fallback first) */
+  alternate_greetings?: string[];
   /** System prompt override */
   system_prompt?: string;
+  /** Post-history instructions */
+  post_history_instructions?: string;
   /** Example dialogue */
   mes_example?: string;
+  /** Creator notes / author commentary */
+  creator_notes?: string;
+  /** Character version string */
+  character_version?: string;
+  /** Author growth toggle; default "dynamic" */
+  growth_mode?: "dynamic" | "static";
+  /** Opt-in LLM-assist pass; default false */
+  llm_assist_enabled?: boolean;
   /** Tags for classification */
   tags?: string[];
   /** Creator attribution */
