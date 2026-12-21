@@ -459,3 +459,74 @@ describe("PUT /api/worlds/:worldId/autonomy/actor/:actorId — seed validation",
     expect(row,).toBeUndefined();
   });
 });
+
+const EVENTS_URL = (id: string, qs = "",) => `${BASE}/api/worlds/${id}/autonomy/events${qs}`;
+
+describe("GET /api/worlds/:worldId/autonomy/events", () => {
+  test("returns the world's recorded NPC action events, newest first", async () => {
+    await db.insertInto("npc_action_events",).values([
+      {
+        id: uid(),
+        world_id: worldId,
+        chat_id: chatId,
+        tick_index: 3,
+        kind: "movement",
+        actor_ref: "npc-1",
+        subject_ref: "npc-1",
+        summary: "npc_arrive tick 3",
+        created_at: 100,
+      },
+      {
+        id: uid(),
+        world_id: worldId,
+        chat_id: chatId,
+        tick_index: 4,
+        kind: "bdi_reflection",
+        actor_ref: "npc-2",
+        subject_ref: "npc-2",
+        summary: "bdi reflection: explore",
+        created_at: 200,
+      },
+    ],).execute();
+
+    const res = await app.handle(new Request(EVENTS_URL(worldId,),),);
+    expect(res.status,).toBe(200,);
+    const data = await res.json() as {
+      events: {
+        worldId: string;
+        tickIndex: number;
+        kind: string;
+        actorRef: string | null;
+        summary: string;
+      }[];
+    };
+
+    expect(data.events.map((event,) => event.kind),).toEqual(["bdi_reflection", "movement",],);
+    expect(data.events[0],).toMatchObject({
+      worldId,
+      tickIndex: 4,
+      actorRef: "npc-2",
+      summary: "bdi reflection: explore",
+    },);
+  });
+
+  test("a non-owner is denied and sees no event rows", async () => {
+    await db.insertInto("npc_action_events",).values({
+      id: uid(),
+      world_id: worldId,
+      chat_id: chatId,
+      tick_index: 3,
+      kind: "movement",
+      actor_ref: "npc-1",
+      subject_ref: "npc-1",
+      summary: "secret npc move",
+      created_at: 100,
+    },).execute();
+
+    const intruder = appAs("someone-else", "user",);
+
+    const res = await intruder.handle(new Request(EVENTS_URL(worldId,),),);
+    expect(res.status,).toBe(403,);
+    expect(await res.text(),).not.toContain("secret npc move",);
+  });
+});

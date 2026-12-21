@@ -25,3 +25,15 @@ export const AgencyDimension = {
   Ludic: "ludic",
 } as const;
 export type AgencyDimension = (typeof AgencyDimension)[keyof typeof AgencyDimension];
+
+/** Kinds of NPC actions recorded by autonomy dispatch targets. Stored
+ *  as text on `npc_action_events.kind`. */
+export const NpcActionKind = {
+  Movement: "movement",
+  Travel: "travel",
+  Discovery: "discovery",
+  Trade: "trade",
+  BdiReflection: "bdi_reflection",
+  GmBeat: "gm_beat",
+} as const;
+export type NpcActionKind = (typeof NpcActionKind)[keyof typeof NpcActionKind];
