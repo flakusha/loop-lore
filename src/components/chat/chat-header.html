@@ -42,7 +42,7 @@
       class="btn-icon"
       x-bind:title="t('chats.memories')"
       x-bind:aria-label="t('chats.memories')"
-      @click="$store.ui.showMemoryPanel = !$store.ui.showMemoryPanel"
+      @click="document.dispatchEvent(new CustomEvent('toggle-memory-panel'))"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-memory-panel"
     >

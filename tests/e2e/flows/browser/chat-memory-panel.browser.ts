@@ -16,17 +16,15 @@
  *    reads `data.data`, GET .../memories returns the jsonPaginated envelope,
  *    and rows created through the panel render immediately because
  *    createMemory() unshifts the POST response.
- *  - Live blocker: the chat-header toggle button mutates
- *    `$store.ui.showMemoryPanel` directly instead of dispatching the
- *    `toggle-memory-panel` event that chat-panels.ts listens to for
- *    loadMemories(). Opening the panel issues no GET /memories request, so
- *    rows seeded in the DB (including pending review rows) never render on
- *    open.
- * Implemented: create, inline edit, pin, delete, audit tab (real UI plus
- * persisted-state assertions). Skipped: approve/reject — they need a pending
- * row from the DB, which cannot render while the panel never loads.
+ *  - The chat-header memory toggle dispatches the `toggle-memory-panel`
+ *    event that chat-panels.ts listens to for loadMemories(), so opening the
+ *    panel fetches GET /api/v1/actors/:id/memories and renders persisted
+ *    rows (including pending review rows).
+ * Implemented: create, inline edit, pin, delete, audit tab, approve/reject
+ * (real UI plus persisted-state assertions).
  */
 
+import { insertActorMemories, } from "@/test-utils/insert-helpers";
 import type { Page, } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
@@ -60,6 +58,19 @@ describe("Memory panel CRUD + audit (B2)", () => {
 
     await page.locator("[data-testid='chat-header']",).waitFor({ state: "attached", timeout: 30_000, },);
     await waitForAlpineReady(page, 15_000,);
+    // The header toggle dispatches `toggle-memory-panel`, whose listener is
+    // installed at the end of chatState init(); wait for it before clicking.
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+        if (!el) { return false; }
+        const d = window.Alpine.$data(el,) as { _toggleMemoryPanelHandler?: unknown };
+        return !!d._toggleMemoryPanelHandler;
+      },
+      undefined,
+      { timeout: 15_000, },
+    );
+
     await page.locator("[data-testid='toggle-memory-panel']",).click();
     await page.locator("[data-testid='memory-panel']",).waitFor({ state: "visible", timeout: 10_000, },);
     // The character actor must resolve (this is exactly what fails in direct
@@ -190,9 +201,7 @@ describe("Memory panel CRUD + audit (B2)", () => {
       expect(row,).not.toBeNull();
       expect(row!.review_status,).toBe("committed",);
       // The created row renders in the panel immediately (createMemory()
-      // unshifts the POST response). Opening the panel from the chat-header
-      // toggle does not load persisted rows — see the wiring blocker note
-      // below.
+      // unshifts the POST response).
     } finally {
       errors.assert();
       errors.detach();
@@ -282,14 +291,89 @@ describe("Memory panel CRUD + audit (B2)", () => {
     }
   }, 60_000,);
 
-  // Live blocker: the chat-header toggle button sets `$store.ui.showMemoryPanel`
-  // directly instead of dispatching the `toggle-memory-panel` event that
-  // chat-panels.ts listens to for loadMemories(). Empirically, opening the
-  // panel issues no GET /api/v1/actors/:id/memories request, so a pending row
-  // seeded in actor_memories never renders and its Approve/Reject buttons
-  // cannot be clicked. Unskip once the panel loads persisted memories on open.
-  test.skip("approving a pending memory persists review_status committed", () => {});
-  test.skip("rejecting a pending memory persists review_status rejected", () => {});
+  test("approving a pending memory persists review_status committed", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      const content = `mem-pending-approve-${runTag}`;
+      const memoryId = crypto.randomUUID();
+      await insertActorMemories(ctx.db, actorId, content, {
+        id: memoryId,
+        review_status: "pending",
+      },);
+
+      await openMemoryPanel(page,);
+      const panel = page.locator("[data-testid='memory-panel']",);
+      await panel.getByText(content, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+      await panel.locator("button[title='Approve']:visible",).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("review_status",)
+        .where("id", "=", memoryId,)
+        .executeTakeFirst();
+
+      while (row?.review_status !== "committed" && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("review_status",)
+          .where("id", "=", memoryId,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).toBeDefined();
+      expect(row!.review_status,).toBe("committed",);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
+
+  test("rejecting a pending memory persists review_status rejected", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: ERROR_ALLOWLIST, },);
+
+    try {
+      const content = `mem-pending-reject-${runTag}`;
+      const memoryId = crypto.randomUUID();
+      await insertActorMemories(ctx.db, actorId, content, {
+        id: memoryId,
+        review_status: "pending",
+      },);
+
+      await openMemoryPanel(page,);
+      const panel = page.locator("[data-testid='memory-panel']",);
+      await panel.getByText(content, { exact: true, },).waitFor({ state: "visible", timeout: 15_000, },);
+      await panel.locator("button[title='Reject']:visible",).click();
+
+      const start = Date.now();
+      let row = await ctx.db
+        .selectFrom("actor_memories",)
+        .select("review_status",)
+        .where("id", "=", memoryId,)
+        .executeTakeFirst();
+
+      while (row?.review_status !== "rejected" && Date.now() - start < 15_000) {
+        await Bun.sleep(100,);
+        row = await ctx.db
+          .selectFrom("actor_memories",)
+          .select("review_status",)
+          .where("id", "=", memoryId,)
+          .executeTakeFirst();
+      }
+
+      expect(row,).toBeDefined();
+      expect(row!.review_status,).toBe("rejected",);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
 
   test("deleting a memory removes the row and the panel entry", async () => {
     const page = await ctx.openPage();
