@@ -8,18 +8,16 @@
  * POST /api/chats/:id/vn-choices/custom        — submit a typed action
  * POST /api/chats/:id/vn-choices/:choiceId/select — select a choice
  */
-import { type Context, Elysia, t, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
-import { checkChatAccess, } from "../../chat/service";
 import { dismissVnChoice, listVnChoices, selectVnChoice, } from "../../chat/service/vn-choices";
 import { createCustomVnChoice, } from "../../chat/service/vn-choices-custom";
 import type { DB, } from "../../db/schema";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { serviceErrorToResponse, } from "../messages/helpers";
+import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { statusFor, } from "./branch-shared";
 import type { HandlerOpts, } from "./types";
 
-type VnCtx = Context & { userRole?: string | null };
+import { guardVnChat, parseVnSceneIndex, type VnCtx, } from "./vn-questions";
 
 const tChatIdParams = t.Object({ id: t.String(), },);
 const tChoiceIdParams = t.Object({ id: t.String(), choiceId: t.String(), },);
@@ -69,17 +67,11 @@ export function vnChoiceRoutes(opts: HandlerOpts, prefix = "/api",) {
  */
 function handleDismissVnChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
-
-    // IDOR guard, same shape as select: a choice from another chat must read
-    // as not_found rather than being dismissable cross-chat.
-    const chatId = (ctx.params as { id: string }).id;
-    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
+    // IDOR guard (in guardVnChat): a choice from another chat reads as
+    // not_found rather than being dismissable cross-chat.
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
     const choiceId = (ctx.params as { choiceId?: string }).choiceId;
     if (!choiceId) {
@@ -103,16 +95,9 @@ function handleDismissVnChoice(database: Kysely<DB>,) {
  */
 function handleCreateCustomChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
-
-    // IDOR guard: verify user has access to this chat before authoring a choice.
-    const chatId = (ctx.params as { id: string }).id;
-    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { userId, chatId, } = guard;
 
     const body = ctx.body as { freeText?: unknown; sceneIndex?: unknown };
 
@@ -152,22 +137,13 @@ function handleCreateCustomChoice(database: Kysely<DB>,) {
  */
 function handleListVnChoices(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { chatId, } = guard;
 
-    // IDOR guard: verify user has access to this chat before listing choices.
-    const chatId = (ctx.params as { id: string }).id;
-    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
-
-    const sceneIndex = Number((ctx.query as { sceneIndex?: unknown }).sceneIndex,);
-
-    if (!Number.isInteger(sceneIndex,) || sceneIndex < 0) {
-      return jsonError("sceneIndex must be a non-negative integer", HttpStatus.BadRequest,);
-    }
+    const parsed = parseVnSceneIndex(ctx,);
+    if (!parsed.ok) { return parsed.response; }
+    const { sceneIndex, } = parsed;
 
     const result = await listVnChoices(database, { chatId, sceneIndex, },);
 
@@ -184,16 +160,9 @@ function handleListVnChoices(database: Kysely<DB>,) {
  */
 function handleSelectVnChoice(database: Kysely<DB>,) {
   return async (ctx: VnCtx,) => {
-    const userId = requireUserId(ctx,);
-    if (typeof userId !== "string") { return userId; }
-
-    // IDOR guard: verify user has access to this chat before selecting a choice.
-    const chatId = (ctx.params as { id: string }).id;
-    const userRole = (ctx as { userRole?: string | null }).userRole ?? null;
-    const access = await checkChatAccess(database, chatId, userId, userRole,);
-    if (!access.ok) {
-      return serviceErrorToResponse(access.error,);
-    }
+    const guard = await guardVnChat(database, ctx,);
+    if (!guard.ok) { return guard.response; }
+    const { userId, chatId, } = guard;
 
     const choiceId = (ctx.params as { choiceId?: string }).choiceId;
 

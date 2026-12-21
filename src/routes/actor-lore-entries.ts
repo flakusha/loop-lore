@@ -10,11 +10,7 @@
 import type { Elysia, } from "elysia";
 import { createEntityRoutes, } from "./entity-routes";
 import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
-import {
-  rarityValue,
-  revealConditionValue,
-  validateRevealConditionWrite,
-} from "./lore-entry-values";
+import { loreEntryConfig, } from "./lore-entry-values";
 
 /**
  * @param opts
@@ -25,59 +21,15 @@ import {
  */
 export function actorLoreEntriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return createEntityRoutes(
-    {
+    loreEntryConfig({
       parentPrefix: "actors",
       parentParam: "actorId",
-      entityPath: "lore-entries",
-      entityName: "Lore entry",
       tableName: "actor_lore_entries",
       parentFk: "actor_id",
       ownershipTable: "actors",
       ownershipFkColumn: "user_id",
-      orderBy: [
-        { column: "sort_order", dir: "asc", },
-        { column: "insertion_order", dir: "asc", },
-      ],
-      fieldMappings: {
-        name: "name",
-        content: "content",
-        keys: "keys",
-        secondaryKeys: "secondary_keys",
-        selective: "selective",
-        caseSensitive: "case_sensitive",
-        enabled: "enabled",
-        constant: "constant",
-        position: "position",
-        insertionOrder: "insertion_order",
-        priority: "priority",
-        comment: "comment",
-        sortOrder: "sort_order",
-        audienceScope: "audience_scope",
-        worldId: "world_id",
-        revealCondition: "reveal_condition",
-        timelineId: "timeline_id",
-        rarity: "rarity",
-      },
-      jsonFields: ["keys", "secondary_keys", "audience_scope",],
-      valueTransforms: {
-        revealCondition: revealConditionValue,
-        rarity: rarityValue,
-      },
-      // Reject invalid reveal-condition JSON before it reaches the DB (see
-      // the world-lore route guard — same fail-closed rationale).
-      writeGuard: async ({ body, },) => validateRevealConditionWrite(body,),
-      defaults: {
-        selective: 0,
-        caseSensitive: 0,
-        enabled: "enabled",
-        constant: 0,
-        position: "before_char",
-        insertionOrder: 100,
-        priority: 100,
-        sortOrder: 0,
-      },
-      createRequired: ["content",],
-    },
+      extraFieldMappings: { worldId: "world_id", },
+    },),
     opts,
     prefix,
   );
