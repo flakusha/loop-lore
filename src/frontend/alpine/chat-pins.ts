@@ -4,6 +4,7 @@
 // ── Chat pins (pin / unpin / list) — panel ─
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatPinRow, ChatState, } from "./types";
 
@@ -60,8 +61,7 @@ export const chatPins: Partial<ChatState> & ThisType<ChatState> = {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/pins`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        // eslint-disable-next-line no-restricted-syntax
-        body: JSON.stringify({ messageId, },),
+        body: jsonBody({ messageId, },),
       },);
 
       if (res.ok) { await this.loadPins(); }

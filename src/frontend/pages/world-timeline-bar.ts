@@ -6,6 +6,7 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
+import { jsonBody, } from "../alpine/json";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
 import { showToast, t, } from "../ui";
@@ -111,12 +112,10 @@ function worldTimelineBarImpl(
       try {
         const res = await feFetch(`/api/v1/worlds/${this.worldId}/timelines`, {
           method: "POST",
-          /* eslint-disable no-restricted-syntax */
-          body: JSON.stringify({
+          body: jsonBody({
             name: this.newName.trim(),
             description: this.newDesc.trim() || undefined,
           },),
-          /* eslint-enable no-restricted-syntax */
         },);
 
         if (res.ok) {

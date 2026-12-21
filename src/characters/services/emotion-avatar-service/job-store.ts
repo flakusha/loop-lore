@@ -139,6 +139,8 @@ export function rebuildJobCache(records: GenerationJobRecord[],): void {
       ...(record.errorMessage !== null ? { error: record.errorMessage, } : {}),
     },);
   }
+
+  pruneJobs();
 }
 
 /**

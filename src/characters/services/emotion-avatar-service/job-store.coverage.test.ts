@@ -15,6 +15,43 @@ import { cancelJob, createJob, getJob, listJobs, rebuildJobCache, storeJob, } fr
 import type { BatchJobId, } from "./types";
 
 describe("emotion-avatar job store", () => {
+  test("rebuildJobCache prunes to the MAX_JOBS cap, keeping newest completed and active jobs", () => {
+    const now = Date.now();
+    const records = Array.from({ length: 105, }, (_, i,) => ({
+      id: `job-prune-${i}`,
+      kind: "emotion-avatar",
+      actorId: "actor-prune",
+      status: "completed" as const,
+      payload: { emotions: [], baseAvatarId: "a", },
+      results: [],
+      errorMessage: null,
+      startedAt: new Date(now - (106 - i) * 1000,).toISOString(),
+      completedAt: new Date(now - (106 - i) * 1000,).toISOString(),
+    }),);
+
+    rebuildJobCache([...records, {
+      id: "job-prune-active",
+      kind: "emotion-avatar",
+      actorId: "actor-prune",
+      status: "running" as const,
+      payload: { emotions: [], baseAvatarId: "a", },
+      results: [],
+      errorMessage: null,
+      startedAt: new Date(now,).toISOString(),
+      completedAt: null,
+    },],);
+
+    const retained = listJobs("actor-prune",);
+    expect(retained.length,).toBe(100,);
+    const ids = retained.map((job,) => job.id);
+    expect(ids,).toContain("job-prune-active" as BatchJobId,);
+    expect(ids,).toContain("job-prune-104" as BatchJobId,);
+    expect(ids,).not.toContain("job-prune-0" as BatchJobId,);
+    expect(ids,).not.toContain("job-prune-5" as BatchJobId,);
+    expect(ids,).toContain("job-prune-6" as BatchJobId,);
+    expect(getJob("job-prune-0" as BatchJobId,),).toBeUndefined();
+  });
+
   test("createJob builds a pending job with per-emotion pending results", () => {
     const job = createJob({
       id: "job-1" as BatchJobId,

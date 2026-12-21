@@ -28,7 +28,7 @@ import {
   parsePagination,
   requireUserId,
 } from "./http-utils";
-import type { HandlerOpts, } from "./http-utils/handler-context";
+import { type HandlerOpts, requestAuth, } from "./http-utils/handler-context";
 
 function log(): Logger {
   return getLogger().child({ module: "sessions", },);
@@ -92,8 +92,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
       .get(`${prefix}/sessions`, async (ctx,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
-        const userRole = (ctx as any).userRole as string | null;
-        const sessionId = (ctx as any).sessionId as string | null;
+        const { userRole, sessionId, } = requestAuth(ctx,);
 
         const { page, pageSize, } = parsePagination(new URL(ctx.request.url,).searchParams,);
         const isAdmin = can(userRole, "admin.users",);
@@ -165,9 +164,9 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const currentSessionId = (ctx as any).sessionId as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const auth = requestAuth(ctx,);
+          const currentSessionId = auth.sessionId;
+          const targetId = ctx.params.id;
 
           const session = await database
             .selectFrom("sessions",)
@@ -177,7 +176,7 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
 
           if (!session) { return notFound("Session not found",); }
 
-          if (!can(userRole, "admin.users",) && session.user_id !== userId) {
+          if (!can(auth.userRole, "admin.users",) && session.user_id !== userId) {
             return notFound("Session not found",);
           }
 
@@ -211,9 +210,9 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
         async (ctx,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
-          const userRole = (ctx as any).userRole as string | null;
-          const currentSessionId = (ctx as any).sessionId as string | null;
-          const targetId = (ctx as any).params.id as string;
+          const auth = requestAuth(ctx,);
+          const currentSessionId = auth.sessionId;
+          const targetId = ctx.params.id;
 
           const session = await database
             .selectFrom("sessions",)
@@ -223,13 +222,13 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
 
           if (!session) { return notFound("Session not found",); }
 
-          if (!can(userRole, "admin.users",) && session.user_id !== userId) {
+          if (!can(auth.userRole, "admin.users",) && session.user_id !== userId) {
             return notFound("Session not found",);
           }
 
           if (targetId === currentSessionId) {
             return jsonError({
-              message: (ctx as any).t?.("sessions.cannotDeleteCurrent",) ??
+              message: auth.t?.("sessions.cannotDeleteCurrent",) ??
                 "Cannot delete current session. Use /api/auth/logout instead.",
               status: HttpStatus.BadRequest,
             },);
