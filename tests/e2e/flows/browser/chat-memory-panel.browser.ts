@@ -200,6 +200,17 @@ describe("Memory panel CRUD + audit (B2)", () => {
 
       expect(row,).not.toBeNull();
       expect(row!.review_status,).toBe("committed",);
+
+      // The create route records a `create` audit row for the new memory.
+      const auditRows = await ctx.db
+        .selectFrom("memory_audit_log",)
+        .select(["action", "actor_id", "user_id",],)
+        .where("memory_id", "=", row!.id,)
+        .execute();
+
+      expect(auditRows.map((audit,) => audit.action),).toEqual(["create",],);
+      expect(auditRows[0]!.actor_id,).toBe(actorId,);
+      expect(auditRows[0]!.user_id,).toBe(SEED.solo.id,);
       // The created row renders in the panel immediately (createMemory()
       // unshifts the POST response).
     } finally {

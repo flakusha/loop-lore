@@ -29,6 +29,24 @@ import { memoryAuditRoutes, } from "./memory-audit";
 const BUDGET_CHAT = { id: "", mode: "story", world_id: null, current_location_id: null, };
 
 /**
+ * Read the id of a memory just created by the generic create route from its
+ * 201 response body. The hook sees only the outgoing `Response`, so the
+ * clone is parsed without consuming the body still sent to the caller.
+ * @param response
+ * @returns the created memory id, or undefined when the body is unreadable
+ */
+async function createdMemoryId(response: unknown,): Promise<string | undefined> {
+  if (!(response instanceof Response)) { return undefined; }
+  try {
+    const body = await response.clone().json() as { id?: unknown };
+    return typeof body.id === "string" ? body.id : undefined;
+  } catch {
+    // Observational only: an unreadable body skips the audit row, never the request.
+    return undefined;
+  }
+}
+
+/**
  * @param opts
  * @param opts.database
  * @param opts.config
@@ -157,7 +175,7 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
 
       const params = ctx.params as Record<string, string | undefined>;
       const actorId = params.actorId;
-      const memoryId = params.entityId;
+      let memoryId = params.entityId;
       const { userId, } = requestAuth(ctx,);
       // Skip writes that did not actually mutate state (4xx handler returned
       // early). Handlers return raw `Response` objects, and `ctx.set.status`
@@ -172,18 +190,22 @@ export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): 
         : 200;
 
       if (status >= 400) { return; }
-      if (!actorId || !memoryId) { return; }
+      if (!actorId) { return; }
 
-      let action: "pin" | "unpin" | "modify" | "delete" | null = null;
+      let action: "create" | "pin" | "unpin" | "modify" | "delete" | null = null;
       if (method === "DELETE") { action = "delete"; }
       else if (method === "PUT") {
         const body = (ctx as { body?: Record<string, unknown> }).body ?? {};
         if (body.pinned === true || body.pinned === "pinned") { action = "pin"; }
         else if (body.pinned === false || body.pinned === "unpinned") { action = "unpin"; }
         else { action = "modify"; }
+      } else if (method === "POST" && !memoryId && path.endsWith("/memories",)) {
+        // Create: the new memory's id exists only in the 201 response body.
+        memoryId = await createdMemoryId(response,);
+        action = "create";
       }
 
-      if (!action) { return; }
+      if (!action || !memoryId) { return; }
 
       await recordAuditLog(opts.database, [{
         memoryId,

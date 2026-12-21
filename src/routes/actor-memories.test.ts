@@ -68,6 +68,38 @@ describe("actorMemoriesRoutes", () => {
     expect(res.status,).toBe(201,);
   });
 
+  test("create writes one `create` audit row for the new memory", async () => {
+    // The audit hook mapped only PUT/DELETE (and required params.entityId),
+    // so a POST create never produced a row even though the enum and the UI
+    // already know the `create` action.
+    const content = "Audited memory creation";
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user1/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content, },),
+      },),
+    );
+
+    expect(res.status,).toBe(201,);
+    const created = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("content", "=", content,)
+      .executeTakeFirstOrThrow();
+
+    const audits = await db
+      .selectFrom("memory_audit_log",)
+      .selectAll()
+      .where("memory_id", "=", created.id,)
+      .execute();
+
+    expect(audits,).toHaveLength(1,);
+    expect(audits[0]!.action,).toBe("create",);
+    expect(audits[0]!.actor_id,).toBe("user1",);
+    expect(audits[0]!.user_id,).toBe("user1",);
+  });
+
   test("create rejects empty content with 400", async () => {
     const res = await makeApp(db, "user1",).handle(
       new Request("http://localhost/api/actors/user1/memories", {
