@@ -66,6 +66,30 @@ interface HandleOpts extends HandlerOpts {
 const EVENT_RATE_LIMIT = { windowMs: 60_000, maxRequests: 30, } as const;
 
 /**
+ * Gate an admin analytics handler on admin role and telemetry enablement.
+ * @param ctx - Elysia handler context
+ * @returns forbidden/disabled error response, or null when allowed
+ */
+function adminTelemetryGate(ctx: unknown,): Response | null {
+  if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
+    return jsonError({
+      message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
+      status: HttpStatus.Forbidden,
+      code: ErrorCode.Forbidden,
+    },);
+  }
+
+  if (!isTelemetryEnabled()) {
+    return jsonError({
+      message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
+      status: HttpStatus.NotFound,
+    },);
+  }
+
+  return null;
+}
+
+/**
  * @param root0
  * @param root0.database
  * @param prefix
@@ -136,20 +160,8 @@ export function telemetryRoutes(
       },
     },)
     .get(`${prefix}/telemetry/analytics/summary`, async (ctx,) => {
-      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const row = await database
         .selectFrom("telemetry_events",)
@@ -175,20 +187,8 @@ export function telemetryRoutes(
       },
     },)
     .get(`${prefix}/telemetry/analytics/models`, async (ctx,) => {
-      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const rows = await database
         .selectFrom("telemetry_events",)
@@ -209,20 +209,8 @@ export function telemetryRoutes(
       },
     },)
     .get(`${prefix}/telemetry/analytics/errors`, async (ctx,) => {
-      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const rows = await database
         .selectFrom("telemetry_events",)
@@ -247,20 +235,8 @@ export function telemetryRoutes(
       },
     },)
     .get(`${prefix}/telemetry/analytics/daily`, async (ctx,) => {
-      if (!can(requestAuth(ctx,).userRole, "admin.system",)) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("errors.forbidden",) ?? "Forbidden",
-          status: HttpStatus.Forbidden,
-          code: ErrorCode.Forbidden,
-        },);
-      }
-
-      if (!isTelemetryEnabled()) {
-        return jsonError({
-          message: requestAuth(ctx,).t?.("telemetry.telemetryDisabled",) ?? "Telemetry is disabled",
-          status: HttpStatus.NotFound,
-        },);
-      }
+      const denied = adminTelemetryGate(ctx,);
+      if (denied) { return denied; }
 
       const pagination = parsePaginationParams({ size: ctx.query.limit, }, { defaultPageSize: 7, },);
       if (pagination instanceof Response) { return pagination; }
