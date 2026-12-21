@@ -151,6 +151,21 @@ if (!(globalThis as Record<string, unknown>)[SMK_GUARD_KEY]) {
   },);
 }
 
+// The root logger must exist in every test process. Under --isolate the gated
+// block below (and its afterEach logger restore) never runs, so without this
+// code under test that logs throws "Logger not initialized". createLogger
+// builds an in-memory logger with a console transport only — no file I/O.
+// `createLogger` only claims the root slot when it is unset, so in the
+// non-isolate mode where the gated block owns restore semantics, an already-
+// initialized root is left untouched and behaviour is unchanged.
+if (!(globalThis as Record<string, unknown>)[GUARD_KEY]) {
+  try {
+    getLogger();
+  } catch {
+    setGlobalLogger(createLogger({ level: "error", },),);
+  }
+}
+
 if (!ISOLATED && !(globalThis as Record<string, unknown>)[GUARD_KEY]) {
   (globalThis as Record<string, unknown>)[GUARD_KEY] = true;
   const globals = globalThis as Record<string, unknown>;
