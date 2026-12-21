@@ -45,6 +45,23 @@ describe("extractProperNouns", () => {
   // proper noun as the entity name.
   test("a common word prefix does not glue onto the following proper noun", () => {
     expect(extractProperNouns("However Elena smiled.",).map((e,) => e.name),).toEqual(["Elena",],);
+    expect(extractProperNouns("The Blacksmith forged a blade.",).map((e,) => e.name),).toEqual([
+      "Blacksmith",
+    ],);
+  });
+
+  // Only sentence-initial common words are starters; a mid-sentence name
+  // that begins with a common word must survive unchanged.
+  test("keeps common words that are legitimately part of a name", () => {
+    expect(extractProperNouns("Elena met Will Turner at the docks.",).map((e,) => e.name),).toEqual([
+      "Elena",
+      "Will Turner",
+    ],);
+
+    expect(extractProperNouns("Elena visited The Red Keep.",).map((e,) => e.name),).toEqual([
+      "Elena",
+      "The Red Keep",
+    ],);
   });
 
   test("returns nothing for empty, lowercase-only, and single-letter text", () => {
