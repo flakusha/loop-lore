@@ -3,8 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import fs from "node:fs";
+import { tmpdir, } from "node:os";
 import path from "node:path";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import {
+  activeExtractDirs,
   pruneRagExtractTemp,
   RAG_EXTRACT_BYTE_CAP_BYTES,
   RAG_EXTRACT_GRACE_FLOOR_MS,
@@ -13,23 +16,49 @@ import {
   untrackActiveExtractDir,
 } from "./extract-retention";
 
+// Under `bun test --isolate` the preload skips its shared-process guard, so
+// nothing initializes the root logger; give this file a quiet one if absent.
+try {
+  getLogger();
+} catch {
+  setGlobalLogger(createLogger({ level: "error", },),);
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 let root: string;
 let outsideRoot: string;
+let ownedParents: string[];
 let now: number;
 
 beforeEach(() => {
-  const scratch = path.join(process.cwd(), ".tmp", "rag-extract-tests",);
-  fs.mkdirSync(scratch, { recursive: true, },);
-  root = fs.mkdtempSync(path.join(scratch, "root-",),);
-  outsideRoot = fs.mkdtempSync(path.join(scratch, "outside-",),);
+  // Unique parent per test: this suite needs isolation from the tree, so each
+  // test gets its own mkdtemp parent — no two tests (even across parallel bun
+  // workers) ever share a scratch parent directory.
+  const parent = fs.mkdtempSync(path.join(tmpdir(), "rag-extract-test-",),);
+  ownedParents = [parent,];
+  root = fs.mkdtempSync(path.join(parent, "root-",),);
+  outsideRoot = fs.mkdtempSync(path.join(parent, "outside-",),);
   now = Date.now();
 },);
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true, },);
-  fs.rmSync(outsideRoot, { recursive: true, force: true, },);
+  try {
+    // Leak containment: an unbalanced track (test failure mid-body) must not
+    // poison the module-level registry for the next test in this worker.
+    for (const dir of activeExtractDirs()) {
+      if (
+        dir === root || dir.startsWith(root + path.sep,) ||
+        dir === outsideRoot || dir.startsWith(outsideRoot + path.sep,)
+      ) {
+        untrackActiveExtractDir(dir,);
+      }
+    }
+  } finally {
+    for (const dir of ownedParents) {
+      fs.rmSync(dir, { recursive: true, force: true, },);
+    }
+  }
 },);
 
 /** Create a scratch dir holding one file of `bytes`, mtime backdated by ageMs. */
@@ -85,8 +114,12 @@ describe("pruneRagExtractTemp", () => {
   test("re-sweep is idempotent and untracked stale dirs become reapable", () => {
     const stale = seedDir(root, "stale", 30 * HOUR_MS, 50,);
     trackActiveExtractDir(stale,);
-    expect(pruneRagExtractTemp({ dir: root, now, },).pruned,).toBe(0,);
-    untrackActiveExtractDir(stale,);
+    try {
+      expect(pruneRagExtractTemp({ dir: root, now, },).pruned,).toBe(0,);
+    } finally {
+      untrackActiveExtractDir(stale,);
+    }
+
     expect(pruneRagExtractTemp({ dir: root, now, },).pruned,).toBe(1,);
     const again = pruneRagExtractTemp({ dir: root, now, },);
     expect(again,).toEqual({ scanned: 0, pruned: 0, bytesFreed: 0, },);
@@ -109,5 +142,29 @@ describe("pruneRagExtractTemp", () => {
   test("missing root is a no-op sweep", () => {
     const missing = path.join(root, "does-not-exist",);
     expect(pruneRagExtractTemp({ dir: missing, now, },),).toEqual({ scanned: 0, pruned: 0, bytesFreed: 0, },);
+  });
+
+  test("regression: unbalanced track is contained by harness cleanup", () => {
+    // Simulate the leak vector: an earlier test tracked a dir but "forgot" to
+    // untrack it (as happens when an expect throws before the finally).
+    const leaked = seedDir(root, "leaked", 30 * HOUR_MS, 10,);
+    trackActiveExtractDir(leaked,);
+    expect(activeExtractDirs(),).toContain(path.resolve(leaked,),);
+    // With the leak still live, the next sweep must still protect the dir.
+    expect(
+      pruneRagExtractTemp({ dir: root, now: now + 48 * HOUR_MS, },).pruned,
+    ).toBe(0,);
+
+    // Harness containment: untrack everything under the owned parents, then
+    // assert the module registry no longer holds the leaked dir.
+    for (const dir of activeExtractDirs()) {
+      if (dir.startsWith(root + path.sep,)) { untrackActiveExtractDir(dir,); }
+    }
+
+    expect(activeExtractDirs(),).not.toContain(path.resolve(leaked,),);
+    // And the now-untracked dir is reapable by the next sweep.
+    expect(
+      pruneRagExtractTemp({ dir: root, now: now + 48 * HOUR_MS, },).pruned,
+    ).toBe(1,);
   });
 });
