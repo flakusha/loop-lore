@@ -5,6 +5,8 @@
  * Video generation request shape and prompt helpers. Split from
  * video-gen-route.ts to keep the size gate green; behavior unchanged.
  */
+import { Value, } from "@sinclair/typebox/value";
+import { t, } from "elysia";
 import type { SimpleTemplatePayload, } from "./template-types";
 
 /**
@@ -15,6 +17,72 @@ import type { SimpleTemplatePayload, } from "./template-types";
 export const ESTIMATED_VIDEO_BYTES = 50_000_000;
 /** Max prompt length accepted per request. */
 export const MAX_PROMPT = 2_000;
+
+/** The numeric fields the boundary validates; everything else stays open. */
+export const VideoGenNumericBody = t.Object({
+  seconds: t.Optional(t.Number({ minimum: 0, description: "Clip length in seconds.", },),),
+  frames: t.Optional(t.Integer({ minimum: 1, description: "Frame count override.", },),),
+  width: t.Optional(t.Integer({ minimum: 1, description: "Width in pixels.", },),),
+  height: t.Optional(t.Integer({ minimum: 1, description: "Height in pixels.", },),),
+  steps: t.Optional(t.Number({ description: "Sampler steps.", },),),
+  cfgScale: t.Optional(t.Number({ description: "Classifier-free guidance scale.", },),),
+  seed: t.Optional(t.Number({ description: "Deterministic seed.", },),),
+},);
+
+/** The outcome of the body check. */
+export type VideoGenBodyCheck = { ok: true } | { ok: false; fields: string[] };
+
+/** The numeric keys the boundary guards before the schema check. */
+const VIDEO_NUMERIC_KEYS = [
+  "seconds",
+  "frames",
+  "width",
+  "height",
+  "steps",
+  "cfgScale",
+  "seed",
+] as const;
+
+/**
+ * Validate the numeric request fields at the route boundary.
+ * @param body - the raw request body
+ * @returns ok, or the offending field names for the 400 message
+ */
+export function validateVideoGenNumericBody(body: unknown,): VideoGenBodyCheck {
+  // Elysia's `t.Integer` is a transform that decodes numeric strings, so a
+  // raw typeof guard runs first: only real numbers may enter the schema check.
+  const numeric = typeof body === "object" && body !== null ? body as Record<string, unknown> : {};
+  for (const key of VIDEO_NUMERIC_KEYS) {
+    const value = numeric[key];
+    if (value !== undefined && typeof value !== "number") {
+      return { ok: false, fields: [key,], };
+    }
+  }
+
+  const fields: string[] = [];
+
+  if (Value.Check(VideoGenNumericBody, body,)) {
+    // TypeBox's plain `t.Number` fields pass NaN/Infinity through — the
+    // finite guard here is explicit.
+    for (const key of VIDEO_NUMERIC_KEYS) {
+      const value = numeric[key];
+      if (value !== undefined && !Number.isFinite(value,)) {
+        fields.push(key,);
+      }
+    }
+
+    return fields.length === 0 ? { ok: true, } : { ok: false, fields, };
+  }
+
+  for (const issue of Value.Errors(VideoGenNumericBody, body,)) {
+    // Issue paths are JSON pointers ("/width"); an empty path names the body.
+    const segment = issue.path !== undefined && issue.path.length > 1 ? issue.path.slice(1,).split("/",)[0] : undefined;
+    const name = segment !== undefined && segment.length > 0 ? segment : "body";
+    if (!fields.includes(name,)) { fields.push(name,); }
+  }
+
+  return { ok: false, fields, };
+}
 
 /** Request body — prompt is required unless a template renders it. */
 export interface VideoGenBody {

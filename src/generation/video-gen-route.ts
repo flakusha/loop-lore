@@ -29,7 +29,13 @@ import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
 import type { VideoGenRequest, } from "./video-engine";
-import { ESTIMATED_VIDEO_BYTES, MAX_PROMPT, renderVideoPrompt, type VideoGenBody, } from "./video-gen-request";
+import {
+  ESTIMATED_VIDEO_BYTES,
+  MAX_PROMPT,
+  renderVideoPrompt,
+  validateVideoGenNumericBody,
+  type VideoGenBody,
+} from "./video-gen-request";
 import { startVideoRender, } from "./video-gen-settle";
 import { deferVideoJob, pumpDueVideoJobs, storeVideoJob, type VideoJob, } from "./video-jobs";
 import { getWorkflowDefaults, resolveWorkflowForUseCase, } from "./workflow-selection";
@@ -54,16 +60,33 @@ export async function handleVideoGeneration(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
+  if (typeof body !== "object" || body === null || Array.isArray(body,)) {
+    return Response.json({ error: "Request body must be a JSON object", status: 400, }, { status: 400, },);
+  }
+
   const req = body as VideoGenBody;
+
+  // `workflow` names a library workflow. A graph object carries no name
+  // downstream, so it would render and bill the provider default instead of
+  // what the caller submitted.
+  if (req.workflow !== undefined && typeof req.workflow !== "string") {
+    return Response.json({ error: "workflow must be a workflow name string", status: 400, }, { status: 400, },);
+  }
+
+  // Numeric boundary validation: a malformed seconds/frames/width/height/
+  // steps/cfgScale/seed is a client error (400) before the quota gate and any
+  // provider dispatch — never a provider failure.
+  const bodyCheck = validateVideoGenNumericBody(body,);
+  if (!bodyCheck.ok) {
+    return Response.json(
+      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { status: 400, },
+    );
+  }
 
   // Reject malformed structured input before any job is stored or a provider
   // is submitted. Failure follows this route's existing 4xx envelope.
-  // req.workflow is a library name (string), not a graph: only a graph
-  // object has structure worth validating; names resolve downstream.
-  const preflight = preflightRequest({
-    workflow: typeof req.workflow === "object" && req.workflow !== null ? req.workflow : undefined,
-    lora: req.lora,
-  },);
+  const preflight = preflightRequest({ lora: req.lora, },);
 
   if (!preflight.ok) {
     return Response.json({ error: preflight.error, status: 400, }, { status: 400, },);
@@ -106,23 +129,28 @@ export async function handleVideoGeneration(
     },);
   }
 
+  // Normalize the defer target before the pin lookup and the MiniMax AUX
+  // conversion: an unacceptably scheduled request must not pay for either.
+  const scheduledFor = parseDeferTarget(req.scheduledFor, Date.now(),);
+  if (scheduledFor === undefined) {
+    return Response.json(
+      { error: "scheduledFor must be a timestamp between 1s and 7 days from now", status: 400, },
+      { status: 400, },
+    );
+  }
+
   const providers = config.generation.providers.video;
 
   // Workflow precedence: explicit body field > stored user selection > config
   // default. Config is process-global: copy every provider before overriding
   // its workflow so one user's selection cannot leak into another request.
-  // An inline graph object bypasses selection like an explicit name, but it
-  // carries no name downstream — only strings override providers and select
-  // the MiniMax converter (its startsWith assumes a name).
-  const workflowName = typeof req.workflow === "string" ? req.workflow : undefined;
-  const workflow = workflowName ?? (req.workflow === undefined
-    ? await resolveWorkflowForUseCase({
-      database: db,
-      userId,
-      useCase: "video.generate",
-      fallback: providers?.[0]?.workflow,
-    },)
-    : undefined);
+  const workflowName = req.workflow;
+  const workflow = workflowName ?? await resolveWorkflowForUseCase({
+    database: db,
+    userId,
+    useCase: "video.generate",
+    fallback: providers?.[0]?.workflow,
+  },);
 
   const minimaxMode = minimaxModeForWorkflow(workflow,);
   // MiniMax accepts a plain per-cut scenario in `details` without a display
@@ -270,14 +298,6 @@ export async function handleVideoGeneration(
   // above already rejected providers-less config, so max() never sees [].
   const generationTimeoutMs = Math.max(...requestProviders.map((provider,) => provider.generationTimeout ?? 0),);
   if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  const scheduledFor = parseDeferTarget(req.scheduledFor, Date.now(),);
-  if (scheduledFor === undefined) {
-    return Response.json(
-      { error: "scheduledFor must be a timestamp between 1s and 7 days from now", status: 400, },
-      { status: 400, },
-    );
-  }
 
   const jobId = randomUUID();
   const job: VideoJob = {
