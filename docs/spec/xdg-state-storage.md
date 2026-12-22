@@ -157,31 +157,84 @@ before the runtime switches to a new location.
 ### Snapshot location, contents, and retention
 
 - **Location:** `$STATE/backups/<instance-slug>-<timestamp>/` (plain directory
-  tree, no tar/compression tooling dependency).
+  tree, no tar/compression tooling dependency). Timestamps are ISO-8601 with
+  `:` and `.` replaced by `-`; a same-millisecond collision gets a `-001`
+  suffix. State-folder backups are distinct from the DB backups under
+  `LOOP_LORE_BACKUP_DIR`.
 - **Trigger:** a slug change is detected by comparing the resolved slug with
-  the persisted `.last-slug` marker at the state root. On first boot the marker
-  is written with no backup; on mismatch the previous instance dir is
-  snapshotted before the new dir is used and the marker is updated. State-root
-  changes are not auto-detected (the marker lives at the old root) — take an
-  explicit snapshot before moving the state root.
+  the persisted `.last-slug` marker at the state root. That marker is the only
+  slug marker (the undotted `last-slug` no longer exists) and is written
+  atomically with mode `0600` via a `.tmp` file and rename. `loadConfig` calls
+  `backupStateBeforeSlugChange` exactly once per boot (skipped entirely when
+  `skipFirstBootPromotion` is set). On first boot the marker is written with
+  no backup; on mismatch the previous instance dir is snapshotted before the
+  new dir is used and the marker is updated (even if the snapshot returned
+  `null`, a warning is logged). State-root changes are not auto-detected (the
+  marker lives at the old root, so a new root's first boot just writes its
+  marker) — take an explicit snapshot before moving the state root.
 - **Contents:** the whole instance dir — SQLite DB plus `-wal`/`-shm`, uploads,
   TLS `certs/`, `config.local.yaml`, `env`. `.lock`, `.claim`, and `.tmp`
   files are excluded. Snapshots are written to a temporary dir and atomically
   renamed into place so a crash cannot leave a torn snapshot.
+- **Concurrency claim:** before copying, a snapshot takes
+  `$STATE/backups/.<slug>.claim` with `O_EXCL` (mode `0600`). A concurrent
+  snapshot that loses the claim skips immediately with a warning naming the
+  claim (`state backup for <slug> skipped: another instance holds the backup
+  claim; continuing`), creates no backup, and returns `null` — it never blocks
+  boot or waits. The claim is removed in a `finally` block. A stale claim
+  older than `BACKUP_STALE_CLAIM_MS` (5000 ms) that is a zero-byte regular file
+  (not a symlink) is unlinked and the acquisition is retried once. Claims can
+  therefore never produce duplicate snapshots for the same slug.
 - **Retention:** the last 3 backups per instance slug are kept by default
-  (`keep` option overrides); the oldest is rotated out on each new snapshot.
+  (`keep` option overrides, clamped to at least 1); the oldest is rotated out
+  on each new snapshot. Retention runs after the new snapshot is in place and
+  is wrapped in a catch: a retention failure (for example, a failed delete)
+  leaves the new snapshot intact and still returns its path. Slug matching is
+  exact (escaped), so `alpha` retention never touches backups of `alpha-2`.
 - **Unchanged-skip:** if the instance dir signature (file count, total size,
-  newest mtime) matches the marker written by the latest snapshot for that
-  slug, no new snapshot is created and the existing path is returned.
-- **Best-effort:** copy failures return `null`/log a warning and never block
-  boot.
+  newest mtime of the copied set) matches the signature stored beside the
+  latest snapshot for that slug (in `$STATE/backups/.<slug>.sig`), no new
+  snapshot is created and the existing path is returned. The claim is still
+  acquired and released around the check.
+- **Best-effort:** copy failures, claim contention, and other snapshot errors
+  return `null`/log a warning and never block boot.
 
-### Restore
 
-Restore copies a backup directory tree back into a target instance dir. A
-non-empty target is refused unless forced (`restoreStateDir(backup, target, {
-force: true })`); an empty or missing target is populated directly. Restore is
-an explicit operator action, never automatic on boot.
+### `lolo state` backup and restore CLI
+
+Local operator commands — no server boot, API base, token, or network; paths
+come from the shared state-dir resolvers. `--instance` is the existing global
+CLI option rather than a `state`-subcommand option. Both subcommands load
+config with `skipFirstBootPromotion: true`, so first-boot env seeding and
+slug-change backups never write into an instance dir before backup/restore
+dispatch.
+
+- `lolo state backup [--instance <slug>] [--json]` snapshots the current
+  instance dir (or the `--instance` slug override) into
+  `$STATE/backups/` and prints the backup path.
+- `lolo state restore <backup> [--force] [--instance <slug>] [--json]` copies
+  a backup into the target instance dir. `<backup>` may be an absolute path or
+  a backup directory name resolved under `$STATE/backups/`; the backup must
+  exist and be a directory. The target defaults to the resolved instance dir
+  (`--instance` applied globally, else `LOOP_LORE_INSTANCE`, else the
+  port/host-derived slug) and `--instance` overrides it.
+- A non-empty target is refused unless `--force` is passed; the refusal
+  message reads `target instance dir is not empty: <dir> (pass --force to
+  overwrite)`. With `--force`, the backup tree is copied into the target
+  recursively (existing files are overwritten; unrelated files already in the
+  target are left in place, not deleted). A missing or empty target is
+  populated directly without `--force`.
+- Exit codes: `0` on success; `1` on any failure (missing backup, non-directory
+  backup, refused non-empty target, claim contention or other backup failure,
+  copy failure). Failures print `error: <message>` to stderr; `--json` prints a
+  one-line `{ "data": { "backup": "<path>", "target": "<path>" } }` envelope on
+  success or `{ "error": "<message>" }` on failure. Human success output is
+  `Backup written: <backup>` or `Restored <backup> -> <target>`. Invalid CLI
+  syntax is rejected by the argument parser (exit `2`).
+- Restore is an explicit operator action and is never automatic on boot.
+  The underlying API (`restoreStateDir(backup, target, { force })`/
+  `snapshot(instanceDir, stateRoot, slug, options)`) remains available to
+  callers with the same refusal semantics.
 
 ### Pin `LOOP_LORE_INSTANCE`
 
