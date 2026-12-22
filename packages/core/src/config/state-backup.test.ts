@@ -34,7 +34,7 @@ function writeFixture(instanceDir: string,): void {
 function backupNames(stateRoot: string,): string[] {
   const dir = path.join(stateRoot, "backups",);
   if (!fs.existsSync(dir,)) { return []; }
-  return fs.readdirSync(dir,).sort();
+  return fs.readdirSync(dir,).filter((name,) => !name.startsWith(".",)).sort();
 }
 
 afterEach(() => {
@@ -127,6 +127,39 @@ describe("snapshot", () => {
     const root = tempRoot();
     expect(snapshot(path.join(root, "missing",), root, "alpha",),).toBeNull();
     expect(backupNames(root,),).toEqual([],);
+  });
+  test("explicit keep override rotates down to the requested count", async () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    fs.mkdirSync(instanceDir, { recursive: true, },);
+    const taken: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      fs.writeFileSync(path.join(instanceDir, "loop-lore.db",), "x".repeat(i + 1,),);
+      await Bun.sleep(2,);
+      taken.push(snapshot(instanceDir, root, "alpha", { keep: 1, },)!,);
+    }
+    expect(backupNames(root,),).toEqual([path.basename(taken[2]!,),],);
+  });
+
+  test("keep zero never deletes the newest snapshot", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const dest = snapshot(instanceDir, root, "alpha", { keep: 0, },);
+    expect(dest,).not.toBeNull();
+    expect(fs.existsSync(dest!,),).toBe(true,);
+  });
+
+  test("retention does not touch backups of a superstring slug", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const backups = path.join(root, "backups",);
+    fs.mkdirSync(backups, { recursive: true, },);
+    const other = path.join(backups, "alpha-2-2020-01-01T00-00-00-000Z",);
+    fs.mkdirSync(other,);
+    snapshot(instanceDir, root, "alpha", { keep: 1, },);
+    expect(fs.existsSync(other,),).toBe(true,);
   });
 });
 

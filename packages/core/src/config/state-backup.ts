@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,42 +10,31 @@ export interface BackupOptions {
   skipFirstBootPromotion?: boolean;
 }
 
-/** Content hash over the snapshot-eligible files of a directory tree. */
+/** Cheap change signature: max mtime + total bytes + file count of the copied set. */
 function treeSignature(dir: string,): string | null {
+  let maxMtime = 0;
+  let bytes = 0;
+  let files = 0;
   try {
-    const hash = crypto.createHash("sha256",);
-    const buf = Buffer.allocUnsafe(64 * 1024,);
-    const walk = (current: string, rel: string,): void => {
-      const entries = fs.readdirSync(current, { withFileTypes: true, },)
-        .filter((e,) => !e.name.endsWith(".lock",) && !e.name.endsWith(".claim",) && !e.name.endsWith(".tmp",))
-        .sort((a, b,) => a.name.localeCompare(b.name,));
-      for (const entry of entries) {
-        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+    const walk = (current: string,): void => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true, },)) {
         const full = path.join(current, entry.name,);
+        if (full.endsWith(".lock",) || full.endsWith(".claim",) || full.endsWith(".tmp",)) { continue; }
         if (entry.isDirectory()) {
-          hash.update(`d:${childRel}\0`,);
-          walk(full, childRel,);
-        } else if (entry.isFile()) {
-          hash.update(`f:${childRel}\0`,);
-          const fd = fs.openSync(full, "r",);
-          try {
-            let n = 0;
-            while ((n = fs.readSync(fd, buf, 0, buf.length, null,)) > 0) {
-              hash.update(buf.subarray(0, n,),);
-            }
-          } finally {
-            fs.closeSync(fd,);
-          }
+          walk(full,);
         } else {
-          hash.update(`o:${childRel}\0`,);
+          const stat = fs.statSync(full,);
+          maxMtime = Math.max(maxMtime, stat.mtimeMs,);
+          bytes += stat.size;
+          files++;
         }
       }
     };
-    walk(dir, "",);
-    return hash.digest("hex",);
+    walk(dir,);
   } catch {
     return null;
   }
+  return `${maxMtime}:${bytes}:${files}`;
 }
 
 export function snapshot(
@@ -57,21 +45,29 @@ export function snapshot(
 ): string | null {
   if (options?.skipFirstBootPromotion) { return null; }
   const backupRoot = path.join(stateRoot, "backups",);
+  const slugPattern = new RegExp(
+    `^${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&",)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z(?:-\\d+)?$`,
+  );
   const listBackups = (): string[] => {
     try {
-      return fs.readdirSync(backupRoot,).filter((e,) => e.startsWith(slug + "-",) && !e.endsWith(".tmp",))
-        .sort();
+      return fs.readdirSync(backupRoot,).filter((e,) => slugPattern.test(e,)).sort();
     } catch {
       return [];
     }
   };
   const current = treeSignature(instanceDir,);
   const latest = listBackups().at(-1,);
-  if (current !== null && latest && treeSignature(path.join(backupRoot, latest,),) === current) {
-    return path.join(backupRoot, latest,);
+  if (current !== null && latest) {
+    try {
+      if (fs.readFileSync(path.join(backupRoot, `.${slug}.sig`,), "utf8",) === current) {
+        return path.join(backupRoot, latest,);
+      }
+    } catch {}
   }
   const ts = new Date().toISOString().replace(/[:.]/g, "-",);
-  const dest = path.join(backupRoot, `${slug}-${ts}`,);
+  const base = path.join(backupRoot, `${slug}-${ts}`,);
+  let dest = base;
+  for (let n = 1; fs.existsSync(dest,); n++) { dest = `${base}-${String(n,).padStart(3, "0",)}`; }
   const tmp = dest + ".tmp";
   try {
     fs.mkdirSync(backupRoot, { recursive: true, },);
@@ -86,10 +82,13 @@ export function snapshot(
     } catch {}
     return null;
   }
+  try {
+    if (current !== null) { fs.writeFileSync(path.join(backupRoot, `.${slug}.sig`,), current, { mode: 0o600, },); }
+  } catch {}
   const keep = options?.keep ?? 3;
   try {
     const entries = listBackups();
-    while (entries.length > keep) {
+    while (entries.length > Math.max(1, keep,)) {
       const old = entries.shift()!;
       fs.rmSync(path.join(backupRoot, old,), { recursive: true, force: true, },);
     }
@@ -98,10 +97,13 @@ export function snapshot(
 }
 
 export function restore(backupPath: string, targetDir: string, options?: { force?: boolean },): boolean {
+  if (!fs.existsSync(backupPath,)) { return false; }
   if (!options?.force) {
     try {
       if (fs.existsSync(targetDir,) && fs.readdirSync(targetDir,).length > 0) { return false; }
-    } catch {}
+    } catch {
+      return false;
+    }
   }
   try {
     fs.cpSync(backupPath, targetDir, { recursive: true, },);
