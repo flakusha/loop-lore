@@ -2232,7 +2232,7 @@
   "toasts": {
     "voiceMustBeAudio": "语音示例必须是音频文件",
     "voiceUploadFailed": "语音示例上传失败",
-    "voiceSelectedApply": "已选择：{name} — 保存时附加",
+    "voiceSelectedApply": "已选择",
     "voiceUploadedApply": "语音示例已上传 — 保存后生效",
     "voiceRemovedApply": "语音示例已移除 — 保存后生效",
     "chooseFromGallery": "从图库选择",
