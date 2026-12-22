@@ -102,16 +102,27 @@
       :class="{ open: $store.ui.showPersonaForm }"
       x-cloak
       class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="persona-form-title"
+      x-trap="$store.ui.showPersonaForm"
       @click.self="$store.ui.showPersonaForm = false"
       data-testid="persona-form-modal"
     >
       <div class="modal" style="max-width: 480px">
         <div class="modal-header">
           <span
+            id="persona-form-title"
             class="title"
             x-text="$store.ui.activePersona ? t('personas.editPersona') : t('personas.newPersonaTitle')"
           ></span>
-          <button class="btn-icon" @click="$store.ui.showPersonaForm = false">&times;</button>
+          <button
+            class="btn-icon"
+            :aria-label="t('common.close')"
+            @click="$store.ui.showPersonaForm = false"
+          >
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <div class="form-group">

@@ -951,6 +951,7 @@ describeOrSkip("connectGenerationSSE", () => {
     host._cleanupSSE();
     genHandler = null;
   });
+
   test("clears the persisted cursor on terminal stream frames", () => {
     stubGlobals(null,);
     const host = genHost();
@@ -1139,9 +1140,8 @@ describeOrSkip("cancelGeneration", () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ ok: true, },);
     const host = genHost();
-    host.isGenerating = true;
-    const es = new FakeEventSource("/api/v1/generation/stream/chat-1",);
-    host._generationEventSource = es;
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = host._generationEventSource!;
     await chatGenerations.cancelGeneration!.call(asState(host,),);
     expect(es.closed,).toBe(true,);
     expect(host._generationEventSource,).toBeNull();
@@ -1152,10 +1152,9 @@ describeOrSkip("cancelGeneration", () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ ok: false, error: "nope", },);
     const host = genHost();
-    host.isGenerating = true;
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
     host.activeAttemptId = "a1";
-    const es = new FakeEventSource("/api/v1/generation/stream/chat-1",);
-    host._generationEventSource = es;
+    const es = host._generationEventSource!;
     await chatGenerations.cancelGeneration!.call(asState(host,),);
     expect(host.isGenerating,).toBe(false,);
     expect(host.activeAttemptId,).toBeNull();
@@ -1170,10 +1169,9 @@ describeOrSkip("cancelGeneration", () => {
     };
 
     const host = genHost();
-    host.isGenerating = true;
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
     host.activeAttemptId = "a1";
-    const es = new FakeEventSource("/api/v1/generation/stream/chat-1",);
-    host._generationEventSource = es;
+    const es = host._generationEventSource!;
     await chatGenerations.cancelGeneration!.call(asState(host,),);
     expect(host.isGenerating,).toBe(false,);
     expect(host.activeAttemptId,).toBeNull();
@@ -1206,6 +1204,27 @@ describeOrSkip("cancelGeneration", () => {
     await chatGenerations.cancelGeneration!.call(asState(host,),);
     expect(sessionStore.getItem("loop-lore:gen:chat:chat-1:lastSeq",),).toBeNull();
     expect(sessionStore.getItem("loop-lore:gen:chat:chat-2:lastSeq",),).toBe("3",);
+  });
+
+  test("leaves the newly active chat's stream untouched when the user switches mid-cancel", async () => {
+    stubGlobals(null,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    genHandler = () => {
+      host.activeChat = "chat-2";
+      chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-2",);
+      host.activeAttemptId = "b-attempt";
+      return jsonRes({ ok: true, },);
+    };
+
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+
+    const streamB = FakeEventSource.instances[FakeEventSource.instances.length - 1]!;
+    expect(host.isGenerating,).toBe(true,);
+    expect(host.activeAttemptId,).toBe("b-attempt",);
+    expect(streamB.closed,).toBe(false,);
+    expect(host._generationEventSource,).toBe(streamB,);
+    host._cleanupSSE();
   });
 
   test("clears the persisted cursor so a fresh generation replays from id 1", async () => {

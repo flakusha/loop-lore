@@ -67,6 +67,9 @@ const harnessTurnCancelUrl = (turnId: string,) => `/api/v1/harness/turns/${encod
 /** In-flight harness turn id per chat, learned from `harness-turn-started` frames. */
 const activeHarnessTurnIds = new Map<string, string>();
 
+/** Chat owning the currently open generation EventSource. */
+let generationEventSourceChatId: string | null = null;
+
 /** Session-scoped replay cursor key for a chat's generation stream. */
 const sseSeqKey = (chatId: string,) => `loop-lore:gen:chat:${chatId}:lastSeq`;
 
@@ -241,6 +244,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     function open(): void {
       const es = new EventSource(url,);
       self._generationEventSource = es;
+      generationEventSourceChatId = chatId;
 
       es.addEventListener("stream-update", (event: MessageEvent,) => {
         if (isStale() || self._generationEventSource !== es) { return; }
@@ -506,15 +510,25 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       // SSE locally; the server-side abort stops token emission. Stream
       // buffers are left intact so the partial bubble stays visible until
       // the next message load renders the persisted draft.
-      this.isGenerating = false;
-      this.activeAttemptId = null;
+      //
+      // Per-chat cleanup stays keyed to the cancelled chat, but the shared
+      // stream state below belongs to whichever chat is active now: a switch
+      // during the awaits above must not tear down the new chat's stream.
       activeHarnessTurnIds.delete(chatId,);
       cancelSseReconnect(chatId,);
       sseConnectTokens.delete(chatId,);
       clearSseLastSeq(chatId,);
 
-      this._generationEventSource?.close();
-      this._generationEventSource = null;
+      if (this.activeChat === chatId) {
+        this.isGenerating = false;
+        this.activeAttemptId = null;
+      }
+
+      if (generationEventSourceChatId === chatId) {
+        this._generationEventSource?.close();
+        this._generationEventSource = null;
+        generationEventSourceChatId = null;
+      }
     }
   },
 
@@ -552,6 +566,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       this._generationEventSource.close();
       this._generationEventSource = null;
     }
+
+    generationEventSourceChatId = null;
 
     this._streamToolCalls = [];
     this._streamContent = "";

@@ -147,48 +147,53 @@
                 </div>
                 <div style="display: grid; gap: var(--space-3)">
                   <template x-for="q in quests" :key="q.id">
-                    <div
-                      style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef); cursor: pointer"
-                      @click="expandQuest(q.id)"
-                    >
-                      <div style="display: flex; justify-content: space-between; align-items: flex-start">
-                        <div style="flex: 1">
-                          <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1)">
-                            <strong style="font-size: 15px" x-text="q.name"></strong>
-                            <span
-                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef)"
-                              x-text="q.type"
-                            ></span>
-                            <span
-                              x-show="q.category"
-                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #f0f0f0); border: 1px solid var(--border-default, #e9ecef)"
-                              x-text="q.category"
-                            ></span>
-                            <span
-                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px"
-                              :style="{background: q.status === 'active' ? '#28a74522' : '#6c757d22', color: q.status === 'active' ? '#28a745' : '#6c757d'}"
-                              x-text="q.status"
-                            ></span>
-                          </div>
-                          <div
-                            style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-2)"
-                            x-text="q.description || 'No description'"
-                          >
-                          </div>
-                          <div style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
-                            <span x-text="'Priority: ' + q.priority"></span>
-                            <span x-text="'Progress: ' + (q.progress ?? 0) + '/' + (q.target ?? 0)"></span>
-                            <span x-text="'Created: ' + formatDate(q.created_at)"></span>
-                          </div>
-                          <div style="height: 4px; background: var(--border-default, #e9ecef); border-radius: 2px; overflow: hidden">
+                    <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
+                      <button
+                        type="button"
+                        style="display: block; width: 100%; text-align: left; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer"
+                        :aria-expanded="expandedQuest === q.id"
+                        @click="expandQuest(q.id)"
+                        data-testid="quest-card-toggle"
+                      >
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start">
+                          <div style="flex: 1">
+                            <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1)">
+                              <strong style="font-size: 15px" x-text="q.name"></strong>
+                              <span
+                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef)"
+                                x-text="q.type"
+                              ></span>
+                              <span
+                                x-show="q.category"
+                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #f0f0f0); border: 1px solid var(--border-default, #e9ecef)"
+                                x-text="q.category"
+                              ></span>
+                              <span
+                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px"
+                                :style="{background: q.status === 'active' ? '#28a74522' : '#6c757d22', color: q.status === 'active' ? '#28a745' : '#6c757d'}"
+                                x-text="q.status"
+                              ></span>
+                            </div>
                             <div
-                              style="height: 100%; background: #28a745; border-radius: 2px; transition: width 0.3s"
-                              :style="{width: progressPct(q) + '%'}"
+                              style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-2)"
+                              x-text="q.description || 'No description'"
                             >
+                            </div>
+                            <div style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
+                              <span x-text="'Priority: ' + q.priority"></span>
+                              <span x-text="'Progress: ' + (q.progress ?? 0) + '/' + (q.target ?? 0)"></span>
+                              <span x-text="'Created: ' + formatDate(q.created_at)"></span>
+                            </div>
+                            <div style="height: 4px; background: var(--border-default, #e9ecef); border-radius: 2px; overflow: hidden">
+                              <div
+                                style="height: 100%; background: #28a745; border-radius: 2px; transition: width 0.3s"
+                                :style="{width: progressPct(q) + '%'}"
+                              >
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </button>
 
                       <!-- Expanded edit form -->
                       <div
