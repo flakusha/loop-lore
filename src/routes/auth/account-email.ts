@@ -8,6 +8,7 @@
  */
 import type { Kysely, } from "kysely";
 import { hashPassword, } from "../../auth/password";
+import { FactorKind, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
 import type { MessageBridge, } from "../../integrations/bridge";
@@ -52,10 +53,14 @@ export interface AccountCodeRequestOptions {
 
 /**
  * Issue and deliver a verification/reset token over any channel. The account
- * is identified by its email, but the code travels over the requested
- * channel; consuming a code never requires the email, so recovery works over
- * any bound channel. The response never depends on whether the address
- * exists; delivery failures fail closed with a generic 503.
+ * is identified by its email. Email codes go to the registered address; a
+ * non-email code is bound to a verified enrolled factor target (matrix ->
+ * messenger-matrix, telegram -> messenger-im) matching the caller-supplied
+ * destination, and is delivered to that enrolled target — never to a
+ * caller-chosen handle. Channels with no factor kind (other) cannot be
+ * bound and fail closed. Consuming a code never requires the email. The
+ * response never depends on whether the address exists (unknown addresses
+ * still answer 200); binding/delivery failures fail closed with a generic 503.
  * @throws {Error} When the token insert or delivery lookup fails.
  * @param options Request, database, bridge, address, channel, limiter, purpose and clock.
  * @returns 200 for every accepted request, 400/429/503 for malformed/throttled/failed ones.
@@ -103,6 +108,48 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
     .executeTakeFirst();
 
   if (user) {
+    // Bind non-email delivery to a verified enrolled factor target, mirroring
+    // handleIssueChallenge: the caller-supplied destination must equal the
+    // enrolled target and delivery goes to the stored target, so knowing a
+    // victim email can never redirect a reset/verify code to an attacker
+    // handle. No matching verified factor (or a channel with no factor kind)
+    // fails closed without issuing a token.
+    let deliveryTo = destination;
+    if (channel !== Channels.Email) {
+      const kind = channel === Channels.Matrix
+        ? FactorKind.MessengerMatrix
+        : channel === Channels.Telegram
+        ? FactorKind.MessengerIm
+        : null;
+
+      const rows = kind === null
+        ? []
+        : await database
+          .selectFrom("auth_factors",)
+          .select("target",)
+          .where("user_id", "=", user.id,)
+          .where("kind", "=", kind,)
+          .where("verified_at", "is not", null,)
+          .where("target", "is not", null,)
+          .execute();
+
+      const normalize = (value: string,): string => value.trim().toLowerCase();
+      const enrolled = rows
+        .map((row,) => row.target)
+        .find((target,) => target !== null && normalize(target,) === normalize(destination,));
+
+      if (enrolled === undefined || enrolled === null) {
+        limiter.refund(ip,);
+        return jsonError({
+          message: "Code delivery failed — try again shortly",
+          status: HttpStatus.ServiceUnavailable,
+          t,
+        },);
+      }
+
+      deliveryTo = enrolled;
+    }
+
     const token = await issueAccountToken({ database, userId: user.id, purpose, channel, now, },);
     const subject = purpose === Purposes.VerifyEmail
       ? "Verify your loop-lore email"
@@ -112,7 +159,7 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
       database,
       bridge,
       channel,
-      to: destination,
+      to: deliveryTo,
       subject,
       body: `${subject}: ${token}\nThis code expires in 30 minutes. If you did not request it, ignore this message.`,
       now,

@@ -10,8 +10,10 @@
 import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Config, } from "../../config/schema";
+import { FactorKind, } from "../../db/enums";
 import type { MessageBridge, } from "../../integrations/bridge";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertAuthFactors, } from "../../test-utils/insert-helpers";
 import { accountCodeRoutes, } from "./account-code-routes";
 import { deliverAccountCode, } from "./account-delivery";
 import { handleAccountCodeRequest, handleVerifyEmail, } from "./account-email";
@@ -50,6 +52,16 @@ async function seedUser(
     status: "active",
     settings: "{}",
   },).execute();
+}
+
+async function seedFactor(
+  db: Awaited<ReturnType<typeof createTestDb>>["db"],
+  userId: string,
+  kind: FactorKind,
+  target: string,
+  verifiedAt: number | null = 1_700_000_000_000,
+): Promise<void> {
+  await insertAuthFactors(db, userId, kind, 1_700_000_000_000, { target, verified_at: verifiedAt, },);
 }
 
 describe("account token channels", () => {
@@ -225,6 +237,7 @@ describe("account token channels", () => {
     const mailLimiter = createAccountMailLimiter();
     try {
       await seedUser(fixture.db, "chan-user-4", "chan4@example.com",);
+      await seedFactor(fixture.db, "chan-user-4", FactorKind.MessengerMatrix, "@chan:example.org",);
       const issued = await handleAccountCodeRequest({
         request: new Request("http://localhost/api/auth/email/verify/request",),
         database: fixture.db,
@@ -258,6 +271,7 @@ describe("account token channels", () => {
     const tokenLimiter = createAccountTokenLimiter();
     try {
       await seedUser(fixture.db, "chan-user-5", "chan5@example.com",);
+      await seedFactor(fixture.db, "chan-user-5", FactorKind.MessengerMatrix, "@chan:example.org",);
       const app = new Elysia().use(
         accountCodeRoutes(
           {
@@ -328,6 +342,126 @@ describe("account token channels", () => {
       },);
 
       expect(unknown.status,).toBe(200,);
+    } finally {
+      mailLimiter.destroy();
+      fixture.sqlite.close();
+    }
+  });
+
+  test("attacker-chosen non-email destination never binds a reset/verify code", async () => {
+    const fixture = await createTestDb();
+    const mailLimiter = createAccountMailLimiter();
+    try {
+      const cases: { channel: AccountChannel; kind: FactorKind | null; victim: string; attacker: string }[] = [
+        {
+          channel: AccountChannel.Matrix,
+          kind: FactorKind.MessengerMatrix,
+          victim: "@victim:example.org",
+          attacker: "@attacker:example.org",
+        },
+        { channel: AccountChannel.Telegram, kind: FactorKind.MessengerIm, victim: "12345", attacker: "99999", },
+        {
+          channel: AccountChannel.Other,
+          kind: null,
+          victim: "@victim:example.org",
+          attacker: "@attacker:example.org",
+        },
+      ];
+
+      let n = 0;
+      for (const purpose of [AccountTokenPurpose.ResetPassword, AccountTokenPurpose.VerifyEmail,]) {
+        for (const { channel, kind, victim, attacker, } of cases) {
+          n += 1;
+          const userId = `victim-${n}`;
+          const email = `victim${n}@example.com`;
+          const sent: string[] = [];
+          await seedUser(fixture.db, userId, email,);
+          if (kind !== null) {
+            await seedFactor(fixture.db, userId, kind, victim,);
+          }
+
+          const response = await handleAccountCodeRequest({
+            request: new Request("http://localhost/api/auth/password/forgot",),
+            database: fixture.db,
+            bridge: stubBridge(sent,),
+            email,
+            channel,
+            destination: attacker,
+            ip: `127.0.1.${n}`,
+            limiter: mailLimiter,
+            purpose,
+          },);
+
+          // Fails closed: generic 503, nothing delivered, no token issued for
+          // the attacker handle on any channel/purpose combination.
+          expect(response.status,).toBe(503,);
+          expect(sent,).toEqual([],);
+          const tokens = await fixture.db
+            .selectFrom("account_tokens",)
+            .select("id",)
+            .where("user_id", "=", userId,)
+            .execute();
+
+          expect(tokens,).toHaveLength(0,);
+        }
+      }
+    } finally {
+      mailLimiter.destroy();
+      fixture.sqlite.close();
+    }
+  });
+
+  test("non-email code with an unverified enrolled factor is not issued", async () => {
+    const fixture = await createTestDb();
+    const mailLimiter = createAccountMailLimiter();
+    try {
+      const sent: string[] = [];
+      await seedUser(fixture.db, "victim-unverified", "unverified@example.com",);
+      await seedFactor(fixture.db, "victim-unverified", FactorKind.MessengerMatrix, "@victim:example.org", null,);
+      const response = await handleAccountCodeRequest({
+        request: new Request("http://localhost/api/auth/password/forgot",),
+        database: fixture.db,
+        bridge: stubBridge(sent,),
+        email: "unverified@example.com",
+        channel: AccountChannel.Matrix,
+        destination: "@victim:example.org",
+        ip: "127.0.2.1",
+        limiter: mailLimiter,
+        purpose: AccountTokenPurpose.ResetPassword,
+      },);
+
+      expect(response.status,).toBe(503,);
+      expect(sent,).toEqual([],);
+      const tokens = await fixture.db.selectFrom("account_tokens",).select("id",).execute();
+      expect(tokens,).toHaveLength(0,);
+    } finally {
+      mailLimiter.destroy();
+      fixture.sqlite.close();
+    }
+  });
+
+  test("email channel ignores a caller destination and delivers only to the registered email", async () => {
+    const fixture = await createTestDb();
+    const mailLimiter = createAccountMailLimiter();
+    try {
+      const sent: string[] = [];
+      await seedUser(fixture.db, "victim-email", "victim@example.com",);
+      const response = await handleAccountCodeRequest({
+        request: new Request("http://localhost/api/auth/password/forgot",),
+        database: fixture.db,
+        bridge: stubBridge(sent,),
+        email: "victim@example.com",
+        channel: AccountChannel.Email,
+        destination: "attacker@evil.example",
+        ip: "127.0.3.1",
+        limiter: mailLimiter,
+        purpose: AccountTokenPurpose.ResetPassword,
+      },);
+
+      expect(response.status,).toBe(200,);
+      expect(sent,).toEqual(["victim@example.com",],);
+      const tokens = await fixture.db.selectFrom("account_tokens",).select("id",).execute();
+      expect(tokens,).toHaveLength(1,);
     } finally {
       mailLimiter.destroy();
       fixture.sqlite.close();
