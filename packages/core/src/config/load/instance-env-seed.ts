@@ -71,16 +71,37 @@ export function seedInstanceEnvFile(
     fs.mkdirSync(instanceDir, { recursive: true, mode: 0o700, },);
   } catch {}
 
+  const toSeedMap = new Map(toSeed.map((x,) => [x.key, x.value,]),);
+  const handled = new Set<string>();
   const lines: string[] = [];
   if (existingContent.trim() === "") {
     lines.push("# Auto-seeded by loop-lore on first start (mode 0600). Edit or delete freely.",);
     lines.push("# Missing keys are filled on next boot; existing values are never overwritten.",);
+    for (const { key, value, } of toSeed) {
+      lines.push(`${key}=${value}`,);
+      handled.add(key,);
+    }
   } else {
-    lines.push(existingContent.trimEnd(),);
-    lines.push("",);
-    lines.push("# auto-seeded",);
+    const srcLines = existingContent.replace(/\n$/, "",).split("\n",);
+    for (const line of srcLines) {
+      const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=/,);
+      if (m && toSeedMap.has(m[1],)) {
+        const cur = line.split("=", 2,)[1] ?? "";
+        if (cur.trim() === "") {
+          lines.push(`${m[1]}=${toSeedMap.get(m[1],)}`,);
+          handled.add(m[1],);
+          continue;
+        }
+      }
+      lines.push(line,);
+    }
+    const remaining = toSeed.filter((x,) => !handled.has(x.key,));
+    if (remaining.length > 0) {
+      lines.push("",);
+      lines.push("# auto-seeded",);
+      for (const { key, value, } of remaining) { lines.push(`${key}=${value}`,); }
+    }
   }
-  for (const { key, value, } of toSeed) { lines.push(`${key}=${value}`,); }
   lines.push("",);
   const tmp = filePath + ".tmp";
   fs.writeFileSync(tmp, lines.join("\n",), { mode: 0o600, },);
