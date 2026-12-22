@@ -16,6 +16,7 @@ Explicit path env > XDG default > config-file value:
 | Backups | `LOOP_LORE_BACKUP_DIR` | `$STATE/<instance>/backups/db/`; with `LOOP_LORE_BACKUP_DIR=<root>` → `<root>/<instance-slug>/db/` | n/a |
 | Whole tree | `LOOP_LORE_STATE_DIR` | — | n/a |
 | First-boot secrets | n/a | `$STATE/<instance>/config.local.yaml` | checkout-root `config.local.yaml` is migrated once into the first booting instance's dir, mode `0600` |
+| Instance env file | n/a | `$STATE/<instance>/env` | auto-seeded on first start when required auth/encryption is enabled, mode `0600` (see below) |
 
 `$STATE` is `$LOOP_LORE_STATE_DIR`, else `$XDG_STATE_HOME/loop-lore`, else
 `~/.local/state/loop-lore`. `<instance>` is `$LOOP_LORE_INSTANCE`, else
@@ -34,7 +35,7 @@ cycles for a knob that never took effect. Use `LOOP_LORE_DB_PATH`.
 Explicit instance selection: `lolo --instance <name> …`,
 `loop-lore-lsp --instance <name> --stdio`, or `bun run src/server/index.ts
 `--instance <name>` serve `$STATE/<name>/` with byte-identical structure
-(`loop-lore.db`, `uploads/`, `certs/`, `backups/`, per-instance build `assets/` siblings;
+(`loop-lore.db`, `uploads/`, `certs/`, `backups/`, `env`, per-instance build `assets/` siblings;
 `LOOP_LORE_ASSET_OUTPUT_DIR` overrides the asset output root). The flag wins over
 `LOOP_LORE_INSTANCE` env (explicit > env); with neither, the default chain
 applies (`$LOOP_LORE_INSTANCE`, else `port-$PORT`, else `default`) and paths
@@ -89,3 +90,89 @@ Generated PII secrets live in `$STATE/<instance>/config.local.yaml` (mode
 logged; an existing instance file is never overwritten, and other instances
 generate distinct secrets. `NODE_ENV=development` and any operator-owned
 config file still skip promotion entirely.
+
+## Seeded instance `env` file
+
+On first start, `$STATE/<instance>/env` (dotenv-style `KEY=VALUE`, mode
+`0600`, directory `0700`) is auto-seeded for strictly required values that have
+no default and would otherwise block boot or leave the instance without an
+admin:
+
+- When required auth is on (`AUTH_REQUIRED=true` or `auth.required=true`):
+  `AUTH_JWT_SECRET`, `AUTH_CSRF_SECRET`, `AUTH_ADMIN_USERNAME` (`admin`), and
+  `AUTH_ADMIN_PASSWORD` (generated, never logged).
+- When encryption is opted in (`ENCRYPTION_ENABLED=true` or
+  `encryption.enabled=true`): `SERVER_ENCRYPTION_KEY`.
+
+Precedence is unchanged: explicit process env > config-file values > file
+values > defaults. Seeding only fills gaps:
+
+- Process env and config-file values win; a key already set there is skipped.
+- Existing non-blank keys in the file are never overwritten; other lines stay
+  intact, missing keys are appended under a `# auto-seeded` block, and a blank
+  value for a required key is filled in place.
+- Idempotent: a re-boot with all required keys present writes nothing.
+- The first generation of the file logs a warning naming the file path and the
+  seeded key names — never the values. The generated admin password must be
+  read from the mode-`0600` file.
+- `AUTH_REQUIRED` itself is **never auto-set**: the operator must opt into
+  required auth via env or config. Solo mode (`auth.required=false`) seeds no
+  admin credentials or JWT secret.
+- Ephemeral port-0 (no stable instance slug) and read-only callers
+  (`skipFirstBootPromotion=true`) skip seeding entirely.
+
+## State folder backups
+
+State folders can be orphaned without being deleted. A previous instance dir
+(`$STATE/<instance>/` with its DB, uploads, certs, `backups/`,
+`config.local.yaml`, `env`) is protected by a best-effort state-folder snapshot
+before the runtime switches to a new location.
+
+### Orphaning triggers
+
+- **Instance-slug change:** `LOOP_LORE_INSTANCE`, `--instance`, `server.port`
+  / `PORT`, or `server.host` / `HOST` resolves to a different slug.
+- **State-root change:** `LOOP_LORE_STATE_DIR` or `XDG_STATE_HOME` points
+  somewhere new; the old root's instance dirs are no longer found.
+- **Ephemeral port-0:** no stable slug exists; no state dir is created and no
+  backup is taken.
+- **Legacy `config.local.yaml` rename migration:** the checkout-level source
+  file moves into the instance dir, leaving the old path empty.
+
+### Snapshot location, contents, and retention
+
+- **Location:** `$STATE/backups/<instance-slug>-<timestamp>/` (plain directory
+  tree, no tar/compression tooling dependency).
+- **Trigger:** a slug change is detected by comparing the resolved slug with
+  the persisted `.last-slug` marker at the state root. On first boot the marker
+  is written with no backup; on mismatch the previous instance dir is
+  snapshotted before the new dir is used and the marker is updated. State-root
+  changes are not auto-detected (the marker lives at the old root) — take an
+  explicit snapshot before moving the state root.
+- **Contents:** the whole instance dir — SQLite DB plus `-wal`/`-shm`, uploads,
+  TLS `certs/`, `config.local.yaml`, `env`. `.lock`, `.claim`, and `.tmp`
+  files are excluded. Snapshots are written to a temporary dir and atomically
+  renamed into place so a crash cannot leave a torn snapshot.
+- **Retention:** the last 3 backups per instance slug are kept by default
+  (`keep` option overrides); the oldest is rotated out on each new snapshot.
+- **Unchanged-skip:** if the instance dir's contents are identical to the
+  latest snapshot for that slug, no new snapshot is created and the existing
+  path is returned.
+- **Best-effort:** copy failures return `null`/log a warning and never block
+  boot.
+
+### Restore
+
+Restore copies a backup directory tree back into a target instance dir. A
+non-empty target is refused unless forced (`restoreStateDir(backup, target, {
+force: true })`, `--force` on the CLI); an empty or missing target is
+populated directly. Restore is an explicit operator action, never automatic
+on boot.
+
+### Pin `LOOP_LORE_INSTANCE`
+
+Set a stable `LOOP_LORE_INSTANCE=<name>` (or `--instance <name>`) per
+deployment — in service units and containers — rather than relying on the
+`port-$PORT` fallback. Changing `PORT`, `HOST`, or `XDG_STATE_HOME` with a
+pinned instance keeps resolving to the same state folder and avoids orphaned
+dirs and slug-change backups.

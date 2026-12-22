@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { afterEach, describe, expect, spyOn, test, } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { backupStateBeforeSlugChange, LAST_SLUG_MARKER, } from "./load/state-backup-trigger";
+import { restore, snapshot, } from "./state-backup";
+
+const roots: string[] = [];
+
+function tempRoot(): string {
+  fs.mkdirSync(".tmp", { recursive: true, },);
+  const root = fs.mkdtempSync(path.join(".tmp", "state-backup-",),);
+  roots.push(root,);
+  return root;
+}
+
+function writeFixture(instanceDir: string,): void {
+  fs.mkdirSync(path.join(instanceDir, "uploads",), { recursive: true, },);
+  fs.mkdirSync(path.join(instanceDir, "certs",), { recursive: true, },);
+  fs.writeFileSync(path.join(instanceDir, "loop-lore.db",), "db",);
+  fs.writeFileSync(path.join(instanceDir, "loop-lore.db-wal",), "wal",);
+  fs.writeFileSync(path.join(instanceDir, "loop-lore.db-shm",), "shm",);
+  fs.writeFileSync(path.join(instanceDir, "uploads", "pic.png",), "png",);
+  fs.writeFileSync(path.join(instanceDir, "certs", "key.pem",), "key",);
+  fs.writeFileSync(path.join(instanceDir, "certs", "cert.pem",), "cert",);
+  fs.writeFileSync(path.join(instanceDir, "config.local.yaml",), "server: {}\n",);
+  fs.writeFileSync(path.join(instanceDir, "env",), "HONKBOX_API_KEY=x\n",);
+  fs.writeFileSync(path.join(instanceDir, "loop-lore.db.lock",), "lock",);
+  fs.writeFileSync(path.join(instanceDir, "env.claim",), "claim",);
+}
+
+function backupNames(stateRoot: string,): string[] {
+  const dir = path.join(stateRoot, "backups",);
+  if (!fs.existsSync(dir,)) { return []; }
+  return fs.readdirSync(dir,).sort();
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0,)) {
+    fs.rmSync(root, { recursive: true, force: true, },);
+  }
+},);
+
+describe("snapshot", () => {
+  test("copies state files and excludes lock/claim files", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+
+    const dest = snapshot(instanceDir, root, "alpha",);
+
+    expect(dest,).not.toBeNull();
+    expect(path.dirname(dest!,),).toBe(path.join(root, "backups",),);
+    expect(path.basename(dest!,).startsWith("alpha-",),).toBe(true,);
+    expect(fs.readFileSync(path.join(dest!, "loop-lore.db",), "utf8",),).toBe("db",);
+    expect(fs.readFileSync(path.join(dest!, "loop-lore.db-wal",), "utf8",),).toBe("wal",);
+    expect(fs.readFileSync(path.join(dest!, "loop-lore.db-shm",), "utf8",),).toBe("shm",);
+    expect(fs.readFileSync(path.join(dest!, "uploads", "pic.png",), "utf8",),).toBe("png",);
+    expect(fs.readFileSync(path.join(dest!, "certs", "key.pem",), "utf8",),).toBe("key",);
+    expect(fs.readFileSync(path.join(dest!, "certs", "cert.pem",), "utf8",),).toBe("cert",);
+    expect(fs.readFileSync(path.join(dest!, "config.local.yaml",), "utf8",),).toBe("server: {}\n",);
+    expect(fs.readFileSync(path.join(dest!, "env",), "utf8",),).toBe("HONKBOX_API_KEY=x\n",);
+    expect(fs.existsSync(path.join(dest!, "loop-lore.db.lock",),),).toBe(false,);
+    expect(fs.existsSync(path.join(dest!, "env.claim",),),).toBe(false,);
+    expect(backupNames(root,).some((name,) => name.endsWith(".tmp",)),).toBe(false,);
+  });
+
+  test("unchanged content is skipped and a change takes a new snapshot", async () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+
+    const first = snapshot(instanceDir, root, "alpha",);
+    const second = snapshot(instanceDir, root, "alpha",);
+
+    expect(first,).not.toBeNull();
+    expect(second,).toBe(first,);
+    expect(backupNames(root,).length,).toBe(1,);
+
+    fs.writeFileSync(path.join(instanceDir, "loop-lore.db",), "changed",);
+    await Bun.sleep(2,);
+    const third = snapshot(instanceDir, root, "alpha",);
+
+    expect(third,).not.toBeNull();
+    expect(third,).not.toBe(first,);
+    expect(backupNames(root,).length,).toBe(2,);
+    expect(fs.readFileSync(path.join(third!, "loop-lore.db",), "utf8",),).toBe("changed",);
+  });
+
+  test("retention keeps the last three backups by default and rotates the oldest", async () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    fs.mkdirSync(instanceDir, { recursive: true, },);
+    const betaDir = path.join(root, "beta",);
+    fs.mkdirSync(betaDir, { recursive: true, },);
+    fs.writeFileSync(path.join(betaDir, "loop-lore.db",), "beta-db",);
+    const betaBackup = snapshot(betaDir, root, "beta",);
+
+    const taken: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      fs.writeFileSync(path.join(instanceDir, "loop-lore.db",), `v${i}`,);
+      await Bun.sleep(2,);
+      const dest = snapshot(instanceDir, root, "alpha",);
+      expect(dest,).not.toBeNull();
+      taken.push(dest!,);
+    }
+
+    const alphaNames = backupNames(root,).filter((name,) => name.startsWith("alpha-",));
+    expect(alphaNames,).toEqual(taken.slice(-3,).map((p,) => path.basename(p,)),);
+    expect(alphaNames.includes(path.basename(taken[0]!,),),).toBe(false,);
+    expect(alphaNames.includes(path.basename(taken[1]!,),),).toBe(false,);
+    expect(backupNames(root,).includes(path.basename(betaBackup!,),),).toBe(true,);
+  });
+
+  test("read-only caller performs no writes", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+
+    expect(snapshot(instanceDir, root, "alpha", { skipFirstBootPromotion: true, },),).toBeNull();
+    expect(backupNames(root,),).toEqual([],);
+  });
+
+  test("copy failure returns null without throwing", () => {
+    const root = tempRoot();
+    expect(snapshot(path.join(root, "missing",), root, "alpha",),).toBeNull();
+    expect(backupNames(root,),).toEqual([],);
+  });
+});
+
+describe("restore", () => {
+  test("refuses a non-empty target without force and restores with force or into an empty target", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const backup = snapshot(instanceDir, root, "alpha",)!;
+
+    const nonEmpty = path.join(root, "target",);
+    fs.mkdirSync(nonEmpty, { recursive: true, },);
+    fs.writeFileSync(path.join(nonEmpty, "keep.txt",), "mine",);
+    expect(restore(backup, nonEmpty,),).toBe(false,);
+    expect(fs.existsSync(path.join(nonEmpty, "loop-lore.db",),),).toBe(false,);
+    expect(fs.readFileSync(path.join(nonEmpty, "keep.txt",), "utf8",),).toBe("mine",);
+
+    expect(restore(backup, nonEmpty, { force: true, },),).toBe(true,);
+    expect(fs.readFileSync(path.join(nonEmpty, "loop-lore.db",), "utf8",),).toBe("db",);
+
+    const empty = path.join(root, "empty",);
+    fs.mkdirSync(empty, { recursive: true, },);
+    expect(restore(backup, empty,),).toBe(true,);
+    expect(fs.readFileSync(path.join(empty, "env",), "utf8",),).toBe("HONKBOX_API_KEY=x\n",);
+
+    const missing = path.join(root, "fresh",);
+    expect(restore(backup, missing,),).toBe(true,);
+    expect(fs.readFileSync(path.join(missing, "certs", "key.pem",), "utf8",),).toBe("key",);
+  });
+});
+
+describe("backupStateBeforeSlugChange", () => {
+  test("slug change snapshots the old instance dir and updates the marker", () => {
+    const root = tempRoot();
+    const oldDir = path.join(root, "alpha",);
+    writeFixture(oldDir,);
+    fs.writeFileSync(path.join(root, LAST_SLUG_MARKER,), "alpha\n",);
+
+    const backup = backupStateBeforeSlugChange(
+      { LOOP_LORE_STATE_DIR: root, LOOP_LORE_INSTANCE: "beta", },
+    );
+
+    expect(backup,).not.toBeNull();
+    expect(path.dirname(backup!,),).toBe(path.join(root, "backups",),);
+    expect(path.basename(backup!,).startsWith("alpha-",),).toBe(true,);
+    for (
+      const rel of [
+        "loop-lore.db",
+        "loop-lore.db-wal",
+        "loop-lore.db-shm",
+        "uploads/pic.png",
+        "certs/key.pem",
+        "config.local.yaml",
+        "env",
+      ]
+    ) {
+      expect(fs.existsSync(path.join(backup!, rel,),),).toBe(true,);
+    }
+    expect(fs.existsSync(path.join(backup!, "loop-lore.db.lock",),),).toBe(false,);
+    expect(fs.existsSync(path.join(backup!, "env.claim",),),).toBe(false,);
+    expect(fs.existsSync(path.join(root, "beta",),),).toBe(false,);
+    expect(fs.readFileSync(path.join(root, LAST_SLUG_MARKER,), "utf8",).trim(),).toBe("beta",);
+  });
+
+  test("ephemeral port 0 is a no-op", () => {
+    const root = tempRoot();
+    const backup = backupStateBeforeSlugChange(
+      { LOOP_LORE_STATE_DIR: root, },
+      { host: "localhost", port: 0, },
+    );
+    expect(backup,).toBeNull();
+    expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
+    expect(fs.existsSync(path.join(root, "backups",),),).toBe(false,);
+  });
+
+  test("read-only caller performs no writes", () => {
+    const root = tempRoot();
+    const backup = backupStateBeforeSlugChange(
+      { LOOP_LORE_STATE_DIR: root, LOOP_LORE_INSTANCE: "alpha", },
+      undefined,
+      { skipFirstBootPromotion: true, },
+    );
+    expect(backup,).toBeNull();
+    expect(fs.existsSync(path.join(root, LAST_SLUG_MARKER,),),).toBe(false,);
+    expect(backupNames(root,),).toEqual([],);
+  });
+
+  test("failed backup logs a warning and boot continues", () => {
+    const root = tempRoot();
+    fs.writeFileSync(path.join(root, LAST_SLUG_MARKER,), "missing\n",);
+    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    try {
+      let backup: string | null = "unset" as unknown as string;
+      expect(() => {
+        backup = backupStateBeforeSlugChange(
+          { LOOP_LORE_STATE_DIR: root, LOOP_LORE_INSTANCE: "beta", },
+        );
+      },).not.toThrow();
+      expect(backup,).toBeNull();
+      expect(warn,).toHaveBeenCalled();
+      expect(String(warn.mock.calls[0]?.[0],),).toContain("failed",);
+      expect(fs.readFileSync(path.join(root, LAST_SLUG_MARKER,), "utf8",).trim(),).toBe("beta",);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
