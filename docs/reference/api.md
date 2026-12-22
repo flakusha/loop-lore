@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-449 of 1188 operations have no `summary`/`description` in the spec; those rows render as `—`.
+452 of 1192 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -231,6 +231,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/admin/grading/aliases | Approve a free-to-paid model alias |
 | GET | /api/v1/admin/grading/characteristics | Get shadow-grading characteristics |
 | GET | /api/v1/admin/grading/decisions | Get grading decisions |
+| GET | /api/v1/admin/grading/nsfw-rankings | Get NSFW/refusal capability rankings |
 | GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
 | GET | /api/v1/admin/honkbox/catalog | List honkbox curated catalog |
 | POST | /api/v1/admin/honkbox/catalog/provenance/refresh | Refresh honkbox model provenance metadata |
@@ -266,6 +267,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/admin/model-news/refresh | — |
 | POST | /api/v1/admin/model-news/triage | — |
 | GET | /api/v1/admin/model-news/weight-change/{modelId} | — |
+| GET | /api/v1/admin/model-rankings/overrides | — |
+| PUT | /api/v1/admin/model-rankings/overrides | — |
 | GET | /api/v1/admin/model-roles | — |
 | DELETE | /api/v1/admin/model-roles/{role} | — |
 | GET | /api/v1/admin/model-roles/{role} | — |
@@ -692,6 +695,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/harness/runs/{runId}/files | — |
 | GET | /api/v1/harness/settings | — |
 | PUT | /api/v1/harness/settings | — |
+| PUT | /api/v1/harness/settings/nonprogramming-ack | — |
 | POST | /api/v1/harness/settings/profiles | — |
 | DELETE | /api/v1/harness/settings/profiles/{name} | — |
 | PUT | /api/v1/harness/settings/profiles/{name} | — |
@@ -874,7 +878,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/proactive-messaging/reset-backoff | Reset proactive messaging backoff |
 | POST | /api/v1/proactive-messaging/send | Send a proactive message |
 | GET | /api/v1/providers | List active providers |
-| GET | /api/v1/providers/{name}/restriction | Resolve a provider name's ToS restriction |
+| GET | /api/v1/providers/{name}/restriction | Resolve a provider name's ToS restriction and per-use verdicts |
 | POST | /api/v1/questions/{id}/answer | Answer an RPG question |
 | DELETE | /api/v1/quests/{id} | Abandon quest |
 | GET | /api/v1/quests/{id} | Get quest |
