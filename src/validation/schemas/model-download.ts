@@ -13,7 +13,7 @@ export const AdminModelDownloadPlanBody = t.Object({
   files: t.Optional(t.Array(t.String({ maxLength: 1024, },), { maxItems: 512, },),),
   allowPatterns: t.Optional(t.Array(t.String({ maxLength: 256, },), { maxItems: 64, },),),
   ignorePatterns: t.Optional(t.Array(t.String({ maxLength: 256, },), { maxItems: 64, },),),
-  expectedSha256: t.Optional(t.String({ pattern: "^[0-9a-f]{64}$", },),),
+  expectedSha256: t.Optional(t.String({ pattern: "^[0-9a-f]{64}$", maxLength: 64, },),),
   maxFileBytes: t.Optional(t.Number({ minimum: 1, },),),
   maxTotalBytes: t.Optional(t.Number({ minimum: 1, },),),
 }, { additionalProperties: false, },);

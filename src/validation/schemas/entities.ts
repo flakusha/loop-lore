@@ -66,10 +66,10 @@ const RevealConditionBody = t.Union([
  * named in the family's `fieldMappings`.
  */
 export const EntityCreateBody = t.Object({
-  entityId: t.Optional(t.String({ minLength: 1, },),),
-  type: t.Optional(t.String(),),
+  entityId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
+  type: t.Optional(t.String({ minLength: 1, maxLength: 64, },),),
   name: t.Optional(Name,),
-  title: t.Optional(t.String(),),
+  title: t.Optional(t.String({ maxLength: 255, },),),
   content: t.Optional(t.String(),),
   // Constrained JSON object — matches project convention.
   data: t.Optional(t.Record(t.String(), t.Any(),),),

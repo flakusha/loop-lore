@@ -20,7 +20,7 @@ export const LoginBody = t.Object({
 // ── MFA factor issue ─────────────────────────────────────────
 
 export const IssueChallengeBody = t.Object({
-  factorId: t.String({ minLength: 1, },),
+  factorId: t.String({ minLength: 1, maxLength: 255, },),
   channel: t.Union([
     t.Literal("email",),
     t.Literal("messenger",),
@@ -39,8 +39,8 @@ export const IssueChallengeBody = t.Object({
 // ── MFA factor verify ────────────────────────────────────────
 
 export const VerifyFactorBody = t.Object({
-  challengeId: t.String({ minLength: 1, },),
-  code: t.String({ minLength: 1, },),
+  challengeId: t.String({ minLength: 1, maxLength: 255, },),
+  code: t.String({ minLength: 1, maxLength: 64, },),
   purpose: t.Union([
     t.Literal("login",),
     t.Literal("stepup",),
@@ -58,13 +58,13 @@ export const TotpEnrollBody = t.Object({},);
 
 /** Confirm body for `POST /auth/factors/totp/confirm` — first authenticator code. */
 export const TotpConfirmBody = t.Object({
-  factorId: t.String({ minLength: 1, },),
+  factorId: t.String({ minLength: 1, maxLength: 255, },),
   code: t.String({ minLength: 1, maxLength: 64, },),
 },);
 
 /** Verify/disable body for `POST /auth/factors/totp/verify` — TOTP or recovery code. */
 export const TotpVerifyBody = t.Object({
-  factorId: t.String({ minLength: 1, },),
+  factorId: t.String({ minLength: 1, maxLength: 255, },),
   code: t.String({ minLength: 1, maxLength: 64, },),
   purpose: t.Union([
     t.Literal("login",),

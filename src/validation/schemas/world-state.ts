@@ -70,7 +70,7 @@ export const LocationStateBody = t.Object({
 /** Entity token on the tactical grid. */
 export const GameStateEntitySchema = t.Object({
   id: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
+  name: t.String({ minLength: 1, maxLength: 255, },),
   kind: t.Union([
     t.Literal("pc",),
     t.Literal("npc",),
@@ -79,14 +79,14 @@ export const GameStateEntitySchema = t.Object({
   ],),
   x: t.Integer(),
   y: t.Integer(),
-  color: t.Optional(t.String(),),
-  label: t.Optional(t.String(),),
+  color: t.Optional(t.String({ maxLength: 32, },),),
+  label: t.Optional(t.String({ maxLength: 255, },),),
 },);
 
 /** Item marker on the tactical grid. */
 export const GameStateItemSchema = t.Object({
   id: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
+  name: t.String({ minLength: 1, maxLength: 255, },),
   x: t.Integer(),
   y: t.Integer(),
 },);
@@ -102,7 +102,7 @@ export const GameStateSchema = t.Object({
   },),
   entities: t.Array(GameStateEntitySchema,),
   items: t.Optional(t.Array(GameStateItemSchema,),),
-  caption: t.Optional(t.String(),),
+  caption: t.Optional(t.String({ maxLength: 5000, },),),
   // Optional grid -> world binding (src/game-state/grid-transform.ts). Absent
   // keeps the historical bare-cell grid; malformed values fail closed at read
   // time, so no write-time rejection is needed here.
@@ -122,7 +122,7 @@ export const GameStateMovementSchema = t.Object({
 /** Diff of latest vs previous persisted state for the chat. */
 export const GameStateAnalysisSchema = t.Object({
   movements: t.Array(GameStateMovementSchema,),
-  added: t.Array(t.String(),),
-  removed: t.Array(t.String(),),
-  caption: t.Optional(t.String(),),
+  added: t.Array(t.String({ maxLength: 255, },),),
+  removed: t.Array(t.String({ maxLength: 255, },),),
+  caption: t.Optional(t.String({ maxLength: 5000, },),),
 },);

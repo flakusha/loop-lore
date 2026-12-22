@@ -11,11 +11,11 @@ import { t, } from "elysia";
 
 /** POST /rag/query (and /query/stream) request body. `model` was dropped (P1: no retriever counterpart). */
 export const RagQueryBody = t.Object({
-  query: t.String({ minLength: 1, description: "Natural-language retrieval query (never logged, RD-9)", },),
+  query: t.String({ minLength: 1, maxLength: 5000, description: "Natural-language retrieval query (never logged, RD-9)", },),
   topK: t.Optional(t.Integer({ minimum: 1, description: "Max chunks to return; clamped server-side", },),),
   scope: t.Optional(t.Object({
-    worldId: t.Optional(t.String(),),
-    chatId: t.Optional(t.String(),),
+    worldId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
+    chatId: t.Optional(t.String({ minLength: 1, maxLength: 36, },),),
   },),),
 },);
 
