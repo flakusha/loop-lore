@@ -58,3 +58,6 @@ export function restore(backupPath: string, targetDir: string, options?: { force
     return false;
   }
 }
+
+export const backupStateDir = snapshot;
+export const restoreStateDir = restore;
