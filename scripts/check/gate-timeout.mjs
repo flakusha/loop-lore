@@ -16,6 +16,10 @@
  * parent to cancel. Every gate now has a deadline.
  */
 
+import { mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+
 /**
  * Default per-gate budget: 15 min. Generous for a whole-suite test run, short
  * enough that a wedged gate fails the run instead of hanging it. Gates needing
@@ -65,72 +69,85 @@ const SETSID_BIN = Bun.which("setsid",);
  */
 export async function runGateWithTimeout({ name, command, timeoutMs, cwd, },) {
   const startedAt = performance.now(),
-    // `setsid` execs rather than forks (it only forks when it is already a
-    // process-group leader, which a freshly spawned child is not), so `proc.pid`
-    // stays the group leader and `proc.exited` still tracks the gate itself.
-    proc = Bun.spawn([...(SETSID_BIN ? [SETSID_BIN,] : []), "bash", "-c", command,], {
-      cwd,
-      stdout: "pipe",
-      stderr: "pipe",
-    },),
-    // Both pipes are drained concurrently with the exit wait: awaiting `exited`
-    // first lets a chatty child fill the 64 KiB pipe buffer and deadlock.
-    stdoutRead = new Response(proc.stdout,).text(),
-    stderrRead = new Response(proc.stderr,).text();
-
-  // Signal the gate's whole process group so descendants die with it -- a
-  // wedged `bun test` spawns workers that would keep burning CPU and RSS on a
-  // host already at its OOM ceiling. Falls back to the direct child when
-  // `setsid` is unavailable (macOS, slim containers) or the group is gone.
-  const killTree = signal => {
-    if (SETSID_BIN) {
-      try {
-        process.kill(-proc.pid, signal,);
-        return;
-      } catch (error) {
-        if (error.code === "ESRCH") { return; }
-      }
-    }
-    proc.kill(signal,);
-  };
-
-  let timedOut = false,
-    hardKillTimer;
-  const deadlineTimer = setTimeout(() => {
-    timedOut = true;
-    killTree("SIGTERM",);
-    hardKillTimer = setTimeout(() => killTree("SIGKILL",), KILL_GRACE_MS,);
-  }, timeoutMs,);
-
-  let exitCode;
+    // Linux caps a single argv element at MAX_ARG_STRLEN (128 KiB); the unit
+    // chunk command line is already past that, so bash reads the command from
+    // a temp script file instead of one oversized `-c` argument.
+    scriptDir = await mkdtemp(join(tmpdir(), "gate-timeout-",),),
+    scriptPath = join(scriptDir, "cmd.sh",);
   try {
-    exitCode = await proc.exited;
-  } finally {
-    clearTimeout(deadlineTimer,);
-    clearTimeout(hardKillTimer,);
-  }
+    await writeFile(scriptPath, command, { mode: 0o700, },);
+    const
+      // `setsid` execs rather than forks (it only forks when it is already a
+      // process-group leader, which a freshly spawned child is not), so
+      // `proc.pid` stays the group leader and `proc.exited` still tracks the
+      // gate itself.
+      proc = Bun.spawn([...(SETSID_BIN ? [SETSID_BIN,] : []), "bash", scriptPath,], {
+        cwd,
+        stdout: "pipe",
+        stderr: "pipe",
+      },),
+      // Both pipes are drained concurrently with the exit wait: awaiting
+      // `exited` first lets a chatty child fill the 64 KiB pipe buffer and
+      // deadlock.
+      stdoutRead = new Response(proc.stdout,).text(),
+      stderrRead = new Response(proc.stderr,).text();
 
-  // A surviving descendant can hold the pipe open indefinitely, so the drain
-  // is bounded. Without this the helper hangs exactly like the unbounded await
-  // it exists to remove -- the gate is already dead, so whatever is buffered is
-  // all the output there ever will be.
-  let drainTimer;
-  const [stdout, stderr,] = await Promise.race([
-    Promise.all([stdoutRead, stderrRead,],),
-    new Promise(resolve => {
-      drainTimer = setTimeout(() => resolve(["", "",],), DRAIN_GRACE_MS,);
-    },),
-  ],);
-  clearTimeout(drainTimer,);
-  return {
-    name,
-    ok: !timedOut && exitCode === 0,
-    exitCode,
-    stdout,
-    stderr,
-    durationMs: Math.round(performance.now() - startedAt,),
-    timedOut,
-  };
+    // Signal the gate's whole process group so descendants die with it -- a
+    // wedged `bun test` spawns workers that would keep burning CPU and RSS on
+    // a host already at its OOM ceiling. Falls back to the direct child when
+    // `setsid` is unavailable (macOS, slim containers) or the group is gone.
+    const killTree = signal => {
+      if (SETSID_BIN) {
+        try {
+          process.kill(-proc.pid, signal,);
+          return;
+        } catch (error) {
+          if (error.code === "ESRCH") { return; }
+        }
+      }
+      proc.kill(signal,);
+    };
+
+    let timedOut = false,
+      hardKillTimer;
+    const deadlineTimer = setTimeout(() => {
+      timedOut = true;
+      killTree("SIGTERM",);
+      hardKillTimer = setTimeout(() => killTree("SIGKILL",), KILL_GRACE_MS,);
+    }, timeoutMs,);
+
+    let exitCode;
+    try {
+      exitCode = await proc.exited;
+    } finally {
+      clearTimeout(deadlineTimer,);
+      clearTimeout(hardKillTimer,);
+    }
+
+    // A surviving descendant can hold the pipe open indefinitely, so the drain
+    // is bounded. Without this the helper hangs exactly like the unbounded
+    // await it exists to remove -- the gate is already dead, so whatever is
+    // buffered is all the output there ever will be.
+    let drainTimer;
+    const [stdout, stderr,] = await Promise.race([
+      Promise.all([stdoutRead, stderrRead,],),
+      new Promise(resolve => {
+        drainTimer = setTimeout(() => resolve(["", "",],), DRAIN_GRACE_MS,);
+      },),
+    ],);
+    clearTimeout(drainTimer,);
+    return {
+      name,
+      ok: !timedOut && exitCode === 0,
+      exitCode,
+      stdout,
+      stderr,
+      durationMs: Math.round(performance.now() - startedAt,),
+      timedOut,
+    };
+  } finally {
+    await rm(scriptDir, { recursive: true, force: true, },).catch(() => {},);
+  }
 }
 
 // Per-gate budget overrides, keyed by gate name. Every gate NOT listed here
