@@ -74,9 +74,7 @@ export function sameModel(a: ModelIdentity | string, b: ModelIdentity | string,)
   const left = typeof a === "string" ? parseModelIdentity(a,) : a;
   const right = typeof b === "string" ? parseModelIdentity(b,) : b;
   if (left.leaf === "" || right.leaf === "") { return false; }
-  if (left.full === right.full) { return true; }
-  return (!left.full.includes("/",) && left.leaf === right.leaf) ||
-    (!right.full.includes("/",) && right.leaf === left.leaf);
+  return left.full === right.full || left.leaf === right.leaf;
 }
 
 /**

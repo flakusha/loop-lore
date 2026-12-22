@@ -55,7 +55,7 @@ import { isGenerationHeld, } from "../../generation/global-hold";
 import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
 import { principalKind, } from "../../middleware/principal-kind";
-import { latestRankings, } from "../../models/rankings";
+import { loadRankingRows, } from "../../models/ranking-resolver";
 import { resolveUserRole, } from "../../users/roles";
 import { parseExpiryMs, toDate, } from "../../utils/date";
 import { type HarnessAdapterFactory, type HarnessEffortLevel, } from "./adapter-types";
@@ -785,10 +785,10 @@ export function initHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,): v
   queue = createHarnessTurnQueue(options,);
   const runtime = options.runtime();
   if (runtime) {
-    void latestRankings(options.database, {
+    void loadRankingRows(options.database, {
       scope: "global",
-      metric: "pass_at_1",
       source: "livecodebench",
+      preferences: ["coding/pass_at_1",],
     },)
       .then((rows,) => runtime.selector.setBoardScores(boardQualityScores(rows,),))
       .catch((error: unknown,) => {

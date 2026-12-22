@@ -13,22 +13,10 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, } from "../utils";
-import { toDate, } from "../utils/date";
-import type { ModelIdentity, } from "./model-identity";
-import { parseModelIdentity, parseSubjectKey, sameModel, } from "./model-identity";
-import { parseMetric, storedMetricNames, } from "./ranking-metric";
-import { latestRankings, } from "./rankings";
+import { parseSubjectKey, } from "./model-identity";
+import { parseMetric, } from "./ranking-metric";
+import { loadRankingRows, type RankingRowLike, type RankingSignal, resolveRanking, } from "./ranking-resolver";
 import { separable, } from "./reaction-score";
-
-/** Ranking row fields this resolver reads (structural subset of the stored row). */
-interface ScenarioRankingRow {
-  subject_key: string;
-  metric: string;
-  value: number;
-  source: string;
-  expires_at: string | null;
-  meta: string;
-}
 
 /** One scenario's ranking preferences. */
 export interface ScenarioRanking {
@@ -63,15 +51,8 @@ export interface ScenarioRecommendation {
   bypassed: boolean;
 }
 
-/** Reaction grades key subjects on provider|model_id; other metrics use model identity alone. */
-function rankedSubject(subjectKey: string, metric: string,): { identity: ModelIdentity; provider: string | null } {
-  const identity = parseModelIdentity(subjectKey,);
-  if (parseMetric(metric,).canonical !== "chat/reaction_rate") { return { identity, provider: null, }; }
-  return { identity, provider: parseSubjectKey(subjectKey,).provider ?? null, };
-}
-
 /** Published, finite reaction signal; null when the grade cannot be routed on. */
-function reactionSignal(row: ScenarioRankingRow,): { score: number; stdError: number } | null {
+function reactionSignal(row: RankingRowLike,): RankingSignal | null {
   const meta = jsonParseOr<{ published?: unknown; std_error?: unknown }>(row.meta ?? "", {},);
   if (meta.published !== true || typeof meta.std_error !== "number" || !Number.isFinite(meta.std_error,)) {
     return null;
@@ -81,78 +62,11 @@ function reactionSignal(row: ScenarioRankingRow,): { score: number; stdError: nu
 }
 
 /** True when a better rank is statistically inseparable from the incumbent, so it must not replace it. */
-function inseparableImprovement(
-  better: boolean,
-  signal: { score: number; stdError: number } | null,
-  bestSignal: { score: number; stdError: number } | null,
-): boolean {
-  return better && signal !== null && bestSignal !== null &&
-    !separable(
-      { score: signal.score, stdError: signal.stdError, published: true, sampleSize: 0, },
-      { score: bestSignal.score, stdError: bestSignal.stdError, published: true, sampleSize: 0, },
-    );
-}
-
-/** Rows for one preference, including the legacy metric names older writers stored. */
-async function rankingRows(
-  db: Kysely<DB>,
-  scope: ScenarioRanking["scope"],
-  metric: string,
-): Promise<ScenarioRankingRow[]> {
-  const rows: ScenarioRankingRow[] = [];
-  for (const name of storedMetricNames(metric,)) {
-    rows.push(...await latestRankings(db, { scope, metric: name, },),);
-  }
-
-  return rows;
-}
-
-/** Best admissible candidate for one metric; null when no row matches. */
-function bestForMetric(
-  candidates: readonly string[],
-  rows: readonly ScenarioRankingRow[],
-  metric: string,
-): ScenarioRecommendation | null {
-  const now = Date.now();
-  const isReaction = parseMetric(metric,).canonical === "chat/reaction_rate";
-  let best: ScenarioRecommendation | null = null;
-  let bestSignal: { score: number; stdError: number } | null = null;
-
-  for (const candidate of candidates) {
-    const identity = parseModelIdentity(candidate,);
-    for (const row of rows) {
-      if (row.expires_at !== null && toDate(row.expires_at,).getTime() <= now) { continue; }
-      const { identity: subject, provider, } = rankedSubject(row.subject_key, metric,);
-      if (!sameModel(identity, subject,)) { continue; }
-
-      // Unpublished or unusable grades are evidence-free: never route on them.
-      let signal: { score: number; stdError: number } | null = null;
-      if (isReaction) {
-        signal = reactionSignal(row,);
-        if (signal === null) { continue; }
-      }
-
-      const better = best === null || row.value > (best.value ?? Number.NEGATIVE_INFINITY);
-      if (inseparableImprovement(better, signal, bestSignal,)) { break; }
-
-      if (better) {
-        best = {
-          modelId: candidate,
-          provider,
-          metric,
-          value: row.value,
-          source: row.source,
-          bypassed: false,
-        };
-
-        bestSignal = signal;
-      }
-
-      break;
-    }
-  }
-
-  return best;
+function inseparableSignal(signal: RankingSignal, incumbent: RankingSignal,): boolean {
+  return !separable(
+    { score: signal.score, stdError: signal.stdError, published: true, sampleSize: 0, },
+    { score: incumbent.score, stdError: incumbent.stdError, published: true, sampleSize: 0, },
+  );
 }
 
 /**
@@ -194,10 +108,24 @@ export async function recommendScenarioModel(
   }
 
   for (const metric of preferences) {
-    const rows = await rankingRows(db, spec.scope, metric,);
+    const rows = await loadRankingRows(db, { scope: spec.scope, preferences: [metric,], },);
     if (rows.length === 0) { continue; }
-    const best = bestForMetric(candidates, rows, metric,);
-    if (best !== null) { return best; }
+
+    const isReaction = parseMetric(metric,).canonical === "chat/reaction_rate";
+    const best = resolveRanking(candidates, rows, {
+      preferences: [metric,],
+      signalOf: isReaction ? reactionSignal : undefined,
+      inseparable: inseparableSignal,
+    },);
+    if (best === null) { continue; }
+    return {
+      modelId: best.candidate,
+      provider: isReaction ? parseSubjectKey(best.row.subject_key,).provider ?? null : null,
+      metric,
+      value: best.row.value,
+      source: best.row.source,
+      bypassed: false,
+    };
   }
 
   return null;

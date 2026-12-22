@@ -9,15 +9,18 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, } from "../utils";
+import { parseModelIdentity, } from "./model-identity";
+import { parseMetric, } from "./ranking-metric";
+import { isRowExpired, } from "./ranking-resolver";
 import { latestRankings, } from "./rankings";
 import { MIN_SAMPLE_FLOOR, } from "./reaction-score";
 
-/** Metrics that may influence routing, narrow allowlist (no prompt/content). */
-const ROUTING_METRICS: Record<string, true> = {
-  reaction_rate: true,
-  completion_rate: true,
-  tool_success_rate: true,
-};
+/** Metrics that may influence routing, by canonical taxonomy name (no prompt/content). */
+const ROUTING_METRICS: ReadonlySet<string> = new Set([
+  "chat/reaction_rate",
+  "assistant/completion_rate",
+  "tool-use/tool_success_rate",
+],);
 
 /** One measured routing score (metadata only). */
 export interface GradingRoutingScore {
@@ -96,15 +99,15 @@ export async function loadGradingBoardScores(
   const byModel = new Map<string, { reaction?: number; rates: number[] }>();
 
   for (const row of rows) {
-    if (ROUTING_METRICS[row.metric] !== true) { continue; }
-    if (row.basis !== "measured") { continue; }
+    const metric = parseMetric(row.metric,).canonical;
+    if (!ROUTING_METRICS.has(metric,)) { continue; }
+    if (row.basis !== "measured" || isRowExpired(row,)) { continue; }
     if (!Number.isFinite(row.value,)) { continue; }
     const verdict = publishedVerdict(parseMeta(row.meta,), minSampleFloor,);
     if (!verdict) { continue; }
 
     const score = Math.max(0, Math.min(1, row.value,),);
-    const bar = row.subject_key.indexOf("|",);
-    const model = bar >= 0 ? row.subject_key.slice(bar + 1,) : row.subject_key;
+    const model = parseModelIdentity(row.subject_key,).model;
     if (!model) { continue; }
 
     let entry = byModel.get(model,);
@@ -113,7 +116,7 @@ export async function loadGradingBoardScores(
       byModel.set(model, entry,);
     }
 
-    if (row.metric === "reaction_rate") {
+    if (metric === "chat/reaction_rate") {
       entry.reaction = score;
     } else {
       entry.rates.push(score,);
@@ -132,10 +135,9 @@ export async function loadGradingBoardScores(
 
   // Also key by full subjectKey for safety when a caller holds the raw key.
   for (const row of rows) {
-    if (ROUTING_METRICS[row.metric] !== true) { continue; }
-    if (row.basis !== "measured") { continue; }
-    const bar = row.subject_key.indexOf("|",);
-    const model = bar >= 0 ? row.subject_key.slice(bar + 1,) : row.subject_key;
+    if (!ROUTING_METRICS.has(parseMetric(row.metric,).canonical,)) { continue; }
+    if (row.basis !== "measured" || isRowExpired(row,)) { continue; }
+    const model = parseModelIdentity(row.subject_key,).model;
     const score = out.get(model,);
     if (score !== undefined && row.subject_key && row.subject_key !== model) {
       out.set(row.subject_key, score,);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { parseModelIdentity, } from "../../models/model-identity";
+
 /**
  * Quality axis for routing: normalized board scores from `model_rankings`
  * plus the fallback prior for models with no board row. LiveCodeBench pass@1
@@ -14,18 +16,7 @@ export const QUALITY_PRIOR = 0.5;
 export interface QualityRankingRow {
   subject_key: string;
   value: number;
-  unit: string | null;
-}
-
-/**
- * Normalize a board subject or provider model id for matching. Provider ids
- * carry a harness/vendor namespace; board subjects may carry `hf:`.
- * @param id - board subject or provider model id
- * @returns the lower-cased bare model name.
- */
-function identityKey(id: string,): string {
-  const bare = id.slice(id.lastIndexOf("/",) + 1,);
-  return bare.replace(/^hf:/u, "",).toLowerCase();
+  unit?: string | null;
 }
 
 /**
@@ -38,7 +29,7 @@ export function boardQualityScores(rows: readonly QualityRankingRow[],): Map<str
   for (const row of rows) {
     if (!Number.isFinite(row.value,)) { continue; }
     const raw = row.unit === "percent" ? row.value / 100 : row.value;
-    scores.set(identityKey(row.subject_key,), Math.max(0, Math.min(1, raw,),),);
+    scores.set(parseModelIdentity(row.subject_key,).leaf, Math.max(0, Math.min(1, raw,),),);
   }
 
   return scores;
@@ -51,7 +42,7 @@ export function boardQualityScores(rows: readonly QualityRankingRow[],): Map<str
  * @returns the score, or undefined when the board has no row.
  */
 export function qualityScoreFor(scores: ReadonlyMap<string, number>, modelId: string,): number | undefined {
-  return scores.get(identityKey(modelId,),);
+  return scores.get(parseModelIdentity(modelId,).leaf,);
 }
 
 /**
