@@ -206,6 +206,52 @@ describe("deleteUserData (BUG-nsfw-moderation-delete-destroys-audit-log)", () =>
 
     expect(second?.deleted_at,).toBe(firstAt,);
   });
+
+  test("a failure at a later write rolls back the soft-delete and the hard deletes", async () => {
+    const ctx = makeCtx();
+    await insertModerationActions(db, "block", TARGET, ADMIN, "test", "user",);
+    await insertPrefs(TARGET,);
+    await insertFlag(TARGET, "msg-rollback",);
+
+    // Fail the second write (content_flags hard delete) mid-flow.
+    sqlite.run(
+      "CREATE TRIGGER lane_s2_flags_down BEFORE DELETE ON content_flags BEGIN SELECT RAISE(ABORT, 'flags down'); END;",
+    );
+
+    try {
+      await expect(deleteUserData({ thisL: ctx, userId: TARGET, deletedBy: ADMIN, },),).rejects.toThrow();
+    } finally {
+      sqlite.run("DROP TRIGGER lane_s2_flags_down;",);
+    }
+
+    const action = await db.selectFrom("moderation_actions",)
+      .select("deleted_at",)
+      .where("target_user_id", "=", TARGET,)
+      .executeTakeFirst();
+
+    expect(action?.deleted_at,).toBeNull();
+
+    const prefs = await db.selectFrom("nsfw_user_preferences",)
+      .select("user_id",)
+      .where("user_id", "=", TARGET,)
+      .execute();
+
+    expect(prefs.length,).toBe(1,);
+
+    const flags = await db.selectFrom("content_flags",)
+      .select("id",)
+      .where("reporter_id", "=", TARGET,)
+      .execute();
+
+    expect(flags.length,).toBe(1,);
+
+    const audit = await db.selectFrom("log_entries",)
+      .select("id",)
+      .where("action", "=", "delete-user-data",)
+      .execute();
+
+    expect(audit.length,).toBe(0,);
+  });
 });
 
 describe("exportUserData", () => {
