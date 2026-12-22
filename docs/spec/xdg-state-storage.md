@@ -109,10 +109,9 @@ values > defaults. Seeding only fills gaps:
 
 - Process env and config-file values win; a key already set there is skipped.
 - Existing non-blank keys in the file are never overwritten; other lines stay
-  intact, and missing keys are appended under a `# auto-seeded` block. A blank
-  value counts as missing, so a generated line is appended after it; delete the
-  blank line if it shadows the seeded value (the loader keeps the first
-  occurrence).
+  intact. A blank value for a required key is replaced in place, and keys not
+  present at all are appended under a `# auto-seeded` block. If a key appears
+  more than once, the first occurrence wins in the loader.
 - Idempotent: a re-boot with all required keys present writes nothing.
 - The first generation of the file logs a warning naming the file path and the
   seeded key names — never the values. The generated admin password must be
