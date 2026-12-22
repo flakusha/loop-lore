@@ -255,7 +255,7 @@
     "eslint-plugin-markdown": "^5.1.0",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^81.0.2",
-    "fast-check": "^4.11.1",
+    "fast-check": "^5.0.1",
     "globals": "^17.15.0",
     "htmx.org": "4.0.0",
     "jscpd": "5.4.4",
