@@ -8,8 +8,7 @@ import path from "node:path";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
-import { backupStateDir, } from "../state-backup";
-import { resolveInstanceSlugOrNull, resolveStateRoot, } from "../state-dir";
+import type { ServerBind, } from "../state-dir";
 import { findExpansionFile, runTemplateExpansion, validateExpansionConfigErrors, } from "../template-expansion";
 import { loadTemplateConfig, } from "../templates-loader";
 import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
@@ -20,7 +19,7 @@ import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
 import { loadInstanceEnvFile, } from "./instance-env";
 import { seedInstanceEnvFile, } from "./instance-env-seed";
-import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
+import { deepMerge, normalizeConfig, parseFileContent, parseFiniteNumber, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
 import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
@@ -38,6 +37,20 @@ export function validateConfig(config: Config,): void {
 export interface LoadConfigOptions {
   /** Skip first-boot secret promotion and promotion-file upgrades. Default false. */
   skipFirstBootPromotion?: boolean;
+}
+
+/**
+ * Server bind as `applyEnvironmentOverrides` will leave it: PORT/HOST win over
+ * the loaded config file. Every slug consumer in this module must resolve the
+ * same instance dir the runtime does, including the seeding/backup calls that
+ * run before the overrides are applied.
+ * @param server - server bind loaded so far
+ * @param env - environment to read
+ * @returns the effective bind
+ */
+function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = process.env,): ServerBind {
+  const port = env.PORT === undefined ? server.port : parseFiniteNumber(env.PORT, server.port, 0,);
+  return { host: env.HOST ?? server.host, port, };
 }
 
 /**
@@ -151,8 +164,11 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
 
   // 4.5. Auto-seed per-instance env file before overrides
   if (!options?.skipFirstBootPromotion) {
-    backupStateBeforeSlugChange(process.env, { host: config.server.host, port: config.server.port, },);
-    seedInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, }, {
+    // Effective bind (PORT/HOST included) so the seeded/backed-up instance dir
+    // is the one loadInstanceEnvFile and the runtime resolve below.
+    const effectiveBind = effectiveServerBind(config.server,);
+    backupStateBeforeSlugChange(process.env, effectiveBind,);
+    seedInstanceEnvFile(process.env, effectiveBind, {
       auth: {
         required: config.auth?.required,
         jwtSecret: config.auth?.jwtSecret,
@@ -160,7 +176,9 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
         adminUsername: config.auth?.adminUsername,
         adminPassword: config.auth?.adminPassword,
       },
-      encryption: { enabled: config.encryption?.enabled, },
+      // EncryptionSection has no `enabled`: `required` is the opt-in guard
+      // (ENCRYPTION_REQUIRED is the mapped env var; ENCRYPTION_ENABLED is not).
+      encryption: { enabled: config.encryption?.required, },
     }, {
       skipFirstBootPromotion: false,
     },);
@@ -214,37 +232,6 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   validateAuthSafety(config, { authModeEnvExplicit, },);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {
-    // Slug-change backup trigger (v1: slug change only; state-root change not detected).
-    try {
-      const slug = resolveInstanceSlugOrNull(process.env, { host: config.server.host, port: config.server.port, },);
-      if (slug !== null) {
-        const stateRoot = resolveStateRoot(process.env,);
-        const markerPath = path.join(stateRoot, "last-slug",);
-        let oldSlug: string | null = null;
-        try {
-          oldSlug = fs.readFileSync(markerPath, "utf8",).trim();
-        } catch {
-          // no marker yet
-        }
-        if (oldSlug && oldSlug !== slug) {
-          const oldInstanceDir = path.join(stateRoot, oldSlug,);
-          try {
-            backupStateDir(oldInstanceDir, stateRoot, oldSlug,);
-          } catch (err) {
-            console.warn("[load] state backup on slug change failed:", err,);
-          }
-        }
-        try {
-          fs.mkdirSync(stateRoot, { recursive: true, },);
-          fs.writeFileSync(markerPath, slug,);
-        } catch {
-          // best-effort
-        }
-      }
-    } catch (err) {
-      console.warn("[load] slug-change backup trigger failed:", err,);
-    }
-
     const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
     config = ensureFirstBootPiiSecrets(directory, config, firstBootDir,);
     const upgraded = upgradePromotedConfig({ directory: firstBootDir, inMemoryConfig: config, },);

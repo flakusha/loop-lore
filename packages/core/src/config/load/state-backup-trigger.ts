@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { snapshot, } from "../state-backup";
@@ -24,7 +25,9 @@ function readMarker(markerPath: string,): string | null {
 }
 
 function writeMarker(markerPath: string, slug: string,): void {
-  const tmp = markerPath + ".tmp";
+  // Unique temp name: concurrent boots on one state root must not clobber each
+  // other's half-written marker before the rename.
+  const tmp = `${markerPath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
   fs.writeFileSync(tmp, slug + "\n", { mode: 0o600, },);
   try {
     fs.chmodSync(tmp, 0o600,);

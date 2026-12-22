@@ -3,7 +3,7 @@
 
 // src/config/load/index.ts — Config loader barrel
 
-export { backupStateDir, restoreStateDir, } from "../state-backup";
+export { restore, snapshot, } from "../state-backup";
 export { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
 export { applyProviderEnvVars, } from "./env";
 export {
@@ -47,7 +47,7 @@ export {
   validateAuthSafety,
   validateDatabaseSafety,
 } from "./safety";
-export { backupStateBeforeSlugChange, } from "./state-backup-trigger";
+export { backupStateBeforeSlugChange, LAST_SLUG_MARKER, } from "./state-backup-trigger";
 export {
   applyConfigUpgrade,
   createFsConfigUpgradeWriter,

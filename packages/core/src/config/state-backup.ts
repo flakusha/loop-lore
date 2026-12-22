@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 export interface BackupOptions {
   keep?: number;
-  force?: boolean;
   skipFirstBootPromotion?: boolean;
 }
 
@@ -37,6 +37,12 @@ function treeSignature(dir: string,): string | null {
   return `${maxMtime}:${bytes}:${files}`;
 }
 
+/**
+ * Copy the instance dir into a timestamped backup, skipping unchanged content
+ * and rotating to the last `keep` snapshots.
+ * @returns the snapshot path, or null when skipped or when the copy failed
+ * (best-effort: a null from the trigger-less direct caller means no snapshot)
+ */
 export function snapshot(
   instanceDir: string,
   stateRoot: string,
@@ -70,11 +76,14 @@ export function snapshot(
   for (let n = 1; fs.existsSync(dest,); n++) { dest = `${base}-${String(n,).padStart(3, "0",)}`; }
   const tmp = dest + ".tmp";
   try {
-    fs.mkdirSync(backupRoot, { recursive: true, },);
+    fs.mkdirSync(backupRoot, { recursive: true, mode: 0o700, },);
     fs.cpSync(instanceDir, tmp, {
       recursive: true,
       filter: (src,) => !src.endsWith(".lock",) && !src.endsWith(".claim",) && !src.endsWith(".tmp",),
     },);
+    try {
+      fs.chmodSync(tmp, 0o700,);
+    } catch {}
     fs.renameSync(tmp, dest,);
   } catch {
     try {
@@ -83,7 +92,14 @@ export function snapshot(
     return null;
   }
   try {
-    if (current !== null) { fs.writeFileSync(path.join(backupRoot, `.${slug}.sig`,), current, { mode: 0o600, },); }
+    if (current !== null) {
+      // Unique temp name + rename: a concurrent writer cannot leave a torn or
+      // stale signature behind.
+      const sigPath = path.join(backupRoot, `.${slug}.sig`,);
+      const sigTmp = `${sigPath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
+      fs.writeFileSync(sigTmp, current, { mode: 0o600, },);
+      fs.renameSync(sigTmp, sigPath,);
+    }
   } catch {}
   const keep = options?.keep ?? 3;
   try {
@@ -112,6 +128,3 @@ export function restore(backupPath: string, targetDir: string, options?: { force
     return false;
   }
 }
-
-export const backupStateDir = snapshot;
-export const restoreStateDir = restore;

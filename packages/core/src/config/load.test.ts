@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../logger";
@@ -883,7 +883,75 @@ type = "postgres"
       cleanup();
     }
   });
+
+  test("seeds the env file and slug marker under the effective PORT slug", () => {
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "8080",
+    },);
+    setupConfigFiles({},);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.server.port,).toBe(8080,);
+      expect(existsSync(join(tmpDir, "state", "port-8080", "env",),),).toBe(true,);
+      expect(existsSync(join(tmpDir, "state", "port-3000", "env",),),).toBe(false,);
+      expect(readFileSync(join(tmpDir, "state", ".last-slug",), "utf8",).trim(),).toBe("port-8080",);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
+  test("writes exactly one slug marker", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+    },);
+    setupConfigFiles({},);
+    try {
+      loadConfig(tmpDir,);
+      const slugs = readdirSync(join(tmpDir, "state",),).filter((name,) => name.includes("slug",)).sort();
+      expect(slugs,).toEqual([".last-slug",],);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
 },);
+
+/**
+ * Apply env entries (`undefined` deletes) and return the previous values.
+ * @param entries - keys to set or delete for the duration of a test
+ * @returns previous values, for {@link restoreEnv}
+ */
+function withEnv(entries: Record<string, string | undefined>,): Map<string, string | undefined> {
+  const saved = new Map<string, string | undefined>();
+  for (const [key, value,] of Object.entries(entries,)) {
+    saved.set(key, process.env[key],);
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+  return saved;
+}
+
+/**
+ * @param saved - values returned by {@link withEnv}
+ */
+function restoreEnv(saved: Map<string, string | undefined>,): void {
+  for (const [key, value,] of saved) {
+    if (value === undefined) { delete process.env[key]; }
+    else { process.env[key] = value; }
+  }
+}
 
 /**
  * @param run - the code whose log warnings are captured
