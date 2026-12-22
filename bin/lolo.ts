@@ -23,6 +23,7 @@ import {
   type HeadlessResult,
 } from "../src/cli/headless";
 import { login, logout, promptPassword, whoami, } from "../src/cli/login";
+import { backupInstanceState, restoreStateBackup, } from "../src/cli/state";
 import { loadConfig, } from "../src/config/load";
 import { setEffectiveServerBind, } from "../src/config/state-dir";
 import { createLogger, setGlobalLogger, } from "../src/logger";
@@ -98,7 +99,7 @@ if (!packageJson.ok) { throw new Error("could not read package.json version",); 
 const VERSION = packageJson.value.version;
 
 const DESCRIPTION = `Subcommands: chat, generate, assets, characters, login, logout, whoami,
-byok, admin, harness, init, doctor, uninstall, backends, help. Run <command> --help for its flags and defaults.
+byok, admin, harness, init, doctor, uninstall, backends, state, help. Run <command> --help for its flags and defaults.
 
 Defaults: chat create --name untitled; chat history --page 1 --page-size 20;
 generate mints an idempotency key when --idempotency-key is absent.
@@ -142,6 +143,8 @@ lolo whoami
 lolo byok list | byok add --provider P --key K | byok delete --provider P
 lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
 lolo backends [--strict]
+lolo state backup
+lolo state restore <backup-dir> [--instance NAME] [--force]
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
 lolo admin health | stats | watchdog | users [--json]
@@ -213,6 +216,12 @@ const USAGE: Record<string, string> = {
     "  harness reports post --body JSON --yes [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
+  ].join("\n",),
+  state: [
+    "  Snapshot and restore instance state dirs (local, no server).",
+    "  state backup [--json]",
+    "  state restore <backup> [--force] [--instance NAME] [--json]",
+    "        <backup>: absolute path or a name under <stateRoot>/backups/",
   ].join("\n",),
   help: "  help [command]                              Show this help text (or one command usage)",
 };
@@ -628,6 +637,23 @@ const loloParser = object({
       },),
     ),
     command(
+      "state",
+      object({
+        action: constant("state",),
+        sub: or(
+          command(
+            "restore",
+            object({
+              action: constant("restore",),
+              backup: argument(string(),),
+              force: withDefault(flag("--force",), false,),
+            },),
+          ),
+          command("backup", object({ action: constant("backup",), },),),
+        ),
+      },),
+    ),
+    command(
       "help",
       object({
         action: constant("help",),
@@ -652,6 +678,8 @@ type AdminCommand = Extract<LoloCommand, { action: "admin" }>;
 type AdminSub = AdminCommand["sub"];
 type HarnessCommand = Extract<LoloCommand, { action: "harness" }>;
 type HarnessSub = HarnessCommand["sub"];
+type StateCommand = Extract<LoloCommand, { action: "state" }>;
+type StateSub = StateCommand["sub"];
 /**
  * Resolve the bearer token: `--token -` reads stdin, `--token` argv warns,
  * then the env var, then the stored session token.
@@ -993,6 +1021,25 @@ async function runDoctorCommand(json: boolean,): Promise<void> {
   }
 }
 
+/** Local state backup/restore: no token, API base, or server boot. */
+function runStateCommand(sub: StateSub, json: boolean, instance: string | undefined,): void {
+  const result = sub.action === "restore"
+    ? restoreStateBackup(sub.backup, { force: sub.force, instance, },)
+    : backupInstanceState(instance,);
+
+  if (!result.ok) {
+    if (json) { process.stdout.write(`${jsonStringifyOr({ error: result.error, },)}\n`,); }
+    else { process.stderr.write(`error: ${result.error}\n`,); }
+    process.exitCode = 1;
+    return;
+  }
+
+  const human = sub.action === "restore"
+    ? `Restored ${result.data.backup} -> ${result.data.target}`
+    : `Backup written: ${result.data.backup}`;
+  process.stdout.write(json ? `${jsonStringifyOr({ data: result.data, },)}\n` : `${human}\n`,);
+  process.exitCode = 0;
+}
 /** Admin reads: same JSON envelope and token resolution as the other headless paths. */
 async function runAdmin(
   sub: AdminSub,
@@ -1317,7 +1364,10 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   // Pin the effective bind before any token or instance-dir resolution.
   setGlobalLogger(createLogger({ level: "error", },),);
   try {
-    setEffectiveServerBind(loadConfig().server,);
+    // `state` is local: never let first-boot promotion or slug-change backups
+    // write into the target instance dir before restore/backup dispatch.
+    const readOnly = commandWords(filtered,)[0] === "state";
+    setEffectiveServerBind(loadConfig(undefined, readOnly ? { skipFirstBootPromotion: true, } : {},).server,);
   } catch {
     // A broken config must not kill headless dispatch: path resolvers fall
     // back to env/PORT-derived instance dirs.
@@ -1346,6 +1396,11 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
 
   if (command.action === "doctor") {
     await runDoctorCommand(parsed.json,);
+    return;
+  }
+
+  if (command.action === "state") {
+    runStateCommand(command.sub, parsed.json, parsed.instance,);
     return;
   }
 
