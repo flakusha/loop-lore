@@ -49,22 +49,8 @@ import { validateImageGenNumericBody, } from "./image-gen-body";
 
 import { asError, } from "../utils";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 600
-
 import { draftImagePrompt, } from "./image-prompt-draft";
 import type { DetailLevel, SdGenMode, } from "./prompt-templates/types";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 600
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 600
 
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
@@ -402,7 +388,7 @@ export async function handleImageGeneration(
     },);
   }
 
-  const discard = registerDiscardOnCancel(req.chatId, "image-queue",);
+  const discard = registerDiscardOnCancel(resolvedChatId, "image-queue",);
 
   // FEAT-065-IMG: a user template renders the final prompt from {{variables}}
   // when provided; the raw `prompt` field is then optional.
@@ -583,8 +569,8 @@ export async function handleImageGeneration(
     ...(req.messageId
       ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
       : []),
-    ...(req.chatId
-      ? [{ entityType: "chat" as const, entityId: req.chatId, label: "generated", },]
+    ...(resolvedChatId
+      ? [{ entityType: "chat" as const, entityId: resolvedChatId, label: "generated", },]
       : []),
   ];
 

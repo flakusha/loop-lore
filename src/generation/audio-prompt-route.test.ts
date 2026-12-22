@@ -9,10 +9,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
+import { StorageBudgetScope, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertInstanceStorageBudgets,
+  insertUsers,
+} from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { handleAudioGeneration, } from "./audio-prompt-route";
 import type { AudioGenRequest, AudioProvider, } from "./audio/types";
@@ -111,6 +118,41 @@ describe("handleAudioGeneration", () => {
       .execute();
 
     expect(links.some((l,) => l.entity_type === "chat" && l.entity_id === chatId),).toBe(true,);
+  });
+
+  test("refuses a full audio budget before dispatching the provider", async () => {
+    let providerCalls = 0;
+    const counting: AudioProvider = {
+      id: "test:quota-counted",
+      async generate(request,) {
+        providerCalls += 1;
+        return { ok: true, buffer: Buffer.from(`fake-audio:${request.prompt}`,), mimeType: "audio/wav", };
+      },
+    };
+
+    registerAudioProvider(counting,);
+
+    try {
+      await insertInstanceStorageBudgets(db, {
+        asset_class: StorageBudgetScope.Audio,
+        hard_limit_bytes: 1,
+      },);
+
+      const res = await handleAudioGeneration(
+        { prompt: "rain on a window", seconds: 2, provider: counting.id, },
+        db,
+        ownerId,
+      );
+
+      expect([429, 507,],).toContain(res.status,);
+      expect(providerCalls,).toBe(0,);
+    } finally {
+      await db.deleteFrom("instance_storage_budgets",)
+        .where("asset_class", "=", StorageBudgetScope.Audio,)
+        .execute();
+
+      unregisterAudioProvider(counting.id,);
+    }
   });
 
   test("400s on a malformed voice block", async () => {

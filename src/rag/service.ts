@@ -25,32 +25,6 @@ import type { RagRerankFn, RetrievedChunk, RetrieveOpts, } from "./retrieve/type
 
 export * from "./ingest/ingest";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * RAG service facade: one small object for routes, prompt sections, and the
- * OpenWebUI ingest adapter. No DI framework - callers pass the db and the
- * optional embed/rerank hooks once.
- */
-export * from "./ingest/ingest";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * RAG service facade: one small object for routes, prompt sections, and the
- * OpenWebUI ingest adapter. No DI framework - callers pass the db and the
- * optional embed/rerank hooks once.
- */
-export * from "./ingest/ingest";
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * RAG service facade: one small object for routes, prompt sections, and the
- * OpenWebUI ingest adapter. No DI framework - callers pass the db and the
- * optional embed/rerank hooks once.
- */
-export * from "./ingest/ingest";
-
 /** Construction options for {@link createRagService}. */
 export interface RagServiceOptions {
   db: Kysely<DB>;

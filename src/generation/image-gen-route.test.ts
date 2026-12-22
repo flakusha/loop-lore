@@ -861,6 +861,47 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
       await db.destroy();
     }
   });
+
+  it("links a message-only request to the chat the message belongs to", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await db.insertInto("users",).values({
+        id: "test-user",
+        username: "test-user",
+        display_name: "Test User",
+        role: "solo",
+        status: "active",
+        settings: "{}",
+      },).execute();
+
+      await insertChats(db, "Message-only chat", "test-user", { id: "chat-2", } as never,);
+      await insertActors(db, "Linked User", {
+        id: "linked-actor-2",
+        user_id: "test-user",
+        owner_id: "test-user",
+      } as never,);
+
+      await insertMessages(db, "chat-2", "linked-actor-2", MessageRole.Assistant, "hello", {
+        id: "msg-2",
+      },);
+
+      const res = await handleImageGeneration(
+        makeBody({ prompt: "message-only", messageId: "msg-2", },),
+        db,
+        "test-user",
+      );
+
+      expect(res.status,).toBe(200,);
+      expect(persistGeneratedCalls,).toHaveLength(1,);
+      expect(persistGeneratedCalls[0]!.links,).toContainEqual({
+        entityType: "chat",
+        entityId: "chat-2",
+        label: "generated",
+      },);
+    } finally {
+      await db.destroy();
+    }
+  });
 },);
 
 describeOrSkip("handleImageGeneration — comfyUiFirst routing", () => {
@@ -1384,6 +1425,39 @@ describeOrSkip("handleImageGeneration — discard on cancel", () => {
       generateCancel = generation.cancel;
 
       const res = await handleImageGeneration(makeBody({ chatId, },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(await res.json(),).toEqual({ error: "Generation cancelled", status: 409, },);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      generateCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
+      await db.destroy();
+    }
+  });
+
+  it("409s a message-only request when the message's chat is cancelled mid-generation", async () => {
+    persistGeneratedCalls.length = 0;
+    stubDiscoveryProbesHealthy();
+    const chatId = randomUUID();
+    const messageId = randomUUID();
+    const actorId = randomUUID();
+    const userId = "discard-message-only-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+
+    try {
+      await insertActors(db, "Discard Actor", {
+        id: actorId,
+        user_id: userId,
+        owner_id: userId,
+      } as never,);
+
+      await insertMessages(db, chatId, actorId, MessageRole.Assistant, "hello", { id: messageId, },);
+
+      generateCancel = generation.cancel;
+
+      const res = await handleImageGeneration(makeBody({ messageId, },), db, userId,);
       expect(res.status,).toBe(409,);
       expect(await res.json(),).toEqual({ error: "Generation cancelled", status: 409, },);
       expect(persistGeneratedCalls,).toHaveLength(0,);

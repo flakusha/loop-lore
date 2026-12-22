@@ -14,10 +14,12 @@
  */
 import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
+import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
 import { type AudioVoice, listAudioProviders, } from "./audio/types";
+import { refuseIfStorageFull, } from "./route-guards";
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /** Max prompt length accepted per request. */
@@ -115,6 +117,17 @@ export async function handleAudioGeneration(
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
+
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(seconds * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
 
   // A voice request or explicit tts subtype: without a provider, prefer a
   // registered TTS provider over the ambient/music order (ComfyUI → local).
