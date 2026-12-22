@@ -109,6 +109,33 @@ describe("handleAmbientGeneration", () => {
     expect((await handleAmbientGeneration({ tags: ["rain",], intensity: -1, }, db, ownerId,)).status,).toBe(400,);
   });
 
+  test("400s on non-numeric or non-finite numeric fields", async () => {
+    for (
+      const extra of [
+        { duration_sec: "30", },
+        { duration_sec: Number.NaN, },
+        { intensity: Number.POSITIVE_INFINITY, },
+        { seed: "rain", },
+        { seed: Number.NaN, },
+      ]
+    ) {
+      const res = await handleAmbientGeneration({ tags: ["rain",], ...extra, }, db, ownerId,);
+      expect(res.status,).toBe(400,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toContain("Invalid request field",);
+    }
+  });
+
+  test("400s on a non-object body and non-array tags", async () => {
+    for (const body of [null, undefined, 42, "rain", [],] as unknown[]) {
+      const res = await handleAmbientGeneration(body, db, ownerId,);
+      expect(res.status,).toBe(400,);
+    }
+
+    const badTags = await handleAmbientGeneration({ tags: "rain", }, db, ownerId,);
+    expect(badTags.status,).toBe(400,);
+  });
+
   test("403s when the caller has no access to the linked chat", async () => {
     const res = await handleAmbientGeneration({ tags: ["rain",], chatId, }, db, strangerId,);
     expect(res.status,).toBe(403,);

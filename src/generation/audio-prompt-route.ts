@@ -16,7 +16,8 @@ import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
 import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
+import { validateAudioGenNumericBody, } from "./audio-gen-body";
+import { beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
 import { type AudioVoice, listAudioProviders, } from "./audio/types";
 import { refuseIfStorageFull, } from "./route-guards";
@@ -90,6 +91,14 @@ export async function handleAudioGeneration(
   if (ctx instanceof Response) { return ctx; }
   const { req, db, discard, } = ctx;
 
+  const bodyCheck = validateAudioGenNumericBody(body,);
+  if (!bodyCheck.ok) {
+    return Response.json(
+      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { status: 400, },
+    );
+  }
+
   const prompt = typeof req.prompt === "string" ? req.prompt.trim() : "";
   if (!prompt || prompt.length > MAX_PROMPT) {
     return Response.json(
@@ -107,12 +116,6 @@ export async function handleAudioGeneration(
   }
 
   const seconds = req.seconds ?? DEFAULT_SECONDS;
-  if (!Number.isFinite(seconds,) || seconds < 1 || seconds > AUDIO_MAX_SECONDS) {
-    return Response.json(
-      { error: `seconds must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
-      { status: 400, },
-    );
-  }
 
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
@@ -176,7 +179,7 @@ export async function handleAudioGeneration(
   const request = {
     prompt,
     seconds: Math.round(seconds,),
-    seed: typeof req.seed === "number" && Number.isFinite(req.seed,) ? req.seed : undefined,
+    seed: req.seed,
     workflow,
     ...(voice ? { voice, } : {}),
   };

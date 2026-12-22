@@ -78,6 +78,26 @@ describe("handleAudioGeneration", () => {
     expect((await handleAudioGeneration({ prompt: "thunder", seconds: 9_999, }, db, ownerId,)).status,).toBe(400,);
   });
 
+  test("400s on non-numeric or non-finite numeric fields", async () => {
+    for (
+      const extra of [{ seconds: "30", }, { seconds: Number.NaN, }, { seed: "1", }, {
+        seed: Number.POSITIVE_INFINITY,
+      },]
+    ) {
+      const res = await handleAudioGeneration({ prompt: "thunder", ...extra, }, db, ownerId,);
+      expect(res.status,).toBe(400,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toContain("Invalid request field",);
+    }
+  });
+
+  test("400s on a non-object body", async () => {
+    for (const body of [null, undefined, 42, "thunder", [],] as unknown[]) {
+      const res = await handleAudioGeneration(body, db, ownerId,);
+      expect(res.status,).toBe(400,);
+    }
+  });
+
   test("403s when the caller has no access to the linked chat", async () => {
     const res = await handleAudioGeneration({ prompt: "thunder", chatId, }, db, strangerId,);
     expect(res.status,).toBe(403,);

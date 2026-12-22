@@ -12,7 +12,8 @@ import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
 import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
-import { AUDIO_MAX_SECONDS, beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
+import { validateAudioGenNumericBody, } from "./audio-gen-body";
+import { beginAudioRoute, persistGeneratedAudio, } from "./audio-route-shared";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
 import { refuseIfStorageFull, } from "./route-guards";
@@ -56,7 +57,18 @@ export async function handleAmbientGeneration(
   if (ctx instanceof Response) { return ctx; }
   const { req, db, discard, } = ctx;
 
-  const tags = (req.tags ?? []).filter((t,): t is string => typeof t === "string" && t.trim().length > 0);
+  const bodyCheck = validateAudioGenNumericBody(body,);
+  if (!bodyCheck.ok) {
+    return Response.json(
+      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { status: 400, },
+    );
+  }
+
+  const tags = (Array.isArray(req.tags,) ? req.tags : []).filter((t,): t is string =>
+    typeof t === "string" && t.trim().length > 0
+  );
+
   if (tags.length === 0 || tags.length > MAX_TAGS) {
     return Response.json(
       { error: `tags must list 1..${MAX_TAGS} non-empty scene tags`, status: 400, },
@@ -65,16 +77,6 @@ export async function handleAmbientGeneration(
   }
 
   const durationSec = req.duration_sec ?? 30;
-  if (!Number.isFinite(durationSec,) || durationSec < 1 || durationSec > AUDIO_MAX_SECONDS) {
-    return Response.json(
-      { error: `duration_sec must be 1..${AUDIO_MAX_SECONDS}`, status: 400, },
-      { status: 400, },
-    );
-  }
-
-  if (req.intensity !== undefined && (!Number.isFinite(req.intensity,) || req.intensity < 0 || req.intensity > 1)) {
-    return Response.json({ error: "intensity must be 0..1", status: 400, }, { status: 400, },);
-  }
 
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
