@@ -2893,6 +2893,18 @@
       "api": "API"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "التدريب على المطالبات",
+        "retention": "الاحتفاظ",
+        "region": "منطقة المعالجة",
+        "regionNote": "لا تؤكد loop-lore منطقة معالجة؛ تحكم شروط المزود والنقطة النهائية المهيأة في مكان معالجة المطالبات. راجع رابط المصدر.",
+        "effectiveFrom": "الشروط سارية من",
+        "notStated": "غير مذكور",
+        "source": "المصدر",
+        "prohibited": "محظور",
+        "permitted": "مسموح",
+        "unknown": "غير معروف"
+      },
       "note": {
         "omp": "يعمل omp بمفاتيح API والمزودين المُهيّأين في omp نفسه — الوصول المباشر عبر API يُحاسب وفق شروط API للمزود لا وفق اتفاقية اشتراك.",
         "opencode": "يعمل opencode بمفاتيح API والمزودين المُهيّأين في opencode نفسه — الوصول المباشر عبر API يُحاسب وفق شروط API للمزود لا وفق اتفاقية اشتراك.",
@@ -2994,6 +3006,7 @@
       "openAdmin": "Open harness admin"
     },
     "use": {
+      "unknown": "غير معروف",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",

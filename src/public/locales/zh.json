@@ -2893,6 +2893,18 @@
       "api": "API"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "提示词训练",
+        "retention": "保留",
+        "region": "处理区域",
+        "regionNote": "loop-lore 不断言处理区域；提示词的处理位置由提供商条款和配置的端点决定。请查看来源链接。",
+        "effectiveFrom": "条款生效日期",
+        "notStated": "未说明",
+        "source": "来源",
+        "prohibited": "禁止",
+        "permitted": "允许",
+        "unknown": "未知"
+      },
       "note": {
         "omp": "omp 使用其自身配置的 API 密钥和服务商运行 — 直接 API 访问按服务商的 API 条款计费，而非订阅协议。",
         "opencode": "opencode 使用其自身配置的 API 密钥和服务商运行 — 直接 API 访问按服务商的 API 条款计费，而非订阅协议。",
@@ -2994,6 +3006,7 @@
       "openAdmin": "Open harness admin"
     },
     "use": {
+      "unknown": "未知",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",

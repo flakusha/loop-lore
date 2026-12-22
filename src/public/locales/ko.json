@@ -2893,6 +2893,18 @@
       "api": "API"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "프롬프트 학습",
+        "retention": "보존",
+        "region": "처리 리전",
+        "regionNote": "loop-lore는 처리 리전을 단정하지 않습니다. 프롬프트가 처리되는 위치는 공급자의 약관과 구성된 엔드포인트에 따릅니다. 출처 링크를 확인하세요.",
+        "effectiveFrom": "약관 시행일",
+        "notStated": "명시되지 않음",
+        "source": "출처",
+        "prohibited": "금지",
+        "permitted": "허용",
+        "unknown": "알 수 없음"
+      },
       "note": {
         "omp": "omp는 omp 자체에 구성된 API 키와 공급자로 실행됩니다 — 직접 API 접근은 구독 계약이 아닌 공급자의 API 약관에 따라 청구됩니다.",
         "opencode": "opencode는 opencode 자체에 구성된 API 키와 공급자로 실행됩니다 — 직접 API 접근은 구독 계약이 아닌 공급자의 API 약관에 따라 청구됩니다.",
@@ -2994,6 +3006,7 @@
       "openAdmin": "Open harness admin"
     },
     "use": {
+      "unknown": "알 수 없음",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",

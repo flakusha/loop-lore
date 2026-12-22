@@ -2893,6 +2893,18 @@
       "api": "API"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "プロンプトの学習利用",
+        "retention": "保持期間",
+        "region": "処理リージョン",
+        "regionNote": "loop-lore は処理リージョンを断定しません。プロンプトが処理される場所はプロバイダーの規約と設定されたエンドポイントに依存します。ソースリンクを確認してください。",
+        "effectiveFrom": "規約の有効開始日",
+        "notStated": "記載なし",
+        "source": "ソース",
+        "prohibited": "禁止",
+        "permitted": "許可",
+        "unknown": "不明"
+      },
       "note": {
         "omp": "ompはomp自体に設定されたAPIキーとプロバイダーで動作します — 直接APIアクセスはサブスクリプション契約ではなくプロバイダーのAPI規約に基づいて課金されます。",
         "opencode": "opencodeはopencode自体に設定されたAPIキーとプロバイダーで動作します — 直接APIアクセスはサブスクリプション契約ではなくプロバイダーのAPI規約に基づいて課金されます。",
@@ -2994,6 +3006,7 @@
       "openAdmin": "Open harness admin"
     },
     "use": {
+      "unknown": "不明",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",

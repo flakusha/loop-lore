@@ -61,6 +61,42 @@ describe("settingsWithAvailability", () => {
     // The RSI repo-access tier switch is a separate store, default off.
     expect(view.repoAccessEnabled,).toBe(false,);
   });
+
+  it("renders unknown data-use as unknown, never as prohibited", async () => {
+    mock.module("../../integrations/harness/availability", () => ({
+      ...REAL_AVAILABILITY,
+      probeHarnessCommand: () => Promise.resolve({ available: false, reason: "stub", },),
+    }),);
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [{ name: "codex-sub", command: ["codex", "acp",], harness: "codex", tiers: {}, },],
+    },);
+
+    const view = await settingsWithAvailability(false,);
+    const dataUse = view.profiles[0]!.dataUse!;
+    expect(dataUse.promptTraining,).toBe("unknown",);
+    expect(dataUse.promptTraining,).not.toBe("prohibited",);
+    expect(dataUse.regionNoteKey,).toBe("harness.tos.dataUse.regionNote",);
+    expect(dataUse.effectiveFrom,).toBeNull();
+  });
+
+  it("region note does not reorder or filter candidates", async () => {
+    mock.module("../../integrations/harness/availability", () => ({
+      ...REAL_AVAILABILITY,
+      probeHarnessCommand: () => Promise.resolve({ available: false, reason: "stub", },),
+    }),);
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [
+        { name: "omp-main", command: ["omp", "acp",], tiers: {}, },
+        { name: "codex-sub", command: ["codex", "acp",], harness: "codex", tiers: {}, },
+      ],
+    },);
+
+    const view = await settingsWithAvailability(false,);
+    expect(view.profiles.map((p,) => p.name),).toEqual(["omp-main", "codex-sub",],);
+    expect(view.profiles.every((p,) => p.dataUse?.regionNoteKey === "harness.tos.dataUse.regionNote"),).toBe(true,);
+  });
 });
 
 describe("unknownFlavor", () => {

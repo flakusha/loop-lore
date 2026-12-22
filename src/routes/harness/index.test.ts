@@ -354,6 +354,7 @@ describe("harnessRoutes", () => {
             tosGrayzoneAcknowledged: boolean;
             nonprogrammingTosAcknowledged: boolean;
             tosUses: Array<{ use: string }>;
+            dataUse: { promptTraining: string; regionNoteKey: string };
             enabled: boolean;
             fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
@@ -363,7 +364,10 @@ describe("harnessRoutes", () => {
 
       expect(body.enabled,).toBe(true,);
       expect(body.profiles,).toHaveLength(2,);
-      const { tosUses, ...profile } = body.profiles[0]!;
+      const { tosUses, dataUse, ...profile } = body.profiles[0]!;
+      // Read-only prompt data-use metadata: unknown stays unknown (never "safe").
+      expect(dataUse?.promptTraining,).toBe("unknown",);
+      expect(dataUse?.regionNoteKey,).toBe("harness.tos.dataUse.regionNote",);
       expect(profile,).toEqual({
         name: "omp-main",
         transport: "acp",

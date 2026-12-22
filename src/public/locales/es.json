@@ -2893,6 +2893,18 @@
       "api": "API"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "Entrenamiento con prompts",
+        "retention": "Retención",
+        "region": "Región de procesamiento",
+        "regionNote": "loop-lore no afirma una región de procesamiento; los términos del proveedor y el endpoint configurado determinan dónde se procesan los prompts. Consulta el enlace de la fuente.",
+        "effectiveFrom": "Términos vigentes desde",
+        "notStated": "no indicado",
+        "source": "Fuente",
+        "prohibited": "prohibido",
+        "permitted": "permitido",
+        "unknown": "desconocido"
+      },
       "note": {
         "omp": "omp se ejecuta con las claves API y proveedores configurados en el propio omp — el acceso directo por API se factura bajo los términos de API del proveedor, no bajo un acuerdo de suscripción.",
         "opencode": "opencode se ejecuta con las claves API y proveedores configurados en el propio opencode — el acceso directo por API se factura bajo los términos de API del proveedor, no bajo un acuerdo de suscripción.",
@@ -2994,6 +3006,7 @@
       "openAdmin": "Open harness admin"
     },
     "use": {
+      "unknown": "desconocido",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",

@@ -3347,6 +3347,7 @@
       "api": "API"
     },
     "use": {
+      "unknown": "unknown",
       "coding": "Coding",
       "chat": "Chat",
       "roleplay": "Roleplay",
@@ -3358,6 +3359,18 @@
       "denied": "not permitted"
     },
     "tos": {
+      "dataUse": {
+        "promptTraining": "Prompt training",
+        "retention": "Retention",
+        "region": "Processing region",
+        "regionNote": "loop-lore does not assert a processing region; the provider terms and the configured endpoint govern where prompts are processed. Check the source link.",
+        "effectiveFrom": "Terms effective",
+        "notStated": "not stated",
+        "source": "Source",
+        "prohibited": "prohibited",
+        "permitted": "permitted",
+        "unknown": "unknown"
+      },
       "note": {
         "omp": "omp runs with the API keys and providers configured in omp itself — direct API access is billed under the provider's API terms, not a subscription agreement.",
         "opencode": "opencode runs with the API keys and providers configured in opencode itself — direct API access is billed under the provider's API terms, not a subscription agreement.",

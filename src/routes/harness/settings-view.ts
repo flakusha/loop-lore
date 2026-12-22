@@ -23,6 +23,8 @@ import {
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
 import {
   HARNESS_PROVIDER_TOS,
+  providerTosDataUse,
+  type ProviderTosDataUseView,
   providerTosInfo,
   providerTosRestriction,
   TOS_MATRIX_VERSION,
@@ -49,6 +51,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   tosGrayzoneAcknowledged: boolean;
   nonprogrammingTosAcknowledged: boolean;
   tosUses: HarnessUseSettingsView[];
+  dataUse: ProviderTosDataUseView;
   enabled: boolean;
   fileCommandRequired: boolean;
 } {
@@ -66,6 +69,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
     nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
     tosUses: [...p.tosUses,],
+    dataUse: providerTosDataUse(p.flavor, p.authMode,),
     enabled: p.enabled,
     fileCommandRequired: p.fileCommandRequired,
   };

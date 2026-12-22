@@ -287,3 +287,44 @@ export function providerTosApplicability(
 export function providerTosRestriction(flavor?: string, authMode?: TosAuthMode,): TosRestriction {
   return deriveTosRestriction(providerTosApplicability(flavor, entitlementForAuthMode(authMode,),),);
 }
+
+/**
+ * Locale key for the processing-region caveat. loop-lore ships no per-provider
+ * region claim: the provider terms and the configured endpoint govern where a
+ * prompt is processed, so the admin view links the row source instead of
+ * asserting a region.
+ */
+export const PROVIDER_TOS_REGION_NOTE_KEY = "harness.tos.dataUse.regionNote";
+
+/** Read-only prompt data-use metadata for the admin view (never gates). */
+export type ProviderTosDataUseView = {
+  promptTraining: ProviderTosApplicability["dataUse"]["promptTraining"];
+  retention: string | null;
+  regionNoteKey: string;
+  effectiveFrom: string | null;
+  checkedAt: string;
+  sourceUrl: string | null;
+  confidence: ProviderTosApplicability["dataUse"]["provenance"]["confidence"];
+  sourceKind: ProviderTosApplicability["dataUse"]["provenance"]["sourceKind"];
+};
+
+/**
+ * Prompt data-use metadata for one flavor x auth mode. Display-only: callers
+ * must not route on it, and an `unknown` classification stays `unknown`.
+ * @param flavor - profile harness flavor, when set
+ * @param authMode - proven auth mode, when the caller can prove one
+ * @returns the read-only metadata the admin panel renders
+ */
+export function providerTosDataUse(flavor?: string, authMode?: TosAuthMode,): ProviderTosDataUseView {
+  const dataUse = providerTosApplicability(flavor, entitlementForAuthMode(authMode,),).dataUse;
+  return {
+    promptTraining: dataUse.promptTraining,
+    retention: dataUse.retention ?? null,
+    regionNoteKey: PROVIDER_TOS_REGION_NOTE_KEY,
+    effectiveFrom: dataUse.provenance.effectiveFrom ?? null,
+    checkedAt: dataUse.provenance.checkedAt,
+    sourceUrl: dataUse.provenance.sourceUrl ?? null,
+    confidence: dataUse.provenance.confidence,
+    sourceKind: dataUse.provenance.sourceKind,
+  };
+}

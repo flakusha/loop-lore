@@ -225,6 +225,21 @@ export const HarnessUseSettingsSchema = Type.Object({
 /** Static view of {@link HarnessUseSettingsSchema} for typed row shaping. */
 export type HarnessUseSettingsView = Static<typeof HarnessUseSettingsSchema>;
 
+/** Read-only prompt data-use metadata shown in the admin ToS table (never a gate). */
+export const HarnessDataUseSchema = Type.Object({
+  promptTraining: Type.Union([Type.Literal("prohibited",), Type.Literal("permitted",), Type.Literal("unknown",),],),
+  retention: Type.Union([Type.String(), Type.Null(),],),
+  regionNoteKey: Type.String(),
+  effectiveFrom: Type.Union([Type.String(), Type.Null(),],),
+  checkedAt: Type.String(),
+  sourceUrl: Type.Union([Type.String(), Type.Null(),],),
+  confidence: Type.String(),
+  sourceKind: Type.String(),
+},);
+
+/** Static view of {@link HarnessDataUseSchema} for typed row shaping. */
+export type HarnessDataUseView = Static<typeof HarnessDataUseSchema>;
+
 /**
  * One configured profile of `GET /api/v1/harness/settings`, decorated with
  * the static provider ToS matrix (`integrations/harness/provider-tos.ts`):
@@ -252,6 +267,8 @@ export const HarnessProfileSettingsSchema = Type.Object({
   nonprogrammingTosAcknowledged: Type.Optional(Type.Boolean(),),
   /** Per-use ToS checklist; optional for cached clients. */
   tosUses: Type.Optional(Type.Array(HarnessUseSettingsSchema,),),
+  /** Read-only prompt data-use metadata; optional for cached clients. */
+  dataUse: Type.Optional(HarnessDataUseSchema,),
   /** Admin activation intent; a DB-only profile stays disabled. */
   enabled: Type.Optional(Type.Boolean(),),
   /** True when the name has no file-backed command — draft, never dispatchable. */
