@@ -17,6 +17,7 @@ import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } fro
 import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
 import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
 import { loadInstanceEnvFile, } from "./instance-env";
+import { seedInstanceEnvFile, } from "./instance-env-seed";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
@@ -143,6 +144,13 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
         cause: error,
       },);
     }
+  }
+
+  // 4.5. Auto-seed per-instance env file before overrides
+  if (!options?.skipFirstBootPromotion) {
+    seedInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, }, config, {
+      skipFirstBootPromotion: false,
+    },);
   }
 
   // 5. Apply env var overrides — highest priority
