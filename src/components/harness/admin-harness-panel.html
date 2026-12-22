@@ -581,6 +581,8 @@
     -->
     <div
       x-show="harnessRepoAccessModalOpen"
+      x-trap-close="declineHarnessRepoAccess"
+      x-trap="harnessRepoAccessModalOpen"
       @keydown.escape.window="declineHarnessRepoAccess()"
       style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 1000"
       role="dialog"

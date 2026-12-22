@@ -826,6 +826,11 @@ describe("focus.ts logic (fake DOM)", () => {
         close: "cancelHarnessProfileDelete",
       },
       {
+        file: "components/harness/admin-harness-panel.html",
+        trap: "harnessRepoAccessModalOpen",
+        close: "declineHarnessRepoAccess",
+      },
+      {
         file: "components/chat/message-list/_improve-preview-dialog.html",
         trap: "_improvePreview",
         close: "rejectImprovePreview",
@@ -856,6 +861,15 @@ describe("focus.ts logic (fake DOM)", () => {
         expect(html,).toContain(`x-trap-close="${close}"`,);
         expect(html,).toContain(`x-trap="${trap}"`,);
         expect(html.indexOf(`x-trap-close="${close}"`,),).toBeLessThan(html.indexOf(`x-trap="${trap}"`,),);
+      }
+    });
+
+    it("adopted and method-close modal templates expose dialog a11y attrs", () => {
+      const files = new Set([...ADOPTED, ...METHOD_CLOSE,].map(({ file, },) => file,),);
+      for (const file of files) {
+        const html = read(file,);
+        expect(html,).toContain('role="dialog"',);
+        expect(html,).toContain('aria-modal="true"',);
       }
     });
   });
