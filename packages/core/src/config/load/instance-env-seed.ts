@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { resolveInstanceSlugOrNull, resolveStateRoot, type ServerBind, type StateEnv, } from "../state-dir";
+import { INSTANCE_ENV_FILE, parseInstanceEnvContent, } from "./instance-env";
+
+export interface SeedOptions {
+  skipFirstBootPromotion?: boolean;
+  config?: {
+    auth?: {
+      required?: boolean;
+      jwtSecret?: string;
+      csrfSecret?: string;
+      adminUsername?: string;
+      adminPassword?: string;
+    };
+    encryption?: { enabled?: boolean };
+  };
+}
+
+export function seedInstanceEnvFile(
+  env: StateEnv = process.env,
+  server?: ServerBind,
+  config?: SeedOptions["config"],
+  options?: SeedOptions,
+): string[] {
+  if (options?.skipFirstBootPromotion) { return []; }
+  const slug = resolveInstanceSlugOrNull(env, server,);
+  if (slug === null) { return []; }
+  const root = resolveStateRoot(env,);
+  const instanceDir = path.join(root, slug,);
+  const authRequired = env.AUTH_REQUIRED === "true" || config?.auth?.required === true;
+  const encryptionEnabled = env.ENCRYPTION_ENABLED === "true" || config?.encryption?.enabled === true;
+
+  const required: string[] = [];
+  if (authRequired) {
+    required.push("AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",);
+  }
+  if (encryptionEnabled) { required.push("SERVER_ENCRYPTION_KEY",); }
+  if (required.length === 0) { return []; }
+
+  const filePath = path.join(instanceDir, INSTANCE_ENV_FILE,);
+  let existingContent = "";
+  const existing = new Map<string, string>();
+  try {
+    existingContent = fs.readFileSync(filePath, "utf8",);
+    for (const { key, value, } of parseInstanceEnvContent(existingContent,)) { existing.set(key, value,); }
+  } catch {}
+
+  const toSeed: Array<{ key: string; value: string }> = [];
+  for (const key of required) {
+    if (env[key] !== undefined && env[key] !== "") { continue; }
+    const cfgVal = configValue(config, key,);
+    if (cfgVal) { continue; }
+    const fileVal = existing.get(key,);
+    if (fileVal !== undefined && fileVal.trim() !== "") { continue; }
+    let value = "";
+    if (key === "AUTH_JWT_SECRET" || key === "AUTH_CSRF_SECRET") {
+      value = crypto.randomBytes(48,).toString("base64",);
+    } else if (key === "AUTH_ADMIN_USERNAME") { value = "admin"; }
+    else if (key === "AUTH_ADMIN_PASSWORD") { value = crypto.randomBytes(24,).toString("base64",); }
+    else if (key === "SERVER_ENCRYPTION_KEY") { value = crypto.randomBytes(32,).toString("hex",); }
+    toSeed.push({ key, value, },);
+  }
+  if (toSeed.length === 0) { return []; }
+
+  try {
+    fs.mkdirSync(instanceDir, { recursive: true, mode: 0o700, },);
+  } catch {}
+
+  const lines: string[] = [];
+  if (existingContent.trim() === "") {
+    lines.push("# Auto-seeded by loop-lore on first start (mode 0600). Edit or delete freely.",);
+    lines.push("# Missing keys are filled on next boot; existing values are never overwritten.",);
+  } else {
+    lines.push(existingContent.trimEnd(),);
+    lines.push("",);
+    lines.push("# auto-seeded",);
+  }
+  for (const { key, value, } of toSeed) { lines.push(`${key}=${value}`,); }
+  lines.push("",);
+  const tmp = filePath + ".tmp";
+  fs.writeFileSync(tmp, lines.join("\n",), { mode: 0o600, },);
+  try {
+    fs.chmodSync(tmp, 0o600,);
+  } catch {}
+  fs.renameSync(tmp, filePath,);
+  try {
+    fs.chmodSync(filePath, 0o600,);
+  } catch {}
+
+  for (const { key, value, } of toSeed) {
+    if (env[key] === undefined || env[key] === "") { env[key] = value; }
+  }
+  return toSeed.map((x,) => x.key);
+}
+
+function configValue(config: SeedOptions["config"], key: string,): string | undefined {
+  if (!config) { return undefined; }
+  if (key === "AUTH_JWT_SECRET") { return config.auth?.jwtSecret; }
+  if (key === "AUTH_CSRF_SECRET") { return config.auth?.csrfSecret; }
+  if (key === "AUTH_ADMIN_USERNAME") { return config.auth?.adminUsername; }
+  if (key === "AUTH_ADMIN_PASSWORD") { return config.auth?.adminPassword; }
+  return undefined;
+}
