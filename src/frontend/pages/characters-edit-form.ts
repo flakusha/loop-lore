@@ -286,7 +286,7 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement, targetId 
   const file = input.files?.[0];
   if (!file) { return; }
   if (file.type && !file.type.startsWith("audio/",)) {
-    showToast("error", "Voice sample must be an audio file",);
+    showToast("error", t("toasts.voiceMustBeAudio",),);
     return;
   }
 
@@ -296,7 +296,7 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement, targetId 
   try {
     const res = await feFetch("/api/v1/assets", { method: "POST", body: formData, },);
     if (!res.ok) {
-      showToast("error", "Voice sample upload failed",);
+      showToast("error", t("toasts.voiceUploadFailed",),);
       return;
     }
 
@@ -307,10 +307,10 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement, targetId 
     const removeFlag = document.querySelector<HTMLInputElement>("#char-voice-remove",);
     if (removeFlag) { removeFlag.value = ""; }
     const hint = document.querySelector<HTMLElement>(`#${targetId}-hint`,);
-    if (hint) { hint.textContent = `Selected: ${file.name} — attach on save`; }
-    showToast("success", "Voice sample uploaded — save to apply",);
+    if (hint) { hint.textContent = t("toasts.voiceSelectedApply", { name: file.name, },); }
+    showToast("success", t("toasts.voiceUploadedApply",),);
   } catch {
-    showToast("error", "Voice sample upload failed",);
+    showToast("error", t("toasts.voiceUploadFailed",),);
   }
 };
 

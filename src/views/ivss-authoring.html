@@ -10,7 +10,7 @@
 <div class="app-layout">
   <main class="main-content" x-data="ivssAuthoring()" x-init="init()">
     <p x-show="error" x-text="error" class="error-message" role="alert"></p>
-    <p x-show="busy">Working…</p>
+    <p x-show="busy" aria-live="polite">Working…</p>
 
     <section>
       <h2>Scenarios</h2>

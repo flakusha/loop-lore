@@ -361,6 +361,7 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
   },
   "admin": {
+    "configurationTitle": "التكوين",
     "title": "Administration",
     "users": "Users",
     "models": "Models",
@@ -2221,6 +2222,12 @@
     "sort": "Sort"
   },
   "toasts": {
+    "voiceMustBeAudio": "يجب أن يكون نمط الصوت ملف صوتي",
+    "voiceUploadFailed": "فشل تحميل نمط الصوت",
+    "voiceSelectedApply": "تم التحديد",
+    "voiceUploadedApply": " {name} — سيُرفق عند الحفظ",
+    "voiceRemovedApply": "تم تحميل نمط الصوت — احفظ للتطبيق",
+    "chooseFromGallery": "تمت إزالة نمط الصوت — احفظ للتطبيق:اختر من المعرض",
     "authorNoteSaved": "تم حفظ ملاحظة المؤلف",
     "authorNoteCleared": "تم مسح ملاحظة المؤلف",
     "failedSaveAuthorNote": "فشل حفظ ملاحظة المؤلف",

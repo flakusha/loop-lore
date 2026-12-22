@@ -12,25 +12,30 @@
     >
       ☰
     </button>
-    <h1 class="title" data-testid="config-title" x-text="role === 'admin' ? 'Configuration' : 'Preferences'"></h1>
+    <h1
+      class="title"
+      data-testid="config-title"
+      x-text="role === 'admin' ? t('admin.configurationTitle') : t('settings.preferences')"
+    >
+    </h1>
     <div class="actions">
       <span
         x-show="saveState === 'saved'"
         data-testid="config-saved"
         style="font-size: 12px; color: var(--color-success, #2e7d32); margin-right: var(--space-3)"
-      >Saved</span>
+      ><span x-text="t('settings.saved')"></span></span>
       <span
         x-show="saveState === 'saving'"
         data-testid="config-saving"
         style="font-size: 12px; color: var(--text-secondary); margin-right: var(--space-3)"
-      >Saving…</span>
+      ><span x-text="t('common.saving')"></span></span>
       <button
         class="btn btn-primary"
         @click="saveAll()"
         :disabled="!dirty || saveState === 'saving'"
         data-testid="save-config"
+        x-text="t('common.save')"
       >
-        Save
       </button>
     </div>
   </header>
@@ -40,7 +45,7 @@
       <div class="chat-area" style="max-width: 1100px; margin: 0 auto; width: 100%">
         <div x-show="loading" class="empty-state" style="padding: var(--space-12)" data-testid="config-loading">
           <div class="icon">⏳</div>
-          <div class="title">Loading configuration...</div>
+          <div class="title" x-text="t('admin.loadingConfiguration')"></div>
         </div>
 
         <div

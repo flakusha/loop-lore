@@ -361,6 +361,7 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
   },
   "admin": {
+    "configurationTitle": "Configuração",
     "title": "Administration",
     "users": "Users",
     "models": "Models",
@@ -2221,6 +2222,12 @@
     "sort": "Sort"
   },
   "toasts": {
+    "voiceMustBeAudio": "A amostra de voz deve ser um ficheiro de áudio",
+    "voiceUploadFailed": "Falha ao carregar a amostra de voz",
+    "voiceSelectedApply": "Selecionado",
+    "voiceUploadedApply": " {name} — anexado ao guardar",
+    "voiceRemovedApply": "Amostra de voz carregada — guarde para aplicar",
+    "chooseFromGallery": "Amostra de voz removida — guarde para aplicar:Escolher da galeria",
     "authorNoteSaved": "Nota do autor salva",
     "authorNoteCleared": "Nota do autor apagada",
     "failedSaveAuthorNote": "Falha ao salvar a nota do autor",

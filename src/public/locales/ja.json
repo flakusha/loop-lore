@@ -361,6 +361,7 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
   },
   "admin": {
+    "configurationTitle": "設定",
     "title": "Administration",
     "users": "Users",
     "models": "Models",
@@ -2221,6 +2222,12 @@
     "sort": "Sort"
   },
   "toasts": {
+    "voiceMustBeAudio": "ボイスサンプルは音声ファイルである必要があります",
+    "voiceUploadFailed": "ボイスサンプルのアップロードに失敗しました",
+    "voiceSelectedApply": "選択",
+    "voiceUploadedApply": " {name} — 保存時に添付されます",
+    "voiceRemovedApply": "ボイスサンプルをアップロードしました — 保存して適用してください",
+    "chooseFromGallery": "ボイスサンプルを削除しました — 保存して適用してください:ギャラリーから選択",
     "authorNoteSaved": "作者ノートを保存しました",
     "authorNoteCleared": "作者ノートをクリアしました",
     "failedSaveAuthorNote": "作者ノートの保存に失敗しました",

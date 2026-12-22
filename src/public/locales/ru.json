@@ -361,6 +361,7 @@
     "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
   },
   "admin": {
+    "configurationTitle": "Конфигурация",
     "title": "Administration",
     "users": "Users",
     "models": "Models",
@@ -2221,6 +2222,12 @@
     "sort": "Sort"
   },
   "toasts": {
+    "voiceMustBeAudio": "Голосовой образец должен быть аудиофайлом",
+    "voiceUploadFailed": "Не удалось загрузить голосовой образец",
+    "voiceSelectedApply": "Выбрано",
+    "voiceUploadedApply": " {name} — будет прикреплено при сохранении",
+    "voiceRemovedApply": "Голосовой образец загружен — сохраните, чтобы применить",
+    "chooseFromGallery": "Голосовой образец удалён — сохраните, чтобы применить:Выбрать из галереи",
     "authorNoteSaved": "Авторская заметка сохранена",
     "authorNoteCleared": "Авторская заметка очищена",
     "failedSaveAuthorNote": "Не удалось сохранить авторскую заметку",

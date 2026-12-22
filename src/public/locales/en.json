@@ -445,6 +445,7 @@
     "backupConfirmRequired": "Recovery requires explicit confirmation."
   },
   "admin": {
+    "configurationTitle": "Configuration",
     "title": "Administration",
     "dashboard": "Admin Dashboard",
     "users": "Users",
@@ -2363,6 +2364,12 @@
     }
   },
   "toasts": {
+    "voiceMustBeAudio": "Voice sample must be an audio file",
+    "voiceUploadFailed": "Voice sample upload failed",
+    "voiceSelectedApply": "Selected",
+    "voiceUploadedApply": " {name} — attach on save",
+    "voiceRemovedApply": "Voice sample uploaded — save to apply",
+    "chooseFromGallery": "Voice sample removed — save to apply:Choose from gallery",
     "authorNoteSaved": "Author's note saved",
     "authorNoteCleared": "Author's note cleared",
     "failedSaveAuthorNote": "Failed to save author's note",
