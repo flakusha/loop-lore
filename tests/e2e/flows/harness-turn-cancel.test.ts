@@ -59,7 +59,7 @@ function registerControllableTurn(input: {
     chatId: input.chatId ?? CHAT_ID,
     userId: input.userId,
     actorId: input.actorId ?? ACTOR_ID,
-    command: "fake",
+    profile: "omp",
     entry,
     resolvedProfile: input.resolvedProfile,
     cancelShared: input.cancelShared ?? (async () => {}),

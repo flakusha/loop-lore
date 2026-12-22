@@ -18,7 +18,6 @@ import {
   FILTER_STATUS,
   formatChatRow,
   formatJoinableRow,
-  JOINING_STATUS,
   loadChats,
   NO_CHATS_MESSAGE,
   OPEN_BY_ID_STATUS,

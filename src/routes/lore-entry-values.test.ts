@@ -156,7 +156,7 @@ describe("loreEntryConfig", () => {
   });
 
   it("omits worldId on the world surface and passes the ownership check through", () => {
-    const check = () => true;
+    const check = async (): Promise<boolean> => true;
     const worldConfig = loreEntryConfig({
       parentPrefix: "worlds",
       parentParam: "worldId",
@@ -183,11 +183,24 @@ describe("loreEntryConfig", () => {
   });
 
   it("guards writes against invalid reveal-condition JSON", async () => {
-    expect(await actorConfig.writeGuard!({ body: { revealCondition: '{"keywords":["x"]}', }, },),).toEqual({
+    expect(
+      await actorConfig.writeGuard!({
+        body: { revealCondition: '{"keywords":["x"]}', },
+        existing: null,
+        userId: null,
+        userRole: null,
+      },),
+    ).toEqual({
       ok: true,
     },);
 
-    const rejected = await actorConfig.writeGuard!({ body: { revealCondition: "not-json", }, },);
+    const rejected = await actorConfig.writeGuard!({
+      body: { revealCondition: "not-json", },
+      existing: null,
+      userId: null,
+      userRole: null,
+    },);
+
     expect(rejected.ok,).toBe(false,);
   });
 

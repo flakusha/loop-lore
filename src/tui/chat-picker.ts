@@ -56,6 +56,17 @@ export interface ChatListEnvelope {
   data: ChatSummary[];
 }
 
+/** One row of GET /api/v1/chats/joinable, narrowed to what the picker renders. */
+export interface JoinableChatSummary {
+  chatId: string;
+  chatName: string;
+  participantCount: number;
+  lastActiveAt: string | null;
+}
+
+/** Active chat list source in the picker. */
+export type ChatPickerMode = "mine" | "joinable";
+
 /** Result of a chat-list fetch, mirroring the harness API module. */
 export type ChatListResult =
   | { ok: true; data: ChatSummary[] }
@@ -836,17 +847,26 @@ export class ChatPicker implements Component, Focusable {
     this.loading = true;
     this.requestRender();
     const mode = this.mode;
-    const result = mode === "joinable"
-      ? await loadJoinableChats(this.sessionToken,)
-      : await loadChats(this.sessionToken,);
+    let chats: ChatSummary[] = [];
+    let joinable: JoinableChatSummary[] = [];
+    let failure: string | null = null;
+    if (mode === "joinable") {
+      const result = await loadJoinableChats(this.sessionToken,);
+      if (result.ok) { joinable = result.data; }
+      else { failure = result.error; }
+    } else {
+      const result = await loadChats(this.sessionToken,);
+      if (result.ok) { chats = result.data; }
+      else { failure = result.error; }
+    }
 
     if (!this.visibleFlag || seq !== this.loadSeq || mode !== this.mode) { return; }
     this.loading = false;
-    if (!result.ok) {
+    if (failure !== null) {
       this.chats = [];
       this.joinable = [];
       this.rows = [];
-      this.failure = `Failed to load chats: ${result.error}`;
+      this.failure = `Failed to load chats: ${failure}`;
       if (
         this.pendingName === null && this.prompt === null && this.idField === null && !this.creating && !this.joining
       ) {
@@ -859,13 +879,8 @@ export class ChatPicker implements Component, Focusable {
     }
 
     this.failure = null;
-    if (mode === "joinable") {
-      this.joinable = (result as JoinableChatListResult).data;
-      this.chats = [];
-    } else {
-      this.chats = (result as ChatListResult).data;
-      this.joinable = [];
-    }
+    this.chats = chats;
+    this.joinable = joinable;
 
     this.rebuildRows();
     this.resetFooter();

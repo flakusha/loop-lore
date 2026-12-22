@@ -107,6 +107,7 @@ describe("local llama-swap proxy", () => {
 
   test.skipIf(!HEALTHY,)("presence: proxy answers /health, /running and lists known models", async () => {
     const health = await probe("/health",);
+    if (!health) { throw new Error("expected healthy llama-swap proxy",); }
     expect(health.ok,).toBe(true,);
 
     const running = await probe("/running",);

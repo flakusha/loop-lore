@@ -19,6 +19,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { createInFlightEntry, registerChild, } from "../../async/in-flight-registry";
 import { type InFlightEntry, } from "../../async/in-flight-registry";
+import { type UserRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { registerLiveHarnessTurn, } from "../../integrations/harness/live-turns";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -36,7 +37,7 @@ function uid(what: string,): string {
 }
 
 /** Insert one user with the given role; only id/role matter to the cancel. */
-async function insertUser(id: string, role: string,): Promise<void> {
+async function insertUser(id: string, role: UserRole,): Promise<void> {
   await fixture.db.insertInto("users",).values({
     id,
     username: `u-${id}`,

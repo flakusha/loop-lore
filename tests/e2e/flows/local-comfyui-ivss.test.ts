@@ -72,6 +72,7 @@ const CAN_RENDER = LIVE && WORKFLOW !== "" && HEALTHY;
 describe("local ComfyUI via llama-swap", () => {
   test.skipIf(!HEALTHY,)("presence: proxy is healthy and advertises comfyui_auto", async () => {
     const health = await probe("/health",);
+    if (!health) { throw new Error("expected healthy llama-swap proxy",); }
     expect(health.ok,).toBe(true,);
 
     const models = await probe("/v1/models",);
