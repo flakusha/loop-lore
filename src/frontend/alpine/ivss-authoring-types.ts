@@ -188,6 +188,8 @@ export interface IvssAuthoringState {
   addFragment(sceneId: string, shotId: string | null,): Promise<void>;
   /** Shots of one scene — the fragment shot select lists only these. */
   shotsFor(sceneId: string,): IvssShot[];
+  /** Scene change invalidates the previously picked shot. */
+  onFragmentSceneChange(): void;
   move(kind: IvssRowKind, id: string, delta: number,): Promise<void>;
   remove(kind: IvssRowKind, id: string,): Promise<void>;
 }
