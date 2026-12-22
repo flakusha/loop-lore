@@ -46,11 +46,25 @@ export function seedInstanceEnvFile(
   let existingContent = "";
   let filePresent = false;
   const existing = new Map<string, string>();
+  const existingNonBlank = new Map<string, string>();
   try {
     existingContent = fs.readFileSync(filePath, "utf8",);
     filePresent = true;
-    for (const { key, value, } of parseInstanceEnvContent(existingContent,)) { existing.set(key, value,); }
+    for (const { key, value, } of parseInstanceEnvContent(existingContent,)) {
+      if (!existing.has(key,)) { existing.set(key, value,); }
+      if (value.trim() !== "" && !existingNonBlank.has(key,)) { existingNonBlank.set(key, value,); }
+    }
   } catch {}
+
+  // Adopt non-blank file values for required keys so a re-boot reuses them
+  // instead of regenerating (validateAuthSafety runs before the loader).
+  // Process env and config values still win; nothing is written here.
+  for (const key of required) {
+    if (env[key] !== undefined && env[key] !== "") { continue; }
+    if (configValue(config, key,)) { continue; }
+    const adopted = existingNonBlank.get(key,);
+    if (adopted !== undefined) { env[key] = adopted; }
+  }
 
   const toSeed: Array<{ key: string; value: string }> = [];
   for (const key of required) {
@@ -86,14 +100,12 @@ export function seedInstanceEnvFile(
   } else {
     const srcLines = existingContent.replace(/\n$/, "",).split("\n",);
     for (const line of srcLines) {
-      const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=/,);
-      if (m && m[1] && toSeedMap.has(m[1],)) {
-        const cur = line.split("=", 2,)[1] ?? "";
-        if (cur.trim() === "") {
-          lines.push(`${m[1]}=${toSeedMap.get(m[1],)!}`,);
-          handled.add(m[1]!,);
-          continue;
-        }
+      const entry = parseInstanceEnvContent(line,)[0];
+      const key = entry?.key;
+      if (entry && key && toSeedMap.has(key,) && entry.value.trim() === "" && !existingNonBlank.has(key,)) {
+        lines.push(`${key}=${toSeedMap.get(key,)!}`,);
+        handled.add(key,);
+        continue;
       }
       lines.push(line,);
     }
@@ -145,7 +157,10 @@ export function seedInstanceEnvFile(
   try {
     finalContent = fs.readFileSync(filePath, "utf8",);
   } catch {}
-  const finalValues = new Map(parseInstanceEnvContent(finalContent,).map((x,) => [x.key, x.value,]),);
+  const finalValues = new Map<string, string>();
+  for (const { key, value, } of parseInstanceEnvContent(finalContent,)) {
+    if (!finalValues.has(key,)) { finalValues.set(key, value,); }
+  }
   for (const key of required) {
     const value = finalValues.get(key,);
     if (value !== undefined && value.trim() !== "" && (env[key] === undefined || env[key] === "")) {

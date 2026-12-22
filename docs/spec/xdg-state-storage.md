@@ -104,15 +104,23 @@ admin:
 - When encryption is opted in (`ENCRYPTION_ENABLED=true` or
   `encryption.enabled=true`): `SERVER_ENCRYPTION_KEY`.
 
-Precedence is unchanged: explicit process env > config-file values > file
-values > defaults. Seeding only fills gaps:
+Precedence for the seeded keys: explicit process env > config-file values >
+the instance `env` file > defaults. Seeding only fills gaps:
 
 - Process env and config-file values win; a key already set there is skipped.
+- Non-blank file values for required keys are adopted into `process.env`
+  before environment overrides are applied, but only when neither process env
+  nor config provides the key. For the rest of that boot they behave like
+  explicit process env, so a re-boot reuses the file instead of regenerating
+  secrets and the value reaches `config.*` on the same boot.
 - Existing non-blank keys in the file are never overwritten; other lines stay
-  intact. A blank value for a required key is replaced in place, and keys not
-  present at all are appended under a `# auto-seeded` block. If a key appears
-  more than once, the first occurrence wins in the loader.
-- Idempotent: a re-boot with all required keys present writes nothing.
+  intact. A blank value for a required key (`KEY=`, `export KEY=`, or
+  `KEY=""`/`KEY=''`) is replaced in place, and keys not present at all are
+  appended under a `# auto-seeded` block. If a key appears more than once, the
+  first occurrence wins in the loader, and the seeder does not rewrite a blank
+  duplicate when a non-blank occurrence exists.
+- Idempotent: a re-boot with all required keys present writes nothing; the
+  file stays byte-identical.
 - The first generation of the file logs a warning naming the file path and the
   seeded key names — never the values. The generated admin password must be
   read from the mode-`0600` file.

@@ -75,16 +75,33 @@ test("fresh instance seeds auth secrets and admin credentials mode 0600", () => 
   expect(env["AUTH_REQUIRED"],).toBe("true",);
 });
 
-test("re-boot with env file present does not overwrite it", () => {
+test("re-boot adopts the seeded values without rewriting the file", () => {
   seedInstanceEnvFile({ ...baseEnv(), AUTH_REQUIRED: "true", }, SERVER,);
   const before = readFileSync(envFilePath(), "utf8",);
+  const fileValues = parsedMap(before,);
 
   const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual([],);
   expect(readFileSync(envFilePath(), "utf8",),).toBe(before,);
-  expect(env["AUTH_JWT_SECRET"],).toBeUndefined();
+  for (const key of ["AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",]) {
+    expect(env[key],).toBe(fileValues.get(key,),);
+  }
+});
+
+test("a later blank duplicate does not replace the first non-blank value", () => {
+  const original = "AUTH_JWT_SECRET=real\nAUTH_JWT_SECRET=\n";
+  writeEnvFile(original,);
+  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const seeded = seedInstanceEnvFile(env, SERVER,);
+
+  expect(seeded,).not.toContain("AUTH_JWT_SECRET",);
+  const content = readFileSync(envFilePath(), "utf8",);
+  expect(content.startsWith(original,),).toBe(true,);
+  const jwtEntries = parseInstanceEnvContent(content,).filter(({ key, },) => key === "AUTH_JWT_SECRET");
+  expect(jwtEntries[0]?.value,).toBe("real",);
+  expect(env["AUTH_JWT_SECRET"],).toBe("real",);
 });
 
 test("process env key is skipped and wins over generated value", () => {
@@ -175,6 +192,24 @@ test("blank required value is replaced in place", () => {
   const value = jwtLines[0]!.slice("AUTH_JWT_SECRET=".length,);
   expect(value.length,).toBeGreaterThanOrEqual(32,);
   expect(env["AUTH_JWT_SECRET"],).toBe(value,);
+});
+
+test("blank repair recognizes export and quoted forms", () => {
+  writeEnvFile('export AUTH_JWT_SECRET=\nAUTH_CSRF_SECRET=""\n',);
+  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const seeded = seedInstanceEnvFile(env, SERVER,);
+
+  expect(seeded,).toContain("AUTH_JWT_SECRET",);
+  expect(seeded,).toContain("AUTH_CSRF_SECRET",);
+  const entries = parseInstanceEnvContent(readFileSync(envFilePath(), "utf8",),);
+  const jwt = entries.filter(({ key, },) => key === "AUTH_JWT_SECRET");
+  const csrf = entries.filter(({ key, },) => key === "AUTH_CSRF_SECRET");
+  expect(jwt.length,).toBe(1,);
+  expect(csrf.length,).toBe(1,);
+  expect(jwt[0]!.value.length,).toBeGreaterThanOrEqual(32,);
+  expect(csrf[0]!.value.length,).toBeGreaterThanOrEqual(32,);
+  expect(env["AUTH_JWT_SECRET"],).toBe(jwt[0]!.value,);
+  expect(env["AUTH_CSRF_SECRET"],).toBe(csrf[0]!.value,);
 });
 
 test("config-provided auth value is skipped", () => {
