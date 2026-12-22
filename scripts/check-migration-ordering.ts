@@ -65,6 +65,9 @@ const scanScope = (scope: ReadonlyArray<{ abs: string; relDir: string }>,): Scop
     }
     for (const entry of entries) {
       if (!entry.endsWith(".ts",)) { continue; }
+      // Static loader registry (bundle-safe imports): not a migration file,
+      // and the runtime loader no longer discovers files by directory scan.
+      if (entry === "registry.ts") { continue; }
       const m = entry.match(FILENAME,);
       if (m) { collected.push({ name: entry, prefix: m[1]!, relDir, },); }
       else { stray.push(path.join(relDir, entry,),); }
