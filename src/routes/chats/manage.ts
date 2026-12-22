@@ -5,7 +5,6 @@ import { Elysia, } from "elysia";
 import {
   checkChatAccess,
   checkChatSettingsAccess,
-  convertChatToGroup,
   getChat,
   hardDeleteChat,
   migrateChat,
@@ -27,6 +26,7 @@ import {
   requireUserId,
 } from "../http-utils";
 import { archiveRoutes, } from "./archive-routes";
+import { convertToGroupRoutes, } from "./convert-to-group";
 import { gmGuidanceRoutes, } from "./gm-guidance";
 import { promptSectionsRoutes, } from "./prompt-sections";
 import { promptTemplateRoutes, } from "./prompt-template";
@@ -229,35 +229,7 @@ export function manageRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         { body: ChatRenameBody, params: ChatIdParams, },
       )
-      .post(
-        `${prefix}/chats/:id/convert-to-group`,
-        async (ctx,) => {
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const id = (ctx.params as { id: string }).id;
-
-          const result = await convertChatToGroup(
-            database,
-            id,
-            userId,
-            (ctx as { userRole?: string | null }).userRole as string | null,
-          );
-
-          if ("code" in result) {
-            const statusMap: Record<string, HttpStatusCode> = {
-              not_found: HttpStatus.NotFound,
-              conflict: HttpStatus.Conflict,
-              bad_request: HttpStatus.BadRequest,
-              forbidden: HttpStatus.Forbidden,
-            };
-
-            return jsonError(result.message, statusMap[result.code] ?? HttpStatus.Forbidden, result.code,);
-          }
-
-          return jsonResponse({ ok: true, chatId: result.chatId, addedParticipantIds: result.addedParticipantIds, },);
-        },
-        { params: ChatIdParams, },
-      )
+      .use(convertToGroupRoutes(opts, prefix,),)
       .delete(
         `${prefix}/chats/:id`,
         async (ctx,) => {
