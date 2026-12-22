@@ -5,7 +5,7 @@ import { afterEach, describe, expect, spyOn, test, } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { backupStateBeforeSlugChange, LAST_SLUG_MARKER, } from "./load/state-backup-trigger";
-import { restore, snapshot, } from "./state-backup";
+import { BACKUP_STALE_CLAIM_MS, restore, snapshot, } from "./state-backup";
 
 const roots: string[] = [];
 
@@ -160,6 +160,73 @@ describe("snapshot", () => {
     fs.mkdirSync(other,);
     snapshot(instanceDir, root, "alpha", { keep: 1, },);
     expect(fs.existsSync(other,),).toBe(true,);
+  });
+
+  test("concurrent snapshot loses the claim and creates exactly one backup", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    try {
+      let loser: string | null | undefined;
+      const winner = snapshot(instanceDir, root, "alpha", {
+        onClaimed: () => {
+          loser = snapshot(instanceDir, root, "alpha",);
+        },
+      },);
+      expect(winner,).not.toBeNull();
+      expect(loser,).toBeNull();
+      expect(backupNames(root,),).toEqual([path.basename(winner!,),],);
+      expect(warn,).toHaveBeenCalled();
+      expect(String(warn.mock.calls[0]?.[0],),).toContain("claim",);
+      expect(fs.existsSync(path.join(root, "backups", ".alpha.claim",),),).toBe(false,);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a stale backup claim is reclaimed and the snapshot proceeds", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const backups = path.join(root, "backups",);
+    fs.mkdirSync(backups, { recursive: true, },);
+    const claim = path.join(backups, ".alpha.claim",);
+    fs.writeFileSync(claim, "", { mode: 0o600, },);
+    const stale = new Date(Date.now() - BACKUP_STALE_CLAIM_MS - 1_000,);
+    fs.utimesSync(claim, stale, stale,);
+
+    const dest = snapshot(instanceDir, root, "alpha",);
+
+    expect(dest,).not.toBeNull();
+    expect(backupNames(root,),).toEqual([path.basename(dest!,),],);
+    expect(fs.existsSync(claim,),).toBe(false,);
+  });
+
+  test("retention failure leaves the new snapshot intact and does not throw", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const backups = path.join(root, "backups",);
+    fs.mkdirSync(backups, { recursive: true, },);
+    const old = path.join(backups, "alpha-2020-01-01T00-00-00-000Z",);
+    fs.mkdirSync(old,);
+    let removals = 0;
+    let dest: string | null | undefined;
+    expect(() => {
+      dest = snapshot(instanceDir, root, "alpha", {
+        keep: 1,
+        removeBackup: () => {
+          removals++;
+          throw new Error("disk full",);
+        },
+      },);
+    },).not.toThrow();
+    expect(removals,).toBe(1,);
+    expect(dest,).not.toBeNull();
+    expect(fs.existsSync(dest!,),).toBe(true,);
+    expect(fs.readFileSync(path.join(dest!, "loop-lore.db",), "utf8",),).toBe("db",);
+    expect(fs.existsSync(old,),).toBe(true,);
   });
 });
 

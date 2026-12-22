@@ -8,8 +8,53 @@ import path from "node:path";
 export interface BackupOptions {
   keep?: number;
   skipFirstBootPromotion?: boolean;
+  /** Test seam: runs after the claim is won, before the copy starts. */
+  onClaimed?: () => void;
+  /** Test seam: removes one expired backup during retention. */
+  removeBackup?: (dir: string,) => void;
 }
 
+/** Age after which an abandoned backup claim is treated as stale. */
+export const BACKUP_STALE_CLAIM_MS = 5_000;
+
+/**
+ * Unlink an abandoned zero-byte backup claim so O_EXCL can be retried.
+ * Fresh claims (a live snapshot in progress) and non-empty files are left
+ * untouched.
+ * @param claimPath - Claim file path inside the backups root.
+ */
+function reclaimStaleClaim(claimPath: string,): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(claimPath,);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink() || stat.size !== 0) { return; }
+  if (Date.now() - stat.mtimeMs <= BACKUP_STALE_CLAIM_MS) { return; }
+  // ponytail: lstat/unlink is racy, but only a stub older than the threshold
+  // (so no live snapshot owns it) qualifies; add a dev/ino guard if a
+  // suspended snapshot ever proves realistic.
+  fs.unlinkSync(claimPath,);
+}
+
+function acquireClaim(claimPath: string,): boolean {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      reclaimStaleClaim(claimPath,);
+    } catch {
+      return false;
+    }
+    try {
+      fs.closeSync(fs.openSync(claimPath, "wx", 0o600,),);
+      return true;
+    } catch (error) {
+      const contention = error instanceof Error && "code" in error && error.code === "EEXIST";
+      if (!contention) { return false; }
+    }
+  }
+  return false;
+}
 /** Cheap change signature: max mtime + total bytes + file count of the copied set. */
 function treeSignature(dir: string,): string | null {
   let maxMtime = 0;
@@ -51,65 +96,83 @@ export function snapshot(
 ): string | null {
   if (options?.skipFirstBootPromotion) { return null; }
   const backupRoot = path.join(stateRoot, "backups",);
-  const slugPattern = new RegExp(
-    `^${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&",)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z(?:-\\d+)?$`,
-  );
-  const listBackups = (): string[] => {
-    try {
-      return fs.readdirSync(backupRoot,).filter((e,) => slugPattern.test(e,)).sort();
-    } catch {
-      return [];
-    }
-  };
-  const current = treeSignature(instanceDir,);
-  const latest = listBackups().at(-1,);
-  if (current !== null && latest) {
-    try {
-      if (fs.readFileSync(path.join(backupRoot, `.${slug}.sig`,), "utf8",) === current) {
-        return path.join(backupRoot, latest,);
-      }
-    } catch {}
-  }
-  const ts = new Date().toISOString().replace(/[:.]/g, "-",);
-  const base = path.join(backupRoot, `${slug}-${ts}`,);
-  let dest = base;
-  for (let n = 1; fs.existsSync(dest,); n++) { dest = `${base}-${String(n,).padStart(3, "0",)}`; }
-  const tmp = dest + ".tmp";
   try {
     fs.mkdirSync(backupRoot, { recursive: true, mode: 0o700, },);
-    fs.cpSync(instanceDir, tmp, {
-      recursive: true,
-      filter: (src,) => !src.endsWith(".lock",) && !src.endsWith(".claim",) && !src.endsWith(".tmp",),
-    },);
-    try {
-      fs.chmodSync(tmp, 0o700,);
-    } catch {}
-    fs.renameSync(tmp, dest,);
   } catch {
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true, },);
-    } catch {}
+    return null;
+  }
+  const claimPath = path.join(backupRoot, `.${slug}.claim`,);
+  if (!acquireClaim(claimPath,)) {
+    console.warn(`state backup for ${slug} skipped: another instance holds the backup claim; continuing`,);
     return null;
   }
   try {
-    if (current !== null) {
-      // Unique temp name + rename: a concurrent writer cannot leave a torn or
-      // stale signature behind.
-      const sigPath = path.join(backupRoot, `.${slug}.sig`,);
-      const sigTmp = `${sigPath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
-      fs.writeFileSync(sigTmp, current, { mode: 0o600, },);
-      fs.renameSync(sigTmp, sigPath,);
+    const slugPattern = new RegExp(
+      `^${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&",)}-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z(?:-\\d+)?$`,
+    );
+    const listBackups = (): string[] => {
+      try {
+        return fs.readdirSync(backupRoot,).filter((e,) => slugPattern.test(e,)).sort();
+      } catch {
+        return [];
+      }
+    };
+    const current = treeSignature(instanceDir,);
+    const latest = listBackups().at(-1,);
+    if (current !== null && latest) {
+      try {
+        if (fs.readFileSync(path.join(backupRoot, `.${slug}.sig`,), "utf8",) === current) {
+          return path.join(backupRoot, latest,);
+        }
+      } catch {}
     }
-  } catch {}
-  const keep = options?.keep ?? 3;
-  try {
-    const entries = listBackups();
-    while (entries.length > Math.max(1, keep,)) {
-      const old = entries.shift()!;
-      fs.rmSync(path.join(backupRoot, old,), { recursive: true, force: true, },);
+    const ts = new Date().toISOString().replace(/[:.]/g, "-",);
+    const base = path.join(backupRoot, `${slug}-${ts}`,);
+    let dest = base;
+    for (let n = 1; fs.existsSync(dest,); n++) { dest = `${base}-${String(n,).padStart(3, "0",)}`; }
+    const tmp = dest + ".tmp";
+    options?.onClaimed?.();
+    try {
+      fs.cpSync(instanceDir, tmp, {
+        recursive: true,
+        filter: (src,) => !src.endsWith(".lock",) && !src.endsWith(".claim",) && !src.endsWith(".tmp",),
+      },);
+      try {
+        fs.chmodSync(tmp, 0o700,);
+      } catch {}
+      fs.renameSync(tmp, dest,);
+    } catch {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true, },);
+      } catch {}
+      return null;
     }
-  } catch {}
-  return dest;
+    try {
+      if (current !== null) {
+        // Unique temp name + rename: a concurrent writer cannot leave a torn or
+        // stale signature behind.
+        const sigPath = path.join(backupRoot, `.${slug}.sig`,);
+        const sigTmp = `${sigPath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
+        fs.writeFileSync(sigTmp, current, { mode: 0o600, },);
+        fs.renameSync(sigTmp, sigPath,);
+      }
+    } catch {}
+    const keep = options?.keep ?? 3;
+    const removeBackup = options?.removeBackup ??
+      ((dir: string,) => fs.rmSync(dir, { recursive: true, force: true, },));
+    try {
+      const entries = listBackups();
+      while (entries.length > Math.max(1, keep,)) {
+        const old = entries.shift()!;
+        removeBackup(path.join(backupRoot, old,),);
+      }
+    } catch {}
+    return dest;
+  } finally {
+    try {
+      fs.unlinkSync(claimPath,);
+    } catch {}
+  }
 }
 
 export function restore(backupPath: string, targetDir: string, options?: { force?: boolean },): boolean {
