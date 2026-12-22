@@ -16,7 +16,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { INTERRUPTED_BY_RESTART, } from "../services/job-journal";
-import { type DiscardOnCancelHandle, NEVER_DISCARDED, } from "./cancellation-actions/side-effects";
+import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { userApiKeyResolver, } from "./providers/user-api-key";
 import { startVideoRender, } from "./video-gen-route";
 import { reviveVideoJob, type VideoJobRecord, } from "./video-job-record";
@@ -47,9 +47,10 @@ export function restoreVideoJob(
     return "interrupted";
   }
 
-  // A handle that is never discarded: the original submit registered the
-  // chat's cancel side effect, which does not survive the restart either.
-  const discard: DiscardOnCancelHandle = NEVER_DISCARDED;
+  // Re-bind the current active chat's cancel handle when one exists; a boot
+  // restore normally has no active attempt, so this degrades to
+  // NEVER_DISCARDED and the render binds again when the pump resumes it.
+  const discard = registerDiscardOnCancel(record.chatId, "other", record.id,);
   const job = getVideoJob(record.id,);
   if (!job) { return "interrupted"; }
 

@@ -75,17 +75,31 @@ export interface VideoJob {
 /** In-memory job store. */
 const videoJobs = new Map<string, VideoJob>();
 
-/** Best-effort cancel of an evicted pending job; never throws. */
-function cancelEvictedJob(job: VideoJob,): void {
-  const warn = (error: unknown,): void => {
-    getChildLogger("video-jobs",)?.warn("evicted video job cancel failed", { jobId: job.id, error: String(error,), },);
-  };
-
+/**
+ * Mark a pending job dropped at the cap discarded and trip any live cancel
+ * closure, so its settle path never writes an orphan asset for a 404 id.
+ * @param jobId - the pending job leaving the store
+ * @returns {void}
+ */
+function discardEvictedPending(jobId: string,): void {
+  const pending = videoJobs.get(jobId,);
+  if (!pending) { return; }
+  pending.discarded = true;
   try {
-    const pending = job.cancel?.();
-    if (pending instanceof Promise) { pending.catch(warn,); }
+    const cancelled = pending.cancel?.();
+    if (cancelled instanceof Promise) {
+      void cancelled.catch((error: unknown,) => {
+        getChildLogger("video-jobs",)?.warn("evicted pending video job cancel failed", {
+          jobId,
+          error: String(error,),
+        },);
+      },);
+    }
   } catch (error) {
-    warn(error,);
+    getChildLogger("video-jobs",)?.warn("evicted pending video job cancel threw", {
+      jobId,
+      error: String(error,),
+    },);
   }
 }
 
@@ -107,14 +121,7 @@ function evictPastCap(): void {
     if (victim === undefined) {
       victim = videoJobs.keys().next().value;
       if (victim === undefined) { return; }
-    }
-
-    const evicted = videoJobs.get(victim,);
-    if (evicted?.status === "pending") {
-      // Cancel before dropping when the job has a cancel closure (IVSS runs).
-      // The chat render closure is not reachable from here: it notices the
-      // eviction through the getVideoJob re-check before persisting.
-      cancelEvictedJob(evicted,);
+      discardEvictedPending(victim,);
     }
 
     videoJobs.delete(victim,);

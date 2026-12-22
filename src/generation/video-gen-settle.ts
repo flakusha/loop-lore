@@ -29,7 +29,12 @@ import {
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
-import { type DiscardOnCancelHandle, isActiveAttemptAborted, } from "./cancellation-actions/side-effects";
+import {
+  type DiscardOnCancelHandle,
+  isActiveAttemptAborted,
+  NEVER_DISCARDED,
+  registerDiscardOnCancel,
+} from "./cancellation-actions/side-effects";
 import { isGenerationHeld, } from "./global-hold";
 import { composeVideoBackends, } from "./video-backend-instances";
 import {
@@ -107,7 +112,21 @@ export function startVideoRender(job: VideoJob, deps: {
   const current = getVideoJob(job.id,);
   if (!current || current.status !== "pending") { return; }
 
+  // Resumed renders (deferred, re-parked or boot-restored) outlive the
+  // attempt that registered the submit-time handle, so bind the current
+  // active chat attempt's handle on re-entry. The initial live start keeps
+  // its existing handle unchanged.
+  let resume = current.deferred === true;
   const run = (): void => {
+    const refreshed = resume ? registerDiscardOnCancel(job.chatId, "other", job.id,) : NEVER_DISCARDED;
+    const discard: DiscardOnCancelHandle = refreshed === NEVER_DISCARDED
+      ? deps.discard
+      : {
+        isDiscarded: () => deps.discard.isDiscarded() || refreshed.isDiscarded(),
+        signal: AbortSignal.any([deps.discard.signal, refreshed.signal,],),
+      };
+
+    resume = true;
     runVideoRender({
       jobId: job.id,
       prompt: job.request.prompt,
@@ -120,7 +139,7 @@ export function startVideoRender(job: VideoJob, deps: {
       ownerId: job.ownerId,
       chatId: job.chatId,
       messageId: job.messageId,
-      discard: deps.discard,
+      discard,
       queueDecision: deps.queueDecision,
     },).catch((error: unknown,) => {
       getChildLogger("video-gen",)?.error(
@@ -144,9 +163,12 @@ export function startVideoRender(job: VideoJob, deps: {
  * the job-control endpoint; both must trip the same persistence guards.
  */
 function isDiscarded(jobId: string, handle: DiscardOnCancelHandle, chatId?: string,): boolean {
-  // A deferred/restored job keeps its submit-time handle, so a later chat Stop
-  // is only visible through the chat's current attempt abort state.
-  return handle.isDiscarded() || getVideoJob(jobId,)?.discarded === true || isActiveAttemptAborted(chatId,);
+  const job = getVideoJob(jobId,);
+  // A missing job was evicted at the store cap; its render has no poll
+  // target, so treat the late result as discarded (no orphan asset write).
+  // A deferred/restored job also stays bound to its chat attempt abort
+  // state in case the resume-time handle went stale.
+  return handle.isDiscarded() || job === undefined || job.discarded === true || isActiveAttemptAborted(chatId,);
 }
 
 /**
@@ -203,10 +225,6 @@ async function runVideoRender(job: {
         generateVideoWithFailover(job.providers, job.request, job.resolveApiKey, undefined, {
           jobId: job.jobId,
           isCancelled: () => isDiscarded(job.jobId, job.discard, job.chatId,),
-          // ponytail: the wait aborts early only on the submit-time handle; a
-          // deferred/restored job's later Stop is seen on the next poll via
-          // isActiveAttemptAborted. Rebind to the active attempt if a
-          // sub-poll-interval stop matters.
           signal: job.discard.signal,
         },).then(
           (settled,) => {
@@ -263,10 +281,6 @@ async function runVideoRender(job: {
     return;
   }
 
-  // Evicted at the store cap while rendering: persisting would file the clip
-  // under a 404 job id. The render is already done, so just drop the result.
-  if (!getVideoJob(job.jobId,)) { return; }
-
   const persisted = await persistGeneratedImages({
     database: job.database,
     uploadDir: job.uploadDir,
@@ -286,7 +300,7 @@ async function runVideoRender(job: {
     return;
   }
 
-  if (!getVideoJob(job.jobId,) || isDiscarded(job.jobId, job.discard, job.chatId,)) {
+  if (isDiscarded(job.jobId, job.discard, job.chatId,)) {
     try {
       await deleteAsset({ database: job.database, assetId: asset.id, uploadDir: job.uploadDir, },);
     } catch (error) {

@@ -132,20 +132,21 @@ describe("video job store", () => {
     expect(listVideoJobs("owner-1",).length,).toBe(VIDEO_JOB_STORE_MAX,);
   });
 
-  test("evicting a pending job at the cap cancels its render first", () => {
+  test("evicting a pending job at the cap marks it discarded and cancels its live closure", () => {
     let cancelled = 0;
-    storeVideoJob({
-      ...pendingJob("oldest-pending", "owner-1", 0,),
-      cancel: () => {
-        cancelled += 1;
-      },
-    },);
+    const victim = pendingJob("evict-pending", "owner-1", 0,);
+    victim.cancel = () => {
+      cancelled += 1;
+    };
+
+    storeVideoJob(victim,);
 
     for (let i = 0; i < VIDEO_JOB_STORE_MAX; i += 1) {
-      storeVideoJob(pendingJob(`pending-${i}`, "owner-1", i + 1,),);
+      storeVideoJob(pendingJob(`pending-burst-${i}`, "owner-1", i + 1,),);
     }
 
-    expect(getVideoJob("oldest-pending",),).toBeUndefined();
+    expect(getVideoJob("evict-pending",),).toBeUndefined();
+    expect(victim.discarded,).toBe(true,);
     expect(cancelled,).toBe(1,);
   });
 
