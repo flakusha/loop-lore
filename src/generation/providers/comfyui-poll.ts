@@ -197,6 +197,31 @@ export interface WaitForComfyFilesOptions {
   pollIntervalMs: number;
   /** Optional Bearer credential for proxy-fronted engines. */
   apiKey?: string;
+  /** Caller cancel signal — ends the wait now instead of at the deadline. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Sleep between history polls, rejecting the moment `signal` aborts so a
+ * cancel never waits out the remaining poll interval (or the deadline).
+ */
+function sleepUnlessAborted(ms: number, signal?: AbortSignal,): Promise<void> {
+  if (!signal) { return sleep(ms,); }
+
+  const watched = signal;
+  const { promise, resolve, reject, } = Promise.withResolvers<void>();
+  const onAbort = (): void => {
+    clearTimeout(timer,);
+    reject(watched.reason,);
+  };
+
+  const timer = setTimeout(() => {
+    watched.removeEventListener("abort", onAbort,);
+    resolve();
+  }, ms,);
+
+  watched.addEventListener("abort", onAbort, { once: true, },);
+  return promise;
 }
 
 /**
@@ -215,6 +240,8 @@ export async function waitForComfyFiles(
   const deadline = Date.now() + opts.timeoutMs;
 
   while (Date.now() < deadline) {
+    opts.signal?.throwIfAborted();
+
     const result = await pollComfyResult(baseUrl, promptId, opts.apiKey,);
 
     if (result.done) {
@@ -225,7 +252,7 @@ export async function waitForComfyFiles(
       return result.files ?? [];
     }
 
-    await sleep(opts.pollIntervalMs,);
+    await sleepUnlessAborted(opts.pollIntervalMs, opts.signal,);
   }
 
   throw new Error("ComfyUI execution timed out",);

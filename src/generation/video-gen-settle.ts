@@ -201,6 +201,7 @@ async function runVideoRender(job: {
         generateVideoWithFailover(job.providers, job.request, job.resolveApiKey, undefined, {
           jobId: job.jobId,
           isCancelled: () => isDiscarded(job.jobId, job.discard,),
+          signal: job.discard.signal,
         },).then(
           (settled,) => {
             outcome = settled;

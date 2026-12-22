@@ -87,6 +87,8 @@ export interface VideoFailoverOptions {
   jobId?: string;
   /** Polled between candidates so a cancelled job stops resubmitting. */
   isCancelled?: () => boolean;
+  /** Caller cancel signal — ends the in-flight remote wait immediately. */
+  signal?: AbortSignal;
 }
 
 /** Remote prompt still executing per job id, for best-effort interruption. */
@@ -139,7 +141,7 @@ export async function generateVideoWithFailover(
 
   let last: VideoGenOutcome | undefined;
   for (const candidate of candidates) {
-    if (options.isCancelled?.()) { return failure("Generation cancelled", 409,); }
+    if (options.isCancelled?.() || options.signal?.aborted) { return failure("Generation cancelled", 409,); }
 
     const apiKey = await resolveApiKey?.(candidate.name,);
     const outcome = await runCandidate(
@@ -149,6 +151,7 @@ export async function generateVideoWithFailover(
       loadWorkflow,
       options.jobId,
       options.isCancelled,
+      options.signal,
     );
 
     if (outcome.ok) {
@@ -173,7 +176,7 @@ export async function generateVideoWithFailover(
     }
 
     last = outcome;
-    if (options.isCancelled?.()) {
+    if (options.isCancelled?.() || options.signal?.aborted) {
       await cancelActiveVideoPrompt(options.jobId ?? "",);
       return failure("Generation cancelled", 409,);
     }
@@ -201,11 +204,13 @@ async function runCandidate(
   loadWorkflow: VideoWorkflowLoader,
   jobId?: string,
   isCancelled?: () => boolean,
+  signal?: AbortSignal,
 ): Promise<VideoGenOutcome> {
   const client = new ComfyUIClient({
     baseUrl: candidate.baseUrl,
     timeout: candidate.generationTimeout,
     apiKey,
+    signal,
   },);
 
   const pins = request.modelPins?.[candidate.name];
@@ -256,7 +261,7 @@ async function runCandidate(
     // A cancel that landed while the render was in flight must interrupt the
     // remote prompt; the map entry STAYS so the failover loop / settle path's
     // cancelActiveVideoPrompt (which owns the logged interrupt) still finds it.
-    if (isCancelled?.()) {
+    if (isCancelled?.() || signal?.aborted) {
       return failure("Generation cancelled", 409,);
     }
 
@@ -276,6 +281,13 @@ async function runCandidate(
       providerId: `comfyui:${candidate.workflow}`,
     };
   } catch (error) {
+    // An aborted wait is the caller's cancel, not a provider failure: keep the
+    // map entry so the failover loop's cancelActiveVideoPrompt owns the
+    // interrupt, and never fall through to the next candidate.
+    if (signal?.aborted) {
+      return failure("Generation cancelled", 409,);
+    }
+
     const message = error instanceof Error ? error.message : String(error,);
     const timedOut = message.includes("timed out",);
     log?.error("video generation failed", error instanceof Error ? error : undefined, {

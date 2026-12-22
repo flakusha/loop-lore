@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, test, } from "bun:test";
-import { latentPackageDescriptor, pickVideoSink, pollComfyResult, } from "./comfyui-poll";
+import { latentPackageDescriptor, pickVideoSink, pollComfyResult, waitForComfyFiles, } from "./comfyui-poll";
 
 const originalFetch = globalThis.fetch;
 
@@ -142,5 +142,34 @@ describe("pickVideoSink", () => {
   test("returns undefined when no video ref exists", () => {
     const still = { kind: "image" as const, file: { filename: "still.png", }, };
     expect(pickVideoSink([still,],),).toBeUndefined();
+  });
+});
+
+describe("waitForComfyFiles cancellation", () => {
+  afterEach(() => {
+    (globalThis as Record<string, unknown>).fetch = originalFetch;
+  },);
+
+  test("rejects as soon as the caller's signal aborts mid-wait", async () => {
+    const controller = new AbortController();
+    (globalThis as Record<string, unknown>).fetch = async () => {
+      controller.abort();
+      return Response.json({},);
+    };
+
+    const started = Date.now();
+    let caught: unknown;
+    try {
+      await waitForComfyFiles("http://x", "p1", {
+        timeoutMs: 10_000,
+        pollIntervalMs: 500,
+        signal: controller.signal,
+      },);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect((caught as { name?: string }).name,).toBe("AbortError",);
+    expect(Date.now() - started,).toBeLessThan(5_000,);
   });
 });

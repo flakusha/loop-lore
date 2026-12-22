@@ -116,6 +116,8 @@ export interface ComfyUIClientOptions {
   clientId?: string;
   /** Optional progress sink; events are already filtered to this client's prompt. */
   onProgress?: (event: ComfyUIProgressEvent,) => void;
+  /** Caller cancel signal — ends every wait this client starts immediately. */
+  signal?: AbortSignal;
 }
 
 /** */
@@ -126,6 +128,7 @@ export class ComfyUIClient {
   private apiKey?: string;
   private clientId?: string;
   private onProgress?: (event: ComfyUIProgressEvent,) => void;
+  private signal?: AbortSignal;
 
   /**
    * @param options - client options (baseUrl, timeout, poll interval, credential)
@@ -138,6 +141,7 @@ export class ComfyUIClient {
     this.apiKey = options.apiKey;
     this.clientId = options.clientId;
     this.onProgress = options.onProgress;
+    this.signal = options.signal;
 
     const validated = validateProviderUrl(this.baseUrl,);
     if (!validated.ok) {
@@ -214,6 +218,7 @@ export class ComfyUIClient {
         timeoutMs: timeoutMs ?? this.timeout,
         pollIntervalMs: this.pollIntervalMs,
         apiKey: this.apiKey,
+        signal: this.signal,
       },);
     } finally {
       progress?.close();

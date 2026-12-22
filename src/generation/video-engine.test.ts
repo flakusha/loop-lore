@@ -209,6 +209,51 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
     expect(interrupts,).toBe(1,);
   });
 
+  test("a cancel signal aborts the in-flight render wait and interrupts the remote prompt", async () => {
+    const controller = new AbortController();
+    let interrupts = 0;
+    let downloads = 0;
+    const handler: FetchHandler = async (url,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-abort", },); }
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      if (target.includes("/view",)) {
+        downloads++;
+        return new Response(MP4_BYTES,);
+      }
+
+      // Stop lands while the render is in flight; history never completes.
+      if (target.includes("/history",)) {
+        controller.abort();
+        return Response.json({},);
+      }
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const box = provider("abort-box", "txt2video", { generationTimeout: 10_000, },);
+    const started = Date.now();
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([box,], REQUEST, undefined, stubLoader, {
+        jobId: "abort-mid-wait",
+        signal: controller.signal,
+      },);
+
+      expect(outcome.ok,).toBe(false,);
+      if (outcome.ok) { return; }
+      expect(outcome.status,).toBe(409,);
+    },);
+
+    // Settled through the abort path, not the 10s render deadline.
+    expect(Date.now() - started,).toBeLessThan(5_000,);
+    expect(interrupts,).toBe(1,);
+    expect(downloads,).toBe(0,);
+  });
+
   test("answers 501 when no video provider is configured", async () => {
     const outcome = await generateVideoWithFailover(undefined, REQUEST,);
 
