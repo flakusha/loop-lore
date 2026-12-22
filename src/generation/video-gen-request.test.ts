@@ -44,6 +44,7 @@ describe("video numeric body validation", () => {
         seed: 42,
       },),
     ).toBe(true,);
+
     expect(Value.Check(VideoGenNumericBody, { seconds: 0, },),).toBe(false,);
     expect(Value.Check(VideoGenNumericBody, { frames: 1.5, },),).toBe(false,);
     expect(Value.Check(VideoGenNumericBody, { width: 33, },),).toBe(false,);
