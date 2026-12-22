@@ -92,6 +92,12 @@ export function seedInstanceEnvFile(
     fs.chmodSync(filePath, 0o600,);
   } catch {}
 
+  if (existingContent.trim() === "") {
+    console.warn(
+      `loop-lore: auto-seeded instance env file at ${filePath} with keys: ${toSeed.map((x,) => x.key).join(", ",)}`,
+    );
+  }
+
   for (const { key, value, } of toSeed) {
     if (env[key] === undefined || env[key] === "") { env[key] = value; }
   }
