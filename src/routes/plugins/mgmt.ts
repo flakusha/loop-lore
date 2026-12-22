@@ -172,6 +172,27 @@ export function pluginMgmtRoutes(
           },);
         }
 
+        // Drop the approval row so a reinstall starts from the origin
+        // default. This also drops stored config overrides — cleanup, not
+        // preservation. Done first: a failed delete must leave the plugin
+        // registered and its approval state intact rather than report a
+        // successful uninstall.
+        try {
+          await database
+            .deleteFrom("plugin_state",)
+            .where("name", "=", name,)
+            .where("origin", "=", plugin.origin,)
+            .execute();
+        } catch (error) {
+          log().error({
+            message: "Failed to delete plugin state row — uninstall aborted",
+            plugin: name,
+            error: String(error,),
+          },);
+
+          return jsonError({ message: "Failed to delete plugin state", status: HttpStatus.InternalServerError, },);
+        }
+
         // `onUnload` only for a plugin that ever ran `onLoad` — the same
         // teardown-without-setup the loader's failed-load rollback avoids.
         // A failing hook is logged and the uninstall proceeds; shutdown
@@ -191,9 +212,6 @@ export function pluginMgmtRoutes(
         forgetLoadedPlugin(name,);
         registry.unregister(name,);
 
-        // Drop the approval row so a reinstall starts from the origin
-        // default. This also drops stored config overrides — cleanup, not
-        // preservation.
         try {
           await database
             .deleteFrom("plugin_state",)
@@ -217,6 +235,7 @@ export function pluginMgmtRoutes(
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Uninstall plugin",

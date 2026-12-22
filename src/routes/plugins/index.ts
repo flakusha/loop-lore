@@ -168,8 +168,10 @@ export function pluginRoutes(
                 .doUpdateSet({ status: "active", enabled_at: new Date().toISOString(), disabled_at: null, },)
             )
             .execute();
-        } catch {
-          // Persisting plugin state is best-effort
+        } catch (error) {
+          registry.setEnabled(name, false,);
+          log().error({ message: "Failed to persist plugin state — enable rolled back", plugin: name, error: String(error,), },);
+          return jsonError({ message: "Failed to persist plugin state", status: HttpStatus.InternalServerError, },);
         }
 
         log().info("Plugin enabled", { plugin: name, },);
@@ -207,8 +209,10 @@ export function pluginRoutes(
               oc.columns(["name", "origin",],).doUpdateSet({ status: "disabled", disabled_at: new Date().toISOString(), },)
             )
             .execute();
-        } catch {
-          // Persisting plugin state is best-effort
+        } catch (error) {
+          registry.setEnabled(name, true,);
+          log().error({ message: "Failed to persist plugin state — disable rolled back", plugin: name, error: String(error,), },);
+          return jsonError({ message: "Failed to persist plugin state", status: HttpStatus.InternalServerError, },);
         }
 
         log().info("Plugin disabled", { plugin: name, },);
@@ -220,6 +224,7 @@ export function pluginRoutes(
           400: ErrorResponse,
           403: ErrorResponse,
           404: ErrorResponse,
+          500: ErrorResponse,
         },
         detail: {
           summary: "Disable plugin",

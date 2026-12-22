@@ -1,6 +1,7 @@
 /**
  * Tests for routes/plugins.ts — Plugin Management Routes
  */
+import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
@@ -949,5 +950,108 @@ describe("plugin lifecycle routes — discover / install / uninstall", () => {
     );
 
     expect(refused.status,).toBe(400,);
+  });
+});
+
+describe("plugin state persistence failures", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+
+  beforeAll(async () => {
+    ({ db, sqlite, } = await createTestDb());
+  },);
+
+  afterAll(async () => {
+    registry.unregisterAll();
+    await db.destroy();
+  },);
+
+  test("enable returns 500 and restores the disabled state when the state write fails", async () => {
+    registry.register({
+      manifest: { name: "persist-enable", version: "1.0", description: "", author: "test", },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-enable", false,);
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_insert_down BEFORE INSERT ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-enable/enable", { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.isEnabled("persist-enable",),).toBe(false,);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_insert_down;",);
+    }
+  });
+
+  test("disable returns 500 and restores the enabled state when the state write fails", async () => {
+    registry.register({
+      manifest: { name: "persist-disable", version: "1.0", description: "", author: "test", },
+      origin: "core",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-disable", true,);
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_insert_down BEFORE INSERT ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-disable/disable", { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.isEnabled("persist-disable",),).toBe(true,);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_insert_down;",);
+    }
+  });
+
+  test("uninstall returns 500 and keeps the plugin and its approval row when the delete fails", async () => {
+    registry.register({
+      manifest: { name: "persist-uninstall", version: "1.0", description: "", author: "test", },
+      origin: "community",
+      directory: "/tmp",
+    },);
+
+    registry.setEnabled("persist-uninstall", false,);
+    await db
+      .insertInto("plugin_state",)
+      .values({ name: "persist-uninstall", origin: "community", status: "disabled", },)
+      .execute();
+
+    sqlite.run(
+      "CREATE TRIGGER lane_b_state_delete_down BEFORE DELETE ON plugin_state BEGIN SELECT RAISE(ABORT, 'state down'); END;",
+    );
+
+    try {
+      const app = createPluginApp(db, "admin",);
+      const res = await app.handle(
+        new Request("http://localhost/api/plugins/persist-uninstall", { method: "DELETE", },),
+      );
+
+      expect(res.status,).toBe(500,);
+      expect(registry.getPlugin("persist-uninstall",),).toBeDefined();
+      const row = await db
+        .selectFrom("plugin_state",)
+        .select("status",)
+        .where("name", "=", "persist-uninstall",)
+        .executeTakeFirst();
+
+      expect(row?.status,).toBe("disabled",);
+    } finally {
+      sqlite.run("DROP TRIGGER lane_b_state_delete_down;",);
+    }
   });
 });

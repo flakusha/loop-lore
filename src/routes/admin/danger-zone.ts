@@ -42,7 +42,6 @@ const TABLE_LIST: readonly (keyof DB)[] = [
   "worlds",
   "actors",
   "users",
-  "log_entries",
 ];
 
 /**
@@ -74,8 +73,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   /**
    * @param message
    * @param action
+   * @param userId
    */
-  async function audit(message: string, action: string,): Promise<void> {
+  async function audit(message: string, action: string, userId: string,): Promise<void> {
     try {
       await db
         .insertInto("log_entries",)
@@ -88,8 +88,13 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           entity_type: "system",
         },)
         .execute();
-    } catch {
-      /* audit logging must never crash the action */
+    } catch (error) {
+      log().error({
+        message: "Audit log write failed — the action still proceeds",
+        action,
+        userId,
+        error: String(asError(error,),),
+      },);
     }
   }
 
@@ -99,7 +104,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/audit/purge`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
             if (ctx.body.confirmation !== "PURGE") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -108,7 +113,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("Audit log purge requested", "purge-audit",);
+            await audit("Audit log purge requested", "purge-audit", userId,);
             await db.deleteFrom("log_entries",).execute();
             return jsonResponse({ purged: true, },);
           },);
@@ -126,7 +131,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/settings/reset`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
             if (ctx.body.confirmation !== "RESET") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -135,10 +140,13 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("System settings reset requested", "reset-settings",);
-            await db.deleteFrom("system_config",).execute();
+            await audit("System settings reset requested", "reset-settings", userId,);
             const { seedDefaults, } = await import("../../admin/config");
-            await seedDefaults(db, config,);
+            await db.transaction().execute(async (trx,) => {
+              await trx.deleteFrom("system_config",).execute();
+              await seedDefaults(trx, config,);
+            },);
+
             return jsonResponse({ reset: true, },);
           },);
         },
@@ -155,7 +163,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/factory-reset`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
             if (ctx.body.confirmation !== "DELETE ALL") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -164,7 +172,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("Factory reset requested", "factory-reset",);
+            await audit("Factory reset requested", "factory-reset", userId,);
             // Errors propagate to the route handler boundary, where they are
             // translated to a 500 response with a logged cause. The DB call
             // itself never swallows an error.
@@ -173,10 +181,10 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 for (const table of TABLE_LIST) {
                   await trx.deleteFrom(table,).execute();
                 }
-              },);
 
-              await seedDefaultActors(db, config,);
-              await seedHarnessModelCapabilities(db,); // restore codex/* + claude/* enrichment rows
+                await seedDefaultActors(trx, config,);
+                await seedHarnessModelCapabilities(trx,); // restore codex/* + claude/* enrichment rows
+              },);
             } catch (error) {
               log().error("Factory reset failed", asError(error,),);
               return jsonError({
