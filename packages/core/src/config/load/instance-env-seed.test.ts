@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import fs from "node:fs";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import path from "node:path";
 import { resetEffectiveServerBindForTests, } from "../state-dir";
@@ -176,3 +176,127 @@ test("blank required value is replaced in place", () => {
   expect(value.length,).toBeGreaterThanOrEqual(32,);
   expect(env["AUTH_JWT_SECRET"],).toBe(value,);
 });
+
+test("config-provided auth value is skipped", () => {
+  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const seeded = seedInstanceEnvFile(env, SERVER, {
+    auth: { required: true, jwtSecret: "cfg-jwt", adminUsername: "operator", },
+  },);
+
+  expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_PASSWORD",],);
+  const content = readFileSync(envFilePath(), "utf8",);
+  expect(content.includes("AUTH_JWT_SECRET",),).toBe(false,);
+  expect(content.includes("AUTH_ADMIN_USERNAME",),).toBe(false,);
+  expect(env["AUTH_JWT_SECRET"],).toBeUndefined();
+  expect(env["AUTH_ADMIN_USERNAME"],).toBeUndefined();
+});
+
+test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
+  const off = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const seededOff = seedInstanceEnvFile(off, SERVER,);
+  expect(seededOff,).not.toContain("SERVER_ENCRYPTION_KEY",);
+  expect(readFileSync(envFilePath(), "utf8",).includes("SERVER_ENCRYPTION_KEY",),).toBe(false,);
+
+  const on = { ...baseEnv(), ENCRYPTION_ENABLED: "true", };
+  const seededOn = seedInstanceEnvFile(on, SERVER,);
+  expect(seededOn,).toEqual(["SERVER_ENCRYPTION_KEY",],);
+  const value = parsedMap(readFileSync(envFilePath(), "utf8",),).get("SERVER_ENCRYPTION_KEY",);
+  expect(value,).toMatch(/^[0-9a-f]{64}$/,);
+  expect(on["SERVER_ENCRYPTION_KEY"],).toBe(value,);
+  expect(on["AUTH_JWT_SECRET"],).toBeUndefined();
+
+  const viaConfig = { ...baseEnv(), LOOP_LORE_INSTANCE: "inst2", };
+  expect(seedInstanceEnvFile(viaConfig, SERVER, { encryption: { enabled: true, }, },),).toEqual([
+    "SERVER_ENCRYPTION_KEY",
+  ],);
+  expect(viaConfig["AUTH_JWT_SECRET"],).toBeUndefined();
+});
+
+test("unwritable instance dir warns and returns without throwing", () => {
+  if (typeof process.getuid === "function" && process.getuid() === 0) { return; }
+  const instanceDir = path.join(stateRoot, INSTANCE,);
+  mkdirSync(instanceDir, { recursive: true, },);
+  chmodSync(instanceDir, 0o500,);
+  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const originalWarn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.join(" ",),);
+  };
+  let seeded: string[] = [];
+  try {
+    expect(() => {
+      seeded = seedInstanceEnvFile(env, SERVER,);
+    },).not.toThrow();
+  } finally {
+    console.warn = originalWarn;
+    chmodSync(instanceDir, 0o700,);
+  }
+
+  expect(seeded,).toEqual([],);
+  expect(warnings.length,).toBeGreaterThan(0,);
+  expect(env["AUTH_JWT_SECRET"],).toBeUndefined();
+  expect(fs.existsSync(envFilePath(),),).toBe(false,);
+});
+
+test("concurrent seeds keep one intact file and every caller agrees with it", async () => {
+  const implUrl = new URL("./instance-env-seed.ts", import.meta.url,).href;
+  const envUrl = new URL("./instance-env.ts", import.meta.url,).href;
+  const scriptPath = path.join(stateRoot, "seed-child.ts",);
+  writeFileSync(
+    scriptPath,
+    [
+      `import fs from "node:fs";`,
+      `import { seedInstanceEnvFile } from ${JSON.stringify(implUrl,)};`,
+      `import { loadInstanceEnvFile } from ${JSON.stringify(envUrl,)};`,
+      `const [outPath] = process.argv.slice(2);`,
+      `await Bun.stdin.text();`,
+      `const server = { host: "localhost", port: 3000 };`,
+      `const env: Record<string, string | undefined> = ${
+        JSON.stringify({ LOOP_LORE_STATE_DIR: stateRoot, LOOP_LORE_INSTANCE: INSTANCE, AUTH_REQUIRED: "true", },)
+      };`,
+      `const seeded = seedInstanceEnvFile(env, server);`,
+      `const loaded = loadInstanceEnvFile(env, server);`,
+      `fs.writeFileSync(outPath!, JSON.stringify({ seeded, loaded, env: { AUTH_JWT_SECRET: env.AUTH_JWT_SECRET, AUTH_CSRF_SECRET: env.AUTH_CSRF_SECRET, AUTH_ADMIN_USERNAME: env.AUTH_ADMIN_USERNAME, AUTH_ADMIN_PASSWORD: env.AUTH_ADMIN_PASSWORD } }));`,
+    ].join("\n",),
+  );
+
+  const outs = [0, 1, 2,].map((i,) => path.join(stateRoot, `out-${i}.json`,));
+  const procs = outs.map((out,) =>
+    Bun.spawn(["bun", scriptPath, out,], {
+      env: { PATH: process.env["PATH"] ?? "", },
+      stdin: "pipe",
+      stdout: "ignore",
+      stderr: "pipe",
+    },)
+  );
+  // Release all children together so their seed calls overlap.
+  for (const proc of procs) {
+    proc.stdin?.write("go\n",);
+    proc.stdin?.end();
+  }
+  for (const proc of procs) {
+    const code = await proc.exited;
+    const stderr = code === 0 ? "" : await new Response(proc.stderr,).text();
+    expect(code, stderr,).toBe(0,);
+  }
+
+  const content = readFileSync(envFilePath(), "utf8",);
+  for (const line of content.split("\n",)) {
+    if (line === "" || line.startsWith("#",)) { continue; }
+    expect(line,).toMatch(/^[A-Za-z_][A-Za-z0-9_]*=.*$/,);
+  }
+  const keys = content.split("\n",).filter((line,) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(line,))
+    .map((line,) => line.slice(0, line.indexOf("=",),));
+  expect(keys.length,).toBeGreaterThan(0,);
+  expect(new Set(keys,).size,).toBe(keys.length,);
+  expect(content.endsWith("\n",),).toBe(true,);
+
+  const fileMap = parsedMap(content,);
+  for (const out of outs) {
+    const result = JSON.parse(readFileSync(out, "utf8",),) as { env: Record<string, string | undefined> };
+    for (const key of ["AUTH_JWT_SECRET", "AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",]) {
+      expect(result.env[key],).toBe(fileMap.get(key,),);
+    }
+  }
+}, 15_000,);

@@ -44,9 +44,11 @@ export function seedInstanceEnvFile(
 
   const filePath = path.join(instanceDir, INSTANCE_ENV_FILE,);
   let existingContent = "";
+  let filePresent = false;
   const existing = new Map<string, string>();
   try {
     existingContent = fs.readFileSync(filePath, "utf8",);
+    filePresent = true;
     for (const { key, value, } of parseInstanceEnvContent(existingContent,)) { existing.set(key, value,); }
   } catch {}
 
@@ -103,26 +105,54 @@ export function seedInstanceEnvFile(
     }
   }
   lines.push("",);
-  const tmp = filePath + ".tmp";
-  fs.writeFileSync(tmp, lines.join("\n",), { mode: 0o600, },);
+  const tmp = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(6,).toString("hex",)}`;
+  let wrote = false;
   try {
-    fs.chmodSync(tmp, 0o600,);
-  } catch {}
-  fs.renameSync(tmp, filePath,);
+    fs.writeFileSync(tmp, lines.join("\n",), { mode: 0o600, },);
+    try {
+      fs.chmodSync(tmp, 0o600,);
+    } catch {}
+    if (filePresent) {
+      fs.renameSync(tmp, filePath,);
+      wrote = true;
+    } else {
+      try {
+        fs.linkSync(tmp, filePath,);
+        wrote = true;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "EEXIST") { throw error; }
+      }
+    }
+  } catch (error) {
+    console.warn(`loop-lore: could not seed instance env file at ${filePath}: ${(error as Error).message}`,);
+    return [];
+  } finally {
+    try {
+      fs.unlinkSync(tmp,);
+    } catch {}
+  }
   try {
     fs.chmodSync(filePath, 0o600,);
   } catch {}
 
-  if (existingContent.trim() === "") {
+  if (wrote && existingContent.trim() === "") {
     console.warn(
       `loop-lore: auto-seeded instance env file at ${filePath} with keys: ${toSeed.map((x,) => x.key).join(", ",)}`,
     );
   }
 
-  for (const { key, value, } of toSeed) {
-    if (env[key] === undefined || env[key] === "") { env[key] = value; }
+  let finalContent = "";
+  try {
+    finalContent = fs.readFileSync(filePath, "utf8",);
+  } catch {}
+  const finalValues = new Map(parseInstanceEnvContent(finalContent,).map((x,) => [x.key, x.value,]),);
+  for (const key of required) {
+    const value = finalValues.get(key,);
+    if (value !== undefined && value.trim() !== "" && (env[key] === undefined || env[key] === "")) {
+      env[key] = value;
+    }
   }
-  return toSeed.map((x,) => x.key);
+  return wrote ? toSeed.map((x,) => x.key) : [];
 }
 
 function configValue(config: SeedOptions["config"], key: string,): string | undefined {
