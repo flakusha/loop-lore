@@ -47,6 +47,11 @@ export function createSqliteDialect(database: Database,): SqliteDialect {
   database.run("PRAGMA journal_mode = WAL",);
   database.run("PRAGMA foreign_keys = ON",);
   database.run("PRAGMA busy_timeout = 5000",);
+  // 64 MB page cache + in-memory temp b-trees; NORMAL is WAL's safe default
+  // (pinned explicitly so a future SQLite default change cannot raise fsyncs).
+  database.run("PRAGMA cache_size = -64000",);
+  database.run("PRAGMA temp_store = MEMORY",);
+  database.run("PRAGMA synchronous = NORMAL",);
 
   const wrapped: BunSqliteWrapper = {
     /**

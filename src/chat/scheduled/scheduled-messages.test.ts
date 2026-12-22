@@ -177,6 +177,29 @@ describe("scheduled-messages CRUD boundaries", () => {
     expect(await statusOf(id,),).toBe("sent",);
   });
 
+  test("due dispatch and list reads stop at their batch caps", async () => {
+    const total = 501;
+    const rows = Array.from({ length: total, }, (_, i,) => ({
+      id: `bounded-${i}`,
+      chat_id: chatId,
+      author_id: userId,
+      body: `bounded ${i}`,
+      send_at: new Date(NOW.getTime() - (total - i) * 1000,).toISOString(),
+      status: "pending",
+    }),);
+
+    await db.insertInto("scheduled_messages",).values(rows,).execute();
+
+    const due = await selectDueScheduledMessages(db, NOW,);
+    expect(due,).toHaveLength(200,);
+    expect(due[0]?.id,).toBe("bounded-0",);
+    expect(due.at(-1,)?.id,).toBe("bounded-199",);
+
+    const listed = await listScheduledMessages(db, chatId,);
+    expect(listed,).toHaveLength(500,);
+    expect(listed.at(-1,)?.id,).toBe("bounded-499",);
+  });
+
   test("scheduleMessage rejects an empty body and an invalid instant", async () => {
     const empty = await scheduleMessage(db, {
       chatId,

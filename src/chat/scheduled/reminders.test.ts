@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
@@ -157,6 +158,36 @@ describe("reminders CRUD boundaries", () => {
     expect(listed,).toHaveLength(1,);
     expect(listed[0]?.remindAt,).toBe(PAST.toISOString(),);
     expect((await selectDueReminders(db, NOW,)).map((r,) => r.id),).toEqual([firstId,],);
+  });
+
+  test("due dispatch and list reads stop at their batch caps", async () => {
+    const total = 501;
+    const msgRows = Array.from({ length: total, }, (_, i,) => ({
+      id: `bounded-msg-${i}`,
+      chat_id: chatId,
+      actor_id: userId,
+      role: MessageRole.User,
+      content: `bounded ${i}`,
+    }),);
+
+    await db.insertInto("messages",).values(msgRows,).execute();
+    const reminderRows = Array.from({ length: total, }, (_, i,) => ({
+      id: `bounded-rem-${i}`,
+      message_id: `bounded-msg-${i}`,
+      user_id: userId,
+      remind_at: new Date(NOW.getTime() - (total - i) * 1000,).toISOString(),
+    }),);
+
+    await db.insertInto("message_reminders",).values(reminderRows,).execute();
+
+    const due = await selectDueReminders(db, NOW,);
+    expect(due,).toHaveLength(200,);
+    expect(due[0]?.id,).toBe("bounded-rem-0",);
+    expect(due.at(-1,)?.id,).toBe("bounded-rem-199",);
+
+    const listed = await listReminders(db, userId,);
+    expect(listed,).toHaveLength(500,);
+    expect(listed.at(-1,)?.id,).toBe("bounded-rem-499",);
   });
 
   test("createReminder rejects a dangling message and an invalid instant", async () => {
