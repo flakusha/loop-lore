@@ -233,6 +233,7 @@ describe("admin danger-zone — settings reset", () => {
         throw new Error("seed failure",);
       },
     },);
+
     const app = makeApp(db, "admin", failingConfig,);
     const res = await app.handle(
       new Request("http://localhost/api/admin/settings/reset", {
@@ -287,6 +288,7 @@ describe("admin danger-zone — factory reset", () => {
       event_type: "test",
       entity_type: "test",
     },).execute();
+
     const app = makeApp(db, "admin", { auth: { required: false, }, } as Config,);
     const res = await app.handle(
       new Request("http://localhost/api/admin/factory-reset", {
@@ -307,6 +309,7 @@ describe("admin danger-zone — factory reset", () => {
     sqlite.run(
       "CREATE TRIGGER fail_user_seed BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'seed failure'); END",
     );
+
     try {
       const app = makeApp(db, "admin", { auth: { required: false, }, } as Config,);
       const res = await app.handle(

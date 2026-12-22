@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-449 of 1187 operations have no `summary`/`description` in the spec; those rows render as `—`.
+449 of 1188 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -186,7 +186,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/audit/{id} | — |
 | GET | /api/v1/admin/audit/export | — |
 | POST | /api/v1/admin/audit/purge | — |
-| GET | /api/v1/admin/blender-status | Probe the local Blender binary |
+| GET | /api/v1/admin/blender-status | Blender backend and local binary status |
 | GET | /api/v1/admin/character-overrides | List all character overrides |
 | DELETE | /api/v1/admin/character-overrides/{overrideId} | Delete a character override |
 | GET | /api/v1/admin/chats | — |
@@ -500,6 +500,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/chats/{id}/branches/{branchId} | Get chat branch detail |
 | PATCH | /api/v1/chats/{id}/branches/{branchId} | Rename or activate a chat branch |
 | POST | /api/v1/chats/{id}/branches/{branchId}/merge | Merge a chat branch |
+| GET | /api/v1/chats/{id}/canvas-scene | Get chat canvas scene |
 | GET | /api/v1/chats/{id}/classifier-tags | — |
 | PUT | /api/v1/chats/{id}/classifier-tags | — |
 | GET | /api/v1/chats/{id}/context | — |

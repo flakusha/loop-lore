@@ -35,7 +35,7 @@ if (STRICTLY_ISOLATED) {
   }),);
 }
 
-const { cancelledGenerationResponse, refuseIfStorageFull, } = await import("./route-guards");
+const { cancelledGenerationResponse, refuseIfStorageFull, requireObjectBody, } = await import("./route-guards");
 
 const fitOpts = {
   database: {} as never,
@@ -80,5 +80,17 @@ describeOrSkipStrict("shared generation route guards", () => {
     };
 
     await expect(refuseIfStorageFull(fitOpts,),).rejects.toThrow("db exploded",);
+  });
+
+  it("requireObjectBody accepts a plain object", () => {
+    expect(requireObjectBody({ prompt: "hi", },),).toBeUndefined();
+  });
+
+  it("requireObjectBody rejects null, arrays and primitives with a 400", async () => {
+    for (const body of [null, [], "prompt", 42, undefined,]) {
+      const response = requireObjectBody(body,);
+      expect(response?.status,).toBe(400,);
+      expect(await response!.json(),).toEqual({ error: "Request body must be a JSON object", status: 400, },);
+    }
   });
 },);

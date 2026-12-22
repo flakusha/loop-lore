@@ -18,7 +18,12 @@ import { activeGenerations, chatToAttempt, } from "../cancellation-tracker";
 import { StreamingRepetitionDetector, } from "../repetition-detector";
 import { DEFAULT_REPETITION_DETECTION, } from "../types";
 import { cancelGeneration, } from "./cancel";
-import { listSideEffectJobs, registerSideEffectJob, unregisterSideEffectJob, } from "./side-effects";
+import {
+  isActiveAttemptAborted,
+  listSideEffectJobs,
+  registerSideEffectJob,
+  unregisterSideEffectJob,
+} from "./side-effects";
 
 // Initialize logger (side-effects warns on inactive-attempt registration)
 createLogger({ level: "error", },);
@@ -297,5 +302,29 @@ describe("registration after the attempt settled", () => {
     registerSideEffectJob("att-1", job,);
 
     expect(listSideEffectJobs("att-1",),).toEqual([job,],);
+  });
+});
+
+describe("isActiveAttemptAborted", () => {
+  it("returns false without a chat id or active attempt", () => {
+    clearState();
+    expect(isActiveAttemptAborted(undefined,),).toBe(false,);
+    expect(isActiveAttemptAborted("chat-missing",),).toBe(false,);
+  });
+
+  it("reflects the abort state of the chat active attempt", () => {
+    clearState();
+    const active = activate("att-1", "chat-1",);
+    expect(isActiveAttemptAborted("chat-1",),).toBe(false,);
+    active.abortController.abort();
+    expect(isActiveAttemptAborted("chat-1",),).toBe(true,);
+  });
+
+  it("ignores another chat aborted attempt", () => {
+    clearState();
+    const other = activate("att-2", "chat-2",);
+    other.abortController.abort();
+    expect(isActiveAttemptAborted("chat-1",),).toBe(false,);
+    expect(isActiveAttemptAborted("chat-2",),).toBe(true,);
   });
 });
