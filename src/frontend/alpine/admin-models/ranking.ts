@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../../utils";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { log, } from "./shared";
 import type { ModelsState, RankingOverridesDocument, } from "./types";
 
@@ -25,7 +25,9 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
 
       const data = await safeResponseJson(res,) as RankingOverridesDocument | null;
       if (data === null) { throw new Error("Malformed JSON response",); }
-      this.rankingOverridesJson = JSON.stringify(data.overrides, null, 2,);
+      const prettyLoad = safeJsonStringify(data.overrides, 2,);
+      if (!prettyLoad.ok) { throw prettyLoad.error; }
+      this.rankingOverridesJson = prettyLoad.value;
       this.rankingSources = data.sources ?? [];
       this.rankingOverridesError = "";
     } catch (error) {
@@ -35,19 +37,28 @@ export const rankingState: Partial<ModelsState> & ThisType<ModelsState> = {
   },
   async saveRankingOverrides() {
     try {
-      const body = JSON.parse(this.rankingOverridesJson,) as unknown;
+      const parsedBody = safeJsonParse<unknown>(this.rankingOverridesJson,);
+      if (!parsedBody.ok) { throw parsedBody.error; }
+      const serializedBody = safeJsonStringify(parsedBody.value,);
+      if (!serializedBody.ok) { throw serializedBody.error; }
       const res = await apiFetch(OVERRIDES_URL, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Accept: "application/json", },
-        body: JSON.stringify(body,),
+        body: serializedBody.value,
       },);
+
       const data = await safeResponseJson(res,) as (RankingOverridesDocument & { error?: string }) | null;
       if (!res.ok) {
         this.rankingOverridesError = data?.error ?? `Save failed (${res.status})`;
         return;
       }
 
-      if (data !== null) { this.rankingOverridesJson = JSON.stringify(data.overrides, null, 2,); }
+      if (data !== null) {
+        const prettySave = safeJsonStringify(data.overrides, 2,);
+        if (!prettySave.ok) { throw prettySave.error; }
+        this.rankingOverridesJson = prettySave.value;
+      }
+
       this.rankingOverridesError = "";
     } catch (error) {
       this.rankingOverridesError = error instanceof Error ? error.message : "Invalid JSON";

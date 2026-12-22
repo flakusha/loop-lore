@@ -12,7 +12,7 @@ import type { Kysely, } from "kysely";
 import { getConfigValue, setConfig, } from "../admin/config";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
-import { asError, isRecord, } from "../utils";
+import { asError, isRecord, safeJsonParse, safeJsonStringify, } from "../utils";
 import type { Capability, } from "./ranking-metric";
 import { isCapability, METRICS, parseMetric, } from "./ranking-metric";
 import { isKnownSource, } from "./ranking-sources";
@@ -164,13 +164,13 @@ function warnIgnored(detail: string,): void {
  */
 export function decodeRankingOverrides(raw: string | null | undefined,): RankingOverrides {
   if (raw === null || raw === undefined || raw.trim() === "") { return EMPTY_RANKING_OVERRIDES; }
-  let value: unknown;
-  try {
-    value = JSON.parse(raw,);
-  } catch (error) {
-    warnIgnored(`stored overrides are not JSON: ${asError(error,).message}`,);
+  const parsedJson = safeJsonParse<unknown>(raw,);
+  if (!parsedJson.ok) {
+    warnIgnored(`stored overrides are not JSON: ${parsedJson.error.message}`,);
     return EMPTY_RANKING_OVERRIDES;
   }
+
+  const value = parsedJson.value;
 
   const parsed = parseRankingOverrides(value,);
   if (!parsed.ok) {
@@ -216,11 +216,14 @@ export async function loadRankingOverrides(db: Kysely<DB>,): Promise<RankingOver
  * @param value - already-validated document
  */
 export async function saveRankingOverrides(db: Kysely<DB>, value: RankingOverrides,): Promise<void> {
+  const serialized = safeJsonStringify(value,);
+  if (!serialized.ok) { throw serialized.error; }
   await setConfig(
     db,
     RANKING_OVERRIDES_CONFIG_KEY,
-    JSON.stringify(value,),
+    serialized.value,
     "Ranking source/metric kill switches, Auto pins, excludes and bans",
   );
+
   activeOverrides = value;
 }

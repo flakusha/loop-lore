@@ -13,6 +13,8 @@
 import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
+import { safeJsonParse, } from "../utils";
+import { parseExpiryMs, toDate, } from "../utils/date";
 import { isLimitLabeledAttempt, } from "./alias-grade-authority";
 import { latestRankings, recordRanking, } from "./rankings";
 import { NON_FAULT_CANCELS, } from "./reaction-grade";
@@ -39,12 +41,10 @@ interface NsfwBucket {
 /** @param raw - stored `policy_analysis` JSON */
 function policyRefused(raw: string | null,): boolean {
   if (!raw) { return false; }
-  try {
-    const parsed: unknown = JSON.parse(raw,);
-    return typeof parsed === "object" && parsed !== null && "detected" in parsed && parsed.detected === true;
-  } catch {
-    return false;
-  }
+  const parsedResult = safeJsonParse<unknown>(raw,);
+  if (!parsedResult.ok) { return false; }
+  const parsed = parsedResult.value;
+  return typeof parsed === "object" && parsed !== null && "detected" in parsed && parsed.detected === true;
 }
 
 function bucketOf(buckets: Map<string, NsfwBucket>, key: string,): NsfwBucket {
@@ -74,7 +74,7 @@ export async function aggregateNsfwRankings(
 ): Promise<number> {
   if (!opts.enabled) { return 0; }
 
-  const sinceIso = new Date(Date.parse(observedAt,) - NSFW_WINDOW_DAYS * 86_400_000,).toISOString();
+  const sinceIso = toDate((parseExpiryMs(observedAt,) ?? Number.NaN) - NSFW_WINDOW_DAYS * 86_400_000,).toISOString();
   const attempts = await db
     .selectFrom("generation_attempts as a",)
     .innerJoin("chats as c", "c.id", "a.chat_id",)
@@ -121,6 +121,7 @@ export async function aggregateNsfwRankings(
       bucket,
       observedAt,
     );
+
     written += await writeRow(
       db,
       subjectKey,
@@ -165,6 +166,7 @@ async function writeRow(
       refusal_samples: bucket.refusalSamples,
     },
   },);
+
   return ok ? 1 : 0;
 }
 
@@ -220,14 +222,16 @@ function readMeta(
   refusalSamples: number | null;
 } {
   let parsed: Record<string, unknown> = {};
-  try {
-    const value: unknown = JSON.parse(raw,);
-    if (typeof value === "object" && value !== null) { parsed = value as Record<string, unknown>; }
-  } catch { /* unreadable meta stays null */ }
+  const parsedResult = safeJsonParse<unknown>(raw,);
+  if (parsedResult.ok && typeof parsedResult.value === "object" && parsedResult.value !== null) {
+    parsed = parsedResult.value as Record<string, unknown>;
+  }
+
   const num = (key: string,): number | null => {
     const value = parsed[key];
     return typeof value === "number" ? value : null;
   };
+
   return {
     classifierVersion: typeof parsed.classifier_version === "string" ? parsed.classifier_version : null,
     threshold: num("threshold",),
@@ -252,6 +256,7 @@ export async function readNsfwRankings(
   const groups = await Promise.all(
     NSFW_METRICS.map((metric,) => latestRankings(db, { scope: "instance", metric, },)),
   );
+
   return groups
     .flat()
     .filter((row,) => row.expires_at == null || row.expires_at > now.toISOString())
