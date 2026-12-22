@@ -16,6 +16,7 @@ import {
   chatPinTosBlocked,
   GM_CONFIG_PRESENTATION_KEYS,
   isChatPinRestricted,
+  isChatPinTosNoticeVisible,
   presentationGmConfig,
 } from "./gm-config-presentation";
 import {
@@ -329,6 +330,32 @@ describe("chat pin ToS click-through", () => {
     expect(chatPinTosBlocked("codex-sub", true, "coding-plan-restricted",),).toBe(false,);
     expect(isChatPinRestricted("codex", "unrestricted-api",),).toBe(false,);
     expect(isChatPinRestricted("codex", null,),).toBe(true,);
+  });
+
+  test("a denied use blocks even with the click-through and the stored ack", () => {
+    const uses = [
+      { use: "chat", verdict: "denied", acknowledged: true, },
+      { use: "agentic-tool-use", verdict: "allowed", acknowledged: false, },
+    ];
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", uses,),).toBe(true,);
+    expect(chatPinTosBlocked("pin-prov", true, "coding-plan-restricted", uses,),).toBe(true,);
+  });
+
+  test("an acknowledged unknown use warns but proceeds; allowed-only rows do not warn", () => {
+    const acked = [{ use: "chat", verdict: "unknown", acknowledged: true, },];
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", acked,),).toBe(false,);
+    expect(chatPinTosBlocked("pin-prov", false, "coding-plan-restricted", acked,),).toBe(false,);
+    expect(isChatPinTosNoticeVisible("pin-prov", "coding-plan-restricted", acked,),).toBe(true,);
+
+    const allowed = [{ use: "chat", verdict: "allowed", acknowledged: false, },];
+    expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", allowed,),).toBe(false,);
+    expect(isChatPinTosNoticeVisible("pin-prov", "coding-plan-restricted", allowed,),).toBe(false,);
+  });
+
+  test("an unacknowledged unknown use blocks until the click-through", () => {
+    const uses = [{ use: "roleplay", verdict: "unknown", acknowledged: false, },];
+    expect(chatPinTosBlocked("pin-prov", false, "coding-plan-restricted", uses,),).toBe(true,);
+    expect(chatPinTosBlocked("pin-prov", true, "coding-plan-restricted", uses,),).toBe(false,);
   });
 });
 

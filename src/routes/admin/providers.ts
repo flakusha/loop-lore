@@ -26,7 +26,13 @@ import {
 } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 
-import { instanceRestriction, } from "../../generation/routing/pool";
+import { instanceRestriction, instanceTosApplicability, } from "../../generation/routing/pool";
+import {
+  TOS_USE_CLASSES,
+  type TosUseClass,
+} from "../../generation/routing/task-signal";
+import { nonprogrammingUseAcked, } from "../../integrations/harness/admin-settings";
+import { isTosUseClass, } from "../../integrations/harness/admin-settings-validation";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -73,24 +79,72 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
         const name = ctx.params.name as string;
-        return jsonResponse({ name, restriction: instanceRestriction(name, opts.config,) ?? null, },);
+        const rawUse = ctx.query?.use as string | string[] | undefined;
+        const requested = (Array.isArray(rawUse,) ? rawUse : rawUse === undefined ? [] : [rawUse,]).filter(
+          (value,) => value !== "",
+        );
+        if (!requested.every((value,) => isTosUseClass(value,))) {
+          return jsonError({
+            message: "use must be a known ToS use class",
+            status: HttpStatus.BadRequest,
+            code: ErrorCode.BadRequest,
+          },);
+        }
+
+        const applicability = instanceTosApplicability(name, opts.config,);
+        const wanted = requested.length > 0 ? (requested as TosUseClass[]) : TOS_USE_CLASSES;
+        const uses = wanted.map((use,) => {
+          const row = applicability.uses[use];
+          return {
+            use,
+            verdict: row.verdict,
+            confidence: row.confidence,
+            ackRequired: row.optIn === "admin-ack",
+            acknowledged: nonprogrammingUseAcked(name, use,),
+            noticeKey: row.noteKey ?? null,
+            sourceUrl: row.sourceUrl ?? null,
+            effectiveFrom: row.effectiveFrom ?? null,
+          };
+        },);
+
+        return jsonResponse({
+          name,
+          entitlement: applicability.entitlement,
+          matrixVersion: applicability.matrixVersion,
+          restriction: instanceRestriction(name, opts.config,) ?? null,
+          uses,
+        },);
       }, {
         params: t.Object({ name: t.String({ minLength: 1, },), },),
+        query: t.Object({ use: t.Optional(t.Union([t.String(), t.Array(t.String(),),],),), },),
         response: {
           200: t.Object({
             name: t.String(),
+            entitlement: t.String(),
+            matrixVersion: t.Number(),
             restriction: t.Union([
               t.Literal("unrestricted-api",),
               t.Literal("coding-plan-restricted",),
               t.Literal("local",),
               t.Null(),
             ],),
+            uses: t.Array(t.Object({
+              use: t.String(),
+              verdict: t.Union([t.Literal("allowed",), t.Literal("denied",), t.Literal("unknown",),],),
+              confidence: t.String(),
+              ackRequired: t.Boolean(),
+              acknowledged: t.Boolean(),
+              noticeKey: t.Union([t.String(), t.Null(),],),
+              sourceUrl: t.Union([t.String(), t.Null(),],),
+              effectiveFrom: t.Union([t.String(), t.Null(),],),
+            },),),
           },),
+          400: ErrorResponse,
         },
         detail: {
-          summary: "Resolve a provider name's ToS restriction",
+          summary: "Resolve a provider name's ToS restriction and per-use verdicts",
           description:
-            "Returns {name, restriction} using the server instanceRestriction resolution. Requires an authenticated user; no config or credential material is exposed.",
+            "Returns {name, entitlement, matrixVersion, restriction, uses} with one row per ToS use class (optionally narrowed by repeated ?use=). Requires an authenticated user; no baseUrl, command or credential material is exposed.",
           tags: ["Providers",],
         },
       },)

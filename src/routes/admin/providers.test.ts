@@ -186,7 +186,36 @@ describe("providers routes", () => {
       expect(res.status,).toBe(200,);
       const body = await res.json() as Record<string, unknown>;
       expect(body,).toMatchObject({ name: "no-such-provider", restriction: null, },);
-      expect(Object.keys(body,).sort(),).toEqual(["meta", "name", "restriction",],);
+      expect(Object.keys(body,).sort(),).toEqual([
+        "entitlement",
+        "matrixVersion",
+        "meta",
+        "name",
+        "restriction",
+        "uses",
+      ],);
+    });
+
+    test("per-use query returns verdicts and ack booleans without config leakage", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex-sub/restriction?use=chat&use=agentic-tool-use",),
+      );
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as {
+        uses: { use: string; verdict: string; acknowledged: boolean; ackRequired: boolean }[];
+      };
+      expect(body.uses.map((row,) => row.use),).toEqual(["chat", "agentic-tool-use",],);
+      expect(body.uses[0],).toMatchObject({ verdict: "unknown", acknowledged: false, ackRequired: true, },);
+      expect(body.uses[1],).toMatchObject({ verdict: "allowed", ackRequired: false, },);
+      expect(JSON.stringify(body,),).not.toContain("baseUrl",);
+      expect(JSON.stringify(body,),).not.toContain("apiKey",);
+    });
+
+    test("an unknown use query is a 400", async () => {
+      const res = await makeAppWithConfig(db, profileCfg,).handle(
+        new Request("http://localhost/api/providers/codex/restriction?use=not-a-use",),
+      );
+      expect(res.status,).toBe(400,);
     });
 
     test("anonymous callers are refused", async () => {

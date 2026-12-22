@@ -8,15 +8,17 @@ import { convertActions, } from "./chat-settings/convert";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
 import {
   buildChatPin,
+  chatPinBlockingUses,
   chatPinTosBlocked,
-  isChatPinRestricted,
   isChatPinTosNoticeVisible,
   presentationGmConfig,
+  relevantChatPinUses,
 } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
 import { ownershipActions, } from "./chat-settings/ownership";
 import { personaActions, } from "./chat-settings/persona";
 import { vnQaActions, } from "./chat-settings/vn";
+import type { ChatPinUseVerdict, } from "./chat-types/gm-settings";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -25,8 +27,13 @@ import type { ChatState, GmConfig, } from "./types";
 
 const log = rootLog.child({ module: "chat-settings", },);
 
-// In-session cache of server ToS restriction verdicts by pin name.
-const chatPinRestrictionCache = new Map<string, string | null>();
+// In-session cache of server ToS verdicts by pin name: the legacy
+// restriction plus, when the endpoint returns them, per-use rows.
+interface ChatPinServerVerdict {
+  restriction: string | null;
+  uses?: ChatPinUseVerdict[];
+}
+const chatPinRestrictionCache = new Map<string, ChatPinServerVerdict>();
 let chatPinRestrictionTimer: ReturnType<typeof setTimeout> | undefined;
 let chatPinRestrictionTimerName = "";
 const chatPinRestrictionInflight = new Map<string, Promise<void>>();
@@ -39,6 +46,21 @@ const CHAT_PIN_RESTRICTION_SETTLE_TIMEOUT_MS = 1500;
 interface ChatPinHost {
   _chatPinProvider: string;
   _chatPinServerRestriction: string | null;
+  _chatPinServerUses: ChatPinUseVerdict[] | null;
+}
+
+/** Narrow one wire use row; unknown shapes are dropped (client fallback stays). */
+function parseChatPinUse(value: unknown,): ChatPinUseVerdict | null {
+  if (typeof value !== "object" || value === null) { return null; }
+  const row = value as Record<string, unknown>;
+  if (typeof row.use !== "string" || typeof row.verdict !== "string") { return null; }
+  return {
+    use: row.use,
+    verdict: row.verdict,
+    acknowledged: row.acknowledged === true,
+    ackRequired: row.ackRequired === true,
+    noticeKey: typeof row.noticeKey === "string" ? row.noticeKey : null,
+  };
 }
 
 /** Start (or join) the restriction fetch for one name; never rejects. */
@@ -49,10 +71,16 @@ function startChatPinRestrictionFetch(name: string, host: ChatPinHost,): Promise
     try {
       const res = await apiFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
       if (!res.ok) { return; }
-      const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
+      const body = await safeResponseJson(res,) as { restriction?: unknown; uses?: unknown } | null;
       const restriction = typeof body?.restriction === "string" ? body.restriction : null;
-      chatPinRestrictionCache.set(name, restriction,);
-      if (host._chatPinProvider.trim() === name) { host._chatPinServerRestriction = restriction; }
+      const uses = Array.isArray(body?.uses,)
+        ? body.uses.map(parseChatPinUse,).filter((row,): row is ChatPinUseVerdict => row !== null)
+        : undefined;
+      chatPinRestrictionCache.set(name, { restriction, ...(uses ? { uses, } : {}), },);
+      if (host._chatPinProvider.trim() === name) {
+        host._chatPinServerRestriction = restriction;
+        host._chatPinServerUses = uses ?? null;
+      }
     } catch {
       /* server verdict unavailable: client flavor matrix remains the fallback */
     }
@@ -78,8 +106,10 @@ async function flushChatPinRestriction(host: ChatPinHost,): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const name = host._chatPinProvider.trim();
     if (name === "") { return; }
-    if (chatPinRestrictionCache.has(name,)) {
-      host._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
+    const cached = chatPinRestrictionCache.get(name,);
+    if (cached !== undefined) {
+      host._chatPinServerRestriction = cached.restriction;
+      host._chatPinServerUses = cached.uses ?? null;
       return;
     }
 
@@ -132,6 +162,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
   _chatPinModel: "",
   _chatPinTosAck: false,
   _chatPinServerRestriction: null as string | null,
+  _chatPinServerUses: null as ChatPinUseVerdict[] | null,
   _gmTemperature: 0.7,
   _gmMaxTokens: 2000,
   _assistantTemperature: null as number | null,
@@ -174,22 +205,48 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._debugView = !this._debugView;
   },
   chatPinNeedsTosAck() {
-    return isChatPinRestricted(this._chatPinProvider, this._chatPinServerRestriction ?? undefined,);
+    return chatPinTosBlocked(
+      this._chatPinProvider,
+      this._chatPinTosAck,
+      this._chatPinServerRestriction ?? undefined,
+      this._chatPinServerUses,
+    );
   },
   chatPinTosNoticeVisible() {
-    return isChatPinTosNoticeVisible(this._chatPinProvider, this._chatPinServerRestriction ?? undefined,);
+    return isChatPinTosNoticeVisible(
+      this._chatPinProvider,
+      this._chatPinServerRestriction ?? undefined,
+      this._chatPinServerUses,
+    );
+  },
+  /** Per-use rows shown in the notice block (required uses only). */
+  chatPinTosUses() {
+    return relevantChatPinUses(this._chatPinServerUses,);
+  },
+  /** Why the pin is blocked: `chat: denied`, `roleplay: unknown (unacknowledged)`. */
+  chatPinTosReason() {
+    return chatPinBlockingUses(this._chatPinServerUses,)
+      .map((row,) => `${row.use}: ${row.verdict}${row.verdict === "unknown" ? " (unacknowledged)" : ""}`)
+      .join(", ",);
+  },
+  /** Whether the click-through can help (an unacknowledged unknown use exists). */
+  chatPinAckable() {
+    return relevantChatPinUses(this._chatPinServerUses,).some((row,) => row.verdict === "unknown" && !row.acknowledged);
   },
   onChatPinProviderInput() {
     const name = this._chatPinProvider.trim();
-    if (chatPinRestrictionCache.has(name,)) {
+    const cached = chatPinRestrictionCache.get(name,);
+    if (cached !== undefined) {
       if (chatPinRestrictionTimer !== undefined) { clearTimeout(chatPinRestrictionTimer,); }
       chatPinRestrictionTimer = undefined;
       chatPinRestrictionTimerName = "";
-      this._chatPinServerRestriction = chatPinRestrictionCache.get(name,) ?? null;
+      this._chatPinServerRestriction = cached.restriction;
+      this._chatPinServerUses = cached.uses ?? null;
       return;
     }
 
     this._chatPinServerRestriction = null;
+    this._chatPinServerUses = null;
     if (chatPinRestrictionTimer !== undefined) { clearTimeout(chatPinRestrictionTimer,); }
     chatPinRestrictionTimer = undefined;
     chatPinRestrictionTimerName = "";
@@ -247,6 +304,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     this._chatPinModel = fields.chatPinModel;
     this._chatPinTosAck = false;
     this._chatPinServerRestriction = null;
+    this._chatPinServerUses = null;
     this.onChatPinProviderInput();
     this._gmTemperature = fields.gmTemperature;
     this._gmMaxTokens = fields.gmMaxTokens;
@@ -301,9 +359,22 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     // no-verdict: settle the CURRENT pin verdict first (bounded;
     // failure/timeout keeps the flavor-matrix fallback).
     await flushChatPinRestriction(this,);
-    if (chatPinTosBlocked(this._chatPinProvider, this._chatPinTosAck, this._chatPinServerRestriction ?? undefined,)) {
+    if (
+      chatPinTosBlocked(
+        this._chatPinProvider,
+        this._chatPinTosAck,
+        this._chatPinServerRestriction ?? undefined,
+        this._chatPinServerUses,
+      )
+    ) {
       this.$dispatch?.("show-toast", { type: "error", message: t("chat.pin.tosBlocked",), },);
       return;
+    }
+    if (this._chatPinTosAck) {
+      log.info("chat pin ToS acknowledged", {
+        provider: this._chatPinProvider.trim(),
+        uses: this.chatPinTosUses().filter((row,) => row.verdict === "unknown").map((row,) => row.use),
+      },);
     }
 
     try {

@@ -10,7 +10,7 @@ import type { ChatCoreComposerState, } from "./composer-state";
 import type { ChatCoreEncryptionState, } from "./encryption-state";
 import type * as filterState from "./filter-state";
 import type { ChatCoreGenerationState, } from "./generation-state";
-import type { ChatCoreGmSettingsState, } from "./gm-settings";
+import type { ChatCoreGmSettingsState, ChatPinUseVerdict, } from "./gm-settings";
 import type { ChatCoreOutputStyleState, } from "./output-style-state";
 import type { ChatCoreOwnersState, } from "./owners-state";
 import type { ChatCoreProactiveState, } from "./proactive-state";
@@ -131,6 +131,9 @@ export interface ChatCoreState
   saveChatSettings(): Promise<void>;
   chatPinNeedsTosAck(): boolean;
   chatPinTosNoticeVisible(): boolean;
+  chatPinTosUses(): ChatPinUseVerdict[];
+  chatPinTosReason(): string;
+  chatPinAckable(): boolean;
   onChatPinProviderInput(): void;
   flushChatPinRestriction(): Promise<void>;
   isChatPaused(chat: any,): boolean;

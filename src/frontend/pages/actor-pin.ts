@@ -10,6 +10,8 @@
  */
 import { providerTosInfo, providerTosRestriction, } from "../../integrations/harness/provider-tos";
 import { safeJsonParse, } from "../../utils";
+import { relevantChatPinUses, } from "../alpine/chat-settings/gm-config-presentation";
+import type { ChatPinUseVerdict, } from "../alpine/chat-types/gm-settings";
 
 /** Form field values for the actor-pin inputs ("" = no actor pin). */
 export interface ActorPinFields {
@@ -95,7 +97,13 @@ export function applyActorPin(
 export function isActorPinRestricted(
   provider: string,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) {
+    return rows.some((row,) => row.verdict === "denied" || (row.verdict === "unknown" && !row.acknowledged));
+  }
+
   const name = provider.trim();
   if (!name) { return false; }
   if (serverRestriction !== undefined && serverRestriction !== null) {
@@ -121,7 +129,10 @@ export function isActorPinRestricted(
 export function isActorPinTosNoticeVisible(
   provider: string,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) { return rows.some((row,) => row.verdict !== "allowed"); }
   return isActorPinRestricted(provider, serverRestriction,);
 }
 
@@ -136,12 +147,24 @@ export function actorPinTosBlocked(
   provider: string,
   acknowledged: boolean,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) {
+    return rows.some((row,) => row.verdict === "denied") ||
+      rows.some((row,) => row.verdict === "unknown" && !row.acknowledged && !acknowledged);
+  }
   return isActorPinRestricted(provider, serverRestriction,) && !acknowledged;
 }
 
+/** Server verdict payload the guard consumes (legacy string still accepted). */
+export interface ActorPinServerVerdict {
+  restriction: string | null;
+  uses?: ChatPinUseVerdict[];
+}
+
 /** Injected restriction lookup: resolves the server verdict for a name. */
-export type ActorPinRestrictionFetcher = (name: string,) => Promise<string | null>;
+export type ActorPinRestrictionFetcher = (name: string,) => Promise<string | null | ActorPinServerVerdict>;
 
 /** Pick-time ToS warning state for one actor-pin form session. */
 export interface ActorPinTosGuard {
@@ -190,9 +213,10 @@ export function createActorPinTosGuard(
   // expiry/failure the guard falls back to its prior no-warning state
   // (the backend generation gate remains the hard enforcement).
   const settleTimeoutMs = options.settleTimeoutMs ?? 1500;
-  const cache = new Map<string, string | null>();
+  const cache = new Map<string, ActorPinServerVerdict>();
   let current = "";
   let restriction: string | null | undefined;
+  let uses: ChatPinUseVerdict[] | undefined;
   let acked = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timerName = "";
@@ -207,7 +231,13 @@ export function createActorPinTosGuard(
       current = name;
       acked = false;
       restriction = undefined;
+      uses = undefined;
     }
+  }
+
+  /** Accept both the legacy string verdict and the per-use payload. */
+  function normalize(value: string | null | ActorPinServerVerdict,): ActorPinServerVerdict {
+    return typeof value === "string" || value === null ? { restriction: value, } : value;
   }
 
   function clearTimer(): void {
@@ -222,10 +252,11 @@ export function createActorPinTosGuard(
     if (existing) { return existing; }
     const task = (async (): Promise<void> => {
       try {
-        const verdict = await fetchRestriction(name,);
+        const verdict = normalize(await fetchRestriction(name,),);
         cache.set(name, verdict,);
         if (current === name) {
-          restriction = verdict;
+          restriction = verdict.restriction;
+          uses = verdict.uses;
           notify();
         }
       } catch {
@@ -245,12 +276,20 @@ export function createActorPinTosGuard(
     const name = (provider ?? current).trim();
     if (name !== current) {
       adopt(name,);
-      if (cache.has(name,)) { restriction = cache.get(name,) ?? null; }
+      const cached = cache.get(name,);
+      if (cached !== undefined) {
+        restriction = cached.restriction;
+        uses = cached.uses;
+      }
     }
 
     if (name === "") { return; }
-    if (cache.has(name,)) {
-      if (current === name) { restriction = cache.get(name,) ?? null; }
+    const cached = cache.get(name,);
+    if (cached !== undefined) {
+      if (current === name) {
+        restriction = cached.restriction;
+        uses = cached.uses;
+      }
       return;
     }
 
@@ -272,14 +311,17 @@ export function createActorPinTosGuard(
   function onProviderInput(provider: string,): void {
     const name = provider.trim();
     adopt(name,);
-    if (cache.has(name,)) {
+    const cached = cache.get(name,);
+    if (cached !== undefined) {
       clearTimer();
-      restriction = cache.get(name,) ?? null;
+      restriction = cached.restriction;
+      uses = cached.uses;
       notify();
       return;
     }
 
     restriction = undefined;
+    uses = undefined;
     clearTimer();
     notify();
     if (name === "") { return; }
@@ -296,7 +338,11 @@ export function createActorPinTosGuard(
       const name = provider.trim();
       const changed = name !== current;
       adopt(name,);
-      if (changed && cache.has(name,)) { restriction = cache.get(name,) ?? null; }
+      const cached = cache.get(name,);
+      if (changed && cached !== undefined) {
+        restriction = cached.restriction;
+        uses = cached.uses;
+      }
     },
     whenSettled,
     setAcknowledged(acknowledged,) {
@@ -304,10 +350,10 @@ export function createActorPinTosGuard(
       notify();
     },
     needsWarning() {
-      return isActorPinRestricted(current, restriction,);
+      return isActorPinTosNoticeVisible(current, restriction, uses,);
     },
     isBlocked() {
-      return actorPinTosBlocked(current, acked, restriction,);
+      return actorPinTosBlocked(current, acked, restriction, uses,);
     },
     acknowledged() {
       return acked;
@@ -318,6 +364,7 @@ export function createActorPinTosGuard(
     reset(provider,) {
       acked = false;
       restriction = undefined;
+      uses = undefined;
       current = "";
       onProviderInput(provider,);
     },

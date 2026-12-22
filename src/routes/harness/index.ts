@@ -24,11 +24,13 @@ import {
   HarnessSettingsResponse,
   HarnessStatsSchema,
 } from "../../frontend/alpine/admin-harness-schema";
+import type { TosUseClass, } from "../../generation/routing/task-signal";
 import { getRun, listRuns, stats, } from "../../harness/query";
 import type { HarnessResult, HarnessTaskType, } from "../../harness/types";
 import { HARNESS_RESULTS, HARNESS_TASK_TYPES, toDetail, toSummary, } from "../../harness/types";
 import {
   saveHarnessAdminSettings,
+  saveNonprogrammingTosAck,
   saveNonprogrammingTosAcks,
 } from "../../integrations/harness/admin-settings";
 import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access";
@@ -295,5 +297,29 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             repoAccessEnabled: t.Optional(t.Boolean({},),),
           },),
           response: { 200: HarnessSettingsResponse, ...denied, },
+        },)
+        .put(`${prefix}/harness/settings/nonprogramming-ack`, async (ctx,) => {
+          const body = ctx.body as { profile: string; use: string; acknowledged: boolean };
+          try {
+            await saveNonprogrammingTosAck(database, {
+              profile: body.profile,
+              use: body.use as TosUseClass,
+              acknowledged: body.acknowledged,
+            },);
+            return jsonResponse(await settingsWithAvailability(false,),);
+          } catch (error) {
+            return jsonError({
+              message: String(error,),
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
+        }, {
+          body: t.Object({
+            profile: t.String({ minLength: 1, },),
+            use: t.String({ minLength: 1, },),
+            acknowledged: t.Boolean({},),
+          },),
+          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
         },),);
 }

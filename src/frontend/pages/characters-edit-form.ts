@@ -42,8 +42,16 @@ function ensureActorPinTosGuard(): ActorPinTosGuard {
   actorPinTosGuard ??= createActorPinTosGuard(async (name,) => {
     const res = await feFetch(`/api/v1/providers/${encodeURIComponent(name,)}/restriction`,);
     if (!res.ok) { throw new Error(`restriction lookup failed: ${res.status}`,); }
-    const body = await safeResponseJson(res,) as { restriction?: unknown } | null;
-    return typeof body?.restriction === "string" ? body.restriction : null;
+    const body = await safeResponseJson(res,) as { restriction?: unknown; uses?: unknown } | null;
+    const restriction = typeof body?.restriction === "string" ? body.restriction : null;
+    const uses = Array.isArray(body?.uses,)
+      ? body.uses.filter((row,): row is { use: string; verdict: string; acknowledged: boolean } =>
+        typeof row === "object" && row !== null &&
+        typeof (row as Record<string, unknown>).use === "string" &&
+        typeof (row as Record<string, unknown>).verdict === "string"
+      ).map((row,) => ({ ...row, acknowledged: (row as { acknowledged?: unknown }).acknowledged === true, }))
+      : undefined;
+    return { restriction, ...(uses ? { uses, } : {}), };
   }, { onChange: renderActorPinTosWarning, },);
 
   return actorPinTosGuard;

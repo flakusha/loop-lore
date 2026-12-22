@@ -33,11 +33,13 @@ import { serializeRun, toSummary, } from "../../harness/types";
 import {
   getHarnessAdminSettings,
   HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
   HARNESS_SETTINGS_PROFILES_KEY,
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "../../integrations/harness/admin-settings";
 import * as realAvailability from "../../integrations/harness/availability";
+import { TOS_MATRIX_VERSION, } from "../../integrations/harness/provider-tos-matrix";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import * as realFileRead from "./file-read";
@@ -976,6 +978,53 @@ describe("harnessRoutes", () => {
       ).executeTakeFirst();
 
       expect(stored,).toBeUndefined();
+    });
+
+    it("round-trips one per-use ack and revokes it explicitly", async () => {
+      resetHarnessAdminSettings();
+      initHarnessAdminSettings(SETTINGS_FIXTURE,);
+      const key = `${TOS_MATRIX_VERSION}:codex-sub:chat`;
+
+      const grant = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", {
+        profile: "codex-sub",
+        use: "chat",
+        acknowledged: true,
+      },);
+      expect(grant.status,).toBe(200,);
+      let stored = await db.selectFrom("system_config",).select("value",).where(
+        "key",
+        "=",
+        HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
+      ).executeTakeFirst();
+      expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: true, },);
+
+      const revoke = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", {
+        profile: "codex-sub",
+        use: "chat",
+        acknowledged: false,
+      },);
+      expect(revoke.status,).toBe(200,);
+      stored = await db.selectFrom("system_config",).select("value",).where(
+        "key",
+        "=",
+        HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
+      ).executeTakeFirst();
+      expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: false, },);
+    });
+
+    it("rejects an unknown profile, unknown use, or non-ackable use", async () => {
+      resetHarnessAdminSettings();
+      initHarnessAdminSettings(SETTINGS_FIXTURE,);
+      for (
+        const body of [
+          { profile: "no-such-profile", use: "chat", acknowledged: true, },
+          { profile: "codex-sub", use: "not-a-use", acknowledged: true, },
+          { profile: "codex-sub", use: "agentic-tool-use", acknowledged: true, },
+        ]
+      ) {
+        const res = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", body,);
+        expect(res.status,).toBe(400,);
+      }
     });
   });
 });

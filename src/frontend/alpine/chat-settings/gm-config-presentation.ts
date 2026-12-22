@@ -8,6 +8,7 @@
  * under the file-size guard.
  */
 import { providerTosInfo, providerTosRestriction, } from "../../../integrations/harness/provider-tos";
+import type { ChatPinUseVerdict, } from "../chat-types/gm-settings";
 
 export const GM_CONFIG_PRESENTATION_KEYS = [
   "renderingOverride",
@@ -110,7 +111,13 @@ export function applyChatPin(
 export function isChatPinRestricted(
   provider: string,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) {
+    return rows.some((row,) => row.verdict === "denied" || (row.verdict === "unknown" && !row.acknowledged));
+  }
+
   if (serverRestriction !== undefined && serverRestriction !== null) {
     return serverRestriction === "coding-plan-restricted";
   }
@@ -124,6 +131,37 @@ export function isChatPinRestricted(
   }
 
   return providerTosRestriction(name,) === "coding-plan-restricted";
+}
+
+/** Use classes a chat/actor pin can drive; a pin verdict only matters for these. */
+export const CHAT_PIN_REQUIRED_USES = ["chat", "roleplay", "assistant", "agentic-tool-use",] as const;
+
+/**
+ * Server per-use rows narrowed to the uses a chat pin serves.
+ * @param serverUses - rows from the restriction endpoint, when fetched
+ * @returns the relevant rows (empty when nothing was fetched)
+ */
+export function relevantChatPinUses(
+  serverUses?: readonly ChatPinUseVerdict[] | null,
+): ChatPinUseVerdict[] {
+  if (!serverUses) { return []; }
+  return serverUses.filter((row,) => (CHAT_PIN_REQUIRED_USES as readonly string[]).includes(row.use,));
+}
+
+/**
+ * Why a pin cannot be saved, from the per-use rows: a denied use is never
+ * admissible, an unacknowledged `unknown` use needs the click-through.
+ * @param serverUses - rows from the restriction endpoint
+ * @returns the blocking rows, denied first
+ */
+export function chatPinBlockingUses(
+  serverUses?: readonly ChatPinUseVerdict[] | null,
+): ChatPinUseVerdict[] {
+  const rows = relevantChatPinUses(serverUses,);
+  return [
+    ...rows.filter((row,) => row.verdict === "denied"),
+    ...rows.filter((row,) => row.verdict === "unknown" && !row.acknowledged),
+  ];
 }
 
 /**
@@ -143,14 +181,33 @@ export function isChatPinRestricted(
 export function isChatPinTosNoticeVisible(
   provider: string,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) { return rows.some((row,) => row.verdict !== "allowed"); }
   return isChatPinRestricted(provider, serverRestriction,);
 }
 
+/**
+ * Strict-select save gate: a denied use always blocks; an unacknowledged
+ * `unknown` use blocks until either the stored admin ack or the in-session
+ * click-through covers it.
+ * @param provider - picked pin provider
+ * @param acknowledged - in-session click-through state
+ * @param serverRestriction - legacy server restriction, when fetched
+ * @param serverUses - per-use server rows, when fetched
+ * @returns true when the save must stop
+ */
 export function chatPinTosBlocked(
   provider: string,
   acknowledged: boolean,
   serverRestriction?: string | null,
+  serverUses?: readonly ChatPinUseVerdict[] | null,
 ): boolean {
+  const rows = relevantChatPinUses(serverUses,);
+  if (rows.length > 0) {
+    return rows.some((row,) => row.verdict === "denied") ||
+      rows.some((row,) => row.verdict === "unknown" && !row.acknowledged && !acknowledged);
+  }
   return isChatPinRestricted(provider, serverRestriction,) && !acknowledged;
 }

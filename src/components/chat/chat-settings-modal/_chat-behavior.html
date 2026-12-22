@@ -200,13 +200,27 @@
       x-text="t('chat.pin.tosNotice')"
     >Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or
       harnesses.</span></small>
+  <ul style="margin: 0; padding-left: var(--space-4)" data-testid="settings-chat-pin-tos-uses">
+    <template x-for="row in chatPinTosUses()" :key="row.use">
+      <li>
+        <span x-text="row.use"></span>: <span
+          x-text="row.verdict === 'unknown' ? (row.acknowledged ? 'unknown (acknowledged)' : 'unknown (unacknowledged)') : row.verdict"
+        ></span>
+      </li>
+    </template>
+  </ul>
 </div>
 
 <div class="form-group" x-show="chatPinNeedsTosAck()">
   <small style="color: var(--warning); display: block; margin-bottom: var(--space-1)" x-text="t('chat.pin.tosWarning')">
     This provider is coding-plan-restricted for non-programming surfaces under its plan terms.
   </small>
-  <label style="display: flex; gap: var(--space-2); align-items: start">
+  <small
+    style="color: var(--warning); display: block; margin-bottom: var(--space-1)"
+    data-testid="settings-chat-pin-tos-reason"
+    x-text="chatPinTosReason()"
+  ></small>
+  <label x-show="chatPinAckable()" style="display: flex; gap: var(--space-2); align-items: start">
     <input type="checkbox" x-model="_chatPinTosAck" data-testid="settings-chat-pin-tos-ack" />
     <span x-text="t('chat.pin.tosAck')">I understand this restriction.</span>
   </label>

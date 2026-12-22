@@ -131,6 +131,28 @@ describe("createActorPinTosGuard", () => {
     expect(guard.needsWarning(),).toBe(true,);
   });
 
+  test("per-use payload mirrors the chat pin: denied blocks, acked unknown proceeds", async () => {
+    const denied = createActorPinTosGuard(async () => ({
+      restriction: "coding-plan-restricted",
+      uses: [{ use: "chat", verdict: "denied", acknowledged: true, },],
+    }), { debounceMs: 1, },);
+    denied.onProviderInput("pin-prov",);
+    await tick();
+    expect(denied.needsWarning(),).toBe(true,);
+    expect(denied.isBlocked(),).toBe(true,);
+    denied.setAcknowledged(true,);
+    expect(denied.isBlocked(),).toBe(true,);
+
+    const acked = createActorPinTosGuard(async () => ({
+      restriction: "coding-plan-restricted",
+      uses: [{ use: "chat", verdict: "unknown", acknowledged: true, },],
+    }), { debounceMs: 1, },);
+    acked.onProviderInput("pin-prov",);
+    await tick();
+    expect(acked.needsWarning(),).toBe(true,);
+    expect(acked.isBlocked(),).toBe(false,);
+  });
+
   test("unrestricted and null verdicts never warn", async () => {
     for (const verdict of [null, "unrestricted-api",] as const) {
       const guard = createActorPinTosGuard(async () => verdict, { debounceMs: 1, },);

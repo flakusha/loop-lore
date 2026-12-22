@@ -134,10 +134,31 @@ export function instanceRestriction(name: string, cfg?: Config,): TosRestriction
 }
 
 /**
+ * Entitlement and per-use applicability for one registry provider/instance/
+ * profile name: the same resolution the pool gate uses, exposed for the
+ * picker endpoint. Never returns baseUrl, command or credential material.
+ * @param name - registry provider/instance/profile name
+ * @param cfg - server config, when available
+ * @returns the resolved applicability row (fail-closed for unknown flavors)
+ */
+export function instanceTosApplicability(
+  name: string,
+  cfg?: Config,
+): Pick<ReturnType<typeof providerTosApplicability>, "entitlement" | "matrixVersion" | "uses"> {
+  const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
+  const instance = findInstanceConfig(name, cfg,);
+  const authMode = profile?.authMode ?? instance?.authMode ??
+    (instance?.subscriptionCredentialEnv ? "subscription" : undefined);
+  const local = (instance !== undefined && isLocalUrl(instance.baseUrl,)) ||
+    cfg?.generation?.providers?.ollamaNative?.name === name ||
+    authMode === "local";
+  const row = providerTosApplicability(profile?.harness ?? name, local ? "local" : entitlementForAuthMode(authMode,),);
+  return { entitlement: row.entitlement, matrixVersion: row.matrixVersion, uses: row.uses, };
+}
+
+/**
  * Per-use applicability for a candidate the legacy restriction gates, or
- * null when it is not gated at all (api/local entitlement). The row is the
- * matrix entry for the proven flavor x entitlement; a name with no matrix
- * entry resolves to the fail-closed unknown-flavor row.
+ * null when it is not gated at all (api/local entitlement).
  * @param name - registry provider/instance/profile name
  * @param cfg - server config, when available
  * @returns the use table, or null when the candidate is not ToS-gated
@@ -147,11 +168,7 @@ function gatedUseApplicability(
   cfg: Config | undefined,
 ): Record<TosUseClass, UseApplicability> | null {
   if (instanceRestriction(name, cfg,) !== "coding-plan-restricted") { return null; }
-  const profile = cfg?.harness?.acp?.profiles?.find((p,) => p.name === name);
-  const instance = findInstanceConfig(name, cfg,);
-  const authMode = profile?.authMode ?? instance?.authMode ??
-    (instance?.subscriptionCredentialEnv ? "subscription" : undefined);
-  return providerTosApplicability(profile?.harness ?? name, entitlementForAuthMode(authMode,),).uses;
+  return instanceTosApplicability(name, cfg,).uses;
 }
 
 /**
