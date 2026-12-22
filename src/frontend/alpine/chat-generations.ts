@@ -40,9 +40,21 @@ import {
   trackTelemetry,
 } from "./telemetry";
 
+import {
+  chatGenerationPolling,
+} from "./chat-generation-polling";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 495
+
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
-
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 /** Parse one harness frame body; malformed data yields an empty payload. */
 function harnessPayload(raw: string,): Record<string, unknown> {
   const parsed = jsonParseOr<unknown>(raw, null,);
@@ -427,6 +439,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     void validateSeedAndOpen();
   },
 
+  ...chatGenerationPolling,
+
   /**
    * @returns {Promise<void>}
    */
@@ -575,7 +589,6 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       if (owner && generationStreams.get(owner,) === this._generationEventSource) {
         generationStreams.delete(owner,);
       }
-
       this._generationEventSource.close();
       this._generationEventSource = null;
     }

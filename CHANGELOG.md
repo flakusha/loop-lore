@@ -7,6 +7,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+- **Generation polling restored on chat send** — the chat component lost its polling mixin spread, leaving `sendWithPreferredMode` and `checkGenerationStatus` undefined on the live send path (non-streaming sends and status polling no-op or throw); the import and spread are restored so send and poll behave as before.
+
 - **jscpd dedupe pass 2** — extracted shared MFA challenge-delivery flow for email/messenger channels, reused the existing VN generation guard across choices/questions/story routes, and collapsed repeated sd-templates/nsfw-moderation action boilerplate into local helpers (jscpd 3854→3832, baseline 3822 unchanged).
 - **RAG document lifecycle routes and embedding backfill** — `DELETE /api/rag/documents/:id` removes a document (chunks/embeddings/FTS cascade) behind the F3 scope gate (chat access, world owner or uploader, or document owner; every deny answers the same 404 envelope), `POST /api/rag/documents/:id/reindex` re-embeds stored chunks under the current embedding model, and an hourly `rag.embed-backfill` cron sweep re-indexes documents whose stored vectors carry a stale model (bounded, idempotent, stop-on-provider-down, like the memory backfill).
 - **jscpd dedupe pass 3** — collapsed repeated route access-guard boilerplate in asset-tags and story-states handlers and shared the admin ComfyUI workflow body schema (jscpd 3832→3821, baseline 3822 unchanged; advisory cleared).
