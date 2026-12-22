@@ -351,7 +351,7 @@ describe("harnessRoutes", () => {
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
             nonprogrammingTosAcknowledged: boolean;
-            tosUses: unknown[];
+            tosUses: Array<{ use: string }>;
             enabled: boolean;
             fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
@@ -361,7 +361,8 @@ describe("harnessRoutes", () => {
 
       expect(body.enabled,).toBe(true,);
       expect(body.profiles,).toHaveLength(2,);
-      expect(body.profiles[0],).toEqual({
+      const { tosUses, ...profile } = body.profiles[0]!;
+      expect(profile,).toEqual({
         name: "omp-main",
         transport: "acp",
         flavor: "omp",
@@ -372,11 +373,11 @@ describe("harnessRoutes", () => {
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
         nonprogrammingTosAcknowledged: false,
-        tosUses: expect.any(Array,),
         enabled: true,
         fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },
       },);
+      expect(tosUses.map((u,) => u.use),).toContain("chat",);
 
       expect(body.profiles[1]?.flavor,).toBe("claude-code",);
       expect(body.profiles[1]?.subscriptionBacked,).toBe(true,);

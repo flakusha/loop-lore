@@ -290,11 +290,17 @@ class HarnessAdminSettingsStore {
       authMode,
       transport: override?.transport ?? base?.transport ?? "acp",
       tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
-      // Summary only: at least one non-programming use acked. The pool decides
-      // admission per required use, and `allowed` uses never need an ack.
-      nonprogrammingTosAcknowledged: LEGACY_NONPROGRAMMING_USES.some((use,) =>
-        resolveAckedUse(this.state.nonprogrammingAcks, name, use,)
-      ),
+      // Summary only, never a gate: every legacy non-programming use the
+      // matrix marks `unknown` is acked (and at least one is). `allowed`
+      // uses need no ack and `denied` uses are never ackable, so neither is
+      // required; with nothing required there is no ack in force.
+      nonprogrammingTosAcknowledged: (() => {
+        const required = LEGACY_NONPROGRAMMING_USES.filter((use,) =>
+          tosUses.find((u,) => u.use === use)?.verdict === "unknown"
+        );
+        return required.length > 0 &&
+          required.every((use,) => resolveAckedUse(this.state.nonprogrammingAcks, name, use,));
+      })(),
       tosUses,
       enabled: fileBacked ? (override?.enabled ?? true) : (override?.enabled ?? false),
       fileCommandRequired: !fileBacked,

@@ -12,10 +12,17 @@ import {
   type HarnessAdminSettingsView,
   readFreeTierTosAck,
 } from "./admin-settings";
+import { LEGACY_NONPROGRAMMING_USES, resolveAckedUse, } from "./admin-settings-validation";
 import { evaluateFreeTierTos, FREE_TIER_TOS_VERSION, } from "./free-tier-tos";
 import type { ProfileRegistry, } from "./profile-registry";
 import type { TurnRequirement, } from "./profile-selector";
-import { providerTosGated, providerTosRestriction, type TosAuthMode, } from "./provider-tos";
+import {
+  entitlementForAuthMode,
+  providerTosApplicability,
+  providerTosGated,
+  providerTosRestriction,
+  type TosAuthMode,
+} from "./provider-tos";
 
 /**
  * The profiles this requirement may run on: the pinned one (the isolation
@@ -67,11 +74,12 @@ export {
 /**
  * Whether this profile is denied from NON-programming surfaces (chat /
  * RPG / general / aux pools) for ToS reasons: its flavor x auth-mode
- * entitlement is `coding-plan-restricted` and no admin non-programming
- * acknowledgement for THIS profile is in force. The effective view wins
- * (explicit false revokes); an unseeded view falls back to the stored ack
- * map; never an implicit true. `unrestricted-api`/`local` profiles are
- * never denied here.
+ * entitlement is `coding-plan-restricted` and some `unknown` non-programming
+ * use has no per-use acknowledgement for THIS profile. The effective view
+ * wins (explicit false revokes); an unseeded view falls back to the stored
+ * ack map; never an implicit true. `allowed` uses need no ack and `denied`
+ * uses are never ackable. `unrestricted-api`/`local` profiles are never
+ * denied here.
  * @param cfg - the profile file config
  * @param effective - the effective admin-settings view, or null (file/store fallback)
  * @param authMode - proven auth mode, when the caller can prove one
@@ -82,12 +90,20 @@ export function nonprogrammingTosDenied(
   effective: HarnessAdminSettingsView | null,
   authMode?: TosAuthMode,
 ): boolean {
-  if (providerTosRestriction(cfg.harness, authMode ?? cfg.authMode,) !== "coding-plan-restricted") { return false; }
-  const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
-  const acknowledged = viewProfile?.nonprogrammingTosAcknowledged ??
-    getNonprogrammingTosAcks()[cfg.name] ?? false;
+  const mode = authMode ?? cfg.authMode;
+  if (providerTosRestriction(cfg.harness, mode,) !== "coding-plan-restricted") { return false; }
+  // Per-use, never the summary: a summary could read true while one required
+  // use is unacked.
+  const uses = effective?.profiles.find((p,) => p.name === cfg.name)?.tosUses;
+  if (uses !== undefined && uses.length > 0) {
+    return uses.some((u,) => LEGACY_NONPROGRAMMING_USES.includes(u.use,) && u.verdict === "unknown" && !u.acknowledged);
+  }
 
-  return !acknowledged;
+  const acks = getNonprogrammingTosAcks();
+  const row = providerTosApplicability(cfg.harness, entitlementForAuthMode(mode,),);
+  return LEGACY_NONPROGRAMMING_USES.some((use,) =>
+    row.uses[use].verdict === "unknown" && !resolveAckedUse(acks, cfg.name, use,)
+  );
 }
 
 /**

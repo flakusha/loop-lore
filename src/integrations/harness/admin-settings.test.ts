@@ -245,8 +245,10 @@ describe("harness admin settings store", () => {
     expect(JSON.stringify(view,),).not.toContain(fileSecret,);
     expect(JSON.stringify(view,),).not.toContain(envSecret,);
     expect(HARNESS_SECRET_PROFILE_FIELDS,).toEqual(["command", "mcpServers[].env",],);
-    expect(view.profiles[0],).toMatchObject({
+    const { tosUses, ...profile } = view.profiles[0]!;
+    expect(profile,).toEqual({
       name: "keyed",
+      authMode: undefined,
       flavor: "omp",
       transport: "acp",
       tosGrayzoneAcknowledged: false,
@@ -254,7 +256,7 @@ describe("harness admin settings store", () => {
       enabled: true,
       fileCommandRequired: false,
     },);
-    expect(view.profiles[0]?.tosUses.map((u,) => u.use),).toContain("chat",);
+    expect(tosUses.map((u,) => u.use),).toContain("chat",);
   });
 
   it("refuses credential material in a DB-backed patch before persisting", async () => {
@@ -427,9 +429,11 @@ describe("harness admin settings store", () => {
 
     await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "chat", acknowledged: true, },);
     expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
+    // Summary stays false: roleplay/assistant/background-aux are `unknown`
+    // legacy uses and still unacked.
     expect(
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
-    ).toBe(true,);
+    ).toBe(false,);
 
     expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,),).toBe(
       JSON.stringify({ [`${TOS_MATRIX_VERSION}:codex-sub:chat`]: true, },),
@@ -457,7 +461,23 @@ describe("harness admin settings store", () => {
     expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
     expect(
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
-    ).toBe(true,);
+    ).toBe(false,);
+  });
+
+  it("non-programming summary requires every unknown legacy use, not just one", async () => {
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings(FILE_CONFIG.acp,);
+    await deleteConfig(fixture.db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,);
+    const summary = (): boolean | undefined =>
+      getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged;
+
+    // agentic-tool-use is `allowed` for codex: never required, never ackable.
+    for (const use of ["chat", "roleplay", "assistant", "background-aux",] as const) {
+      expect(summary(),).toBe(false,);
+      await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use, acknowledged: true, },);
+    }
+
+    expect(summary(),).toBe(true,);
   });
 
   it("non-programming ack grant and revoke each write one audit row with profile tags and no prompt text", async () => {
