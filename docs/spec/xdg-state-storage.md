@@ -109,8 +109,10 @@ values > defaults. Seeding only fills gaps:
 
 - Process env and config-file values win; a key already set there is skipped.
 - Existing non-blank keys in the file are never overwritten; other lines stay
-  intact, missing keys are appended under a `# auto-seeded` block, and a blank
-  value for a required key is filled in place.
+  intact, and missing keys are appended under a `# auto-seeded` block. A blank
+  value counts as missing, so a generated line is appended after it; delete the
+  blank line if it shadows the seeded value (the loader keeps the first
+  occurrence).
 - Idempotent: a re-boot with all required keys present writes nothing.
 - The first generation of the file logs a warning naming the file path and the
   seeded key names — never the values. The generated admin password must be
@@ -155,9 +157,9 @@ before the runtime switches to a new location.
   renamed into place so a crash cannot leave a torn snapshot.
 - **Retention:** the last 3 backups per instance slug are kept by default
   (`keep` option overrides); the oldest is rotated out on each new snapshot.
-- **Unchanged-skip:** if the instance dir's contents are identical to the
-  latest snapshot for that slug, no new snapshot is created and the existing
-  path is returned.
+- **Unchanged-skip:** if the instance dir signature (file count, total size,
+  newest mtime) matches the marker written by the latest snapshot for that
+  slug, no new snapshot is created and the existing path is returned.
 - **Best-effort:** copy failures return `null`/log a warning and never block
   boot.
 
@@ -165,9 +167,8 @@ before the runtime switches to a new location.
 
 Restore copies a backup directory tree back into a target instance dir. A
 non-empty target is refused unless forced (`restoreStateDir(backup, target, {
-force: true })`, `--force` on the CLI); an empty or missing target is
-populated directly. Restore is an explicit operator action, never automatic
-on boot.
+force: true })`); an empty or missing target is populated directly. Restore is
+an explicit operator action, never automatic on boot.
 
 ### Pin `LOOP_LORE_INSTANCE`
 
