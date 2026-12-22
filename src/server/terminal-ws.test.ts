@@ -118,6 +118,58 @@ afterEach(() => {
   // Nothing global leaks; stubs are per-test.
 },);
 
+describe("websocket open() spawn failure", () => {
+  test("closes the PTY and the socket when Bun.spawn throws", () => {
+    const bunHolder = Bun as unknown as Record<string, unknown>;
+    const realSpawn = bunHolder["spawn"];
+    const realTerminal = bunHolder["Terminal"];
+    let terminalClosed = false;
+    let socketClosed = false;
+
+    bunHolder["Terminal"] = class {
+      close(): void {
+        terminalClosed = true;
+      }
+
+      write(): void {}
+      resize(): void {}
+    };
+
+    bunHolder["spawn"] = (): never => {
+      throw new Error("spawn failed: no such editor",);
+    };
+
+    try {
+      const { websocket, } = makeGateway(makeConfig(),);
+      const ws = {
+        readyState: 1,
+        data: {
+          userId: "u-admin",
+          file: "/repo/src/views/blog.html",
+          rootDir: "/repo",
+          editor: "/usr/bin/vim",
+          cols: 80,
+          rows: 24,
+          session: { terminal: null, proc: null, idleTimer: null, closed: false, },
+        },
+        send: (): void => {},
+        close: (): void => {
+          socketClosed = true;
+        },
+      } as unknown as Bun.ServerWebSocket<TerminalSocketData>;
+
+      websocket.open?.(ws,);
+
+      expect(terminalClosed,).toBe(true,);
+      expect(socketClosed,).toBe(true,);
+      expect(ws.data.session.proc,).toBeNull();
+    } finally {
+      bunHolder["spawn"] = realSpawn;
+      bunHolder["Terminal"] = realTerminal;
+    }
+  });
+});
+
 describe("parseTerminalClientMessage", () => {
   test("parses input and resize envelopes", () => {
     expect(parseTerminalClientMessage('{"type":"input","data":"ls\\n"}',),).toEqual({ type: "input", data: "ls\n", },);

@@ -128,12 +128,14 @@ describe("admin db backup routes", () => {
     expect((await upload(app, new File(["x",], "x.db",),)).status,).toBe(403,);
   });
 
-  test("GET lists backups in the env backup dir", async () => {
+  test("GET lists backups without disclosing the server backup directory", async () => {
     const app = makeApp(UserRole.Admin,);
     const res = await handle(app, "GET", `${PREFIX}/admin/db/backup`,);
     expect(res.status,).toBe(200,);
-    const body = await res.json() as { backups: unknown[]; dir: string };
-    expect(body.dir,).toBe(path.join(backupRoot, resolveInstanceSlug(process.env,), "db",),);
+    const text = await res.clone().text();
+    expect(text,).not.toContain(backupRoot,);
+    const body = await res.json() as { backups: unknown[]; dir?: string };
+    expect(body.dir,).toBeUndefined();
     expect(body.backups,).toEqual([],);
   });
 
@@ -251,6 +253,70 @@ describe("admin db backup routes", () => {
       const res = await upload(app, new File(["x",], name,),);
       expect(res.status,).toBe(400,);
     }
+  });
+
+  test("POST upload refuses an oversized declared length before reading the body", async () => {
+    const capped = makeApp(UserRole.Admin, 1024,);
+    const res = await capped.handle(
+      new Request(`http://localhost${PREFIX}/admin/db/backup/upload`, {
+        method: "POST",
+        headers: {
+          "content-type": "multipart/form-data; boundary=lane-c",
+          "content-length": String(4 * 1024 * 1024,),
+        },
+        body: "not read",
+      },),
+    );
+
+    expect(res.status,).toBe(422,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("too large",);
+  });
+
+  test("POST upload stops reading a chunked body once it passes the cap", async () => {
+    const capped = makeApp(UserRole.Admin, 1024,);
+    const boundary = "lane-c-chunked";
+    const encoder = new TextEncoder();
+    const head = encoder.encode(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="chunked.db"\r\n\r\n`,
+    );
+
+    const tail = encoder.encode(`\r\n--${boundary}--\r\n`,);
+    const chunk = new Uint8Array(4096,);
+    const totalBytes = 512 * 1024;
+    let produced = 0;
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller,) {
+        controller.enqueue(head,);
+        produced += head.byteLength;
+      },
+      pull(controller,) {
+        if (produced >= totalBytes) {
+          controller.enqueue(tail,);
+          produced += tail.byteLength;
+          controller.close();
+          return;
+        }
+
+        controller.enqueue(chunk,);
+        produced += chunk.byteLength;
+      },
+    },);
+
+    const res = await capped.handle(
+      new Request(`http://localhost${PREFIX}/admin/db/backup/upload`, {
+        method: "POST",
+        headers: { "content-type": `multipart/form-data; boundary=${boundary}`, },
+        body: stream,
+        duplex: "half",
+      } as RequestInit,),
+    );
+
+    expect(res.status,).toBe(422,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toContain("too large",);
+    expect(produced,).toBeLessThan(totalBytes,);
   });
 
   test("download → upload → restore round trip validates the uploaded snapshot", async () => {

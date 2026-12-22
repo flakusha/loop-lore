@@ -2,6 +2,8 @@ import { TypeCompiler, } from "@sinclair/typebox/compiler";
 import { describe, expect, test, } from "bun:test";
 import { Elysia, t, } from "elysia";
 import { SmkMissingError, } from "../crypto/smk";
+import { getLogger, setGlobalLogger, } from "../logger";
+import type { Logger, } from "../logger";
 import { BadRequestError, ErrorCode, ForbiddenError, NotFoundError, StaleChatKeyError, } from "../routes/http-utils";
 import { forbidden, notFound, onValidationError, unauthorized, } from "./middleware";
 import {
@@ -409,13 +411,47 @@ describe("onValidationError direct branches", () => {
     expect(body.error,).toBe("Not found",);
   });
 
-  test("maps the PARSE code to a 400 PARSE_ERROR envelope", () => {
+  test("maps the PARSE code to a 400 PARSE_ERROR envelope without the raw parser message", () => {
     const set: { status?: number } = { status: undefined, };
     const body = onValidationError("PARSE", new Error("bad body",), set,);
     expect(set.status,).toBe(400,);
     expect(body.code,).toBe("PARSE_ERROR",);
-    expect(body.error,).toBe("bad body",);
+    expect(body.error,).toBe("Failed to parse request body",);
     expect((body.meta as { api_version: string }).api_version,).toBe("1",);
+  });
+
+  test("PARSE logs the underlying parser error server-side while returning the fixed envelope", () => {
+    const SECRET = "/var/secrets/private/db-password.txt";
+    const logged: Array<{ message: string; error: unknown }> = [];
+    let previous: Logger | null = null;
+    try {
+      previous = getLogger();
+    } catch {
+      previous = null;
+    }
+
+    const capture = {
+      error: (message: string, error?: unknown,): void => {
+        logged.push({ message, error, },);
+      },
+      child: (): unknown => capture,
+      info: (): void => {},
+      warn: (): void => {},
+      debug: (): void => {},
+    } as unknown as Logger;
+
+    setGlobalLogger(capture,);
+    try {
+      const set: { status?: number } = { status: undefined, };
+      const body = onValidationError("PARSE", new Error(`Unexpected token in ${SECRET}`,), set,);
+      expect(set.status,).toBe(400,);
+      expect(body.error,).toBe("Failed to parse request body",);
+      expect(JSON.stringify(body,),).not.toContain(SECRET,);
+      expect(logged.length,).toBe(1,);
+      expect(String((logged[0] as { error: unknown }).error,),).toContain(SECRET,);
+    } finally {
+      if (previous !== null) { setGlobalLogger(previous,); }
+    }
   });
 
   test("falls back on a generic PARSE message when err.message is missing", () => {

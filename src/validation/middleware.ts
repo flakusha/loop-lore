@@ -89,8 +89,17 @@ export function onValidationError(
   // ── Elysia "PARSE" — body parse failure (e.g. multipart with no schema) ──
   if (code === "PARSE") {
     set.status = 400;
+    try {
+      getLogger().error(
+        "Failed to parse request body",
+        error instanceof Error ? error : new Error(String(error,),),
+      );
+    } catch {
+      // Logger not initialized — never let logging break the error response.
+    }
+
     return {
-      error: err?.message ?? "Failed to parse request body",
+      error: "Failed to parse request body",
       code: ErrorCode.ParseError,
       meta: { api_version: API_VERSION, },
     };

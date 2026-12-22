@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 339
+// size-allow: 380
 import { Elysia, t, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
@@ -21,6 +21,7 @@ import {
 import { getSqliteDatabase, resetDatabaseSingleton, } from "../../db/index";
 import { getLogger, } from "../../logger";
 import { asError, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import {
   ADMIN_NAME_PATTERN,
   AdminDbBackupRestoreBody,
@@ -38,6 +39,11 @@ import { invalidPayloadOnError, } from "./setup-shared";
 import type { AdminRouteOpts, } from "./types";
 
 const BACKUP_NAME_RE = new RegExp(ADMIN_NAME_PATTERN,);
+
+// Multipart framing (boundaries, part headers) rides on top of the file bytes;
+// the streaming cap allows this much above `maxBytes` so a snapshot that is
+// exactly at the cap is still accepted.
+const MULTIPART_OVERHEAD_BYTES = 8 * 1024;
 
 // Bun 1.4.4 omits O_NOFOLLOW from os.constants; these are the verified Linux
 // and Darwin values (O_RDONLY is 0 on POSIX). The lstat/fstat inode match is
@@ -83,7 +89,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .onError(invalidPayloadOnError("Invalid database restore payload",),)
       .get(`${prefix}/admin/db/backup`, async (ctx,) => {
         return withPermissionAuth(requestAuth(ctx,), "admin.backup", async () => {
-          return jsonResponse({ backups: listDbBackups(dir,), dir, },);
+          return jsonResponse({ backups: listDbBackups(dir,), },);
         },);
       }, {
         response: {
@@ -93,7 +99,6 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               sizeBytes: t.Number(),
               modifiedAt: t.String(),
             },),),
-            dir: t.String(),
           },),
           403: ErrorResponse,
         },
@@ -295,11 +300,49 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             return jsonError({ message: "Expected multipart/form-data", status: HttpStatus.BadRequest, },);
           }
 
+          const tooLarge = (): Response =>
+            jsonError({
+              message: `Snapshot too large (max ${maxBytes} bytes)`,
+              status: HttpStatus.UnprocessableEntity,
+              code: ErrorCode.BadRequest,
+            },);
+
+          const bodyLimit = maxBytes + MULTIPART_OVERHEAD_BYTES;
+          const declaredLength = parseIntOr(ctx.request.headers.get("content-length",) ?? "", Number.NaN,);
+          if (Number.isFinite(declaredLength,) && declaredLength > bodyLimit) {
+            return tooLarge();
+          }
+
           let form: FormData;
+          let exceeded = false;
           try {
-            form = await ctx.request.formData();
+            const body = ctx.request.body;
+            if (body === null) {
+              form = await ctx.request.formData();
+            } else {
+              let seen = 0;
+              const counted = body.pipeThrough(
+                new TransformStream<Uint8Array, Uint8Array>({
+                  transform(chunk, controller,) {
+                    seen += chunk.byteLength;
+                    if (seen > bodyLimit) {
+                      exceeded = true;
+                      controller.error(new Error("Upload body exceeded the configured cap",),);
+                      return;
+                    }
+
+                    controller.enqueue(chunk,);
+                  },
+                },),
+              );
+
+              const init: RequestInit & { duplex?: "half" } = { body: counted, duplex: "half", };
+              form = await new Request(ctx.request, init,).formData();
+            }
           } catch {
-            return jsonError({ message: "Failed to parse upload", status: HttpStatus.BadRequest, },);
+            return exceeded
+              ? tooLarge()
+              : jsonError({ message: "Failed to parse upload", status: HttpStatus.BadRequest, },);
           }
 
           const file = form.get("file",);
@@ -308,11 +351,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           }
 
           if (file.size > maxBytes) {
-            return jsonError({
-              message: `Snapshot too large (max ${maxBytes} bytes)`,
-              status: HttpStatus.UnprocessableEntity,
-              code: ErrorCode.BadRequest,
-            },);
+            return tooLarge();
           }
 
           const name = file.name;
@@ -324,7 +363,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           const tmp = path.join(dir, `.upload-${randomUUID()}.tmp`,);
           try {
             fs.mkdirSync(dir, { recursive: true, },);
-            fs.writeFileSync(tmp, new Uint8Array(await file.arrayBuffer(),),);
+            await Bun.write(tmp, file,);
             if (!hasSqliteHeader(tmp,)) {
               return jsonError({
                 message: "Snapshot is not a SQLite database file",

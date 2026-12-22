@@ -149,8 +149,23 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
           },
         },);
 
-        const proc = Bun.spawn([editor, file,], { terminal, cwd: deps.rootDir, },);
-        ws.data.session = { terminal, proc, idleTimer: null, closed: false, };
+        ws.data.session = { terminal, proc: null, idleTimer: null, closed: false, };
+        let proc: Bun.Subprocess;
+        try {
+          proc = Bun.spawn([editor, file,], { terminal, cwd: deps.rootDir, },);
+        } catch (error) {
+          log.error("terminal PTY spawn failed", error instanceof Error ? error : new Error(String(error,),), {
+            editor,
+            file,
+            userId,
+          },);
+
+          killSession(ws,);
+          ws.close();
+          return;
+        }
+
+        ws.data.session.proc = proc;
         appendExecLog(
           buildTerminalSpawnRecord({ editor, file, rootDir: ws.data.rootDir, pid: proc.pid ?? null, userId, },),
         );
