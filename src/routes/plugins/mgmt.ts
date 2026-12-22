@@ -212,20 +212,6 @@ export function pluginMgmtRoutes(
         forgetLoadedPlugin(name,);
         registry.unregister(name,);
 
-        try {
-          await database
-            .deleteFrom("plugin_state",)
-            .where("name", "=", name,)
-            .where("origin", "=", plugin.origin,)
-            .execute();
-        } catch (error) {
-          log().error({
-            message: "Failed to delete plugin state row",
-            plugin: name,
-            error: String(error,),
-          },);
-        }
-
         log().info("Plugin uninstalled", { plugin: name, },);
         return jsonResponse({ ok: true, },);
       },
