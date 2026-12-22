@@ -1,12 +1,13 @@
-import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
-import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import type { ChatState, } from "./types";
 import type { TranslationMap, } from "../i18n";
+import { SANITIZE_CONFIG, } from "./chat-utils/sanitize";
+import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
 import { chatActions, } from "./chat-actions";
 import { chatGenerationPolling, } from "./chat-generation-polling";
 import { chatGenerations, } from "./chat-generations";
 import { chatPendingMessage, } from "./chat-pending-message";
 import { createLogger, } from "./logger";
-import type { ChatState, } from "./types";
+import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 
 describeOrSkip("chatActions utility functions", () => {
   describeOrSkip("formattedGenerationTime", () => {
@@ -1294,6 +1295,30 @@ describeOrSkip("renderStreamContainer", () => {
     chatGenerations.renderStreamContainer!.call(asState(host,),);
   });
 
+  test("hostile stream content is sanitized with the shared config before innerHTML", () => {
+    const hostile = "<img src=x onerror=alert(1)><script>alert(2)</script>" +
+      '<a href="javascript:alert(3)">c</a>';
+
+    const calls: { html: string; config?: unknown }[] = [];
+    const container = { innerHTML: "", };
+    stubGlobals(container, (html: string, config?: unknown,) => {
+      calls.push({ html, config, },);
+      // Reference strip mirroring DOMPurify's allowlist effect on the hostile probes.
+      return html
+        .replace(/<script[\s\S]*?<\/script>/gi, "",)
+        .replace(/<img[^>]*onerror[^>]*>/gi, "",)
+        .replace(/href="javascript:[^"]*"/gi, "",);
+    },);
+
+    const host = genHost();
+    host._streamContent = hostile;
+    chatGenerations.renderStreamContainer!.call(asState(host,),);
+    expect(calls.length,).toBe(1,);
+    expect(calls[0]!.config,).toBe(SANITIZE_CONFIG,);
+    expect(container.innerHTML,).not.toContain("<script",);
+    expect(container.innerHTML,).not.toContain("onerror=",);
+    expect(container.innerHTML,).not.toContain("javascript:",);
+  });
   test("sanitizes full HTML (including status line) when DOMPurify is available", () => {
     const container = { innerHTML: "", replaceChildren: () => {}, };
     const seen: { html: string; config: unknown }[] = [];

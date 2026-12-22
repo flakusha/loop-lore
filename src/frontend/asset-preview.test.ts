@@ -302,6 +302,47 @@ describeOrSkip("openAssetPreview", () => {
     );
   });
 
+  test("hostile metadata and unknown asset_type never inject markup", async () => {
+    // Media type with hostile filename metadata and a signing endpoint that
+    // tries a quote breakout in the src attribute.
+    feHandler = (url,) => {
+      if (url === "/api/v1/assets/a1") {
+        return jsonResponse({ ...IMAGE, filename: `<img src=x onerror=alert(1)>`, },);
+      }
+
+      if (url.startsWith("/api/v1/assets/a1/signed-url/",)) {
+        return jsonResponse({ url: `" onerror="alert(1)" data-x="`, },);
+      }
+
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!("a1",);
+    const modal = doc.querySelector("#preview-modal",)!;
+    const filenameField = modal.querySelector("[data-field='filename']",)!;
+    expect(filenameField.textContent,).toBe(`<img src=x onerror=alert(1)>`,);
+    const bodyHtml = modal.querySelector("[data-field='preview-body']",)!.innerHTML;
+    // The attacker img never materializes as element markup...
+    expect(bodyHtml,).not.toContain("<img src=x",);
+    // ...and the quote breakout cannot escape the src attribute: the raw
+    // `" onerror=` signature is gone, escaped to &quot; inside the value.
+    expect(bodyHtml,).not.toContain(`" onerror=`,);
+    expect(bodyHtml,).toContain(`&quot; onerror=&quot;alert(1)`,);
+    // A non-media asset_type (wrong content-type/extension shape) falls
+    // through the switch to the static literal.
+    feHandler = (url,) =>
+      url === "/api/v1/assets/a1"
+        ? jsonResponse({ ...IMAGE, asset_type: "<script>alert(2)</script>", },)
+        : jsonResponse({}, 404,);
+
+    await previewHost.openAssetPreview!("a1",);
+    const fallback = modal.querySelector("[data-field='preview-body']",)!.innerHTML;
+    expect(fallback,).toBe(
+      `<div style="padding:var(--space-6);text-align:center"><div class="file-icon" style="font-size:48px">📄</div></div>`,
+    );
+
+    expect(fallback,).not.toContain("<script",);
+  });
   test("renders audio, video, and generic files with distinct markup", async () => {
     serveAsset(IMAGE,);
     for (

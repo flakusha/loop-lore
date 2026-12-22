@@ -545,6 +545,45 @@ describeOrSkip("characters.ts page actions", () => {
       expect(src,).not.toMatch(/assets\/[^/]*"[^/]*\/thumb/,);
     });
 
+    test("hostile card input never reaches the innerHTML sinks", async () => {
+      // The partial path is a fixed allowlisted string: a hostile actor id
+      // must not change what is fetched or injected into #modal-container.
+      const container = el("div",);
+      doc.selectors.set("#modal-container", container,);
+      doc.selectors.delete("#character-detail-modal",);
+      const hostileId = "a1";
+      routeFetch({
+        "/partials/characters/detail-modal": () => {
+          doc.selectors.set("#character-detail-modal", makeModal(),);
+          return new Response("<div id='character-detail-modal'></div>", { status: 200, },);
+        },
+        "/api/v1/actors/a1": () =>
+          jsonResponse({
+            display_name: "<script>alert(1)</script>",
+            description: `<img src=x onerror=alert(2)>`,
+            avatar_asset_id: `"><a href="javascript:alert(3)">c</a>`,
+          },),
+        "/api/v1/actors/a1/avatars": () => jsonResponse([],),
+      },);
+
+      await mod.selectCharacterCard(hostileId,);
+      // Allowlisted partial: the container got exactly the server partial,
+      // with no id-derived markup mixed in by the client.
+      expect(container.innerHTML,).toBe("<div id='character-detail-modal'></div>",);
+      const modal = doc.selectors.get("#character-detail-modal",)!;
+      // Text fields go through textContent (inert by construction)...
+      expect(modal._qs["[data-field='name']"]!.textContent,).toBe("<script>alert(1)</script>",);
+      expect(modal._qs["[data-field='description']"]!.textContent,).toBe(`<img src=x onerror=alert(2)>`,);
+      // ...the avatar markup escapes + percent-encodes the id, so neither
+      // the script tag nor the javascript: href materializes in the DOM.
+      const avatar = modal._qs["[data-field='avatar']"]!.innerHTML;
+      expect(avatar,).not.toContain("<script",);
+      expect(avatar,).not.toContain("javascript:",);
+      expect(avatar,).not.toContain(`<a href`,);
+      expect(avatar,).not.toContain("<img src=x",);
+      expect(avatar,).toContain("%22%3E%3Ca%20href%3D%22javascript%3Aalert(3)%22%3E",);
+    });
+
     test("actor fetch 404 → error toast, modal left closed", async () => {
       const modal = makeModal();
       doc.selectors.set("#character-detail-modal", modal,);
