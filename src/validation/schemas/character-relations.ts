@@ -8,9 +8,25 @@
 
 import { t, } from "elysia";
 
+// Enum-token cap (relationship types, event types, license types, availability
+// statuses) matching sibling short-token caps (`admin.ts` role 32,
+// `admin-federation.ts` mode 64, `model-download.ts` role 32).
+const MAX_SHORT_TOKEN_LENGTH = 32;
+// Free-form single-line text cap shared with sibling description/reason fields
+// (`actors.ts` ReviewDecisionBody.reason 1000, `admin.ts` config description 1000).
+const MAX_POLICY_TEXT_LENGTH = 1000;
+// Activity restrictions are stored as a JSON string list; 255 matches the
+// `MAX_JSON_LIST_ITEM` list-item envelope (`world-state.ts`) and the `Name` cap
+// (`primitives.ts`).
+const MAX_ACTIVITY_RESTRICTION_LENGTH = 255;
+// Free-form custom license text: 1 MiB matches the largest text body the
+// validation layer accepts (`AdminSystemConfigImportBody.content` in `admin.ts`,
+// `MAX_MESSAGE_CONTENT` in `messages.ts`).
+const MAX_CUSTOM_LICENSE_TEXT_LENGTH = 1024 * 1024;
+
 export const RelationshipCreateBody = t.Object({
   target_actor_id: t.String({ format: "uuid", },),
-  relationship_type: t.String(),
+  relationship_type: t.String({ maxLength: MAX_SHORT_TOKEN_LENGTH, },),
   world_id: t.Optional(t.String({ format: "uuid", },),),
   standing: t.Optional(t.Number(),),
   trust: t.Optional(t.Number(),),
@@ -21,7 +37,7 @@ export const RelationshipCreateBody = t.Object({
 
 export const RelationshipUpdateBody = t.Object({
   world_id: t.Optional(t.String({ format: "uuid", },),),
-  relationship_type: t.Optional(t.String(),),
+  relationship_type: t.Optional(t.String({ maxLength: MAX_SHORT_TOKEN_LENGTH, },),),
   standing: t.Optional(t.Number(),),
   trust: t.Optional(t.Number(),),
   familiarity: t.Optional(t.Number(),),
@@ -30,7 +46,7 @@ export const RelationshipUpdateBody = t.Object({
 
 export const RelationshipEventBody = t.Object({
   target_actor_id: t.String({ format: "uuid", },),
-  event_type: t.String(),
+  event_type: t.String({ maxLength: MAX_SHORT_TOKEN_LENGTH, },),
   world_id: t.Optional(t.String({ format: "uuid", },),),
   standing_delta: t.Optional(t.Number(),),
   trust_delta: t.Optional(t.Number(),),
@@ -67,18 +83,18 @@ export const ActorTargetParams = t.Object({
  * (all optional: the endpoint upserts, keeping existing values for absent keys).
  */
 export const AvailabilityBody = t.Object({
-  status: t.Optional(t.String(),),
-  usage_policy: t.Optional(t.Nullable(t.String(),),),
-  activity_restrictions: t.Optional(t.Array(t.String(),),),
-  content_policy: t.Optional(t.Nullable(t.String(),),),
-  nsfw_policy: t.Optional(t.Nullable(t.String(),),),
+  status: t.Optional(t.String({ maxLength: MAX_SHORT_TOKEN_LENGTH, },),),
+  usage_policy: t.Optional(t.Nullable(t.String({ maxLength: MAX_POLICY_TEXT_LENGTH, },),),),
+  activity_restrictions: t.Optional(t.Array(t.String({ maxLength: MAX_ACTIVITY_RESTRICTION_LENGTH, },),),),
+  content_policy: t.Optional(t.Nullable(t.String({ maxLength: MAX_POLICY_TEXT_LENGTH, },),),),
+  nsfw_policy: t.Optional(t.Nullable(t.String({ maxLength: MAX_POLICY_TEXT_LENGTH, },),),),
 },);
 
 /** Licensing columns that take no part in the cross-field constraint below. */
 const LICENSING_SCALARS = {
-  license_type: t.Optional(t.String(),),
-  custom_license_text: t.Optional(t.Nullable(t.String(),),),
-  attribution: t.Optional(t.Nullable(t.String(),),),
+  license_type: t.Optional(t.String({ maxLength: MAX_SHORT_TOKEN_LENGTH, },),),
+  custom_license_text: t.Optional(t.Nullable(t.String({ maxLength: MAX_CUSTOM_LICENSE_TEXT_LENGTH, },),),),
+  attribution: t.Optional(t.Nullable(t.String({ maxLength: MAX_POLICY_TEXT_LENGTH, },),),),
   allow_commercial: t.Optional(t.Boolean(),),
 };
 
