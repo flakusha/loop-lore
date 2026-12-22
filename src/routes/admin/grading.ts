@@ -32,6 +32,7 @@ import {
 } from "../http-utils";
 import { requestAuth, } from "../http-utils/handler-context";
 import { parseSinceWindow, } from "../telemetry-llm-usage";
+import { gradingNsfwRoutes, } from "./grading-nsfw";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -65,7 +66,7 @@ const AliasApprovalBody = t.Object({
 },);
 
 /** Request surface read by the handlers (no `any`). */
-interface GradingCtx {
+export interface GradingCtx {
   userId?: string | null;
   userRole?: string | null;
   t?: { (key: string,): string };
@@ -420,6 +421,7 @@ export function gradingRoutes(
         tags: ["Admin", "Grading",],
       },
     },)
+    .use(gradingNsfwRoutes(opts, prefix,),)
     .post(`${prefix}/admin/grading/aliases`, async (ctx: GradingAliasCtx,) => {
       const userId = adminGuard(ctx,);
       if (typeof userId !== "string") { return userId; }

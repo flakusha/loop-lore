@@ -44,4 +44,6 @@ export interface GenerationRoutingConfig extends RoutingConstraints {
   limitHitEvents?: boolean;
   /** Per-task-type strategy overrides. */
   rules?: RoutingRule[];
+  /** Opt-in NSFW/refusal aggregate rankings. Default off; never a hard gate. */
+  nsfwRanking?: boolean;
 }

@@ -420,14 +420,18 @@ export function defaultJobs(): CronJobDef[] {
       // history accumulates. Pruned by models.rankings-prune.
       schedule: "0 * * * *",
       enabled: true,
-      run: async ({ database, logger, },) => {
+      run: async ({ database, config, logger, },) => {
         const { gradeModelsFromReactions, } = await import("../models/reaction-grade");
         const graded = await gradeModelsFromReactions(database,);
+        const { aggregateNsfwRankings, } = await import("../models/ranking-nsfw");
+        const nsfwRanked = await aggregateNsfwRankings(database, {
+          enabled: config.generation?.routing?.nsfwRanking === true,
+        },);
         // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
         const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
         await refreshHarnessGradingScores(database,);
-        logger.info("reaction grading complete", { module: "cron", graded, },);
-        return { graded, };
+        logger.info("reaction grading complete", { module: "cron", graded, nsfwRanked, },);
+        return { graded, nsfwRanked, };
       },
     },),
     defineJob({

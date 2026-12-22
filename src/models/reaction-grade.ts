@@ -109,7 +109,10 @@ export async function gradeModelsFromReactions(
 /** Terminal outcomes only; in-flight attempts carry no grade evidence. */
 const TERMINAL_ATTEMPTS = [GenerationStatus.Completed, GenerationStatus.Failed, GenerationStatus.Cancelled,] as const;
 /** A user or chat-switch cancel says nothing about model quality. */
-const NON_FAULT_CANCELS: ReadonlySet<string> = new Set<string>([CancelReason.UserCancel, CancelReason.ChatSwitch,],);
+export const NON_FAULT_CANCELS: ReadonlySet<string> = new Set<string>([
+  CancelReason.UserCancel,
+  CancelReason.ChatSwitch,
+],);
 
 interface GradeBucket {
   samples: number;
