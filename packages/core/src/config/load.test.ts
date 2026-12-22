@@ -926,6 +926,54 @@ type = "postgres"
       cleanup();
     }
   });
+
+  test("keeps a configured encryption key out of the seeded env file", () => {
+    const smk = "ab".repeat(32,);
+    const saved = withEnv({
+      AUTH_ADMIN_PASSWORD: undefined,
+      AUTH_ADMIN_USERNAME: undefined,
+      AUTH_CSRF_SECRET: undefined,
+      AUTH_JWT_SECRET: undefined,
+      AUTH_REQUIRED: "true",
+      ENCRYPTION_ENABLED: undefined,
+      ENCRYPTION_REQUIRED: undefined,
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: undefined,
+      SERVER_ENCRYPTION_KEY: undefined,
+    },);
+    setupConfigFiles({
+      "config.yaml": `encryption:\n  required: true\n  serverEncryptionKey: "${smk}"\n`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.encryption.serverEncryptionKey,).toBe(smk,);
+      const envFile = readFileSync(join(tmpDir, "state", "port-3000", "env",), "utf8",);
+      expect(envFile,).toContain("AUTH_JWT_SECRET=",);
+      expect(envFile,).not.toContain("SERVER_ENCRYPTION_KEY",);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
+
+  test("rejects an invalid PORT before writing state", () => {
+    const saved = withEnv({
+      HOST: undefined,
+      LOOP_LORE_INSTANCE: undefined,
+      LOOP_LORE_STATE_DIR: join(tmpDir, "state",),
+      PORT: "abc",
+    },);
+    setupConfigFiles({},);
+    try {
+      expect(() => loadConfig(tmpDir,)).toThrow(/PORT must be a non-negative finite number/,);
+      expect(existsSync(join(tmpDir, "state",),),).toBe(false,);
+    } finally {
+      restoreEnv(saved,);
+      cleanup();
+    }
+  });
 },);
 
 /**

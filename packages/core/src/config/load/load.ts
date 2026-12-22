@@ -47,10 +47,19 @@ export interface LoadConfigOptions {
  * @param server - server bind loaded so far
  * @param env - environment to read
  * @returns the effective bind
+ * @throws {Error} when PORT is not a non-negative finite number
  */
 function effectiveServerBind(server: Config["server"], env: NodeJS.ProcessEnv = process.env,): ServerBind {
-  const port = env.PORT === undefined ? server.port : parseFiniteNumber(env.PORT, server.port, 0,);
-  return { host: env.HOST ?? server.host, port, };
+  const host = env.HOST ?? server.host;
+  if (env.PORT === undefined) { return { host, port: server.port, }; }
+  const port = parseFiniteNumber(env.PORT, Number.NaN, 0,);
+  if (Number.isNaN(port,)) {
+    // Same contract as applyEnvironmentOverrides, but before any state write.
+    throw new Error(
+      `Environment variable PORT must be a non-negative finite number, got ${JSON.stringify(env.PORT,)}`,
+    );
+  }
+  return { host, port, };
 }
 
 /**
@@ -176,9 +185,10 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
         adminUsername: config.auth?.adminUsername,
         adminPassword: config.auth?.adminPassword,
       },
-      // EncryptionSection has no `enabled`: `required` is the opt-in guard
-      // (ENCRYPTION_REQUIRED is the mapped env var; ENCRYPTION_ENABLED is not).
-      encryption: { enabled: config.encryption?.required, },
+      encryption: {
+        required: config.encryption?.required,
+        serverEncryptionKey: config.encryption?.serverEncryptionKey,
+      },
     }, {
       skipFirstBootPromotion: false,
     },);
