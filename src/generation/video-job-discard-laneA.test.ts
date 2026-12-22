@@ -10,7 +10,7 @@
  * mocks (engine, persist, delete) follow the repo's ISOLATED guard so shared
  * runs skip instead of leaking stubs.
  */
-import { afterEach, beforeEach, describe, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import * as realAssetsService from "../assets/service";

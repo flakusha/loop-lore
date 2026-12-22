@@ -5,7 +5,7 @@
  * Focused tests for the per-user workflow selector: config defaults,
  * validated overrides, per-user isolation and the catalog route.
  */
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";

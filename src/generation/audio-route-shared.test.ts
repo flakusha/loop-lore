@@ -77,7 +77,7 @@ function opts(discard: DiscardOnCancelHandle,): PersistGeneratedAudioOpts {
 describe("persistGeneratedAudio orphan cleanup", () => {
   test("deletes the created asset when cancelled after createAsset", async () => {
     let discarded = false;
-    const handle: DiscardOnCancelHandle = { isDiscarded: () => discarded, };
+    const handle: DiscardOnCancelHandle = { isDiscarded: () => discarded, signal: new AbortController().signal, };
     // Flip to discarded after createAsset ran (first check passed) but
     // before the post-create re-check.
     const promise = persistGeneratedAudio(opts(handle,),);
@@ -93,7 +93,7 @@ describe("persistGeneratedAudio orphan cleanup", () => {
     linkCalls.length = 0;
     linkFailure = new Error("link failed",);
     try {
-      const handle: DiscardOnCancelHandle = { isDiscarded: () => false, };
+      const handle: DiscardOnCancelHandle = { isDiscarded: () => false, signal: new AbortController().signal, };
       await expect(persistGeneratedAudio(opts(handle,),),).rejects.toThrow("link failed",);
       expect(linkCalls,).toHaveLength(1,);
       expect(deleteCalls,).toHaveLength(1,);
@@ -109,7 +109,7 @@ describe("persistGeneratedAudio orphan cleanup", () => {
     try {
       // Cancel path: cleanup throws, response stays a cancellation.
       let discarded = false;
-      const handle: DiscardOnCancelHandle = { isDiscarded: () => discarded, };
+      const handle: DiscardOnCancelHandle = { isDiscarded: () => discarded, signal: new AbortController().signal, };
       const promise = persistGeneratedAudio(opts(handle,),);
       discarded = true;
       const res = await promise;
@@ -117,7 +117,7 @@ describe("persistGeneratedAudio orphan cleanup", () => {
 
       // Link-failure path: cleanup throws, original error still wins.
       linkFailure = new Error("link failed",);
-      const handle2: DiscardOnCancelHandle = { isDiscarded: () => false, };
+      const handle2: DiscardOnCancelHandle = { isDiscarded: () => false, signal: new AbortController().signal, };
       await expect(persistGeneratedAudio(opts(handle2,),),).rejects.toThrow("link failed",);
       expect(deleteCalls.length,).toBeGreaterThanOrEqual(2,);
     } finally {
