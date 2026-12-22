@@ -76,7 +76,7 @@
   </head>
   <body x-data="app()">
     <!-- Toast container (fixed, outside layout) -->
-    <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="false" role="region" aria-label="Notifications"></div>
+    <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="false" role="region" aria-label='{{{t("navigation.notifications")}}}'></div>
 
     <!-- Browser PTY terminal panel (epic-browser-editor-support, approach B).
          Hidden until an approach-A anchor (or openWebTerminal) opens it; xterm
@@ -113,7 +113,7 @@
     <a class="skip-to-content" href="#app-root" data-testid="skip-to-content">{{{t("accessibility.skipToContent")}}}</a>
 
     <!-- Persistent sidebar -->
-    <aside class="sidebar" id="layout-sidebar" data-testid="sidebar" aria-label="Main navigation">
+    <aside class="sidebar" id="layout-sidebar" data-testid="sidebar" aria-label='{{{t("accessibility.navigation")}}}'>
       <div class="sidebar-header">
         <span class="logo">loop-lore</span>
         <button class="btn-icon" x-on:click="window.closeSidebar()" title='{{{t("navigation.closeSidebar")}}}' aria-label='{{{t("navigation.closeSidebar")}}}'>
@@ -610,7 +610,7 @@
            can never be clicked (BUG-notification-bell-covers-header-actions). */
         .main-header .actions { padding-right: 3.4rem; }
       </style>
-      <button type="button" class="notification-bell-btn" :aria-expanded="open.toString()" @click="toggle()" aria-label="Notifications">
+      <button type="button" class="notification-bell-btn" :aria-expanded="open.toString()" @click="toggle()" aria-label='{{{t("navigation.notifications")}}}'>
         <span class="notification-bell__icon">🔔</span>
         <span class="notification-bell__badge" x-show="unreadCount > 0" x-text="unreadCount"></span>
       </button>

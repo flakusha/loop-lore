@@ -20,6 +20,7 @@ import type {
   IvssRowKind,
   IvssScenarioDetail,
   IvssScenarioSummary,
+  IvssShot,
 } from "./ivss-authoring-types";
 import { jsonBody, safeJsonParse, } from "./json";
 
@@ -218,6 +219,16 @@ export function ivssAuthoring(): IvssAuthoringState {
 
         await this.loadTree();
       },);
+    },
+
+    shotsFor(sceneId: string,): IvssShot[] {
+      if (!this.tree || !sceneId) { return []; }
+      return this.tree.scenes.find((scene,) => scene.id === sceneId)?.shots ?? [];
+    },
+
+    /** Scene change invalidates the previously picked shot. */
+    onFragmentSceneChange(): void {
+      this.draftFragment.shotId = "";
     },
 
     move(kind: IvssRowKind, id: string, delta: number,): Promise<void> {

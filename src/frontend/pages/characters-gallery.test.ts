@@ -183,6 +183,19 @@ describe("loadCharacterGallery", () => {
     expect(gallery.innerHTML,).toContain("Failed to load gallery.",);
   });
 
+  test("avatars endpoint 500 shows the error state", async () => {
+    Object.assign(globalThis, {
+      fetch: async () => new Response("{}", { status: 500, },),
+    },);
+
+    const gallery = gallerySlot();
+
+    await loadCharacterGallery(modalWithGallery(gallery,), "a1",);
+
+    expect(gallery.innerHTML,).toContain("Failed to load gallery.",);
+    expect(gallery.innerHTML,).not.toContain("No linked assets.",);
+  });
+
   test("a slow earlier gallery load does not paint over the newer character", async () => {
     let releaseSlow: (res: Response,) => void = () => {};
     const slow = new Promise<Response>((resolve,) => {

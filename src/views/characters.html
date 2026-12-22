@@ -14,7 +14,7 @@
       hx-on::after:swap="window.openModal('import-modal')"
       data-testid="import-character"
     >
-      Import Card
+      {{{t("characters.importCharacter")}}}
     </button>
     <button
       class="btn btn-secondary"
@@ -33,7 +33,7 @@
       hx-on::after:swap="window.openModal('export-modal')"
       data-testid="export-character"
     >
-      Export All
+      {{{t("characters.exportCharacter")}}}
     </button>
     <button
       class="btn btn-primary"
@@ -43,7 +43,7 @@
       hx-on::after:swap="window.openModal('create-modal')"
       data-testid="create-character"
     >
-      + New
+      {{{t("characters.create")}}}
     </button>
   </div>
 </header>
@@ -69,6 +69,8 @@
           class="btn btn-secondary btn-sm"
           x-on:click="view = view === 'grid' ? 'list' : 'grid'; localStorage.setItem('character-view', view); document.getElementById('character-grid').className = view === 'grid' ? 'character-grid' : 'character-grid list-view'"
           :title="view === 'grid' ? t('characters.switchToList') : t('characters.switchToGrid')"
+          :aria-label="view === 'grid' ? t('characters.switchToList') : t('characters.switchToGrid')"
+          :aria-pressed="(view === 'grid').toString()"
           data-testid="view-toggle"
         >
           <span x-show="view === 'grid'">☰</span>

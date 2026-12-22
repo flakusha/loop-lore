@@ -77,6 +77,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
 
   try {
     const resp = await feFetch(`/api/v1/actors/${encodeURIComponent(id,)}/avatars`,);
+    if (!resp.ok) { throw new Error(`avatars request failed: ${resp.status}`,); }
     const avatars = (await safeResponseJson(resp,)) as (Array<{ id: string; assetId: string; label: string }>) | null;
     if (avatars === null) { throw new Error("Malformed JSON response",); }
 

@@ -77,7 +77,7 @@
           <h2>New fragment</h2>
           <label>
             Scene
-            <select x-model="draftFragment.sceneId">
+            <select x-model="draftFragment.sceneId" x-on:change="onFragmentSceneChange()">
               <option value="">Choose a scene…</option>
               <template x-for="scene in tree.scenes" :key="scene.id">
                 <option :value="scene.id" x-text="scene.id + ' · order ' + scene.sortOrder"></option>
@@ -88,10 +88,8 @@
             Shot (optional)
             <select x-model="draftFragment.shotId">
               <option value="">None</option>
-              <template x-for="scene in tree.scenes" :key="scene.id">
-                <template x-for="shot in scene.shots" :key="shot.id">
-                  <option :value="shot.id" x-text="shot.id + ' · ' + shot.startMs + '–' + shot.endMs"></option>
-                </template>
+              <template x-for="shot in shotsFor(draftFragment.sceneId)" :key="shot.id">
+                <option :value="shot.id" x-text="shot.id + ' · ' + shot.startMs + '–' + shot.endMs"></option>
               </template>
             </select>
           </label>
@@ -119,7 +117,7 @@
           <button
             class="btn btn-primary"
             x-on:click="addFragment(draftFragment.sceneId, draftFragment.shotId || null)"
-            :disabled="busy"
+            :disabled="busy || !draftFragment.sceneId"
           >
             Add fragment
           </button>

@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, test, } from "bun:test";
 import {
+  CutType,
   ScenarioStatus,
   SceneMode,
   SceneStatus,
@@ -248,6 +249,38 @@ describe("ivssAuthoring", () => {
 
     expect(calls[0]?.url,).toBe("/api/v1/ivss/scenes/scene-a",);
     expect(calls[0]?.method,).toBe("DELETE",);
+  });
+
+  test("shotsFor lists only the selected scene's shots", () => {
+    const page = ivssAuthoring();
+    const tree = scenarioTree();
+    tree.scenes[0]!.shots = [{
+      id: "shot-a1",
+      sceneId: "scene-a",
+      sortOrder: 0,
+      startMs: 0,
+      endMs: 1000,
+      description: "",
+      cutType: CutType.HardCut,
+      cameraJson: null,
+      narration: null,
+    },];
+    page.tree = tree;
+
+    expect(page.shotsFor("scene-a",).map((shot,) => shot.id),).toEqual(["shot-a1",],);
+    expect(page.shotsFor("scene-b",),).toEqual([],);
+    expect(page.shotsFor("",),).toEqual([],);
+  });
+
+  test("changing the fragment scene resets the picked shot", () => {
+    const page = ivssAuthoring();
+    page.draftFragment.sceneId = "scene-a";
+    page.draftFragment.shotId = "shot-a1";
+
+    page.onFragmentSceneChange();
+
+    expect(page.draftFragment.shotId,).toBe("",);
+    expect(page.draftFragment.sceneId,).toBe("scene-a",);
   });
 
   test("failed writes surface the error and clear busy", async () => {

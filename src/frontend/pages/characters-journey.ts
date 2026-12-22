@@ -41,6 +41,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
   const current = () => journeySeqs.get(container,) === seq;
   try {
     const arcRes = await _feFetch(`/api/v1/character-growth/arc?actorId=${encodeURIComponent(id,)}`,);
+    if (!arcRes.ok) { throw new Error(`arc request failed: ${arcRes.status}`,); }
     const arc = await safeResponseJson(arcRes,) as {
       arc: { currentStage: string; stageDescription: string | null } | null;
     };
@@ -57,6 +58,8 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
     const logRes = await _feFetch(
       `/api/v1/character-growth/growth-log?actorId=${encodeURIComponent(id,)}&limit=3`,
     );
+
+    if (!logRes.ok) { throw new Error(`growth-log request failed: ${logRes.status}`,); }
 
     const log = await safeResponseJson(logRes,) as {
       entries?: Array<{ axis: string; eventType: string; reason: string | null; recordedAt: string }>;
