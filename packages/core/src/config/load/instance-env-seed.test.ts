@@ -46,7 +46,7 @@ function parsedMap(content: string,): Map<string, string> {
 const SERVER = { host: "localhost", port: 3000, };
 
 test("fresh instance seeds auth secrets and admin credentials mode 0600", () => {
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual([
@@ -80,7 +80,7 @@ test("re-boot adopts the seeded values without rewriting the file", () => {
   const before = readFileSync(envFilePath(), "utf8",);
   const fileValues = parsedMap(before,);
 
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual([],);
@@ -93,7 +93,7 @@ test("re-boot adopts the seeded values without rewriting the file", () => {
 test("a later blank duplicate does not replace the first non-blank value", () => {
   const original = "AUTH_JWT_SECRET=real\nAUTH_JWT_SECRET=\n";
   writeEnvFile(original,);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).not.toContain("AUTH_JWT_SECRET",);
@@ -105,7 +105,11 @@ test("a later blank duplicate does not replace the first non-blank value", () =>
 });
 
 test("process env key is skipped and wins over generated value", () => {
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", AUTH_JWT_SECRET: "operator-secret", };
+  const env: Record<string, string | undefined> = {
+    ...baseEnv(),
+    AUTH_REQUIRED: "true",
+    AUTH_JWT_SECRET: "operator-secret",
+  };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",],);
@@ -117,7 +121,7 @@ test("process env key is skipped and wins over generated value", () => {
 test("partial file keeps existing line and appends only missing keys", () => {
   const original = "AUTH_JWT_SECRET=existing-secret\n";
   writeEnvFile(original,);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual(["AUTH_CSRF_SECRET", "AUTH_ADMIN_USERNAME", "AUTH_ADMIN_PASSWORD",],);
@@ -133,7 +137,7 @@ test("partial file keeps existing line and appends only missing keys", () => {
 });
 
 test("ephemeral port 0 without pinned instance is a no-op", () => {
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   delete env["LOOP_LORE_INSTANCE"];
   const seeded = seedInstanceEnvFile(env, { host: "localhost", port: 0, },);
 
@@ -143,7 +147,7 @@ test("ephemeral port 0 without pinned instance is a no-op", () => {
 });
 
 test("read-only caller with skipFirstBootPromotion writes nothing", () => {
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER, undefined, { skipFirstBootPromotion: true, },);
 
   expect(seeded,).toEqual([],);
@@ -166,7 +170,7 @@ test("solo mode never sets AUTH_REQUIRED and seeds nothing", () => {
 
 test("existing unrelated key is preserved when seeding", () => {
   writeEnvFile("HONKBOX_API_KEY=keep-me\n",);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toEqual([
@@ -182,7 +186,7 @@ test("existing unrelated key is preserved when seeding", () => {
 
 test("blank required value is replaced in place", () => {
   writeEnvFile("AUTH_JWT_SECRET=\n",);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toContain("AUTH_JWT_SECRET",);
@@ -196,7 +200,7 @@ test("blank required value is replaced in place", () => {
 
 test("blank repair recognizes export and quoted forms", () => {
   writeEnvFile('export AUTH_JWT_SECRET=\nAUTH_CSRF_SECRET=""\n',);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER,);
 
   expect(seeded,).toContain("AUTH_JWT_SECRET",);
@@ -213,7 +217,7 @@ test("blank repair recognizes export and quoted forms", () => {
 });
 
 test("config-provided auth value is skipped", () => {
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seeded = seedInstanceEnvFile(env, SERVER, {
     auth: { required: true, jwtSecret: "cfg-jwt", adminUsername: "operator", },
   },);
@@ -227,12 +231,12 @@ test("config-provided auth value is skipped", () => {
 });
 
 test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
-  const off = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const off: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const seededOff = seedInstanceEnvFile(off, SERVER,);
   expect(seededOff,).not.toContain("SERVER_ENCRYPTION_KEY",);
   expect(readFileSync(envFilePath(), "utf8",).includes("SERVER_ENCRYPTION_KEY",),).toBe(false,);
 
-  const on = { ...baseEnv(), ENCRYPTION_ENABLED: "true", };
+  const on: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_ENABLED: "true", };
   const seededOn = seedInstanceEnvFile(on, SERVER,);
   expect(seededOn,).toEqual(["SERVER_ENCRYPTION_KEY",],);
   const value = parsedMap(readFileSync(envFilePath(), "utf8",),).get("SERVER_ENCRYPTION_KEY",);
@@ -240,7 +244,7 @@ test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
   expect(on["SERVER_ENCRYPTION_KEY"],).toBe(value,);
   expect(on["AUTH_JWT_SECRET"],).toBeUndefined();
 
-  const viaConfig = { ...baseEnv(), LOOP_LORE_INSTANCE: "inst2", };
+  const viaConfig: Record<string, string | undefined> = { ...baseEnv(), LOOP_LORE_INSTANCE: "inst2", };
   expect(seedInstanceEnvFile(viaConfig, SERVER, { encryption: { enabled: true, }, },),).toEqual([
     "SERVER_ENCRYPTION_KEY",
   ],);
@@ -252,7 +256,7 @@ test("unwritable instance dir warns and returns without throwing", () => {
   const instanceDir = path.join(stateRoot, INSTANCE,);
   mkdirSync(instanceDir, { recursive: true, },);
   chmodSync(instanceDir, 0o500,);
-  const env = { ...baseEnv(), AUTH_REQUIRED: "true", };
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "true", };
   const originalWarn = console.warn;
   const warnings: string[] = [];
   console.warn = (...args: unknown[]) => {
