@@ -9,9 +9,10 @@
  * identical and live here.
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
+import { createAsset, deleteAsset, linkAsset, } from "../assets/service";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
+import { getLogger, } from "../logger";
 import { uid, } from "../utils";
 import { type DiscardOnCancelHandle, registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { isGenerationHeld, } from "./global-hold";
@@ -81,6 +82,20 @@ export interface PersistGeneratedAudioOpts {
 }
 
 /**
+ * Best-effort removal of an asset created moments before a cancellation
+ * or a link failure. The original outcome is delivered regardless, so a
+ * cleanup failure is only logged (mirrors the image route / video settle
+ * paths).
+ */
+async function discardCreatedAsset(opts: PersistGeneratedAudioOpts, assetId: string,): Promise<void> {
+  try {
+    await deleteAsset({ database: opts.db, assetId, uploadDir: opts.uploadDir, },);
+  } catch (error) {
+    getLogger().warn("cancelled audio asset cleanup failed", { assetId, error: String(error,), },);
+  }
+}
+
+/**
  * Cancel checks, audio asset creation, message/chat linkage and the
  * shared response envelope. Callers pass their own filename stem,
  * alt text and response extras.
@@ -105,22 +120,30 @@ export async function persistGeneratedAudio(opts: PersistGeneratedAudioOpts,): P
     uploadDir: opts.uploadDir,
   },);
 
-  if (opts.discard.isDiscarded()) { return cancelledGenerationResponse(); }
-
-  if (opts.messageId) {
-    await linkAsset({
-      database: opts.db,
-      assetId: asset.id,
-      link: { entityType: "message", entityId: opts.messageId, label: opts.label, },
-    },);
+  if (opts.discard.isDiscarded()) {
+    await discardCreatedAsset(opts, asset.id,);
+    return cancelledGenerationResponse();
   }
 
-  if (opts.resolvedChatId) {
-    await linkAsset({
-      database: opts.db,
-      assetId: asset.id,
-      link: { entityType: "chat", entityId: opts.resolvedChatId, label: opts.label, },
-    },);
+  try {
+    if (opts.messageId) {
+      await linkAsset({
+        database: opts.db,
+        assetId: asset.id,
+        link: { entityType: "message", entityId: opts.messageId, label: opts.label, },
+      },);
+    }
+
+    if (opts.resolvedChatId) {
+      await linkAsset({
+        database: opts.db,
+        assetId: asset.id,
+        link: { entityType: "chat", entityId: opts.resolvedChatId, label: opts.label, },
+      },);
+    }
+  } catch (error) {
+    await discardCreatedAsset(opts, asset.id,);
+    throw error;
   }
 
   return Response.json({
