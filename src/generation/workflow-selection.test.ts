@@ -18,6 +18,7 @@ import {
   getUserWorkflowSelections,
   getWorkflowCatalog,
   getWorkflowDefaults,
+  imageWorkflowValidationError,
   resolveWorkflowForUseCase,
   type WorkflowUseCase,
 } from "./workflow-selection";
@@ -74,6 +75,37 @@ function appFor(userId: string | null,): Elysia {
     .derive(() => ({ userId, userRole: userId ? "user" : null, }))
     .use(workflowSelectionRoutes({ database: db, }, "/api/v1",),) as unknown as Elysia;
 }
+
+describe("imageWorkflowValidationError", () => {
+  it("accepts an absent workflow", () => {
+    expect(imageWorkflowValidationError(undefined, [],),).toBeUndefined();
+  });
+
+  it("accepts shipped default ids, legacy aliases and operator provider workflows", () => {
+    expect(imageWorkflowValidationError("txt2img-v1", [],),).toBeUndefined();
+    expect(imageWorkflowValidationError("minimax-h3-image-image-edit-v1", [],),).toBeUndefined();
+    expect(imageWorkflowValidationError("txt2img", [],),).toBeUndefined();
+    expect(imageWorkflowValidationError("img2img", [],),).toBeUndefined();
+    expect(
+      imageWorkflowValidationError("operator-custom", ["operator-custom",],),
+    ).toBeUndefined();
+  });
+
+  it("rejects an inline workflow graph object", () => {
+    const error = imageWorkflowValidationError({ "1": {}, }, [],);
+    expect(error,).toContain("workflow name",);
+    expect(error,).not.toContain("/config",);
+  });
+
+  it("rejects an unknown name without leaking filesystem paths", () => {
+    const error = imageWorkflowValidationError("totally-not-shipped", [],);
+    expect(error,).toContain("Unknown image workflow",);
+    expect(error,).toContain("totally-not-shipped",);
+    expect(error,).toContain("txt2img-v1",);
+    expect(error,).not.toContain("/config",);
+    expect(error,).not.toContain(".json",);
+  });
+});
 
 describe("getWorkflowDefaults", () => {
   test("every use case has a default inside its supported set", () => {

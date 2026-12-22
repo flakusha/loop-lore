@@ -4,8 +4,8 @@
 import type { ImageProviderConfig, } from "../../config/schema";
 import { listSdProviders, } from "../../config/schema";
 import { validateProviderUrl, } from "../../utils/url-validation";
-import { preflightRequest, } from "../preflight";
 import { orderByMediaHistory, recordMediaOutcome, } from "../routing/media-history";
+import { imageWorkflowValidationError, } from "../workflow-selection";
 import { generateComfyUI, } from "./comfyui";
 import { probeComfyUI, } from "./comfyui-discovery";
 import { failure, } from "./helpers";
@@ -208,19 +208,6 @@ export async function generateImagesWithFailover(
   opts: ImageGenOptions,
   resolveApiKey?: SdApiKeyResolver,
 ): Promise<ImageGenOutcome> {
-  // One request-time gate before any candidate is probed or executed. Only a
-  // graph object carries structure for validateGraph — a workflow NAME
-  // resolves downstream (same guard as the image-edit/video routes). LoRA
-  // configs are already normalized + validated by the route caller, so they
-  // are deliberately not re-gated here: no double-preflight, and no false
-  // 400 on a valid multi-LoRA array.
-  const workflow: unknown = opts.workflow;
-  const preflight = preflightRequest({
-    workflow: typeof workflow === "object" && workflow !== null ? workflow : undefined,
-  },);
-
-  if (!preflight.ok) { return failure(preflight.error, 400,); }
-
   // Performed-history ordering (Slice 11): failure-dominated providers
   // from recent attempts deprioritize; discovery-probe skips below are
   // unchanged and nothing is excluded (all-unhealthy keeps this order).
@@ -229,6 +216,20 @@ export async function generateImagesWithFailover(
     "image",
     (candidate,) => ({ provider: candidate.name, model: opts.model, }),
   );
+
+  // One request-time gate before any candidate is probed or executed. The
+  // `workflow` request value must be a NAME the engine can load: an inline
+  // graph object passes graph preflight but is then looked up as a workflow
+  // filename (misleading 502), so it is rejected here — inline graph support
+  // waits on a product decision. LoRA configs are already normalized +
+  // validated by the route caller, so they are deliberately not re-gated:
+  // no double-preflight, and no false 400 on a valid multi-LoRA array.
+  const providerWorkflows = candidates
+    .map((candidate,) => candidate.workflow)
+    .filter((workflowName,): workflowName is string => typeof workflowName === "string");
+
+  const workflowError = imageWorkflowValidationError(opts.workflow, providerWorkflows,);
+  if (workflowError) { return failure(workflowError, 400,); }
 
   if (candidates.length === 0) {
     return failure(

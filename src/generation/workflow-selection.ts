@@ -60,6 +60,12 @@ const USE_CASES: readonly WorkflowUseCase[] = [
   "audio.generate",
 ];
 
+/**
+ * Legacy image workflow ids still sent by chat routes; the ComfyUI image
+ * engine normalizes them to their shipped -v1 catalog names.
+ */
+const LEGACY_IMAGE_WORKFLOWS: readonly string[] = ["txt2img", "img2img",];
+
 /** Human-readable label for an id ("minimax-h3-image" -> "Minimax H3 Image"). */
 function labelFor(id: string,): string {
   return id
@@ -95,6 +101,42 @@ export function getWorkflowDefaults(): Record<WorkflowUseCase, WorkflowSelection
   }
 
   return defaults;
+}
+
+/**
+ * Validate an explicit image `workflow` request value at the image boundary.
+ * A missing value is fine (the engine default applies); a non-string value is
+ * an inline graph object, which is not a supported request shape — it passes
+ * preflight as a valid graph but would then be looked up as a workflow
+ * filename and fail as a misleading 502. A string must name a shipped image
+ * catalog id, a legacy alias, or an operator-configured provider workflow;
+ * unknown names would otherwise reach the provider loader and fail as 502.
+ * @param workflow - the raw request value (typed loose at this boundary)
+ * @param providerWorkflows - workflow names configured on ComfyUI providers
+ * @returns the 400-class validation message, or undefined when acceptable
+ */
+export function imageWorkflowValidationError(
+  workflow: unknown,
+  providerWorkflows: readonly string[],
+): string | undefined {
+  if (workflow === undefined) { return undefined; }
+
+  if (typeof workflow !== "string") {
+    return "workflow must be a workflow name string; inline workflow graphs are not supported";
+  }
+
+  const defaults = getWorkflowDefaults();
+  const known = new Set<string>([
+    ...defaults["image.generate"].supported,
+    ...defaults["image.edit"].supported,
+    ...LEGACY_IMAGE_WORKFLOWS,
+    ...providerWorkflows,
+  ],);
+
+  if (known.has(workflow,)) { return undefined; }
+
+  const names = [...known,].sort().join(", ",);
+  return `Unknown image workflow "${workflow}". Supported image workflows: ${names}`;
 }
 
 /**

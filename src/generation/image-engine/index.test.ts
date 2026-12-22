@@ -225,11 +225,12 @@ describe("generateImagesWithFailover", () => {
     expect(viaFailover,).toEqual(expected,);
   },);
 
-  it("refuses an invalid workflow graph before any provider executes", async () => {
-    // An object is a graph, not a library name: the shared gate rejects the
-    // empty graph with a 400 failure. attemptCandidate records EVERY provider
-    // execution on `attempts`, and key resolution precedes each attempt, so
-    // both being absent proves no backend was reached.
+  it("rejects an inline workflow graph object with a validation error", async () => {
+    // An object is a graph, not a library name: the image boundary rejects it
+    // with a 400 validation failure before any provider is probed or
+    // executed. attemptCandidate records EVERY provider execution on
+    // `attempts`, and key resolution precedes each attempt, so both being
+    // absent proves no backend was reached.
     const asked: string[] = [];
     const outcome = await generateImagesWithFailover(
       [{ ...BASE, name: "gen-a", },],
@@ -244,23 +245,42 @@ describe("generateImagesWithFailover", () => {
     expect(outcome.ok,).toBe(false,);
     const failed = outcome as ImageGenFailure;
     expect(failed.status,).toBe(400,);
-    expect(failed.error,).toContain("Invalid workflow graph",);
+    expect(failed.error,).toContain("workflow name",);
+    expect(failed.error,).not.toContain("/config",);
     expect(failed.attempts,).toBeUndefined();
     expect(asked,).toEqual([],);
   });
 
-  itRealDispatch("passes a sound workflow graph through to the provider", async () => {
-    // Same failover path, valid graph: preflight succeeds and the candidate
-    // still executes (the URL guard answers 400 and records a failed attempt).
-    const validGraph = {
-      "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "model.safetensors", }, },
-      "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
-    } as unknown as string;
+  it("rejects an unknown explicit workflow name with a validation error", async () => {
+    const asked: string[] = [];
+    const outcome = await generateImagesWithFailover(
+      [{ ...BASE, name: "gen-a", },],
+      "generate",
+      { ...OPTS, workflow: "totally-not-shipped", },
+      async (name,) => {
+        asked.push(name,);
+        return undefined;
+      },
+    );
 
+    expect(outcome.ok,).toBe(false,);
+    const failed = outcome as ImageGenFailure;
+    expect(failed.status,).toBe(400,);
+    expect(failed.error,).toContain("Unknown image workflow",);
+    expect(failed.error,).toContain("txt2img-v1",);
+    expect(failed.error,).not.toContain("/config",);
+    expect(failed.attempts,).toBeUndefined();
+    expect(asked,).toEqual([],);
+  });
+
+  itRealDispatch("passes a known workflow name through to the provider", async () => {
+    // Same failover path, explicit known name: the candidate still executes
+    // (the URL guard answers 400 and records a failed attempt) — distinct
+    // from the validation rejections above, which never reach a provider.
     const outcome = await generateImagesWithFailover(
       [failing("gen-a", "generate",),],
       "generate",
-      { ...OPTS, workflow: validGraph, },
+      { ...OPTS, workflow: "txt2img", },
     );
 
     expect(outcome.ok,).toBe(false,);
