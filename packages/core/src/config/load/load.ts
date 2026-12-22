@@ -8,6 +8,8 @@ import path from "node:path";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
+import { backupStateDir, } from "../state-backup";
+import { resolveInstanceSlugOrNull, resolveStateRoot, } from "../state-dir";
 import { findExpansionFile, runTemplateExpansion, validateExpansionConfigErrors, } from "../template-expansion";
 import { loadTemplateConfig, } from "../templates-loader";
 import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
@@ -201,6 +203,37 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   validateAuthSafety(config, { authModeEnvExplicit, },);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {
+    // Slug-change backup trigger (v1: slug change only; state-root change not detected).
+    try {
+      const slug = resolveInstanceSlugOrNull(process.env, { host: config.server.host, port: config.server.port, },);
+      if (slug !== null) {
+        const stateRoot = resolveStateRoot(process.env,);
+        const markerPath = path.join(stateRoot, "last-slug",);
+        let oldSlug: string | null = null;
+        try {
+          oldSlug = fs.readFileSync(markerPath, "utf8",).trim();
+        } catch {
+          // no marker yet
+        }
+        if (oldSlug && oldSlug !== slug) {
+          const oldInstanceDir = path.join(stateRoot, oldSlug,);
+          try {
+            backupStateDir(oldInstanceDir, stateRoot, oldSlug,);
+          } catch (err) {
+            console.warn("[load] state backup on slug change failed:", err,);
+          }
+        }
+        try {
+          fs.mkdirSync(stateRoot, { recursive: true, },);
+          fs.writeFileSync(markerPath, slug,);
+        } catch {
+          // best-effort
+        }
+      }
+    } catch (err) {
+      console.warn("[load] slug-change backup trigger failed:", err,);
+    }
+
     const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
     config = ensureFirstBootPiiSecrets(directory, config, firstBootDir,);
     const upgraded = upgradePromotedConfig({ directory: firstBootDir, inMemoryConfig: config, },);
