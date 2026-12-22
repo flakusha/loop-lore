@@ -8,48 +8,60 @@
 
 import { t, } from "elysia";
 
+// Shared caps for user-supplied strings, kept consistent with sibling schemas:
+// enum-like tokens use 32 (image-edit backend, model-download role), short
+// ids/labels/timestamps use 64 (chat actorId, image-edit chatId), reasons 1000
+// (ReviewDecisionBody), URLs 2048 (music-links, character-sources), context
+// text 4096 (nsfw), and descriptions 5000 (world-state, character validator).
+const MAX_TOKEN = 32;
+const MAX_SHORT = 64;
+const MAX_REASON = 1000;
+const MAX_URL = 2048;
+const MAX_CONTEXT = 4096;
+const MAX_TEXT = 5000;
+
 // ── Character systems schemas ─────────────────────────────
 
 export const AdminOverrideCreateBody = t.Object({
-  action: t.String(),
-  visibility_override: t.Optional(t.String(),),
-  license_override: t.Optional(t.String(),),
-  reason: t.Optional(t.String(),),
-  expires_at: t.Optional(t.String(),),
+  action: t.String({ maxLength: MAX_TOKEN, },),
+  visibility_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
+  license_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
+  reason: t.Optional(t.String({ maxLength: MAX_REASON, },),),
+  expires_at: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
 },);
 
 export const MoodCreateBody = t.Object({
   happiness: t.Optional(t.Number({ minimum: 0, maximum: 100, },),),
-  expression: t.Optional(t.String(),),
-  baseMood: t.Optional(t.String(),),
-  worldId: t.Optional(t.String(),),
+  expression: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  baseMood: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  worldId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
   moodStability: t.Optional(t.Number(),),
 },);
 
 export const MoodUpdateBody = t.Object({
   happiness: t.Optional(t.Number({ minimum: 0, maximum: 100, },),),
-  expression: t.Optional(t.String(),),
-  currentMood: t.Optional(t.String(),),
+  expression: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  currentMood: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
   moodStability: t.Optional(t.Number(),),
-  worldId: t.Optional(t.String(),),
+  worldId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
   expressionModifiers: t.Optional(t.Record(t.String(), t.Number(),),),
 },);
 
 export const MoodDeltaBody = t.Object({
   delta: t.Number(),
-  reason: t.Optional(t.String(),),
-  worldId: t.Optional(t.String(),),
+  reason: t.Optional(t.String({ maxLength: MAX_REASON, },),),
+  worldId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
 },);
 
 export const MoodEventBody = t.Object({
-  eventType: t.String(),
+  eventType: t.String({ maxLength: MAX_SHORT, },),
   intensity: t.Optional(t.Number(),),
-  details: t.Optional(t.String(),),
-  source: t.Optional(t.String(),),
-  sourceId: t.Optional(t.String(),),
-  worldId: t.Optional(t.String(),),
+  details: t.Optional(t.String({ maxLength: MAX_TEXT, },),),
+  source: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  sourceId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  worldId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
   happinessDelta: t.Optional(t.Number(),),
-  moodOverride: t.Optional(t.String(),),
+  moodOverride: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
 },);
 
 export const MoodStateResponse = t.Object({
@@ -79,8 +91,8 @@ export type MoodUpdateInput = typeof MoodUpdateBody.static;
 export type MoodEventInput = typeof MoodEventBody.static;
 
 export const TraitCreateBody = t.Object({
-  trait_category: t.String(),
-  trait_name: t.String({ minLength: 1, },),
+  trait_category: t.String({ maxLength: MAX_SHORT, },),
+  trait_name: t.String({ minLength: 1, maxLength: MAX_SHORT, },),
   value: t.Any(),
 },);
 /**
@@ -97,8 +109,8 @@ export const TraitUpdateBody = t.Object({
 export type TraitUpdateInput = { name: string; value: string };
 
 export const WorldTraitCreateBody = t.Object({
-  trait_category: t.String(),
-  trait_name: t.String({ minLength: 1 }),
+  trait_category: t.String({ maxLength: MAX_SHORT }),
+  trait_name: t.String({ minLength: 1, maxLength: MAX_SHORT }),
   value: t.Any(),
 });
 /**
@@ -107,8 +119,8 @@ export const WorldTraitCreateBody = t.Object({
 export type WorldTraitCreateInput = { category: string; name: string; value: string; worldId: string };
 
 export const LocationTraitCreateBody = t.Object({
-  trait_category: t.String(),
-  trait_name: t.String({ minLength: 1 }),
+  trait_category: t.String({ maxLength: MAX_SHORT }),
+  trait_name: t.String({ minLength: 1, maxLength: MAX_SHORT }),
   value: t.Any(),
 });
 /**
@@ -148,15 +160,15 @@ export const TraitResponse = t.Object({
 },);
 
 export const AvatarCreateBody = t.Object({
-  emotion: t.Optional(t.String(),),
-  mood: t.Optional(t.String(),),
-  image_url: t.Optional(t.String(),),
+  emotion: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  mood: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  image_url: t.Optional(t.String({ maxLength: MAX_URL, },),),
 },);
 
 export const AvatarUpdateBody = t.Object({
-  emotion: t.Optional(t.String(),),
-  mood: t.Optional(t.String(),),
-  image_url: t.Optional(t.String(),),
+  emotion: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  mood: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
+  image_url: t.Optional(t.String({ maxLength: MAX_URL, },),),
 },);
 
 export const AvatarSelectBody = t.Object({
@@ -164,12 +176,12 @@ export const AvatarSelectBody = t.Object({
 },);
 
 export const AvatarConfigBody = t.Object({
-  selection_rule_override: t.Optional(t.String(),),
+  selection_rule_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
   fallback_avatar_id: t.Optional(t.String({ format: "uuid", },),),
 },);
 
 export const WorldAvatarConfigBody = t.Object({
-  selection_rule_override: t.Optional(t.String(),),
+  selection_rule_override: t.Optional(t.String({ maxLength: MAX_TOKEN, },),),
   fallback_avatar_id: t.Optional(t.String({ format: "uuid", },),),
 },);
 
@@ -206,14 +218,14 @@ export const WorldActorParams = t.Object({
 export const CharacterEmotionBody = t.Object({
   emotionId: t.String({ format: "uuid", }),
   intensity: t.Optional(t.Number({ minimum: 0, maximum: 1, }),),
-  context: t.Optional(t.String(),),
-  expiresAt: t.Optional(t.String(),),
+  context: t.Optional(t.String({ maxLength: MAX_CONTEXT, },),),
+  expiresAt: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
 },);
 
 export const EmotionDefinitionCreateBody = t.Object({
-  name: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
-  base_expression: t.Optional(t.String(),),
+  name: t.String({ minLength: 1, maxLength: MAX_SHORT, },),
+  description: t.Optional(t.String({ maxLength: MAX_TEXT, },),),
+  base_expression: t.Optional(t.String({ maxLength: MAX_TEXT, },),),
 },);
 
 // Route paths name the segment `:emotionId` and the handlers read
@@ -225,7 +237,7 @@ export const ActorEmotionParams = t.Object({
 },);
 
 export const CharacterSystemsExportBody = t.Object({
-  worldId: t.Optional(t.String(),),
+  worldId: t.Optional(t.String({ maxLength: MAX_SHORT, },),),
   includeTraits: t.Optional(t.Boolean(),),
   includeMood: t.Optional(t.Boolean(),),
   includeRelationships: t.Optional(t.Boolean(),),
@@ -236,6 +248,6 @@ export const CharacterSystemsExportBody = t.Object({
 },);
 
 export const CharacterSystemsImportUrlBody = t.Object({
-  url: t.String({ format: "uri", },),
+  url: t.String({ format: "uri", maxLength: MAX_URL, },),
   actor_id: t.Optional(t.String({ format: "uuid", },),),
 },);
