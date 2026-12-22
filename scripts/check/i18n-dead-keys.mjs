@@ -145,9 +145,13 @@ export function scanProject(root,) {
  *  @returns {Set<string>} */
 export function loadBaseline(baselinePath,) {
   if (!existsSync(baselinePath,)) { return new Set(); }
-  const data = JSON.parse(readFileSync(baselinePath, "utf-8",),);
-  if (!Array.isArray(data,)) { throw new Error(`invalid baseline format: ${baselinePath}`,); }
-  return new Set(data.filter((x,) => typeof x === "string"),);
+  try {
+    const data = JSON.parse(readFileSync(baselinePath, "utf-8",),);
+    if (!Array.isArray(data,)) { return new Set(); }
+    return new Set(data.filter((x,) => typeof x === "string"),);
+  } catch {
+    return new Set();
+  }
 }
 
 function main() {
