@@ -47,6 +47,7 @@ export {
   validateAuthSafety,
   validateDatabaseSafety,
 } from "./safety";
+export { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 export {
   applyConfigUpgrade,
   createFsConfigUpgradeWriter,

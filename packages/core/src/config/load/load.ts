@@ -23,6 +23,7 @@ import { seedInstanceEnvFile, } from "./instance-env-seed";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
+import { backupStateBeforeSlugChange, } from "./state-backup-trigger";
 import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
 /**
@@ -150,6 +151,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
 
   // 4.5. Auto-seed per-instance env file before overrides
   if (!options?.skipFirstBootPromotion) {
+    backupStateBeforeSlugChange(process.env, { host: config.server.host, port: config.server.port, },);
     seedInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, }, config, {
       skipFirstBootPromotion: false,
     },);
