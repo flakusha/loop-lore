@@ -75,3 +75,65 @@ describe("ChatUpdateBody.autonomyConfig bounds", () => {
     expect(Value.Check(ChatUpdateBody, { autonomyConfig: null, },),).toBe(false,);
   });
 });
+
+/**
+ * Table-driven bounds for every user-supplied request field in chat.ts that
+ * carries a maxLength. Each case runs the value at the cap (passes) and one
+ * over the cap (fails with a 400-class TypeBox validation error).
+ */
+import {
+  ChatAutoTranslateBody,
+  ChatCreateBody,
+  ChatMarkReadBody,
+  ChatMigrateBody,
+  ChatRenameBody,
+  ChatSetupTemplateCreateBody,
+  ChatSetupTemplateSchema,
+  ChatSetupTemplateUpdateBody,
+} from "./chat";
+
+interface BoundCase {
+  field: string;
+  cap: number;
+  schema: { [key: string]: unknown };
+  /** Wraps the tested value into a valid request body. */
+  build: (value: string) => unknown;
+}
+
+const CASES: BoundCase[] = [
+  { field: "ChatCreateBody.purpose", cap: 128, schema: ChatCreateBody, build: (v,) => ({ name: "n", purpose: v, },) },
+  { field: "ChatCreateBody.variant", cap: 128, schema: ChatCreateBody, build: (v,) => ({ name: "n", variant: v, },) },
+  { field: "ChatCreateBody.templateId", cap: 128, schema: ChatCreateBody, build: (v,) => ({ name: "n", templateId: v, },) },
+  { field: "ChatCreateBody.participantIds[]", cap: 255, schema: ChatCreateBody, build: (v,) => ({ name: "n", participantIds: [v,], },) },
+  { field: "ChatCreateBody.memoryCarryIds[]", cap: 255, schema: ChatCreateBody, build: (v,) => ({ name: "n", memoryCarryIds: [v,], },) },
+  { field: "ChatUpdateBody.promptTemplateId", cap: 128, schema: ChatUpdateBody, build: (v,) => ({ promptTemplateId: v, },) },
+  { field: "ChatSetupTemplateSchema.id", cap: 255, schema: ChatSetupTemplateSchema, build: (v,) => ({ id: v, slug: "s", name: "n", },) },
+  { field: "ChatSetupTemplateSchema.slug", cap: 128, schema: ChatSetupTemplateSchema, build: (v,) => ({ id: "i", slug: v, name: "n", },) },
+  { field: "ChatSetupTemplateSchema.name", cap: 255, schema: ChatSetupTemplateSchema, build: (v,) => ({ id: "i", slug: "s", name: v, },) },
+  { field: "ChatSetupTemplateSchema.description", cap: 5000, schema: ChatSetupTemplateSchema, build: (v,) => ({ id: "i", slug: "s", name: "n", description: v, },) },
+  { field: "ChatSetupTemplateSchema.features[]", cap: 256, schema: ChatSetupTemplateSchema, build: (v,) => ({ id: "i", slug: "s", name: "n", features: [v,], },) },
+  { field: "ChatSetupTemplateCreateBody.slug", cap: 128, schema: ChatSetupTemplateCreateBody, build: (v,) => ({ id: "i", slug: v, name: "n", },) },
+  { field: "ChatSetupTemplateCreateBody.name", cap: 255, schema: ChatSetupTemplateCreateBody, build: (v,) => ({ slug: "s", name: v, },) },
+  { field: "ChatSetupTemplateCreateBody.description", cap: 5000, schema: ChatSetupTemplateCreateBody, build: (v,) => ({ id: "i", slug: "s", name: "n", description: v, },) },
+  { field: "ChatSetupTemplateCreateBody.features[]", cap: 256, schema: ChatSetupTemplateCreateBody, build: (v,) => ({ id: "i", slug: "s", name: "n", features: [v,], },) },
+  { field: "ChatSetupTemplateUpdateBody.name", cap: 255, schema: ChatSetupTemplateUpdateBody, build: (v,) => ({ id: "i", slug: "s", name: v, },) },
+  { field: "ChatSetupTemplateUpdateBody.description", cap: 5000, schema: ChatSetupTemplateUpdateBody, build: (v,) => ({ description: v, },) },
+  { field: "ChatSetupTemplateUpdateBody.features[]", cap: 256, schema: ChatSetupTemplateUpdateBody, build: (v,) => ({ features: [v,], },) },
+  { field: "ChatMigrateBody.templateId", cap: 128, schema: ChatMigrateBody, build: (v,) => ({ name: "n", templateId: v, },) },
+  { field: "ChatRenameBody.name_source", cap: 128, schema: ChatRenameBody, build: (v,) => ({ name: "n", name_source: v, },) },
+  { field: "ChatAutoTranslateBody.targetLang", cap: 64, schema: ChatAutoTranslateBody, build: (v,) => ({ targetLang: v, },) },
+  { field: "ChatMarkReadBody.messageId", cap: 255, schema: ChatMarkReadBody, build: (v,) => ({ messageId: v, },) },
+];
+
+describe("chat.ts request field maxLength bounds", () => {
+  for (const { field, cap, schema, build, } of CASES) {
+    test(`${field} accepts ${cap} chars and rejects ${cap + 1}`, () => {
+      expect(Value.Check(schema, build("a".repeat(cap,),),),).toBe(true,);
+      const errors = [...Value.Errors(schema, build("a".repeat(cap + 1,),),),];
+      expect(Value.Check(schema, build("a".repeat(cap + 1,),),),).toBe(false,);
+      expect(
+        errors.length > 0,
+      ).toBe(true,);
+    });
+  }
+});

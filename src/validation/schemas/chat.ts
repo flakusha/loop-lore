@@ -36,8 +36,8 @@ export const ChatCreateBody = t.Object({
   // pins type/mode/purpose to the canonical triple from VARIANT_DEFAULTS.
   // Free-form `purpose` is supported for legacy/advanced callers; combined
   // with a `variant` it must agree with the table.
-  purpose: t.Optional(t.String({ minLength: 1, },),),
-  variant: t.Optional(t.String({ minLength: 1, },),),
+  purpose: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
+  variant: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
   maxTurns: t.Optional(t.Nullable(t.Number(),),),
   autoAdvance: t.Optional(t.Nullable(t.Number(),),),
   talkativity: t.Optional(t.Nullable(t.Numeric({ minimum: 1, maximum: 10, },),),),
@@ -46,7 +46,7 @@ export const ChatCreateBody = t.Object({
     t.Null(),
   ],),),
   turnStrategy: t.Optional(TurnStrategySchema,),
-  participantIds: t.Optional(t.Array(t.String(),),),
+  participantIds: t.Optional(t.Array(t.String({ maxLength: 255, },),),),
   /** Zero-based alternate-greeting index; absent means the primary welcome message. */
   greetingIndex: t.Optional(t.Number({ minimum: 0, },),),
   worldId: OptionalId,
@@ -56,11 +56,11 @@ export const ChatCreateBody = t.Object({
   visibility: t.Optional(ChatVisibilitySchema,),
   /** Encryption tier for message content at rest. Defaults to `standard` on the server (needs SERVER_ENCRYPTION_KEY). */
   encryptionLevel: t.Optional(EncryptionLevelSchema,),
-  templateId: t.Optional(t.String({ minLength: 1, },),),
+  templateId: t.Optional(t.String({ minLength: 1, maxLength: 128, },),),
   // Memory carry: seed the new chat with the participant character's
   // memories (full = all, selective = only memoryCarryIds, fresh = none).
   memoryCarry: t.Optional(MemoryCarrySchema,),
-  memoryCarryIds: t.Optional(t.Array(t.String(),),),
+  memoryCarryIds: t.Optional(t.Array(t.String({ maxLength: 255, },),),),
 },);
 
 // Quick-reply buttons: `label` is the button text (Name envelope) and
@@ -95,7 +95,7 @@ export const ChatUpdateBody = t.Object({
   ],),),
   // Per-chat LLM prompt template binding; null clears it (FEAT-065-LLM).
   promptTemplateId: t.Optional(t.Union([
-    t.String({ minLength: 1, },),
+    t.String({ minLength: 1, maxLength: 128, },),
     t.Null(),
   ],),),
   quickReplies: t.Optional(t.Union([
@@ -134,42 +134,42 @@ export const ChatUpdateBody = t.Object({
  * presentation/VN sub-keys of `gmConfig` stay mutable.
  */
 export const ChatSetupTemplateSchema = t.Object({
-  id: t.String({ minLength: 1, },),
-  slug: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
+  id: t.String({ minLength: 1, maxLength: 255, },),
+  slug: t.String({ minLength: 1, maxLength: 128, },),
+  name: Name,
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 
 /** Body for creating a chat setup template (admin). */
 export const ChatSetupTemplateCreateBody = t.Object({
-  slug: t.String({ minLength: 1, },),
-  name: t.String({ minLength: 1, },),
-  description: t.Optional(t.String(),),
+  slug: t.String({ minLength: 1, maxLength: 128, },),
+  name: Name,
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 /** Body for updating a chat setup template (admin). */
 export const ChatSetupTemplateUpdateBody = t.Object({
-  name: t.Optional(t.String({ minLength: 1, },),),
-  description: t.Optional(t.String(),),
+  name: t.Optional(Name,),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
   mode: t.Optional(ChatModeSchema,),
   turnStrategy: t.Optional(TurnStrategySchema,),
   worldId: OptionalId,
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
-  features: t.Optional(t.Array(t.String(),),),
+  features: t.Optional(t.Array(t.String({ maxLength: 256, },),),),
   visibility: t.Optional(ChatVisibilitySchema,),
 },);
 
@@ -191,7 +191,7 @@ export const ChatMigrateCarrySchema = t.Object({
 
 /** Body for `POST /api/chats/:id/migrate` — fork to a new chat bound to a new template. */
 export const ChatMigrateBody = t.Object({
-  templateId: t.String({ minLength: 1, },),
+  templateId: t.String({ minLength: 1, maxLength: 128, },),
   carry: t.Optional(ChatMigrateCarrySchema,),
   name: t.Optional(Name,),
 },);
@@ -220,7 +220,7 @@ export const ClassifierTagsUpdateBody = t.Object({
 
 export const ChatRenameBody = t.Object({
   name: Name,
-  name_source: t.Optional(t.String(),),
+  name_source: t.Optional(t.String({ maxLength: 128, },),),
 },);
 
 /** Turn-skip event body (TASK-turn-skip-event-and-persistence). */
@@ -232,7 +232,7 @@ export const TurnSkipBody = t.Object({
 },);
 
 export const ChatAutoTranslateBody = t.Object({
-  targetLang: t.Optional(t.String(),),
+  targetLang: t.Optional(t.String({ maxLength: 64, },),),
 },);
 
 /**
@@ -293,7 +293,7 @@ export const ChatImpersonateBody = t.Object({
 },);
 
 export const ChatMarkReadBody = t.Object({
-  messageId: t.String({ minLength: 1, },),
+  messageId: t.String({ minLength: 1, maxLength: 255, },),
 },);
 
 /**
