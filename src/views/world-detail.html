@@ -20,14 +20,14 @@
       hx-swap="innerHTML"
       data-testid="refresh-world"
     >
-      Refresh
+      {{{t("common.refresh")}}}
     </button>
     <button
       class="btn btn-secondary"
       x-on:click="window.exportWorld('{{worldId}}')"
       data-testid="export-world"
     >
-      Export
+      {{{t("common.export")}}}
     </button>
     <button
       class="btn btn-primary"
@@ -37,7 +37,7 @@
       hx-on::after:swap="window.openModal('edit-world-modal')"
       data-testid="edit-world"
     >
-      Edit
+      {{{t("common.edit")}}}
     </button>
   </div>
 </header>
@@ -72,6 +72,7 @@
     @click="showCreate = true"
     data-testid="create-timeline"
     :title="t('worlds.createTimeline')"
+    :aria-label="t('worlds.createTimeline')"
   >
     +
   </button>
@@ -81,11 +82,15 @@
     class="modal-backdrop"
     x-show="showCreate"
     x-cloak
+    x-trap="showCreate"
     @click.self="showCreate = false"
     @keydown.escape.window="showCreate = false"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="create-timeline-title"
   >
     <div class="modal" @click.stop>
-      <h3 x-text="t('worlds.createTimeline')"></h3>
+      <h3 id="create-timeline-title" x-text="t('worlds.createTimeline')"></h3>
       <form @submit.prevent="createTimeline()">
         <div class="form-group">
           <label for="tl-name" x-text="t('worlds.timelineName')"></label>
