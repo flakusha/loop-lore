@@ -16,6 +16,7 @@ import { deleteConfig, getConfigValue, } from "../../admin/config";
 import { type AcpProfileConfig, type HarnessConfig, } from "../../config/schema/harness";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
+  ackedUsesForProfile,
   applyStoredHarnessSettings,
   CredentialInDbSettingsError,
   FREE_TIER_TOS_AUDIT_TOOL,
@@ -37,7 +38,6 @@ import {
   saveFreeTierTosAck,
   saveHarnessAdminSettings,
   saveNonprogrammingTosAck,
-  ackedUsesForProfile,
 } from "./admin-settings";
 import { fakeFactory, } from "./fakes";
 import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";

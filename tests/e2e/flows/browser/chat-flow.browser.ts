@@ -207,7 +207,7 @@ describe("Chat list panel", () => {
 });
 
 describe("Chat gallery upload linkage", () => {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+  // hint: Logic changed on both sides. Requires understanding intent of each change.
   // SKIPPED: last spec run failed with: TimeoutError: _wrapApiCall: Timeout 15000ms exceeded while waiting for event "response" (chat-flow.browser.ts:255, waitForResponse link POST).
   test.skip("chat sidebar upload links the asset to the active chat", async () => {
     const page = await ctx.openPage();
