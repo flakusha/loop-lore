@@ -13,7 +13,7 @@
  * global Esc chain through `dismiss()`.
  */
 
-import { asError, safeFetch, } from "../utils";
+import { asError, jsonParseOr, safeFetch, } from "../utils";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { createChat, } from "./chat-create-api";
@@ -70,6 +70,12 @@ export const CREATE_STATUS = "New chat name | Enter: create | Esc: cancel";
 /** Status line while the chat filter is being typed; Esc clears it. */
 export const FILTER_STATUS = "Filter by name or id | Enter: apply | Esc: clear";
 
+/** Status line while the open-by-id prompt is active. */
+export const OPEN_BY_ID_STATUS = "Open chat id | Enter: open | Esc: cancel";
+
+/** Status line while a join request is in flight. */
+export const JOINING_STATUS = "Joining…";
+
 /** Status line for a commit already in flight; the prompt is gone. */
 export const CREATING_STATUS = "Creating…";
 
@@ -84,6 +90,11 @@ export interface ChatPickerTemplate {
 
 let _fetch = safeFetch;
 let _createChat = createChat;
+let _joinChat: (
+  chatId: string,
+  sessionToken: string | undefined,
+) => Promise<{ ok: true } | { ok: false; error: string }> = (chatId, sessionToken,) =>
+  joinChatRequest(chatId, sessionToken,);
 
 /**
  * Swap the chat-list fetcher. Tests use this instead of `mock.module`.
@@ -100,6 +111,14 @@ export function setFetch(fn: typeof safeFetch,): void {
  */
 export function setCreateChat(fn: typeof createChat,): void {
   _createChat = fn;
+}
+
+/**
+ * Swap the chat-join caller. Tests use this instead of `mock.module`.
+ * @param fn
+ */
+export function setJoinChat(fn: typeof _joinChat,): void {
+  _joinChat = fn;
 }
 
 /** Keys the shell owns even while an overlay is focused. */
@@ -131,6 +150,72 @@ export async function loadChats(sessionToken: string | undefined,): Promise<Chat
   }
 }
 
+/** Result of a joinable-chat fetch. */
+export type JoinableChatListResult =
+  | { ok: true; data: JoinableChatSummary[] }
+  | { ok: false; error: string };
+
+/**
+ * Fetch joinable chats for the caller.
+ * @param sessionToken - bearer token for the request
+ * @returns the joinable list, or an error message safe to render
+ */
+export async function loadJoinableChats(sessionToken: string | undefined,): Promise<JoinableChatListResult> {
+  const result = await _fetch<unknown>(`${API_BASE}/api/v1/chats/joinable`, {
+    auth: sessionToken ? { sessionToken, } : undefined,
+    handle401: false,
+  },);
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message,
+    };
+  }
+
+  const body = result.data as unknown;
+  const data = Array.isArray(body,)
+    ? body as JoinableChatSummary[]
+    : ((body as { data?: JoinableChatSummary[] })?.data ?? []);
+
+  return { ok: true, data, };
+}
+
+/**
+ * Join a public/world chat. Uses raw fetch so the server error body is preserved.
+ * @param chatId
+ * @param sessionToken
+ */
+async function joinChatRequest(
+  chatId: string,
+  sessionToken: string | undefined,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    // eslint-disable-next-line no-restricted-syntax -- raw Response preserves the server error body.
+    const response = await fetch(`${API_BASE}/api/v1/chats/${encodeURIComponent(chatId,)}/join`, {
+      method: "POST",
+      headers: {
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {}),
+      },
+      signal: AbortSignal.timeout(30000,),
+    },);
+
+    if (response.ok) { return { ok: true, }; }
+    let text = "";
+    try {
+      text = await response.text();
+    } catch {
+      return { ok: false, error: `HTTP ${response.status}`, };
+    }
+
+    const message = jsonParseOr<{ error?: string } | null>(text, null,)?.error;
+
+    return { ok: false, error: message ?? `HTTP ${response.status}`, };
+  } catch (error: unknown) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+  }
+}
+
 /** Construction options for {@link ChatPicker}. */
 export interface ChatPickerOptions {
   /** Bearer token for the chats call; omit to run anonymous. */
@@ -149,6 +234,7 @@ export interface ChatPickerOptions {
 export class ChatPicker implements Component, Focusable {
   focused = false;
   private chats: ChatSummary[] = [];
+  private joinable: JoinableChatSummary[] = [];
   private rows: string[] = [];
   /** Bumped on every chat-list load/hide; in-flight responses with older values are stale. */
   private loadSeq = 0;
@@ -162,6 +248,10 @@ export class ChatPicker implements Component, Focusable {
   private query = "";
   /** Inline filter prompt; null when the chat list owns the keys. */
   private filterField: ChatInputField | null = null;
+  /** Inline open-by-id prompt; null when inactive. */
+  private idField: ChatInputField | null = null;
+  private mode: ChatPickerMode = "mine";
+  private joining = false;
   private visibleFlag = false;
   private creating = false;
   private prompt: ChatInputField | null = null;
@@ -194,6 +284,12 @@ export class ChatPicker implements Component, Focusable {
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
+        if (this.mode === "joinable") {
+          const chat = this.visibleJoinable()[index];
+          if (chat) { void this.joinAndSelect(chat.chatId,); }
+          return;
+        }
+
         const chat = this.visibleChats()[index];
         if (chat) { this.onSelect(chat.id,); }
       },
@@ -222,7 +318,10 @@ export class ChatPicker implements Component, Focusable {
     const viewport = Math.max(8, this.getViewportRows(),);
     const bodyHeight = Math.max(1, viewport - 3,); // top/bottom border + footer
     const templateOpen = this.pendingName !== null;
-    this.menu.setHeight(bodyHeight - (this.prompt ? 2 : 0) - (this.filterField ? 2 : 0),);
+    this.menu.setHeight(
+      bodyHeight - (this.prompt ? 2 : 0) - (this.filterField ? 2 : 0) - (this.idField ? 2 : 0),
+    );
+
     this.templateMenu.setHeight(Math.max(1, bodyHeight - 2,),);
 
     const body: string[] = [];
@@ -231,9 +330,9 @@ export class ChatPicker implements Component, Focusable {
     } else if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.loading && this.rows.length === 0) {
-      body.push("Loading chats…",);
+      body.push(this.mode === "joinable" ? "Loading joinable chats…" : "Loading chats…",);
     } else if (this.rows.length === 0) {
-      body.push(this.query ? "No matching chats" : (this.footer === NO_CHATS_MESSAGE ? NO_CHATS_MESSAGE : ""),);
+      body.push(this.emptyMessage(),);
     } else {
       body.push(...this.menu.render(width - 2,),);
     }
@@ -246,22 +345,29 @@ export class ChatPicker implements Component, Focusable {
       body.push("", ...this.filterField.render(width - 2,),);
     }
 
+    if (this.idField) {
+      body.push("", ...this.idField.render(width - 2,),);
+    }
+
     while (body.length < bodyHeight) { body.push("",); }
 
-    const framed = renderFramed({ title: "Chats", rows: body, width, color: "magenta", },);
+    const title = this.mode === "joinable" ? "Chats (joinable)" : "Chats";
+    const framed = renderFramed({ title, rows: body, width, color: "magenta", },);
     return [...framed, ` ${tagsToAnsi(this.footer,)}`,];
   }
 
   /**
-   * While the create prompt is open every key except the shell's toggles
-   * belongs to the prompt (Esc cancels it without closing the overlay).
-   * Without a prompt the shell's global chain owns Esc/q/Tab and everything
-   * else lands in `handleInput`.
+   * While a prompt is open every key except the shell's toggles belongs to the
+   * prompt. Without a prompt the shell's global chain owns Esc/q/Tab and
+   * everything else lands in `handleInput`.
    * @param data - raw key data from pi-tui
    * @returns whether this overlay claims the key
    */
   capturesInput(data: string,): boolean {
-    if (!this.visibleFlag || (!this.prompt && this.pendingName === null && this.filterField === null)) {
+    if (
+      !this.visibleFlag ||
+      (!this.prompt && this.pendingName === null && this.filterField === null && this.idField === null)
+    ) {
       return false;
     }
 
@@ -305,6 +411,7 @@ export class ChatPicker implements Component, Focusable {
     }
 
     if (this.handleFilterInput(data,)) { return; }
+    if (this.handleIdInput(data,)) { return; }
 
     if (data === "/") {
       this.startFilter();
@@ -318,6 +425,16 @@ export class ChatPicker implements Component, Focusable {
 
     if (data === "p") {
       void this.togglePin();
+      return;
+    }
+
+    if (data === "m") {
+      this.toggleMode();
+      return;
+    }
+
+    if (data === "o") {
+      this.startOpenById();
       return;
     }
 
@@ -352,6 +469,37 @@ export class ChatPicker implements Component, Focusable {
     return true;
   }
 
+  /**
+   * Keys while the open-by-id prompt is open.
+   * @param data
+   * @returns whether the prompt owned the key
+   */
+  private handleIdInput(data: string,): boolean {
+    const field = this.idField;
+    if (!field) { return false; }
+    if (matchesKey(data, "escape",)) {
+      this.idField = null;
+      this.resetFooter();
+      return true;
+    }
+
+    if (matchesKey(data, "enter",)) {
+      const value = field.getValue().trim();
+      this.idField = null;
+      if (value) {
+        this.onSelect(value,);
+      } else {
+        this.resetFooter();
+      }
+
+      return true;
+    }
+
+    field.handleInput(data,);
+    this.requestRender();
+    return true;
+  }
+
   /** Chats matching the active filter, in server order. */
   private visibleChats(): ChatSummary[] {
     const query = this.query.trim().toLowerCase();
@@ -361,25 +509,44 @@ export class ChatPicker implements Component, Focusable {
     );
   }
 
+  /** Joinable chats matching the active filter, in server order. */
+  private visibleJoinable(): JoinableChatSummary[] {
+    const query = this.query.trim().toLowerCase();
+    if (!query) { return this.joinable; }
+    return this.joinable.filter((chat,) =>
+      chat.chatName.toLowerCase().includes(query,) || chat.chatId.toLowerCase().includes(query,)
+    );
+  }
+
   /** Rebuild the rendered rows from the filtered list and re-clamp the cursor. */
   private rebuildRows(): void {
-    this.rows = this.visibleChats().map((chat,) =>
-      `${pinnedTag(chat.is_pinned,)}${escapeMarkup(chat.name,) || "(unnamed)"}  {gray}(${chat.id.slice(0, 8,)}…){/gray}`
-    );
+    if (this.mode === "joinable") {
+      this.rows = this.visibleJoinable().map((chat,) => formatJoinableRow(chat,));
+    } else {
+      this.rows = this.visibleChats().map((chat,) => formatChatRow(chat,));
+    }
 
     this.menu.resetCursor();
   }
 
   /** Re-arm the list footer unless a prompt/commit owns the status line. */
   private resetFooter(): void {
-    if (this.pendingName !== null || this.prompt !== null || this.filterField !== null || this.creating) {
+    if (
+      this.pendingName !== null || this.prompt !== null || this.filterField !== null || this.idField !== null ||
+      this.creating || this.joining
+    ) {
       this.requestRender();
       return;
     }
 
-    this.footer = this.chats.length > 0
-      ? `${this.rows.length} chat(s) | Enter: bind chat | /: filter | Esc: close`
-      : NO_CHATS_MESSAGE;
+    const count = this.rows.length;
+    const modeKey = this.mode === "joinable" ? "m: mine" : "m: joinable";
+    const action = this.mode === "joinable" ? "Enter: join" : "Enter: bind chat";
+    this.footer = count > 0
+      ? `${count} ${
+        this.mode === "joinable" ? "joinable" : "chat(s)"
+      } | ${action} | /: filter | ${modeKey} | o: open id | Esc: close`
+      : (this.mode === "joinable" ? "No joinable chats | m: mine | o: open id | Esc: close" : NO_CHATS_MESSAGE);
 
     this.requestRender();
   }
@@ -392,11 +559,41 @@ export class ChatPicker implements Component, Focusable {
     this.requestRender();
   }
 
+  /** Open the open-by-id prompt. */
+  private startOpenById(): void {
+    if (this.idField) { return; }
+    this.idField = new ChatInputField();
+    this.idField.setValue("",);
+    this.footer = OPEN_BY_ID_STATUS;
+    this.requestRender();
+  }
+
+  /** Toggle mine/joinable mode and reload. */
+  private toggleMode(): void {
+    this.mode = this.mode === "mine" ? "joinable" : "mine";
+    this.failure = null;
+    this.query = "";
+    this.filterField = null;
+    this.idField = null;
+    this.chats = [];
+    this.joinable = [];
+    this.rows = [];
+    this.resetFooter();
+    void this.refresh();
+  }
+
+  private emptyMessage(): string {
+    if (this.query) { return "No matching chats"; }
+    if (this.mode === "joinable") { return "No joinable chats"; }
+    return this.footer === NO_CHATS_MESSAGE ? NO_CHATS_MESSAGE : "";
+  }
+
   /**
    * Flip the highlighted chat's pinned flag (PUT /api/v1/chats/:id reads
    * `isPinned` as a boolean, src/validation/schemas/chat.ts).
    */
   private async togglePin(): Promise<void> {
+    if (this.mode !== "mine") { return; }
     const chat = this.visibleChats()[this.menu.getCursor()];
     if (!chat) { return; }
     const result = await _fetch<unknown>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chat.id,)}`, {
@@ -416,6 +613,30 @@ export class ChatPicker implements Component, Focusable {
     await this.refresh();
   }
 
+  /**
+   * Join a joinable chat then select it.
+   * @param chatId
+   */
+  private async joinAndSelect(chatId: string,): Promise<void> {
+    if (this.joining) { return; }
+    this.joining = true;
+    this.footer = JOINING_STATUS;
+    this.requestRender();
+    try {
+      const result = await _joinChat(chatId, this.sessionToken,);
+      if (!this.visibleFlag) { return; }
+      if (!result.ok) {
+        this.footer = `Join failed: ${result.error}`;
+        this.requestRender();
+        return;
+      }
+
+      this.onSelect(chatId,);
+    } finally {
+      this.joining = false;
+      if (this.visibleFlag && this.footer === JOINING_STATUS) { this.resetFooter(); }
+    }
+  }
   /** Show the overlay and load the chat list. */
   show(): void {
     this.visibleFlag = true;
@@ -435,6 +656,8 @@ export class ChatPicker implements Component, Focusable {
     this.loadSeq += 1;
     this.templateSeq += 1;
     this.pendingName = null;
+    this.idField = null;
+    this.joining = false;
     this.cancelCreate();
     this.requestRender();
     this.onHide?.();
@@ -481,18 +704,12 @@ export class ChatPicker implements Component, Focusable {
    */
   private enterTemplateStep(rawName: string,): void {
     if (rawName.trim() === "") {
-      this.footer = this.chats.length > 0
-        ? `${this.chats.length} chat(s) | Enter: bind chat | Esc: close`
-        : NO_CHATS_MESSAGE;
-
-      this.requestRender();
-
+      this.resetFooter();
       return;
     }
 
     if (this.templates.length === 0) {
       void this.commitCreate(rawName,);
-
       return;
     }
 
@@ -507,6 +724,12 @@ export class ChatPicker implements Component, Focusable {
    */
   startCreate(): void {
     if (this.creating) { return; }
+    if (this.mode === "joinable") {
+      this.footer = "Switch to mine mode (m) to create a chat";
+      this.requestRender();
+      return;
+    }
+
     if (!this.prompt) {
       this.prompt = new ChatInputField();
     }
@@ -525,11 +748,7 @@ export class ChatPicker implements Component, Focusable {
   cancelCreate(): void {
     if (!this.prompt) { return; }
     this.prompt = null;
-    this.footer = this.chats.length > 0
-      ? `${this.chats.length} chat(s) | Enter: bind chat | Esc: close`
-      : NO_CHATS_MESSAGE;
-
-    this.requestRender();
+    this.resetFooter();
   }
 
   /**
@@ -603,6 +822,11 @@ export class ChatPicker implements Component, Focusable {
     return this.visibleFlag;
   }
 
+  /** @returns current picker mode */
+  getMode(): ChatPickerMode {
+    return this.mode;
+  }
+
   /**
    * Reload chats from the API and re-render the list. Never clears a
    * create flow already in progress.
@@ -611,15 +835,21 @@ export class ChatPicker implements Component, Focusable {
     const seq = ++this.loadSeq;
     this.loading = true;
     this.requestRender();
-    const result = await loadChats(this.sessionToken,);
+    const mode = this.mode;
+    const result = mode === "joinable"
+      ? await loadJoinableChats(this.sessionToken,)
+      : await loadChats(this.sessionToken,);
 
-    if (!this.visibleFlag || seq !== this.loadSeq) { return; }
+    if (!this.visibleFlag || seq !== this.loadSeq || mode !== this.mode) { return; }
     this.loading = false;
     if (!result.ok) {
       this.chats = [];
+      this.joinable = [];
       this.rows = [];
       this.failure = `Failed to load chats: ${result.error}`;
-      if (this.pendingName === null && this.prompt === null && !this.creating) {
+      if (
+        this.pendingName === null && this.prompt === null && this.idField === null && !this.creating && !this.joining
+      ) {
         this.footer = "Esc: close";
       }
 
@@ -629,25 +859,16 @@ export class ChatPicker implements Component, Focusable {
     }
 
     this.failure = null;
-    this.chats = result.data;
-    if (this.chats.length === 0) {
-      this.rows = [];
-      if (this.pendingName === null && this.prompt === null && !this.creating) {
-        this.footer = NO_CHATS_MESSAGE;
-      }
+    if (mode === "joinable") {
+      this.joinable = (result as JoinableChatListResult).data;
+      this.chats = [];
     } else {
-      this.rows = this.chats.map((chat,) =>
-        `${pinnedTag(chat.is_pinned,)}${escapeMarkup(chat.name,) || "(unnamed)"}  {gray}(${
-          chat.id.slice(0, 8,)
-        }…){/gray}`
-      );
-
-      if (this.pendingName === null && this.prompt === null && !this.creating) {
-        this.footer = `${this.chats.length} chat(s) | Enter: bind chat | Esc: close`;
-      }
+      this.chats = (result as ChatListResult).data;
+      this.joinable = [];
     }
 
-    this.requestRender();
+    this.rebuildRows();
+    this.resetFooter();
   }
 }
 
@@ -655,4 +876,24 @@ export class ChatPicker implements Component, Focusable {
 function isShellKey(data: string,): boolean {
   return SHELL_F_KEYS.some((key,) => matchesKey(data, key,)) ||
     matchesKey(data, "ctrl+c",);
+}
+
+/** Compact metadata suffix for a mine-mode chat row. */
+export function formatChatRow(chat: ChatSummary,): string {
+  const name = escapeMarkup(chat.name,) || "(unnamed)";
+  const meta: string[] = [];
+  if (chat.type) { meta.push(escapeMarkup(chat.type,),); }
+  if (chat.updated_at) { meta.push(escapeMarkup(chat.updated_at.slice(0, 10,),),); }
+  const metaText = meta.length > 0 ? `  {gray}${meta.join(" · ",)}{/gray}` : "";
+  return `${pinnedTag(chat.is_pinned,)}${name}  {gray}(${chat.id.slice(0, 8,)}…){/gray}${metaText}`;
+}
+
+/** Compact metadata suffix for a joinable chat row. */
+export function formatJoinableRow(chat: JoinableChatSummary,): string {
+  const name = escapeMarkup(chat.chatName,) || "(unnamed)";
+  const meta: string[] = [];
+  if (typeof chat.participantCount === "number") { meta.push(`${chat.participantCount}p`,); }
+  if (chat.lastActiveAt) { meta.push(escapeMarkup(chat.lastActiveAt.slice(0, 10,),),); }
+  const metaText = meta.length > 0 ? `  {gray}${meta.join(" · ",)}{/gray}` : "";
+  return `${name}  {gray}(${chat.chatId.slice(0, 8,)}…){/gray}${metaText}`;
 }

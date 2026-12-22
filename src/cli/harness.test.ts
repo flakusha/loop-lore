@@ -8,15 +8,24 @@ import { join, } from "node:path";
 
 import { createLogger, } from "../logger";
 import {
+  cancelHarnessTurn,
   cancelQueueTurn,
   decideEscalation,
+  enqueueHarnessTurn,
   harnessEscalations,
+  harnessModels,
   harnessPermissions,
   harnessQueue,
+  harnessReportPost,
+  harnessReports,
   harnessRun,
   harnessRuns,
+  harnessSettingsGet,
+  harnessSettingsSet,
   harnessStats,
   harnessUsage,
+  interruptQueueTurn,
+  reprioritiseQueueTurn,
   setHarnessFetch,
 } from "./harness";
 
@@ -159,5 +168,114 @@ describe("headless harness", () => {
 
     const result = await harnessStats({ token: "tok", },);
     expect(result,).toEqual({ ok: false, error: "socket closed", },);
+  });
+
+  it("POSTs queue enqueue with the expected body shape", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ batchId: "b1", turnIds: ["t1",], },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    const result = await enqueueHarnessTurn({
+      token: "tok",
+      batchId: "batch-1",
+      turns: [{
+        profile: "default",
+        prompt: "fix it",
+        chatId: "chat-1",
+        actorId: "actor-1",
+        model: "gpt-5",
+        effort: "high",
+        priority: 3,
+        turnKey: "k1",
+        personaId: "p1",
+      },],
+    },);
+
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue`,);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(calls[0]?.headers.get("content-type",),).toBe("application/json",);
+    expect(bodies[0],).toEqual({
+      batchId: "batch-1",
+      turns: [{
+        profile: "default",
+        prompt: "fix it",
+        chatId: "chat-1",
+        actorId: "actor-1",
+        model: "gpt-5",
+        effort: "high",
+        priority: 3,
+        turnKey: "k1",
+        personaId: "p1",
+      },],
+    },);
+  });
+
+  it("POSTs queue priority and interrupt with encoded ids", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await reprioritiseQueueTurn({ token: "tok", id: "a/b", priority: 9, },);
+    await interruptQueueTurn({ token: "tok", id: "turn-2", reason: "stop", },);
+    await interruptQueueTurn({ token: "tok", id: "turn-3", },);
+
+    expect(calls[0]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/a%2Fb/priority`,);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(bodies[0],).toEqual({ priority: 9, },);
+    expect(calls[1]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/turn-2/interrupt`,);
+    expect(bodies[1],).toEqual({ reason: "stop", },);
+    expect(calls[2]?.url,).toBe(`${BASE}/api/v1/harness/queue/turns/turn-3/interrupt`,);
+    expect(bodies[2],).toBeUndefined();
+  });
+
+  it("POSTs direct turn cancel and GETs models/settings/reports", async () => {
+    const bodies: unknown[] = [];
+    const stub = Object.assign(
+      async (input: FetchInput, init?: FetchInit,): Promise<Response> => {
+        calls.push({ url: String(input,), method: init?.method ?? "GET", headers: new Headers(init?.headers,), },);
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body,) : undefined,);
+        return Response.json({ ok: true, },);
+      },
+      { preconnect: fetch.preconnect, },
+    );
+
+    setHarnessFetch(stub as typeof fetch,);
+
+    await cancelHarnessTurn({ token: "tok", id: "turn/1", chatId: "chat-1", },);
+    await harnessModels({ token: "tok", },);
+    await harnessSettingsGet({ token: "tok", },);
+    await harnessSettingsSet({ token: "tok", body: { enabled: true, }, },);
+    await harnessReports({ token: "tok", limit: "10", source: "check", dedupeKey: "k1", },);
+    await harnessReportPost({
+      token: "tok",
+      body: { source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },
+    },);
+
+    expect(calls[0],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/turns/turn%2F1/cancel`, },);
+    expect(bodies[0],).toEqual({ chatId: "chat-1", },);
+    expect(calls[1],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/models`, },);
+    expect(calls[2],).toMatchObject({ method: "GET", url: `${BASE}/api/v1/harness/settings`, },);
+    expect(calls[3],).toMatchObject({ method: "PUT", url: `${BASE}/api/v1/harness/settings`, },);
+    expect(bodies[3],).toEqual({ enabled: true, },);
+    expect(calls[4]?.url,).toBe(`${BASE}/api/v1/harness/reports?limit=10&source=check&dedupe_key=k1`,);
+    expect(calls[5],).toMatchObject({ method: "POST", url: `${BASE}/api/v1/harness/reports`, },);
+    expect(bodies[5],).toEqual({ source: "check", category: "tooling_failure", tool: "bun", detail: "boom", },);
   });
 });

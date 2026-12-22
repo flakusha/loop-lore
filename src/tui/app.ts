@@ -53,6 +53,7 @@ import { tuiT, } from "./i18n";
 
 import { getApiBase, } from "../utils/api-base";
 import { setApiBase, } from "./chat/api";
+import { loadEscalations, loadPendingPermissions, loadQueue, } from "./harness/api";
 import {
   LOCAL_SERVER_STARTING,
   requestLocalServerStop,
@@ -72,6 +73,23 @@ export const NOT_SIGNED_IN_STATUS = tuiT("tui.notSignedIn",);
 export const SERVER_UNREACHABLE_STATUS = tuiT("tui.serverUnreachable",);
 export const NO_PROVIDERS_STATUS = tuiT("tui.noProviders",);
 export const SERVER_STARTING_STATUS = `${LOCAL_SERVER_STARTING} — F5: retry`;
+/**
+ * Format the compact harness attention badge for the status line.
+ * Undefined counts mean "unknown" (fetch failed) and are omitted; a known zero
+ * contributes nothing. Returns "" when there is nothing to report.
+ * @param counts - pending permissions / queued turns / pending escalations
+ * @returns compact badge like `H:!perm q2 esc1`, or ""
+ */
+export function formatHarnessAttention(
+  counts: { permissions: number | undefined; queued: number | undefined; escalations: number | undefined },
+): string {
+  const parts: string[] = [];
+  if ((counts.permissions ?? 0) > 0) { parts.push(`!perm${counts.permissions}`,); }
+  if ((counts.queued ?? 0) > 0) { parts.push(`q${counts.queued}`,); }
+  if ((counts.escalations ?? 0) > 0) { parts.push(`esc${counts.escalations}`,); }
+  return parts.length > 0 ? `H:${parts.join(" ",)}` : "";
+}
+
 /** Provider health known at first paint, before any fetch resolves. */
 export type FirstRunHealth = "pending" | "starting" | "unreachable" | "no-providers" | "ready";
 const READY_STATUS = tuiT("tui.ready",);
@@ -119,6 +137,8 @@ export class TUIApp {
   private statusMessage = "";
   /** Rendered health segment; empty until the first fetch resolves. */
   private healthSegment = "";
+  /** Rendered harness-attention segment; empty when nothing needs attention. */
+  private harnessSegment = "";
   /** Whether a token was available at boot; first-run hints depend on it. */
   private readonly tokenPresent: boolean;
   /** The first-paint status line, replaceable only by its own health verdict. */
@@ -362,6 +382,7 @@ export class TUIApp {
 
       if (result.state === "unavailable") { this.markUnreachable(this.firstRunLine,); }
       this.refreshProviderHealth(this.firstRunLine,);
+      this.refreshHarnessAttention();
     },);
 
     this.tui.start();
@@ -397,6 +418,7 @@ export class TUIApp {
         }
 
         originalShow();
+        if (overlay === this.harness) { this.refreshHarnessAttention(); }
       };
 
       overlay.hide = (): void => {
@@ -419,7 +441,8 @@ export class TUIApp {
     // Leading separator only once the segment exists, so the bar has no double
     // gap before the first fetch resolves.
     const health = this.healthSegment ? `  |  ${this.healthSegment}` : "";
-    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}  |  ${escapeMarkup(API_BASE,)} `;
+    const harness = this.harnessSegment ? `  |  ${this.harnessSegment}` : "";
+    const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}${harness}  |  ${escapeMarkup(API_BASE,)} `;
     this.shell?.setStatus(raw,);
     this.tui.requestRender();
   }
@@ -443,7 +466,34 @@ export class TUIApp {
    * of the health route can neither spam the bar nor hide the chat id.
    * @param firstPaintLine - constructor status line, replaceable by the first verdict
    */
+  /**
+   * Refresh the compact harness-attention segment. Failures degrade silently:
+   * the badge clears only on a definitive empty result, never on a fetch error.
+   */
+  refreshHarnessAttention(): void {
+    void (async () => {
+      const token = readSessionToken();
+      const perms = await loadPendingPermissions(token,);
+      const queue = await loadQueue(50, token,);
+      const escalations = await loadEscalations(token,);
+
+      const next = formatHarnessAttention({
+        permissions: perms.ok ? perms.data.items.length : undefined,
+        queued: queue.ok ? queue.data.items.filter((t,) => t.status === "queued").length : undefined,
+        escalations: escalations.ok ? escalations.data.items.length : undefined,
+      },);
+
+      if (next === this.harnessSegment) { return; }
+      // Keep a previously known badge when every probe failed.
+      if (next === "" && !perms.ok && !queue.ok && !escalations.ok) { return; }
+      this.harnessSegment = next;
+      this.updateStatus(this.statusMessage,);
+    })();
+  }
+
   refreshProviderHealth(firstPaintLine?: string,): void {
+    // Piggyback: harness attention shares the same manual/boot cadence.
+    this.refreshHarnessAttention();
     void (async () => {
       const result = await loadPublicProviders();
       const providers = result.ok ? result.data.providers ?? [] : [];

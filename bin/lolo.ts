@@ -55,15 +55,24 @@ import { getDatabase, } from "../src/db";
 
 import { adminHealth, adminStats, adminUsers, adminWatchdog, } from "../src/cli/admin";
 import {
+  cancelHarnessTurn,
   cancelQueueTurn,
   decideEscalation,
+  enqueueHarnessTurn,
   harnessEscalations,
+  harnessModels,
   harnessPermissions,
   harnessQueue,
+  harnessReportPost,
+  harnessReports,
   harnessRun,
   harnessRuns,
+  harnessSettingsGet,
+  harnessSettingsSet,
   harnessStats,
   harnessUsage,
+  interruptQueueTurn,
+  reprioritiseQueueTurn,
 } from "../src/cli/harness";
 
 /**
@@ -190,9 +199,18 @@ const USAGE: Record<string, string> = {
     "  Inspect harness runs and act on its queue.",
     "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--json]",
     "  harness run <runId> [--json]",
-    "  harness stats | usage | permissions [--json]",
+    "  harness stats | usage | permissions | models [--json]",
     "  harness queue [--batch-id B] [--limit N] [--json]",
+    "  harness queue enqueue --profile P --prompt TEXT --chat-id C --actor-id A",
+    "          [--model M] [--tier T] [--batch-id B] [--priority N] [--turn-key K] [--persona-id P] --yes [--json]",
+    "  harness queue priority <id> --priority N --yes [--json]",
+    "  harness queue interrupt <id> [--reason TEXT] --yes [--json]",
     "  harness queue cancel <id> --yes [--json]",
+    "  harness turn cancel <turnId> [--chat-id C] --yes [--json]",
+    "  harness settings get [--json]",
+    "  harness settings set [--enabled true|false] [--repo-access-enabled true|false] [--body JSON] --yes [--json]",
+    "  harness reports list [--limit N] [--offset N] [--source S] [--category C] [--tool T] [--dedupe-key K] [--json]",
+    "  harness reports post --body JSON --yes [--json]",
     "  harness escalations [--json]",
     "  harness escalations approve|deny <id> --yes [--json]",
   ].join("\n",),
@@ -465,6 +483,7 @@ const loloParser = object({
           command("stats", object({ action: constant("stats",), },),),
           command("usage", object({ action: constant("usage",), },),),
           command("permissions", object({ action: constant("permissions",), },),),
+          command("models", object({ action: constant("models",), },),),
           command(
             "queue",
             object({
@@ -472,6 +491,41 @@ const loloParser = object({
               batchId: optional(option("--batch-id", string(),),),
               limit: optional(option("--limit", string(),),),
               sub: optional(or(
+                command(
+                  "enqueue",
+                  object({
+                    action: constant("enqueue",),
+                    profile: option("--profile", string(),),
+                    prompt: option("--prompt", string(),),
+                    chatId: option("--chat-id", string(),),
+                    actorId: option("--actor-id", string(),),
+                    model: optional(option("--model", string(),),),
+                    tier: optional(option("--tier", string(),),),
+                    batchId: optional(option("--batch-id", string(),),),
+                    priority: optional(option("--priority", string(),),),
+                    turnKey: optional(option("--turn-key", string(),),),
+                    personaId: optional(option("--persona-id", string(),),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+                command(
+                  "priority",
+                  object({
+                    action: constant("priority",),
+                    id: argument(string(),),
+                    priority: option("--priority", string(),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+                command(
+                  "interrupt",
+                  object({
+                    action: constant("interrupt",),
+                    id: argument(string(),),
+                    reason: optional(option("--reason", string(),),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
                 command(
                   "cancel",
                   object({
@@ -481,6 +535,70 @@ const loloParser = object({
                   },),
                 ),
               ),),
+            },),
+          ),
+          command(
+            "turn",
+            object({
+              action: constant("turn",),
+              sub: or(
+                command(
+                  "cancel",
+                  object({
+                    action: constant("cancel",),
+                    id: argument(string(),),
+                    chatId: optional(option("--chat-id", string(),),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+              ),
+            },),
+          ),
+          command(
+            "settings",
+            object({
+              action: constant("settings",),
+              sub: or(
+                command("get", object({ action: constant("get",), },),),
+                command(
+                  "set",
+                  object({
+                    action: constant("set",),
+                    enabled: optional(option("--enabled", string(),),),
+                    repoAccessEnabled: optional(option("--repo-access-enabled", string(),),),
+                    body: optional(option("--body", string(),),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+              ),
+            },),
+          ),
+          command(
+            "reports",
+            object({
+              action: constant("reports",),
+              sub: or(
+                command(
+                  "list",
+                  object({
+                    action: constant("list",),
+                    limit: optional(option("--limit", string(),),),
+                    offset: optional(option("--offset", string(),),),
+                    source: optional(option("--source", string(),),),
+                    category: optional(option("--category", string(),),),
+                    tool: optional(option("--tool", string(),),),
+                    dedupeKey: optional(option("--dedupe-key", string(),),),
+                  },),
+                ),
+                command(
+                  "post",
+                  object({
+                    action: constant("post",),
+                    body: option("--body", string(),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+              ),
             },),
           ),
           command(
@@ -904,7 +1022,35 @@ async function runAdmin(
   }
 }
 
-/** Harness reads plus the two explicitly confirmed mutations. */
+function parseBooleanFlag(name: string, value: string | undefined,): boolean | undefined {
+  if (value === undefined) { return undefined; }
+  if (value === "true") { return true; }
+  if (value === "false") { return false; }
+  process.stderr.write(`error: ${name} must be true or false\n`,);
+  process.exitCode = 2;
+  return undefined;
+}
+
+function parseJsonBody(value: string,): Record<string, unknown> | undefined {
+  const parsedResult = safeJsonParse<unknown>(value,);
+  if (!parsedResult.ok) {
+    process.stderr.write("error: --body must be valid JSON\n",);
+    process.exitCode = 2;
+    return undefined;
+  }
+
+  const parsed = parsedResult.value;
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed,)) {
+    process.stderr.write("error: --body must be a JSON object\n",);
+    process.exitCode = 2;
+    return undefined;
+  }
+
+  return parsed as Record<string, unknown>;
+}
+
+/** Harness reads plus explicitly confirmed mutations. */
 async function runHarness(
   sub: HarnessSub,
   json: boolean,
@@ -930,18 +1076,136 @@ async function runHarness(
       return emit(json, await harnessUsage({ token, },),);
     case "permissions":
       return emit(json, await harnessPermissions({ token, },),);
+    case "models":
+      return emit(json, await harnessModels({ token, },),);
     case "queue": {
       if (sub.sub === undefined) {
         return emit(json, await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, },),);
       }
 
       if (!sub.sub.yes) {
-        process.stderr.write("error: harness queue cancel needs --yes to confirm\n",);
+        process.stderr.write(`error: harness queue ${sub.sub.action} needs --yes to confirm\n`,);
         process.exitCode = 2;
         return;
       }
 
-      return emit(json, await cancelQueueTurn({ token, id: sub.sub.id, },),);
+      switch (sub.sub.action) {
+        case "enqueue": {
+          const priority = sub.sub.priority === undefined ? undefined : Number(sub.sub.priority,);
+          if (sub.sub.priority !== undefined && (!Number.isInteger(priority,) || priority < 0)) {
+            process.stderr.write("error: --priority must be a non-negative integer\n",);
+            process.exitCode = 2;
+            return;
+          }
+
+          const effort = sub.sub.tier as "low" | "medium" | "high" | "max" | undefined;
+          if (effort !== undefined && !["low", "medium", "high", "max",].includes(effort,)) {
+            process.stderr.write("error: --tier must be one of low, medium, high, max\n",);
+            process.exitCode = 2;
+            return;
+          }
+
+          return emit(
+            json,
+            await enqueueHarnessTurn({
+              token,
+              batchId: sub.sub.batchId,
+              turns: [{
+                profile: sub.sub.profile,
+                prompt: sub.sub.prompt,
+                chatId: sub.sub.chatId,
+                actorId: sub.sub.actorId,
+                turnKey: sub.sub.turnKey,
+                personaId: sub.sub.personaId,
+                model: sub.sub.model,
+                effort,
+                priority,
+              },],
+            },),
+          );
+        }
+
+        case "priority": {
+          const priority = Number(sub.sub.priority,);
+          if (!Number.isInteger(priority,)) {
+            process.stderr.write("error: --priority must be an integer\n",);
+            process.exitCode = 2;
+            return;
+          }
+
+          return emit(json, await reprioritiseQueueTurn({ token, id: sub.sub.id, priority, },),);
+        }
+
+        case "interrupt":
+          return emit(json, await interruptQueueTurn({ token, id: sub.sub.id, reason: sub.sub.reason, },),);
+        case "cancel":
+          return emit(json, await cancelQueueTurn({ token, id: sub.sub.id, },),);
+      }
+    }
+
+    case "turn": {
+      if (!sub.sub.yes) {
+        process.stderr.write(`error: harness turn ${sub.sub.action} needs --yes to confirm\n`,);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emit(json, await cancelHarnessTurn({ token, id: sub.sub.id, chatId: sub.sub.chatId, },),);
+    }
+
+    case "settings": {
+      if (sub.sub.action === "get") {
+        return emit(json, await harnessSettingsGet({ token, },),);
+      }
+
+      if (!sub.sub.yes) {
+        process.stderr.write("error: harness settings set needs --yes to confirm\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      const body = sub.sub.body === undefined ? {} : parseJsonBody(sub.sub.body,);
+      if (body === undefined) { return; }
+      const enabled = parseBooleanFlag("--enabled", sub.sub.enabled,);
+      if (sub.sub.enabled !== undefined && enabled === undefined) { return; }
+      const repoAccessEnabled = parseBooleanFlag("--repo-access-enabled", sub.sub.repoAccessEnabled,);
+      if (sub.sub.repoAccessEnabled !== undefined && repoAccessEnabled === undefined) { return; }
+      if (enabled !== undefined) { body.enabled = enabled; }
+      if (repoAccessEnabled !== undefined) { body.repoAccessEnabled = repoAccessEnabled; }
+      if (Object.keys(body,).length === 0) {
+        process.stderr.write("error: harness settings set needs --body or a setting flag\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emit(json, await harnessSettingsSet({ token, body, },),);
+    }
+
+    case "reports": {
+      if (sub.sub.action === "list") {
+        return emit(
+          json,
+          await harnessReports({
+            token,
+            limit: sub.sub.limit,
+            offset: sub.sub.offset,
+            source: sub.sub.source,
+            category: sub.sub.category,
+            tool: sub.sub.tool,
+            dedupeKey: sub.sub.dedupeKey,
+          },),
+        );
+      }
+
+      if (!sub.sub.yes) {
+        process.stderr.write("error: harness reports post needs --yes to confirm\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      const body = parseJsonBody(sub.sub.body,);
+      if (body === undefined) { return; }
+      return emit(json, await harnessReportPost({ token, body, },),);
     }
 
     case "escalations": {

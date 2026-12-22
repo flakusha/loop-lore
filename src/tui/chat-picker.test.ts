@@ -16,12 +16,17 @@ import {
   CREATE_TEMPLATE_STATUS,
   CREATING_STATUS,
   FILTER_STATUS,
+  formatChatRow,
+  formatJoinableRow,
+  JOINING_STATUS,
   loadChats,
   NO_CHATS_MESSAGE,
+  OPEN_BY_ID_STATUS,
   setCreateChat,
   setFetch,
+  setJoinChat,
 } from "./chat-picker";
-import type { ChatPickerTemplate, ChatSummary, } from "./chat-picker";
+import type { ChatPickerTemplate, ChatSummary, JoinableChatSummary, } from "./chat-picker";
 import { stripRows, tick, until, } from "./test-support";
 
 const CHATS: ChatSummary[] = [
@@ -59,6 +64,7 @@ function stubChatsAndTemplates(chats: ChatSummary[], templates: ChatPickerTempla
 afterEach(() => {
   setFetch(safeFetch,);
   setCreateChat(createChat,);
+  setJoinChat(async () => ({ ok: true, }));
 },);
 
 function build(onSelect: (chatId: string,) => void = () => {},): ChatPicker {
@@ -540,5 +546,175 @@ describe("ChatPicker", () => {
     expect(puts[0]!.url,).toEndWith(CHATS[0]!.id,);
     // Alpha is not pinned, so the flip asks for true.
     expect(puts[0]!.body,).toEqual({ isPinned: true, },);
+  });
+
+  it("formatChatRow shows type and updated date metadata", () => {
+    const row = formatChatRow({
+      id: "11111111-1111-1111-1111-111111111111",
+      name: "Alpha",
+      is_pinned: null,
+      type: "group",
+      updated_at: "2026-12-21T10:00:00Z",
+    },);
+
+    expect(row,).toContain("Alpha",);
+    expect(row,).toContain("group",);
+    expect(row,).toContain("2026-12-21",);
+  });
+
+  it("formatJoinableRow shows participant count and last active date", () => {
+    const row = formatJoinableRow({
+      chatId: "33333333-3333-3333-3333-333333333333",
+      chatName: "Public room",
+      participantCount: 3,
+      lastActiveAt: "2026-12-20T10:00:00Z",
+    },);
+
+    expect(row,).toContain("Public room",);
+    expect(row,).toContain("3p",);
+    expect(row,).toContain("2026-12-20",);
+  });
+
+  it("m toggles to joinable mode and loads joinable chats", async () => {
+    const joinable: JoinableChatSummary[] = [
+      {
+        chatId: "33333333-3333-3333-3333-333333333333",
+        chatName: "Public room",
+        participantCount: 2,
+        lastActiveAt: "2026-12-21T00:00:00Z",
+      },
+    ];
+
+    setFetch(<T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      if (url.endsWith("/api/v1/chats/joinable",)) {
+        return Promise.resolve({ ok: true, data: { data: joinable, } as T, status: 200, headers: new Headers(), },);
+      }
+
+      return Promise.resolve({
+        ok: true,
+        data: (url.endsWith("/api/v1/chat-setup-templates",) ? [] : { data: CHATS, }) as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },);
+
+    const picker = build();
+    picker.show();
+    await tick(2,);
+
+    picker.handleInput("m",);
+    await tick(2,);
+
+    expect(picker.getMode(),).toBe("joinable",);
+    const rows = stripRows(picker.render(70,),).join("\n",);
+    expect(rows,).toContain("Public room",);
+    expect(rows,).toContain("joinable",);
+  });
+
+  it("Enter in joinable mode joins then selects the chat", async () => {
+    const joinable: JoinableChatSummary[] = [
+      {
+        chatId: "33333333-3333-3333-3333-333333333333",
+        chatName: "Public room",
+        participantCount: 2,
+        lastActiveAt: null,
+      },
+    ];
+
+    setFetch(<T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      if (url.endsWith("/api/v1/chats/joinable",)) {
+        return Promise.resolve({ ok: true, data: { data: joinable, } as T, status: 200, headers: new Headers(), },);
+      }
+
+      return Promise.resolve({
+        ok: true,
+        data: (url.endsWith("/api/v1/chat-setup-templates",) ? [] : { data: CHATS, }) as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },);
+
+    const calls: string[] = [];
+    setJoinChat(async (chatId,) => {
+      calls.push(chatId,);
+      return { ok: true, };
+    },);
+
+    const picked: string[] = [];
+    const picker = build((chatId,) => picked.push(chatId,));
+    picker.show();
+    await tick(2,);
+    picker.handleInput("m",);
+    await tick(2,);
+
+    picker.handleInput("\r",);
+    await tick(2,);
+
+    expect(calls,).toEqual(["33333333-3333-3333-3333-333333333333",],);
+    expect(picked,).toEqual(["33333333-3333-3333-3333-333333333333",],);
+  });
+
+  it("o opens open-by-id prompt and Enter selects typed id", async () => {
+    stubChats(CHATS,);
+    const picked: string[] = [];
+    const picker = build((chatId,) => picked.push(chatId,));
+    picker.show();
+    await tick(2,);
+
+    picker.handleInput("o",);
+    expect(stripRows(picker.render(60,),).join("\n",),).toContain(OPEN_BY_ID_STATUS,);
+    for (const ch of "abc123") { picker.handleInput(ch,); }
+    picker.handleInput("\r",);
+    await tick();
+
+    expect(picked,).toEqual(["abc123",],);
+  });
+
+  it("Esc cancels open-by-id prompt without closing overlay", async () => {
+    stubChats(CHATS,);
+    const picker = build();
+    picker.show();
+    await tick(2,);
+
+    picker.handleInput("o",);
+    picker.handleInput("\x1b",);
+
+    expect(picker.isVisible(),).toBe(true,);
+    expect(stripRows(picker.render(60,),).join("\n",),).not.toContain(OPEN_BY_ID_STATUS,);
+  });
+
+  it("join failure degrades to footer status", async () => {
+    const joinable: JoinableChatSummary[] = [
+      {
+        chatId: "33333333-3333-3333-3333-333333333333",
+        chatName: "Public room",
+        participantCount: 1,
+        lastActiveAt: null,
+      },
+    ];
+
+    setFetch(<T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      if (url.endsWith("/api/v1/chats/joinable",)) {
+        return Promise.resolve({ ok: true, data: { data: joinable, } as T, status: 200, headers: new Headers(), },);
+      }
+
+      return Promise.resolve({
+        ok: true,
+        data: (url.endsWith("/api/v1/chat-setup-templates",) ? [] : { data: CHATS, }) as T,
+        status: 200,
+        headers: new Headers(),
+      },);
+    },);
+
+    setJoinChat(async () => ({ ok: false, error: "nope", }));
+    const picker = build();
+    picker.show();
+    await tick(2,);
+    picker.handleInput("m",);
+    await tick(2,);
+    picker.handleInput("\r",);
+    await tick(2,);
+
+    expect(stripRows(picker.render(70,),).join("\n",),).toContain("Join failed: nope",);
   });
 });
