@@ -225,6 +225,11 @@ export const checks = {
   // missing catalog entry means users see key paths.
   "i18n - static keys": "bun run scripts/check/i18n-keys.mjs",
 
+  // Dead-key gate: en.json keys that are never referenced in src/ or packages/.
+  // Namespace-aware (dynamic prefixes allowlisted) and baseline-aware (known
+  // legacy dead keys baselined) so it catches NEW dead keys without mass-pruning.
+  "i18n - dead keys": "bun run scripts/check/i18n-dead-keys.mjs",
+
   // Test-gap ratchet: runtime exports no test file names, vs a committed
   // baseline. BLOCKING, not advisory: the matcher requires a real import
   // edge (not an incidental token), so the signal is trustworthy enough to

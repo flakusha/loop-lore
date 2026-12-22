@@ -98,6 +98,7 @@
     "i18n:check": "bun run scripts/i18n-reconcile.ts",
     "i18n:fix": "bun run scripts/i18n-reconcile.ts --fix",
     "i18n:keys": "bun run scripts/check/i18n-keys.mjs",
+    "i18n:dead-keys": "bun run scripts/check/i18n-dead-keys.mjs",
     "spdx:check": "bun run scripts/check-spdx.ts",
     "spdx:fix": "bun run scripts/check-spdx.ts --fix",
     "license:check": "bun run scripts/check-licenses.ts",
