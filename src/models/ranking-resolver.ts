@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
 
 /**
  * Unified ranking resolver: one authority-first read over `model_rankings`
@@ -46,6 +47,8 @@ export interface ResolveRankingOptions {
   preferences: readonly string[];
   /** Clock override for expiry tests. */
   now?: number;
+  /** Routing window for measured rows (defaults to 30 days). */
+  routingWindowMs?: number;
   /** Admin override document (defaults to the loaded one). */
   overrides?: RankingOverrides;
   /** Reject a row that carries no routable signal (e.g. unpublished grades). */
@@ -88,6 +91,26 @@ export function isRowExpired(row: Pick<RankingRowLike, "expires_at">, now: numbe
   return row.expires_at !== null && toDate(row.expires_at,).getTime() <= now;
 }
 
+/** Default routing window for measured rows: older evidence informs history, not routing. */
+export const DEFAULT_ROUTING_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * True when a measured row fell outside the routing window. Imported and
+ * formula rows carry their own `expires_at`, so they are not double-aged.
+ * @param row - ranking row
+ * @param now - epoch milliseconds
+ * @param windowMs - routing window in milliseconds
+ */
+export function isRowOutsideRoutingWindow(
+  row: Pick<RankingRowLike, "basis" | "observed_at">,
+  now: number = Date.now(),
+  windowMs: number = DEFAULT_ROUTING_WINDOW_MS,
+): boolean {
+  if (row.basis !== "measured") { return false; }
+  const observed = toDate(row.observed_at,).getTime();
+  return Number.isFinite(observed,) && observed < now - windowMs;
+}
+
 /** Sample count from meta, 0 when absent (never NaN). */
 export function rowSampleCount(meta: string,): number {
   const parsed = jsonParseOr<Record<string, unknown>>(meta ?? "", {},);
@@ -99,18 +122,21 @@ export function rowSampleCount(meta: string,): number {
 }
 
 /**
- * True when a row survives expiry, the source kill switch, and the metric
- * kill switch. Ban/pin/exclude are candidate-level and live in `ranking-gate`.
+ * True when a row survives expiry, the routing window, the source kill
+ * switch, and the metric kill switch. Ban/pin/exclude are candidate-level
+ * and live in `ranking-gate`.
  * @param row - ranking row
- * @param opts - clock and override document
+ * @param opts - clock, routing window and override document
  */
 export function isRowAdmissible(
   row: RankingRowLike,
-  opts: { now?: number; overrides?: RankingOverrides } = {},
+  opts: { now?: number; routingWindowMs?: number; overrides?: RankingOverrides } = {},
 ): boolean {
   const overrides = opts.overrides ?? getRankingOverrides();
+  const now = opts.now ?? Date.now();
   return Number.isFinite(row.value,) &&
-    !isRowExpired(row, opts.now,) &&
+    !isRowExpired(row, now,) &&
+    !isRowOutsideRoutingWindow(row, now, opts.routingWindowMs,) &&
     !isSourceDisabled(row.source, overrides,) &&
     !isMetricDisabled(row.metric, overrides,);
 }
@@ -147,7 +173,9 @@ export function resolveRanking(
   opts: ResolveRankingOptions,
 ): ResolvedRanking | null {
   const now = opts.now ?? Date.now();
-  const admissible = rows.filter((row,) => isRowAdmissible(row, { now, overrides: opts.overrides, },));
+  const admissible = rows.filter((row,) =>
+    isRowAdmissible(row, { now, routingWindowMs: opts.routingWindowMs, overrides: opts.overrides, },)
+  );
   const tiers = [...new Set(admissible.map((row,) => authorityTier(authorityOf(row.source,),)),),].sort((a, b,) =>
     a - b
   );
@@ -207,6 +235,11 @@ export interface RankingRowsQuery {
   /** Metric preferences; legacy names are queried alongside canonical ones. */
   preferences: readonly string[];
   source?: string;
+  /** Clock and routing window for the admissibility filter. */
+  now?: number;
+  routingWindowMs?: number;
+  /** Admin override document (defaults to the loaded one). */
+  overrides?: RankingOverrides;
 }
 
 /**
@@ -229,5 +262,7 @@ export async function loadRankingRows(db: Kysely<DB>, query: RankingRowsQuery,):
     }
   }
 
-  return rows;
+  return rows.filter((row,) =>
+    isRowAdmissible(row, { now: query.now, routingWindowMs: query.routingWindowMs, overrides: query.overrides, },)
+  );
 }

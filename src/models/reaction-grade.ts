@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 299
+// size-allow: 380
 // Cohesive model-grading aggregator: reactions, completions and regrades share one scoring contract.
 
 /**
@@ -23,7 +23,44 @@ import { HARNESS_RESULTS, } from "../harness/types-wire";
 import { getLogger, } from "../logger";
 import { isLimitLabeledAttempt, nextRegradeMarkers, type RegradeMarkers, } from "./alias-grade-authority";
 import { recordRanking, } from "./rankings";
-import { DEFAULT_POSITIVE_EMOJI, isPositiveReaction, MIN_SAMPLE_FLOOR, reactionScore, } from "./reaction-score";
+import {
+  DEFAULT_POSITIVE_EMOJI,
+  isPositiveReaction,
+  MAX_REACTOR_SHARE,
+  MIN_DISTINCT_REACTORS,
+  MIN_SAMPLE_FLOOR,
+  reactionScore,
+} from "./reaction-score";
+
+interface CappedReactions {
+  reacted: number;
+  distinct: number;
+  maxShare: number;
+}
+
+/**
+ * Cap each account's contribution so one user cannot own a grade.
+ * @param perUser - positively reacted message counts by user id
+ */
+function cappedReactions(perUser: ReadonlyMap<string, number>,): CappedReactions {
+  let cap = Number.POSITIVE_INFINITY;
+  let reacted = [...perUser.values(),].reduce((sum, count,) => sum + count, 0,);
+  let largest = Math.max(0, ...perUser.values(),);
+  while (reacted > 0 && largest > MAX_REACTOR_SHARE * reacted) {
+    const next = Math.max(1, Math.floor(MAX_REACTOR_SHARE * reacted,),);
+    if (next === cap) { break; }
+    cap = next;
+    reacted = 0;
+    largest = 0;
+    for (const count of perUser.values()) {
+      const contribution = Math.min(count, cap,);
+      reacted += contribution;
+      largest = Math.max(largest, contribution,);
+    }
+  }
+
+  return { reacted, distinct: perUser.size, maxShare: reacted === 0 ? 0 : largest / reacted, };
+}
 
 /**
  * Aggregate reactions per (provider, model_id) and append
@@ -56,7 +93,7 @@ export async function gradeModelsFromReactions(
   const reacted = await db
     .selectFrom("message_reactions as r",)
     .innerJoin("messages as m", "m.id", "r.message_id",)
-    .select(["m.provider", "m.model_id", "r.message_id", "r.emoji",],)
+    .select(["m.provider", "m.model_id", "r.message_id", "r.emoji", "r.user_id",],)
     .where("m.role", "=", "assistant",)
     .where("m.model_id", "is not", null,)
     .where("m.provider", "is not", null,)
@@ -64,25 +101,37 @@ export async function gradeModelsFromReactions(
     .where("m.status", "=", "confirmed",)
     .execute();
 
-  const positiveMessages = new Map<string, Set<string>>();
+  // One user's reactions are one account, however many messages they touch.
+  const positiveByModel = new Map<string, Map<string, Set<string>>>();
   for (const row of reacted) {
     if (!isPositiveReaction(row.emoji, DEFAULT_POSITIVE_EMOJI,)) { continue; }
     const key = `${row.provider}|${row.model_id}`;
-    let set = positiveMessages.get(key,);
-    if (!set) {
-      set = new Set<string>();
-      positiveMessages.set(key, set,);
+    let byUser = positiveByModel.get(key,);
+    if (!byUser) {
+      byUser = new Map<string, Set<string>>();
+      positiveByModel.set(key, byUser,);
     }
 
-    set.add(row.message_id,);
+    let messages = byUser.get(row.user_id,);
+    if (!messages) {
+      messages = new Set<string>();
+      byUser.set(row.user_id, messages,);
+    }
+
+    messages.add(row.message_id,);
   }
 
   let graded = 0;
   for (const row of denominators) {
     if (row.provider == null || row.model_id == null) { continue; }
     const key = `${row.provider}|${row.model_id}`;
-    const reactedCount = positiveMessages.get(key,)?.size ?? 0;
-    const score = reactionScore({ messages: Number(row.messages,), reactedMessages: reactedCount, },);
+    const perUser = positiveByModel.get(key,);
+    const tally = cappedReactions(
+      new Map(
+        [...(perUser ?? new Map<string, Set<string>>()),].map(([user, messages,],) => [user, messages.size,]),
+      ),
+    );
+    const score = reactionScore({ messages: Number(row.messages,), reactedMessages: tally.reacted, },);
     // ponytail: instance scope key; per-install identity when the
     // instance-id convention lands.
     await recordRanking(db, {
@@ -97,9 +146,12 @@ export async function gradeModelsFromReactions(
       observedAt,
       meta: {
         messages: Number(row.messages,),
-        reacted_messages: reactedCount,
+        reacted_messages: tally.reacted,
+        distinct_reactors: tally.distinct,
+        max_user_share: tally.maxShare,
+        max_user_share_cap: MAX_REACTOR_SHARE,
         std_error: score.stdError,
-        published: score.published,
+        published: score.published && tally.distinct >= MIN_DISTINCT_REACTORS,
         sample_floor: MIN_SAMPLE_FLOOR,
         method: "beta-binomial",
         prior_alpha: 1,

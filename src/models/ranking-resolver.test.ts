@@ -5,8 +5,10 @@ import { describe, expect, test, } from "bun:test";
 import {
   authorityTier,
   compareRankingRows,
+  DEFAULT_ROUTING_WINDOW_MS,
   isRowAdmissible,
   isRowExpired,
+  isRowOutsideRoutingWindow,
   type RankingRowLike,
   resolveRanking,
   rowSampleCount,
@@ -94,6 +96,33 @@ describe("ranking resolver expiry and kill switches", () => {
       resolveRanking(["org/model-a",], [row(),], { preferences: ["general/quality_score",], now: NOW, overrides, },),
     )
       .toBeNull();
+  });
+});
+
+describe("ranking resolver routing window", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const at = (days: number,) => new Date(NOW - days * DAY,).toISOString();
+
+  test("measured rows decay at the read boundary without deleting history", () => {
+    const fresh = row({ basis: "measured", observed_at: at(29,), },);
+    const stale = row({ basis: "measured", observed_at: at(31,), },);
+    expect(isRowOutsideRoutingWindow(fresh, NOW,),).toBe(false,);
+    expect(isRowOutsideRoutingWindow(stale, NOW,),).toBe(true,);
+    expect(resolveRanking(["org/model-a",], [stale,], { preferences: ["general/quality_score",], now: NOW, },),)
+      .toBeNull();
+    expect(resolveRanking(["org/model-a",], [fresh,], { preferences: ["general/quality_score",], now: NOW, },),)
+      .not.toBeNull();
+  });
+
+  test("imported rows keep their own expiry instead of the measured window", () => {
+    expect(isRowOutsideRoutingWindow(row({ basis: "imported", observed_at: at(365,), },), NOW,),).toBe(false,);
+  });
+
+  test("the window is configurable per call", () => {
+    const weekOld = row({ basis: "measured", observed_at: at(7,), },);
+    expect(isRowOutsideRoutingWindow(weekOld, NOW, 5 * DAY,),).toBe(true,);
+    expect(isRowOutsideRoutingWindow(weekOld, NOW, 8 * DAY,),).toBe(false,);
+    expect(DEFAULT_ROUTING_WINDOW_MS,).toBe(30 * DAY,);
   });
 });
 

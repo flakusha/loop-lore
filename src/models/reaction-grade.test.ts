@@ -93,10 +93,55 @@ describe("reaction grading", () => {
       const row = rows[0]!;
       expect(row.metric,).toBe("reaction_rate",);
       expect(row.basis,).toBe("measured",);
-      expect(row.value,).toBeCloseTo(11 / 42, 5,);
-      const meta = JSON.parse(row.meta ?? "{}",) as { messages: number; reacted_messages: number; published: boolean };
+      expect(row.value,).toBeCloseTo(2 / 42, 5,);
+      const meta = JSON.parse(row.meta ?? "{}",) as {
+        messages: number;
+        reacted_messages: number;
+        distinct_reactors: number;
+        max_user_share: number;
+        published: boolean;
+      };
       expect(meta.messages,).toBe(32,);
-      expect(meta.reacted_messages,).toBe(10,);
+      // One account owns every reaction, so its contribution is capped to one
+      // message and the grade stays unpublished no matter the raw count.
+      expect(meta.reacted_messages,).toBe(1,);
+      expect(meta.distinct_reactors,).toBe(1,);
+      expect(meta.max_user_share,).toBe(1,);
+      expect(meta.published,).toBe(false,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("caps one user's share and promotes only with multiple distinct reactors", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const heavy = await insertUsers(db, "heavy", "Heavy",);
+      const light = await insertUsers(db, "light", "Light",);
+      const actorId = await insertActors(db, "npc",);
+      const chatId = await insertChats(db, "cap-chat", heavy,);
+      for (let i = 0; i < 31; i++) {
+        const id = await insertMessages(db, chatId, actorId, "assistant", `reply ${i}`, {
+          model_id: "qwen3-8b",
+          provider: "local-a",
+          status: "confirmed",
+          visibility: "visible",
+        },);
+        if (i < 8) { await insertMessageReactions(db, id, heavy, "👍",); }
+        if (i >= 8 && i < 10) { await insertMessageReactions(db, id, light, "👍",); }
+      }
+
+      expect(await gradeModelsFromReactions(db,),).toBe(1,);
+      const row = await db.selectFrom("model_rankings",).selectAll().executeTakeFirstOrThrow();
+      const meta = JSON.parse(row.meta ?? "{}",) as {
+        reacted_messages: number;
+        distinct_reactors: number;
+        max_user_share: number;
+        published: boolean;
+      };
+      expect(meta.distinct_reactors,).toBe(2,);
+      expect(meta.max_user_share,).toBeLessThanOrEqual(0.5,);
+      expect(meta.reacted_messages,).toBe(4,);
       expect(meta.published,).toBe(true,);
     } finally {
       sqlite.close();
@@ -327,6 +372,13 @@ describe("completion grading", () => {
       }
 
       expect(JSON.stringify(rows,),).not.toContain(rawLabel,);
+
+      const rerun = await regradeModelsFromCompletions(db, {
+        previous: { rubricVersion: "v1", idempotencyKey: "grade:1", },
+        observedAt: "2026-12-05T13:00:00.000Z",
+      },);
+      expect(rerun.rows,).toBe(0,);
+      expect(await db.selectFrom("model_rankings",).selectAll().execute(),).toHaveLength(rows.length,);
     } finally {
       sqlite.close();
     }
