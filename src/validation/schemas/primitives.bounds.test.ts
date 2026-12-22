@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/** Bounds regression tests for GM/LLM primitive schemas. */
+/** Bounds regression tests for GM/LLM primitive, actor, and admin schemas. */
 import { describe, expect, test, } from "bun:test";
 import { Value, } from "@sinclair/typebox/value";
+import { ActorCreateBody, ActorIdParams, ActorUpdateBody, } from "./actors";
+import {
+  AdminChatUpdateBody,
+  AdminModelRoleOverrideBody,
+  AdminRoleUpdateBody,
+  AdminSystemConfigBody,
+} from "./admin";
 import { GmConfigSchema, GmGuidanceSchema, } from "./primitives";
 
 describe("GmGuidanceSchema bounds", () => {
@@ -147,5 +154,110 @@ describe("GmConfigSchema actorModels / humanGM / vnTypewriterSpeed bounds", () =
     const many: Record<string, "low"> = {};
     for (let i = 0; i < 200; i++) { many[`k${i}`] = "low"; }
     expect(Value.Check(GmGuidanceSchema, { constraints: [], turnPriority: many, },),).toBe(true,);
+  });
+});
+
+describe("ActorCreateBody persisted string bounds", () => {
+  const fieldCases: Array<[string, string, number]> = [
+    ["description", "A tavern keeper", 5000],
+    ["tags", "fantasy, mentor", 1000],
+    ["personality", "Warm and curious", 2000],
+    ["appearance", "Tall, dark coat", 2000],
+    ["defaultOutfit", "travel-gear", 64],
+    ["outfits", `[{"id":"default","name":"Default","descriptor":"d"}]`, 64 * 1024],
+    ["scenario", "A quiet tavern", 5000],
+    ["welcomeMessage", "Welcome, traveler", 5000],
+    ["agentRole", "fixture-static-role", 128],
+  ];
+
+  for (const [field, sample, max] of fieldCases) {
+    test(`${field} accepts a normal value and rejects an oversized one`, () => {
+      expect(
+        Value.Check(ActorCreateBody, { displayName: "Alice", [field]: sample, },),
+      ).toBe(true,);
+
+      expect(
+        Value.Check(ActorCreateBody, { displayName: "Alice", [field]: "x".repeat(max + 1,), },),
+      ).toBe(false,);
+    });
+  }
+});
+
+describe("ActorUpdateBody persisted string bounds", () => {
+  const fieldCases: Array<[string, string, number]> = [
+    ["description", "Updated description", 5000],
+    ["personality", "Calm", 2000],
+    ["appearance", "Short, blue jacket", 2000],
+    ["defaultOutfit", "armor", 64],
+    ["outfits", `[{"id":"armor","name":"Armor","descriptor":"Plate"}]`, 64 * 1024],
+    ["welcomeMessage", "Hello again", 5000],
+    ["mesExample", "<START> {{user}}: hi", 10_000],
+    ["scenario", "A rainy street", 5000],
+    ["postHistoryInstructions", "Stay in character", 5000],
+    ["creatorNotes", "Authored for tests", 2000],
+    ["creator", "Test Author", 64],
+    ["characterVersion", "1.0.0", 16],
+  ];
+
+  for (const [field, sample, max] of fieldCases) {
+    test(`${field} accepts a normal value and rejects an oversized one`, () => {
+      expect(Value.Check(ActorUpdateBody, { [field]: sample, },),).toBe(true,);
+      expect(Value.Check(ActorUpdateBody, { [field]: "x".repeat(max + 1,), },),).toBe(false,);
+    });
+  }
+});
+
+describe("ActorIdParams bounds", () => {
+  test("accepts seeded template ids and rejects an oversized id", () => {
+    expect(Value.Check(ActorIdParams, { actorId: "tpl-detective-morgan", },),).toBe(true,);
+    expect(Value.Check(ActorIdParams, { actorId: "x".repeat(513,), },),).toBe(false,);
+  });
+});
+
+describe("AdminRoleUpdateBody bounds", () => {
+  test("accepts a known role and rejects an oversized role", () => {
+    expect(Value.Check(AdminRoleUpdateBody, { role: "admin", },),).toBe(true,);
+    expect(Value.Check(AdminRoleUpdateBody, { role: "x".repeat(33,), },),).toBe(false,);
+  });
+});
+
+describe("AdminSystemConfigBody bounds", () => {
+  const base = { key: "logging.level", value: "error", description: "Log level", };
+  const fieldCases: Array<[string, string, number]> = [
+    ["key", "memory_keyphrase_recall_limit", 255],
+    ["value", "error", 1024 * 1024],
+    ["description", "Audit log retention in days", 1000],
+  ];
+
+  for (const [field, sample, max] of fieldCases) {
+    test(`${field} accepts a normal value and rejects an oversized one`, () => {
+      expect(Value.Check(AdminSystemConfigBody, { ...base, [field]: sample, },),).toBe(true,);
+      expect(
+        Value.Check(AdminSystemConfigBody, { ...base, [field]: "x".repeat(max + 1,), },),
+      ).toBe(false,);
+    });
+  }
+});
+
+describe("AdminModelRoleOverrideBody bounds", () => {
+  test("accepts normal provider/model and rejects oversized values", () => {
+    expect(
+      Value.Check(AdminModelRoleOverrideBody, { provider: "openai", model: "gpt-4o-mini", },),
+    ).toBe(true,);
+
+    expect(
+      Value.Check(AdminModelRoleOverrideBody, { provider: "x".repeat(129,), model: "m", },),
+    ).toBe(false,);
+
+    expect(
+      Value.Check(AdminModelRoleOverrideBody, { provider: "p", model: "x".repeat(257,), },),
+    ).toBe(false,);
+  });
+});
+
+describe("AdminChatUpdateBody bounds", () => {
+  test("accepts normal status and rejects an oversized one", () => {
+    expect(Value.Check(AdminChatUpdateBody, { status: "active", },),).toBe(true,);
+    expect(Value.Check(AdminChatUpdateBody, { status: "x".repeat(33,), },),).toBe(false,);
   });
 });

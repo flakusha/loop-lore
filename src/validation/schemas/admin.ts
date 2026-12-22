@@ -23,12 +23,14 @@ export const AdminRoleUpdateBody = t.Object({
   // Plain string + runtime check in the route: Elysia 1.4 compiles t.UnionEnum
   // with "default": <first member>, so an ABSENT role would be silently
   // replaced by "admin" instead of failing validation.
-  role: t.String(),
+  role: t.String({ maxLength: 32, },),
 },);
 export const AdminSystemConfigBody = t.Object({
-  key: t.String({ minLength: 1, },),
-  value: t.String(),
-  description: t.Optional(t.String(),),
+  // key caps at the shared entity-name length; value matches the 1 MiB import
+  // envelope (AdminSystemConfigImportBody) for the same config payload domain.
+  key: t.String({ minLength: 1, maxLength: 255, },),
+  value: t.String({ maxLength: 1024 * 1024, },),
+  description: t.Optional(t.String({ maxLength: 1000, },),),
 },);
 /**
  * Body for POST /api/admin/system-config/import — accept a YAML/TOML payload
@@ -321,14 +323,14 @@ export const AdminSdSetupNameParams = t.Object({
 },);
 
 export const AdminModelRoleOverrideBody = t.Object({
-  provider: t.String({ minLength: 1, },),
-  model: t.String({ minLength: 1, },),
+  provider: t.String({ minLength: 1, maxLength: 128, },),
+  model: t.String({ minLength: 1, maxLength: 256, },),
   temperature: t.Optional(t.Union([t.Number(), t.Null()],),),
   maxTokens: t.Optional(t.Union([t.Number(), t.Null()],),),
 },);
 
 export const AdminChatUpdateBody = t.Object({
-  status: t.Optional(t.String(),),
+  status: t.Optional(t.String({ maxLength: 32, },),),
   is_pinned: t.Optional(t.Union([t.Literal("pinned"), t.Literal("unpinned"), t.Literal("archived"),],),),
   world_id: OptionalId,
 },);
