@@ -132,6 +132,9 @@ describe("NSFW Card Game Engine", () => {
 
       expect(() => playSeductionCard(state, -1)).toThrow("Invalid card index");
       expect(() => playSeductionCard(state, 10)).toThrow("Invalid card index");
+      expect(() => playSeductionCard(state, 0.5)).toThrow("Invalid card index");
+      expect(() => playSeductionCard(state, Number.NaN)).toThrow("Invalid card index");
+      expect(() => playSeductionCard(state, Number.POSITIVE_INFINITY)).toThrow("Invalid card index");
     });
 
     it("throws when encounter is finished", () => {

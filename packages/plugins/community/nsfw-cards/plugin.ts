@@ -12,6 +12,7 @@
 import type { PluginManifest } from "../../../../src/plugins/types";
 import { handleStart, handlePlay } from "./routes";
 import { parseToolBody } from "./schema";
+import type { SeductionState, } from "./types";
 
 export const plugin: PluginManifest = {
   name: "nsfw-cards",
@@ -63,44 +64,60 @@ export const plugin: PluginManifest = {
             type: "number",
             description: "Card power level (1-5). Higher power = stronger effect but more risk.",
           },
+          state: {
+            type: "object",
+            description:
+              "Encounter state returned in metadata by the previous play call (omit to start a fresh encounter)",
+          },
         },
         required: ["cardType", "cardPower"],
       },
       handler: async (params) => {
         const { initSeduction, playSeductionCard, cardToString } = await import("./engine");
 
-        const input = parseToolBody({ cardType: params.cardType, cardPower: params.cardPower });
+        const input = parseToolBody(
+          params.state === undefined
+            ? { cardType: params.cardType, cardPower: params.cardPower, }
+            : { cardType: params.cardType, cardPower: params.cardPower, state: params.state, },
+        );
         if (!input.ok) {
           return { content: input.error, isError: true };
         }
         const { cardType, cardPower } = input.value;
 
-        // For AI tool, create a quick encounter if no state provided
-        const state = initSeduction("medium", 5);
+        // Stateless round trip like card-battle: the caller sends back the
+        // state from the previous play; no state starts a fresh encounter.
+        const state = input.value.state
+          ? (input.value.state as unknown as SeductionState)
+          : initSeduction("medium", 5);
 
-        // Find closest matching card in hand
-        const cardIndex = state.hand.findIndex(
-          (c) => c.type === cardType && Math.abs(c.power - cardPower) <= 1,
-        );
+        try {
+          // Find closest matching card in hand
+          const cardIndex = state.hand.findIndex(
+            (c) => c.type === cardType && Math.abs(c.power - cardPower) <= 1,
+          );
 
-        if (cardIndex === -1) {
+          if (cardIndex === -1) {
+            return {
+              content: `No ${cardType} card with power ${cardPower} available. Your hand: ${state.hand.map(cardToString).join(", ")}`,
+              isError: true,
+            };
+          }
+
+          const round = playSeductionCard(state, cardIndex);
+          const status = state.finished
+            ? state.outcome === "succeed"
+              ? " Target seduced! Intimacy threshold reached."
+              : " Encounter ended without success."
+            : ` Intimacy: ${state.intimacy}/${state.targetIntimacy}. ${state.maxRounds - state.currentRound} rounds remaining.`;
+
           return {
-            content: `No ${cardType} card with power ${cardPower} available. Your hand: ${state.hand.map(cardToString).join(", ")}`,
-            isError: true,
+            content: `You played ${round.card.name} (${round.card.type}, power ${round.card.power}). ${round.narrative}${status}`,
+            metadata: { round, state },
           };
+        } catch (error) {
+          return { content: `Error: ${(error as Error).message}`, isError: true };
         }
-
-        const round = playSeductionCard(state, cardIndex);
-        const status = state.finished
-          ? state.outcome === "succeed"
-            ? " Target seduced! Intimacy threshold reached."
-            : " Encounter ended without success."
-          : ` Intimacy: ${state.intimacy}/${state.targetIntimacy}. ${state.maxRounds - state.currentRound} rounds remaining.`;
-
-        return {
-          content: `You played ${round.card.name} (${round.card.type}, power ${round.card.power}). ${round.narrative}${status}`,
-          metadata: { round, state },
-        };
       },
       timeoutMs: 5000,
     });

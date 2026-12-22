@@ -24,7 +24,7 @@ const StartBody = Type.Object({
 
 /** Body of POST /api/v1/nsfw-cards/play. */
 const PlayBody = Type.Object({
-  cardIndex: Type.Number(),
+  cardIndex: Type.Integer({ minimum: 0 }),
   state: Type.Record(Type.String(), Type.Unknown()),
 });
 
@@ -32,6 +32,7 @@ const PlayBody = Type.Object({
 const ToolBody = Type.Object({
   cardType: Type.Union(SEDUCTION_CARD_TYPES.map((cardType) => Type.Literal(cardType))),
   cardPower: Type.Number(CARD_POWER_RANGE),
+  state: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
 });
 
 /** Resolved input of POST /api/v1/nsfw-cards/start — defaults applied. */
@@ -51,7 +52,7 @@ const START_MESSAGES: Record<string, string> = {
 
 /** Field-level messages for the play body. */
 const PLAY_MESSAGES: Record<string, string> = {
-  cardIndex: "cardIndex is required (number)",
+  cardIndex: "cardIndex must be a non-negative integer",
   state: "state is required — send back from /start or /play",
 };
 
@@ -59,6 +60,7 @@ const PLAY_MESSAGES: Record<string, string> = {
 const TOOL_MESSAGES: Record<string, string> = {
   cardType: `cardType must be one of: ${SEDUCTION_CARD_TYPES.join(", ")}`,
   cardPower: "Card power must be between 1 and 5.",
+  state: "state must be an object — send back the state from a previous play",
 };
 
 /**

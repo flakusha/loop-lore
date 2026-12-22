@@ -233,7 +233,7 @@ export function playSeductionCard(
   cardIndex: number,
 ): SeductionRound {
   if (state.finished) throw new Error("Encounter is already finished");
-  if (cardIndex < 0 || cardIndex >= state.hand.length) {
+  if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= state.hand.length) {
     throw new Error(`Invalid card index ${cardIndex}. Hand has ${state.hand.length} cards.`);
   }
 
