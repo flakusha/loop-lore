@@ -149,9 +149,11 @@ export function instanceTosApplicability(
   const instance = findInstanceConfig(name, cfg,);
   const authMode = profile?.authMode ?? instance?.authMode ??
     (instance?.subscriptionCredentialEnv ? "subscription" : undefined);
+
   const local = (instance !== undefined && isLocalUrl(instance.baseUrl,)) ||
     cfg?.generation?.providers?.ollamaNative?.name === name ||
     authMode === "local";
+
   const row = providerTosApplicability(profile?.harness ?? name, local ? "local" : entitlementForAuthMode(authMode,),);
   return { entitlement: row.entitlement, matrixVersion: row.matrixVersion, uses: row.uses, };
 }
@@ -196,6 +198,7 @@ function useDenialCode(
       return `${NONPROGRAMMING_TOS_UNACKNOWLEDGED}:${name}:${use}`;
     }
   }
+
   return null;
 }
 
@@ -232,6 +235,7 @@ export function assertPinnedAdmissible(
   const detail = code.startsWith(`${TOS_USE_DENIED}:`,)
     ? `is explicitly denied the "${use}" use by provider terms; no acknowledgement can admit it`
     : `requires an admin acknowledgement for the "${use}" use and none is in force`;
+
   throw new Error(
     `${code}: pinned provider "${name}" ${detail}; disabled by instance policy — ` +
       `ask an admin or switch to Auto`,

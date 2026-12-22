@@ -101,6 +101,7 @@ describe("reaction grading", () => {
         max_user_share: number;
         published: boolean;
       };
+
       expect(meta.messages,).toBe(32,);
       // One account owns every reaction, so its contribution is capped to one
       // message and the grade stays unpublished no matter the raw count.
@@ -127,6 +128,7 @@ describe("reaction grading", () => {
           status: "confirmed",
           visibility: "visible",
         },);
+
         if (i < 8) { await insertMessageReactions(db, id, heavy, "👍",); }
         if (i >= 8 && i < 10) { await insertMessageReactions(db, id, light, "👍",); }
       }
@@ -139,6 +141,7 @@ describe("reaction grading", () => {
         max_user_share: number;
         published: boolean;
       };
+
       expect(meta.distinct_reactors,).toBe(2,);
       expect(meta.max_user_share,).toBeLessThanOrEqual(0.5,);
       expect(meta.reacted_messages,).toBe(4,);
@@ -377,6 +380,7 @@ describe("completion grading", () => {
         previous: { rubricVersion: "v1", idempotencyKey: "grade:1", },
         observedAt: "2026-12-05T13:00:00.000Z",
       },);
+
       expect(rerun.rows,).toBe(0,);
       expect(await db.selectFrom("model_rankings",).selectAll().execute(),).toHaveLength(rows.length,);
     } finally {

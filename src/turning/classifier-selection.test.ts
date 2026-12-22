@@ -62,6 +62,7 @@ describe("parseTurnSelection", () => {
     expect(
       parseTurnSelection('{"actorId":"STOP","beatType":"narration"}', withStop,),
     ).toEqual({ actorId: TURN_SELECTION_STOP, beatType: "narration", },);
+
     expect(parseTurnSelection('{"actorId":"STOP","beatType":"narration"}', CANDIDATES,),)
       .toBeNull();
   });
@@ -70,6 +71,7 @@ describe("parseTurnSelection", () => {
     const withStop = [...CANDIDATES, TURN_SELECTION_STOP_CANDIDATE,];
     expect(parseTurnSelection('{"actorId":"STOP"}', withStop,),)
       .toEqual({ actorId: TURN_SELECTION_STOP, beatType: "narration", },);
+
     expect(parseTurnSelection('{"actorId":"STOP","beatType":"song"}', withStop,),)
       .toBeNull();
   });

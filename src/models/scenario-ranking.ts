@@ -117,6 +117,7 @@ export async function recommendScenarioModel(
       signalOf: isReaction ? reactionSignal : undefined,
       inseparable: inseparableSignal,
     },);
+
     if (best === null) { continue; }
     return {
       modelId: best.candidate,

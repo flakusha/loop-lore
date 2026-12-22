@@ -256,6 +256,7 @@ describe("harness admin settings store", () => {
       enabled: true,
       fileCommandRequired: false,
     },);
+
     expect(tosUses.map((u,) => u.use),).toContain("chat",);
   });
 
@@ -502,6 +503,7 @@ describe("harness admin settings store", () => {
     const audit = rows.filter((r,) =>
       r.tool === NONPROGRAMMING_TOS_AUDIT_TOOL && r.tags.includes("profile=audit-sub",)
     );
+
     expect(audit.length,).toBe(2,);
     expect(audit[0]?.verdict,).toBe("allowed",);
     expect(audit[0]?.tags,).toContain("flavor=codex",);
@@ -526,6 +528,7 @@ describe("harness admin settings store", () => {
   it("a composite ack for another matrix version is unacknowledged", () => {
     expect(resolveAckedUse({ [`${TOS_MATRIX_VERSION + 1}:codex-sub:chat`]: true, }, "codex-sub", "chat",),)
       .toBe(false,);
+
     expect(resolveAckedUse({ [`${TOS_MATRIX_VERSION}:codex-sub:chat`]: true, }, "codex-sub", "chat",),)
       .toBe(true,);
   });
@@ -562,9 +565,11 @@ describe("harness admin settings store", () => {
         sandboxRoot: process.cwd(),
       } as never,],
     },);
+
     await expect(
       saveNonprogrammingTosAck(fixture.db, { profile: "gemini-sub", use: "chat", acknowledged: true, },),
     ).rejects.toThrow(/cannot be acknowledged/,);
+
     expect(ackedUsesForProfile("gemini-sub",).size,).toBe(0,);
   });
 });

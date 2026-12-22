@@ -427,6 +427,7 @@ export function defaultJobs(): CronJobDef[] {
         const nsfwRanked = await aggregateNsfwRankings(database, {
           enabled: config.generation?.routing?.nsfwRanking === true,
         },);
+
         // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
         const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
         await refreshHarnessGradingScores(database,);

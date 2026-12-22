@@ -70,6 +70,7 @@ describe("validateRevealConditionWrite", () => {
     expect(validateRevealConditionWrite({ revealCondition: '{"keywords":["dragon"]}', },),).toEqual({ ok: true, },);
     expect(validateRevealConditionWrite({ revealCondition: '{"any":[{"event":"death"},{"keywords":["ring"]}]}', },),)
       .toEqual({ ok: true, },);
+
     expect(validateRevealConditionWrite({ revealCondition: { keywords: ["dragon",], }, },),).toEqual({ ok: true, },);
     expect(validateRevealConditionWrite({ revealCondition: {}, },),).toEqual({ ok: true, },);
   });
@@ -124,6 +125,7 @@ describe("loreEntryConfig", () => {
       { column: "sort_order", dir: "asc", },
       { column: "insertion_order", dir: "asc", },
     ],);
+
     expect(actorConfig.jsonFields,).toEqual(["keys", "secondary_keys", "audience_scope",],);
     expect(actorConfig.createRequired,).toEqual(["content",],);
   });
@@ -149,6 +151,7 @@ describe("loreEntryConfig", () => {
       timelineId: "timeline_id",
       rarity: "rarity",
     },);
+
     expect("checkOwnership" in actorConfig,).toBe(false,);
   });
 
@@ -163,6 +166,7 @@ describe("loreEntryConfig", () => {
       ownershipFkColumn: "owner_id",
       checkOwnership: check,
     },);
+
     expect(worldConfig.fieldMappings,).not.toHaveProperty("worldId",);
     expect(worldConfig.checkOwnership,).toBe(check,);
     expect(worldConfig.tableName,).toBe("world_lore_entries",);
@@ -173,6 +177,7 @@ describe("loreEntryConfig", () => {
   it("normalizes revealCondition and rarity values on write", async () => {
     expect(await actorConfig.valueTransforms!["revealCondition"]!({ keywords: ["a",], },),)
       .toBe('{"keywords":["a"]}',);
+
     expect(await actorConfig.valueTransforms!["rarity"]!("epic",),).toBe("epic",);
     expect(await actorConfig.valueTransforms!["rarity"]!("made-up",),).toBe("common",);
   });
@@ -181,6 +186,7 @@ describe("loreEntryConfig", () => {
     expect(await actorConfig.writeGuard!({ body: { revealCondition: '{"keywords":["x"]}', }, },),).toEqual({
       ok: true,
     },);
+
     const rejected = await actorConfig.writeGuard!({ body: { revealCondition: "not-json", }, },);
     expect(rejected.ok,).toBe(false,);
   });
@@ -212,6 +218,7 @@ describe("loreEntryConfig", () => {
         timelineId: "hijacked",
       },
     },);
+
     expect(hijacked.fieldMappings["revealCondition"],).toBe("reveal_condition",);
     expect(hijacked.fieldMappings["rarity"],).toBe("rarity",);
     expect(hijacked.fieldMappings["timelineId"],).toBe("timeline_id",);

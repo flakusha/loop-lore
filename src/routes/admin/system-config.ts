@@ -208,11 +208,13 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 format,
                 error: err.message,
               },);
+
               // Echo only a safe position hint, never the raw parser message.
               const pos = err.message.match(/line (\d+)(?: column (\d+))?/i,);
               const position = pos === null
                 ? ""
                 : ` near line ${pos[1]}${pos[2] === undefined ? "" : ` column ${pos[2]}`}`;
+
               return jsonError({
                 message: `Failed to parse ${format} payload${position}`,
                 status: HttpStatus.BadRequest,

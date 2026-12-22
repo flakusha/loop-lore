@@ -224,5 +224,6 @@ export function rewriteLegacyAck(
     const key = perUseAckKey({ matrixVersion, profile, use, },);
     if (!Object.hasOwn(out, key,)) { out[key] = legacy; }
   }
+
   return out;
 }

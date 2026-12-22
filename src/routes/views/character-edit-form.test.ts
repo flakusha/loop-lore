@@ -65,6 +65,7 @@ describe("views/character-edit-form", () => {
       ...BASE,
       alternateGreetings: ["<b>Hi</b>", "Second greeting",],
     },);
+
     expect(html,).toContain('data-testid="alternate-greetings-editor"',);
     expect(html,).toContain("&lt;b&gt;Hi&lt;/b&gt;",);
     expect(html,).not.toContain("<b>Hi</b>",);

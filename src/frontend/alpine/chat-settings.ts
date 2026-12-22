@@ -76,6 +76,7 @@ function startChatPinRestrictionFetch(name: string, host: ChatPinHost,): Promise
       const uses = Array.isArray(body?.uses,)
         ? body.uses.map(parseChatPinUse,).filter((row,): row is ChatPinUseVerdict => row !== null)
         : undefined;
+
       chatPinRestrictionCache.set(name, { restriction, ...(uses ? { uses, } : {}), },);
       if (host._chatPinProvider.trim() === name) {
         host._chatPinServerRestriction = restriction;
@@ -370,6 +371,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       this.$dispatch?.("show-toast", { type: "error", message: t("chat.pin.tosBlocked",), },);
       return;
     }
+
     if (this._chatPinTosAck) {
       log.info("chat pin ToS acknowledged", {
         provider: this._chatPinProvider.trim(),
@@ -461,6 +463,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       // clearing them works even when no genre preset is set.
       const hadStyleValves = existing.outputStyle?.pov !== undefined ||
         existing.outputStyle?.verbosity !== undefined;
+
       if (this._outputStylePov || this._outputStyleVerbosity || hadStyleValves) {
         const styleRes = await apiFetch(`/api/v1/chats/${this.activeChat}/gm-guidance`, {
           method: "PUT",
@@ -470,6 +473,7 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
             verbosity: this._outputStyleVerbosity || null,
           },),
         },);
+
         if (!styleRes.ok) {
           const err = await safeResponseJson(styleRes,) as any;
           if (err === null) { throw new Error("Malformed JSON response",); }

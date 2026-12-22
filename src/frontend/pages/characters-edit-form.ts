@@ -51,6 +51,7 @@ function ensureActorPinTosGuard(): ActorPinTosGuard {
         typeof (row as Record<string, unknown>).verdict === "string"
       ).map((row,) => ({ ...row, acknowledged: (row as { acknowledged?: unknown }).acknowledged === true, }))
       : undefined;
+
     return { restriction, ...(uses ? { uses, } : {}), };
   }, { onChange: renderActorPinTosWarning, },);
 

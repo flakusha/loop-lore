@@ -98,6 +98,7 @@ async function insertLink(
     label: null,
   },).execute();
 }
+
 async function ragDocFor(db: Kysely<DB>, assetId: string, sourceKind: RagSourceKind = ASSET_TEXT_SOURCE_KIND,) {
   return db.selectFrom("rag_documents",).selectAll()
     .where("source_kind", "=", sourceKind,)
@@ -317,6 +318,7 @@ describe("removeAssetRagText", () => {
     },);
   });
 });
+
 const describeReal = describe;
 /** Seed one user + one bare asset row (no RAG document yet). */
 async function seedAsset(
@@ -448,6 +450,7 @@ test("restampAssetRagScope: an unchanged scope is a true no-op (row byte-identic
     // is a true no-op: the row, updated_at included, is byte-identical.
     await db.updateTable("rag_documents",).set({ updated_at: 1000, },)
       .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,).where("source_id", "=", assetId,).execute();
+
     const beforeSecond = await ragDocFor(db, assetId,);
     await restampAssetRagScope(db, { id: assetId, owner_id: ownerId, },);
 
@@ -458,6 +461,7 @@ test("restampAssetRagScope: an unchanged scope is a true no-op (row byte-identic
     sqlite.close();
   }
 });
+
 test("restampAssetRagScope: an asset without a document is a no-op", async () => {
   const { db, sqlite, } = await createTestDb();
   try {

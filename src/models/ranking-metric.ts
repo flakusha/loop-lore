@@ -203,5 +203,6 @@ export function storedMetricNames(value: string,): string[] {
   const aliases = Object.entries(LEGACY_ALIASES,)
     .filter(([, target,],) => target === canonical)
     .map(([legacy,],) => legacy);
+
   return [...new Set([raw, canonical, ...aliases,],),];
 }

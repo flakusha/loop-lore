@@ -92,6 +92,7 @@ export async function restampAssetRagScope(
     .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,)
     .where("source_id", "=", asset.id,)
     .executeTakeFirst();
+
   if (!existing) { return; }
   if (
     (existing.scope_user_id ?? null) === userId &&
@@ -100,6 +101,7 @@ export async function restampAssetRagScope(
   ) {
     return;
   }
+
   await database
     .updateTable("rag_documents",)
     .set({

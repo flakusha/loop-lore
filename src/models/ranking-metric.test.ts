@@ -33,6 +33,7 @@ describe("parseMetric", () => {
       metric: "pass_at_1",
       canonical: "coding/pass_at_1",
     },);
+
     expect(parseMetric("coding/bleu",),).toEqual({ capability: "coding", metric: "bleu", canonical: "coding/bleu", },);
   });
 
@@ -42,6 +43,7 @@ describe("parseMetric", () => {
       metric: "mystery_metric",
       canonical: "general/mystery_metric",
     },);
+
     expect(parseMetric("",).capability,).toBe("general",);
   });
 

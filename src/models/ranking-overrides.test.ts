@@ -70,6 +70,7 @@ describe("ranking override store", () => {
     fixture = await createTestDb();
     setRankingOverrides(EMPTY_RANKING_OVERRIDES,);
   },);
+
   afterEach(async () => {
     await destroyTestDb(fixture,);
     setRankingOverrides(EMPTY_RANKING_OVERRIDES,);

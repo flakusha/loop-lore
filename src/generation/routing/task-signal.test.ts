@@ -94,6 +94,7 @@ describe("usesForTaskType", () => {
       "battle-summary",
       "context-compaction",
     ] as const;
+
     for (const task of auxNames) {
       expect(usesForTaskType(task,),).toEqual(["background-aux",],);
     }

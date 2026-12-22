@@ -41,6 +41,7 @@ describe("reaction cap", () => {
       { provider: "p", model_id: "m", message_id: "2", user_id: "u2", },
       { provider: null, model_id: "m", message_id: "3", user_id: "u3", },
     ],);
+
     expect([...userMessageCounts(grouped.get("p|m",),),],).toEqual([["u1", 2,], ["u2", 1,],],);
     expect(grouped.size,).toBe(1,);
   });

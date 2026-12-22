@@ -154,6 +154,7 @@ export function actorPinTosBlocked(
     return rows.some((row,) => row.verdict === "denied") ||
       rows.some((row,) => row.verdict === "unknown" && !row.acknowledged && !acknowledged);
   }
+
   return isActorPinRestricted(provider, serverRestriction,) && !acknowledged;
 }
 
@@ -290,6 +291,7 @@ export function createActorPinTosGuard(
         restriction = cached.restriction;
         uses = cached.uses;
       }
+
       return;
     }
 

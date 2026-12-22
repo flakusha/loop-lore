@@ -252,6 +252,7 @@ export function entitlementForAuthMode(authMode?: TosAuthMode,): TosEntitlement 
     mode === "subscription" || mode === "subscription-signin" || mode === "oauth" ||
     mode === "sign-in" || mode === "signin" || mode === "chatgpt-signin"
   ) { return "subscription"; }
+
   return "unknown";
 }
 

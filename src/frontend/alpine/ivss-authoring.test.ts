@@ -265,6 +265,7 @@ describe("ivssAuthoring", () => {
       cameraJson: null,
       narration: null,
     },];
+
     page.tree = tree;
 
     expect(page.shotsFor("scene-a",).map((shot,) => shot.id),).toEqual(["shot-a1",],);

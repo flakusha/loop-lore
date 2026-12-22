@@ -200,10 +200,12 @@ describe("providers routes", () => {
       const res = await makeAppWithConfig(db, profileCfg,).handle(
         new Request("http://localhost/api/providers/codex-sub/restriction?use=chat&use=agentic-tool-use",),
       );
+
       expect(res.status,).toBe(200,);
       const body = await res.json() as {
         uses: { use: string; verdict: string; acknowledged: boolean; ackRequired: boolean }[];
       };
+
       expect(body.uses.map((row,) => row.use),).toEqual(["chat", "agentic-tool-use",],);
       expect(body.uses[0],).toMatchObject({ verdict: "unknown", acknowledged: false, ackRequired: true, },);
       expect(body.uses[1],).toMatchObject({ verdict: "allowed", ackRequired: false, },);
@@ -215,6 +217,7 @@ describe("providers routes", () => {
       const res = await makeAppWithConfig(db, profileCfg,).handle(
         new Request("http://localhost/api/providers/codex/restriction?use=not-a-use",),
       );
+
       expect(res.status,).toBe(400,);
     });
 

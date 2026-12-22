@@ -81,6 +81,7 @@ describe("plugin config routes", () => {
         body: JSON.stringify({ apiKey: "sk-live-secret", endpoint: "https://example.com", },),
       },),
     );
+
     expect(put.status,).toBe(200,);
 
     const res = await app.handle(new Request(`http://localhost/api/plugins/${PLUGIN_NAME}/config`,),);
@@ -103,6 +104,7 @@ describe("plugin config routes", () => {
         body: JSON.stringify({ apiKey: REDACTED_MARKER, endpoint: "https://other.example.com", },),
       },),
     );
+
     expect(res.status,).toBe(200,);
 
     const stored = await storedConfig(db,);
@@ -121,6 +123,7 @@ describe("plugin config routes", () => {
         body: JSON.stringify(oversized,),
       },),
     );
+
     // Elysia validates the t.Record body schema (maxProperties 64).
     expect(res.status,).toBe(422,);
   });

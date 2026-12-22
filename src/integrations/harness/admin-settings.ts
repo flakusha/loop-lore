@@ -284,6 +284,7 @@ class HarnessAdminSettingsStore {
         ...(applicability.noteKey !== undefined ? { noteKey: applicability.noteKey, } : {}),
       };
     },);
+
     return {
       name,
       flavor,
@@ -298,6 +299,7 @@ class HarnessAdminSettingsStore {
         const required = LEGACY_NONPROGRAMMING_USES.filter((use,) =>
           tosUses.find((u,) => u.use === use)?.verdict === "unknown"
         );
+
         return required.length > 0 &&
           required.every((use,) => resolveAckedUse(this.state.nonprogrammingAcks, name, use,));
       })(),
@@ -681,6 +683,7 @@ export async function saveNonprogrammingTosAck(
   const rewritten = rewriteLegacyAck(harnessAdminSettings.getNonprogrammingAcks(), input.profile, TOS_MATRIX_VERSION,);
   rewritten[perUseAckKey({ matrixVersion: TOS_MATRIX_VERSION, profile: input.profile, use: input.use, },)] =
     input.acknowledged;
+
   await persistNonprogrammingAcks(db, rewritten,);
   await auditNonprogrammingAck(db, {
     profile: input.profile,

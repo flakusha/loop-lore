@@ -349,6 +349,7 @@ export class HarnessSettings {
         const acked = this.draftUseAcks[use.ackKey] ?? use.acknowledged;
         return `${index === cursor ? "▸" : ""}${use.use}${acked ? "[x]" : "[ ]"}`;
       },).join(" ",);
+
       return `${row}  ${checklist}`;
     },);
   }

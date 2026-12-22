@@ -190,6 +190,7 @@ describeOrSkip("saveCharacterEdit", () => {
       "char-data-version": "2",
       "edit-alt-greeting-list": "",
     },);
+
     altGreetingEls = [makeEl("First",), makeEl("Second",),];
     feHandler = () => new Response("{}", { status: 200, },);
 
@@ -207,6 +208,7 @@ describeOrSkip("saveCharacterEdit", () => {
       "char-data-version": "2",
       "edit-alt-greeting-list": "",
     },);
+
     altGreetingEls = [];
     feHandler = () => new Response("{}", { status: 200, },);
 
@@ -238,6 +240,7 @@ describeOrSkip("saveCharacterEdit", () => {
       makeEl("   ",),
       makeEl("Second greeting",),
     ];
+
     feHandler = () => new Response("{}", { status: 200, },);
 
     await page.saveCharacterEdit("actor-aria",);

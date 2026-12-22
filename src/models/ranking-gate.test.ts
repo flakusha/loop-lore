@@ -43,6 +43,7 @@ describe("ranking gate", () => {
       excludes: [{ subject: "b", },],
       pins: [{ subject: "c", capability: "chat", },],
     },);
+
     expect(applyRankingOverrides({ candidates: ["a", "b", "c", "d",], capability: "chat", overrides: doc, },),).toEqual(
       {
         candidates: ["c", "a", "d",],
@@ -50,6 +51,7 @@ describe("ranking gate", () => {
         reason: null,
       },
     );
+
     // The coding pin does not reorder chat.
     expect(
       applyRankingOverrides({ candidates: ["a", "c",], capability: "coding", overrides: doc, },).candidates,
@@ -82,6 +84,7 @@ describe("ranking gate", () => {
       banned: null,
       reason: null,
     },);
+
     expect(applyRankingOverrides({ candidates: ["a",], capability: "chat", overrides: doc, pinned: "acme/banned", },),)
       .toEqual({
         candidates: [],

@@ -104,6 +104,7 @@ describe("Turn Strategies", () => {
         isPaused: false,
         classifierPick: { actorId: "a2", beatType: "dialogue" as const, },
       };
+
       expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe("a2",);
       expect(roundRobinSelect(participants, null, 1, turnOrder,),).toBe("a1",);
     });
@@ -114,6 +115,7 @@ describe("Turn Strategies", () => {
         isPaused: false,
         classifierPick: { actorId: TURN_SELECTION_STOP, beatType: "narration" as const, },
       };
+
       expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(TURN_SELECTION_STOP,);
     });
 
@@ -123,6 +125,7 @@ describe("Turn Strategies", () => {
         isPaused: false,
         classifierPick: { actorId: "unknown", beatType: "action" as const, },
       };
+
       const fallback = roundRobinSelect(participants, null, 1, turnOrder,);
       expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(fallback,);
       expect(aiSelectorSelect(participants, null, 1, turnOrder, ctx,),).toBe(fallback,);

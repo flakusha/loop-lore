@@ -116,6 +116,7 @@ async function seedTemplate(
     const greetingsResult = template.alternate_greetings && template.alternate_greetings.length > 0
       ? safeJsonStringify(template.alternate_greetings,)
       : null;
+
     const alternateGreetings = greetingsResult ? (greetingsResult.ok ? greetingsResult.value : null) : null;
     await database
       .insertInto("actors",)

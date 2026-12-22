@@ -575,6 +575,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       if (owner && generationStreams.get(owner,) === this._generationEventSource) {
         generationStreams.delete(owner,);
       }
+
       this._generationEventSource.close();
       this._generationEventSource = null;
     }

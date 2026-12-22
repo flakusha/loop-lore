@@ -386,10 +386,12 @@ describe("semanticRecall — group ACL before ranking", () => {
       privacy: "private",
       scope: "character",
     },);
+
     const publicId = await insertActorMemories(db, actorA, "A public fact", {
       privacy: "public",
       scope: "character",
     },);
+
     await storeEmbedding(db, privateId, new Float32Array([0.6, 0.8,],), "m",);
     await storeEmbedding(db, publicId, new Float32Array([0.6, 0.8,],), "m",);
     nextEmbeddings = [[0.6, 0.8,],];
@@ -414,10 +416,12 @@ describe("semanticRecall — group ACL before ranking", () => {
       scope: "character",
       shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
     },);
+
     const publicId = await insertActorMemories(db, actorA, "A public fact", {
       privacy: "public",
       scope: "character",
     },);
+
     await storeEmbedding(db, withheldId, new Float32Array([1, 0,],), "m",);
     await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
     nextEmbeddings = [[1, 0,],];
@@ -442,13 +446,16 @@ describe("semanticRecall — group ACL before ranking", () => {
         privacy: "private",
         scope: "character",
       },);
+
       await storeEmbedding(db, id, new Float32Array([1, 0,],), "m",);
       candidateIds.push(id,);
     }
+
     const publicId = await insertActorMemories(db, actorA, "visible fact", {
       privacy: "public",
       scope: "character",
     },);
+
     await storeEmbedding(db, publicId, new Float32Array([1, 0,],), "m",);
     candidateIds.push(publicId,);
 
@@ -462,6 +469,7 @@ describe("semanticRecall — group ACL before ranking", () => {
       },
       async flush() {},
     },);
+
     setGlobalLogger(root,);
     try {
       nextEmbeddings = [[1, 0,],];
@@ -961,9 +969,11 @@ describe("semanticRecall", () => {
             if (table === "memory_embeddings") {
               throw new Error("vector store unavailable",);
             }
+
             return (Reflect.get(target, prop, receiver,) as (t: string,) => unknown).call(target, table,);
           };
         }
+
         return Reflect.get(target, prop, receiver,);
       },
     },);
@@ -1007,6 +1017,7 @@ describe("semanticRecall", () => {
     const onUnhandled = (reason: unknown,) => {
       unhandled.push(reason,);
     };
+
     process.on("unhandledRejection", onUnhandled,);
 
     try {

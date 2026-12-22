@@ -176,6 +176,7 @@ describe("seedWorkflowLibrary", () => {
           "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
         },),
       );
+
       await symlink(
         join(dir, "missing-target.json",),
         join(dir, "missing-read.json",),

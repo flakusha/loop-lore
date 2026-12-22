@@ -160,6 +160,7 @@ describe("views/characters", () => {
         .set({ alternate_greetings: JSON.stringify(["Saved <greeting>", "Second greeting",],), },)
         .where("id", "=", id,)
         .execute();
+
       const html = await (await serveCharacterEditForm(id, db, ADMIN,)).text();
       expect(html,).toContain("Hero",);
       expect(html,).toContain("Saved &lt;greeting&gt;",);

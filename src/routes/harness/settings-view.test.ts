@@ -67,6 +67,7 @@ describe("settingsWithAvailability", () => {
       ...REAL_AVAILABILITY,
       probeHarnessCommand: () => Promise.resolve({ available: false, reason: "stub", },),
     }),);
+
     initHarnessAdminSettings({
       enabled: true,
       profiles: [{ name: "codex-sub", command: ["codex", "acp",], harness: "codex", tiers: {}, },],
@@ -85,6 +86,7 @@ describe("settingsWithAvailability", () => {
       ...REAL_AVAILABILITY,
       probeHarnessCommand: () => Promise.resolve({ available: false, reason: "stub", },),
     }),);
+
     initHarnessAdminSettings({
       enabled: true,
       profiles: [

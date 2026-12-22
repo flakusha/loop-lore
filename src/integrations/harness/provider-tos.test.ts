@@ -176,16 +176,19 @@ describe("ProviderTosApplicability matrix", () => {
       for (const mode of apiModes) {
         expect(providerTosRestriction(flavor, mode,),).toBe("unrestricted-api",);
       }
+
       expect(providerTosRestriction(flavor, "local",),).toBe("local",);
       for (const mode of subscriptionModes) {
         expect(providerTosRestriction(flavor, mode,),).toBe("coding-plan-restricted",);
       }
+
       expect(providerTosRestriction(flavor,),).toBe(DEFAULT_RESTRICTION[flavor],);
       expect(providerTosRestriction(flavor, "mystery-mode",),).toBe(DEFAULT_RESTRICTION[flavor],);
       expect(deriveTosRestriction(HARNESS_PROVIDER_TOS_APPLICABILITY[flavor].unknown,),).toBe(
         DEFAULT_RESTRICTION[flavor],
       );
     }
+
     for (const mode of [...apiModes, ...subscriptionModes, "local", undefined, "mystery-mode",]) {
       expect(providerTosRestriction("bedrock", mode,),).toBe("coding-plan-restricted",);
     }
@@ -244,6 +247,7 @@ describe("ProviderTosApplicability matrix", () => {
       for (const useClass of ["chat", "roleplay", "assistant", "image-generation", "background-aux",] as const) {
         expect(row.uses[useClass].verdict,).not.toBe("allowed",);
       }
+
       expect(Object.values(row.uses,).some((use,) => use.verdict !== "allowed"),).toBe(true,);
     }
   });

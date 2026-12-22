@@ -112,12 +112,14 @@ export function parseTurnSelection(
   if (!candidates.some((c,) => c.actorId === actorId)) { return null; }
   const hasBeatType = typeof parsed.beatType === "string" &&
     TURN_BEAT_TYPES.includes(parsed.beatType as TurnBeatType,);
+
   if (actorId === TURN_SELECTION_STOP) {
     // STOP ends the round; its beat is irrelevant, but a supplied invalid
     // beat is still a malformed verdict and gets discarded (fail-open).
     if (parsed.beatType !== undefined && !hasBeatType) { return null; }
     return { actorId, beatType: hasBeatType ? parsed.beatType as TurnBeatType : "narration", };
   }
+
   if (!hasBeatType) { return null; }
   return { actorId, beatType: parsed.beatType as TurnBeatType, };
 }

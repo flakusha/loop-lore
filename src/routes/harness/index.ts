@@ -306,6 +306,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
               use: body.use as TosUseClass,
               acknowledged: body.acknowledged,
             },);
+
             return jsonResponse(await settingsWithAvailability(false,),);
           } catch (error) {
             return jsonError({

@@ -150,10 +150,12 @@ describe("buildCandidatePool", () => {
         },
       },
     } as unknown as Config;
+
     const signal: TaskSignal = { taskType: "auto-gen", uses: ["chat",], };
     const pool = buildCandidatePool(signal, [{ name: "gemini-sub", }, { name: "api-p", },], cfg, {
       "gemini-sub": true,
     },);
+
     expect(pool.admitted.map((c,) => c.name),).toEqual(["api-p",],);
     expect(pool.excluded,).toEqual(["tos_use_denied:gemini-sub:chat",],);
   });
@@ -196,9 +198,11 @@ describe("assertPinnedAdmissible", () => {
         },
       },
     } as unknown as Config;
+
     expect(() => assertPinnedAdmissible("gemini-sub", cfg, {}, ["chat",],)).toThrow(
       /tos_use_denied:gemini-sub:chat/,
     );
+
     expect(() => assertPinnedAdmissible("gemini-sub", cfg, { "gemini-sub": true, }, ["chat",],)).toThrow(
       /tos_use_denied/,
     );
@@ -485,6 +489,7 @@ describe("surfaceClass", () => {
       "battle-summary",
       "context-compaction",
     ];
+
     const expected: readonly (readonly [TaskType, SurfaceClass,])[] = [
       ["interactive-turn", "non-programming",],
       ["auto-gen", "non-programming",],
@@ -493,6 +498,7 @@ describe("surfaceClass", () => {
       ["reranking", "programming",],
       ...aux.map((task,) => [task, "non-programming",] as const),
     ];
+
     for (const [task, surface,] of expected) {
       expect(surfaceClass(task,),).toBe(surface,);
     }

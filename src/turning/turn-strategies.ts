@@ -265,6 +265,7 @@ export const aiSelectorSelect: TurnStrategyFn = (
       lastActorId,
     },);
   }
+
   return roundRobinSelect(participants, currentActorId, currentTurn, turnOrder, context, lastActorId,);
 };
 

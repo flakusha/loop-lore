@@ -93,6 +93,7 @@ describe("NSFW/refusal aggregate rankings", () => {
           "threshold",
           "window_days",
         ],);
+
         expect(meta.classifier_version,).toBe(NSFW_CLASSIFIER_VERSION,);
         expect(meta.nsfw_samples,).toBe(40,);
         expect(meta.refusal_samples,).toBe(40,);
@@ -146,6 +147,7 @@ describe("NSFW/refusal aggregate rankings", () => {
       metric: "safety-refusal/refusal_rate",
       value: 0.2,
     },];
+
     expect(nsfwPreference(rows, { chatNsfw: false, operatorOptIn: true, },),).toBeNull();
     expect(nsfwPreference(rows, { chatNsfw: true, operatorOptIn: false, },),).toBeNull();
     expect(nsfwPreference(rows, { chatNsfw: true, operatorOptIn: true, },),).toBeCloseTo(0.8,);
@@ -168,6 +170,7 @@ describe("NSFW/refusal aggregate rankings", () => {
         expiresAt: "2026-02-01T00:00:00.000Z",
         meta: { classifier_version: "old", secret_chat_id: "chat-123", },
       },);
+
       const rows = await readNsfwRankings(f.db, 50, new Date(OBSERVED_AT,),);
       expect(rows.some((row,) => row.subjectKey === "p1|expired"),).toBe(false,);
       for (const row of rows) {

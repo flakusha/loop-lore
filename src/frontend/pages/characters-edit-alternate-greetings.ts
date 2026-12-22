@@ -65,6 +65,7 @@ function createGreetingRow(): HTMLElement {
     actionButton("btn-ghost btn-sm alt-greeting-move-down", "Move greeting down", "Move down", "↓",),
     actionButton("btn-danger btn-sm alt-greeting-remove", "Delete greeting", "Delete", "✕",),
   );
+
   row.append(textarea, actions,);
   return row;
 }
@@ -96,9 +97,11 @@ export function initAlternateGreetings(): void {
     const button = (target && typeof target.closest === "function" ? target.closest("button",) : null) as
       | HTMLElement
       | null;
+
     const row = (button && typeof button.closest === "function" ? button.closest(".alt-greeting-row",) : null) as
       | HTMLElement
       | null;
+
     if (!button || !row || row.parentElement !== list) { return; }
 
     if (button.classList.contains("alt-greeting-remove",)) {

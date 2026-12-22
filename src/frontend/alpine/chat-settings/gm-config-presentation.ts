@@ -209,5 +209,6 @@ export function chatPinTosBlocked(
     return rows.some((row,) => row.verdict === "denied") ||
       rows.some((row,) => row.verdict === "unknown" && !row.acknowledged && !acknowledged);
   }
+
   return isChatPinRestricted(provider, serverRestriction,) && !acknowledged;
 }

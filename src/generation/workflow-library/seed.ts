@@ -322,6 +322,7 @@ async function readPayload(
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error,), };
   }
+
   const graph = jsonParseOr<unknown>(text, undefined,);
   if (graph === undefined) { return { ok: false, reason: "not valid JSON", }; }
   let format: string | undefined;

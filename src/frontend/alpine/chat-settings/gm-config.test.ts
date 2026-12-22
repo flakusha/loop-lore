@@ -204,6 +204,7 @@ describe("buildGmConfig", () => {
       outputStylePov: "first",
       outputStyleVerbosity: "lush",
     };
+
     const out = buildGmConfig({}, fields, {},);
     expect(out.outputStyle,).toEqual({ preset: "noir", intensity: 0.9, },);
   });
@@ -337,6 +338,7 @@ describe("chat pin ToS click-through", () => {
       { use: "chat", verdict: "denied", acknowledged: true, },
       { use: "agentic-tool-use", verdict: "allowed", acknowledged: false, },
     ];
+
     expect(isChatPinRestricted("pin-prov", "coding-plan-restricted", uses,),).toBe(true,);
     expect(chatPinTosBlocked("pin-prov", true, "coding-plan-restricted", uses,),).toBe(true,);
   });

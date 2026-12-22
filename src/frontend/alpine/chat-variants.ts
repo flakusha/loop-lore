@@ -163,6 +163,7 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     const current = msg.variantIndex && msg.variantIndex >= 0 && msg.variantIndex < msg.totalVariants
       ? msg.variantIndex
       : 0;
+
     const newIdx = (current + direction + msg.totalVariants) % msg.totalVariants;
     await this.selectVariantByIndex(messageId, newIdx,);
   },

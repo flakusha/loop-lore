@@ -168,6 +168,7 @@ describe("seedCharacterTemplates — canonical optional fields", () => {
         expect(result.created,).toBe(1,);
         expect(result.errors,).toEqual([],);
       }, /unknown key|dropped|TemplateConfigWarning/i,);
+
       expect(warnings,).toEqual([],);
 
       const actor = await db.selectFrom("actors",)

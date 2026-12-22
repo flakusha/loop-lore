@@ -340,6 +340,7 @@ function boundScene(overrides: Record<string, unknown> = {},): Record<string, un
     ...overrides,
   };
 }
+
 /** Serve the bound scene; `sceneStatus` drives the scene-read outcome. */
 function serveBound(sceneStatus = 200,): void {
   apiFetchMock.mockImplementation(async (url: string,) => {
@@ -416,6 +417,7 @@ test("refresh consumes canvas-scene in one fetch and draws zones behind a bare g
   expect(drawSceneMock.mock.calls.at(-1,)?.[8],).toBeNull();
   expect(apiFetchMock.mock.calls.map(([url,],) => url),).toEqual(["/api/v1/chats/chat-1/canvas-scene",],);
 });
+
 test("a failed scene read keeps the last good layer", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeBoundComponent();
@@ -428,6 +430,7 @@ test("a failed scene read keeps the last good layer", async () => {
   expect(component.zones,).toEqual([boundZone,],);
   expect(component.error,).toBe("Game state load failed (500)",);
 });
+
 test("a malformed binding degrades to the bare grid without blanking", async () => {
   const component = await makeBoundComponent();
   apiFetchMock.mockImplementation(async (url: string,) =>
@@ -515,6 +518,7 @@ test("a scene tile URL loads once and draws under the grid; an absent tile draws
     globalRecord.Image = originalImage;
   }
 });
+
 test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);

@@ -136,6 +136,7 @@ describe("createActorPinTosGuard", () => {
       restriction: "coding-plan-restricted",
       uses: [{ use: "chat", verdict: "denied", acknowledged: true, },],
     }), { debounceMs: 1, },);
+
     denied.onProviderInput("pin-prov",);
     await tick();
     expect(denied.needsWarning(),).toBe(true,);
@@ -147,6 +148,7 @@ describe("createActorPinTosGuard", () => {
       restriction: "coding-plan-restricted",
       uses: [{ use: "chat", verdict: "unknown", acknowledged: true, },],
     }), { debounceMs: 1, },);
+
     acked.onProviderInput("pin-prov",);
     await tick();
     expect(acked.needsWarning(),).toBe(true,);

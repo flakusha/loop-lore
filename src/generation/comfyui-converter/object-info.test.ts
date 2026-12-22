@@ -157,6 +157,7 @@ describe("snapshotOf", () => {
       required: [],
       optional: [],
     },);
+
     expect(snapshotOf({ Foo: null, } as never,).Foo?.input_order,).toEqual({ required: [], optional: [], },);
   });
 

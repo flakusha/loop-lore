@@ -83,6 +83,7 @@ export function providersRoutes(opts: { database?: Kysely<DB>; config?: Config }
         const requested = (Array.isArray(rawUse,) ? rawUse : rawUse === undefined ? [] : [rawUse,]).filter(
           (value,) => value !== "",
         );
+
         if (!requested.every((value,) => isTosUseClass(value,))) {
           return jsonError({
             message: "use must be a known ToS use class",

@@ -275,6 +275,7 @@ describe("Chat gallery upload linkage", () => {
         const input = document.querySelector(
           "[data-testid='gallery-upload-input']",
         ) as HTMLInputElement;
+
         const dt = new DataTransfer();
         const bytes = Uint8Array.from(atob(pngBase64,), (c,) => c.charCodeAt(0,),);
         dt.items.add(new File([bytes as unknown as BlobPart,], "chat-upload.png", { type: "image/png", },),);

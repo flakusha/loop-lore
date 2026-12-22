@@ -572,6 +572,7 @@ describe("chatSettings.saveChatSettings", () => {
         },),
       },],
     },);
+
     host._chatSettingsName = "New name";
     await methods.saveChatSettings.call(host,);
 

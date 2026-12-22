@@ -25,6 +25,7 @@ describe("parseSubjectKey", () => {
       context: 8192,
       family: "llmfit",
     },);
+
     expect(parseSubjectKey("llmfit:Qwen2.5-7B-Instruct",),).toMatchObject({
       model: "qwen2.5-7b-instruct",
       family: "llmfit",

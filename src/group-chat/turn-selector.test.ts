@@ -317,6 +317,7 @@ async function seedAiSelectorGroup(
     pendingRegeneration: null,
     currentSceneId: "main",
   };
+
   await insertChats(db, "AI Selector", userId, {
     id: chatId,
     type: ChatType.Group,
@@ -324,16 +325,19 @@ async function seedAiSelectorGroup(
     story_state: JSON.stringify(state,),
     ...extra,
   },);
+
   await insertActors(db, "Luna", {
     id: luna,
     actor_type: ActorType.Character,
     agent_type: AgentType.Ai,
   },);
+
   await insertActors(db, "Max", {
     id: max,
     actor_type: ActorType.Character,
     agent_type: AgentType.Ai,
   },);
+
   await insertChatParticipants(db, chatId, luna,);
   await insertChatParticipants(db, chatId, max,);
   return { chatId, luna, max, };
@@ -350,6 +354,7 @@ async function scriptClassifier(db: Kysely<DB>, reply: string,): Promise<void> {
     SELECTOR_MODEL,
     { role: ModelRole.Auxiliary, } as never,
   );
+
   await insertModelRoleOverrides(
     db,
     SELECTOR_PROVIDER,
@@ -386,10 +391,12 @@ describe("ai_selector turn strategy (classifier-backed selection)", () => {
         auto_advance: 1,
         max_turns: 3,
       },);
+
       await scriptClassifier(
         db,
         JSON.stringify({ actorId: TURN_SELECTION_STOP, beatType: "narration", },),
       );
+
       await insertMessages(db, chatId, luna, MessageRole.User, "Hello",);
 
       expect(await selectNextGroupActor({ db, chatId, config: selectorConfig(), userId, },),)
@@ -410,6 +417,7 @@ describe("ai_selector turn strategy (classifier-backed selection)", () => {
         .select("id",)
         .where("chat_id", "=", chatId,)
         .execute();
+
       expect(rows.length,).toBe(1,);
     } finally {
       unregisterProvider(SELECTOR_PROVIDER,);
@@ -427,6 +435,7 @@ describe("ai_selector turn strategy (classifier-backed selection)", () => {
       try {
         expect(await selectNextGroupActor({ db, chatId, config: selectorConfig(), userId, },),)
           .toBe(luna,);
+
         expect(
           calls.some((call,) => call.message.includes("ai_selector refused",)),
         ).toBe(true,);

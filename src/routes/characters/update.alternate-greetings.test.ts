@@ -67,6 +67,7 @@ async function putGreetings(greetings: unknown,): Promise<Response> {
     .select("row_version",)
     .where("id", "=", actorId,)
     .executeTakeFirstOrThrow();
+
   return app().handle(
     new Request(`${BASE}/api/actors/${actorId}`, {
       method: "PUT",
@@ -82,6 +83,7 @@ async function storedGreetings(): Promise<string | null> {
     .select("alternate_greetings",)
     .where("id", "=", actorId,)
     .executeTakeFirstOrThrow();
+
   return row.alternate_greetings;
 }
 
@@ -103,6 +105,7 @@ describe("PUT /api/actors/:actorId — alternateGreetings", () => {
       .set({ alternate_greetings: '["old"]', },)
       .where("id", "=", actorId,)
       .execute();
+
     const res = await putGreetings([],);
     expect(res.status,).toBe(200,);
     expect(await storedGreetings(),).toBe("[]",);

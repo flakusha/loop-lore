@@ -176,6 +176,7 @@ export function resolveRanking(
   const admissible = rows.filter((row,) =>
     isRowAdmissible(row, { now, routingWindowMs: opts.routingWindowMs, overrides: opts.overrides, },)
   );
+
   const tiers = [...new Set(admissible.map((row,) => authorityTier(authorityOf(row.source,),)),),].sort((a, b,) =>
     a - b
   );
@@ -186,6 +187,7 @@ export function resolveRanking(
       const metricRows = admissible.filter((row,) =>
         authorityTier(authorityOf(row.source,),) === tier && parseMetric(row.metric,).canonical === metric
       );
+
       if (metricRows.length === 0) { continue; }
       const best = bestForMetric(candidates, metricRows, opts,);
       if (best !== null) { return best; }

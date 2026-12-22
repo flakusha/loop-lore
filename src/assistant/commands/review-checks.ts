@@ -33,6 +33,7 @@ function inspectAlternateGreetings(
     issues.push({ field: "alternate_greetings", issue: "No alternate greetings", severity: "info", },);
     return;
   }
+
   if (maxItems && greetings.length > maxItems) {
     issues.push({
       field: "alternate_greetings",
@@ -40,6 +41,7 @@ function inspectAlternateGreetings(
       severity: "warning",
     },);
   }
+
   if (maxItemLength) {
     greetings.forEach((greeting, index,) => {
       if (greeting.length > maxItemLength) {
@@ -65,6 +67,7 @@ function inspectTags(settings: string | null, issues: ReviewIssue[],): void {
       severity: "warning",
     },);
   }
+
   if (maxItemLength) {
     const oversized = tags.filter((tag,) => tag.length > maxItemLength).length;
     if (oversized > 0) {
@@ -86,6 +89,7 @@ function inspectPromptCaps(character: PromptCharacterFields, issues: ReviewIssue
     "scenario",
     "welcome_message",
   ] as const;
+
   for (const field of fields) {
     const text = character[field];
     const maxChars = CONSTRAINTS[field]?.maxLength;

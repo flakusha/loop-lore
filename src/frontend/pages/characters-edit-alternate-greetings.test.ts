@@ -59,6 +59,7 @@ class FakeEl {
       if (selector === ".alt-greeting-row" && node.classList.contains("alt-greeting-row",)) { return node; }
       node = node.parentElement;
     }
+
     return null;
   }
   querySelectorAll(selector: string,): FakeEl[] {
@@ -68,6 +69,7 @@ class FakeEl {
       if (selector === ".alt-greeting-input" && child.classList.contains("alt-greeting-input",)) { hits.push(child,); }
       hits.push(...child.querySelectorAll(selector,),);
     }
+
     return hits;
   }
 }
@@ -93,6 +95,7 @@ function setup() {
       return node;
     },
   };
+
   globalThis.document = document as unknown as Document;
 }
 

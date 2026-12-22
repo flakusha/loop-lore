@@ -66,10 +66,12 @@ export async function updateGmGuidance(
       if (params.pov) { outputStyle.pov = params.pov; }
       else { delete outputStyle.pov; }
     }
+
     if (params.verbosity !== undefined) {
       if (params.verbosity) { outputStyle.verbosity = params.verbosity; }
       else { delete outputStyle.verbosity; }
     }
+
     if (Object.keys(outputStyle,).length > 0) {
       next.outputStyle = outputStyle;
     } else {

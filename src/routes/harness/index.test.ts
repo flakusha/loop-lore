@@ -383,6 +383,7 @@ describe("harnessRoutes", () => {
         fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },
       },);
+
       expect(tosUses.map((u,) => u.use),).toContain("chat",);
 
       expect(body.profiles[1]?.flavor,).toBe("claude-code",);
@@ -994,12 +995,14 @@ describe("harnessRoutes", () => {
         use: "chat",
         acknowledged: true,
       },);
+
       expect(grant.status,).toBe(200,);
       let stored = await db.selectFrom("system_config",).select("value",).where(
         "key",
         "=",
         HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
       ).executeTakeFirst();
+
       expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: true, },);
 
       const revoke = await send("admin", "/api/v1/harness/settings/nonprogramming-ack", {
@@ -1007,12 +1010,14 @@ describe("harnessRoutes", () => {
         use: "chat",
         acknowledged: false,
       },);
+
       expect(revoke.status,).toBe(200,);
       stored = await db.selectFrom("system_config",).select("value",).where(
         "key",
         "=",
         HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,
       ).executeTakeFirst();
+
       expect(JSON.parse(stored?.value ?? "{}",),).toMatchObject({ [key]: false, },);
     });
 

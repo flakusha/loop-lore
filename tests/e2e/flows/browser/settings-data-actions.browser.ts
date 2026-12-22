@@ -142,6 +142,7 @@ describe("Settings data actions E2E", () => {
       expect((await createRes).ok(),).toBe(true,);
       const keyRow = page.locator("[data-testid='settings-keys'] .space-y-2 > div",).filter({ hasText: keyName, },)
         .first();
+
       await keyRow.waitFor({ state: "visible", timeout: 15_000, },);
 
       // Revoke through the list → confirmation modal.

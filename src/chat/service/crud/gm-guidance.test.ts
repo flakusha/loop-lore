@@ -77,6 +77,7 @@ describe("updateGmGuidance", () => {
       .set({ gm_config: JSON.stringify({ outputStyle: { preset: "noir", intensity: 0.8, }, },), },)
       .where("id", "=", chatId,)
       .execute();
+
     await updateGmGuidance(db, chatId, { pov: "first", verbosity: "terse", },);
     const parsed = await gmConfigOf();
     expect(parsed?.outputStyle,).toEqual({
@@ -96,6 +97,7 @@ describe("updateGmGuidance", () => {
       },)
       .where("id", "=", chatId,)
       .execute();
+
     await updateGmGuidance(db, chatId, { pov: null, verbosity: null, },);
     const parsed = await gmConfigOf();
     expect(parsed?.outputStyle,).toEqual({ preset: "noir", },);

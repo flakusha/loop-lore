@@ -244,12 +244,14 @@ describe("runAcceptanceProbe", () => {
     const passing = runAcceptanceProbe(
       comboOptions(["COMBO", ["model.safetensors",],], listed("model.safetensors",),),
     );
+
     expect(passing.ok,).toBe(true,);
     expect(passing.errors,).toEqual([],);
 
     const failing = runAcceptanceProbe(
       comboOptions(["COMBO", ["model.safetensors",],], listed("missing.safetensors",),),
     );
+
     expect(failing.ok,).toBe(false,);
     expect(
       failing.errors.some((error,) => error.includes("combo-not-in-options",) && error.includes("1.control_net_name",)),

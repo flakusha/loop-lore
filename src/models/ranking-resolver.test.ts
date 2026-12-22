@@ -57,6 +57,7 @@ describe("ranking resolver authority matrix", () => {
       row({ source: "lmarena", value: 0.99, metric: "arena_score", },),
       row({ source: "livebench", value: 0.4, },),
     ],);
+
     expect(best?.row.source,).toBe("livebench",);
     expect(best?.row.value,).toBe(0.4,);
   });
@@ -66,6 +67,7 @@ describe("ranking resolver authority matrix", () => {
       row({ subject_key: "hf:org/model-a", value: 0.4, },),
       row({ subject_key: "hf:org/model-b", value: 0.8, },),
     ], ["org/model-a", "org/model-b",],);
+
     expect(best?.candidate,).toBe("org/model-b",);
   });
 
@@ -91,6 +93,7 @@ describe("ranking resolver expiry and kill switches", () => {
       excludes: [],
       bans: [],
     };
+
     expect(isRowAdmissible(row(), { now: NOW, overrides, },),).toBe(false,);
     expect(
       resolveRanking(["org/model-a",], [row(),], { preferences: ["general/quality_score",], now: NOW, overrides, },),
@@ -110,6 +113,7 @@ describe("ranking resolver routing window", () => {
     expect(isRowOutsideRoutingWindow(stale, NOW,),).toBe(true,);
     expect(resolveRanking(["org/model-a",], [stale,], { preferences: ["general/quality_score",], now: NOW, },),)
       .toBeNull();
+
     expect(resolveRanking(["org/model-a",], [fresh,], { preferences: ["general/quality_score",], now: NOW, },),)
       .not.toBeNull();
   });
@@ -137,6 +141,7 @@ describe("ranking resolver tie-break determinism", () => {
       observed_at: "2026-12-01T00:00:00.000Z",
       meta: JSON.stringify({ messages: 9, },),
     },);
+
     expect(compareRankingRows(newer, moreSamples,),).toBeGreaterThan(0,);
 
     const alpha = row({ value: 0.7, observed_at: "2026-12-01T00:00:00.000Z", source: "alpha", },);
@@ -154,6 +159,7 @@ describe("ranking resolver tie-break determinism", () => {
       row({ subject_key: "hf:org/a", value: 0.5, source: "livebench", },),
       row({ subject_key: "hf:org/b", value: 0.5, source: "livebench", },),
     ];
+
     const candidates = ["org/b", "org/a",];
     expect(resolveRanking(candidates, rows, { preferences: ["general/quality_score",], now: NOW, },),)
       .toEqual(resolveRanking(candidates, rows, { preferences: ["general/quality_score",], now: NOW, },),);
@@ -167,6 +173,7 @@ describe("ranking resolver identity parity", () => {
       ["hf:meta/GLM-5", "zai/glm-5",],
       ["llmfit:qwen3-8b|ctx4096", "qwen3-8b",],
     ];
+
     for (const [subject, candidate,] of cases) {
       expect(resolve([row({ subject_key: subject, },),], [candidate,],)?.candidate,).toBe(candidate,);
     }
@@ -188,6 +195,7 @@ describe("ranking resolver inseparability hook", () => {
       signalOf: () => ({ score: 0.5, stdError: 0.3, }),
       inseparable: () => true,
     },);
+
     expect(out?.candidate,).toBe("org/a",);
   });
 });

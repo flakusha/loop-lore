@@ -401,17 +401,20 @@ describe("provisionMemories — recall ACL parity", () => {
         scope: "character",
         privacy: "public",
       },);
+
       await insertActorMemories(db, actorA, "private fact", {
         id: privateId,
         scope: "character",
         privacy: "private",
       },);
+
       await insertActorMemories(db, actorA, "blocked fact", {
         id: blockedId,
         scope: "character",
         privacy: "secret",
         shareability: JSON.stringify({ blockedActorIds: [actorB,], },),
       },);
+
       await insertActorMemories(db, actorA, "shared character fact", {
         id: sharedCharacterId,
         scope: "character",
@@ -430,6 +433,7 @@ describe("provisionMemories — recall ACL parity", () => {
         },),
         makeMemory({ id: sharedCharacterId, actorId: actorA, scope: "character", privacy: "shared", },),
       ];
+
       for (const memory of memories) {
         await storeEmbedding(db, memory.id, new Float32Array([1, 0,],), "m",);
       }
@@ -439,6 +443,7 @@ describe("provisionMemories — recall ACL parity", () => {
         ownerId: actorA,
         participantIds: [actorA, actorB,],
       },);
+
       const provisionAllowed = provisionMemories(memories, ctx,).accepted.map((m,) => m.id).sort();
       const recallAllowed = Array.from(
         await getStoredVectors(db, memories.map((m,) => m.id), {

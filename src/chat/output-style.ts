@@ -152,9 +152,11 @@ export function buildStyleDirective(cfg: OutputStyleConfig,): string {
       : cfg.intensity <= 0.25
       ? "Subtly"
       : "Moderately";
+
     const intro = `Adopt the following writing style. ${intensityLabel} favor it in every reply:`;
     chunks.push(`${intro}\n${base}`,);
   }
+
   const pov = pickValve(POV_DIRECTIVES, cfg.pov,);
   if (pov) { chunks.push(POV_DIRECTIVES[pov],); }
   const verbosity = pickValve(VERBOSITY_DIRECTIVES, cfg.verbosity,);
@@ -163,5 +165,6 @@ export function buildStyleDirective(cfg: OutputStyleConfig,): string {
   if (cfg.customInstruction) {
     directive += `${directive ? "\n\n" : ""}Additional voice guidance: ${cfg.customInstruction}`;
   }
+
   return directive;
 }

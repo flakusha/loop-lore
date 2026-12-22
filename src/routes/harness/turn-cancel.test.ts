@@ -73,6 +73,7 @@ function registerTurn(input: {
     entry,
     cancelShared: input.cancelShared ?? (() => undefined),
   },);
+
   registered.push(unregister,);
   return entry;
 }
