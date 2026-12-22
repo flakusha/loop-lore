@@ -17,7 +17,7 @@ export interface SeedOptions {
       adminUsername?: string;
       adminPassword?: string;
     };
-    encryption?: { enabled?: boolean };
+    encryption?: { enabled?: boolean; required?: boolean; serverEncryptionKey?: string };
   };
 }
 
@@ -33,7 +33,8 @@ export function seedInstanceEnvFile(
   const root = resolveStateRoot(env,);
   const instanceDir = path.join(root, slug,);
   const authRequired = env.AUTH_REQUIRED === "true" || config?.auth?.required === true;
-  const encryptionEnabled = env.ENCRYPTION_ENABLED === "true" || config?.encryption?.enabled === true;
+  const encryptionEnabled = env.ENCRYPTION_REQUIRED === "true" || config?.encryption?.required === true ||
+    config?.encryption?.enabled === true;
 
   const required: string[] = [];
   if (authRequired) {
@@ -176,5 +177,6 @@ function configValue(config: SeedOptions["config"], key: string,): string | unde
   if (key === "AUTH_CSRF_SECRET") { return config.auth?.csrfSecret; }
   if (key === "AUTH_ADMIN_USERNAME") { return config.auth?.adminUsername; }
   if (key === "AUTH_ADMIN_PASSWORD") { return config.auth?.adminPassword; }
+  if (key === "SERVER_ENCRYPTION_KEY") { return config.encryption?.serverEncryptionKey; }
   return undefined;
 }

@@ -101,8 +101,10 @@ admin:
 - When required auth is on (`AUTH_REQUIRED=true` or `auth.required=true`):
   `AUTH_JWT_SECRET`, `AUTH_CSRF_SECRET`, `AUTH_ADMIN_USERNAME` (`admin`), and
   `AUTH_ADMIN_PASSWORD` (generated, never logged).
-- When encryption is opted in (`ENCRYPTION_ENABLED=true` or
-  `encryption.enabled=true`): `SERVER_ENCRYPTION_KEY`.
+- When encryption is required (`ENCRYPTION_REQUIRED=true` or
+  `encryption.required=true`): `SERVER_ENCRYPTION_KEY`, unless
+  `encryption.serverEncryptionKey` is already configured (an operator key is
+  never replaced).
 
 Precedence for the seeded keys: explicit process env > config-file values >
 the instance `env` file > defaults. Seeding only fills gaps:
@@ -129,6 +131,9 @@ the instance `env` file > defaults. Seeding only fills gaps:
   admin credentials or JWT secret.
 - Ephemeral port-0 (no stable instance slug) and read-only callers
   (`skipFirstBootPromotion=true`) skip seeding entirely.
+- The file must not pin `LOOP_LORE_INSTANCE`: the instance slug is resolved
+  before this file is loaded, so such a value has no effect. Pin the instance
+  via process env or `--instance` instead.
 
 ## State folder backups
 

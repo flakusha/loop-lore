@@ -236,7 +236,7 @@ test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
   expect(seededOff,).not.toContain("SERVER_ENCRYPTION_KEY",);
   expect(readFileSync(envFilePath(), "utf8",).includes("SERVER_ENCRYPTION_KEY",),).toBe(false,);
 
-  const on: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_ENABLED: "true", };
+  const on: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_REQUIRED: "true", };
   const seededOn = seedInstanceEnvFile(on, SERVER,);
   expect(seededOn,).toEqual(["SERVER_ENCRYPTION_KEY",],);
   const value = parsedMap(readFileSync(envFilePath(), "utf8",),).get("SERVER_ENCRYPTION_KEY",);
@@ -249,6 +249,17 @@ test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
     "SERVER_ENCRYPTION_KEY",
   ],);
   expect(viaConfig["AUTH_JWT_SECRET"],).toBeUndefined();
+});
+
+test("configured server encryption key is never regenerated", () => {
+  const env: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_REQUIRED: "true", };
+  const config = { encryption: { required: true, serverEncryptionKey: "operator-encryption-key", }, };
+  const seeded = seedInstanceEnvFile(env, SERVER, config,);
+
+  expect(seeded,).toEqual([],);
+  expect(fs.existsSync(envFilePath(),),).toBe(false,);
+  expect(env["SERVER_ENCRYPTION_KEY"],).toBeUndefined();
+  expect(config.encryption.serverEncryptionKey,).toBe("operator-encryption-key",);
 });
 
 test("unwritable instance dir warns and returns without throwing", () => {
