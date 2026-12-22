@@ -9,8 +9,7 @@
  * identical and live here.
  */
 import type { Kysely, } from "kysely";
-import { createAsset, linkAsset, } from "../assets/service";
-import { deleteAsset, } from "../assets/service/delete";
+import { createAsset, deleteAsset, linkAsset, } from "../assets/service";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";

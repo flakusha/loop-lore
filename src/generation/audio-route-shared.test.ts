@@ -7,10 +7,10 @@
  * the just-created audio asset, and cleanup failures must never mask
  * the original outcome.
  */
-import { describe, expect, mock, test, } from "bun:test";
+import { expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
-import { ISOLATED, } from "../test-utils/isolate-only";
+import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type * as audioRouteShared from "./audio-route-shared";
 import type { DiscardOnCancelHandle, } from "./cancellation-actions/side-effects";
 
@@ -74,7 +74,7 @@ function opts(discard: DiscardOnCancelHandle,): PersistGeneratedAudioOpts {
   };
 }
 
-describe("persistGeneratedAudio orphan cleanup", () => {
+describeOrSkip("persistGeneratedAudio orphan cleanup", () => {
   test("deletes the created asset when cancelled after createAsset", async () => {
     let discarded = false;
     const handle: DiscardOnCancelHandle = { isDiscarded: () => discarded, signal: new AbortController().signal, };
@@ -125,4 +125,4 @@ describe("persistGeneratedAudio orphan cleanup", () => {
       linkFailure = null;
     }
   });
-});
+},);
