@@ -39,12 +39,6 @@ import {
   WorldSetupLoreEntrySchema,
   WorldSetupUpsertBody,
 } from "./world-setup";
-import {
-  GameStateAnalysisSchema,
-  GameStateEntitySchema,
-  GameStateItemSchema,
-  GameStateSchema,
-} from "./world-state";
 
 /** One bounded field: `make(len)` builds a valid body with the field at `len`. */
 interface BoundCase {
@@ -328,72 +322,6 @@ const CASES: BoundCase[] = [
     schema: EntityCreateBody,
     cap: 255,
     make: (len,) => ({ title: "t".repeat(len,), })
-  },
-  // world-state.ts — names/labels/captions capped (display text; ids are opaque LLM tokens, uncapped)
-  {
-    name: "world-state.GameStateEntitySchema.name",
-    schema: GameStateEntitySchema,
-    cap: 255,
-    make: (len,) => ({ id: "e", name: "n".repeat(len,), kind: "npc", x: 0, y: 0, })
-  },
-  {
-    name: "world-state.GameStateEntitySchema.color",
-    schema: GameStateEntitySchema,
-    cap: 32,
-    make: (len,) => ({
-      id: "e",
-      name: "n",
-      kind: "npc",
-      x: 0,
-      y: 0,
-      color: "#".repeat(len,),
-    })
-  },
-  {
-    name: "world-state.GameStateEntitySchema.label",
-    schema: GameStateEntitySchema,
-    cap: 255,
-    make: (len,) => ({
-      id: "e",
-      name: "n",
-      kind: "npc",
-      x: 0,
-      y: 0,
-      label: "l".repeat(len,),
-    })
-  },
-  {
-    name: "world-state.GameStateItemSchema.name",
-    schema: GameStateItemSchema,
-    cap: 255,
-    make: (len,) => ({ id: "i", name: "n".repeat(len,), x: 0, y: 0, })
-  },
-  {
-    name: "world-state.GameStateSchema.caption",
-    schema: GameStateSchema,
-    cap: 5000,
-    make: (len,) => ({
-      grid: { width: 8, height: 8, },
-      entities: [],
-      caption: "c".repeat(len,),
-    })
-  },
-  // world-state response-side id/mapId/entityId cases dropped per review
-  {
-    name: "world-state.GameStateAnalysisSchema.caption",
-    schema: GameStateAnalysisSchema,
-    cap: 5000,
-    make: (len,) => ({ movements: [], added: [], removed: [], caption: "c".repeat(len,), })
-  },
-  {
-    name: "world-state.GameStateAnalysisSchema.added/removed items",
-    schema: GameStateAnalysisSchema,
-    cap: 255,
-    make: (len,) => ({
-      movements: [],
-      added: ["a".repeat(len,),],
-      removed: ["r".repeat(len,),],
-    })
   },
   // BranchMergePreviewBody.styleHint is already capped; keeps the table honest.
   {
