@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 667
+// size-allow: 803
 // Cohesive route surface: search + suggest share auth, DSL parse and response shaping.
 // src/routes/omni-search/
 //
@@ -21,7 +21,7 @@ import { getLogger, } from "../../logger";
 import { canAccessNsfw, } from "../../middleware/nsfw-gate";
 import { NSFW_RATINGS, } from "../../middleware/nsfw-gate/constants";
 import { rateLimitHeaders, } from "../../middleware/rate-limit";
-import { searchAssets, searchMessages, } from "../../search";
+import { countAssetMatches, countMessageKeywordMatches, searchAssets, searchMessages, } from "../../search";
 import { DSL_FIELDS, type DslClause, type DslNotice, type DslSurface, parseDsl, } from "../../search/dsl";
 import { compileAssetClauses, } from "../../search/providers/assets";
 import { compileMessageClauses, } from "../../search/providers/messages";
@@ -72,6 +72,12 @@ interface OmniResponseInputs {
   assets: Awaited<ReturnType<typeof searchAssets>>;
   characters: CharacterRowView[];
   notices?: DslNotice[];
+  /** U15 DSL-mode density (message chatName + asset dims); absent in plain mode. */
+  chatNameById?: ReadonlyMap<string, string>;
+  /** U15 DSL-mode bulk fields. */
+  counts?: { chats: number; messages: number; assets: number; characters: number };
+  hasMore?: { chats: boolean; messages: boolean; assets: boolean; characters: boolean };
+  degraded?: string[];
 }
 
 function eqPredicate(column: string, value: string,): RawBuilder<boolean> {
@@ -268,6 +274,7 @@ async function resolveChatParticipants(
             OR users.id = ${value} OR users.username = ${value}
             OR actors.display_name LIKE ${escapeLike(value,)} ESCAPE '\\')`,
     )
+    .limit(100,)
     .execute();
 
   return rows.map((row,) => row.actorId);
@@ -400,11 +407,15 @@ function buildResponse(input: OmniResponseInputs,): Record<string, unknown> {
       messageId: hit.payload.messageId,
       chatId: hit.payload.chatId,
       snippet: hit.payload.snippet ?? "",
+      // U15 FE density (DSL-mode only; plain shape unchanged).
+      ...(input.chatNameById !== undefined ? { chatName: input.chatNameById.get(hit.payload.chatId,) ?? "", } : {}),
     })),
     assets: input.assets.map((hit,) => ({
       assetId: hit.payload.assetId,
       filename: hit.payload.filename,
       matchScore: hit.score,
+      // U15 FE density (DSL-mode only; plain shape unchanged).
+      ...(input.chatNameById !== undefined ? { width: hit.payload.width, height: hit.payload.height, } : {}),
     })),
     characters: input.characters.map((row,) => ({
       characterId: row.characterId,
@@ -413,7 +424,12 @@ function buildResponse(input: OmniResponseInputs,): Record<string, unknown> {
     })),
   };
 
-  return input.notices !== undefined && input.notices.length > 0 ? { ...body, notices: input.notices, } : body;
+  const extra: Record<string, unknown> = {};
+  if (input.notices !== undefined && input.notices.length > 0) { extra.notices = input.notices; }
+  if (input.counts !== undefined) { extra.counts = input.counts; }
+  if (input.hasMore !== undefined) { extra.hasMore = input.hasMore; }
+  if (input.degraded !== undefined) { extra.degraded = input.degraded; }
+  return { ...body, ...extra, };
 }
 
 /**
@@ -435,6 +451,13 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const query = ctx.query as typeof OmniSearchQuery.static;
           const q = query.q.trim();
           const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 10,),), 50,);
+          // U15/P-5: sort + per-surface show-more offsets (opt-in params;
+          // absent params keep the plain-mode order byte-identical).
+          const sort = query.sort;
+          const offsetChats = Math.max(0, Math.floor(query.offsetChats ?? 0,),);
+          const offsetMessages = Math.max(0, Math.floor(query.offsetMessages ?? 0,),);
+          const offsetAssets = Math.max(0, Math.floor(query.offsetAssets ?? 0,),);
+          const offsetCharacters = Math.max(0, Math.floor(query.offsetCharacters ?? 0,),);
           const chatAdmin = can(userRole, "admin.chat",);
           const characterAdmin = can(userRole, "admin.character",);
           // U0/N3: explicit NSFW ratings are gated like the actors list route;
@@ -462,11 +485,13 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
                 actorsQuery = actorsQuery.where(predicate,);
               }
 
-              return actorsQuery.orderBy("display_name", "asc",).limit(limit,).execute();
+              let orderedActors = actorsQuery.orderBy("display_name", "asc",);
+              if (sort !== undefined || offsetCharacters > 0) { orderedActors = orderedActors.orderBy("id", "asc",); }
+              return orderedActors.limit(limit,).offset(offsetCharacters,).execute();
             };
 
-            const [chats, messages, assets, characters,] = await Promise.allSettled([
-              database
+            const plainChats = async () => {
+              const chatsQuery = database
                 .selectFrom("chats",)
                 .leftJoin("chat_participants", (join,) =>
                   join
@@ -486,18 +511,36 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
                     sql`chats.name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
                     sql`actors.display_name LIKE ${like} ESCAPE '\\'`.$castTo<boolean>(),
                   ],)
-                )
-                .groupBy("chats.id",)
-                .orderBy("chats.updated_at", "desc",)
-                .limit(limit,)
-                .execute(),
+                );
+
+              let ordered = chatsQuery.groupBy("chats.id",);
+              if (sort === "name") {
+                ordered = ordered.orderBy("chats.name", "asc",).orderBy("chats.id", "asc",);
+              } else {
+                ordered = ordered.orderBy("chats.updated_at", "desc",);
+                if (sort !== undefined || offsetChats > 0) { ordered = ordered.orderBy("chats.id", "asc",); }
+              }
+
+              return ordered.limit(limit,).offset(offsetChats,).execute();
+            };
+
+            const [chats, messages, assets, characters,] = await Promise.allSettled([
+              plainChats(),
               searchMessages(database, q, {
                 userId,
                 topK: limit,
                 chatId: query.chatId,
                 isAdmin: can(userRole, "admin.chat",),
+                sort: sort === "newest" ? "newest" : "rank",
+                offset: offsetMessages,
               },),
-              searchAssets(database, q, { userId, userRole, topK: limit, },),
+              searchAssets(database, q, {
+                userId,
+                userRole,
+                topK: limit,
+                sort: sort === "newest" ? "newest" : sort === "name" ? "name" : "score",
+                offset: offsetAssets,
+              },),
               plainActors(),
             ],);
 
@@ -528,6 +571,11 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           const allowedSurfaces = new Set(parsed.surfaces,);
           const freeQuery = parsed.terms.join(" ",);
+          // U15 counts that fail degrade only the count, never the hits
+          // (chats/characters inline below; messages/assets after settle).
+          const countDegraded = new Set<string>();
+          // Unsupported-only clauses keep dev's pinned semantics (notice +
+          // visible-row browse; see the tag:foo cases in index.test.ts).
 
           const runChats = async () => {
             const compiled = await compileChatClauses(database, parsed.clauses, userId, chatAdmin,);
@@ -556,13 +604,29 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               .where("chats.is_pinned", "!=", "archived",);
 
             for (const predicate of predicates) { chatsQuery = chatsQuery.where(predicate,); }
-            const rows = await chatsQuery
-              .groupBy("chats.id",)
-              .orderBy("chats.updated_at", "desc",)
-              .limit(limit,)
-              .execute();
 
-            return { rows, notices: compiled.notices, };
+            // U15 count: same predicates, pre-limit total.
+            let total: number | null = null;
+            try {
+              const crow = await chatsQuery.clearSelect()
+                .select(sql<number>`count(distinct chats.id)`.as("total",),).executeTakeFirst();
+
+              total = Number(crow?.total ?? 0,);
+            } catch {
+              countDegraded.add("chats",);
+            }
+
+            let orderedChats = chatsQuery.groupBy("chats.id",);
+            if (sort === "name") {
+              orderedChats = orderedChats.orderBy("chats.name", "asc",).orderBy("chats.id", "asc",);
+            } else {
+              orderedChats = orderedChats.orderBy("chats.updated_at", "desc",);
+              if (sort !== undefined || offsetChats > 0) { orderedChats = orderedChats.orderBy("chats.id", "asc",); }
+            }
+
+            const rows = await orderedChats.limit(limit,).offset(offsetChats,).execute();
+
+            return { rows, notices: compiled.notices, total, };
           };
 
           const runCharacters = async () => {
@@ -583,8 +647,21 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             }
 
             for (const predicate of compiled.predicates) { actorsQuery = actorsQuery.where(predicate,); }
-            const rows = await actorsQuery.orderBy("display_name", "asc",).limit(limit,).execute();
-            return { rows, notices: compiled.notices, };
+            // U15 count: same predicates, pre-limit total.
+            let total: number | null = null;
+            try {
+              const crow = await actorsQuery.clearSelect()
+                .select(sql<number>`count(*)`.as("total",),).executeTakeFirst();
+
+              total = Number(crow?.total ?? 0,);
+            } catch {
+              countDegraded.add("characters",);
+            }
+
+            let orderedActors = actorsQuery.orderBy("display_name", "asc",);
+            if (sort !== undefined || offsetCharacters > 0) { orderedActors = orderedActors.orderBy("id", "asc",); }
+            const rows = await orderedActors.limit(limit,).offset(offsetCharacters,).execute();
+            return { rows, notices: compiled.notices, total, };
           };
 
           const runMessages = async () => {
@@ -596,9 +673,11 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               chatId: query.chatId,
               isAdmin: messageAdmin,
               dsl: compiled.filter,
+              sort: sort === "newest" ? "newest" : "rank",
+              offset: offsetMessages,
             },);
 
-            return { rows, notices: compiled.notices, };
+            return { rows, notices: compiled.notices, filter: compiled.filter, };
           };
 
           const runAssets = async () => {
@@ -614,12 +693,20 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               userRole,
               topK: limit,
               dsl: compiled.filter,
+              sort: sort === "newest" ? "newest" : sort === "name" ? "name" : "score",
+              offset: offsetAssets,
             },);
 
-            return { rows, notices: compiled.notices, };
+            return { rows, notices: compiled.notices, filter: compiled.filter, };
           };
 
-          const skipped = Promise.resolve({ rows: [], notices: [] as DslNotice[], },);
+          const skipped = Promise.resolve({
+            rows: [],
+            notices: [] as DslNotice[],
+            total: null as number | null,
+            filter: undefined,
+          },);
+
           const [chats, messages, assets, characters,] = await Promise.allSettled([
             allowedSurfaces.has("chats",) ? runChats() : skipped,
             allowedSurfaces.has("messages",) ? runMessages() : skipped,
@@ -627,15 +714,11 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             allowedSurfaces.has("characters",) ? runCharacters() : skipped,
           ],);
 
-          const chatTask = chats.status === "fulfilled" ? chats.value : { rows: [], notices: [] as DslNotice[], };
-          const messageTask = messages.status === "fulfilled"
-            ? messages.value
-            : { rows: [], notices: [] as DslNotice[], };
-
-          const assetTask = assets.status === "fulfilled" ? assets.value : { rows: [], notices: [] as DslNotice[], };
-          const characterTask = characters.status === "fulfilled"
-            ? characters.value
-            : { rows: [], notices: [] as DslNotice[], };
+          const emptyTask = { rows: [], notices: [] as DslNotice[], total: null as number | null, filter: undefined, };
+          const chatTask = chats.status === "fulfilled" ? chats.value : emptyTask;
+          const messageTask = messages.status === "fulfilled" ? messages.value : emptyTask;
+          const assetTask = assets.status === "fulfilled" ? assets.value : emptyTask;
+          const characterTask = characters.status === "fulfilled" ? characters.value : emptyTask;
 
           const notices = [
             ...parsed.notices,
@@ -658,6 +741,67 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
             characters: characterTask.rows.length,
           },);
 
+          // U15: counts/hasMore/degraded (DSL-mode only). Counts are
+          // filtered pre-limit totals under the identical predicates
+          // as the hits; a failed count degrades only its surface.
+          let messageTotal = allowedSurfaces.has("messages",) ? messageTask.rows.length : 0;
+          if (allowedSurfaces.has("messages",) && messages.status === "fulfilled") {
+            try {
+              messageTotal = await countMessageKeywordMatches(database, {
+                q: freeQuery,
+                userId,
+                chatId: query.chatId,
+                isAdmin: can(userRole, "admin.chat",),
+                dsl: messageTask.filter,
+              },);
+            } catch {
+              countDegraded.add("messages",);
+            }
+          }
+
+          let assetTotal = allowedSurfaces.has("assets",) ? assetTask.rows.length : 0;
+          if (allowedSurfaces.has("assets",) && assets.status === "fulfilled") {
+            try {
+              assetTotal = await countAssetMatches(database, {
+                q: freeQuery,
+                userId,
+                userRole,
+                dsl: assetTask.filter,
+              },);
+            } catch {
+              countDegraded.add("assets",);
+            }
+          }
+
+          const degraded: string[] = [];
+          if (chats.status === "rejected") { degraded.push("chats",); }
+          if (messages.status === "rejected") { degraded.push("messages",); }
+          if (assets.status === "rejected") { degraded.push("assets",); }
+          if (characters.status === "rejected") { degraded.push("characters",); }
+          for (const surface of countDegraded) {
+            if (!degraded.includes(surface,)) { degraded.push(surface,); }
+          }
+
+          const counts = {
+            chats: chatTask.total ?? chatTask.rows.length,
+            messages: messageTotal,
+            assets: assetTotal,
+            characters: characterTask.total ?? characterTask.rows.length,
+          };
+
+          // U15: chat names for DSL-mode message hits (batch lookup over
+          // already-gated hit chatIds only; failures degrade to "").
+          const chatNameById = new Map<string, string>();
+          if (messageTask.rows.length > 0) {
+            try {
+              const chatIds = [...new Set(messageTask.rows.map((hit,) => hit.payload.chatId),),];
+              const nameRows = await database.selectFrom("chats",).select(["id", "name",],)
+                .where("id", "in", chatIds,).execute();
+
+              for (const row of nameRows) { chatNameById.set(row.id, row.name,); }
+            } catch { /* names degrade to ""; hits unaffected */ }
+          }
+
           return jsonResponse(
             buildResponse({
               query: q,
@@ -666,6 +810,15 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
               assets: assetTask.rows,
               characters: characterTask.rows,
               notices,
+              chatNameById,
+              counts,
+              hasMore: {
+                chats: counts.chats > offsetChats + chatTask.rows.length,
+                messages: counts.messages > offsetMessages + messageTask.rows.length,
+                assets: counts.assets > offsetAssets + assetTask.rows.length,
+                characters: counts.characters > offsetCharacters + characterTask.rows.length,
+              },
+              degraded,
             },),
           );
         },

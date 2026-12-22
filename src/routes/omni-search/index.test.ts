@@ -72,10 +72,13 @@ function get(route: Elysia, path: string,) {
 interface OmniBody {
   query: string;
   chats: { chatId: string; chatName: string }[];
-  messages: { messageId: string; chatId: string; snippet: string }[];
-  assets: { assetId: string; filename: string; matchScore: number }[];
+  messages: { messageId: string; chatId: string; snippet: string; chatName?: string }[];
+  assets: { assetId: string; filename: string; matchScore: number; width?: number | null; height?: number | null }[];
   characters: { characterId: string; name: string; avatarAssetId: string | null }[];
   notices?: { code: string; field?: string; surface?: string }[];
+  counts?: { chats: number; messages: number; assets: number; characters: number };
+  hasMore?: { chats: boolean; messages: boolean; assets: boolean; characters: boolean };
+  degraded?: string[];
 }
 
 beforeAll(async () => {
@@ -804,5 +807,163 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(body.chats.map((c,) => c.chatId),).toContain(chatId,);
     expect(body.messages,).toEqual([],);
     expect(body.notices,).toContainEqual({ code: "conflicting-scope", field: "chatId", },);
+  });
+});
+
+describe("omniSearchRoutes — U15 counts/sort/offsets", () => {
+  const quillChatIds: string[] = [];
+  const quillMsgIds: string[] = [];
+
+  async function setupQuill(): Promise<void> {
+    if (quillChatIds.length > 0) { return; }
+    for (const name of ["Quill Alpha", "Quill Beta", "Quill Gamma",]) {
+      const id = uid();
+      await insertChats(db, name, userId, { id, mode: "story", } as never,);
+      await insertChatParticipants(db, id, userId, {},);
+      quillChatIds.push(id,);
+    }
+
+    const host = quillChatIds[0] as string;
+    const stamps = ["2026-01-01T00:00:00.000Z", "2026-01-03T00:00:00.000Z", "2026-01-02T00:00:00.000Z",];
+    for (let i = 0; i < 3; i++) {
+      const id = uid();
+      await insertMessages(db, host, userId, "user", `quill marker ${i}`, {
+        id,
+        content_plaintext: `quill marker ${i}`,
+        created_at: stamps[i],
+      },);
+
+      quillMsgIds.push(id,);
+    }
+
+    for (let i = 1; i <= 12; i++) {
+      const nn = String(i,).padStart(2, "0",);
+      await insertAssets(db, userId, `Quill banner ${nn}.png`, "image/png", AssetType.Image, 10, `/qb${nn}.png`, {
+        visibility: "private",
+        width: 10,
+        height: 20,
+      } as never,);
+    }
+
+    for (const name of ["Quill Bard A", "Quill Bard B",]) {
+      await insertActors(db, name, {
+        id: uid(),
+        actor_type: "character",
+        visibility: "public",
+        owner_id: null,
+        user_id: null,
+      } as never,);
+    }
+
+    await insertActors(db, "Quill Spicy", {
+      id: uid(),
+      actor_type: "character",
+      visibility: "public",
+      owner_id: null,
+      user_id: null,
+      content_rating: "nsfw_mild",
+    } as never,);
+
+    const other = uid();
+    await insertUsers(db, `u-${other}`, "Quill Owner", { id: other, } as never,);
+    const bannedId = uid();
+    await insertChats(db, "Quill Banned", other, { id: bannedId, mode: "story", } as never,);
+    await insertChatParticipants(db, bannedId, userId, {},);
+    await insertModerationActions(db, "ban", userId, uid(), "test", "chat", { scope_id: bannedId, },);
+  }
+
+  async function getBody(path: string, route?: Elysia,): Promise<OmniBody> {
+    const res = await get(route ?? app(userId,), path,);
+    expect(res.status,).toBe(200,);
+    return (await res.json()) as OmniBody;
+  }
+
+  test("DSL counts are filtered pre-limit totals; banned chat + NSFW actor excluded", async () => {
+    await setupQuill();
+    const body = await getBody(`/api/search?q=${encodeURIComponent("created:>=2020-01-01 quill",)}`,);
+    expect(body.counts?.chats,).toBe(3,);
+    expect(body.counts?.messages,).toBe(3,);
+    expect(body.counts?.assets,).toBe(12,);
+    // Quill Spicy (nsfw_mild) stays hidden: no config = fail-closed.
+    expect(body.counts?.characters,).toBe(2,);
+    expect(body.assets.length,).toBe(10,);
+    expect(body.hasMore?.assets,).toBe(true,);
+    expect(body.hasMore?.chats,).toBe(false,);
+    expect(body.degraded,).toEqual([],);
+  });
+
+  test("per-surface offsets page disjointly; hasMore flips at the end", async () => {
+    await setupQuill();
+    const page1 = await getBody(`/api/search?q=${encodeURIComponent("in:chats quill",)}&limit=2`,);
+    expect(page1.chats.length,).toBe(2,);
+    expect(page1.hasMore?.chats,).toBe(true,);
+    const page2 = await getBody(`/api/search?q=${encodeURIComponent("in:chats quill",)}&limit=2&offsetChats=2`,);
+    expect(page2.chats.length,).toBe(1,);
+    expect(page2.hasMore?.chats,).toBe(false,);
+    const seen = new Set([...page1.chats.map((c,) => c.chatId), ...page2.chats.map((c,) => c.chatId),],);
+    expect(seen.size,).toBe(3,);
+    const assets2 = await getBody(`/api/search?q=${encodeURIComponent("in:assets quill",)}&offsetAssets=10`,);
+    expect(assets2.assets.length,).toBe(2,);
+    expect(assets2.hasMore?.assets,).toBe(false,);
+    const msgs2 = await getBody(`/api/search?q=${encodeURIComponent("in:messages quill",)}&limit=2&offsetMessages=2`,);
+    expect(msgs2.messages.length,).toBe(1,);
+    expect(msgs2.hasMore?.messages,).toBe(false,);
+  });
+
+  test("sort vocab: chats name asc, messages newest, assets name asc; bogus sort 422", async () => {
+    await setupQuill();
+    const chats = await getBody(`/api/search?q=${encodeURIComponent("in:chats quill",)}&sort=name`,);
+    expect(chats.chats.map((c,) => c.chatName),).toEqual(["Quill Alpha", "Quill Beta", "Quill Gamma",],);
+    const msgs = await getBody(`/api/search?q=${encodeURIComponent("in:messages quill",)}&sort=newest`,);
+    expect(msgs.messages.map((m,) => m.messageId),).toEqual([
+      quillMsgIds[1] as string,
+      quillMsgIds[2] as string,
+      quillMsgIds[0] as string,
+    ],);
+
+    const assets = await getBody(`/api/search?q=${encodeURIComponent("in:assets quill",)}&sort=name`,);
+    const names = assets.assets.map((a,) => a.filename);
+    expect(names,).toEqual([...names,].sort(),);
+    const bad = await get(app(userId,), "/api/search?q=quill&sort=bogus",);
+    expect(bad.status,).toBe(422,);
+  });
+
+  test("DSL density fields present; plain mode carries no U15 keys", async () => {
+    await setupQuill();
+    const dslMsgs = await getBody(`/api/search?q=${encodeURIComponent("in:messages quill",)}`,);
+    expect(dslMsgs.messages[0]?.chatName,).toBe("Quill Alpha",);
+    const dslAssets = await getBody(`/api/search?q=${encodeURIComponent("in:assets quill",)}`,);
+    const first = dslAssets.assets.find((a,) => a.filename === "Quill banner 01.png");
+    expect(first?.width,).toBe(10,);
+    expect(first?.height,).toBe(20,);
+    const plain = await getBody("/api/search?q=quill",);
+    expect("counts" in plain,).toBe(false,);
+    expect("hasMore" in plain,).toBe(false,);
+    expect("degraded" in plain,).toBe(false,);
+    expect(plain.messages[0] !== undefined && "chatName" in plain.messages[0],).toBe(false,);
+    expect(plain.assets[0] !== undefined && "width" in plain.assets[0],).toBe(false,);
+  });
+
+  test("counts stay consistent with hits on unsupported-only clauses (dev: notice + browse)", async () => {
+    const chats = await getBody(`/api/search?q=${encodeURIComponent("in:chats width:100",)}`,);
+    expect(chats.chats.length,).toBeGreaterThan(0,);
+    expect(chats.counts?.chats,).toBeGreaterThanOrEqual(chats.chats.length,);
+    expect(
+      (chats.notices ?? []).some((n,) =>
+        n.code === "unsupported-field" && n.field === "width" && n.surface === "chats"
+      ),
+    ).toBe(true,);
+  });
+
+  test("failed surface lands in degraded with a zero count fallback", async () => {
+    await setupQuill();
+    const body = await getBody(
+      `/api/search?q=${encodeURIComponent("in:assets quill",)}`,
+      appWith(failingSelectFrom("assets",), userId,),
+    );
+
+    expect(body.assets,).toEqual([],);
+    expect(body.counts?.assets,).toBe(0,);
+    expect(body.degraded,).toContain("assets",);
   });
 });

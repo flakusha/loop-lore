@@ -23,6 +23,8 @@ registers no unversioned twin). Session-cookie auth: 401 when unauthenticated.
 | `q` | string | 1–200 chars, **required** | Trimmed before dispatch; `LIKE` wildcards are escaped |
 | `limit` | number | 1–50, default `10` | Per-surface cap (each surface returns up to `limit` hits) |
 | `chatId` | string (uuid) | optional | Scopes message hits to one chat (in-chat search) |
+| `sort` | string | optional | P-5 vocab `updated|name|rank|newest|score`; each surface honors its own (`sort:name` on messages is ignored, default order kept) |
+| `offsetChats` / `offsetMessages` / `offsetAssets` / `offsetCharacters` | number | 0–100000, default `0` | U15 per-surface show-more offsets, applied after ordering |
 
 Validation is Elysia/TypeBox (`src/routes/omni-search/types.ts`): a missing `q`,
 an empty `q`, or a `limit` outside 1–50 answers **422** with the standard
@@ -39,6 +41,14 @@ Response shape (plus the usual `meta.api_version` envelope):
   "characters": [{ "characterId": "…", "name": "…", "avatarAssetId": null }]
 }
 ```
+
+In DSL mode the response additionally carries `notices`, plus U15 bulk fields:
+`counts` (filtered pre-limit totals per surface, computed under the identical
+visibility + DSL predicates as the hits — a count never exceeds what the hits
+would show), `hasMore` (count exceeds offset + returned rows), and `degraded`
+(surfaces that failed hits and/or count). Message hits gain `chatName` and
+asset hits gain `width`/`height` in DSL mode only. Plain responses are
+byte-identical to the pre-DSL shape (golden-pinned).
 
 ## Permission inheritance
 

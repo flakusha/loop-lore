@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 634
+// size-allow: 762
 // Cohesive asset-tier provider: exact + fuzzy share one visibility model and row shaping.
 /**
  * Asset tier providers — `exact` lookup and `fuzzy` relevance ranking.
@@ -29,6 +29,14 @@ import type { SearchHit, SearchScope, TierProvider, } from "../types";
 /** Upper bound on candidates pulled for in-memory ranking. */
 export const ASSET_FUZZY_CANDIDATE_CAP = 2000;
 
+/** Cap on DSL name-resolution id lists (unbounded %LIKE% scans). */
+const DSL_RESOLVE_CAP = 100;
+
+/** Code-point string compare (deterministic sort tiebreaks). */
+function cmpStr(a: string, b: string,): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Payload carried on asset hits. */
 export interface AssetHit {
   /** assets.id. */
@@ -43,6 +51,9 @@ export interface AssetHit {
   mimeType: string;
   /** public, private, shared. */
   visibility: string;
+  /** U15 FE density (route exposes DSL-mode only). */
+  width: number | null;
+  height: number | null;
 }
 
 type AssetTextField = "type" | "mime" | "filename" | "ext" | "caption" | "license" | "hash" | "visibility" | "tag";
@@ -78,6 +89,9 @@ interface AssetRow {
   asset_type: string;
   mime_type: string;
   visibility: string;
+  width: number | null;
+  height: number | null;
+  created_at: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +115,8 @@ function toHit(row: AssetRow, score: number, source: SearchHit["source"],): Sear
       assetType: row.asset_type,
       mimeType: row.mime_type,
       visibility: row.visibility,
+      width: row.width,
+      height: row.height,
     },
   };
 }
@@ -337,7 +353,7 @@ async function resolveAssetIds(
     .where("assets.archived_at", "is", null,);
 
   if (!isAdmin) { qb = qb.where((eb,) => visibleGalleryAssetFilter(eb, userId,)); }
-  const rows = await qb.execute();
+  const rows = await qb.limit(DSL_RESOLVE_CAP,).execute();
   return rows.map((row,) => row.id);
 }
 
@@ -362,7 +378,7 @@ async function resolveLinkEntityIds(
 
       const rows = await database.selectFrom("chats",).select("chats.id as id",)
         .where(visibility,).where(sql<boolean>`chats.id = ${target} OR chats.name LIKE ${targetLike} ESCAPE '\\'`,)
-        .execute();
+        .limit(DSL_RESOLVE_CAP,).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -378,7 +394,7 @@ async function resolveLinkEntityIds(
         .where(visibility,).where(
           sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,
         )
-        .execute();
+        .limit(DSL_RESOLVE_CAP,).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -387,21 +403,29 @@ async function resolveLinkEntityIds(
       if (userId === null && !isAdmin) { return []; }
       const charRows = isAdmin
         ? await database.selectFrom("characters",).select("characters.id as id",)
-          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).execute()
+          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+            DSL_RESOLVE_CAP,
+          ).execute()
         : await database.selectFrom("characters",).select("characters.id as id",)
           .where("characters.owner_id", "=", userId!,)
-          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+          .where(sql<boolean>`characters.id = ${target} OR characters.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+            DSL_RESOLVE_CAP,
+          ).execute();
 
       const actorRows = isAdmin
         ? await database.selectFrom("actors",).select("actors.id as id",)
           .where("actors.actor_type", "=", "character",)
-          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).execute()
+          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+            DSL_RESOLVE_CAP,
+          ).execute()
         : await database.selectFrom("actors",).select("actors.id as id",)
           .where("actors.actor_type", "=", "character",)
           .where(
             sql<boolean>`(actors.visibility = 'public' OR actors.user_id = ${userId} OR actors.owner_id = ${userId})`,
           )
-          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+          .where(sql<boolean>`actors.id = ${target} OR actors.display_name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+            DSL_RESOLVE_CAP,
+          ).execute();
 
       return [...new Set([...charRows.map((r,) => r.id), ...actorRows.map((r,) => r.id),],),];
     }
@@ -410,7 +434,9 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("worlds",).select("worlds.id as id",)
         .where(worldVisibility,)
-        .where(sql<boolean>`worlds.id = ${target} OR worlds.name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+        .where(sql<boolean>`worlds.id = ${target} OR worlds.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          DSL_RESOLVE_CAP,
+        ).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -419,7 +445,8 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("items",).select("items.id as id",)
         .where(sql<boolean>`items.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`items.id = ${target} OR items.name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+        .where(sql<boolean>`items.id = ${target} OR items.name LIKE ${targetLike} ESCAPE '\\'`,).limit(DSL_RESOLVE_CAP,)
+        .execute();
 
       return rows.map((row,) => row.id);
     }
@@ -428,7 +455,9 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("quests",).select("quests.id as id",)
         .where(sql<boolean>`quests.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`quests.id = ${target} OR quests.name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+        .where(sql<boolean>`quests.id = ${target} OR quests.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          DSL_RESOLVE_CAP,
+        ).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -437,7 +466,9 @@ async function resolveLinkEntityIds(
       const worldVisibility = isAdmin ? sql<boolean>`1 = 1` : visibleWorldsWhere(userId,);
       const rows = await database.selectFrom("locations",).select("locations.id as id",)
         .where(sql<boolean>`locations.world_id IN (SELECT worlds.id FROM worlds WHERE ${worldVisibility})`,)
-        .where(sql<boolean>`locations.id = ${target} OR locations.name LIKE ${targetLike} ESCAPE '\\'`,).execute();
+        .where(sql<boolean>`locations.id = ${target} OR locations.name LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          DSL_RESOLVE_CAP,
+        ).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -476,7 +507,9 @@ async function resolveLinkEntityIds(
     case AssetLinkEntity.Scenario: {
       const rows = await database.selectFrom("scenarios",).select("scenarios.id as id",)
         .where("scenarios.owner_id", "=", userId ?? "",)
-        .where(sql<boolean>`scenarios.id = ${target} OR scenarios.title LIKE ${targetLike} ESCAPE '\\'`,).execute();
+        .where(sql<boolean>`scenarios.id = ${target} OR scenarios.title LIKE ${targetLike} ESCAPE '\\'`,).limit(
+          DSL_RESOLVE_CAP,
+        ).execute();
 
       return rows.map((row,) => row.id);
     }
@@ -675,22 +708,76 @@ export async function compileAssetClauses(
   return { filter: { conditions, }, notices, };
 }
 
+/** Options for {@link createAssetProviders}. */
+export interface AssetProviderOptions {
+  /** U15/P-5 sort: "score" (default), "newest" (created desc, id desc), or "name" (filename asc, id asc). */
+  sort?: "score" | "newest" | "name";
+  /** U15 show-more offset (rows skipped after ordering). */
+  offset?: number;
+}
+
+/** Columns every asset tier selects. */
+const ASSET_SELECT = [
+  "id",
+  "filename",
+  "alt_text",
+  "asset_type",
+  "mime_type",
+  "visibility",
+  "width",
+  "height",
+  "created_at",
+] as const;
+
+/**
+ * Filtered-assets base query shared by the fuzzy tier and the U15
+ * count, so counts can never diverge from hits predicates (archived
+ * exclusion, DSL pushdown, gallery inheritance).
+ * Caller applies select/order/limit.
+ */
+function filteredAssetsQuery(
+  db: Kysely<DB>,
+  args: {
+    userId: string | null;
+    admin: boolean;
+    visibility?: "public" | "private" | "shared";
+    assetType: AssetType | null;
+    filter?: AssetDslFilter;
+  },
+) {
+  let qb = db.selectFrom("assets",);
+  if (!args.admin) { qb = qb.where((eb,) => visibleGalleryAssetFilter(eb, args.userId,)); }
+  if (args.filter === undefined || !hasArchivedReinclusion(args.filter,)) {
+    qb = qb.where("archived_at", "is", null,);
+  }
+
+  if (args.visibility !== undefined) { qb = qb.where("visibility", "=", args.visibility,); }
+  if (args.assetType !== null) { qb = qb.where("asset_type", "=", args.assetType,); }
+  if (args.filter !== undefined) {
+    for (const predicate of buildAssetDslPredicates(args.filter, args.userId,)) { qb = qb.where(predicate,); }
+  }
+
+  return qb;
+}
+
 /**
  * Create DB-backed asset tier providers.
  * @param db - typed Kysely instance
  * @param userRole - viewer role for the admin bypass (null for anonymous)
+ * @param opts - U15 sort/offset options
  * @returns exact/fuzzy providers for the service
  */
 export function createAssetProviders(
   db: Kysely<DB>,
   userRole: string | null = null,
+  opts?: AssetProviderOptions,
 ): { exact: TierProvider<AssetHit>; fuzzy: TierProvider<AssetHit> } {
   const exact: TierProvider<AssetHit> = async (query, scope,) => {
     if (scope.kind !== "assets") { return []; }
     const filter = assetDslFilter(query.filters?.assetDsl,);
     let qb = db
       .selectFrom("assets",)
-      .select(["id", "filename", "alt_text", "asset_type", "mime_type", "visibility",],)
+      .select(ASSET_SELECT,)
       .where("id", "=", query.q,);
 
     if (!isAdmin(scope, userRole,)) {
@@ -714,43 +801,42 @@ export function createAssetProviders(
     if (scope.kind !== "assets") { return []; }
     const assetType = assetTypeFilter(query.filters?.assetType,);
     const filter = assetDslFilter(query.filters?.assetDsl,);
-    const buildQuery = () => {
-      let qb = db
-        .selectFrom("assets",)
-        .select(["id", "filename", "alt_text", "asset_type", "mime_type", "visibility",],);
-
-      if (!isAdmin(scope, userRole,)) {
-        qb = qb.where((eb,) => visibleGalleryAssetFilter(eb, scope.userId,));
-      }
-
-      if (filter === undefined || !hasArchivedReinclusion(filter,)) {
-        qb = qb.where("archived_at", "is", null,);
-      }
-
-      if (scope.visibility !== undefined) { qb = qb.where("visibility", "=", scope.visibility,); }
-      if (assetType !== null) { qb = qb.where("asset_type", "=", assetType,); }
-      if (filter !== undefined) {
-        for (const predicate of buildAssetDslPredicates(filter, scope.userId,)) { qb = qb.where(predicate,); }
-      }
-
-      return qb;
-    };
+    const buildQuery = () =>
+      filteredAssetsQuery(db, {
+        userId: scope.userId,
+        admin: isAdmin(scope, userRole,),
+        visibility: scope.visibility,
+        assetType,
+        filter,
+      },).select(ASSET_SELECT,);
 
     const topK = query.topK ?? 20;
     const minScore = query.minScore ?? 0;
+    const offset = Math.max(0, Math.floor(opts?.offset ?? 0,),);
     if (query.q.trim() === "" && filter !== undefined) {
       if (minScore > 1) { return []; }
-      const rows = await buildQuery().orderBy("created_at", "desc",).limit(topK,).execute();
+      const ordered = opts?.sort === "name"
+        ? buildQuery().orderBy("filename", "asc",).orderBy("id", "asc",)
+        : buildQuery().orderBy("created_at", "desc",).orderBy("id", "desc",);
+
+      const rows = await ordered.limit(topK,).offset(offset,).execute();
       return rows.map((row,) => toHit(row, 1, "fuzzy",));
     }
 
     const rows = await buildQuery().orderBy("created_at", "desc",).limit(ASSET_FUZZY_CANDIDATE_CAP,).execute();
-    return rows
+    const entries = rows
       .map((row,) => ({ row, score: fuzzyScore(query.q, `${row.filename} ${row.alt_text ?? ""}`,), }))
-      .filter((entry,) => entry.score > 0 && entry.score >= minScore)
-      .sort((a, b,) => b.score - a.score)
-      .slice(0, topK,)
-      .map((entry,) => toHit(entry.row, entry.score, "fuzzy",));
+      .filter((entry,) => entry.score > 0 && entry.score >= minScore);
+
+    if (opts?.sort === "name") {
+      entries.sort((a, b,) => cmpStr(a.row.filename, b.row.filename,) || cmpStr(a.row.id, b.row.id,));
+    } else if (opts?.sort === "newest") {
+      entries.sort((a, b,) => cmpStr(b.row.created_at, a.row.created_at,) || cmpStr(b.row.id, a.row.id,));
+    } else {
+      entries.sort((a, b,) => b.score - a.score);
+    }
+
+    return entries.slice(offset, offset + topK,).map((entry,) => toHit(entry.row, entry.score, "fuzzy",));
   };
 
   return { exact, fuzzy, };
@@ -758,4 +844,59 @@ export function createAssetProviders(
 
 function isAdmin(scope: Extract<SearchScope, { kind: "assets" }>, userRole: string | null,): boolean {
   return scope.isAdmin === true || can(userRole, "admin.character",);
+}
+
+/**
+ * U15 count: filtered pre-limit total under the identical
+ * visibility/DSL predicates as the fuzzy tier via the shared builder.
+ * Term mode counts rows scoring > 0: fuzzyScore>0 is exactly a
+ * case-insensitive substring hit on `filename || ' ' || alt_text`,
+ * pushed to SQL so no candidate rows materialize in JS. Browse (empty
+ * q with a DSL filter) counts every filtered row. ponytail: materializes
+ * no rows but the DB still scans the filtered set for COUNT(*); pass
+ * `cap` for hasMore-style early stop — returns at most cap+1 (sentinel:
+ * > cap means more exist), never an exact total.
+ * @param db - typed Kysely instance
+ * @param opts - query text + scope + DSL filter + optional early-stop cap
+ * @returns matching row count (or capped sentinel count when cap set)
+ */
+export async function countAssetMatches(
+  db: Kysely<DB>,
+  opts: {
+    q: string;
+    userId: string | null;
+    userRole?: string | null;
+    isAdmin?: boolean;
+    visibility?: "public" | "private" | "shared";
+    assetType?: string;
+    dsl?: AssetDslFilter;
+    cap?: number;
+  },
+): Promise<number> {
+  const term = opts.q.trim();
+  const browse = opts.dsl !== undefined && term === "";
+  if (!browse && term === "") { return 0; }
+  const admin = opts.isAdmin === true || can(opts.userRole ?? null, "admin.character",);
+  let qb = filteredAssetsQuery(db, {
+    userId: opts.userId,
+    admin,
+    visibility: opts.visibility,
+    assetType: assetTypeFilter(opts.assetType,),
+    filter: opts.dsl,
+  },);
+
+  if (!browse) {
+    const pattern = `%${escapeLike(term.toLowerCase(),)}%`;
+    qb = qb.where(
+      sql`lower(filename || ' ' || coalesce(alt_text, '')) LIKE ${pattern} ESCAPE '\\'`.$castTo<boolean>(),
+    );
+  }
+
+  if (opts.cap !== undefined) {
+    const capped = await qb.clearSelect().select("id",).limit(Math.max(0, Math.floor(opts.cap,),) + 1,).execute();
+    return capped.length;
+  }
+
+  const row = await qb.clearSelect().select(sql<number>`count(*)`.as("total",),).executeTakeFirst();
+  return Number(row?.total ?? 0,);
 }

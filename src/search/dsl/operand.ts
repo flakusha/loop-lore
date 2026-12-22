@@ -37,6 +37,7 @@ export function parseOperand(spec: DslFieldSpec, raw: string,): DslValue | null 
     const divisor = Number(ratio[2],);
     if (divisor === 0) { return null; }
     const value = Number(ratio[1],) / divisor;
+    if (spec.integer === true && !Number.isSafeInteger(value,)) { return null; }
     return Number.isFinite(value,) ? { raw, number: value, } : null;
   }
 
@@ -53,5 +54,8 @@ export function parseOperand(spec: DslFieldSpec, raw: string,): DslValue | null 
   const value = Number(m[1],) * factor;
   // Overflow/NaN is a `bad-range`, never a silent coercion (plan A §5).
   if (!Number.isFinite(value,) || Math.abs(value,) > Number.MAX_SAFE_INTEGER) { return null; }
+  // Integer fields (width:/height:): 10.5 can never match an integer
+  // column; reject as a bad value instead of silently never-matching.
+  if (spec.integer === true && !Number.isSafeInteger(value,)) { return null; }
   return { raw, number: value, };
 }

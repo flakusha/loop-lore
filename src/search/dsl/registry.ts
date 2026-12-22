@@ -45,6 +45,8 @@ export interface DslFieldSpec {
   values?: readonly string[];
   /** Unit suffix → multiplier for `kind: "number"` (OD-5: 1024ⁿ bytes, s/m/h seconds). */
   units?: Readonly<Record<string, number>>;
+  /** Integer-only number field (width/height): decimals are a bad value, never silently never-matching. */
+  integer?: boolean;
   /** Per-surface support; a surface absent here is unsupported on it. */
   surfaces: Readonly<Partial<Record<DslSurface, DslSurfaceSupport>>>;
 }
@@ -91,8 +93,8 @@ export const DSL_FIELDS: Readonly<Record<string, DslFieldSpec>> = {
   mime: { kind: "text", surfaces: { assets: { status: "exists", }, }, },
   filename: { kind: "text", surfaces: { assets: { status: "exists", }, }, },
   ext: { kind: "text", surfaces: { assets: { status: "derived", }, }, },
-  width: { kind: "number", surfaces: { assets: { status: "exists", }, }, },
-  height: { kind: "number", surfaces: { assets: { status: "exists", }, }, },
+  width: { kind: "number", integer: true, surfaces: { assets: { status: "exists", }, }, },
+  height: { kind: "number", integer: true, surfaces: { assets: { status: "exists", }, }, },
   dims: { kind: "dims", surfaces: { assets: { status: "derived", }, }, },
   aspect: { kind: "number", surfaces: { assets: { status: "derived", }, }, },
   size: {

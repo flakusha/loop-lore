@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 483
+// size-allow: 529
 // Cohesive message-tier provider: exact/keyword/token share one FTS query builder and row shape.
 /**
  * Message tier providers — DB-backed `exact`, `keyword`, and `token`.
@@ -66,6 +66,10 @@ export interface MessageProviderOptions {
    * than throwing. Tests override it to inject an out-of-band key.
    */
   resolveKey?: (userId: string,) => Promise<string | null>;
+  /** U15/P-5 keyword-tier sort: "rank" (default, bm25 asc) or "newest". */
+  sort?: "rank" | "newest";
+  /** U15 show-more offset (rows skipped after ordering). */
+  offset?: number;
 }
 
 /**
@@ -237,6 +241,9 @@ function visibleChatsSql(userId: string | null, isAdmin: boolean,): RawBuilder<b
   )`;
 }
 
+/** Cap on name-resolution id lists (unbounded %LIKE% scans, dbperf review). */
+const DSL_RESOLVE_CAP = 100;
+
 async function resolveMessageChats(
   database: Kysely<DB>,
   value: string,
@@ -248,6 +255,7 @@ async function resolveMessageChats(
     .select("chats.id as id",)
     .where(visibleChatsSql(userId, isAdmin,),)
     .where(sql<boolean>`(chats.id = ${value} OR chats.name LIKE ${likePattern(value,)} ESCAPE '\\')`,)
+    .limit(DSL_RESOLVE_CAP,)
     .execute();
 
   return rows.map((row,) => row.id);
@@ -278,6 +286,7 @@ async function resolveMessageActors(
       .distinct()
       .where(visibleChatsSql(userId, isAdmin,),)
       .where(actorFilter,)
+      .limit(DSL_RESOLVE_CAP,)
       .execute();
 
     return rows.map((row,) => row.id);
@@ -293,6 +302,7 @@ async function resolveMessageActors(
     .where("messages.archived_at", "is", null,)
     .where("messages.hidden_by", "is", null,)
     .where(actorFilter,)
+    .limit(DSL_RESOLVE_CAP,)
     .execute();
 
   return rows.map((row,) => row.id);
@@ -498,6 +508,8 @@ export function createMessageProviders(
   opts?: MessageProviderOptions,
 ): { exact: TierProvider<MessageHit>; keyword: TierProvider<MessageHit>; token: TierProvider<MessageHit> } {
   const resolveKey = opts?.resolveKey ?? ((userId: string,) => loadEncryptionSecret(db, userId,));
+  const sortNewest = opts?.sort === "newest";
+  const offset = Math.max(0, Math.floor(opts?.offset ?? 0,),);
   const exact: TierProvider<MessageHit> = async (query, scope,) => {
     if (scope.kind !== "messages") { return []; }
     const access = accessWhere(scope,);
@@ -525,7 +537,7 @@ export function createMessageProviders(
         SELECT m.id, m.chat_id, m.role, m.content_plaintext, m.created_at
         FROM messages m
         WHERE ${access} AND ${clause}
-        ORDER BY m.created_at DESC LIMIT ${topK}
+        ORDER BY m.created_at DESC, m.id DESC LIMIT ${topK} OFFSET ${offset}
       `.execute(db,);
 
       return rows.rows.map((row,) => ({ ...toHit(row, 1,), source: "db", }));
@@ -538,7 +550,9 @@ export function createMessageProviders(
       FROM messages_fts
       JOIN messages m ON m.id = messages_fts.message_id
       WHERE messages_fts MATCH ${ftsQuery} AND ${access} AND ${clause}
-      ORDER BY rank ASC LIMIT ${topK}
+      ORDER BY ${
+      sortNewest ? sql`m.created_at DESC, m.id DESC` : sql`rank ASC, m.id ASC`
+    } LIMIT ${topK} OFFSET ${offset}
     `.execute(db,);
 
     return rows.rows.map((row,) => toHit(row, bm25ToScore(-row.rank,), row.snippet,));
@@ -576,4 +590,41 @@ export function createMessageProviders(
   };
 
   return { exact, keyword, token, };
+}
+
+/**
+ * U15 count: filtered pre-limit total for the keyword tier, under the
+ * identical access predicate + DSL predicates as the hits query
+ * (browse semantics when the FTS query is empty). Returns 0 for the
+ * term-less, predicate-less case, matching the keyword tier's [].
+ * @param db - typed Kysely instance
+ * @param opts - query text + scope + DSL filter
+ * @returns matching row count
+ */
+export async function countMessageKeywordMatches(
+  db: Kysely<DB>,
+  opts: {
+    q: string;
+    userId: string;
+    chatId?: string;
+    isAdmin?: boolean;
+    dsl?: MessageDslFilter;
+  },
+): Promise<number> {
+  const ftsQuery = buildFtsQuery(opts.q,);
+  const predicates = opts.dsl === undefined ? [] : buildMessageDslPredicates(opts.dsl,);
+  if (ftsQuery === "" && predicates.length === 0) { return 0; }
+  const access = accessWhere({ kind: "messages", userId: opts.userId, chatId: opts.chatId, isAdmin: opts.isAdmin, },);
+  const clause = predicates.length === 0 ? sql<boolean>`1 = 1` : sql<boolean>`${sql.join(predicates, sql` AND `,)}`;
+  const rows = ftsQuery === ""
+    ? await sql<{ total: number }>`
+        SELECT COUNT(*) AS total FROM messages m WHERE ${access} AND ${clause}
+      `.execute(db,)
+    : await sql<{ total: number }>`
+        SELECT COUNT(*) AS total FROM messages_fts
+        JOIN messages m ON m.id = messages_fts.message_id
+        WHERE messages_fts MATCH ${ftsQuery} AND ${access} AND ${clause}
+      `.execute(db,);
+
+  return Number(rows.rows[0]?.total ?? 0,);
 }

@@ -54,9 +54,13 @@ export async function searchMessages(
     includeEncrypted?: boolean;
     resolveKey?: (userId: string,) => Promise<string | null>;
     dsl?: MessageDslFilter;
+    /** U15/P-5 keyword-tier sort. */
+    sort?: "rank" | "newest";
+    /** U15 show-more offset. */
+    offset?: number;
   },
 ): Promise<SearchHit<MessageHit>[]> {
-  const providers = createMessageProviders(db, { resolveKey: opts.resolveKey, },);
+  const providers = createMessageProviders(db, { resolveKey: opts.resolveKey, sort: opts.sort, offset: opts.offset, },);
   const scope = { kind: "messages" as const, userId: opts.userId, chatId: opts.chatId, isAdmin: opts.isAdmin, };
   const filters: Record<string, unknown> | undefined = opts.dsl === undefined
     ? undefined
@@ -137,9 +141,13 @@ export async function searchAssets(
     visibility?: "public" | "private" | "shared";
     assetType?: string;
     dsl?: AssetDslFilter;
+    /** U15/P-5 fuzzy-tier sort. */
+    sort?: "score" | "newest" | "name";
+    /** U15 show-more offset. */
+    offset?: number;
   },
 ): Promise<SearchHit<AssetHit>[]> {
-  const providers = createAssetProviders(db, opts.userRole ?? null,);
+  const providers = createAssetProviders(db, opts.userRole ?? null, { sort: opts.sort, offset: opts.offset, },);
   const scope = { kind: "assets" as const, userId: opts.userId, isAdmin: opts.isAdmin, visibility: opts.visibility, };
   const filters: Record<string, unknown> = {};
   if (opts.assetType !== undefined) { filters.assetType = opts.assetType; }

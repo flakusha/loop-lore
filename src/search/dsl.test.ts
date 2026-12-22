@@ -133,11 +133,25 @@ describe("search/dsl (ranges and compares)", () => {
   });
 
   it("drops unparseable and overflowing operands with a bad-range notice", () => {
-    for (const q of ["width:>=abc", "created:2026-13-40", "size:99999999999999999999",]) {
+    for (
+      const q of [
+        "width:>=abc",
+        "width:10.5",
+        "height:>10.5",
+        "width:10..20.5",
+        "created:2026-13-40",
+        "size:99999999999999999999",
+      ]
+    ) {
       const result = parseDsl(q,);
       expect(result.clauses,).toEqual([],);
       expect(result.notices.some((n,) => n.code === "bad-range"),).toBe(true,);
     }
+  });
+
+  it("keeps decimals on non-integer numeric fields (aspect)", () => {
+    expect(parseDsl("aspect:1.5",).clauses[0]?.values[0]?.number,).toBe(1.5,);
+    expect(parseDsl("width:10.0",).clauses[0]?.values[0]?.number,).toBe(10,);
   });
 
   it("rejects an impossible calendar day", () => {
