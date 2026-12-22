@@ -6,10 +6,13 @@
  * document, an active world link stamps world scope on the next sync
  * (RQ-6), alt_text updates re-ingest, and delete removes the document.
  */
+
+import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { AssetLinkEntity, AssetType, WorldVisibility, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import { ingestRagDocument, } from "../../../../../src/rag/ingest/ingest";
+import type { EmbedFn, RagSourceKind, } from "../../../../../src/rag/ingest/types";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import {
   insertAssets,
@@ -319,7 +322,6 @@ describe("removeAssetRagText", () => {
   });
 });
 
-const describeReal = describe;
 /** Seed one user + one bare asset row (no RAG document yet). */
 async function seedAsset(
   db: Kysely<DB>,
