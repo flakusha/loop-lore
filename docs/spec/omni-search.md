@@ -23,7 +23,7 @@ registers no unversioned twin). Session-cookie auth: 401 when unauthenticated.
 | `q` | string | 1–200 chars, **required** | Trimmed before dispatch; `LIKE` wildcards are escaped |
 | `limit` | number | 1–50, default `10` | Per-surface cap (each surface returns up to `limit` hits) |
 | `chatId` | string (uuid) | optional | Scopes message hits to one chat (in-chat search) |
-| `sort` | string | optional | P-5 vocab `updated|name|rank|newest|score`; each surface honors its own (`sort:name` on messages is ignored, default order kept) |
+| `sort` | string | optional | P-5 vocab `updated\|name\|rank\|newest\|score`; each surface honors its own (`sort:name` on messages is ignored, default order kept) |
 | `offsetChats` / `offsetMessages` / `offsetAssets` / `offsetCharacters` | number | 0–100000, default `0` | U15 per-surface show-more offsets, applied after ordering |
 
 Validation is Elysia/TypeBox (`src/routes/omni-search/types.ts`): a missing `q`,
