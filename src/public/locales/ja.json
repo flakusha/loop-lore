@@ -197,10 +197,9 @@
       "model": "固定モデル",
       "hint": "自動ルーティングにするには両方を空欄にしてください。プロバイダー/モデルの固定は利用規約への確認にはなりません。",
       "tosWarning": "警告: このプロバイダーは、プランの利用規約により、非プログラミング向け機能ではコーディングプランに制限されています。管理者が非プログラミング利用の確認を付与していない場合、生成に失敗することがあります。",
-      "tosNotice": "注意: このプロバイダーは、カスタムクライアントやハーネスからの利用を制限する可能性があるサブスクリプション/コーディングプランを使用する場合があります。制限の警告と確認は引き続き適用されます。",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "このプロバイダーはチャット以外の用途でプラン制限を受けていることを理解しており、それでもピンを保存したいです。",
-      "tosBlocked": "保存する前に、固定プロバイダーに対するプラン制限を確認してください。",
-      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
+      "tosBlocked": "保存する前に、固定プロバイダーに対するプラン制限を確認してください。"
     },
     "convertToGroup": {
       "label": "チャットタイプ",
@@ -640,11 +639,11 @@
       "apiKeyStored": "キーはすでに保存されています。空欄のままにすると保存済みのキーが維持されます。",
       "setDefault": "既定のプロバイダーに設定",
       "allowUserApiKey": "このプロバイダーでユーザー自身の API キーを許可する",
-      "pricingInput": "入力価格",
-      "pricingOutput": "出力価格",
-      "pricingCacheWrite": "キャッシュ書き込み価格",
-      "pricingCacheRead": "キャッシュ読み取り価格",
-      "pricingInvalid": "価格は 0 以上の数値である必要があります",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number",
       "testTitle": "接続とロールの確認",
       "test": "接続をテスト",
       "unreachable": "接続できません",
@@ -654,12 +653,7 @@
       "importInstead": "代わりに設定ファイルをインポート",
       "delete": "削除",
       "confirmDelete": "削除を確認",
-      "deleteProvider": "プロバイダー {name} を削除",
-      "pricingInput": "Input price",
-      "pricingOutput": "Output price",
-      "pricingCacheWrite": "Cache write price",
-      "pricingCacheRead": "Cache read price",
-      "pricingInvalid": "Pricing must be a non-negative number"
+      "deleteProvider": "プロバイダー {name} を削除"
     },
     "knowledgeGraph": "ナレッジグラフ",
     "kgAssets": "アセット",
@@ -2991,6 +2985,17 @@
       "memberNote": "Global harness queue/runs require admin access.",
       "idleHint": "Open or refresh to load harness status.",
       "openAdmin": "Open harness admin"
+    },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
     }
   },
   "branches": {

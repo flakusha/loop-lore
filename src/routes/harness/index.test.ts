@@ -351,6 +351,7 @@ describe("harnessRoutes", () => {
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
             nonprogrammingTosAcknowledged: boolean;
+            tosUses: unknown[];
             enabled: boolean;
             fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
@@ -371,6 +372,7 @@ describe("harnessRoutes", () => {
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
         nonprogrammingTosAcknowledged: false,
+        tosUses: expect.any(Array,),
         enabled: true,
         fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },

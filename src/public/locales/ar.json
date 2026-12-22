@@ -197,10 +197,9 @@
       "model": "النموذج المثبّت",
       "hint": "اترك الحقلين فارغين للتوجيه التلقائي. تثبيت مزود/نموذج لا يمنح أي إقرار بشروط الاستخدام.",
       "tosWarning": "تحذير: هذا المزود مقيّد بخطة ترميز للأسطح غير البرمجية بموجب شروط استخدام خطته. قد يفشل التوليد ما لم يمنح مشرف الإقرار باستخدام غير البرمجة له.",
-      "tosNotice": "ملاحظة: قد يستخدم هذا المزود اشتراكًا أو خطة ترميز قد تمنع الاستخدام من العملاء المخصصين أو بيئات التشغيل. لا يزال تحذير التقييد والإقرار ساريين.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "أفهم أن هذا المزود مقيّد بالخطة للاستخدام خارج الدردشة وأريد حفظ التثبيت على أي حال.",
-      "tosBlocked": "أقرّ بقيود الخطة على المزود المثبّت قبل الحفظ.",
-      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
+      "tosBlocked": "أقرّ بقيود الخطة على المزود المثبّت قبل الحفظ."
     },
     "convertToGroup": {
       "label": "نوع المحادثة",
@@ -640,11 +639,11 @@
       "apiKeyStored": "يوجد مفتاح محفوظ بالفعل. اترك الحقل فارغًا للإبقاء عليه.",
       "setDefault": "تعيينه كمزوّد افتراضي",
       "allowUserApiKey": "السماح بمفاتيح API الخاصة بالمستخدمين لهذا المزوّد",
-      "pricingInput": "سعر الإدخال",
-      "pricingOutput": "سعر الإخراج",
-      "pricingCacheWrite": "سعر كتابة الذاكرة المؤقتة",
-      "pricingCacheRead": "سعر قراءة الذاكرة المؤقتة",
-      "pricingInvalid": "يجب أن يكون السعر رقمًا غير سالب",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number",
       "testTitle": "اختبار الاتصال والأدوار",
       "test": "اختبار الاتصال",
       "unreachable": "غير متاح",
@@ -654,12 +653,7 @@
       "importInstead": "استيراد ملف إعدادات بدلاً من ذلك",
       "delete": "حذف",
       "confirmDelete": "تأكيد الحذف",
-      "deleteProvider": "حذف المزوّد {name}",
-      "pricingInput": "Input price",
-      "pricingOutput": "Output price",
-      "pricingCacheWrite": "Cache write price",
-      "pricingCacheRead": "Cache read price",
-      "pricingInvalid": "Pricing must be a non-negative number"
+      "deleteProvider": "حذف المزوّد {name}"
     },
     "knowledgeGraph": "مخطط المعرفة",
     "kgAssets": "الأصول",
@@ -2991,6 +2985,17 @@
       "memberNote": "Global harness queue/runs require admin access.",
       "idleHint": "Open or refresh to load harness status.",
       "openAdmin": "Open harness admin"
+    },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
     }
   },
   "branches": {

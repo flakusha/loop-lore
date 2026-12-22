@@ -18,6 +18,7 @@ import {
   getHarnessAdminFileConfig,
   getHarnessAdminSettings,
   type HarnessProfileSettingsView,
+  type HarnessUseSettingsView,
 } from "../../integrations/harness/admin-settings";
 import { probeHarnessCommand, } from "../../integrations/harness/availability";
 import {
@@ -47,6 +48,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   noteKey: string;
   tosGrayzoneAcknowledged: boolean;
   nonprogrammingTosAcknowledged: boolean;
+  tosUses: HarnessUseSettingsView[];
   enabled: boolean;
   fileCommandRequired: boolean;
 } {
@@ -63,6 +65,7 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
     nonprogrammingTosAcknowledged: p.nonprogrammingTosAcknowledged,
+    tosUses: [...p.tosUses,],
     enabled: p.enabled,
     fileCommandRequired: p.fileCommandRequired,
   };

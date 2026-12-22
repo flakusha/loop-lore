@@ -3339,6 +3339,17 @@
       "local": "Local",
       "api": "API"
     },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
+    },
     "tos": {
       "note": {
         "omp": "omp runs with the API keys and providers configured in omp itself — direct API access is billed under the provider's API terms, not a subscription agreement.",

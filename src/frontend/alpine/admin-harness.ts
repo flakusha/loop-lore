@@ -66,6 +66,7 @@ import {
   confirmHarnessProfileDelete,
   declineHarnessAck,
   type HarnessProfileRow,
+  type HarnessUseRow,
   loadHarnessSettings,
   onHarnessToggle,
   openHarnessProfileAdd,
@@ -73,6 +74,7 @@ import {
   repoAccessAdminSlice,
   requestHarnessProfileDelete,
   saveHarnessProfileForm,
+  toggleHarnessUse,
 } from "./admin-harness-settings";
 import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
@@ -223,6 +225,11 @@ export const adminHarness = {
   /** Modal confirm — deliberate acknowledgement + enable. */
   async confirmHarnessAck(): Promise<void> {
     await confirmHarnessAck(this,);
+  },
+
+  /** Toggle one use-class acknowledgement (unknown uses only). */
+  async toggleHarnessUse(useRow: HarnessUseRow,): Promise<void> {
+    await toggleHarnessUse(this, useRow,);
   },
 
   /** Modal decline — nothing is sent; flag stays unset, toggle stays off. */

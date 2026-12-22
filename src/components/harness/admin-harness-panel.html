@@ -349,6 +349,25 @@
                 x-text="row.acknowledged ? t('harness.ack.yes') : t('harness.ack.no')"
                 :data-testid="row.acknowledged ? 'harness-profile-ack-yes' : 'harness-profile-ack-no'"
               ></span>
+              <div style="margin-top: var(--space-1)">
+                <template x-for="u in row.tosUses" :key="u.ackKey">
+                  <label
+                    style="display: flex; align-items: center; gap: 4px; font-size: 11px"
+                    :title="u.noteKey ? t(u.noteKey) : ''"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="u.acknowledged"
+                      :disabled="u.verdict !== 'unknown'"
+                      @change="toggleHarnessUse(u)"
+                      :data-testid="'harness-use-ack-' + row.name + '-' + u.use"
+                    />
+                    <span
+                      x-text="t('harness.use.' + u.use) + (u.verdict === 'allowed' ? ' · ' + t('harness.use.allowed') : u.verdict === 'denied' ? ' · ' + t('harness.use.denied') : '')"
+                    ></span>
+                  </label>
+                </template>
+              </div>
             </td>
             <td
               style="font-size: 11px"

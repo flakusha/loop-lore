@@ -7,7 +7,6 @@
  * pure admission rules live here, orchestration stays in the selector.
  */
 import type { AcpProfileConfig, HarnessCapability, } from "../../config/schema/harness";
-import type { TosUseClass, } from "../../generation/routing/task-signal";
 import {
   getNonprogrammingTosAcks,
   type HarnessAdminSettingsView,
@@ -55,33 +54,15 @@ export const NONPROGRAMMING_TOS_UNACKNOWLEDGED = "tos_nonprogramming_unacknowled
 /** Denial code prefix for an explicitly denied use: never ackable. */
 export const TOS_USE_DENIED = "tos_use_denied";
 
-/**
- * Use classes a legacy binary non-programming ack covers: every
- * non-programming use except image generation. Interim resolver for Slice 2
- * (the per-use ack store in Slice 3 replaces it); `coding` is never covered.
- */
-export const LEGACY_NONPROGRAMMING_USES: readonly TosUseClass[] = [
-  "chat",
-  "roleplay",
-  "assistant",
-  "background-aux",
-  "agentic-tool-use",
-];
-
-/** Per-use ack resolver seam; Slice 3 swaps the legacy mapping for the composite store. */
-export type AckedUsesFor = (name: string,) => ReadonlySet<TosUseClass>;
-
-const NO_ACKED_USES: ReadonlySet<TosUseClass> = new Set();
-
-/**
- * Map the legacy binary non-programming ack onto the uses it covers.
- * @param acks - legacy ack map (profile/instance name -> acknowledged)
- * @param name - profile/instance name
- * @returns the covered use classes (empty when unacknowledged)
- */
-export function legacyAckedUses(acks: Readonly<Record<string, boolean>>, name: string,): ReadonlySet<TosUseClass> {
-  return acks[name] === true ? new Set(LEGACY_NONPROGRAMMING_USES,) : NO_ACKED_USES;
-}
+// Per-use ack keys and the legacy mapping live in
+// ./admin-settings-validation.ts (leaf, no store import); re-exported here so
+// pool and frontend keep one import site.
+export {
+  type AckedUsesFor,
+  ackedUsesFromMap,
+  LEGACY_NONPROGRAMMING_USES,
+  legacyAckedUses,
+} from "./admin-settings-validation";
 
 /**
  * Whether this profile is denied from NON-programming surfaces (chat /

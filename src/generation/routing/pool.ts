@@ -30,8 +30,8 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import {
   type AckedUsesFor,
+  ackedUsesFromMap,
   LEGACY_NONPROGRAMMING_USES,
-  legacyAckedUses,
   NONPROGRAMMING_TOS_UNACKNOWLEDGED,
   TOS_USE_DENIED,
 } from "../../integrations/harness/profile-admission";
@@ -188,7 +188,7 @@ export function isExcludedFromNonProgramming(
   cfg: Config | undefined,
   acks: Readonly<Record<string, boolean>>,
 ): boolean {
-  return useDenialCode(name, cfg, LEGACY_NONPROGRAMMING_USES, legacyAckedUses(acks, name,),) !== null;
+  return useDenialCode(name, cfg, LEGACY_NONPROGRAMMING_USES, ackedUsesFromMap(acks, name,),) !== null;
 }
 
 /**
@@ -207,7 +207,7 @@ export function assertPinnedAdmissible(
   cfg: Config | undefined,
   acks: Readonly<Record<string, boolean>>,
   uses: readonly TosUseClass[] = LEGACY_NONPROGRAMMING_USES,
-  ackedUsesFor: AckedUsesFor = (acked,) => legacyAckedUses(acks, acked,),
+  ackedUsesFor: AckedUsesFor = (acked,) => ackedUsesFromMap(acks, acked,),
 ): void {
   const code = useDenialCode(name, cfg, uses, ackedUsesFor(name,),);
   if (!code) { return; }
@@ -332,7 +332,7 @@ export function buildCandidatePool<T extends { name: string },>(
   }
 
   const requiredUses = usesForSignal(signal,);
-  const ackedUsesFor = opts.ackedUsesFor ?? ((name: string,) => legacyAckedUses(acks, name,));
+  const ackedUsesFor = opts.ackedUsesFor ?? ((name: string,) => ackedUsesFromMap(acks, name,));
   const admitted: T[] = [];
   const excluded: string[] = [];
   for (const candidate of candidates) {

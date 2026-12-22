@@ -8,6 +8,7 @@
  * It also exposes the profile CRUD the backend already serves (enable toggle,
  * confirmed delete) and a read-only metrics scrape. No BYOK fields.
  */
+import type { HarnessUseSettingsView, } from "../../frontend/alpine/admin-harness-schema";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { loadSettings, type SettingsProfile, type SettingsView, } from "./api";
@@ -30,7 +31,9 @@ export class HarnessSettings {
   private view: SettingsView | null = null;
   private draftEnabled = false;
   private draftAcks: Record<string, boolean> = {};
-  private draftNonprogrammingAcks: Record<string, boolean> = {};
+  private draftUseAcks: Record<string, boolean> = {};
+  /** Selected use index inside the current profile's ToS checklist. */
+  private useCursor = 0;
   /** Repo-access draft, delete confirmation and metrics scrape. */
   private readonly actions: HarnessSettingsActions;
   /** Last load failure, rendered as a message, never thrown. */
@@ -121,6 +124,11 @@ export class HarnessSettings {
       return;
     }
 
+    if (data === "[" || data === "]") {
+      this.useCursor = Math.max(0, this.useCursor + (data === "]" ? 1 : -1),);
+      return;
+    }
+
     this.menu.handleInput(data,);
   }
 
@@ -139,13 +147,17 @@ export class HarnessSettings {
     this.draftAcks[profile.name] = !current;
   }
 
-  /** Flip selected restricted profile non-programming ack in local draft. */
+  /** Flip the selected use-class ack in local draft (`unknown` uses only). */
   toggleSelectedNonprogrammingAck(): void {
-    if (this.view === null) { return; }
-    const profile = this.view.profiles[this.menu.getCursor()];
-    if (!profile || profile.restriction !== "coding-plan-restricted") { return; }
-    const current = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
-    this.draftNonprogrammingAcks[profile.name] = !current;
+    const use = this.selectedUse();
+    if (!use || use.verdict !== "unknown") { return; }
+    this.draftUseAcks[use.ackKey] = !(this.draftUseAcks[use.ackKey] ?? use.acknowledged);
+  }
+
+  /** @returns the checklist row under the use cursor, when there is one */
+  private selectedUse(): HarnessUseSettingsView | undefined {
+    const uses = this.selectedProfile()?.tosUses ?? [];
+    return uses.length === 0 ? undefined : uses[this.useCursor % uses.length];
   }
 
   /** Build a patch containing only changed fields. */
@@ -173,9 +185,9 @@ export class HarnessSettings {
 
     const nonprogrammingAcknowledgements: Record<string, boolean> = {};
     for (const profile of this.view.profiles) {
-      const next = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
-      if (next !== (profile.nonprogrammingTosAcknowledged ?? false)) {
-        nonprogrammingAcknowledgements[profile.name] = next;
+      for (const use of profile.tosUses ?? []) {
+        const next = this.draftUseAcks[use.ackKey] ?? use.acknowledged;
+        if (next !== use.acknowledged) { nonprogrammingAcknowledgements[use.ackKey] = next; }
       }
     }
 
@@ -257,10 +269,10 @@ export class HarnessSettings {
     this.actions.reset();
     this.draftEnabled = this.view?.enabled ?? false;
     this.draftAcks = {};
-    this.draftNonprogrammingAcks = {};
+    this.draftUseAcks = {};
+    this.useCursor = 0;
     for (const profile of this.view?.profiles ?? []) {
       this.draftAcks[profile.name] = profile.tosGrayzoneAcknowledged;
-      this.draftNonprogrammingAcks[profile.name] = profile.nonprogrammingTosAcknowledged ?? false;
     }
   }
 
@@ -319,7 +331,7 @@ export class HarnessSettings {
         }? y: confirm | n: cancel${repoNote}`
         : `Save settings? y: confirm | n: cancel${repoNote}`
       : focused
-      ? "[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
+      ? "[e] enable [r] repo access [space] ack [n] ack use [[]/[]] use [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch"
       : "[Tab] switch list";
 
     lines.push(`{gray-fg}${hint}{/gray-fg}`,);
@@ -330,9 +342,14 @@ export class HarnessSettings {
   private rows(): string[] {
     return (this.view?.profiles ?? []).map((profile,) => {
       const row = formatSettingRow(profile, this.draftAcks[profile.name] ?? profile.tosGrayzoneAcknowledged,);
-      if (profile.restriction !== "coding-plan-restricted") { return row; }
-      const nonprog = this.draftNonprogrammingAcks[profile.name] ?? profile.nonprogrammingTosAcknowledged ?? false;
-      return `${row}  nonprog ${nonprog ? "[x]" : "[ ]"}`;
+      const uses = profile.tosUses ?? [];
+      if (uses.length === 0) { return row; }
+      const cursor = this.useCursor % uses.length;
+      const checklist = uses.map((use, index,) => {
+        const acked = this.draftUseAcks[use.ackKey] ?? use.acknowledged;
+        return `${index === cursor ? "▸" : ""}${use.use}${acked ? "[x]" : "[ ]"}`;
+      },).join(" ",);
+      return `${row}  ${checklist}`;
     },);
   }
 }

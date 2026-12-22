@@ -60,6 +60,13 @@ export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): Ha
     restriction: p.restriction ?? "unrestricted-api",
     acknowledged: p.tosGrayzoneAcknowledged,
     nonprogrammingAcknowledged: p.nonprogrammingTosAcknowledged ?? false,
+    tosUses: (p.tosUses ?? []).map((u,) => ({
+      use: u.use,
+      verdict: u.verdict,
+      acknowledged: u.acknowledged,
+      ackKey: u.ackKey,
+      ...(u.noteKey !== undefined ? { noteKey: u.noteKey, } : {}),
+    })),
     availability: p.availability,
     enabled: p.enabled ?? true,
     fileCommandRequired: p.fileCommandRequired ?? false,

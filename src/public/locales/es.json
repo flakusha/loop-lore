@@ -197,10 +197,9 @@
       "model": "Modelo fijado",
       "hint": "Deja ambos en blanco para el enrutamiento automático. Fijar un proveedor/modelo no otorga ninguna aceptación de los ToS.",
       "tosWarning": "Advertencia: este proveedor está restringido por su plan de codificación para superficies que no son de programación según sus términos de servicio. La generación puede fallar a menos que un administrador haya concedido la aceptación para uso no relacionado con programación.",
-      "tosNotice": "Aviso: este proveedor puede usar una suscripción o un plan de codificación cuyos términos pueden bloquear el uso desde clientes personalizados o harnesses. La advertencia de restricción y la aceptación siguen aplicando.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "Entiendo que este proveedor está restringido por el plan para uso fuera del chat y quiero guardar la fijación de todos modos.",
-      "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar.",
-      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
+      "tosBlocked": "Acepta la restricción del plan para el proveedor fijado antes de guardar."
     },
     "convertToGroup": {
       "label": "Tipo de chat",
@@ -640,11 +639,11 @@
       "apiKeyStored": "Ya hay una clave guardada. Déjala vacía para conservarla.",
       "setDefault": "Establecer como proveedor predeterminado",
       "allowUserApiKey": "Permitir las claves API propias de los usuarios para este proveedor",
-      "pricingInput": "Precio de entrada",
-      "pricingOutput": "Precio de salida",
-      "pricingCacheWrite": "Precio de escritura en caché",
-      "pricingCacheRead": "Precio de lectura en caché",
-      "pricingInvalid": "El precio debe ser un número no negativo",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number",
       "testTitle": "Probar la conexión y los roles",
       "test": "Probar conexión",
       "unreachable": "Inaccesible",
@@ -654,12 +653,7 @@
       "importInstead": "Importar un archivo de configuración en su lugar",
       "delete": "Eliminar",
       "confirmDelete": "Confirmar eliminación",
-      "deleteProvider": "Eliminar el proveedor {name}",
-      "pricingInput": "Input price",
-      "pricingOutput": "Output price",
-      "pricingCacheWrite": "Cache write price",
-      "pricingCacheRead": "Cache read price",
-      "pricingInvalid": "Pricing must be a non-negative number"
+      "deleteProvider": "Eliminar el proveedor {name}"
     },
     "knowledgeGraph": "Grafo de conocimiento",
     "kgAssets": "Activos",
@@ -2991,6 +2985,17 @@
       "memberNote": "Global harness queue/runs require admin access.",
       "idleHint": "Open or refresh to load harness status.",
       "openAdmin": "Open harness admin"
+    },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
     }
   },
   "branches": {

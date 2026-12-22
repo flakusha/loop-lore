@@ -18,6 +18,7 @@ import {
   resetHarnessAdminSettings,
   saveNonprogrammingTosAck,
 } from "../../integrations/harness/admin-settings";
+import { TOS_MATRIX_VERSION, } from "../../integrations/harness/provider-tos";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { MockLLMProvider, } from "../../test-utils/mock-provider";
@@ -143,7 +144,7 @@ describe("strict-select ToS gate", () => {
 
     expect(resolved.resolvedProviderName,).toBe("codex",);
     // Proceeding under the ack does not write a new grant.
-    expect(getNonprogrammingTosAcks(),).toEqual({ codex: true, },);
+    expect(getNonprogrammingTosAcks()[`${TOS_MATRIX_VERSION}:codex:chat`],).toBe(true,);
 
     await seedCodexAck(false,);
     await expect(
@@ -169,7 +170,10 @@ function capturedAckSeed(): void {
 }
 
 async function seedCodexAck(acknowledged: boolean,): Promise<void> {
-  await saveNonprogrammingTosAck(fixture.db, { profile: "codex", acknowledged, },);
+  // agentic-tool-use is `allowed` for codex: acknowledging it is refused.
+  for (const use of ["chat", "roleplay", "assistant", "background-aux",] as const) {
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex", use, acknowledged, },);
+  }
 }
 
 describe("pin precedence", () => {

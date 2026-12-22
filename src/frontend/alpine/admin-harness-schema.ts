@@ -203,6 +203,29 @@ export const HarnessAvailabilitySchema = Type.Union([
 export type HarnessAvailabilityView = Static<typeof HarnessAvailabilitySchema>;
 
 /**
+ * One use-class row of the admin ToS checklist: matrix verdict, provenance
+ * note and the exact ack key a toggle writes. Mirrors
+ * `HarnessUseSettingsView` on the server.
+ */
+export const HarnessUseSettingsSchema = Type.Object({
+  use: Type.String(),
+  /** `allowed` | `denied` (never ackable) | `unknown` (ackable). */
+  verdict: Type.String(),
+  acknowledged: Type.Boolean(),
+  optIn: Type.Optional(Type.String(),),
+  confidence: Type.Optional(Type.String(),),
+  sourceKind: Type.Optional(Type.String(),),
+  sourceUrl: Type.Optional(Type.String(),),
+  effectiveFrom: Type.Optional(Type.String(),),
+  noteKey: Type.Optional(Type.String(),),
+  /** Exact store key a toggle writes: `<matrixVersion>:<profile>:<use>`. */
+  ackKey: Type.String(),
+},);
+
+/** Static view of {@link HarnessUseSettingsSchema} for typed row shaping. */
+export type HarnessUseSettingsView = Static<typeof HarnessUseSettingsSchema>;
+
+/**
  * One configured profile of `GET /api/v1/harness/settings`, decorated with
  * the static provider ToS matrix (`integrations/harness/provider-tos.ts`):
  * usage classes, subscription flag and the localized note key travel on the
@@ -227,6 +250,8 @@ export const HarnessProfileSettingsSchema = Type.Object({
   tosGrayzoneAcknowledged: Type.Boolean(),
   /** Admin non-programming ToS acknowledgement in force; optional for cached clients. */
   nonprogrammingTosAcknowledged: Type.Optional(Type.Boolean(),),
+  /** Per-use ToS checklist; optional for cached clients. */
+  tosUses: Type.Optional(Type.Array(HarnessUseSettingsSchema,),),
   /** Admin activation intent; a DB-only profile stays disabled. */
   enabled: Type.Optional(Type.Boolean(),),
   /** True when the name has no file-backed command — draft, never dispatchable. */

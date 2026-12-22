@@ -37,6 +37,7 @@ import {
   saveFreeTierTosAck,
   saveHarnessAdminSettings,
   saveNonprogrammingTosAck,
+  ackedUsesForProfile,
 } from "./admin-settings";
 import { fakeFactory, } from "./fakes";
 import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";
@@ -48,6 +49,37 @@ import { UsageLedger, } from "./usage-ledger";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * admin-settings store tests: layering (file flag vs override), stored-row
+ * leniency, and the save round-trip — valid acknowledgements pass
+ * `validateAcpProfiles` and persist; non-boolean values throw before
+ * anything is written (TASK-harness-tos-acknowledgement-frontend-confirmation
+ * contract for the "existing config save path").
+ *
+ * Serial-by-file: the module-level settings singleton is shared, so every
+ * case resets it first.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import { legacyAckedUses, resolveAckedUse, } from "./admin-settings-validation";
+import { TOS_MATRIX_VERSION, } from "./provider-tos";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * admin-settings store tests: layering (file flag vs override), stored-row
+ * leniency, and the save round-trip — valid acknowledgements pass
+ * `validateAcpProfiles` and persist; non-boolean values throw before
+ * anything is written (TASK-harness-tos-acknowledgement-frontend-confirmation
+ * contract for the "existing config save path").
+ *
+ * Serial-by-file: the module-level settings singleton is shared, so every
+ * case resets it first.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -213,7 +245,7 @@ describe("harness admin settings store", () => {
     expect(JSON.stringify(view,),).not.toContain(fileSecret,);
     expect(JSON.stringify(view,),).not.toContain(envSecret,);
     expect(HARNESS_SECRET_PROFILE_FIELDS,).toEqual(["command", "mcpServers[].env",],);
-    expect(view.profiles[0],).toEqual({
+    expect(view.profiles[0],).toMatchObject({
       name: "keyed",
       flavor: "omp",
       transport: "acp",
@@ -222,6 +254,7 @@ describe("harness admin settings store", () => {
       enabled: true,
       fileCommandRequired: false,
     },);
+    expect(view.profiles[0]?.tosUses.map((u,) => u.use),).toContain("chat",);
   });
 
   it("refuses credential material in a DB-backed patch before persisting", async () => {
@@ -392,36 +425,36 @@ describe("harness admin settings store", () => {
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
     ).toBe(false,);
 
-    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", acknowledged: true, },);
-    expect(getNonprogrammingTosAcks()["codex-sub"],).toBe(true,);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "chat", acknowledged: true, },);
+    expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
     expect(
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
     ).toBe(true,);
 
     expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,),).toBe(
-      JSON.stringify({ "codex-sub": true, },),
+      JSON.stringify({ [`${TOS_MATRIX_VERSION}:codex-sub:chat`]: true, },),
     );
 
     // Explicit false revokes (override wins over the previous grant).
-    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", acknowledged: false, },);
-    expect(getNonprogrammingTosAcks()["codex-sub"],).toBe(false,);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "chat", acknowledged: false, },);
+    expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(false,);
     expect(
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
     ).toBe(false,);
 
     // Unknown profile refused; nothing new persists for it.
     await expect(
-      saveNonprogrammingTosAck(fixture.db, { profile: "no-such-profile", acknowledged: true, },),
+      saveNonprogrammingTosAck(fixture.db, { profile: "no-such-profile", use: "chat", acknowledged: true, },),
     ).rejects.toThrow(/no configured profile named/,);
 
-    expect(getNonprogrammingTosAcks()["no-such-profile"],).toBeUndefined();
+    expect(Object.keys(getNonprogrammingTosAcks(),).some((k,) => k.includes(":no-such-profile:",)),).toBe(false,);
 
     // Round-trip: grant again, reset, reload from system_config.
-    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", acknowledged: true, },);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "chat", acknowledged: true, },);
     resetHarnessAdminSettings();
     initHarnessAdminSettings(FILE_CONFIG.acp,);
     await applyStoredHarnessSettings(fixture.db,);
-    expect(getNonprogrammingTosAcks()["codex-sub"],).toBe(true,);
+    expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
     expect(
       getHarnessAdminSettings().profiles.find((p,) => p.name === "codex-sub")?.nonprogrammingTosAcknowledged,
     ).toBe(true,);
@@ -429,18 +462,30 @@ describe("harness admin settings store", () => {
 
   it("non-programming ack grant and revoke each write one audit row with profile tags and no prompt text", async () => {
     resetHarnessAdminSettings();
-    initHarnessAdminSettings(FILE_CONFIG.acp,);
-    await deleteConfig(fixture.db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,);
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [{
+        name: "audit-sub",
+        command: ["codex",],
+        harness: "codex",
+        transport: "acp",
+        tiers: {},
+        sandboxRoot: process.cwd(),
+      } as never,],
+    },);
 
-    // omp-main: only this test writes non-programming audit rows for it.
-    await saveNonprogrammingTosAck(fixture.db, { profile: "omp-main", acknowledged: true, },);
-    await saveNonprogrammingTosAck(fixture.db, { profile: "omp-main", acknowledged: false, },);
+    // audit-sub: only this test writes non-programming audit rows for it.
+    await saveNonprogrammingTosAck(fixture.db, { profile: "audit-sub", use: "chat", acknowledged: true, },);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "audit-sub", use: "chat", acknowledged: false, },);
 
     const rows = await fixture.db.selectFrom("tool_call_audit",).selectAll().execute();
-    const audit = rows.filter((r,) => r.tool === NONPROGRAMMING_TOS_AUDIT_TOOL && r.tags.includes("profile=omp-main",));
+    const audit = rows.filter((r,) =>
+      r.tool === NONPROGRAMMING_TOS_AUDIT_TOOL && r.tags.includes("profile=audit-sub",)
+    );
     expect(audit.length,).toBe(2,);
     expect(audit[0]?.verdict,).toBe("allowed",);
-    expect(audit[0]?.tags,).toContain("flavor=omp",);
+    expect(audit[0]?.tags,).toContain("flavor=codex",);
+    expect(audit[0]?.tags,).toContain("use=chat",);
     expect(audit[0]?.tags,).toContain("ack=true",);
     expect(audit[1]?.verdict,).toBe("denied",);
     expect(audit[1]?.tags,).toContain("ack=false",);
@@ -448,6 +493,59 @@ describe("harness admin settings store", () => {
       expect(row?.rationale,).not.toContain("prompt",);
       expect(String(row?.tags,),).not.toContain("sk-",);
     }
+  });
+
+  it("legacy binary ack maps to the five documented uses and never coding", () => {
+    const uses = legacyAckedUses({ "codex-sub": true, }, "codex-sub",);
+    expect([...uses,].sort(),).toEqual(["agentic-tool-use", "assistant", "background-aux", "chat", "roleplay",],);
+    expect(uses.has("coding",),).toBe(false,);
+    expect(uses.has("image-generation",),).toBe(false,);
+    expect(legacyAckedUses({ "codex-sub": false, }, "codex-sub",).size,).toBe(0,);
+  });
+
+  it("a composite ack for another matrix version is unacknowledged", () => {
+    expect(resolveAckedUse({ [`${TOS_MATRIX_VERSION + 1}:codex-sub:chat`]: true, }, "codex-sub", "chat",),)
+      .toBe(false,);
+    expect(resolveAckedUse({ [`${TOS_MATRIX_VERSION}:codex-sub:chat`]: true, }, "codex-sub", "chat",),)
+      .toBe(true,);
+  });
+
+  it("per-use acks survive an applyStored round-trip; explicit false revokes one use only", async () => {
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings(FILE_CONFIG.acp,);
+    await deleteConfig(fixture.db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY,);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "chat", acknowledged: true, },);
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "roleplay", acknowledged: true, },);
+
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings(FILE_CONFIG.acp,);
+    await applyStoredHarnessSettings(fixture.db,);
+    expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
+    expect(ackedUsesForProfile("codex-sub",).has("roleplay",),).toBe(true,);
+
+    await saveNonprogrammingTosAck(fixture.db, { profile: "codex-sub", use: "roleplay", acknowledged: false, },);
+    expect(ackedUsesForProfile("codex-sub",).has("roleplay",),).toBe(false,);
+    expect(ackedUsesForProfile("codex-sub",).has("chat",),).toBe(true,);
+  });
+
+  it("ack for a denied use is refused server-side and nothing is written", async () => {
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings({
+      enabled: true,
+      profiles: [{
+        name: "gemini-sub",
+        command: ["gemini",],
+        harness: "gemini-cli",
+        authMode: "subscription",
+        transport: "acp",
+        tiers: {},
+        sandboxRoot: process.cwd(),
+      } as never,],
+    },);
+    await expect(
+      saveNonprogrammingTosAck(fixture.db, { profile: "gemini-sub", use: "chat", acknowledged: true, },),
+    ).rejects.toThrow(/cannot be acknowledged/,);
+    expect(ackedUsesForProfile("gemini-sub",).size,).toBe(0,);
   });
 });
 

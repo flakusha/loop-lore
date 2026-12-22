@@ -197,10 +197,9 @@
       "model": "Зафиксированная модель",
       "hint": "Оставьте оба поля пустыми для автоматической маршрутизации. Фиксация провайдера/модели не даёт никакого принятия Условий использования.",
       "tosWarning": "Предупреждение: этот провайдер по условиям его плана ограничен кодинг-планом для непрограммных поверхностей. Генерация может завершиться неудачно, если администратор не предоставил подтверждение непрограммного использования.",
-      "tosNotice": "Примечание: этот провайдер может использовать подписку или кодинг-план, условия которого могут блокировать использование из пользовательских клиентов или харнессов. Предупреждение об ограничении и подтверждение по-прежнему действуют.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "Я понимаю, что этот провайдер ограничен планом для использования вне чата, и всё же хочу сохранить фиксацию.",
-      "tosBlocked": "Подтвердите ограничение плана для зафиксированного провайдера перед сохранением.",
-      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
+      "tosBlocked": "Подтвердите ограничение плана для зафиксированного провайдера перед сохранением."
     },
     "convertToGroup": {
       "label": "Тип чата",
@@ -640,11 +639,11 @@
       "apiKeyStored": "Ключ уже сохранён. Оставьте поле пустым, чтобы сохранить его.",
       "setDefault": "Сделать провайдером по умолчанию",
       "allowUserApiKey": "Разрешить пользовательские API-ключи для этого провайдера",
-      "pricingInput": "Цена ввода",
-      "pricingOutput": "Цена вывода",
-      "pricingCacheWrite": "Цена записи в кэш",
-      "pricingCacheRead": "Цена чтения из кэша",
-      "pricingInvalid": "Цена должна быть неотрицательным числом",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number",
       "testTitle": "Проверка подключения и ролей",
       "test": "Проверить подключение",
       "unreachable": "Недоступен",
@@ -654,12 +653,7 @@
       "importInstead": "Импортировать файл конфигурации",
       "delete": "Удалить",
       "confirmDelete": "Подтвердить удаление",
-      "deleteProvider": "Удалить провайдер {name}",
-      "pricingInput": "Input price",
-      "pricingOutput": "Output price",
-      "pricingCacheWrite": "Cache write price",
-      "pricingCacheRead": "Cache read price",
-      "pricingInvalid": "Pricing must be a non-negative number"
+      "deleteProvider": "Удалить провайдер {name}"
     },
     "knowledgeGraph": "Граф знаний",
     "kgAssets": "Ресурсы",
@@ -2991,6 +2985,17 @@
       "memberNote": "Global harness queue/runs require admin access.",
       "idleHint": "Open or refresh to load harness status.",
       "openAdmin": "Open harness admin"
+    },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
     }
   },
   "branches": {

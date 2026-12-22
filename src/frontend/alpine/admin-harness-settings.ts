@@ -46,6 +46,18 @@ export interface HarnessUsageClassBadge {
   ungated: boolean;
 }
 
+/** One use-class checklist row of a profile. */
+export interface HarnessUseRow {
+  use: string;
+  /** `allowed` | `denied` (never ackable) | `unknown` (ackable). */
+  verdict: string;
+  acknowledged: boolean;
+  /** Exact store key a toggle writes: `<matrixVersion>:<profile>:<use>`. */
+  ackKey: string;
+  /** Locale key of the per-use notice, when the matrix has one. */
+  noteKey?: string;
+}
+
 /** One row of the configured-profiles table. */
 export interface HarnessProfileRow {
   name: string;
@@ -62,6 +74,8 @@ export interface HarnessProfileRow {
   acknowledged: boolean;
   /** Non-programming ToS acknowledgement currently in force. */
   nonprogrammingAcknowledged: boolean;
+  /** Per-use ToS checklist (empty for cached clients). */
+  tosUses: HarnessUseRow[];
   /** Binary availability verdict from the canonical settings wire type. */
   availability: HarnessAvailabilityView;
   /** Admin activation intent; drafts stay disabled until a file command exists. */
@@ -267,6 +281,21 @@ export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<v
   releaseModalTrap();
   state.harnessAckModalOpen = false;
   state.harnessNonprogrammingAckIntent = false;
+}
+
+/**
+ * Toggle one use-class acknowledgement. `allowed`/`denied` uses are never
+ * ackable (the server refuses them too); only `unknown` flips. The PUT sends
+ * the exact composite key and re-applies the server view.
+ * @param state - Live tab state (mutated in place)
+ * @param useRow - the checklist row
+ * @returns {Promise<void>}
+ */
+export async function toggleHarnessUse(state: HarnessSettingsState, useRow: HarnessUseRow,): Promise<void> {
+  if (useRow.verdict !== "unknown") { return; }
+  await applyHarnessSettings(state, {
+    nonprogrammingAcknowledgements: { [useRow.ackKey]: !useRow.acknowledged, },
+  },);
 }
 
 /**

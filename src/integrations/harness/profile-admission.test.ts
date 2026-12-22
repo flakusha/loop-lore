@@ -46,6 +46,7 @@ function effectiveWith(
       transport: "acp",
       tosGrayzoneAcknowledged: false,
       nonprogrammingTosAcknowledged,
+      tosUses: [],
       enabled: true,
       fileCommandRequired: false,
     },],

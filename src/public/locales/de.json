@@ -197,10 +197,9 @@
       "model": "Festgelegtes Modell",
       "hint": "Beide leer lassen für Auto-Routing. Das Festlegen von Anbieter/Modell gewährt keine ToS-Bestätigung.",
       "tosWarning": "Warnung: Dieser Anbieter ist laut den Bedingungen seines Plans für Nicht-Programmierungsoberflächen auf Coding-Pläne beschränkt. Die Generierung kann fehlschlagen, wenn ein Administrator nicht die Bestätigung für die Nicht-Programmierungsnutzung erteilt hat.",
-      "tosNotice": "Hinweis: Dieser Anbieter kann ein Abonnement oder einen Coding-Plan nutzen, dessen Bedingungen die Nutzung über benutzerdefinierte Clients oder Harnesses blockieren können. Die Einschränkungswarnung und die Bestätigung gelten weiterhin.",
+      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply.",
       "tosAck": "Ich verstehe, dass dieser Anbieter für die Nicht-Chat-Nutzung planbeschränkt ist, und möchte die Festlegung trotzdem speichern.",
-      "tosBlocked": "Bestätige die Planbeschränkung für den festgelegten Anbieter, bevor du speicherst.",
-      "tosNotice": "Notice: this provider may use a subscription/coding plan whose terms can block use from custom clients or harnesses. The restriction warning and acknowledgement still apply."
+      "tosBlocked": "Bestätige die Planbeschränkung für den festgelegten Anbieter, bevor du speicherst."
     },
     "convertToGroup": {
       "label": "Chat-Typ",
@@ -640,11 +639,11 @@
       "apiKeyStored": "Ein Schlüssel ist bereits gespeichert. Leer lassen, um ihn beizubehalten.",
       "setDefault": "Als Standard-Provider festlegen",
       "allowUserApiKey": "Eigene API-Schlüssel von Benutzern für diesen Anbieter erlauben",
-      "pricingInput": "Eingabepreis",
-      "pricingOutput": "Ausgabepreis",
-      "pricingCacheWrite": "Cache-Schreibpreis",
-      "pricingCacheRead": "Cache-Lesepreis",
-      "pricingInvalid": "Der Preis muss eine nicht-negative Zahl sein",
+      "pricingInput": "Input price",
+      "pricingOutput": "Output price",
+      "pricingCacheWrite": "Cache write price",
+      "pricingCacheRead": "Cache read price",
+      "pricingInvalid": "Pricing must be a non-negative number",
       "testTitle": "Verbindung und Rollen testen",
       "test": "Verbindung testen",
       "unreachable": "Nicht erreichbar",
@@ -654,12 +653,7 @@
       "importInstead": "Stattdessen eine Konfigurationsdatei importieren",
       "delete": "Löschen",
       "confirmDelete": "Löschen bestätigen",
-      "deleteProvider": "Provider {name} löschen",
-      "pricingInput": "Input price",
-      "pricingOutput": "Output price",
-      "pricingCacheWrite": "Cache write price",
-      "pricingCacheRead": "Cache read price",
-      "pricingInvalid": "Pricing must be a non-negative number"
+      "deleteProvider": "Provider {name} löschen"
     },
     "knowledgeGraph": "Wissensgraph",
     "kgAssets": "Assets",
@@ -2991,6 +2985,17 @@
       "memberNote": "Global harness queue/runs require admin access.",
       "idleHint": "Open or refresh to load harness status.",
       "openAdmin": "Open harness admin"
+    },
+    "use": {
+      "coding": "Coding",
+      "chat": "Chat",
+      "roleplay": "Roleplay",
+      "assistant": "Assistant",
+      "image-generation": "Image generation",
+      "agentic-tool-use": "Agentic tool use",
+      "background-aux": "Background aux",
+      "allowed": "allowed",
+      "denied": "not permitted"
     }
   },
   "branches": {

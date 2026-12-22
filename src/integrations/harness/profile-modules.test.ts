@@ -73,6 +73,7 @@ describe("tosDenied", () => {
         transport: "acp",
         tosGrayzoneAcknowledged: true,
         nonprogrammingTosAcknowledged: false,
+        tosUses: [],
         enabled: true,
         fileCommandRequired: false,
       },],

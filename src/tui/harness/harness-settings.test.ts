@@ -36,6 +36,10 @@ const BROKEN: SettingsProfile = {
   tosGrayzoneAcknowledged: false,
   restriction: "coding-plan-restricted",
   nonprogrammingTosAcknowledged: false,
+  tosUses: [
+    { use: "chat", verdict: "unknown", acknowledged: false, ackKey: "1:codex:chat", },
+    { use: "agentic-tool-use", verdict: "allowed", acknowledged: true, ackKey: "1:codex:agentic-tool-use", },
+  ],
   availability: { available: false, reason: "binary not found", },
 };
 
@@ -121,7 +125,7 @@ describe("HarnessSettings", () => {
     expect(rows,).toContain("available omp 1.2",);
     expect(rows,).toContain("unavailable binary not found",);
     expect(rows,).toContain(
-      "[e] enable [r] repo access [space] ack [n] nonprog ack [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
+      "[e] enable [r] repo access [space] ack [n] ack use [[]/[]] use [a] add [E] edit [d] delete [t] profile on/off [m] metrics [s] save [Tab] switch",
     );
 
     expect(calls,).toEqual([],);
@@ -169,8 +173,12 @@ describe("HarnessSettings", () => {
     settings.handleInput("n",);
 
     expect(settings.hasPendingChanges(),).toBe(true,);
-    expect(settings.buildPatch(),).toEqual({ nonprogrammingAcknowledgements: { codex: true, }, },);
-    expect(settings.render(80, true,).join("\n",),).toContain("nonprog [x]",);
+    expect(settings.buildPatch(),).toEqual({ nonprogrammingAcknowledgements: { "1:codex:chat": true, }, },);
+    expect(settings.render(80, true,).join("\n",),).toContain("chat[x]",);
+
+    settings.handleInput("]",); // move to the allowed use
+    settings.handleInput("n",); // allowed uses are never ackable: no-op
+    expect(settings.buildPatch(),).toEqual({ nonprogrammingAcknowledgements: { "1:codex:chat": true, }, },);
   });
 
   it("includes repoAccessEnabled only after the repo-access draft changes", async () => {

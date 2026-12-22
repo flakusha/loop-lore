@@ -32,15 +32,30 @@ import { recordToolCallAudit, } from "../../assistant/guard/audit";
 import type { AcpProfileConfig, HarnessAcpConfig, HarnessTransport, } from "../../config/schema/harness";
 import { validateAcpProfiles, } from "../../config/sections/harness";
 import type { DB, } from "../../db/schema";
+import { TOS_USE_CLASSES, type TosUseClass, } from "../../generation/routing/task-signal";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
 import {
   assertNoCredentialMaterial,
   freeTierAckAuditTags,
   isBooleanRecord,
+  isTosUseClass,
+  LEGACY_NONPROGRAMMING_USES,
   normalizeAcks,
+  parsePerUseAckKey,
+  perUseAckKey,
+  resolveAckedUse,
+  rewriteLegacyAck,
 } from "./admin-settings-validation";
 import { freeTierAckKey, type FreeTierTosAck, } from "./free-tier-tos";
 import { type HarnessProfileOverride, parseStoredProfiles, } from "./profile-record";
+import {
+  entitlementForAuthMode,
+  providerTosApplicability,
+  type TosConfidence,
+  type TosSourceKind,
+  type TosVerdict,
+} from "./provider-tos";
+import { TOS_MATRIX_VERSION, } from "./provider-tos-matrix";
 export {
   assertNoCredentialMaterial,
   CredentialInDbSettingsError,
@@ -82,6 +97,30 @@ export const HARNESS_SETTINGS_PROFILES_KEY = "harness.acp.profiles";
 // ride the `command` argv. CRUD stores redacted fields only and refuses
 // credential-shaped patches; do not add a DB credential channel without an
 // operator secret-storage decision.
+/** One use-class row of the admin ToS checklist (verdict + provenance + ack). */
+export interface HarnessUseSettingsView {
+  /** Use class. */
+  use: TosUseClass;
+  /** Matrix verdict: `allowed`, `denied` (never ackable), or `unknown` (ackable). */
+  verdict: TosVerdict;
+  /** True when an ack for this exact use at the shipped matrix version is in force. */
+  acknowledged: boolean;
+  /** How an admin may opt in (`admin-ack` / `none`). */
+  optIn: string;
+  /** How firmly the verdict is backed. */
+  confidence: TosConfidence;
+  /** Where the classification came from. */
+  sourceKind: TosSourceKind;
+  /** Upstream doc URL, when one is known. */
+  sourceUrl?: string;
+  /** ISO date the classification took effect, when known. */
+  effectiveFrom?: string;
+  /** Locale key (`harness.tos.use.note.*`) of the per-use notice. */
+  noteKey?: string;
+  /** Exact store key a toggle writes: `<matrixVersion>:<profile>:<use>`. */
+  ackKey: string;
+}
+
 /** One configured profile as the admin settings surface sees it. Redacted: no command, env or credential material. */
 export interface HarnessProfileSettingsView {
   name: string;
@@ -92,8 +131,10 @@ export interface HarnessProfileSettingsView {
   /** Transport driving the profile; defaults to acp when omitted in file config. */
   transport: HarnessTransport;
   tosGrayzoneAcknowledged: boolean;
-  /** Non-programming (chat/RPG/general) ToS acknowledgement in force. */
+  /** Non-programming (chat/RPG/general) ToS acknowledgement in force: every legacy use acked. */
   nonprogrammingTosAcknowledged: boolean;
+  /** Per-use ToS checklist (verdict, provenance, effective ack). */
+  tosUses: HarnessUseSettingsView[];
   /** Admin intent; a DB-only profile stays disabled until a file command exists. */
   enabled: boolean;
   /** True when the name has no file-backed argv — dispatch must refuse it. */
@@ -192,7 +233,7 @@ class HarnessAdminSettingsStore {
     return this.state.freeTierAcks;
   }
 
-  /** Non-programming acks keyed by profile name. */
+  /** Non-programming acks keyed by `<matrixVersion>:<profile>:<use>`. */
   getNonprogrammingAcks(): Readonly<Record<string, boolean>> {
     return this.state.nonprogrammingAcks;
   }
@@ -225,13 +266,36 @@ class HarnessAdminSettingsStore {
   },): HarnessProfileSettingsView {
     const { base, override, fileBacked, } = input;
     const name = base?.name ?? override?.name ?? "";
+    const flavor = override?.flavor ?? base?.harness ?? "omp";
+    const authMode = override?.authMode ?? base?.authMode;
+    const row = providerTosApplicability(flavor, entitlementForAuthMode(authMode,),);
+    const tosUses: HarnessUseSettingsView[] = TOS_USE_CLASSES.map((use,) => {
+      const applicability = row.uses[use];
+      return {
+        use,
+        verdict: applicability.verdict,
+        acknowledged: resolveAckedUse(this.state.nonprogrammingAcks, name, use,),
+        ackKey: perUseAckKey({ matrixVersion: TOS_MATRIX_VERSION, profile: name, use, },),
+        optIn: applicability.optIn,
+        confidence: applicability.confidence,
+        sourceKind: applicability.sourceKind,
+        ...(applicability.sourceUrl !== undefined ? { sourceUrl: applicability.sourceUrl, } : {}),
+        ...(applicability.effectiveFrom !== undefined ? { effectiveFrom: applicability.effectiveFrom, } : {}),
+        ...(applicability.noteKey !== undefined ? { noteKey: applicability.noteKey, } : {}),
+      };
+    },);
     return {
       name,
-      flavor: override?.flavor ?? base?.harness ?? "omp",
-      authMode: override?.authMode ?? base?.authMode,
+      flavor,
+      authMode,
       transport: override?.transport ?? base?.transport ?? "acp",
       tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
-      nonprogrammingTosAcknowledged: this.state.nonprogrammingAcks[name] ?? false,
+      // Summary only: at least one non-programming use acked. The pool decides
+      // admission per required use, and `allowed` uses never need an ack.
+      nonprogrammingTosAcknowledged: LEGACY_NONPROGRAMMING_USES.some((use,) =>
+        resolveAckedUse(this.state.nonprogrammingAcks, name, use,)
+      ),
+      tosUses,
       enabled: fileBacked ? (override?.enabled ?? true) : (override?.enabled ?? false),
       fileCommandRequired: !fileBacked,
     };
@@ -486,40 +550,88 @@ export async function saveFreeTierTosAck(
   },);
 }
 
-/** Read the stored non-programming acks (profile name -> boolean). */
+/** Read the raw stored non-programming acks (legacy profile keys and composite `<version>:<profile>:<use>` keys). */
 export function getNonprogrammingTosAcks(): Readonly<Record<string, boolean>> {
   return harnessAdminSettings.getNonprogrammingAcks();
 }
 
 /**
- * Persist one profile non-programming ToS acknowledgement and audit it.
- * An explicit `false` revokes. Unknown profiles are refused before
- * anything is written. The audit row carries profile+flavor tags only —
- * no prompt or credential text.
- * @param db - database handle
- * @param input - profile name and whether the admin acknowledged
- * @returns {Promise<void>}
- * @throws {Error} When the profile is not configured.
+ * Effective ack for one profile/use at the shipped matrix version: an exact
+ * current-version key wins (explicit false revokes), else the legacy binary
+ * ack covers its five documented uses. A key from another matrix version
+ * never applies.
+ * @param profile - profile/instance name
+ * @param use - use class
+ * @returns whether an ack is in force
  */
-export async function saveNonprogrammingTosAck(
-  db: Kysely<DB>,
-  input: { profile: string; acknowledged: boolean },
-): Promise<void> {
-  const viewProfile = harnessAdminSettings.get().profiles.find((p,) => p.name === input.profile);
-  if (viewProfile === undefined) {
-    throw new Error(
-      `harness.acp.nonprogramming_tos_acknowledgements: no configured profile named "${input.profile}"`,
-    );
+export function nonprogrammingUseAcked(profile: string, use: TosUseClass,): boolean {
+  return resolveAckedUse(harnessAdminSettings.getNonprogrammingAcks(), profile, use,);
+}
+
+/**
+ * Every acked use for one profile (pool resolver).
+ * @param profile - profile/instance name
+ * @returns the acked use classes
+ */
+export function ackedUsesForProfile(profile: string,): ReadonlySet<TosUseClass> {
+  return new Set(TOS_USE_CLASSES.filter((use,) => nonprogrammingUseAcked(profile, use,)),);
+}
+
+/**
+ * Validate one per-use ack write: known profile, known use, and the use must
+ * be `unknown` (an `allowed` use needs no ack; a `denied` use is never
+ * ackable).
+ * @param profile - profile name
+ * @param use - use class
+ * @throws {Error} when the profile/use is unknown or the verdict is not `unknown`
+ */
+function validateNonprogrammingAck(profile: string, use: TosUseClass,): void {
+  if (!isTosUseClass(use,)) {
+    throw new Error(`harness.acp.nonprogramming_tos_acknowledgements: unknown use class "${String(use,)}"`,);
   }
 
-  const merged = { ...harnessAdminSettings.getNonprogrammingAcks(), [input.profile]: input.acknowledged, };
-  const json = safeJsonStringify(merged,);
+  const viewProfile = harnessAdminSettings.get().profiles.find((p,) => p.name === profile);
+  if (viewProfile === undefined) {
+    throw new Error(`harness.acp.nonprogramming_tos_acknowledgements: no configured profile named "${profile}"`,);
+  }
+
+  const verdict = viewProfile.tosUses.find((u,) => u.use === use)?.verdict;
+  if (verdict !== "unknown") {
+    throw new Error(
+      `harness.acp.nonprogramming_tos_acknowledgements: use "${use}" is ${
+        verdict ?? "not applicable"
+      } for profile "${profile}" and cannot be acknowledged`,
+    );
+  }
+}
+
+/**
+ * Persist the ack map and refresh the store.
+ * @param db - database handle
+ * @param acks - complete map to store
+ * @returns {Promise<void>}
+ */
+async function persistNonprogrammingAcks(db: Kysely<DB>, acks: Record<string, boolean>,): Promise<void> {
+  const json = safeJsonStringify(acks,);
   if (!json.ok) {
     throw new Error("harness.nonprogramming_tos_acknowledgements: values are not JSON-serializable",);
   }
 
   await setConfig(db, HARNESS_SETTINGS_NONPROGRAMMING_ACKS_KEY, json.value, NONPROGRAMMING_ACKS_DESCRIPTION,);
-  harnessAdminSettings.update({ nonprogrammingAcks: merged, },);
+  harnessAdminSettings.update({ nonprogrammingAcks: acks, },);
+}
+
+/**
+ * Record one per-use ack in the audit log: structured tags only, no prompt
+ * or credential text.
+ * @param db - database handle
+ * @param input - profile, flavor, use, version and decision
+ * @returns {Promise<void>}
+ */
+async function auditNonprogrammingAck(
+  db: Kysely<DB>,
+  input: { profile: string; flavor: string; use: TosUseClass; acknowledged: boolean },
+): Promise<void> {
   await recordToolCallAudit(db, {
     tool: NONPROGRAMMING_TOS_AUDIT_TOOL,
     chatId: "",
@@ -527,13 +639,15 @@ export async function saveNonprogrammingTosAck(
     verdict: input.acknowledged ? "allowed" : "denied",
     rationale: `non-programming ToS acknowledgement ${
       input.acknowledged ? "recorded" : "revoked"
-    } for profile ${input.profile}`,
+    } for profile ${input.profile} use ${input.use} (matrix v${TOS_MATRIX_VERSION})`,
     escalationAttempt: false,
     requiredRole: null,
     tags: [
       "nonprogramming-tos-ack",
       `profile=${input.profile}`,
-      `flavor=${viewProfile.flavor}`,
+      `flavor=${input.flavor}`,
+      `use=${input.use}`,
+      `matrixVersion=${TOS_MATRIX_VERSION}`,
       `ack=${input.acknowledged}`,
     ],
     durationMs: 0,
@@ -541,35 +655,75 @@ export async function saveNonprogrammingTosAck(
 }
 
 /**
- * Persist a batch of non-programming acks. Every name/value is validated
- * UP FRONT (unknown profile or non-boolean refuses) so a refused batch
- * writes nothing; then each entry saves with its own audit row.
+ * Persist one per-use non-programming ToS acknowledgement and audit it.
+ * An explicit `false` revokes that exact use. Before writing, the profile's
+ * legacy binary entry is rewritten into explicit composite entries at the
+ * shipped matrix version (save-time rewrite), so a revoked legacy grant
+ * cannot resurrect through the read-time fallback. Unknown profiles/uses and
+ * acks for `allowed`/`denied` uses are refused before anything is written.
  * @param db - database handle
- * @param acks - profile name -> acknowledged
+ * @param input - profile, use class and whether the admin acknowledged
  * @returns {Promise<void>}
- * @throws {Error} When a name is unknown or a value is not boolean.
+ * @throws {Error} When the profile/use is unknown or the verdict is not `unknown`.
+ */
+export async function saveNonprogrammingTosAck(
+  db: Kysely<DB>,
+  input: { profile: string; use: TosUseClass; acknowledged: boolean },
+): Promise<void> {
+  validateNonprogrammingAck(input.profile, input.use,);
+  const viewProfile = harnessAdminSettings.get().profiles.find((p,) => p.name === input.profile);
+  const rewritten = rewriteLegacyAck(harnessAdminSettings.getNonprogrammingAcks(), input.profile, TOS_MATRIX_VERSION,);
+  rewritten[perUseAckKey({ matrixVersion: TOS_MATRIX_VERSION, profile: input.profile, use: input.use, },)] =
+    input.acknowledged;
+  await persistNonprogrammingAcks(db, rewritten,);
+  await auditNonprogrammingAck(db, {
+    profile: input.profile,
+    flavor: viewProfile?.flavor ?? "unknown",
+    use: input.use,
+    acknowledged: input.acknowledged,
+  },);
+}
+
+/**
+ * Persist a batch of non-programming acks. Keys are either composite
+ * `<matrixVersion>:<profile>:<use>` entries or a legacy bare profile name
+ * (expanded to the five documented uses). Every entry is validated UP FRONT
+ * so a refused batch writes nothing; then each use saves with its own audit
+ * row.
+ * @param db - database handle
+ * @param acks - ack key -> acknowledged
+ * @returns {Promise<void>}
+ * @throws {Error} When a key is for another matrix version, or a profile/use
+ * is unknown, or a value is not boolean.
  */
 export async function saveNonprogrammingTosAcks(
   db: Kysely<DB>,
   acks: Record<string, boolean>,
 ): Promise<void> {
   assertNoCredentialMaterial(acks,);
-  const known = new Set(harnessAdminSettings.get().profiles.map((p,) => p.name),);
-  for (const [name, value,] of Object.entries(acks,)) {
-    if (!known.has(name,)) {
+  const writes: Array<{ profile: string; use: TosUseClass; acknowledged: boolean }> = [];
+  for (const [key, acknowledged,] of Object.entries(acks,)) {
+    if (typeof acknowledged !== "boolean") {
+      throw new Error(`harness.acp.nonprogramming_tos_acknowledgements["${key}"]: expected boolean`,);
+    }
+
+    const parsed = parsePerUseAckKey(key,);
+    if (parsed === null) {
+      for (const use of LEGACY_NONPROGRAMMING_USES) { writes.push({ profile: key, use, acknowledged, },); }
+      continue;
+    }
+
+    if (parsed.matrixVersion !== TOS_MATRIX_VERSION) {
       throw new Error(
-        `harness.acp.nonprogramming_tos_acknowledgements: no configured profile named "${name}"`,
+        `harness.acp.nonprogramming_tos_acknowledgements: key "${key}" is for matrix version ${parsed.matrixVersion}, current is ${TOS_MATRIX_VERSION}`,
       );
     }
 
-    if (typeof value !== "boolean") {
-      throw new Error(`harness.acp.nonprogramming_tos_acknowledgements["${name}"]: expected boolean`,);
-    }
+    writes.push({ profile: parsed.profile, use: parsed.use, acknowledged, },);
   }
 
-  for (const [profile, acknowledged,] of Object.entries(acks,)) {
-    await saveNonprogrammingTosAck(db, { profile, acknowledged, },);
-  }
+  for (const write of writes) { validateNonprogrammingAck(write.profile, write.use,); }
+  for (const write of writes) { await saveNonprogrammingTosAck(db, write,); }
 }
 
 // Credential/ack guards live in ./admin-settings-validation.ts.

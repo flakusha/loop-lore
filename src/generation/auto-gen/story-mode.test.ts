@@ -515,7 +515,7 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
       } as never,],
     },);
 
-    await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: false, },);
+    await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: false, },);
     mockGenerateParams = { provider: "codex", model: "codex-model", };
     await seedStoryChat(db,);
 
@@ -533,7 +533,7 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
     const blocked = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
     expect(blocked,).toHaveLength(0,);
 
-    await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: true, },);
+    await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: true, },);
     try {
       await triggerStoryModeGeneration({
         database: db,
@@ -546,7 +546,7 @@ describeReal("triggerStoryModeGeneration — gm_config NULL must not skip genera
         deps: makeDeps(),
       },);
     } finally {
-      await saveNonprogrammingTosAck(db, { profile: "codex", acknowledged: false, },);
+      await saveNonprogrammingTosAck(db, { profile: "codex", use: "roleplay", acknowledged: false, },);
     }
 
     const messages = await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-1",).execute();
