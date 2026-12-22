@@ -63,6 +63,10 @@ export function profileRoutes({ database, }: { database: Kysely<DB> }, prefix: s
     .onRequest(async (ctx,) => {
       const { request, } = ctx;
       if (request.method !== "POST" && request.method !== "PUT") { return; }
+      // Scoped to the profile CRUD paths only: plugin onRequest hooks run
+      // app-wide, so an unscoped scan would refuse credential-bearing
+      // bodies (api_key, password, token) on unrelated routes.
+      if (!new URL(request.url,).pathname.includes("/harness/settings/profiles",)) { return; }
       return credentialRefusal(await rawJsonBody(request,),);
     },)
     // Admin-gated like the parent plugin: profile writes persist provider
