@@ -437,6 +437,11 @@ describe("admin system-config routes", () => {
     );
 
     expect(res.status,).toBe(400,);
+    const body = await res.json() as { error?: string; message?: string };
+    const text = body.error ?? body.message ?? "";
+    // Generic message only; the raw parser exception is never echoed.
+    expect(text,).toStartWith("Failed to parse yaml payload",);
+    expect(text,).not.toContain("this: is",);
   });
 
   test("POST /api/admin/system-config/import returns 403 for non-admin", async () => {

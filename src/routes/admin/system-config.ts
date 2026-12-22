@@ -20,6 +20,7 @@ import {
 } from "../../aux-pipeline/class-tag-vocab";
 import { HOT_APPLY_PATHS, } from "../../config/hot-apply";
 import { jsonSchema, } from "../../config/schema-class";
+import { getLogger, } from "../../logger";
 import { asError, safeJsonParse, } from "../../utils";
 import {
   AdminSystemConfigBody,
@@ -201,8 +202,19 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
                 results,
               },);
             } catch (error) {
+              const err = asError(error,);
+              getLogger().error({
+                message: "System config import failed to parse",
+                format,
+                error: err.message,
+              },);
+              // Echo only a safe position hint, never the raw parser message.
+              const pos = err.message.match(/line (\d+)(?: column (\d+))?/i,);
+              const position = pos === null
+                ? ""
+                : ` near line ${pos[1]}${pos[2] === undefined ? "" : ` column ${pos[2]}`}`;
               return jsonError({
-                message: `Failed to parse ${format} payload: ${asError(error,).message}`,
+                message: `Failed to parse ${format} payload${position}`,
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.ValidationError,
               },);

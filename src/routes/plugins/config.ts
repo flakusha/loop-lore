@@ -12,7 +12,71 @@
  *   PUT /api/plugins/:name/config — validate + persist the config
  */
 
-import { Elysia, } from "elysia";
+/**
+ * Bounded body shape for a plugin config PUT: a plain object with a capped
+ * property count and key/value string lengths. Values may be scalars, arrays
+ * or flat records (mergePluginConfig nests one level).
+ */
+const PluginConfigValue = t.Union([
+  t.String({ maxLength: 4096, }),
+  t.Number(),
+  t.Boolean(),
+  t.Null(),
+  t.Array(t.Unknown(), { maxItems: 64, }),
+  t.Record(t.String({ maxLength: 128, }), t.Unknown(), { maxProperties: 16, }),
+],);
+const PluginConfigBody = t.Record(
+  t.String({ maxLength: 128, }),
+  PluginConfigValue,
+  { maxProperties: 64, },
+);
+
+/** Matches secret-looking config key names when a plugin declares no schema. */
+const SECRET_LOOKING_KEY = /secret|token|key|password|pass|credential|api/i;
+
+/**
+ * Redact secret-looking string values for display when the plugin declares no
+ * config schema; the stored values themselves are untouched.
+ * @param config - Stored config override.
+ * @returns A display copy with secret-looking strings replaced by the marker.
+ */
+function redactSecretLookingKeys(
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config,)) {
+    out[key] = SECRET_LOOKING_KEY.test(key,) && typeof value === "string" && value.length > 0
+      ? REDACTED_MARKER
+      : value;
+  }
+  return out;
+}
+
+/**
+ * Build the override to persist for a schema-less plugin: a submitted display
+ * marker never replaces or clears the stored value (schema-ful plugins get the
+ * equivalent treatment from `preserveStoredWriteOnlyConfig`).
+ * @param submitted - Parsed request body.
+ * @param existing - Currently stored override.
+ * @returns The effective override with markers resolved.
+ */
+function resolveStoredMarkers(
+  submitted: Record<string, unknown>,
+  existing: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(submitted,)) {
+    if (value === REDACTED_MARKER) {
+      if (existing[key] !== undefined) { out[key] = existing[key]; }
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+import { Elysia, t, } from "elysia";
+import { REDACTED_MARKER, } from "../../integrations/secrets";
 import { asError } from "../../utils";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
@@ -67,7 +131,9 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         if ("error" in resolved) { return resolved.error; }
         const stored = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
         const schema = resolved.plugin.manifest.configSchema;
-        const config = schema === undefined ? stored : redactSecretConfigValues(stored, schema,);
+        const config = schema === undefined
+          ? redactSecretLookingKeys(stored,)
+          : redactSecretConfigValues(stored, schema,);
         const form = schema === undefined
           ? []
           : buildConfigForm(schema, resolved.plugin.manifest.config ?? {},);
@@ -97,18 +163,18 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         // `origin` is passed so a row this write has to create lands with the
         // loader's origin default instead of silently disabling a core plugin.
         const origin = plugin.origin;
-        const body = ctx.body;
-
-        if (body === null || typeof body !== "object" || Array.isArray(body,)) {
-          return jsonError({ message: "Plugin config must be a JSON object", status: HttpStatus.BadRequest, },);
-        }
-
         const schema = plugin.manifest.configSchema;
-        const submitted = body as Record<string, unknown>;
+        // Body shape (plain object, bounded key count/length) comes from the
+        // `PluginConfigBody` schema below; the cap is re-checked here because
+        // Elysia does not enforce `maxProperties` on t.Record bodies.
+        const submitted = ctx.body;
+        if (submitted === null || Array.isArray(submitted,) || Object.keys(submitted,).length > 64) {
+          return jsonError({ message: "Plugin config must be a JSON object with at most 64 keys", status: HttpStatus.BadRequest, },);
+        }
         // A PUT replaces the whole override, so keep stored write-only values
         // the admin left blank (the client never resubmits redaction markers).
         const stored = schema === undefined
-          ? submitted
+          ? resolveStoredMarkers(submitted, await readStoredPluginConfig(database, name, origin,),)
           : preserveStoredWriteOnlyConfig(
             submitted,
             await readStoredPluginConfig(database, name, origin,),
@@ -137,12 +203,13 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
 
         getLogger().child({ module: "plugins", },).info("Plugin config updated", { plugin: name, },);
         const echoed = schema === undefined
-          ? stored
+          ? redactSecretLookingKeys(stored,)
           : redactSecretConfigValues(stored, schema,);
 
         return jsonResponse({ config: echoed, },);
       },
       {
+        body: PluginConfigBody,
         response: {
           200: SuccessResponse,
           400: ErrorResponse,
