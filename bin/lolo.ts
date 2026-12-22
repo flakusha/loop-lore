@@ -501,7 +501,6 @@ const loloParser = object({
                     actorId: option("--actor-id", string(),),
                     model: optional(option("--model", string(),),),
                     tier: optional(option("--tier", string(),),),
-                    batchId: optional(option("--batch-id", string(),),),
                     priority: optional(option("--priority", string(),),),
                     turnKey: optional(option("--turn-key", string(),),),
                     personaId: optional(option("--persona-id", string(),),),
@@ -1092,7 +1091,7 @@ async function runHarness(
       switch (sub.sub.action) {
         case "enqueue": {
           const priority = sub.sub.priority === undefined ? undefined : Number(sub.sub.priority,);
-          if (sub.sub.priority !== undefined && (!Number.isInteger(priority,) || priority < 0)) {
+          if (priority !== undefined && (!Number.isInteger(priority,) || priority < 0)) {
             process.stderr.write("error: --priority must be a non-negative integer\n",);
             process.exitCode = 2;
             return;
@@ -1109,7 +1108,7 @@ async function runHarness(
             json,
             await enqueueHarnessTurn({
               token,
-              batchId: sub.sub.batchId,
+              batchId: sub.batchId,
               turns: [{
                 profile: sub.sub.profile,
                 prompt: sub.sub.prompt,
