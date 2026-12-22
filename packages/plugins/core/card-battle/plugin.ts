@@ -13,9 +13,10 @@
 
 import type { PluginManifest } from "../../../../src/plugins/types";
 import { handleStart, handlePlay, handleActions } from "./routes";
-import { parseStartBody } from "./schema";
+import { parsePlayBody, parseStartBody } from "./schema";
 import { initBattle, playBattleCard, cardToString } from "./engine";
 import { COMBAT_ACTIONS, DIFFICULTIES } from "./types";
+import type { CardBattleState } from "./types";
 
 export const plugin: PluginManifest = {
   name: "card-battle",
@@ -74,6 +75,10 @@ export const plugin: PluginManifest = {
             enum: [...COMBAT_ACTIONS],
             description: "Combat action to use (for play) — the HTTP body field is `action`",
           },
+          state: {
+            type: "object",
+            description: "Battle state returned by start or the previous play (for play)",
+          },
         },
         required: ["action"],
       },
@@ -99,16 +104,42 @@ export const plugin: PluginManifest = {
         }
 
         if (action === "play") {
-          // For chat play, the AI manages state internally
-          return {
-            content:
-              "To play cards, use the /api/v1/card-battle/start and /api/v1/card-battle/play endpoints. " +
-              "POST /api/v1/card-battle/start with an optional body { playerHp?: 10-1000, difficulty?: " +
-              `${DIFFICULTIES.join("/")}, handSize?: 3-7 }. ` +
-              "POST /api/v1/card-battle/play with { cardIndex: number (0-based index in your hand), action: one of " +
-              `${COMBAT_ACTIONS.join("/")}, state: the state object from the previous response }. ` +
-              "Chat-based card battles require stateful session — coming soon.",
-          };
+          const missing = (["cardIndex", "combatAction", "state"] as const).filter((f) => params[f] === undefined);
+          if (missing.length > 0) {
+            return {
+              content: `play requires: cardIndex (0-based hand index), combatAction — the combat action, one of ${COMBAT_ACTIONS.join(", ")} — and state (the state object returned by start or the previous play).`,
+              isError: true,
+            };
+          }
+          const input = parsePlayBody({
+            cardIndex: params.cardIndex,
+            action: params.combatAction,
+            state: params.state,
+          });
+          if (!input.ok) {
+            return {
+              content: input.error,
+              isError: true,
+            };
+          }
+
+          // Same stateless round trip as the route: the state travels with the caller.
+          const battleState = input.value.state as unknown as CardBattleState;
+          try {
+            const round = playBattleCard(battleState, input.value.cardIndex, input.value.action);
+            const handStr = battleState.playerHand
+              .map((c, i) => `[${i}] ${cardToString(c)}`)
+              .join(", ");
+            const status = battleState.finished
+              ? `Battle over — winner: ${battleState.winner}.`
+              : `Your hand: ${handStr}.`;
+            return {
+              content: `${round.narrative} HP: ${battleState.playerHp}/${battleState.playerMaxHp} vs ${battleState.opponentHp}/${battleState.opponentMaxHp}. ${status}`,
+              metadata: { state: battleState },
+            };
+          } catch (error) {
+            return { content: `Error: ${(error as Error).message}`, isError: true };
+          }
         }
 
         return { content: 'Unknown action. Use "start" or "play".', isError: true };

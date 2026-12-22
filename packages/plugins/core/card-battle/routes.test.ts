@@ -288,7 +288,7 @@ describe("handlePlay", () => {
       }));
       expect(res!.status).toBe(400);
       const body = await json(res);
-      expect(body.error).toBe("cardIndex is required (number)");
+      expect(body.error).toBe("cardIndex must be a non-negative integer");
     });
 
     test("returns 400 when cardIndex is a string", async () => {
@@ -298,7 +298,7 @@ describe("handlePlay", () => {
       }));
       expect(res!.status).toBe(400);
       const body = await json(res);
-      expect(body.error).toBe("cardIndex is required (number)");
+      expect(body.error).toBe("cardIndex must be a non-negative integer");
     });
 
     test("returns 400 when action is invalid", async () => {

@@ -10,8 +10,9 @@ import { jsonResponse, jsonError, HttpStatus } from "../../../../src/routes/http
 import { readJsonBody } from "../../validation";
 import { parseAnswerBody, parseStartBody } from "./schema";
 import { TRIVIA_DIFFICULTIES } from "./types";
-import type { TriviaQuestion, TriviaSession } from "./types";
+import type { TriviaAnswerResult, TriviaQuestion, TriviaSession } from "./types";
 import type { PluginCaller } from "../../../../src/plugins/types";
+import type { TriviaStartInput } from "./schema";
 
 /**
  * Validate an answer index against the question on screen.
@@ -48,10 +49,77 @@ function gcSessions(): void {
   }
 }
 
-/** Whether `caller` may act on `sessionId` (unowned sessions stay open). */
-function mayUseSession(sessionId: string, caller?: PluginCaller): boolean {
+/** Whether `ownerId` may act on `sessionId` (unowned sessions stay open). */
+function mayUseSession(sessionId: string, ownerId?: string): boolean {
   const owner = sessionOwners.get(sessionId);
-  return owner === undefined || owner === caller?.userId;
+  return owner === undefined || owner === ownerId;
+}
+
+/** Outcome of the shared session-start path (route + tool). */
+export type SessionStartResult =
+  | { ok: true; session: TriviaSession; current: ReturnType<typeof getCurrentQuestion> }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Start a session through the shared store, recording `ownerId` as its owner.
+ *
+ * @param input   Parsed start input.
+ * @param ownerId Identity of the caller that started the session (undefined keeps it open).
+ */
+export function startOwnedSession(input: TriviaStartInput, ownerId?: string): SessionStartResult {
+  try {
+    gcSessions();
+    const session = startSession(input.category, input.difficulty, input.questionCount);
+    sessions.set(session.id, session);
+    if (ownerId) sessionOwners.set(session.id, ownerId);
+    return { ok: true, session, current: getCurrentQuestion(session) };
+  } catch (error) {
+    return { ok: false, status: 400, error: (error as Error).message };
+  }
+}
+
+/** Outcome of the shared session-answer path (route + tool). */
+export type SessionAnswerResult =
+  | {
+      ok: true;
+      result: TriviaAnswerResult;
+      session: TriviaSession;
+      nextQuestion: ReturnType<typeof getCurrentQuestion>;
+    }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Answer the current question of a stored session through the shared store.
+ *
+ * @param sessionId   Id of a session previously returned by {@link startOwnedSession}.
+ * @param answerIndex 0-based index of the chosen answer.
+ * @param ownerId     Identity of the caller; must match the session owner when owned.
+ */
+export function answerOwnedSession(sessionId: string, answerIndex: number, ownerId?: string): SessionAnswerResult {
+  const session = sessions.get(sessionId);
+  // Same 404 for unknown and foreign sessions: do not reveal that the id exists.
+  if (!session || !mayUseSession(sessionId, ownerId)) {
+    return { ok: false, status: 404, error: "Session not found or expired" };
+  }
+
+  const indexError = validateAnswerIndex(answerIndex, getCurrentQuestion(session));
+  if (indexError) {
+    return { ok: false, status: 400, error: indexError };
+  }
+
+  try {
+    const result = answerQuestion(session, answerIndex);
+    const nextQuestion = getCurrentQuestion(session);
+
+    if (session.finished) {
+      sessions.delete(session.id);
+      sessionOwners.delete(session.id);
+    }
+
+    return { ok: true, result, session, nextQuestion };
+  } catch (error) {
+    return { ok: false, status: 400, error: (error as Error).message };
+  }
 }
 
 /**
@@ -73,23 +141,18 @@ export async function handleStart(request: Request, caller?: PluginCaller): Prom
     return jsonError(input.error, HttpStatus.BadRequest);
   }
 
-  try {
-    gcSessions();
-    const session = startSession(input.value.category, input.value.difficulty, input.value.questionCount);
-    sessions.set(session.id, session);
-    if (caller?.userId) sessionOwners.set(session.id, caller.userId);
-
-    const current = getCurrentQuestion(session);
-    return jsonResponse({
-      sessionId: session.id,
-      totalQuestions: session.totalQuestions,
-      currentQuestion: current,
-      score: 0,
-      streak: 0,
-    });
-  } catch (error) {
-    return jsonError((error as Error).message, HttpStatus.BadRequest);
+  const started = startOwnedSession(input.value, caller?.userId);
+  if (!started.ok) {
+    return jsonError(started.error, started.status);
   }
+
+  return jsonResponse({
+    sessionId: started.session.id,
+    totalQuestions: started.session.totalQuestions,
+    currentQuestion: started.current,
+    score: 0,
+    streak: 0,
+  });
 }
 
 /**
@@ -111,38 +174,20 @@ export async function handleAnswer(request: Request, caller?: PluginCaller): Pro
     return jsonError(input.error, HttpStatus.BadRequest);
   }
 
-  const session = sessions.get(input.value.sessionId);
-  // Same 404 for unknown and foreign sessions: do not reveal that the id exists.
-  if (!session || !mayUseSession(session.id, caller)) {
-    return jsonError("Session not found or expired", HttpStatus.NotFound);
+  const answered = answerOwnedSession(input.value.sessionId, input.value.answerIndex, caller?.userId);
+  if (!answered.ok) {
+    return jsonError(answered.error, answered.status);
   }
 
-  const indexError = validateAnswerIndex(input.value.answerIndex, getCurrentQuestion(session));
-  if (indexError) {
-    return jsonError(indexError, HttpStatus.BadRequest);
-  }
-
-  try {
-    const result = answerQuestion(session, input.value.answerIndex);
-    const nextQuestion = getCurrentQuestion(session);
-
-    if (session.finished) {
-      sessions.delete(session.id);
-      sessionOwners.delete(session.id);
-    }
-
-    return jsonResponse({
-      result,
-      score: session.score,
-      streak: session.streak,
-      bestStreak: session.bestStreak,
-      questionsRemaining: session.totalQuestions - session.currentIndex,
-      finished: session.finished,
-      nextQuestion,
-    });
-  } catch (error) {
-    return jsonError((error as Error).message, HttpStatus.BadRequest);
-  }
+  return jsonResponse({
+    result: answered.result,
+    score: answered.session.score,
+    streak: answered.session.streak,
+    bestStreak: answered.session.bestStreak,
+    questionsRemaining: answered.session.totalQuestions - answered.session.currentIndex,
+    finished: answered.session.finished,
+    nextQuestion: answered.nextQuestion,
+  });
 }
 
 /**

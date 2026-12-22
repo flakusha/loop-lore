@@ -14,7 +14,7 @@
 import { describe, test, expect } from "bun:test";
 import { plugin } from "./plugin";
 import { handleStart, handleAnswer, handleCategories } from "./routes";
-import type { PluginContext, ToolDefinition } from "../../../../src/plugins/types";
+import type { PluginContext, ToolExecutionContext, ToolDefinition } from "../../../../src/plugins/types";
 
 const START_URL = "http://x/api/v1/trivia/start";
 const ANSWER_URL = "http://x/api/v1/trivia/answer";
@@ -171,5 +171,40 @@ describe("trivia tool copy vs route truth", () => {
       body: JSON.stringify({ answerIndex: 0 }),
     }));
     expect(missingSession!.status).toBe(400);
+  });
+
+  test("the tool answers through the session store that start filled", async () => {
+    const tool = collectTool();
+    const owner = { actorId: "u-tool" } as ToolExecutionContext;
+
+    const started = await tool.handler({ action: "start" }, owner);
+    const sessionId = (started.metadata as { sessionId: string }).sessionId;
+    expect(sessionId).toBeTruthy();
+
+    // A tool-started session is owned by the acting actor, like the route.
+    const foreign = await tool.handler(
+      { action: "answer", sessionId, answerIndex: 0 },
+      { actorId: "u-other" } as ToolExecutionContext,
+    );
+    expect(foreign.isError).toBe(true);
+
+    const answered = await tool.handler({ action: "answer", sessionId, answerIndex: 0 }, owner);
+    expect(answered.isError).toBeFalsy();
+    expect(answered.content).toContain("Score:");
+  });
+
+  test("the tool rejects fractional and negative answerIndex like the route", async () => {
+    const tool = collectTool();
+    for (const answerIndex of [0.5, -1]) {
+      const result = await tool.handler({ action: "answer", sessionId: "s", answerIndex });
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("non-negative integer");
+    }
+
+    const res = await handleAnswer(new Request(ANSWER_URL, {
+      method: "POST",
+      body: JSON.stringify({ sessionId: "s", answerIndex: 0.5 }),
+    }));
+    expect(res!.status).toBe(400);
   });
 });

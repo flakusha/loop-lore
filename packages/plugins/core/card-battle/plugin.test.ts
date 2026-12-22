@@ -164,4 +164,30 @@ describe("card-battle tool copy vs route truth", () => {
     expect(played.finished).toBe(false);
     expect(played.rounds).toHaveLength(1);
   });
+
+  test("the tool plays a card through the battle engine and returns the round", async () => {
+    const tool = collectTool();
+    const started = await tool.handler({ action: "start", difficulty: "medium" });
+    const state = (started.metadata as { state: CardBattleState }).state;
+
+    const played = await tool.handler({ action: "play", cardIndex: 0, combatAction: "attack", state });
+    expect(played.isError).toBeFalsy();
+    expect(played.content).toContain("HP:");
+    expect((played.metadata as { state: CardBattleState }).state.rounds).toHaveLength(1);
+  });
+
+  test("the tool and the route reject fractional and negative cardIndex", async () => {
+    const tool = collectTool();
+    for (const cardIndex of [0.5, -1]) {
+      const result = await tool.handler({ action: "play", cardIndex, combatAction: "attack", state: initBattle(100, "medium", 5) });
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("non-negative integer");
+
+      const res = await handlePlay(new Request(PLAY_URL, {
+        method: "POST",
+        body: JSON.stringify({ cardIndex, action: "attack", state: initBattle(100, "medium", 5) }),
+      }));
+      expect(res!.status).toBe(400);
+    }
+  });
 });

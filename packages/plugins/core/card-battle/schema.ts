@@ -25,7 +25,7 @@ const StartBody = Type.Object({
 
 /** Body of POST /api/v1/card-battle/play. */
 const PlayBody = Type.Object({
-  cardIndex: Type.Number(),
+  cardIndex: Type.Integer({ minimum: 0 }),
   action: Type.Union(COMBAT_ACTIONS.map((action) => Type.Literal(action))),
   state: Type.Record(Type.String(), Type.Unknown()),
 });
@@ -45,7 +45,7 @@ const START_MESSAGES: Record<string, string> = {
 
 /** Field-level messages for the play body. */
 const PLAY_MESSAGES: Record<string, string> = {
-  cardIndex: "cardIndex is required (number)",
+  cardIndex: "cardIndex must be a non-negative integer",
   action: `action must be one of: ${COMBAT_ACTIONS.join(", ")}`,
   state: "state is required — send back the state from /start or previous /play",
 };

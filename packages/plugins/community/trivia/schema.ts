@@ -23,7 +23,7 @@ const StartBody = Type.Object({
 /** Body of POST /api/v1/trivia/answer. */
 const AnswerBody = Type.Object({
   sessionId: Type.String(),
-  answerIndex: Type.Number(),
+  answerIndex: Type.Integer({ minimum: 0 }),
 });
 
 /** Resolved input of POST /api/v1/trivia/start — defaults applied. */
@@ -42,7 +42,7 @@ const START_MESSAGES: Record<string, string> = {
 /** Field-level messages for the answer body. */
 const ANSWER_MESSAGES: Record<string, string> = {
   sessionId: "sessionId is required",
-  answerIndex: "answerIndex is required (number)",
+  answerIndex: "answerIndex must be a non-negative integer",
 };
 
 /**
