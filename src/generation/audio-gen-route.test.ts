@@ -88,6 +88,13 @@ describe("handleAmbientGeneration", () => {
     expect(res.status,).toBe(401,);
   });
 
+  test("400s a non-object body instead of throwing", async () => {
+    for (const body of [null, "rain", 42, ["rain",],]) {
+      const res = await handleAmbientGeneration(body, db, ownerId,);
+      expect(res.status,).toBe(400,);
+    }
+  });
+
   test("400s on empty, over-long, or non-string tags", async () => {
     for (const tags of [[], new Array(9,).fill("rain",), [42,],]) {
       const res = await handleAmbientGeneration({ tags, }, db, ownerId,);

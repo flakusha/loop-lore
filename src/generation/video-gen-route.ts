@@ -25,7 +25,12 @@ import { parseDeferTarget, } from "./job-control";
 import { formatMinimaxPrompt, minimaxModeForWorkflow, } from "./minimax/prompt-format";
 import { preflightRequest, } from "./preflight";
 import { userApiKeyResolver, } from "./providers/user-api-key";
-import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat, } from "./route-guards";
+import {
+  cancelledGenerationResponse,
+  refuseIfStorageFull,
+  requireObjectBody,
+  resolveGenerationChat,
+} from "./route-guards";
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
 import type { VideoGenRequest, } from "./video-engine";
@@ -60,31 +65,26 @@ export async function handleVideoGeneration(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
-  if (typeof body !== "object" || body === null || Array.isArray(body,)) {
-    return Response.json({ error: "Request body must be a JSON object", status: 400, }, { status: 400, },);
-  }
-
+  const badBody = requireObjectBody(body,);
+  if (badBody) { return badBody; }
   const req = body as VideoGenBody;
 
-  // `workflow` names a library workflow. A graph object carries no name
-  // downstream, so it would render and bill the provider default instead of
-  // what the caller submitted.
+  // `workflow` is a workflow NAME here, never an inline graph: the provider
+  // loader resolves it by name, so an object would silently render the
+  // default workflow instead. Reject it at the boundary.
   if (req.workflow !== undefined && typeof req.workflow !== "string") {
     return Response.json({ error: "workflow must be a workflow name string", status: 400, }, { status: 400, },);
   }
 
-  // Numeric boundary validation: a malformed seconds/frames/width/height/
-  // steps/cfgScale/seed is a client error (400) before the quota gate and any
-  // provider dispatch — never a provider failure.
-  const bodyCheck = validateVideoGenNumericBody(body,);
-  if (!bodyCheck.ok) {
+  const numeric = validateVideoGenNumericBody(body,);
+  if (!numeric.ok) {
     return Response.json(
-      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { error: `invalid numeric fields: ${numeric.fields.join(", ",)}`, status: 400, },
       { status: 400, },
     );
   }
 
-  // Reject malformed structured input before any job is stored or a provider
+  // Reject a malformed LoRA payload before any job is stored or a provider
   // is submitted. Failure follows this route's existing 4xx envelope.
   const preflight = preflightRequest({ lora: req.lora, },);
 
@@ -108,8 +108,6 @@ export async function handleVideoGeneration(
   const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
   if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
-  const discard = registerDiscardOnCancel(resolvedChatId, "other",);
-
   const config = loadConfig();
   // Media generation is NSFW-capable: require the same base NSFW access
   // (global toggle, moderation state, age gate) as the chat/generation routes.
@@ -129,8 +127,8 @@ export async function handleVideoGeneration(
     },);
   }
 
-  // Normalize the defer target before the pin lookup and the MiniMax AUX
-  // conversion: an unacceptably scheduled request must not pay for either.
+  // Parse the defer target before any template, AUX or provider work: an
+  // unacceptable schedule must not pay for a request it will reject.
   const scheduledFor = parseDeferTarget(req.scheduledFor, Date.now(),);
   if (scheduledFor === undefined) {
     return Response.json(
@@ -297,6 +295,10 @@ export async function handleVideoGeneration(
   // Deadline: the slowest candidate's generationTimeout. The quota gate
   // above already rejected providers-less config, so max() never sees [].
   const generationTimeoutMs = Math.max(...requestProviders.map((provider,) => provider.generationTimeout ?? 0),);
+
+  // Register the chat cancel handle only after every refusal-prone check:
+  // a rejected request must not leave a side-effect entry behind.
+  const discard = registerDiscardOnCancel(resolvedChatId, "other",);
   if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   const jobId = randomUUID();

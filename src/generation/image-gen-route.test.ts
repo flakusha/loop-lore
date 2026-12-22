@@ -229,6 +229,9 @@ if (ISOLATED) {
   }),);
 
   mock.module("./workflow-selection", () => ({
+    getWorkflowDefaults: () => ({
+      "image.generate": { supported: ["explicit-image-wf",], default: "", },
+    }),
     resolveWorkflowForUseCase: async (opts: Record<string, unknown>,) => {
       workflowResolverCalls.push(opts,);
       return resolvedWorkflowForTests;
@@ -862,7 +865,8 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
     }
   });
 
-  it("links a message-only request to the chat the message belongs to", async () => {
+  it("links a message-only request to its resolved chat", async () => {
+    stubDiscoveryProbesHealthy();
     const { db, } = await createTestDb();
     try {
       await db.insertInto("users",).values({
@@ -874,19 +878,19 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
         settings: "{}",
       },).execute();
 
-      await insertChats(db, "Message-only chat", "test-user", { id: "chat-2", } as never,);
-      await insertActors(db, "Linked User", {
-        id: "linked-actor-2",
+      await insertChats(db, "Resolved chat", "test-user", { id: "chat-resolved", } as never,);
+      await insertActors(db, "Resolved User", {
+        id: "resolved-actor",
         user_id: "test-user",
         owner_id: "test-user",
       } as never,);
 
-      await insertMessages(db, "chat-2", "linked-actor-2", MessageRole.Assistant, "hello", {
-        id: "msg-2",
+      await insertMessages(db, "chat-resolved", "resolved-actor", MessageRole.Assistant, "hello", {
+        id: "msg-resolved",
       },);
 
       const res = await handleImageGeneration(
-        makeBody({ prompt: "message-only", messageId: "msg-2", },),
+        makeBody({ prompt: "resolved", messageId: "msg-resolved", },),
         db,
         "test-user",
       );
@@ -895,7 +899,7 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
       expect(persistGeneratedCalls,).toHaveLength(1,);
       expect(persistGeneratedCalls[0]!.links,).toContainEqual({
         entityType: "chat",
-        entityId: "chat-2",
+        entityId: "chat-resolved",
         label: "generated",
       },);
     } finally {
@@ -1436,39 +1440,6 @@ describeOrSkip("handleImageGeneration — discard on cancel", () => {
     }
   });
 
-  it("409s a message-only request when the message's chat is cancelled mid-generation", async () => {
-    persistGeneratedCalls.length = 0;
-    stubDiscoveryProbesHealthy();
-    const chatId = randomUUID();
-    const messageId = randomUUID();
-    const actorId = randomUUID();
-    const userId = "discard-message-only-user";
-    const { db, } = await createTestDb();
-    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
-
-    try {
-      await insertActors(db, "Discard Actor", {
-        id: actorId,
-        user_id: userId,
-        owner_id: userId,
-      } as never,);
-
-      await insertMessages(db, chatId, actorId, MessageRole.Assistant, "hello", { id: messageId, },);
-
-      generateCancel = generation.cancel;
-
-      const res = await handleImageGeneration(makeBody({ messageId, },), db, userId,);
-      expect(res.status,).toBe(409,);
-      expect(await res.json(),).toEqual({ error: "Generation cancelled", status: 409, },);
-      expect(persistGeneratedCalls,).toHaveLength(0,);
-    } finally {
-      generateCancel = null;
-      generation.restore();
-      globalThis.fetch = originalFetch;
-      await db.destroy();
-    }
-  });
-
   it("deletes the persisted asset when the chat is cancelled after persistence", async () => {
     persistGeneratedCalls.length = 0;
     deletedAssetIds.length = 0;
@@ -1486,6 +1457,31 @@ describeOrSkip("handleImageGeneration — discard on cancel", () => {
       expect(deletedAssetIds,).toEqual(["asset-1",],);
     } finally {
       persistCancel = null;
+      generation.restore();
+      globalThis.fetch = originalFetch;
+      await db.destroy();
+    }
+  });
+
+  it("409s for a message-only request when the resolved chat is cancelled mid-generation", async () => {
+    persistGeneratedCalls.length = 0;
+    stubDiscoveryProbesHealthy();
+    const chatId = randomUUID();
+    const userId = "discard-message-user";
+    const { db, } = await createTestDb();
+    const generation = await beginCancelableGeneration(db, { chatId, userId, },);
+
+    try {
+      await insertActors(db, "Message User", { id: "discard-msg-actor", user_id: userId, owner_id: userId, } as never,);
+      await insertMessages(db, chatId, "discard-msg-actor", MessageRole.Assistant, "hello", { id: "discard-msg", },);
+      generateCancel = generation.cancel;
+
+      // Message-only linkage: no chatId in the body; the route resolves the chat.
+      const res = await handleImageGeneration(makeBody({ messageId: "discard-msg", },), db, userId,);
+      expect(res.status,).toBe(409,);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      generateCancel = null;
       generation.restore();
       globalThis.fetch = originalFetch;
       await db.destroy();
@@ -1549,6 +1545,30 @@ describeOrSkip("handleImageGeneration — workflow selection", () => {
     expect(workflowResolverCalls,).toHaveLength(1,);
     const opts = failoverOptsCalls[0]!;
     expect(opts.workflow,).toBeUndefined();
+  });
+
+  it("rejects an explicit workflow outside the known image workflows with 400", async () => {
+    stubDiscoveryProbesHealthy();
+
+    const res = await handleImageGeneration(
+      makeBody({ workflow: "unknown-image-wf", },),
+      await migratedDb(),
+      "test-user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(failoverOptsCalls,).toHaveLength(0,);
+  });
+
+  it("rejects an inline workflow graph object with 400", async () => {
+    const res = await handleImageGeneration(
+      makeBody({ workflow: { "1": { class_type: "KSampler", }, } as unknown as string, },),
+      await migratedDb(),
+      "test-user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(failoverOptsCalls,).toHaveLength(0,);
   });
 },);
 

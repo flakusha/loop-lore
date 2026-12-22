@@ -116,8 +116,6 @@ export interface ComfyUIClientOptions {
   clientId?: string;
   /** Optional progress sink; events are already filtered to this client's prompt. */
   onProgress?: (event: ComfyUIProgressEvent,) => void;
-  /** Caller cancel signal — ends every wait this client starts immediately. */
-  signal?: AbortSignal;
 }
 
 /** */
@@ -128,7 +126,6 @@ export class ComfyUIClient {
   private apiKey?: string;
   private clientId?: string;
   private onProgress?: (event: ComfyUIProgressEvent,) => void;
-  private signal?: AbortSignal;
 
   /**
    * @param options - client options (baseUrl, timeout, poll interval, credential)
@@ -141,7 +138,6 @@ export class ComfyUIClient {
     this.apiKey = options.apiKey;
     this.clientId = options.clientId;
     this.onProgress = options.onProgress;
-    this.signal = options.signal;
 
     const validated = validateProviderUrl(this.baseUrl,);
     if (!validated.ok) {
@@ -196,12 +192,14 @@ export class ComfyUIClient {
    * Wait for workflow completion with polling.
    * @param promptId - the prompt_id from submitWorkflow
    * @param timeoutMs - max wait time in ms (overrides client timeout)
+   * @param cancel - abort signal / cancel probe so Stop interrupts the wait
    * @returns list of generated image filenames
-   * @throws {Error} When execution reports failure or the deadline elapses first.
+   * @throws {Error} When execution reports failure, is cancelled, or the deadline elapses first.
    */
   async waitForFiles(
     promptId: string,
     timeoutMs?: number,
+    cancel?: { signal?: AbortSignal; isCancelled?: () => boolean },
   ): Promise<{ kind: ComfyUIOutputKind; file: ComfyUIOutputFile }[]> {
     const progress = this.clientId
       ? subscribeProgress({
@@ -218,7 +216,8 @@ export class ComfyUIClient {
         timeoutMs: timeoutMs ?? this.timeout,
         pollIntervalMs: this.pollIntervalMs,
         apiKey: this.apiKey,
-        signal: this.signal,
+        signal: cancel?.signal,
+        isCancelled: cancel?.isCancelled,
       },);
     } finally {
       progress?.close();

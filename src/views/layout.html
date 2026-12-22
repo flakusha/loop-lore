@@ -76,7 +76,7 @@
   </head>
   <body x-data="app()">
     <!-- Toast container (fixed, outside layout) -->
-    <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="false" role="region" aria-label='{{{t("navigation.notifications")}}}'></div>
+    <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="false" role="region" aria-label='{{{t("accessibility.notifications")}}}'></div>
 
     <!-- Browser PTY terminal panel (epic-browser-editor-support, approach B).
          Hidden until an approach-A anchor (or openWebTerminal) opens it; xterm
@@ -610,7 +610,7 @@
            can never be clicked (BUG-notification-bell-covers-header-actions). */
         .main-header .actions { padding-right: 3.4rem; }
       </style>
-      <button type="button" class="notification-bell-btn" :aria-expanded="open.toString()" @click="toggle()" aria-label='{{{t("navigation.notifications")}}}'>
+      <button type="button" class="notification-bell-btn" :aria-expanded="open.toString()" @click="toggle()" aria-label='{{{t("accessibility.notifications")}}}'>
         <span class="notification-bell__icon">🔔</span>
         <span class="notification-bell__badge" x-show="unreadCount > 0" x-text="unreadCount"></span>
       </button>

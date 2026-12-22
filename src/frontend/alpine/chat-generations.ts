@@ -56,6 +56,12 @@ const SSE_MAX_RECONNECT_ATTEMPTS = 5;
 const sseReconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let nextSseConnectToken = 0;
 const sseConnectTokens = new Map<string, number>();
+// Live generation stream per chat, so cancelling one chat never closes
+// another chat stream.
+const generationStreams = new Map<string, EventSource>();
+// Chat that opened each stream; the shared `_generationEventSource` is only a
+// display handle.
+const generationStreamOwners = new WeakMap<EventSource, string>();
 
 // Harness-cancel seam (TASK-harness-turn-cancel): Lane A route
 // `POST /api/v1/harness/turns/:turnId/cancel`, body
@@ -66,9 +72,6 @@ const harnessTurnCancelUrl = (turnId: string,) => `/api/v1/harness/turns/${encod
 
 /** In-flight harness turn id per chat, learned from `harness-turn-started` frames. */
 const activeHarnessTurnIds = new Map<string, string>();
-
-/** Chat owning the currently open generation EventSource. */
-let generationEventSourceChatId: string | null = null;
 
 /** Session-scoped replay cursor key for a chat's generation stream. */
 const sseSeqKey = (chatId: string,) => `loop-lore:gen:chat:${chatId}:lastSeq`;
@@ -119,9 +122,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
    */
   connectGenerationSSE(chatId: string,) {
     cancelSseReconnect(chatId,);
-    if (this._generationEventSource) {
-      this._generationEventSource.close();
-    }
+    const priorStream = generationStreams.get(chatId,);
+    if (priorStream) { priorStream.close(); }
 
     this.isGenerating = true;
 
@@ -243,8 +245,9 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
     function open(): void {
       const es = new EventSource(url,);
+      generationStreams.set(chatId, es,);
+      generationStreamOwners.set(es, chatId,);
       self._generationEventSource = es;
-      generationEventSourceChatId = chatId;
 
       es.addEventListener("stream-update", (event: MessageEvent,) => {
         if (isStale() || self._generationEventSource !== es) { return; }
@@ -510,24 +513,29 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       // SSE locally; the server-side abort stops token emission. Stream
       // buffers are left intact so the partial bubble stays visible until
       // the next message load renders the persisted draft.
-      //
-      // Per-chat cleanup stays keyed to the cancelled chat, but the shared
-      // stream state below belongs to whichever chat is active now: a switch
-      // during the awaits above must not tear down the new chat's stream.
       activeHarnessTurnIds.delete(chatId,);
       cancelSseReconnect(chatId,);
       sseConnectTokens.delete(chatId,);
       clearSseLastSeq(chatId,);
 
-      if (this.activeChat === chatId) {
-        this.isGenerating = false;
-        this.activeAttemptId = null;
+      // Close and clear only the cancelled chat's own stream. The shared
+      // fields are display state for the active chat, so after A -> B -> A
+      // they may belong to B: an unowned handle is the legacy single-stream
+      // shape and still treated as the cancelled chat's.
+      const ownedStream = generationStreams.get(chatId,);
+      if (ownedStream) {
+        ownedStream.close();
+        generationStreams.delete(chatId,);
       }
 
-      if (generationEventSourceChatId === chatId) {
-        this._generationEventSource?.close();
+      const sharedStream = this._generationEventSource;
+      const sharedOwner = sharedStream ? generationStreamOwners.get(sharedStream,) : undefined;
+      const sharedIsCancelledChat = !sharedStream || sharedOwner === undefined || sharedOwner === chatId;
+      if (this.activeChat === chatId && sharedIsCancelledChat) {
+        this.isGenerating = false;
+        this.activeAttemptId = null;
+        sharedStream?.close();
         this._generationEventSource = null;
-        generationEventSourceChatId = null;
       }
     }
   },
@@ -563,11 +571,13 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
    */
   _cleanupSSE() {
     if (this._generationEventSource) {
+      const owner = generationStreamOwners.get(this._generationEventSource,);
+      if (owner && generationStreams.get(owner,) === this._generationEventSource) {
+        generationStreams.delete(owner,);
+      }
       this._generationEventSource.close();
       this._generationEventSource = null;
     }
-
-    generationEventSourceChatId = null;
 
     this._streamToolCalls = [];
     this._streamContent = "";

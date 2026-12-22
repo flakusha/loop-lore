@@ -21,6 +21,7 @@
  */
 import { getStore, } from "../async/store-registry";
 import type { VideoProviderConfig, } from "../config/schema";
+import { getChildLogger, } from "../logger";
 import type { VideoGenRequest, } from "./video-engine";
 import { journalVideoJob, releaseVideoJob, } from "./video-job-record";
 
@@ -74,6 +75,20 @@ export interface VideoJob {
 /** In-memory job store. */
 const videoJobs = new Map<string, VideoJob>();
 
+/** Best-effort cancel of an evicted pending job; never throws. */
+function cancelEvictedJob(job: VideoJob,): void {
+  const warn = (error: unknown,): void => {
+    getChildLogger("video-jobs",)?.warn("evicted video job cancel failed", { jobId: job.id, error: String(error,), },);
+  };
+
+  try {
+    const pending = job.cancel?.();
+    if (pending instanceof Promise) { pending.catch(warn,); }
+  } catch (error) {
+    warn(error,);
+  }
+}
+
 /**
  * Evict down to the cap after an insert: oldest settled first, oldest
  * pending only when nothing settled remains.
@@ -92,6 +107,14 @@ function evictPastCap(): void {
     if (victim === undefined) {
       victim = videoJobs.keys().next().value;
       if (victim === undefined) { return; }
+    }
+
+    const evicted = videoJobs.get(victim,);
+    if (evicted?.status === "pending") {
+      // Cancel before dropping when the job has a cancel closure (IVSS runs).
+      // The chat render closure is not reachable from here: it notices the
+      // eviction through the getVideoJob re-check before persisting.
+      cancelEvictedJob(evicted,);
     }
 
     videoJobs.delete(victim,);

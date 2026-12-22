@@ -83,6 +83,19 @@ export interface DiscardOnCancelHandle {
   readonly signal: AbortSignal;
 }
 
+/**
+ * True when the chat's current active attempt has been aborted (chat Stop).
+ * Deferred/restored jobs hold the submit-time handle, so this is how a later
+ * Stop reaches them without re-registering a side-effect entry.
+ * @param chatId - chat the job belongs to
+ * @returns whether the current attempt for that chat is aborting
+ */
+export function isActiveAttemptAborted(chatId: string | undefined,): boolean {
+  const attemptId = chatId ? getActiveAttemptId(chatId,) : undefined;
+  if (!attemptId) { return false; }
+  return activeGenerations.get(attemptId,)?.abortController.signal.aborted === true;
+}
+
 const neverAbortSignal = (): AbortSignal => new AbortController().signal;
 
 export const NEVER_DISCARDED: DiscardOnCancelHandle = {

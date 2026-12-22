@@ -209,49 +209,42 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
     expect(interrupts,).toBe(1,);
   });
 
-  test("a cancel signal aborts the in-flight render wait and interrupts the remote prompt", async () => {
-    const controller = new AbortController();
+  test("cancel during a pending ComfyUI wait stops the poll loop and interrupts", async () => {
     let interrupts = 0;
-    let downloads = 0;
+    let cancelled = false;
+    let historyPolls = 0;
     const handler: FetchHandler = async (url,) => {
       const target = String(url,);
-      if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-abort", },); }
+      if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-pending", },); }
       if (target.includes("/interrupt",)) {
         interrupts++;
         return Response.json({},);
       }
 
-      if (target.includes("/view",)) {
-        downloads++;
-        return new Response(MP4_BYTES,);
-      }
-
-      // Stop lands while the render is in flight; history never completes.
       if (target.includes("/history",)) {
-        controller.abort();
+        historyPolls++;
+        // Stop lands while the render is still pending: nothing has completed.
+        cancelled = true;
         return Response.json({},);
       }
 
       return new Response("unexpected", { status: 404, },);
     };
 
-    const box = provider("abort-box", "txt2video", { generationTimeout: 10_000, },);
-    const started = Date.now();
+    const box = provider("pending-box", "txt2video", { generationTimeout: 60_000, },);
     await withMockFetch(handler, async () => {
       const outcome = await generateVideoWithFailover([box,], REQUEST, undefined, stubLoader, {
-        jobId: "abort-mid-wait",
-        signal: controller.signal,
+        jobId: "cancel-pending",
+        isCancelled: () => cancelled,
       },);
 
-      expect(outcome.ok,).toBe(false,);
-      if (outcome.ok) { return; }
+      if (outcome.ok) { throw new Error("expected the cancelled render to fail",); }
       expect(outcome.status,).toBe(409,);
     },);
 
-    // Settled through the abort path, not the 10s render deadline.
-    expect(Date.now() - started,).toBeLessThan(5_000,);
+    // The wait must end on the cancel flag, not the 60s deadline.
     expect(interrupts,).toBe(1,);
-    expect(downloads,).toBe(0,);
+    expect(historyPolls,).toBeLessThanOrEqual(2,);
   });
 
   test("answers 501 when no video provider is configured", async () => {

@@ -307,7 +307,7 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement, targetId 
     const removeFlag = document.querySelector<HTMLInputElement>("#char-voice-remove",);
     if (removeFlag) { removeFlag.value = ""; }
     const hint = document.querySelector<HTMLElement>(`#${targetId}-hint`,);
-    if (hint) { hint.textContent = t("toasts.voiceSelectedApply", { name: file.name, },); }
+    if (hint) { hint.textContent = t("toasts.voiceSelected", { name: file.name, },); }
     showToast("success", t("toasts.voiceUploadedApply",),);
   } catch {
     showToast("error", t("toasts.voiceUploadFailed",),);
@@ -319,13 +319,13 @@ globalThis.clearVoiceSample = function() {
   if (hidden) { hidden.value = ""; }
   const flag = document.querySelector<HTMLInputElement>("#char-voice-remove",);
   if (flag) { flag.value = "1"; }
-  showToast("info", "Voice sample removed — save to apply",);
+  showToast("info", t("toasts.voiceRemovedApply",),);
 };
 
 globalThis.pickCharacterAvatar = function() {
   globalThis.openAssetPicker({
     accept: "image",
-    title: "Choose from gallery",
+    title: t("common.chooseFromGallery",),
     onSelect: (asset,) => {
       const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
       if (hidden) { hidden.value = asset.id; }

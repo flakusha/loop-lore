@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { seedDefaults, } from "../../admin/config";
 import { logEntryEnvelope, } from "../../db/log-entries";
 import type { DB, } from "../../db/schema";
 import { seedDefaultActors, } from "../../db/seed";
@@ -33,6 +34,8 @@ const log = (): ReturnType<ReturnType<typeof getLogger>["child"]> =>
  * Not every table in `DB` belongs in this list: framework tables
  * (`system_config`, `data_migrations`, `plugin_state`, `telemetry_events`,
  * quest/rpg state, etc.) are intentionally preserved across a factory reset.
+ * `log_entries` is deliberately excluded too: the audit trail (including the
+ * pre-action factory-reset row) must survive the wipe.
  */
 const TABLE_LIST: readonly (keyof DB)[] = [
   "sessions",
@@ -73,9 +76,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
   /**
    * @param message
    * @param action
-   * @param userId
+   * @param actor
    */
-  async function audit(message: string, action: string, userId: string,): Promise<void> {
+  async function audit(message: string, action: string, actor: string | null,): Promise<void> {
     try {
       await db
         .insertInto("log_entries",)
@@ -89,12 +92,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },)
         .execute();
     } catch (error) {
-      log().error({
-        message: "Audit log write failed — the action still proceeds",
-        action,
-        userId,
-        error: String(asError(error,),),
-      },);
+      // Never crash the destructive action, but never fail silently either:
+      // action + actor are what an investigation needs.
+      log().error("Audit log write failed", asError(error,), { action, actor, },);
     }
   }
 
@@ -104,7 +104,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/audit/purge`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "PURGE") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -113,7 +113,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("Audit log purge requested", "purge-audit", userId,);
+            await audit("Audit log purge requested", "purge-audit", requestAuth(ctx,).userId,);
             await db.deleteFrom("log_entries",).execute();
             return jsonResponse({ purged: true, },);
           },);
@@ -131,7 +131,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/settings/reset`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "RESET") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -140,12 +140,21 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("System settings reset requested", "reset-settings", userId,);
-            const { seedDefaults, } = await import("../../admin/config");
-            await db.transaction().execute(async (trx,) => {
-              await trx.deleteFrom("system_config",).execute();
-              await seedDefaults(trx, config,);
-            },);
+            await audit("System settings reset requested", "reset-settings", requestAuth(ctx,).userId,);
+            try {
+              // One transaction: a failed seed must not leave an empty config table.
+              await db.transaction().execute(async (trx,) => {
+                await trx.deleteFrom("system_config",).execute();
+                await seedDefaults(trx, config,);
+              },);
+            } catch (error) {
+              log().error("System settings reset failed", asError(error,),);
+              return jsonError({
+                message: "System settings reset failed",
+                status: HttpStatus.InternalServerError,
+                code: ErrorCode.ServerError,
+              },);
+            }
 
             return jsonResponse({ reset: true, },);
           },);
@@ -163,7 +172,7 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       .post(
         `${prefix}/admin/factory-reset`,
         async (ctx,) => {
-          return withPermissionAuth(requestAuth(ctx,), "admin.system", async (userId,) => {
+          return withPermissionAuth(requestAuth(ctx,), "admin.system", async () => {
             if (ctx.body.confirmation !== "DELETE ALL") {
               return jsonError({
                 message: requestAuth(ctx,).t?.("admin.invalidConfirmation",) ?? "Confirmation string mismatch",
@@ -172,10 +181,9 @@ export function dangerZoneRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await audit("Factory reset requested", "factory-reset", userId,);
-            // Errors propagate to the route handler boundary, where they are
-            // translated to a 500 response with a logged cause. The DB call
-            // itself never swallows an error.
+            await audit("Factory reset requested", "factory-reset", requestAuth(ctx,).userId,);
+            // Wipe + re-seed in ONE transaction: if seeding fails, the wipe rolls
+            // back instead of leaving the instance with no admin and no defaults.
             try {
               await db.transaction().execute(async (trx,) => {
                 for (const table of TABLE_LIST) {

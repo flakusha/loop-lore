@@ -43,14 +43,13 @@ import { type ImageTemplatePayload, parseTemplatePayload, } from "./template-typ
 
 import { setAssetAsChatBackground, } from "../routes/chat-backgrounds/service";
 
-import { resolveWorkflowForUseCase, } from "./workflow-selection";
+import { getWorkflowDefaults, resolveWorkflowForUseCase, } from "./workflow-selection";
 
 import { validateImageGenNumericBody, } from "./image-gen-body";
-
-import { asError, } from "../utils";
-
 import { draftImagePrompt, } from "./image-prompt-draft";
 import type { DetailLevel, SdGenMode, } from "./prompt-templates/types";
+
+import { asError, } from "../utils";
 
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
@@ -326,6 +325,12 @@ export async function handleImageGeneration(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
+  // An inline workflow graph is not supported on the image boundary: the
+  // engine would look the object up as a workflow filename and fail 502.
+  if (req.workflow !== undefined && typeof req.workflow !== "string") {
+    return Response.json({ error: "workflow must be a workflow name", status: 400, }, { status: 400, },);
+  }
+
   // Numeric boundary validation: a malformed width/height/n/steps/cfgScale/
   // seed is a client error (400) before the quota gate and provider dispatch —
   // never a 502 provider failure or a silent zero-image run.
@@ -387,8 +392,6 @@ export async function handleImageGeneration(
       status: 409,
     },);
   }
-
-  const discard = registerDiscardOnCancel(resolvedChatId, "image-queue",);
 
   // FEAT-065-IMG: a user template renders the final prompt from {{variables}}
   // when provided; the raw `prompt` field is then optional.
@@ -565,6 +568,28 @@ export async function handleImageGeneration(
 
   if (quotaRefusal) { return quotaRefusal; }
 
+  // An explicit workflow name is a boundary input: validate it against the
+  // image defaults + configured ComfyUI workflows so a typo is a 400, not a
+  // provider 502 from the loader. Provider workflows are included regardless
+  // of purpose (listSdProviders orders but does not exclude); image.edit
+  // registry templates belong to the separate image-edit route.
+  if (req.workflow !== undefined) {
+    const allowed = new Set([
+      ...getWorkflowDefaults()["image.generate"].supported,
+      ...configuredSd.map((provider,) => provider.workflow).filter(
+        (id,): id is string => typeof id === "string" && id.length > 0,
+      ),
+    ],);
+
+    if (!allowed.has(req.workflow,)) {
+      return Response.json({ error: "unsupported workflow: " + req.workflow, status: 400, }, { status: 400, },);
+    }
+  }
+
+  // Registered only after every refusal-prone check: an early 400/403/404/409/501
+  // must not leave a side-effect job in the active attempt map.
+  const discard = registerDiscardOnCancel(resolvedChatId, "image-queue",);
+
   const links = [
     ...(req.messageId
       ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
@@ -689,7 +714,8 @@ export async function handleImageGeneration(
   const avatarIds = bound ?? [];
 
   // Persist the first generated image as the chat's active background when
-  // requested. Requires `chatId` (authorized above); otherwise a no-op.
+  // requested. Deliberately scoped to an explicit `chatId`, not the
+  // message-linked `resolvedChatId`: a background write is opt-in per chat.
   if (req.setAsChatBackground && req.chatId && persisted.length > 0) {
     await setAssetAsChatBackground({
       database: db,

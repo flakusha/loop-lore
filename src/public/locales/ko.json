@@ -1,5 +1,6 @@
 {
   "common": {
+    "chooseFromGallery": "Choose from gallery",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -1072,6 +1073,8 @@
     "searchCharacters": "Search characters...",
     "switchToGrid": "Switch to grid view",
     "switchToList": "Switch to list view",
+    "exportAll": "Export All",
+    "newCharacter": "+ New",
     "sourceUpdateTitle": "소스 업데이트",
     "sourceUpdateCheckButton": "업데이트 확인",
     "sourceUpdateChecking": "확인 중...",
@@ -1525,7 +1528,8 @@
     "search": "검색",
     "help": "도움말",
     "userAvatar": "User avatar",
-    "toggleSidebar": "Toggle sidebar"
+    "toggleSidebar": "Toggle sidebar",
+    "notifications": "Notifications"
   },
   "tooltips": {
     "viewChats": "채팅 보기",
@@ -1735,6 +1739,9 @@
     "description": "Description",
     "advanceBy": "Advance by",
     "advanceProgress": "Advance Progress",
+    "progress": "Progress",
+    "created": "Created",
+    "pageOf": "Page {page} of {total}",
     "typeTime": "Time",
     "typeCollection": "Collection",
     "typeDestruction": "Destruction",
@@ -2063,7 +2070,8 @@
     "modelPlaceholder": "Leave blank to inherit from chat defaults",
     "maxTokensOverride": "Max Tokens Override",
     "maxTokensPlaceholder": "Leave blank to inherit",
-    "temperatureOverride": "Temperature Override"
+    "temperatureOverride": "Temperature Override",
+    "tuningOverrides": "Tuning Overrides"
   },
   "messages": {
     "invalidVariantIndex": "Invalid variant index",
@@ -2510,6 +2518,11 @@
     "avatarUploadFailed": "Avatar upload failed",
     "avatarUploadedApply": "Avatar uploaded — save to apply",
     "avatarClearedApply": "Avatar cleared — save to apply",
+    "voiceMustBeAudio": "Voice sample must be an audio file",
+    "voiceUploadFailed": "Voice sample upload failed",
+    "voiceUploadedApply": "Voice sample uploaded — save to apply",
+    "voiceRemovedApply": "Voice sample removed — save to apply",
+    "voiceSelected": "Selected: {name} — attach on save",
     "assetUnlinked": "Asset unlinked",
     "failedUnlinkAsset": "Failed to unlink asset",
     "characterDetailUnavailable": "Character detail unavailable",
@@ -3546,5 +3559,55 @@
     "uploadDone": "Document indexed.",
     "history": "History",
     "noHistory": "No query history is stored."
+  },
+
+  "config": {
+    "saved": "Saved",
+    "loading": "Loading configuration..."
+  },
+
+  "ivss": {
+    "title": "IVSS Authoring",
+    "working": "Working…",
+    "scenarios": "Scenarios",
+    "scenario": "Scenario",
+    "chooseScenario": "Choose a scenario…",
+    "newScenario": "New scenario",
+    "worldId": "World id",
+    "titleLabel": "Title",
+    "createScenario": "Create scenario",
+    "newScene": "New scene",
+    "mode": "Mode",
+    "durationFrames": "Duration frames",
+    "fps": "FPS",
+    "locationId": "Location id",
+    "seed": "Seed",
+    "addScene": "Add scene",
+    "newShot": "New shot",
+    "scene": "Scene",
+    "chooseScene": "Choose a scene…",
+    "startMs": "Start ms",
+    "endMs": "End ms",
+    "description": "Description",
+    "cutType": "Cut type",
+    "addShot": "Add shot",
+    "newFragment": "New fragment",
+    "shotOptional": "Shot (optional)",
+    "none": "None",
+    "operation": "Operation",
+    "workflowId": "Workflow id",
+    "workflowHash": "Workflow hash",
+    "transition": "Transition",
+    "promptSnapshot": "Prompt snapshot",
+    "addFragment": "Add fragment",
+    "sceneTree": "Scene tree",
+    "order": "order",
+    "end": "end",
+    "moveSceneUp": "Move scene up",
+    "moveSceneDown": "Move scene down",
+    "moveShotUp": "Move shot up",
+    "moveShotDown": "Move shot down",
+    "moveFragmentUp": "Move fragment up",
+    "moveFragmentDown": "Move fragment down"
   }
 }

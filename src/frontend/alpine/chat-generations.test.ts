@@ -1206,6 +1206,46 @@ describeOrSkip("cancelGeneration", () => {
     expect(sessionStore.getItem("loop-lore:gen:chat:chat-2:lastSeq",),).toBe("3",);
   });
 
+  test("leaves the switched-to chat stream state intact when the user switches chats mid-request", async () => {
+    stubGlobals(null,);
+    const host = genHost();
+    const bStream = new FakeEventSource("/api/v1/generation/stream/chat-2",);
+    genHandler = () => {
+      host.activeChat = "chat-2";
+      host.isGenerating = true;
+      host.activeAttemptId = "b-attempt";
+      host._generationEventSource = bStream;
+      return jsonRes({ ok: true, },);
+    };
+
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(host.isGenerating,).toBe(true,);
+    expect(host.activeAttemptId,).toBe("b-attempt",);
+    expect(bStream.closed,).toBe(false,);
+    expect(host._generationEventSource,).toBe(bStream,);
+  });
+
+  test("does not tear down another chat stream after switching A -> B -> A", async () => {
+    stubGlobals(null,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const aStream = FakeEventSource.instances[0]!;
+    host.activeChat = "chat-2";
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-2",);
+    const bStream = FakeEventSource.instances[1]!;
+    host.isGenerating = true;
+    host.activeAttemptId = "b-attempt";
+    host.activeChat = "chat-1";
+    genHandler = () => jsonRes({ ok: true, },);
+
+    await chatGenerations.cancelGeneration!.call(asState(host,),);
+    expect(aStream.closed,).toBe(true,);
+    expect(bStream.closed,).toBe(false,);
+    expect(host.isGenerating,).toBe(true,);
+    expect(host.activeAttemptId,).toBe("b-attempt",);
+    expect(host._generationEventSource,).toBe(bStream,);
+  });
+
   test("leaves the newly active chat's stream untouched when the user switches mid-cancel", async () => {
     stubGlobals(null,);
     const host = genHost();

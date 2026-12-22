@@ -798,7 +798,8 @@ describe("focus.ts logic (fake DOM)", () => {
         triggerFile: "components/chat/chat-header.html",
       },
       { file: "views/layout.html", trap: "open", },
-      { file: "views/personas.html", trap: "$store.ui.showPersonaForm", },
+      { file: "views/personas.html", trap: "$store.ui.showPersonaForm", returnTestId: "create-persona", },
+      { file: "views/world-detail.html", trap: "showCreate", returnTestId: "create-timeline", },
       { file: "components/chat/input-area.html", trap: "_emojiPickerOpen", returnTestId: "emoji-picker-button", },
       {
         file: "components/chat/party-split-panel.html",

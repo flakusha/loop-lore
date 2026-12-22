@@ -49,7 +49,7 @@
         <template x-if="worldId">
           <div style="padding: var(--space-6)">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4)">
-              <h2 style="font-size: 18px; font-weight: 600" x-text="worldName || 'Quests'"></h2>
+              <h2 style="font-size: 18px; font-weight: 600" x-text="worldName || t('quests.title')"></h2>
               <button class="btn btn-primary btn-sm" @click="showCreateForm = true">{{{t("quests.newQuest")}}}</button>
             </div>
 
@@ -127,7 +127,9 @@
                   <button class="btn btn-secondary btn-xs" @click="showCreateForm = false">
                     {{{t("common.cancel")}}}
                   </button>
-                  <button class="btn btn-primary btn-xs" @click="createQuest()">{{{t("common.create")}}}</button>
+                  <button class="btn btn-primary btn-xs" @click="createQuest()" data-testid="create-quest-submit">
+                    {{{t("common.create")}}}
+                  </button>
                 </div>
               </div>
             </div>
@@ -143,71 +145,76 @@
               <div>
                 <div x-show="quests.length === 0" class="empty-state" style="padding: var(--space-8)">
                   <div class="title">{{{t("quests.noQuestsFound")}}}</div>
-                  <div class="description">Create a quest to start an adventure.</div>
+                  <div class="description">{{{t("quests.createQuestHint")}}}</div>
                 </div>
                 <div style="display: grid; gap: var(--space-3)">
                   <template x-for="q in quests" :key="q.id">
                     <div style="padding: var(--space-4); background: var(--bg-secondary, #f8f9fa); border-radius: 6px; border: 1px solid var(--border-default, #e9ecef)">
+                      <div
                       <button
                         type="button"
                         style="display: block; width: 100%; text-align: left; background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer"
                         :aria-expanded="expandedQuest === q.id"
+                        :aria-controls="quest-edit- + q.id"
                         @click="expandQuest(q.id)"
                         data-testid="quest-card-toggle"
                       >
                         <div style="display: flex; justify-content: space-between; align-items: flex-start">
-                          <div style="flex: 1">
-                            <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1)">
-                              <strong style="font-size: 15px" x-text="q.name"></strong>
-                              <span
-                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef)"
-                                x-text="q.type"
-                              ></span>
-                              <span
-                                x-show="q.category"
-                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #f0f0f0); border: 1px solid var(--border-default, #e9ecef)"
-                                x-text="q.category"
-                              ></span>
-                              <span
-                                style="font-size: 10px; padding: 1px 5px; border-radius: 3px"
-                                :style="{background: q.status === 'active' ? '#28a74522' : '#6c757d22', color: q.status === 'active' ? '#28a745' : '#6c757d'}"
-                                x-text="q.status"
-                              ></span>
-                            </div>
+                        <div style="flex: 1">
+                          <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1)">
+                            <strong style="font-size: 15px" x-text="q.name"></strong>
+                            <span
+                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #fff); border: 1px solid var(--border-default, #e9ecef)"
+                              x-text="q.type"
+                            ></span>
+                            <span
+                              x-show="q.category"
+                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--bg-tertiary, #f0f0f0); border: 1px solid var(--border-default, #e9ecef)"
+                              x-text="q.category"
+                            ></span>
+                            <span
+                              style="font-size: 10px; padding: 1px 5px; border-radius: 3px"
+                              :style="{background: q.status === 'active' ? '#28a74522' : '#6c757d22', color: q.status === 'active' ? '#28a745' : '#6c757d'}"
+                              x-text="q.status"
+                            ></span>
+                          </div>
+                          <div
+                            style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-2)"
+                            x-text="q.description || t('quests.noDescription')"
+                          >
+                          </div>
+                          <div style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
+                            <span x-text="t('quests.priority') + ': ' + q.priority"></span>
+                            <span
+                              x-text="t('quests.progress') + ': ' + (q.progress ?? 0) + '/' + (q.target ?? 0)"
+                            ></span>
+                            <span x-text="t('quests.created') + ': ' + formatDate(q.created_at)"></span>
+                          </div>
+                          <div style="height: 4px; background: var(--border-default, #e9ecef); border-radius: 2px; overflow: hidden">
                             <div
-                              style="font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-2)"
-                              x-text="q.description || 'No description'"
+                              style="height: 100%; background: #28a745; border-radius: 2px; transition: width 0.3s"
+                              :style="{width: progressPct(q) + '%'}"
                             >
                             </div>
-                            <div style="display: flex; gap: var(--space-4); font-size: 11px; color: var(--text-secondary); margin-bottom: var(--space-2)">
-                              <span x-text="'Priority: ' + q.priority"></span>
-                              <span x-text="'Progress: ' + (q.progress ?? 0) + '/' + (q.target ?? 0)"></span>
-                              <span x-text="'Created: ' + formatDate(q.created_at)"></span>
-                            </div>
-                            <div style="height: 4px; background: var(--border-default, #e9ecef); border-radius: 2px; overflow: hidden">
-                              <div
-                                style="height: 100%; background: #28a745; border-radius: 2px; transition: width 0.3s"
-                                :style="{width: progressPct(q) + '%'}"
-                              >
-                              </div>
-                            </div>
                           </div>
+                        </div>
                         </div>
                       </button>
 
                       <!-- Expanded edit form -->
                       <div
+                        :id="'quest-edit-' + q.id"
                         x-show="expandedQuest === q.id"
                         @click.stop
                         style="margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-default, #e9ecef)"
                       >
                         <div style="display: grid; gap: var(--space-2)">
                           <label class="form-label" style="font-size: 11px">
-                            Name
+                            {{{t("quests.name")}}}
                             <input class="form-input" style="font-size: 13px" x-model="editName" />
                           </label>
                           <label class="form-label" style="font-size: 11px">
-                            Description
+                            {{{t("quests.description")}}}
                             <div style="display: flex; gap: var(--space-1); align-items: flex-start">
                               <textarea
                                 id="quest-edit-desc"
@@ -225,7 +232,7 @@
                           </label>
                           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
                             <label class="form-label" style="font-size: 11px">
-                              Priority
+                              {{{t("quests.priority")}}}
                               <input
                                 class="form-input"
                                 type="number"
@@ -236,7 +243,7 @@
                               />
                             </label>
                             <label class="form-label" style="font-size: 11px">
-                              Advance by
+                              {{{t("quests.advanceBy")}}}
                               <input
                                 class="form-input"
                                 type="number"
@@ -251,20 +258,20 @@
                               {{{t("common.save")}}}
                             </button>
                             <button class="btn btn-secondary btn-xs" @click="advanceQuest(q.id)">
-                              Advance Progress
+                              {{{t("quests.advanceProgress")}}}
                             </button>
                             <template x-if="confirmDeleteQuest !== q.id">
                               <button class="btn btn-danger btn-xs" @click="confirmDeleteQuest = q.id">
-                                Delete
+                                {{{t("common.delete")}}}
                               </button>
                             </template>
                             <template x-if="confirmDeleteQuest === q.id">
                               <div style="display: flex; gap: 4px">
                                 <button class="btn btn-danger btn-xs" @click="deleteQuest(q.id)">
-                                  Confirm
+                                  {{{t("common.confirm")}}}
                                 </button>
                                 <button class="btn btn-secondary btn-xs" @click="confirmDeleteQuest = ''">
-                                  Cancel
+                                  {{{t("common.cancel")}}}
                                 </button>
                               </div>
                             </template>
@@ -281,18 +288,18 @@
                   style="display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-4)"
                 >
                   <button class="btn btn-secondary btn-xs" :disabled="page === 1" @click="goPage(page - 1)">
-                    Prev
+                    {{{t("common.previous")}}}
                   </button>
                   <span
                     style="display: flex; align-items: center; font-size: 13px"
-                    x-text="'Page ' + page + ' of ' + totalPages"
+                    x-text="t('quests.pageOf', { page, total: totalPages })"
                   ></span>
                   <button
                     class="btn btn-secondary btn-xs"
                     :disabled="page >= totalPages"
                     @click="goPage(page + 1)"
                   >
-                    Next
+                    {{{t("common.next")}}}
                   </button>
                 </div>
               </div>

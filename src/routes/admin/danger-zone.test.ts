@@ -223,6 +223,29 @@ describe("admin danger-zone — settings reset", () => {
     const body = await res.json() as { reset: boolean };
     expect(body.reset,).toBe(true,);
   });
+
+  test("rolls back the config delete when seeding fails", async () => {
+    await db.insertInto("system_config",).values({ key: "canary", value: "keep", },).execute();
+    // A throwing config getter makes seedDefaults reject mid-transaction.
+    const failingConfig = {} as Config;
+    Object.defineProperty(failingConfig, "auth", {
+      get() {
+        throw new Error("seed failure",);
+      },
+    },);
+    const app = makeApp(db, "admin", failingConfig,);
+    const res = await app.handle(
+      new Request("http://localhost/api/admin/settings/reset", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ confirmation: "RESET", },),
+      },),
+    );
+
+    expect(res.status,).toBe(500,);
+    const keys = (await db.selectFrom("system_config",).select("key",).execute()).map((row,) => row.key);
+    expect(keys,).toContain("canary",);
+  });
 });
 
 describe("admin danger-zone — factory reset", () => {
@@ -250,6 +273,56 @@ describe("admin danger-zone — factory reset", () => {
     );
 
     expect([200, 500,],).toContain(res.status,);
+  });
+
+  test("preserves log_entries across a factory reset", async () => {
+    await db.insertInto("log_entries",).values({
+      id: crypto.randomUUID(),
+      level: 6,
+      timestamp: Date.now(),
+      time: new Date().toISOString(),
+      message: "pre-reset audit",
+      module: "test",
+      action: "test",
+      event_type: "test",
+      entity_type: "test",
+    },).execute();
+    const app = makeApp(db, "admin", { auth: { required: false, }, } as Config,);
+    const res = await app.handle(
+      new Request("http://localhost/api/admin/factory-reset", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ confirmation: "DELETE ALL", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const messages = (await db.selectFrom("log_entries",).select("message",).execute()).map((row,) => row.message);
+    expect(messages,).toContain("pre-reset audit",);
+    expect(messages,).toContain("Factory reset requested",);
+  });
+
+  test("rolls back the wipe when seeding fails", async () => {
+    await db.insertInto("users",).values({ id: "canary-user", username: "canary", display_name: "Canary", },).execute();
+    sqlite.run(
+      "CREATE TRIGGER fail_user_seed BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'seed failure'); END",
+    );
+    try {
+      const app = makeApp(db, "admin", { auth: { required: false, }, } as Config,);
+      const res = await app.handle(
+        new Request("http://localhost/api/admin/factory-reset", {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ confirmation: "DELETE ALL", },),
+        },),
+      );
+
+      expect(res.status,).toBe(500,);
+      const user = await db.selectFrom("users",).select("id",).where("id", "=", "canary-user",).executeTakeFirst();
+      expect(user?.id,).toBe("canary-user",);
+    } finally {
+      sqlite.run("DROP TRIGGER IF EXISTS fail_user_seed",);
+    }
   });
 });
 

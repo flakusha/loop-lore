@@ -82,15 +82,16 @@
     class="modal-backdrop"
     x-show="showCreate"
     x-cloak
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="timeline-modal-title"
+    x-trap-return="[data-testid='create-timeline']"
     x-trap="showCreate"
     @click.self="showCreate = false"
     @keydown.escape.window="showCreate = false"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="create-timeline-title"
   >
     <div class="modal" @click.stop>
-      <h3 id="create-timeline-title" x-text="t('worlds.createTimeline')"></h3>
+      <h3 id="timeline-modal-title" x-text="t('worlds.createTimeline')"></h3>
       <form @submit.prevent="createTimeline()">
         <div class="form-group">
           <label for="tl-name" x-text="t('worlds.timelineName')"></label>

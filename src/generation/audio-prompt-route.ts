@@ -181,6 +181,17 @@ export async function handleAudioGeneration(
     ...(voice ? { voice, } : {}),
   };
 
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Same estimate as the ambient route (16-bit stereo PCM + WAV header).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(Math.round(seconds,) * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
+
   const outcome = await generateAudio({ request, provider, },);
 
   if (!outcome.ok) {

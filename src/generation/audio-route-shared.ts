@@ -9,14 +9,22 @@
  * identical and live here.
  */
 import type { Kysely, } from "kysely";
-import { createAsset, deleteAsset, linkAsset, } from "../assets/service";
+import { createAsset, linkAsset, } from "../assets/service";
+import { deleteAsset, } from "../assets/service/delete";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { getLogger, } from "../logger";
+import { getChildLogger, } from "../logger";
 import { uid, } from "../utils";
 import { type DiscardOnCancelHandle, registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { isGenerationHeld, } from "./global-hold";
-import { cancelledGenerationResponse, type GenerationChatLink, resolveGenerationChat, } from "./route-guards";
+import {
+  cancelledGenerationResponse,
+  type GenerationChatLink,
+  requireObjectBody,
+  resolveGenerationChat,
+} from "./route-guards";
+
+const log = getChildLogger("audio-route",);
 
 /** Max track length accepted per request (both audio routes). */
 export const AUDIO_MAX_SECONDS = 300;
@@ -44,6 +52,9 @@ export async function beginAudioRoute<T extends GenerationChatLink,>(
   if (!userId) {
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
+
+  const badBody = requireObjectBody(body,);
+  if (badBody) { return badBody; }
 
   const req = body as T;
   const db = database ?? getDatabase();
@@ -82,16 +93,15 @@ export interface PersistGeneratedAudioOpts {
 }
 
 /**
- * Best-effort removal of an asset created moments before a cancellation
- * or a link failure. The original outcome is delivered regardless, so a
- * cleanup failure is only logged (mirrors the image route / video settle
- * paths).
+ * Best-effort removal of an audio asset created for a request that will not
+ * return it (post-create cancellation or a failed link). The original
+ * refusal/error is what the caller reports, so cleanup never throws.
  */
-async function discardCreatedAsset(opts: PersistGeneratedAudioOpts, assetId: string,): Promise<void> {
+async function discardAudioAsset(db: Kysely<DB>, uploadDir: string, assetId: string,): Promise<void> {
   try {
-    await deleteAsset({ database: opts.db, assetId, uploadDir: opts.uploadDir, },);
+    await deleteAsset({ database: db, assetId, uploadDir, },);
   } catch (error) {
-    getLogger().warn("cancelled audio asset cleanup failed", { assetId, error: String(error,), },);
+    log?.warn("audio asset cleanup failed", { assetId, error: String(error,), },);
   }
 }
 
@@ -121,7 +131,7 @@ export async function persistGeneratedAudio(opts: PersistGeneratedAudioOpts,): P
   },);
 
   if (opts.discard.isDiscarded()) {
-    await discardCreatedAsset(opts, asset.id,);
+    await discardAudioAsset(opts.db, opts.uploadDir, asset.id,);
     return cancelledGenerationResponse();
   }
 
@@ -142,7 +152,7 @@ export async function persistGeneratedAudio(opts: PersistGeneratedAudioOpts,): P
       },);
     }
   } catch (error) {
-    await discardCreatedAsset(opts, asset.id,);
+    await discardAudioAsset(opts.db, opts.uploadDir, asset.id,);
     throw error;
   }
 

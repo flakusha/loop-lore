@@ -197,31 +197,30 @@ export interface WaitForComfyFilesOptions {
   pollIntervalMs: number;
   /** Optional Bearer credential for proxy-fronted engines. */
   apiKey?: string;
-  /** Caller cancel signal — ends the wait now instead of at the deadline. */
+  /** Aborts the wait (and its sleep) when the generation is cancelled. */
   signal?: AbortSignal;
+  /** Polled each iteration so a cancelled render stops without the deadline. */
+  isCancelled?: () => boolean;
 }
 
-/**
- * Sleep between history polls, rejecting the moment `signal` aborts so a
- * cancel never waits out the remaining poll interval (or the deadline).
- */
+/** Sleep that wakes as soon as the signal aborts. */
 function sleepUnlessAborted(ms: number, signal?: AbortSignal,): Promise<void> {
   if (!signal) { return sleep(ms,); }
+  if (signal.aborted) { return Promise.resolve(); }
 
-  const watched = signal;
-  const { promise, resolve, reject, } = Promise.withResolvers<void>();
-  const onAbort = (): void => {
-    clearTimeout(timer,);
-    reject(watched.reason,);
-  };
+  return new Promise((resolve,) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = (): void => {
+      if (timer !== undefined) { clearTimeout(timer,); }
+      signal.removeEventListener("abort", done,);
+      resolve();
+    };
 
-  const timer = setTimeout(() => {
-    watched.removeEventListener("abort", onAbort,);
-    resolve();
-  }, ms,);
-
-  watched.addEventListener("abort", onAbort, { once: true, },);
-  return promise;
+    timer = setTimeout(done, ms,);
+    signal.addEventListener("abort", done, { once: true, },);
+    // Re-check: the abort may have landed between the check above and the listener.
+    if (signal.aborted) { done(); }
+  },);
 }
 
 /**
@@ -240,7 +239,9 @@ export async function waitForComfyFiles(
   const deadline = Date.now() + opts.timeoutMs;
 
   while (Date.now() < deadline) {
-    opts.signal?.throwIfAborted();
+    if (opts.signal?.aborted || opts.isCancelled?.()) {
+      throw new Error("ComfyUI execution cancelled",);
+    }
 
     const result = await pollComfyResult(baseUrl, promptId, opts.apiKey,);
 
@@ -253,6 +254,10 @@ export async function waitForComfyFiles(
     }
 
     await sleepUnlessAborted(opts.pollIntervalMs, opts.signal,);
+  }
+
+  if (opts.signal?.aborted || opts.isCancelled?.()) {
+    throw new Error("ComfyUI execution cancelled",);
   }
 
   throw new Error("ComfyUI execution timed out",);

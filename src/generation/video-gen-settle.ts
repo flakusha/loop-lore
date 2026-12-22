@@ -29,7 +29,7 @@ import {
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
-import type { DiscardOnCancelHandle, } from "./cancellation-actions/side-effects";
+import { type DiscardOnCancelHandle, isActiveAttemptAborted, } from "./cancellation-actions/side-effects";
 import { isGenerationHeld, } from "./global-hold";
 import { composeVideoBackends, } from "./video-backend-instances";
 import {
@@ -143,8 +143,10 @@ export function startVideoRender(job: VideoJob, deps: {
  * Cancellation arrives either through the chat side-effect handle or through
  * the job-control endpoint; both must trip the same persistence guards.
  */
-function isDiscarded(jobId: string, handle: DiscardOnCancelHandle,): boolean {
-  return handle.isDiscarded() || getVideoJob(jobId,)?.discarded === true;
+function isDiscarded(jobId: string, handle: DiscardOnCancelHandle, chatId?: string,): boolean {
+  // A deferred/restored job keeps its submit-time handle, so a later chat Stop
+  // is only visible through the chat's current attempt abort state.
+  return handle.isDiscarded() || getVideoJob(jobId,)?.discarded === true || isActiveAttemptAborted(chatId,);
 }
 
 /**
@@ -200,7 +202,11 @@ async function runVideoRender(job: {
       run: () =>
         generateVideoWithFailover(job.providers, job.request, job.resolveApiKey, undefined, {
           jobId: job.jobId,
-          isCancelled: () => isDiscarded(job.jobId, job.discard,),
+          isCancelled: () => isDiscarded(job.jobId, job.discard, job.chatId,),
+          // ponytail: the wait aborts early only on the submit-time handle; a
+          // deferred/restored job's later Stop is seen on the next poll via
+          // isActiveAttemptAborted. Rebind to the active attempt if a
+          // sub-poll-interval stop matters.
           signal: job.discard.signal,
         },).then(
           (settled,) => {
@@ -228,7 +234,7 @@ async function runVideoRender(job: {
     return;
   }
 
-  if (isDiscarded(job.jobId, job.discard,)) {
+  if (isDiscarded(job.jobId, job.discard, job.chatId,)) {
     await cancelActiveVideoPrompt(job.jobId,);
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
@@ -252,10 +258,14 @@ async function runVideoRender(job: {
     ...(job.chatId ? [{ entityType: "chat" as const, entityId: job.chatId, label: "generated", },] : []),
   ];
 
-  if (isDiscarded(job.jobId, job.discard,)) {
+  if (isDiscarded(job.jobId, job.discard, job.chatId,)) {
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
   }
+
+  // Evicted at the store cap while rendering: persisting would file the clip
+  // under a 404 job id. The render is already done, so just drop the result.
+  if (!getVideoJob(job.jobId,)) { return; }
 
   const persisted = await persistGeneratedImages({
     database: job.database,
@@ -276,7 +286,7 @@ async function runVideoRender(job: {
     return;
   }
 
-  if (isDiscarded(job.jobId, job.discard,)) {
+  if (!getVideoJob(job.jobId,) || isDiscarded(job.jobId, job.discard, job.chatId,)) {
     try {
       await deleteAsset({ database: job.database, assetId: asset.id, uploadDir: job.uploadDir, },);
     } catch (error) {

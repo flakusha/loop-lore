@@ -558,10 +558,37 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
   });
 
-  test("invalid graph returns 400 without submitting to the engine", async () => {
+  test("non-object body returns 400 instead of throwing", async () => {
+    for (const body of [null, "clip", 42, ["clip",],]) {
+      const res = await handleVideoGeneration(body, db, "video-route-user", "user",);
+      expect(res.status,).toBe(400,);
+    }
+  });
+
+  test("inline workflow graph returns 400 without submitting to the engine", async () => {
     const before = engineCalls;
     const res = await handleVideoGeneration(
       { prompt: "a clip", workflow: {}, },
+      db,
+      "video-route-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(engineCalls,).toBe(before,);
+    expect(await res.json(),).toMatchObject({ error: expect.stringContaining("workflow must be",), },);
+  });
+
+  test("a structurally valid inline graph is still rejected at the boundary", async () => {
+    const before = engineCalls;
+    const res = await handleVideoGeneration(
+      {
+        prompt: "a clip",
+        workflow: {
+          "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "model.safetensors", }, },
+          "2": { class_type: "SaveVideo", inputs: { images: ["1", 0,], }, },
+        },
+      },
       db,
       "video-route-user",
       "user",
@@ -589,10 +616,7 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     const res = await handleVideoGeneration(
       {
         prompt: "a clip",
-        workflow: {
-          "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "model.safetensors", }, },
-          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
-        },
+        workflow: "txt2video",
         lora: { name: "detail_lora", strength: 0.5, backend: "comfyui", },
       },
       db,
