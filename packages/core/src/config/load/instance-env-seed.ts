@@ -85,11 +85,11 @@ export function seedInstanceEnvFile(
     const srcLines = existingContent.replace(/\n$/, "",).split("\n",);
     for (const line of srcLines) {
       const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=/,);
-      if (m && toSeedMap.has(m[1],)) {
+      if (m && m[1] && toSeedMap.has(m[1],)) {
         const cur = line.split("=", 2,)[1] ?? "";
         if (cur.trim() === "") {
-          lines.push(`${m[1]}=${toSeedMap.get(m[1],)}`,);
-          handled.add(m[1],);
+          lines.push(`${m[1]}=${toSeedMap.get(m[1],)!}`,);
+          handled.add(m[1]!,);
           continue;
         }
       }

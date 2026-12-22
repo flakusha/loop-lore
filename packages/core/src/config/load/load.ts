@@ -152,7 +152,16 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   // 4.5. Auto-seed per-instance env file before overrides
   if (!options?.skipFirstBootPromotion) {
     backupStateBeforeSlugChange(process.env, { host: config.server.host, port: config.server.port, },);
-    seedInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, }, config, {
+    seedInstanceEnvFile(process.env, { host: config.server.host, port: config.server.port, }, {
+      auth: {
+        required: config.auth?.required,
+        jwtSecret: config.auth?.jwtSecret,
+        csrfSecret: config.auth?.csrfSecret,
+        adminUsername: config.auth?.adminUsername,
+        adminPassword: config.auth?.adminPassword,
+      },
+      encryption: { enabled: config.encryption?.enabled, },
+    }, {
       skipFirstBootPromotion: false,
     },);
   }
