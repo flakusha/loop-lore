@@ -268,6 +268,28 @@ describe("admin system-config routes", () => {
     expect(res.status,).toBe(204,);
   });
 
+  test("DELETE /api/admin/system-config/:key writes an audit log entry", async () => {
+    await setConfig(db, "delete.audit.me", "x",);
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request("http://localhost/api/admin/system-config/delete.audit.me", { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(204,);
+
+    const entry = await db
+      .selectFrom("log_entries",)
+      .selectAll()
+      .where("action", "=", "system-config.delete",)
+      .where("message", "like", "%delete.audit.me%",)
+      .executeTakeFirst();
+
+    expect(entry,).toBeTruthy();
+    expect(entry?.module,).toBe("admin-system-config",);
+    expect(entry?.event_type,).toBe("admin",);
+    expect(entry?.entity_type,).toBe("system",);
+  });
+
   test("DELETE /api/admin/system-config/:key returns 403 for non-admin", async () => {
     const app = makeApp(db, "user",);
     const res = await app.handle(

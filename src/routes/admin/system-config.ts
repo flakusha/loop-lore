@@ -236,6 +236,26 @@ export function systemConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         }
 
         await deleteConfig(opts.database, key,);
+
+        try {
+          await opts.database
+            .insertInto("log_entries",)
+            .values({
+              id: crypto.randomUUID(),
+              level: 6,
+              timestamp: Date.now(),
+              time: new Date().toISOString(),
+              message: `System config key deleted: ${key}`,
+              module: "admin-system-config",
+              action: "system-config.delete",
+              event_type: "admin",
+              entity_type: "system",
+            },)
+            .execute();
+        } catch {
+          // Audit trail is best-effort; delete still succeeds.
+        }
+
         return jsonNoContent();
       }, {
         response: {
