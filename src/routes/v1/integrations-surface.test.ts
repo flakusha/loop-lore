@@ -310,6 +310,11 @@ describe("integrations webhook surface under the composed app", () => {
     ({ db, } = await createTestDb());
     const config = loadConfig();
     config.auth.required = false;
+    // Solo harness: a seeded instance env (AUTH_CSRF_SECRET/AUTH_JWT_SECRET)
+    // would switch CSRF on and 403 the tokenless POST before it reaches the
+    // webhook route under contract (see src/server/handler.test.ts).
+    config.auth.jwtSecret = "";
+    config.auth.csrfSecret = "";
     app = createApp({
       database: db,
       config,
