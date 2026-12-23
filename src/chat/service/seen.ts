@@ -181,10 +181,10 @@ export async function recordMessageSeen(
       created_at: now,
     },)
     .onConflict((oc,) =>
-      // Kysely's onConflict column resolution differs by driver; the `.columns`
-      // form is the idiomatic upsert key. When state advances, update both
-      // `state` and `seen_at`; on reset, only `state`.
-      (oc as any)
+      // `columns` fixes the conflict target to the (message_id, actor_id)
+      // pair. When state advances, update both `state` and `seen_at`; on
+      // reset, only `state`.
+      oc
         .columns(["message_id", "actor_id",],)
         .doUpdateSet({
           state,

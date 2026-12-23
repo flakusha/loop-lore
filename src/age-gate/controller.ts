@@ -28,6 +28,7 @@ import { toNumberOr, } from "../utils/parse-number";
 import * as AgeGateService from "./service";
 
 import { jsonError, jsonResponse, } from "../routes/http-utils";
+import { requestAuth, } from "../routes/http-utils/handler-context";
 
 // ── Age Gate Config Singleton ─────────────────────────────────
 
@@ -344,15 +345,15 @@ export async function handleAdminUpdateConfig(
  */
 export function ageGateRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "age-gate", },)
-    .get(`${prefix}/age-gate/status`, (ctx,) => handleGetStatus(database, (ctx as any).userId,),)
+    .get(`${prefix}/age-gate/status`, (ctx,) => handleGetStatus(database, requestAuth(ctx,).userId,),)
     .post(
       `${prefix}/age-gate/accept`,
-      (ctx,) => handleAccept({ database, userId: (ctx as any).userId, body: ctx.body, },),
+      (ctx,) => handleAccept({ database, userId: requestAuth(ctx,).userId, body: ctx.body, },),
       { body: t.Object({ birthDate: t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", },), },), },
     )
-    .get(`${prefix}/admin/age-gate`, (ctx,) => handleAdminGetConfig((ctx as any).userRole,),)
+    .get(`${prefix}/admin/age-gate`, (ctx,) => handleAdminGetConfig(requestAuth(ctx,).userRole,),)
     .put(
       `${prefix}/admin/age-gate`,
-      async (ctx,) => handleAdminUpdateConfig(database, (ctx as any).userRole, ctx.body,),
+      async (ctx,) => handleAdminUpdateConfig(database, requestAuth(ctx,).userRole, ctx.body,),
     );
 }

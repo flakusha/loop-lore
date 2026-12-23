@@ -241,6 +241,23 @@ describe("recordMessageSeen — first-seen semantics", () => {
       expect(await readSeenAt(messageId,),).toBeNull();
     });
 
+    test("insert then conflict advance: state updates, seen_at preserved", async () => {
+      const messageId = crypto.randomUUID();
+      await insertMessages(db, chatId, actorId, "user", "test", { id: messageId, } as never,);
+
+      // Step 1: insert sets state + seen_at.
+      await recordMessageSeen(db, messageId, chatId, actorId, userId, null, "processing",);
+      expect(await readState(messageId,),).toBe("processing",);
+      const firstSeenAt = await readSeenAt(messageId,);
+      expect(firstSeenAt,).toBeTruthy();
+
+      // Step 2: re-record hits the (message_id, actor_id) conflict; state
+      // advances and COALESCE keeps the original seen_at.
+      await recordMessageSeen(db, messageId, chatId, actorId, userId, null, "seen",);
+      expect(await readState(messageId,),).toBe("seen",);
+      expect(await readSeenAt(messageId,),).toBe(firstSeenAt,);
+    });
+
     test("access denied: non-participant user gets not_found and no row is created", async () => {
       const messageId = crypto.randomUUID();
       await insertMessages(db, chatId, actorId, "user", "test", { id: messageId, } as never,);
