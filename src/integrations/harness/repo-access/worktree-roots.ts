@@ -62,8 +62,10 @@ const treeDirCache = new Map<string, string>();
 /**
  * Read `[paths] tree` from giwt.toml at the repo root, minimally (no TOML
  * parser): the first `tree = "..."` assignment inside a `[paths]` section.
- * Falls back to `tree` on absence/malformation; a value with `..` segments
- * or an absolute form also falls back.
+ * Falls back to `tree` on absence/malformation; an absolute form, or a
+ * value with `..` segments beyond the single sibling form `../<name>`
+ * (D-2: `<project-scope>/<worktree>` layouts, expressible ONLY via this
+ * operator config — never via request input), also falls back.
  * @param repoRoot - canonical repo root holding giwt.toml
  * @returns the configured tree dir, default `"tree"`
  */
@@ -86,7 +88,9 @@ export function readConfiguredTreeDir(repoRoot: string,): string {
       if (match) {
         const candidate = match[1]!;
         const segs = candidate.split(/[\\/]/,);
-        if (!candidate.startsWith("/",) && !segs.includes("..",) && segs.every((seg,) => seg !== "")) {
+        const sibling = segs.length === 2 && segs[0] === ".." && segs[1] !== "" && segs[1] !== "." && segs[1] !== "..";
+        const plain = !segs.includes("..",) && segs.every((seg,) => seg !== "");
+        if (!candidate.startsWith("/",) && (sibling || plain)) {
           value = candidate;
         }
 

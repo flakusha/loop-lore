@@ -12,16 +12,17 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { chmod, mkdtemp, readFile, rm, stat, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { join, resolve, } from "node:path";
 import { AgentTokenScope, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createRateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { cleanupIdleWorktrees, } from "../cleanup";
 import { mintAgentToken, } from "./auth";
 import { createWorktreeSlotQueue, type WorktreeSlotOutcome, } from "./queue";
-import type { SpawnResult, WaitWorktreeSlot, } from "./types";
+import type { SpawnArgs, SpawnResult, WaitWorktreeSlot, } from "./types";
 import {
   AgentWorktreeError,
   gitWorktreeAdd,
@@ -58,13 +59,14 @@ async function tokenWithWorktreeScope(): Promise<{ id: string; raw: string }> {
 }
 
 function makeApp(opts: {
-  spawn?: (args: { path: string; branch: string },) => Promise<SpawnResult>;
+  spawn?: (args: SpawnArgs,) => Promise<SpawnResult>;
   waitSlot?: WaitWorktreeSlot;
+  repoRoot?: string;
 } = {},) {
   const queue = createWorktreeSlotQueue();
   return new Elysia({ name: `test-agent-worktree-${crypto.randomUUID()}`, },).use(worktreeRoutes({
     database: db,
-    repoRoot: "/tmp/loop-lore/agent-worktree",
+    repoRoot: opts.repoRoot ?? "/tmp/loop-lore/agent-worktree",
     perTokenLimiter: createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     globalLimiter: createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     spawnWorktree: opts.spawn ?? (async () => {
@@ -231,6 +233,120 @@ describe("POST /agent/worktrees", () => {
   });
 });
 
+describe("configured spawn root (D-2)", () => {
+  async function scratchRoot(toml: string | null,): Promise<string> {
+    const root = await mkdtemp(join(appTmpRoot("agent-worktree-spawn",), "root-",),);
+    if (toml !== null) { await writeFile(join(root, "giwt.toml",), toml,); }
+    return root;
+  }
+
+  test("default and explicit tree config spawn under tree/ (byte-identical)", async () => {
+    for (const toml of [null, '[paths]\ntree = "tree"\n',] as const) {
+      const root = await scratchRoot(toml,);
+      try {
+        const seen: string[] = [];
+        const app = makeApp({
+          repoRoot: root,
+          spawn: async (args,) => {
+            seen.push(args.path,);
+            return {};
+          },
+        },);
+
+        const token = await tokenWithWorktreeScope();
+        const res = await post(token.raw, app,);
+        expect(res.status,).toBe(201,);
+        const { data, } = await res.json() as { data: { worktreeId: string } };
+        expect(seen,).toEqual([resolve(root, "tree", `agent-${data.worktreeId}`,),],);
+      } finally {
+        await rm(root, { recursive: true, force: true, },);
+      }
+    }
+  });
+
+  test("sibling ../<name> config spawns at the configured sibling root", async () => {
+    const root = await scratchRoot('[paths]\ntree = "../mtree"\n',);
+    try {
+      const seen: string[] = [];
+      const app = makeApp({
+        repoRoot: root,
+        spawn: async (args,) => {
+          seen.push(args.path,);
+          return {};
+        },
+      },);
+
+      const token = await tokenWithWorktreeScope();
+      const res = await post(token.raw, app,);
+      expect(res.status,).toBe(201,);
+      const { data, } = await res.json() as { data: { worktreeId: string } };
+      expect(seen,).toEqual([resolve(root, "../mtree", `agent-${data.worktreeId}`,),],);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  test("deep-traversal config falls back to tree/; request traversal still refused", async () => {
+    const root = await scratchRoot('[paths]\ntree = "../../etc"\n',);
+    try {
+      let spawns = 0;
+      const app = makeApp({
+        repoRoot: root,
+        spawn: async () => {
+          spawns++;
+          return {};
+        },
+      },);
+
+      const token = await tokenWithWorktreeScope();
+      const bad = await post(token.raw, app, "../evil",);
+      expect(bad.status,).toBe(400,);
+      expect(spawns,).toBe(0,);
+      const res = await post(token.raw, app,);
+      expect(res.status,).toBe(201,);
+      const { data, } = await res.json() as { data: { worktreeId: string; path: string } };
+      expect(data.path,).toBe(resolve(root, "tree", `agent-${data.worktreeId}`,),);
+      expect(spawns,).toBe(1,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  test("real git spawn lands in the configured sibling dir", async () => {
+    const parent = await mkdtemp(join(appTmpRoot("agent-worktree-spawn",), "sibling-",),);
+    const repo = join(parent, "loop-lore",);
+    try {
+      const git = async (args: string[], init = false,): Promise<void> => {
+        const p = Bun.spawn({
+          cmd: init ? ["git", "init", "-q", repo,] : ["git", "-C", repo, ...args,],
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        },);
+
+        await p.exited;
+        expect(p.exitCode,).toBe(0,);
+      };
+
+      await git([], true,);
+      await git(["config", "user.email", "agent@example.invalid",],);
+      await git(["config", "user.name", "Agent",],);
+      await writeFile(join(repo, "tracked.txt",), "hello\n",);
+      await git(["add", "tracked.txt",],);
+      await git(["-c", "commit.gpgsign=false", "commit", "-q", "-m", "init",],);
+      await writeFile(join(repo, "giwt.toml",), '[paths]\ntree = "../mtree"\n',);
+      const app = makeApp({ repoRoot: repo, spawn: gitWorktreeAdd, },);
+      const token = await tokenWithWorktreeScope();
+      const res = await post(token.raw, app, "agent/sibling",);
+      expect(res.status,).toBe(201,);
+      const { data, } = await res.json() as { data: { worktreeId: string; path: string } };
+      expect(data.path,).toBe(resolve(repo, "../mtree", `agent-${data.worktreeId}`,),);
+      expect((await stat(join(data.path, "tracked.txt",),)).isFile(),).toBe(true,);
+    } finally {
+      await rm(parent, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+});
 describe("idle worktree cleanup", () => {
   test("removes a 25h-old row and keeps a fresh one", async () => {
     const token = await tokenWithWorktreeScope();

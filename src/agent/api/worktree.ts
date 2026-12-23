@@ -30,6 +30,21 @@ import { redactRemoteUrl, } from "./remote-redact";
 import { MAX_WORKTREE_BYTES, measureDirectoryBytes, } from "./sandbox";
 import type { AgentRouteOpts, RemoveArgs, SpawnArgs, SpawnResult, } from "./types";
 
+import { readConfiguredTreeDir, } from "../../integrations/harness/repo-access/worktree-roots";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 256
+/**
+ * `POST /api/v1/agent/worktrees` — TTY-free spawn with sandbox caps.
+ *
+ * no prompts, no `giwt gpg-unlock` call. Worktrees live at
+ * `tree/agent-<uuid>/` under the git toplevel and are registered in
+ * `rsi_agent_worktrees` for the concurrency caps and the idle sweeper.
+ * Over-cap spawns wait on the FIFO slot queue and surface their position
+ * instead of failing instantly.
+ */
+
 /** Git ref / branch names we accept from an agent — no options or traversal. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
 
@@ -248,7 +263,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
         if (!slot.acquired) { return capacityExceeded(slot,); }
 
         const id = randomUUID();
-        const path = resolve(root, "tree", `agent-${id}`,);
+        const path = resolve(root, readConfiguredTreeDir(root,), `agent-${id}`,);
         try {
           const outcome = await spawn({ cwd: root, branch, base, path, },);
           const bytes = await measure(path, MAX_WORKTREE_BYTES,);
@@ -306,7 +321,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
         detail: {
           summary: "Spawn a TTY-free agent worktree",
           description:
-            "Creates tree/agent-<uuid>/ with git worktree add (stdin closed), registers it for sandbox caps, and returns worktreeId/path/branch. Over-cap requests wait on a FIFO slot queue and answer 429 with the waiter position and Retry-After. Never invokes giwt gpg-unlock.",
+            "Creates <configured-tree-dir>/agent-<uuid>/ ([paths] tree in giwt.toml, default tree/) with git worktree add (stdin closed), registers it for sandbox caps, and returns worktreeId/path/branch. Over-cap requests wait on a FIFO slot queue and answer 429 with the waiter position and Retry-After. Never invokes giwt gpg-unlock.",
           tags: ["Agent API", "Worktree",],
         },
       },
