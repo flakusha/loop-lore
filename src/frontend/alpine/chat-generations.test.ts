@@ -1291,10 +1291,36 @@ describeOrSkip("renderStreamContainer", () => {
     chatGenerations.renderStreamContainer!.call(asState(host,),);
   });
 
-  test("falls back to text when the sanitizer is missing", () => {
+  test("sanitizes full HTML (including status line) when DOMPurify is available", () => {
+    const container = { innerHTML: "", replaceChildren: () => {}, };
+    const seen: { html: string; config: unknown }[] = [];
+    stubGlobals(container,);
+    (globalThis as Record<string, unknown>)["__DOMPurify"] = {
+      sanitize: (html: string, config: unknown,) => {
+        seen.push({ html, config, },);
+        return "sanitized:" + html;
+      },
+    };
+
+    const host = genHost();
+    host._streamContent = "<img src=x onerror=alert(1)>";
+    host._streamToolCalls = ["<div>tool</div>",];
+    host._jobStatusLine = "running step 2";
+    chatGenerations.renderStreamContainer!.call(asState(host,),);
+
+    expect(seen.length,).toBe(1,);
+    expect(seen[0]!.html,).toBe(
+      '<div class="job-status-line">⚙ running step 2</div><div>tool</div><img src=x onerror=alert(1)>',
+    );
+
+    expect(seen[0]!.config,).toBeTruthy(); // SANITIZE_CONFIG passed
+    expect(container.innerHTML,).toBe("sanitized:" + seen[0]!.html,);
+  });
+
+  test("falls back to plain text when sanitizer is missing (no raw innerHTML)", () => {
     const added: unknown[] = [];
     const container = {
-      innerHTML: "",
+      innerHTML: "old",
       replaceChildren: (...kids: unknown[]) => {
         added.push(...kids,);
       },
@@ -1303,8 +1329,16 @@ describeOrSkip("renderStreamContainer", () => {
     stubGlobals(container,);
     const host = genHost();
     host._streamContent = "<b>hi</b>";
+    host._jobStatusLine = "<script>bad</script>";
     chatGenerations.renderStreamContainer!.call(asState(host,),);
+
+    // No raw HTML write; content rendered as text via <pre> (tags not interpreted).
+    expect(container.innerHTML,).toBe("old",);
     expect(added.length,).toBe(1,);
+    const pre = added[0] as { textContent: string };
+    expect(pre.textContent,).toBe(
+      '<div class="job-status-line">⚙ <script>bad</script></div><b>hi</b>',
+    );
   });
 },);
 

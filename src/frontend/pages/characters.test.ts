@@ -461,6 +461,30 @@ describeOrSkip("characters.ts page actions", () => {
       expect(fetchCalls.length,).toBe(0,);
     });
 
+    test("empty detail partial does not mount into container", async () => {
+      let mounted = "sentinel";
+      const container = el("div",);
+      Object.defineProperty(container, "innerHTML", {
+        get: () => mounted,
+        set: (v: string,) => {
+          mounted = v;
+        },
+        configurable: true,
+      },);
+
+      doc.selectors.set("#modal-container", container,);
+      doc.selectors.delete("#character-detail-modal",);
+      routeFetch({
+        "/partials/characters/detail-modal": () => new Response("", { status: 200, },),
+      },);
+
+      await mod.selectCharacterCard("a1",);
+
+      expect(mounted,).toBe("sentinel",); // missing/empty partial => no mount
+      expect(toasts(doc,),).toEqual([{ type: "error", message: "Character detail unavailable", },],);
+      expect(fetchCalls.some((c,) => c.url.includes("/api/v1/actors/",)),).toBe(false,);
+    });
+
     test("lazy-inits modal from partial then populates fields, gallery, and mood", async () => {
       const container = el("div",);
       doc.selectors.set("#modal-container", container,);

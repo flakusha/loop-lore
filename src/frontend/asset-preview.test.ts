@@ -16,6 +16,10 @@ import "./asset-preview";
 
 let calls: { url: string; opts: RequestInit }[] = [];
 let feHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let safeFetchHandler:
+  | ((url: string, opts: Record<string, unknown>,) => Promise<{ ok: boolean; data?: unknown; error?: string }>)
+  | null = null;
+
 if (ISOLATED) {
   mock.module("./fe-fetch", () => ({
     feFetch: async (url: string, opts: RequestInit = {},) => {
@@ -23,6 +27,20 @@ if (ISOLATED) {
       return feHandler ? feHandler(url, opts,) : new Response("{}", { status: 404, },);
     },
     getCsrfToken: () => "",
+  }),);
+
+  mock.module("../utils", () => ({
+    safeFetch: async (url: string, opts: Record<string, unknown> = {},) => {
+      if (safeFetchHandler) { return safeFetchHandler(url, opts,); }
+      return { ok: false as const, error: "no handler", };
+    },
+    safeResponseJson: async (res: Response,) => {
+      try {
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
   }),);
 }
 
@@ -217,6 +235,7 @@ beforeEach(() => {
 
   calls = [];
   feHandler = null;
+  safeFetchHandler = null;
   htmxTriggers = [];
   clipboardWrites = [];
   clipboardFails = false;
@@ -351,6 +370,102 @@ describeOrSkip("openAssetPreview", () => {
 
     await previewHost.openAssetPreview!(trickyId,);
     expect(calls.map((c,) => c.url),).toEqual([encoded, `${encoded}/signed-url/raw`,],);
+  });
+
+  test("mounts only the allowlisted static partial and refuses non-string/failed responses", async () => {
+    // Lazy-mount path: no #preview-modal, but #modal-container exists.
+    const container = makeEl();
+    container.id = "modal-container";
+    doc = makeDocument();
+    docHost.document = doc as unknown as Document;
+    doc.register(doc.body,);
+    doc.register(container,);
+    for (const id of ["asset-grid", "toast-container",]) {
+      const slot = makeEl();
+      slot.id = id;
+      doc.register(slot,);
+    }
+
+    const mounted = { html: "", };
+    const modal = makeEl();
+    modal.id = "preview-modal";
+    for (const field of ["filename", "mime", "size", "preview-body",]) {
+      const child = makeEl();
+      child.setAttribute("data-field", field,);
+      modal.append(child,);
+    }
+
+    const origQ = doc.querySelector.bind(doc,);
+    doc.querySelector = (sel: string,) => {
+      if (sel === "#preview-modal" && mounted.html) { return modal; }
+      if (sel === "#modal-container") { return container; }
+      return origQ(sel,);
+    };
+
+    Object.defineProperty(container, "innerHTML", {
+      get: () => mounted.html,
+      set: (v: string,) => {
+        mounted.html = v;
+      },
+      configurable: true,
+    },);
+
+    const safeFetchCalls: { url: string; opts: unknown }[] = [];
+    safeFetchHandler = async (url, opts,) => {
+      safeFetchCalls.push({ url, opts, },);
+      return { ok: true, data: '<div id="preview-modal">ok</div>', };
+    };
+
+    serveAsset(IMAGE,);
+    await previewHost.openAssetPreview!("a1",);
+
+    // Static partial path + options used (same-origin, no JSON parse).
+    expect(safeFetchCalls,).toEqual([{
+      url: "/partials/gallery/preview-modal",
+      opts: { parseJson: false, redirect: "follow", },
+    },],);
+
+    // Type-gated string was mounted.
+    expect(mounted.html,).toBe('<div id="preview-modal">ok</div>',);
+
+    // Non-string data: must NOT mount and must bail before render.
+    const container2 = makeEl();
+    container2.id = "modal-container";
+    const mounted2 = { html: "sentinel", };
+    Object.defineProperty(container2, "innerHTML", {
+      get: () => mounted2.html,
+      set: (v: string,) => {
+        mounted2.html = v;
+      },
+      configurable: true,
+    },);
+
+    const doc2 = makeDocument();
+    docHost.document = doc2 as unknown as Document;
+    doc2.register(doc2.body,);
+    doc2.register(container2,);
+    for (const id of ["asset-grid", "toast-container",]) {
+      const slot = makeEl();
+      slot.id = id;
+      doc2.register(slot,);
+    }
+
+    doc = doc2;
+    safeFetchHandler = async () => ({ ok: true, data: { injected: true, }, } as { ok: boolean; data?: unknown });
+    calls = [];
+    await previewHost.openAssetPreview!("a1",);
+    expect(mounted2.html,).toBe("sentinel",);
+    expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],);
+
+    // Failed fetch: must NOT mount.
+    safeFetchHandler =
+      async () => ({ ok: false, error: "missing", } as { ok: boolean; data?: unknown; error?: string });
+
+    mounted2.html = "sentinel2";
+    calls = [];
+    await previewHost.openAssetPreview!("a1",);
+    expect(mounted2.html,).toBe("sentinel2",);
+    expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],);
   });
 },);
 

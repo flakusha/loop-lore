@@ -269,6 +269,51 @@ describe("showIntakeReview", () => {
     expect(reviewText(bodyChildren,)[0],).toBe("Import shared link?",);
     expect(container.innerHTML,).toBe('<div id="import-modal"></div>',);
   });
+
+  test("does not mount or open when the partial loader returns no html", async () => {
+    let htmlValue = "sentinel";
+    const container = {
+      get innerHTML() {
+        return htmlValue;
+      },
+      set innerHTML(value: string,) {
+        htmlValue = value;
+      },
+    };
+
+    const doc = {
+      querySelector(selector: string,) {
+        if (selector === "#modal-container") { return container; }
+        return null; // no #import-modal
+      },
+    };
+
+    let initCalls = 0;
+    let opened = "";
+    let loadCalls = 0;
+    const deps: IntakeModalDeps = {
+      document: doc as unknown as Document,
+      loadModal: async () => {
+        loadCalls += 1;
+        return null;
+      },
+      openModal: (id,) => {
+        opened = id;
+      },
+      initTree: () => {
+        initCalls += 1;
+      },
+      assignFiles: () => {},
+    };
+
+    const card = await showIntakeReview({ kind: "url", url: "https://example.com/card.png", }, deps,);
+
+    expect(loadCalls,).toBe(1,);
+    expect(card,).toBeNull();
+    expect(htmlValue,).toBe("sentinel",); // missing partial => no mount
+    expect(initCalls,).toBe(0,);
+    expect(opened,).toBe("",);
+  });
 });
 
 describe("handleLaunchFiles", () => {
