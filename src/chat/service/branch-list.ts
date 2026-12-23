@@ -16,7 +16,7 @@ import { safeJsonParse, safeJsonStringify, } from "../../utils";
 // `compression.ts`, which pulls `node:zlib` into the browser build.
 import { safeFromBase64Url, } from "../../utils/safe-buffer/base64";
 import { checkChatAccess, } from "./access";
-import { withMeta, } from "./branch-helpers";
+import { withMetaBatch, } from "./branch-helpers";
 import type { ChatBranchWithMeta, } from "./branches";
 import type { ServiceError, } from "./types";
 
@@ -126,8 +126,7 @@ export async function listBranchesPage(
 
   const page = rows.slice(0, pageSize,);
   const last = page.at(-1,);
-  const branches: ChatBranchWithMeta[] = [];
-  for (const row of page) { branches.push(await withMeta(db, chatId, row,),); }
+  const branches = await withMetaBatch(db, chatId, page,);
   return {
     ok: true,
     branches,

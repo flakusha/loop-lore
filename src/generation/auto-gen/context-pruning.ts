@@ -8,7 +8,7 @@
  * the context is critically full. High-importance messages are promoted
  * to memory before removal.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { getContextWindowForModel, } from "../../admin/model-capabilities";
 import {
   estimateTokens,
@@ -102,6 +102,24 @@ function matchRows<T extends ContextMessageRow,>(
 }
 
 /**
+ * Registered window for one provider/model pin, or null when unknown.
+ * @param db
+ * @param provider
+ * @param modelId
+ * @returns registered window, or null when unknown
+ */
+async function contextTokensForPin(
+  db: Kysely<DB>,
+  provider: string | null,
+  modelId: string | null,
+): Promise<number | null> {
+  if (!provider || !modelId) { return null; }
+
+  const resolved = await getContextWindowForModel(db, provider, modelId,);
+  return resolved !== null && resolved > 0 ? resolved : null;
+}
+
+/**
  * Resolve the registered model context window for the newest pinned message.
  * Returns null when no positive registered window exists, so the desired-window
  * resolver can apply the 32K fallback explicitly.
@@ -117,10 +135,95 @@ async function resolveContextTokens(
     (m,) => m.provider !== null && m.model_id !== null,
   );
 
-  if (!pinned?.provider || !pinned.model_id) { return null; }
+  return contextTokensForPin(db, pinned?.provider ?? null, pinned?.model_id ?? null,);
+}
 
-  const resolved = await getContextWindowForModel(db, pinned.provider, pinned.model_id,);
-  return resolved !== null && resolved > 0 ? resolved : null;
+/** Bounds on the JS-side token total, computed without loading contents. */
+interface ContextProbe {
+  count: number;
+  tokensLo: number;
+  tokensHi: number;
+  provider: string | null;
+  modelId: string | null;
+  ambiguousPinned: boolean;
+}
+
+/**
+ * Aggregate threshold inputs in SQL so the common per-turn check never
+ * loads whole chat history. Fallback mirrors the JS token fallback
+ * (null/0 -> ceil(len/4)); tokensLo uses the code-point length, tokensHi
+ * its 2x ceiling (UTF-16 units are at most 2x code points), bounding
+ * the exact JS total on both sides.
+ * @param db
+ * @param chatId
+ * @returns probe bounds + newest-pin identity
+ */
+async function probeContext(
+  db: Kysely<DB>,
+  chatId: string,
+): Promise<ContextProbe> {
+  const agg = await sql<{ n: number; lo: number; hi: number }>`
+    SELECT COUNT(*) AS n,
+      COALESCE(SUM(CASE WHEN token_count_total IS NOT NULL AND token_count_total != 0
+        THEN token_count_total ELSE (length(content) + 3) / 4 END), 0) AS lo,
+      COALESCE(SUM(CASE WHEN token_count_total IS NOT NULL AND token_count_total != 0
+        THEN token_count_total ELSE (length(content) + 1) / 2 END), 0) AS hi
+    FROM messages WHERE chat_id = ${chatId}
+  `.execute(db,);
+
+  const aggRow = agg.rows[0];
+
+  const pinnedRows = await sql<{ provider: string; model_id: string }>`
+    SELECT provider, model_id FROM messages
+     WHERE chat_id = ${chatId} AND provider IS NOT NULL AND model_id IS NOT NULL
+       AND created_at = (
+         SELECT MAX(created_at) FROM messages
+          WHERE chat_id = ${chatId} AND provider IS NOT NULL AND model_id IS NOT NULL
+       )
+     ORDER BY id DESC
+  `.execute(db,);
+
+  const firstPin = pinnedRows.rows[0];
+  const pinKeys = new Set(pinnedRows.rows.map((r,) => r.provider + "|" + r.model_id),);
+
+  return {
+    ambiguousPinned: pinKeys.size > 1,
+    count: Number(aggRow?.n ?? 0,),
+    modelId: firstPin?.model_id ?? null,
+    provider: firstPin?.provider ?? null,
+    tokensHi: Number(aggRow?.hi ?? 0,),
+    tokensLo: Number(aggRow?.lo ?? 0,),
+  };
+}
+
+/**
+ * True when the SQL probe proves the exact JS path would not prune:
+ * empty chat, or even the tokensHi bound stays below critical under
+ * the probed window. Ambiguous newest-pin ties never prove it.
+ * @param db
+ * @param chatId
+ * @param recommendedContextTokens
+ * @returns true to skip the exact-load path
+ */
+async function probeProvesNotCritical(
+  db: Kysely<DB>,
+  chatId: string,
+  recommendedContextTokens?: number,
+): Promise<boolean> {
+  const probe = await probeContext(db, chatId,);
+  if (probe.count === 0) { return true; }
+  if (probe.ambiguousPinned) { return false; }
+
+  const probeMax = resolveDesiredContextTokens(
+    await contextTokensForPin(db, probe.provider, probe.modelId,),
+    recommendedContextTokens,
+  );
+
+  const probeState = getThresholdState(
+    probeMax > 0 ? Math.round((probe.tokensHi / probeMax) * 100,) : 0,
+  );
+
+  return probeState !== "critical" && probeState !== "imminent";
 }
 
 /**
@@ -212,6 +315,14 @@ export async function checkAndPruneContext(
   const { database, chatId, requestId, recommendedContextTokens, } = options;
   const log = getLogger().child({ module: "auto-gen", requestId, },);
 
+  // Fast path: SQL bounds prove the exact JS total is not critical, so
+  // the common per-turn check never loads the whole chat history. The
+  // exact-load path below still runs whenever bounds straddle the
+  // threshold, the newest-pin tie is ambiguous, or pruning triggers.
+  // ponytail: critical path still loads all rows for exact JS scoring;
+  // replicate scoring in SQL only if profiling shows it matters.
+  if (await probeProvesNotCritical(database, chatId, recommendedContextTokens,)) { return false; }
+
   const recentMessages = await database
     .selectFrom("messages",)
     .select([
@@ -267,12 +378,13 @@ export async function checkAndPruneContext(
     const prunedRows = matchRows(pruneResult.pruned, recentMessages,);
 
     // Soft-hide (visibility="auto_hidden"), matching the soft-delete
-    // convention used elsewhere. Per-message update keeps it idempotent.
-    for (const row of prunedRows) {
+    // convention used elsewhere. Chunked IN-list updates keep the same
+    // per-row end state without one round-trip per pruned message.
+    for (let i = 0; i < prunedRows.length; i += 500) {
       await database
         .updateTable("messages",)
         .set({ visibility: "auto_hidden", },)
-        .where("id", "=", row.id,)
+        .where("id", "in", prunedRows.slice(i, i + 500,).map((r,) => r.id),)
         .execute();
     }
 

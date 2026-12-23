@@ -148,12 +148,9 @@ export async function listBranches(
     .orderBy("created_at", "asc",)
     .execute();
 
-  const out: ChatBranchWithMeta[] = [];
-  for (const row of rows) {
-    out.push(await withMeta(db, chatId, row,),);
-  }
+  const branches = await withMetaBatch(db, chatId, rows,);
 
-  return { ok: true, branches: out, };
+  return { ok: true, branches, };
 }
 
 // ── FEAT-046: shared branch-row helpers ───────────────────────
@@ -252,32 +249,70 @@ export async function setActiveBranchId(
 }
 
 /**
- * Decorate a row with walk-derived metadata (message count + last activity).
+ * Decorate rows with walk-derived metadata (message count + last activity)
+ * in ONE recursive-CTE statement for the batch. The CTE seeds from every
+ * branch tip at once; each step carries its branch of origin, so shared
+ * ancestors are counted per branch inside SQLite instead of one
+ * walkMessagePath round-trip per row. Semantics mirror walkMessagePath:
+ * depth bound 1000 (`c.depth < 999`), UNION ALL duplicates on cycles
+ * count toward the total, a tip missing from this chat yields count 0 /
+ * lastActivity null, and caller order is preserved.
  * @param db
  * @param chatId
- * @param row
- * @returns {Promise<ChatBranchWithMeta>}
+ * @param rows
+ * @returns {Promise<ChatBranchWithMeta[]>}
  */
+export async function withMetaBatch(
+  db: Kysely<DB>,
+  chatId: string,
+  rows: readonly BranchRow[],
+): Promise<ChatBranchWithMeta[]> {
+  if (rows.length === 0) { return []; }
+
+  const idList = sql.join(
+    rows.map((row,) => sql`${row.id}`),
+    sql`, `,
+  );
+
+  const meta = await sql<{ branch_id: string; n: number; tip_created_at: string | null }>`
+    WITH RECURSIVE chain(branch_id, id, parent_id, depth, tip_created_at) AS (
+      SELECT b.id, m.id, m.parent_id, 0, m.created_at
+        FROM chat_branches b
+        JOIN messages m ON m.id = b.parent_message_id
+       WHERE b.chat_id = ${chatId} AND m.chat_id = ${chatId}
+         AND b.id IN (${idList})
+      UNION ALL
+      SELECT c.branch_id, m.id, m.parent_id, c.depth + 1, c.tip_created_at
+        FROM messages m JOIN chain c ON m.id = c.parent_id
+       WHERE m.chat_id = ${chatId} AND c.depth < 999
+    )
+    SELECT branch_id, COUNT(*) AS n, MAX(tip_created_at) AS tip_created_at
+      FROM chain GROUP BY branch_id
+  `.execute(db,);
+
+  const byBranch = new Map(meta.rows.map((m,) => [m.branch_id, m,]),);
+
+  return rows.map((row,) => {
+    const m = byBranch.get(row.id,);
+
+    return {
+      id: row.id,
+      chatId: row.chat_id,
+      parentMessageId: row.parent_message_id,
+      name: row.name,
+      createdAt: row.created_at,
+      isActive: Number(row.is_active,) === 1,
+      messageCount: Number(m?.n ?? 0,),
+      lastActivity: m?.tip_created_at ?? null,
+    };
+  },);
+}
+
+/** Decorate a single row with walk-derived metadata; see withMetaBatch. */
 export async function withMeta(
   db: Kysely<DB>,
   chatId: string,
   row: BranchRow,
 ): Promise<ChatBranchWithMeta> {
-  const tipRow = await db
-    .selectFrom("messages",)
-    .select(["created_at",],)
-    .where("id", "=", row.parent_message_id,)
-    .executeTakeFirst();
-
-  const path = await walkMessagePath(db, chatId, row.parent_message_id,);
-  return {
-    id: row.id,
-    chatId: row.chat_id,
-    parentMessageId: row.parent_message_id,
-    name: row.name,
-    createdAt: row.created_at,
-    isActive: Number(row.is_active,) === 1,
-    messageCount: path.length,
-    lastActivity: tipRow?.created_at ?? null,
-  };
+  return (await withMetaBatch(db, chatId, [row,],))[0]!;
 }
