@@ -208,19 +208,18 @@ function sleepUnlessAborted(ms: number, signal?: AbortSignal,): Promise<void> {
   if (!signal) { return sleep(ms,); }
   if (signal.aborted) { return Promise.resolve(); }
 
-  return new Promise((resolve,) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const done = (): void => {
-      if (timer !== undefined) { clearTimeout(timer,); }
-      signal.removeEventListener("abort", done,);
-      resolve();
-    };
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  const done = (): void => {
+    clearTimeout(timer,);
+    signal.removeEventListener("abort", done,);
+    resolve();
+  };
 
-    timer = setTimeout(done, ms,);
-    signal.addEventListener("abort", done, { once: true, },);
-    // Re-check: the abort may have landed between the check above and the listener.
-    if (signal.aborted) { done(); }
-  },);
+  const timer = setTimeout(done, ms,);
+  signal.addEventListener("abort", done, { once: true, },);
+  // Re-check: the abort may have landed between the check above and the listener.
+  if (signal.aborted) { done(); }
+  return promise;
 }
 
 /**
@@ -229,7 +228,9 @@ function sleepUnlessAborted(ms: number, signal?: AbortSignal,): Promise<void> {
  * @param promptId - the prompt_id from submitWorkflow
  * @param opts - wait tuning and the optional Bearer credential
  * @returns list of generated output files
- * @throws {Error} When execution reports failure or the deadline elapses first.
+ * @throws {DOMException} With name "AbortError" when the caller's signal aborted.
+ * @throws {Error} When execution reports failure, the deadline elapses first,
+ * or {@link WaitForComfyFilesOptions.isCancelled} reports a cancellation.
  */
 export async function waitForComfyFiles(
   baseUrl: string,
