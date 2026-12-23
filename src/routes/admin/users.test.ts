@@ -32,7 +32,7 @@ function stubCountDb(countValue: unknown,): Kysely<DB> {
     fn: { count: () => ({ as: () => "count", }), },
     selectFrom: () => {
       calls++;
-      return chain(calls === 1 ? { role: "admin", } : { count: countValue, },);
+      return chain(calls === 1 ? { role: "admin", status: "active", } : { count: countValue, },);
     },
   };
 
@@ -178,7 +178,7 @@ describe("admin users routes", () => {
   test("PATCH role refuses to demote the last admin", async () => {
     const tdb = await createTestDb();
     try {
-      const target = await insertUsers(tdb.db, "only-admin", "Only Admin", { role: "admin", },);
+      const target = await insertUsers(tdb.db, "only-admin", "Only Admin", { role: "admin", status: "active", },);
       const res = await makeApp(tdb.db, "admin",).handle(
         new Request(`http://localhost/api/admin/users/${target}/role`, {
           method: "PATCH",
@@ -249,8 +249,8 @@ describe("admin users last-admin guard atomicity", () => {
   test("two concurrent demotions of the last two admins keep one admin", async () => {
     const tdb = await createTestDb();
     try {
-      const adminA = await insertUsers(tdb.db, "admin-a", "Admin A", { role: "admin", },);
-      const adminB = await insertUsers(tdb.db, "admin-b", "Admin B", { role: "admin", },);
+      const adminA = await insertUsers(tdb.db, "admin-a", "Admin A", { role: "admin", status: "active", },);
+      const adminB = await insertUsers(tdb.db, "admin-b", "Admin B", { role: "admin", status: "active", },);
       const app = makeApp(tdb.db, "admin",);
 
       const demote = (id: string,) =>
@@ -275,8 +275,8 @@ describe("admin users last-admin guard atomicity", () => {
   test("two concurrent deletes of the last two admins remove exactly one", async () => {
     const tdb = await createTestDb();
     try {
-      const adminA = await insertUsers(tdb.db, "admin-a", "Admin A", { role: "admin", },);
-      const adminB = await insertUsers(tdb.db, "admin-b", "Admin B", { role: "admin", },);
+      const adminA = await insertUsers(tdb.db, "admin-a", "Admin A", { role: "admin", status: "active", },);
+      const adminB = await insertUsers(tdb.db, "admin-b", "Admin B", { role: "admin", status: "active", },);
       const app = makeApp(tdb.db, "admin",);
 
       const remove = (id: string,) =>
@@ -313,7 +313,7 @@ describe("admin users last-admin guard count parsing", () => {
       fn: { count: () => ({ as: () => ({ count: true, }), }), },
       selectFrom: () => {
         call += 1;
-        return builder(call === 1 ? { role: "admin", } : { count, },);
+        return builder(call === 1 ? { role: "admin", status: "active", } : { count, },);
       },
     } as unknown as Db;
   }

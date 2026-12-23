@@ -166,6 +166,50 @@ describe("handleLogin — credential validation", () => {
     expect(body,).toContain("Invalid username or password",);
   });
 
+  test("unknown user still runs a dummy password verify (timing equalisation)", async () => {
+    let calls = 0;
+    const seenHashes: string[] = [];
+    const countingVerify = async (_password: string, hash: string,): Promise<boolean> => {
+      calls++;
+      seenHashes.push(hash,);
+      return false;
+    };
+
+    const res = await handleLogin(
+      makeRequest(loginBody("nobody", "x",),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+      countingVerify,
+    );
+
+    expect(await res.text(),).toContain("Invalid username or password",);
+    expect(calls,).toBe(1,);
+    expect(seenHashes[0] && seenHashes[0] !== passwordHash,).toBe(true,);
+  });
+
+  test("disabled user still runs a dummy password verify (timing equalisation)", async () => {
+    let calls = 0;
+    const countingVerify = async (): Promise<boolean> => {
+      calls++;
+      return false;
+    };
+
+    await handleLogin(
+      makeRequest(loginBody("disabled-user", PASSWORD,),),
+      db,
+      makeConfig(),
+      undefined,
+      null,
+      loginLimiter,
+      countingVerify,
+    );
+
+    expect(calls,).toBe(1,);
+  });
+
   test("returns enumeration-safe identical message for disabled users", async () => {
     const res = await handleLogin(
       makeRequest(loginBody("disabled-user", PASSWORD,),),

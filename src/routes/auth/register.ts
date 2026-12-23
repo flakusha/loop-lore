@@ -14,6 +14,7 @@ import type { MessageBridge, } from "../../integrations/bridge";
 import { getLogger, } from "../../logger";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { uid, } from "../../utils";
+import { MAX_CREDENTIAL_LENGTH, } from "../../validation/schemas/auth";
 import { HttpStatus, } from "../http-utils";
 import { normalizeAccountEmail, } from "./account-email";
 import { sendAccountMail, } from "./account-mail";
@@ -175,6 +176,17 @@ async function handleRegister(
       "auth.usernameLength",
       t,
       "Username must be 3–32 characters.",
+    );
+  }
+
+  if (password.length > MAX_CREDENTIAL_LENGTH) {
+    limiter.refund(ip,);
+    return errorResponse(
+      request,
+      HttpStatus.UnprocessableEntity,
+      "auth.passwordLength",
+      t,
+      "Password is too long.",
     );
   }
 

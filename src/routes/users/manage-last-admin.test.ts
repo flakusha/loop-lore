@@ -38,6 +38,21 @@ describe("manageRoutes last-admin guard", () => {
     }
   });
 
+  test("DELETE refuses when the only other admin is disabled", async () => {
+    const fixture = await createTestDb();
+    try {
+      const target = await insertUsers(fixture.db, "root", "Root", { role: "admin", },);
+      await insertUsers(fixture.db, "sidelined", "Sidelined", { role: "admin", status: "disabled", },);
+      const res = await makeApp(fixture.db,).handle(
+        new Request(`http://localhost/api/users/${target}`, { method: "DELETE", },),
+      );
+
+      expect(res.status,).toBe(400,);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
+
   test("parallel deletes of two admins leave exactly one admin", async () => {
     const adminA = crypto.randomUUID();
     const adminB = crypto.randomUUID();
@@ -65,7 +80,7 @@ describe("manageRoutes last-admin guard", () => {
     interface Query {
       select(selection: unknown,): Query;
       where(column: string, op: string, value: unknown,): Query;
-      executeTakeFirst(): Promise<{ role?: string; count?: number } | undefined>;
+      executeTakeFirst(): Promise<{ role?: string; status?: string; count?: number } | undefined>;
     }
     let queue = Promise.resolve();
     const makeDb = (gated: boolean,): object => {
@@ -83,8 +98,8 @@ describe("manageRoutes last-admin guard", () => {
           },
           async executeTakeFirst() {
             if (gated) { await gate(); }
-            if (selection === "role") {
-              return targetId && admins.has(targetId,) ? { role: "admin", } : undefined;
+            if (selection === "role" || Array.isArray(selection,)) {
+              return targetId && admins.has(targetId,) ? { role: "admin", status: "active", } : undefined;
             }
 
             const excluded = targetId && admins.has(targetId,) ? 1 : 0;

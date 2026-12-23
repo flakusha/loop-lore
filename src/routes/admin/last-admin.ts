@@ -17,13 +17,15 @@ export async function wouldRemoveLastAdmin(
   nextRole?: string,
 ): Promise<boolean> {
   const target = await database
-    .selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
+    .selectFrom("users",).select(["role", "status",],).where("id", "=", id,).executeTakeFirst();
 
-  if (!target || target.role !== "admin" || nextRole === "admin") { return false; }
+  // Only an active admin counts: removing a disabled admin (or demoting
+  // one) cannot strand the instance without a usable admin.
+  if (!target || target.role !== "admin" || target.status !== "active" || nextRole === "admin") { return false; }
 
   const remaining = await database.selectFrom("users",)
     .select(database.fn.count("id",).as("count",),)
-    .where("role", "=", "admin",).where("id", "!=", id,).executeTakeFirst();
+    .where("role", "=", "admin",).where("status", "=", "active",).where("id", "!=", id,).executeTakeFirst();
 
   if (!remaining) { return true; }
   // A count that is not a number is unknown, not "no other admins": an unknown

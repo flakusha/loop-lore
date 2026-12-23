@@ -70,6 +70,7 @@ export async function seedDefaultActors(database: Kysely<DB>, config: Config,): 
     const hasAdmin = await database
       .selectFrom("users",)
       .select("id",)
+      .where("status", "=", UserStatus.Active,)
       .where((eb,) => eb.or([eb("role", "=", UserRole.Admin,), eb("role", "=", UserRole.Solo,),],))
       .executeTakeFirst();
 
@@ -108,10 +109,13 @@ export async function seedDefaultActors(database: Kysely<DB>, config: Config,): 
  * @param log - Logger child
  */
 async function seedBootstrapAdmin(database: Kysely<DB>, config: Config, log: Logger,): Promise<void> {
+  // Only an active admin blocks bootstrap: a disabled admin cannot log
+  // in, so counting one would strand the instance with no usable admin.
   const existingAdmin = await database
     .selectFrom("users",)
     .select("id",)
     .where("role", "=", UserRole.Admin,)
+    .where("status", "=", UserStatus.Active,)
     .executeTakeFirst();
 
   if (existingAdmin) {

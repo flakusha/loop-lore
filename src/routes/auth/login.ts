@@ -3,7 +3,7 @@
 
 import type { Kysely, } from "kysely";
 import { createHash, } from "node:crypto";
-import { verifyPassword, } from "../../auth/password";
+import { getDummyPasswordHash, verifyPassword, } from "../../auth/password";
 import type { Config, } from "../../config/schema";
 import { ensureActorKey, getSmk, isEncryptionEnabled, } from "../../crypto";
 import { UserRole, UserStatus, } from "../../db/enums";
@@ -40,6 +40,7 @@ async function handleLogin(
   t?: TranslatorFn,
   peerIp?: string | null,
   limiter: RateLimiter = loginLimiter,
+  verify: typeof verifyPassword = verifyPassword,
 ): Promise<Response> {
   const ip = getClientIp(request, config, peerIp ?? null,);
   // IP bucket is spent first: malformed bodies must never bypass the gate.
@@ -109,6 +110,9 @@ async function handleLogin(
     .executeTakeFirst();
 
   if (!user) {
+    // Timing equalisation: an unknown username must cost the same argon2
+    // verify as a wrong password, or response timing enumerates accounts.
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -122,6 +126,7 @@ async function handleLogin(
     // AC10 enumeration-safe: identical message and status shape as
     // unknown-user and wrong-password failures so account state is not
     // observable through the login endpoint.
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -132,6 +137,7 @@ async function handleLogin(
   }
 
   if (!user.secret_hash) {
+    await verify(password, await getDummyPasswordHash(),);
     return errorResponse(
       request,
       HttpStatus.Unauthorized,
@@ -141,7 +147,7 @@ async function handleLogin(
     );
   }
 
-  const passwordValid = await verifyPassword(password, user.secret_hash,);
+  const passwordValid = await verify(password, user.secret_hash,);
   if (!passwordValid) {
     return errorResponse(
       request,
