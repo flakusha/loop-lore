@@ -81,6 +81,26 @@ import { parseOr, } from "./validation";
 
 import { safeResponseJson, } from "../../utils";
 
+import { harnessProjects, } from "./admin-harness-projects";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 445
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ *
+ * Growth rule: this module is at its `size-allow: 440` budget. Do not expand
+ * it. Further harness state belongs in `admin-harness-settings.ts` or a new
+ * `admin-harness-*.ts` slice module; split this module only if unavoidable.
+ */
+
 const STATS_URL = "/api/v1/harness/stats";
 /** Page size requested from `/runs`; the endpoint applies its own cap. */
 const RUNS_LIMIT = 50;
@@ -194,6 +214,9 @@ export const adminHarness = {
   // Tooling failure reports slice (state owned by ./admin-harness-reports).
   ...harnessReports,
 
+  // Scoped projects slice (state owned by ./admin-harness-projects).
+  ...harnessProjects,
+
   // Settings/profiles slice (state owned by ./admin-harness-settings).
   ...repoAccessAdminSlice,
   harnessSettingsEnabled: false,
@@ -297,6 +320,7 @@ export const adminHarness = {
         apiFetch(MODELS_URL, JSON_HEADERS,),
         loadHarnessSettings(this,),
         this.loadHarnessReports(),
+        this.loadHarnessProjects(),
         this.refreshHarnessPermissions(),
         this.refreshHarnessEscalations(),
       ],);

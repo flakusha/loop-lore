@@ -823,6 +823,90 @@
     </div>
   </div>
 
+  <!--
+    Scoped projects — read-only list from GET /api/v1/projects (worktrees,
+    rollup and credential-redacted remotes embedded). The D-3 501 stub is a
+    dedicated unavailable state, not the generic error channel.
+  -->
+  <div style="margin-bottom: var(--space-6)" data-testid="harness-projects-section">
+    <h3 style="font-size: 14px; font-weight: 600; margin: 0 0 var(--space-3)">{{{t("harness.projects.title")}}}</h3>
+    <div
+      x-show="harnessProjectsUnavailable"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-projects-unavailable"
+    >
+      <div class="icon">📁</div>
+      <div class="title">{{{t("harness.projects.unavailable")}}}</div>
+    </div>
+    <div
+      x-show="!harnessProjectsUnavailable && harnessProjectsError !== ''"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-projects-error"
+    >
+      <div class="icon">⚠️</div>
+      <div class="title">{{{t("harness.projects.loadFailed")}}}</div>
+      <div class="description" x-text="harnessProjectsError"></div>
+    </div>
+    <div
+      x-show="!harnessProjectsUnavailable && harnessProjectsError === '' && harnessProjects.length === 0 && !loadingHarnessProjects"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-projects-empty"
+    >
+      <div class="icon">📁</div>
+      <div class="title">{{{t("harness.projects.empty")}}}</div>
+    </div>
+    <template x-for="project in harnessProjects" :key="project.id">
+      <div style="margin-bottom: var(--space-4)" data-testid="harness-project-row">
+        <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">
+          <strong x-text="project.displayName"></strong>
+          <span class="chip" data-testid="harness-project-tier" x-text="project.freshness"></span>
+          <span
+            style="font-size: 11px; color: var(--text-secondary)"
+            x-show="project.rollup.lastActivityAt"
+            :title="project.rollup.lastActivityAt ?? ''"
+            x-text="t('harness.projects.lastActivity') + ': ' + (project.rollup.lastActivityAt ?? '')"
+          ></span>
+        </div>
+        <div
+          style="font-size: 11px; color: var(--text-secondary)"
+          x-show="!project.worktrees.some((w) => w.relPath.startsWith('tree/'))"
+          x-text="t('harness.projects.root') + ': ' + project.root"
+        ></div>
+        <div style="font-size: 12px; color: var(--text-secondary)" data-testid="harness-project-rollup">
+          <span x-text="t('harness.projects.worktrees') + ': ' + project.rollup.worktrees"></span>
+          <span x-text="t('harness.projects.dirty') + ': ' + project.rollup.dirty"></span>
+          <span x-text="t('harness.projects.unpushed') + ': ' + project.rollup.unpushedCommits"></span>
+          <span x-text="t('harness.projects.locked') + ': ' + project.rollup.locked"></span>
+        </div>
+        <template x-for="worktree in project.worktrees" :key="worktree.ref">
+          <div style="margin-top: var(--space-2)" data-testid="harness-project-worktree">
+            <span x-text="(worktree.branch ?? worktree.ref) + ' (' + worktree.relPath + ')'"></span>
+            <span class="chip" x-text="worktree.dirtyState"></span>
+            <span
+              x-show="worktree.ahead !== null && worktree.behind !== null"
+              x-text="'+' + worktree.ahead + '/-' + worktree.behind"
+            ></span>
+            <span x-show="worktree.ownerLane" x-text="worktree.ownerLane ?? ''"></span>
+            <span x-show="worktree.locked" x-text="t('harness.projects.locked')"></span>
+            <span x-show="worktree.diffShortstat" x-text="worktree.diffShortstat ?? ''"></span>
+            <template x-for="commit in worktree.recentCommits" :key="commit.sha">
+              <div style="font-size: 12px; color: var(--text-secondary)" :title="commit.sha" x-text="commit.subject"></div>
+            </template>
+          </div>
+        </template>
+        <div x-show="project.remotes.length > 0" style="margin-top: var(--space-2)">
+          <div style="font-size: 12px; font-weight: 600">{{{t("harness.projects.remotes")}}}</div>
+          <template x-for="remote in project.remotes" :key="remote.name">
+            <div style="font-size: 12px; color: var(--text-secondary)" x-text="remote.name + ' ' + (remote.fetchUrl ?? remote.pushUrl ?? '')"></div>
+          </template>
+        </div>
+      </div>
+    </template>
+  </div>
+
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: var(--space-2)">
     <h3 style="font-size: 16px; font-weight: 600">{{{t("harness.title")}}}</h3>
     <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">

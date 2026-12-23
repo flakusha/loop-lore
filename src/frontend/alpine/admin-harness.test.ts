@@ -176,6 +176,7 @@ describe("adminHarness.loadHarness", () => {
       "/api/v1/harness/settings",
       "/api/v1/harness/stats",
       "/api/v1/harness/usage",
+      "/api/v1/projects",
     ],);
   });
 

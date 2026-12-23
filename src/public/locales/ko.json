@@ -2989,6 +2989,19 @@
       "filterCategory": "Category",
       "filterDedupe": "Dedupe key"
     },
+    "projects": {
+      "title": "Projects",
+      "empty": "No projects registered yet.",
+      "unavailable": "Projects are not available for your account yet.",
+      "loadFailed": "Could not load projects.",
+      "root": "Root",
+      "worktrees": "Worktrees",
+      "dirty": "Dirty",
+      "unpushed": "Unpushed",
+      "locked": "Locked",
+      "lastActivity": "Last activity",
+      "remotes": "Remotes"
+    },
     "repoAccess": {
       "status": "Repo access:",
       "approvals": "Approvals live in the pending escalations section below (read-only here).",
