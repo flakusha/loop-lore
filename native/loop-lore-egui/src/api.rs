@@ -681,6 +681,11 @@ impl ChatBackground {
   }
 }
 
+/// URL for an asset's raw bytes — the backdrop image source.
+pub fn asset_raw_url(asset_id: &str) -> String {
+  format!("/api/v1/assets/{}/raw", encode_url_component(asset_id))
+}
+
 pub fn chat_background_url(chat_id: &str) -> String {
   format!("/api/v1/chats/{}/background", encode_url_component(chat_id))
 }
@@ -737,7 +742,6 @@ pub fn parse_chat_background(raw: &str) -> Result<Option<ChatBackground>, String
     created_at,
   }))
 }
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -1143,5 +1147,44 @@ mod tests {
     assert_eq!(parse_created_chat("{\"id\":\"c1\",\"meta\":{}}").unwrap(), "c1");
     assert!(parse_created_chat("{\"meta\":{}}").is_err());
     assert!(parse_created_chat("nope").is_err());
+  }
+
+  #[test]
+  fn chat_background_urls_encode_ids_as_path_segments() {
+    assert_eq!(chat_background_url("c1"), "/api/v1/chats/c1/background");
+    assert_eq!(
+      chat_background_url("../../admin"),
+      "/api/v1/chats/..%2F..%2Fadmin/background"
+    );
+    assert_eq!(asset_raw_url("a1"), "/api/v1/assets/a1/raw");
+    assert_eq!(asset_raw_url("../a b"), "/api/v1/assets/..%2Fa%20b/raw");
+  }
+
+  #[test]
+  fn chat_background_parses_a_hit() {
+    let raw = r#"{"data":{"id":"b1","name":"Forest","type":"static","location_id":"loc1","asset_id":"a1","config":null,"priority":1,"created_at":"t"}}"#;
+    let background = parse_chat_background(raw).unwrap().expect("a background row");
+    assert_eq!(background.id, "b1");
+    assert_eq!(background.bg_type, "static");
+    assert_eq!(background.asset_id.as_deref(), Some("a1"));
+    // A background without an asset still parses, but paints nothing.
+    let no_asset = parse_chat_background(r#"{"data":{"id":"b2","type":"particle","asset_id":null}}"#)
+      .unwrap()
+      .expect("a background row");
+    assert_eq!(no_asset.asset_id, None);
+    assert_eq!(no_asset.bg_type, "particle");
+  }
+
+  #[test]
+  fn chat_background_treats_null_or_missing_data_as_unassigned() {
+    assert_eq!(parse_chat_background(r#"{"data":null}"#).unwrap(), None);
+    assert_eq!(parse_chat_background("{}").unwrap(), None);
+  }
+
+  #[test]
+  fn chat_background_rejects_malformed_payloads() {
+    assert!(parse_chat_background("nope").is_err());
+    assert!(parse_chat_background(r#"{"data":"x"}"#).is_err());
+    assert!(parse_chat_background(r#"{"data":{"name":"missing id"}}"#).is_err());
   }
 }

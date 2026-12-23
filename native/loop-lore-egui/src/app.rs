@@ -13,7 +13,7 @@ use eframe::{App, CreationContext};
 use egui::text::{CCursor, CCursorRange};
 use egui::{Align, CentralPanel, Key, Layout, Modifiers, Panel, ScrollArea, TextEdit};
 
-use crate::api::{self, ChatMessage, ChatSetupTemplate, ChatSummary, CommandEntry, SentMessage};
+use crate::api::{self, ChatBackground, ChatMessage, ChatSetupTemplate, ChatSummary, CommandEntry, SentMessage};
 use crate::battle::{self, BattleCardState, BattleLogCache, BattleLogState, BattlePayload};
 use crate::client;
 use crate::command;
@@ -26,6 +26,12 @@ use crate::stream::{self, StreamEvent, StreamState};
 // ponytail: one server grid page (200) of decoded thumbnails; add LRU with
 // visible-cell pinning if long-scroll galleries re-fetch noticeably.
 const GALLERY_TEXTURE_CAP: usize = api::GALLERY_PAGE_SIZE as usize;
+
+/// Bridge key prefix for the chat-backdrop texture request.
+///
+/// The gallery bridge decodes any URL and echoes the caller's key back, so a
+/// prefixed key keeps the backdrop out of the gallery's asset-id map.
+const BACKGROUND_THUMB_PREFIX: &str = "chat-background:";
 
 /// Convert a byte offset into a char offset (egui's caret unit).
 fn char_index(text: &str, byte: usize) -> usize {
@@ -83,6 +89,11 @@ enum FetchEvent {
   },
   /// Asset attach resolved.
   Attach(Result<String, String>),
+  /// Background resolved for `chat_id` (`Ok(None)` = unassigned).
+  Background {
+    chat_id: String,
+    result: Result<Option<ChatBackground>, String>,
+  },
 }
 
 /// One live generation stream: the chat it belongs to plus its state.
@@ -92,6 +103,12 @@ enum FetchEvent {
 struct StreamSession {
   chat_id: String,
   state: StreamState,
+}
+
+/// The decoded backdrop texture and the asset it belongs to.
+struct BackgroundTexture {
+  asset_id: String,
+  handle: egui::TextureHandle,
 }
 
 /// The experimental egui frontend.
@@ -141,6 +158,10 @@ pub struct EguiApp {
   gallery: GalleryState,
   /// Loaded gallery thumbnails, keyed by asset id.
   gallery_textures: HashMap<String, egui::TextureHandle>,
+  /// Resolved background for the active chat.
+  chat_background: Option<ChatBackground>,
+  /// Decoded backdrop texture for the active background asset.
+  chat_background_texture: Option<BackgroundTexture>,
   /// Next gallery search query (set when the user presses Enter).
   gallery_search: String,
   /// Gallery asset-type filter (mirrors the htmx type dropdown).
@@ -169,6 +190,19 @@ struct BattleRenderActions {
   toggles: Vec<String>,
   /// Battle ids whose full log was requested.
   log_requests: Vec<String>,
+}
+
+/// Paint the chat background texture behind the transcript.
+///
+/// Painted first in the central panel so every widget lands on top; the
+/// painter (not a widget) keeps it non-interactive. Full-panel cover matches
+/// the web backdrop's `background-size: cover`.
+fn paint_backdrop(ui: &egui::Ui, texture_id: egui::TextureId) {
+  let rect = ui.max_rect();
+  let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+  // Dimmed so transcript text stays legible over bright images.
+  ui.painter()
+    .image(texture_id, rect, uv, egui::Color32::from_white_alpha(160));
 }
 
 /// Header tint by outcome; neutral for an ended or unknown battle.
@@ -392,6 +426,8 @@ impl EguiApp {
       palette_active: 0,
       gallery: GalleryState::new(),
       gallery_textures: HashMap::new(),
+      chat_background: None,
+      chat_background_texture: None,
       gallery_search: String::new(),
       gallery_type: String::from("all"),
       gallery_sort: String::from("name"),
@@ -451,6 +487,51 @@ impl EguiApp {
       events.borrow_mut().push(FetchEvent::CommandList { chat_id, result });
       ctx.request_repaint();
     });
+  }
+
+  /// Spawn a one-shot fetch of a chat's resolved background.
+  fn reload_chat_background(&self, chat_id: &str, ctx: &egui::Context) {
+    let url = api::chat_background_url(chat_id);
+    let events = Rc::clone(&self.events);
+    let ctx = ctx.clone();
+    let chat_id = chat_id.to_owned();
+    client::spawn(async move {
+      let result = client::get_json(&url)
+        .await
+        .and_then(|raw| api::parse_chat_background(&raw));
+      events.borrow_mut().push(FetchEvent::Background { chat_id, result });
+      ctx.request_repaint();
+    });
+  }
+
+  /// Store a fetched background and request its texture when the asset changed.
+  ///
+  /// Reuses the gallery bridge: it fetches and decodes the image bytes in the
+  /// browser, then delivers raw RGBA through the same ready queue.
+  fn apply_chat_background(&mut self, background: Option<ChatBackground>) {
+    // Static images only: animated/video backgrounds are out of scope.
+    let asset_id = background
+      .as_ref()
+      .filter(|bg| bg.bg_type == "static")
+      .and_then(|bg| bg.asset_id.as_deref())
+      .filter(|id| !id.is_empty())
+      .map(String::from);
+    if self.chat_background_texture.as_ref().map(|t| t.asset_id.as_str()) != asset_id.as_deref() {
+      self.chat_background_texture = None;
+    }
+    self.chat_background = background;
+    if let Some(asset_id) = asset_id {
+      if self
+        .chat_background_texture
+        .as_ref()
+        .is_none_or(|texture| texture.asset_id != asset_id)
+      {
+        gallery::request_thumbnail(
+          &format!("{BACKGROUND_THUMB_PREFIX}{asset_id}"),
+          &api::asset_raw_url(&asset_id),
+        );
+      }
+    }
   }
 
   /// Spawn a chat-list fetch.
@@ -514,6 +595,11 @@ impl EguiApp {
     // `roleInChat` is per chat: without this the palette keeps gating on the
     // previous chat's role.
     self.reload_commands(ctx);
+    // The backdrop is chat-scoped too: drop the previous chat's image while
+    // the new chat's background resolves.
+    self.chat_background = None;
+    self.chat_background_texture = None;
+    self.reload_chat_background(chat_id, ctx);
     self.fetch_messages(chat_id, ctx);
   }
 
@@ -802,6 +888,16 @@ impl EguiApp {
         }
         FetchEvent::Attach(Ok(_)) => self.status = String::from("attached"),
         FetchEvent::Attach(Err(e)) => self.status = format!("attach failed: {e}"),
+        FetchEvent::Background { chat_id, result } => {
+          if Some(&chat_id) != active.as_ref() {
+            continue;
+          }
+          // Best-effort like the emoji registry: a failed fetch keeps the
+          // current backdrop instead of surfacing a hard error.
+          if let Ok(background) = result {
+            self.apply_chat_background(background);
+          }
+        }
       }
     }
   }
@@ -1010,7 +1106,9 @@ impl EguiApp {
   fn drain_gallery_bridge(&mut self, ctx: &egui::Context) {
     // Pending thumbnails -> bridge. `drain_pending_thumbs` marks each cell
     // as requested so the next `enqueue_missing_thumbs` skips it.
-    self.gallery.enqueue_missing_thumbs();
+    if self.gallery_open {
+      self.gallery.enqueue_missing_thumbs();
+    }
     for request in self.gallery.drain_pending_thumbs() {
       gallery::request_thumbnail(&request.asset_id, &request.url);
     }
@@ -1019,7 +1117,36 @@ impl EguiApp {
       let expected = pixels.width as usize * pixels.height as usize * 4;
       // Dimensions and byte length come from the bridge; a mismatch means a
       // truncated or mis-decoded buffer, which egui would read out of bounds.
-      if pixels.width > 0 && pixels.height > 0 && pixels.rgba.len() == expected {
+      let valid = pixels.width > 0 && pixels.height > 0 && pixels.rgba.len() == expected;
+      // Own the stripped key so no borrow of `pixels` survives into the
+      // background assignment below.
+      let background_asset = pixels
+        .asset_id
+        .strip_prefix(BACKGROUND_THUMB_PREFIX)
+        .map(str::to_string);
+      if let Some(asset_id) = background_asset {
+        // Ignore a decode that finished after the chat's background changed.
+        let current_id = self
+          .chat_background
+          .as_ref()
+          .filter(|bg| bg.bg_type == "static")
+          .filter(|bg| bg.asset_id.as_deref() == Some(asset_id.as_str()))
+          .map(|bg| bg.id.clone());
+        if valid {
+          if let Some(background_id) = current_id {
+            let image =
+              egui::ColorImage::from_rgba_unmultiplied([pixels.width as usize, pixels.height as usize], &pixels.rgba);
+            let handle = ctx.load_texture(
+              &format!("{BACKGROUND_THUMB_PREFIX}{background_id}:{asset_id}"),
+              image,
+              egui::TextureOptions::default(),
+            );
+            self.chat_background_texture = Some(BackgroundTexture { asset_id, handle });
+          }
+        }
+        continue;
+      }
+      if valid {
         let image =
           egui::ColorImage::from_rgba_unmultiplied([pixels.width as usize, pixels.height as usize], &pixels.rgba);
         self.evict_gallery_texture();
@@ -1070,6 +1197,9 @@ impl EguiApp {
           // messages are authoritative again.
           if let Some(chat_id) = self.context.active_chat_id.clone() {
             self.fetch_messages(&chat_id, ctx);
+            // A turn can move the chat's location; the server auto-syncs the
+            // background assignment on that change, so re-read it here.
+            self.reload_chat_background(&chat_id, ctx);
           }
         }
         StreamEvent::Error(_) => {
@@ -1091,9 +1221,9 @@ impl App for EguiApp {
   fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
     self.drain_events(ctx);
     self.drain_stream_events(ctx);
-    if self.gallery_open {
-      self.drain_gallery_bridge(ctx);
-    }
+    // Always drain: the same bridge delivers the chat backdrop while the
+    // gallery tab is closed.
+    self.drain_gallery_bridge(ctx);
     if !self.started {
       self.started = true;
       self.reload_chats(ctx);
@@ -1197,10 +1327,16 @@ impl App for EguiApp {
       self.create_chat(&ctx);
     }
 
+    // Copy the texture id so the closure paints without borrowing `self`
+    // across its later mutable calls.
+    let chat_backdrop = self.chat_background_texture.as_ref().map(|texture| texture.handle.id());
     CentralPanel::default().show(ui, |ui| {
       if self.gallery_open {
         self.render_gallery(ui);
         return;
+      }
+      if let Some(texture_id) = chat_backdrop {
+        paint_backdrop(ui, texture_id);
       }
       // Card and log changes are applied after the scroll area: the
       // transcript borrows `self` immutably while it renders.
