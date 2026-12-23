@@ -31,14 +31,8 @@ import type { AdminRouteOpts, } from "./types";
 
 import { requestAuth, } from "../http-utils/handler-context";
 import { wouldRemoveLastAdmin, } from "./last-admin";
-
-export { wouldRemoveLastAdmin, };
-
 import { isRole, } from "./users-route-helpers";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 265
 export { wouldRemoveLastAdmin, };
 
 /**

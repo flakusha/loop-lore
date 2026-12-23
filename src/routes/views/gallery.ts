@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 315
 
+import type { Kysely, } from "kysely";
 import { nsfwFlaggedAssetIds, } from "../../assets/service";
 import { visibleTagNames, } from "../../assets/service/tag-facets";
+import { AssetLinkEntity, AssetType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { ASSET_FUZZY_CANDIDATE_CAP, searchAssets, } from "../../search";
 import { can, } from "../../users/permissions";
@@ -13,12 +15,6 @@ import {
   renderGalleryFacetsOob,
   renderGalleryLoadMore,
 } from "./gallery-cards";
-import { htmlResponse, } from "./layout";
-import {
-  buildGalleryGridViewModel,
-  type GalleryFacets,
-  type GalleryGridViewModel,
-} from "./view-models/gallery-grid";
 import {
   applyGalleryAssetFilters,
   buildGalleryFacets,
@@ -28,10 +24,13 @@ import {
   inheritedHiddenAssetIds,
   sortGalleryRows,
 } from "./gallery-query";
+import { htmlResponse, } from "./layout";
+import {
+  buildGalleryGridViewModel,
+  type GalleryFacets,
+  type GalleryGridViewModel,
+} from "./view-models/gallery-grid";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 315
 export const GRID_PAGE_SIZE = 200;
 
 /**
@@ -52,6 +51,7 @@ export async function galleryMediaContext(
   const nsfwIds = await nsfwFlaggedAssetIds(database, ids,);
   return { tagMap, nsfwIds, };
 }
+
 /** Shared result of loading one gallery page for either the grid or search. */
 export interface GalleryPageData {
   rows: GalleryAssetDbRow[];

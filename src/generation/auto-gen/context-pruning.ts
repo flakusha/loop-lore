@@ -27,16 +27,8 @@ import {
   resolveDesiredContextTokens,
 } from "./context-pruning-plan";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 332
-/**
- * Context pruning integration for auto-generation.
- *
- * Checks context window threshold and runs score-based pruning when
- * the context is critically full. High-importance messages are promoted
- * to memory before removal.
- */
+import type { Kysely, } from "kysely";
+import type { MessageRef, ScorableMessage, } from "../../chat";
 
 /** Server-configured inputs for the context-prune check. */
 export interface CheckAndPruneContextOptions {

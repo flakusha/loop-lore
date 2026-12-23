@@ -10,7 +10,6 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 
-export {
 /**
  * Next auto-name: "Branch N" where N is the existing count + 1, advanced by
  * `attempt` so a retry cannot land on the same taken label.
@@ -37,6 +36,7 @@ export async function nextAutoName(
 
   return `Branch ${Number(row?.n ?? 0,) + 1 + attempt}`;
 }
+
 /**
  * The chat's displayed branch pointer, or null when it was never populated
  * (chats that forked before the column existed).
@@ -75,22 +75,15 @@ export async function setActiveBranchId(
     .execute();
 }
 
+export {
   BRANCH_NOT_FOUND,
-
-  withMeta,
-
-  withMetaBatch,
-
-  listBranches,
-
-  messagePathChain,
-
   type BranchRow,
-
-  loadBranch,
-
-  withBranch,
-
   getMessagesForBranch,
-
+  listBranches,
+  loadBranch,
+  messagePathChain,
   walkMessagePath,
+  withBranch,
+  withMeta,
+  withMetaBatch,
+} from "./branch-helpers-db";

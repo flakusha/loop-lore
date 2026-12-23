@@ -13,7 +13,6 @@
 
 import { type PricingPer1M, } from "../routing/provider-pricing";
 
-export {
 /** Provider kinds the first-run wizard can materialize. */
 export const SERVER_PROVIDER_KINDS = ["openai-compatible", "anthropic", "ollama-native",] as const;
 
@@ -111,12 +110,10 @@ export interface StoredServerProvider {
   pricingPer1M?: PricingPer1M;
 }
 
+export {
   assertValidServerProviderName,
-
-  ServerProviderValidationError,
-
   isLoopbackBaseUrl,
-
-  resolveApprovedHosts,
-
   parseStoredServerProvider,
+  resolveApprovedHosts,
+  ServerProviderValidationError,
+} from "./server-provider-validate";
