@@ -99,7 +99,12 @@ function createMockDeps(): Partial<GenDeps> {
     compressThenEncrypt: mock((args: any,) => Promise.resolve(args.plaintext,)),
     createPromptAssembler: () =>
       ({
-        assemble: async () => ({ messages: [{ role: "system" as const, content: "test", },], }),
+        assemble: async () => ({
+          messages: [{ role: "system" as const, content: "test", },],
+          tokenCount: 10,
+          tokenBudget: 32_000,
+          sections: [],
+        }),
       }) as any,
     markedParse: (s: string,) => `<p>${s}</p>`,
   } as unknown as Partial<GenDeps>;
