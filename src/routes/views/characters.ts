@@ -185,6 +185,28 @@ async function serveCharacterEditForm(
     .limit(5,)
     .execute();
 
+  let rigManifestAssetId = "";
+  let rigManifestName = "";
+  try {
+    const rigLink = await database
+      .selectFrom("asset_links",)
+      .innerJoin("assets", "assets.id", "asset_links.asset_id",)
+      .select(["asset_links.asset_id as manifestAssetId", "assets.filename as manifestFilename",],)
+      .where("asset_links.entity_type", "=", "actor",)
+      .where("asset_links.entity_id", "=", characterId,)
+      .where("asset_links.label", "=", "rig_manifest",)
+      .where("asset_links.archived_at", "is", null,)
+      .orderBy("asset_links.sort_order", "asc",)
+      .orderBy("asset_links.created_at", "asc",)
+      .executeTakeFirst();
+    if (rigLink) {
+      rigManifestAssetId = rigLink.manifestAssetId;
+      rigManifestName = rigLink.manifestFilename ?? "";
+    }
+  } catch {
+    // fail-null: rig section is additive
+  }
+
   const rawNonce = request ? getNonce(request,) : null;
   const cspNonce = rawNonce ?? undefined;
   const voice = await readVoiceBinding({ database, actorId: characterId, },);
@@ -225,6 +247,8 @@ async function serveCharacterEditForm(
       voiceSampleFilename: voice.sampleFilename,
       actorPinProvider: actorPin.provider ?? "",
       actorPinModel: actorPin.model ?? "",
+      rigManifestAssetId,
+      rigManifestName,
     }, { cspNonce, },),
     t,
   ),);

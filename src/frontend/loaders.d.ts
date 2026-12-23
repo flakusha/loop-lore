@@ -82,6 +82,11 @@ declare global {
   var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
   var pickCharacterAvatar: () => void;
   var clearAvatar: () => void;
+  var attachRigManifest: (actorId: string,) => void;
+  var detachRigManifest: (actorId: string,) => Promise<void>;
+  var previewRigManifest: (actorId: string,) => Promise<void>;
+  var useRigAsAvatar: (actorId: string,) => Promise<void>;
+  var saveRigAsEmotionAvatar: (actorId: string,) => Promise<void>;
   var clearVoiceSample: () => void;
   // (filterAssets removed — gallery search now server-driven)
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;

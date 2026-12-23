@@ -122,6 +122,10 @@ export interface EditFormValues {
   arcDescription: string;
   /** Recent applied growth entries, newest first (epic-character-growth); empty when none. */
   recentEntries: Array<{ axis: string; reason: string; recordedAt: string }>;
+  /** Attached rig manifest asset id (kirie rig-manifest/v1), or empty. */
+  rigManifestAssetId: string;
+  /** Display name for attached rig manifest, or empty. */
+  rigManifestName: string;
   /** 5-tier NSFW content rating (sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme). */
   contentRating: string;
   /** Natural-language voice direction stored in actors.settings. */
@@ -167,6 +171,56 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
           </div>
         </div>
 ${avatarFocusSection(v,)}
+        <div class="form-group" id="char-rig-section" data-rig-actor-id="${
+    escapeAttr(v.characterId,)
+  }" data-rig-manifest-asset-id="${
+    escapeAttr(v.rigManifestAssetId,)
+  }" style="border:1px solid var(--border-default);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-4)">
+          <label class="form-label">Rig (experimental)</label>
+          <p class="form-hint" id="char-rig-status">Manifest: ${
+    v.rigManifestAssetId
+      ? `${escapeHtml(v.rigManifestName || v.rigManifestAssetId,)} (${escapeHtml(v.rigManifestAssetId,)})`
+      : "None"
+  }</p>
+          <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)">
+            <button type="button" class="btn btn-secondary btn-sm" data-testid="rig-attach-btn" x-on:click="window.attachRigManifest('${
+    escapeAttr(v.characterId,)
+  }')">Attach manifest</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-detach-btn" x-on:click="window.detachRigManifest('${
+    escapeAttr(v.characterId,)
+  }')">Detach</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-preview-btn" x-on:click="window.previewRigManifest('${
+    escapeAttr(v.characterId,)
+  }')">Preview</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-use-avatar-btn" x-on:click="window.useRigAsAvatar('${
+    escapeAttr(v.characterId,)
+  }')">Use composed image as avatar</button>
+          </div>
+          <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;margin-top:var(--space-2)">
+            <label class="form-label" for="char-rig-emotion" style="margin:0">Emotion</label>
+            <select class="form-input" id="char-rig-emotion" data-testid="rig-emotion-select" style="width:auto;min-width:10rem">
+              <option value="neutral">neutral</option>
+              <option value="happy">happy</option>
+              <option value="sad">sad</option>
+              <option value="angry">angry</option>
+              <option value="surprised">surprised</option>
+              <option value="fearful">fearful</option>
+              <option value="disgusted">disgusted</option>
+              <option value="excited">excited</option>
+              <option value="calm">calm</option>
+              <option value="embarrassed">embarrassed</option>
+              <option value="confused">confused</option>
+              <option value="tired">tired</option>
+              <option value="smug">smug</option>
+              <option value="love">love</option>
+              <option value="playful">playful</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="rig-save-emotion-btn" x-on:click="window.saveRigAsEmotionAvatar('${
+    escapeAttr(v.characterId,)
+  }')">Save as emotion avatar</button>
+          </div>
+          <canvas id="char-rig-preview" width="256" height="256" style="display:none;margin-top:var(--space-3);max-width:256px;width:100%;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-tertiary)"></canvas>
+        </div>
         <div class="form-group"><label class="form-label" for="edit-voice-desc">Voice Description</label><textarea class="form-input form-textarea" id="edit-voice-desc" rows="2" maxlength="2000" placeholder="Natural-language voice direction, e.g. calm low-pitched narrator">${
     escapeHtml(v.voiceDescription,)
   }</textarea></div>

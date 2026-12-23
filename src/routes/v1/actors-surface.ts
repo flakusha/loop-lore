@@ -23,6 +23,7 @@ import { characterIoRoutes, } from "../character-io";
 import { characterLicensingRoutes, } from "../character-licensing";
 import { characterMoodRoutes, } from "../character-mood";
 import { characterRelationshipsRoutes, } from "../character-relationships";
+import { characterRigRoutes, } from "../character-rig";
 import { characterTraitsRoutes, } from "../character-traits";
 import { characterWorldSetupRoutes, } from "../character-world-setup";
 import { charactersRoutes, } from "../characters";
@@ -71,6 +72,7 @@ export function actorsSurface(opts: RegisterPluginsOpts,) {
       .use(characterMoodRoutes(handleOpts, prefix,),)
       .use(characterRelationshipsRoutes(handleOpts, prefix,),)
       .use(characterAvatarsRoutes(handleOpts, prefix,),)
+      .use(characterRigRoutes(handleOpts, prefix,),)
       .use(characterEmotionsRoutes(handleOpts, prefix,),)
       .use(characterEmotionAvatarsRoutes(handleOpts, prefix,),)
       .use(wardrobeRoutes(handleOpts, prefix,),)

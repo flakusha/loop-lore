@@ -56,6 +56,28 @@ async function ensureModal(): Promise<HTMLElement | null> {
   return document.querySelector<HTMLElement>("#character-detail-modal",);
 }
 
+async function loadCharacterRig(modal: HTMLElement, actorId: string,): Promise<void> {
+  const summary = modal.querySelector<HTMLElement>("[data-field=\x27rig-summary\x27]",);
+  const editLink = modal.querySelector<HTMLAnchorElement>("[data-field=\x27rig-edit-link\x27]",);
+  if (editLink) { editLink.href = `/characters/${encodeURIComponent(actorId,)}/edit`; }
+  if (!summary) { return; }
+  try {
+    const resp = await feFetch(`/api/v1/actors/${encodeURIComponent(actorId,)}/rig`,);
+    const data = await safeResponseJson(resp,) as
+      | { rig?: { manifestAssetId?: string; manifest?: { name?: string } | null } | null }
+      | null;
+    const rig = data?.rig ?? null;
+    if (!rig) {
+      summary.textContent = "No rig attached";
+      return;
+    }
+    const name = (typeof rig.manifest?.name === "string" && rig.manifest.name) || rig.manifestAssetId;
+    summary.textContent = name ? `Rig: ${name}` : "Rig attached";
+  } catch {
+    summary.textContent = "No rig attached";
+  }
+}
+
 /**
  * Fill modal with character data and mood.
  * @param modal
@@ -83,6 +105,8 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
   modal.classList.add("open",);
   await loadCharacterGallery(modal, id,);
   await loadCharacterJourney(modal, id,);
+  await loadCharacterRig(modal, id,);
+  if (modal.querySelector("[data-action='start-chat']",)?.getAttribute("data-id",) !== id) { return; }
 
   const moodSection = modal.querySelector<HTMLElement>("[data-field='mood-section']",);
   if (!moodSection) { return; }

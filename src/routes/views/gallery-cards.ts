@@ -175,6 +175,10 @@ export function renderGalleryLoadMore(
 </div>`;
 }
 
+function isRigManifestAsset(a: { filename: string; assetType: AssetType },): boolean {
+  return a.assetType === "other" && a.filename.toLowerCase().endsWith(".json",);
+}
+
 /**
  * @param a - the view-model asset row
  * @returns the thumbnail markup: an `<img>` for images, an icon otherwise
@@ -187,20 +191,23 @@ function thumbForAsset(a: {
   previewIcon: string;
   previewLabel: string;
 },): string {
-  if (a.thumbUrl !== null) {
+  const manifest = isRigManifestAsset(a,);
+  if (!manifest && a.thumbUrl !== null) {
     // thumbUrl is provider/user-influenced and lands in a double-quoted
     // attribute: a raw `"` would close it and let `onerror=` inject. Escape
     // in attribute context like the id below.
     return `<img src="${escapeHtml(a.thumbUrl,)}" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
   }
 
-  if (a.assetType === "image") {
+  if (!manifest && a.assetType === "image") {
     return `<img src="/api/v1/assets/${escapeHtml(a.id,)}/thumb" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
   }
 
+  const label = manifest ? "Rig manifest" : a.previewLabel;
+  const icon = manifest ? "🦴" : a.previewIcon;
   // Icon and label come from the fixed asset-type enum; the filename is
   // attacker-controlled and must be escaped in the aria-label attribute.
-  return `<div class="file-icon" role="img" aria-label="${escapeHtml(a.previewLabel,)}: ${
+  return `<div class="file-icon" role="img" aria-label="${escapeHtml(label,)}: ${
     escapeHtml(a.filename,)
-  }">${a.previewIcon}</div>`;
+  }">${icon}</div>`;
 }

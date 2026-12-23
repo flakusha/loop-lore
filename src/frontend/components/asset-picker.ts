@@ -22,8 +22,8 @@ export interface PickedAsset {
 
 /** Caller-supplied configuration for one picker session. */
 export interface AssetPickerOptions {
-  /** Restrict selectable assets; default "image". */
-  accept?: "image" | "audio" | "video" | "all";
+  /** Restrict selectable assets; default "image". Use "other" for manifest JSON, "all" for any type. */
+  accept?: "image" | "audio" | "video" | "other" | "all";
   title?: string;
   /** Initial gallery entity filter (see AssetLinkEntity). */
   entityType?: string;
