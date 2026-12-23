@@ -13,7 +13,8 @@
  * summary object verbatim from the project summary shape.
  *
  * Mounted OUTSIDE the harness plugin's blanket guard (like the profile
- * routes) but self-guarded with `admin.system` on every endpoint — the
+ * routes) but self-guarded on every endpoint: admins proceed, other
+ * resolved principals get the D-3 501 stub before any handler runs — the
  * blanket guard does not cover sub-plugins, so nothing here relies on it.
  * Summaries are tier-labelled: the locally-probed project is LIVE, the
  * rest are CACHE rows with their stored probe stamps.
@@ -21,7 +22,8 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { requirePermission, } from "../../middleware/permissions";
+import { type PermissionCtx, requirePermission, } from "../../middleware/permissions";
+import { toPrincipalKind, } from "../../middleware/principal-kind";
 import {
   ledgerOwnerLaneFor,
   listCachedProjects,
@@ -29,6 +31,7 @@ import {
   syncProject,
   syncProjectById,
 } from "../../projects/project-service";
+import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
@@ -38,6 +41,30 @@ const summaryBody = t.Any();
 /** True only for an explicit `?probe=1` (forces a live probe). */
 function probeForced(ctx: unknown,): boolean {
   return (ctx as { query?: { probe?: unknown } }).query?.probe === "1";
+}
+
+const adminOnly = requirePermission("admin.system",);
+
+/**
+ * D-3 non-admin stub, evaluated before any handler or DB access:
+ * admin (`admin.system`) proceeds; any other caller carrying a resolved
+ * principal kind (narrowed fail-closed via `toPrincipalKind`) gets an
+ * explicit 501; no kind falls through to the existing 403 guard.
+ */
+async function projectGuard(
+  ctx: PermissionCtx & { principalKind?: unknown },
+): Promise<Response | undefined> {
+  if (can(ctx.userRole, "admin.system",)) { return; }
+  if (typeof ctx.principalKind === "string" && toPrincipalKind(ctx.principalKind,) !== null) {
+    return jsonError({
+      message: ctx.t?.("projects.principalScopeNotImplemented",) ??
+        "Principal-scoped project reads are not implemented yet",
+      status: HttpStatus.NotImplemented,
+      code: ErrorCode.NotImplemented,
+    },);
+  }
+
+  return adminOnly(ctx,);
 }
 
 /**
@@ -53,7 +80,7 @@ export function projectRoutes(
   prefix: string = "/api/v1",
 ) {
   return new Elysia({ name: "harness-projects", },)
-    .guard({ beforeHandle: requirePermission("admin.system",), }, (app,) =>
+    .guard({ beforeHandle: projectGuard, }, (app,) =>
       app
         .get(`${prefix}/projects`, async (ctx,) => {
           const ownerLaneFor = ledgerOwnerLaneFor(repoRoot,);
@@ -71,7 +98,7 @@ export function projectRoutes(
 
           return jsonResponse({ projects, },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 501: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId`, async (ctx,) => {
           const { projectId, } = ctx.params as { projectId: string };
@@ -100,7 +127,7 @@ export function projectRoutes(
             remotes: summary.remotes,
           },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees`, async (ctx,) => {
           const { projectId, } = ctx.params as { projectId: string };
@@ -118,7 +145,7 @@ export function projectRoutes(
 
           return jsonResponse(summary,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees/:ref`, async (ctx,) => {
           const { projectId, ref, } = ctx.params as { projectId: string; ref: string };
@@ -145,6 +172,6 @@ export function projectRoutes(
 
           return jsonResponse(worktree,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
         },),);
 }

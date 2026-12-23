@@ -3,8 +3,9 @@
 
 /**
  * Route tests for the project summary reads: the sub-plugin self-guards
- * `admin.system` (member and anonymous roles are refused on both routes,
- * independent of the parent harness blanket guard), and an admin gets the
+ * `admin.system` (non-admin principals get the D-3 501 stub, callers with
+ * no resolved principal kind keep the 403, independent of the parent
+ * harness blanket guard), and an admin gets the
  * LIVE-tier local project plus its worktrees.
  *
  * Resource contract (parallel-safe): unique mkdtemp git fixture under the
@@ -15,6 +16,7 @@ import { Elysia, } from "elysia";
 import { execFileSync, } from "node:child_process";
 import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
+import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
 import { clearProjectProbeCache, } from "../../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
@@ -24,19 +26,31 @@ let fixture: TestDb;
 let projectRoot: string;
 let master: string;
 
-/** Mount the routes on a fresh app with a fixed role. */
-function app(role: string | null,): Elysia {
+/** Mount the routes on a fresh app with a fixed role (+ optional principal kind). */
+function app(role: string | null, kind?: PrincipalKindLiteral,): Elysia {
   const built = new Elysia({},)
-    .derive(() => ({ userId: "u1", userRole: role, }))
+    .derive(() => ({
+      userId: "u1",
+      userRole: role,
+      principalKind: kind === undefined ? undefined : principalKind(kind,),
+    }))
     .use(projectRoutes({ database: fixture.db, repoRoot: master, },),);
 
   return built as unknown as Elysia;
 }
 
 /** Hit a path on a fresh mounted app. */
-function hit(role: string | null, path: string,): Promise<Response> {
-  return app(role,).handle(new Request(`http://localhost${path}`,),);
+function hit(role: string | null, path: string, kind?: PrincipalKindLiteral,): Promise<Response> {
+  return app(role, kind,).handle(new Request(`http://localhost${path}`,),);
 }
+
+/** All four project routes, addressed at an id admin would 404. */
+const ALL_ROUTES = [
+  "/api/v1/projects",
+  "/api/v1/projects/prj_missing",
+  "/api/v1/projects/prj_missing/worktrees",
+  "/api/v1/projects/prj_missing/worktrees/feat-sib",
+] as const;
 
 beforeAll(async () => {
   fixture = await createTestDb();
@@ -62,17 +76,31 @@ afterAll(async () => {
 },);
 
 describe("projectRoutes — admin.system self-guard", () => {
-  it("refuses member and anonymous callers on both routes", async () => {
+  it("refuses callers with no resolved principal kind on all four routes", async () => {
     for (const role of ["member", null,] as const) {
-      const list = await hit(role, "/api/v1/projects",);
-      expect(list.status,).toBe(403,);
-      const detail = await hit(role, "/api/v1/projects/prj_missing/worktrees",);
-      expect(detail.status,).toBe(403,);
-      const bare = await hit(role, "/api/v1/projects/prj_missing",);
-      expect(bare.status,).toBe(403,);
-      const single = await hit(role, "/api/v1/projects/prj_missing/worktrees/feat-sib",);
-      expect(single.status,).toBe(403,);
+      for (const path of ALL_ROUTES) {
+        const res = await hit(role, path,);
+        expect(res.status,).toBe(403,);
+      }
     }
+  });
+
+  it("501-stubs every non-admin principal kind on all four routes, before any data read", async () => {
+    const kinds: PrincipalKindLiteral[] = ["user", "user-worktree", "internal-service", "external-agent",];
+    for (const kind of kinds) {
+      for (const path of ALL_ROUTES) {
+        const res = await hit("member", path, kind,);
+        expect(res.status,).toBe(501,);
+        const body = await res.json() as { error?: unknown; code?: unknown; projects?: unknown };
+        expect(body.code,).toBe("NOT_IMPLEMENTED",);
+        expect(typeof body.error,).toBe("string",);
+        expect(body.projects,).toBeUndefined();
+      }
+    }
+
+    // Fail-before-data: the same missing id 404s for admin, so a 501 here
+    // proves the stub short-circuited before the handlers/DB ran.
+    expect((await hit("admin", "/api/v1/projects/prj_missing",)).status,).toBe(404,);
   });
 
   it("serves the LIVE local project to an admin", async () => {
