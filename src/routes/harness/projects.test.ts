@@ -13,7 +13,7 @@
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
 import { execFileSync, } from "node:child_process";
-import { mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
@@ -88,5 +88,46 @@ describe("projectRoutes — admin.system self-guard", () => {
   it("404s an unknown project id (no existence detail beyond the id)", async () => {
     const res = await hit("admin", "/api/v1/projects/prj_missing/worktrees",);
     expect(res.status,).toBe(404,);
+  });
+
+  it("populates owner_lane from the fixture ledger, null without one", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const body = await first.json() as { projects: Array<{ id: string; identityKey: string }> };
+    const project = body.projects[0]!;
+
+    const treeDir = join(master, "tree",);
+    await mkdir(treeDir, { recursive: true, },);
+    const ledger = join(treeDir, ".ledger.jsonl",);
+    await writeFile(ledger, `${JSON.stringify({ branch: "feat-sib", lane: "lane-http", },)}\n`,);
+    try {
+      const detail = await hit("admin", `/api/v1/projects/${project.id}/worktrees`,);
+      expect(detail.status,).toBe(200,);
+      const summary = await detail.json() as { worktrees: Array<{ ref: string; ownerLane: string | null }> };
+      expect(summary.worktrees.find((w,) => w.ref === "feat-sib")?.ownerLane,).toBe("lane-http",);
+    } finally {
+      await rm(ledger, { force: true, },);
+    }
+
+    const bare = await hit("admin", `/api/v1/projects/${project.identityKey}/worktrees`,);
+    expect(bare.status,).toBe(200,);
+    const bareSummary = await bare.json() as { worktrees: Array<{ ownerLane: string | null }> };
+    expect(bareSummary.worktrees.every((w,) => w.ownerLane === null),).toBe(true,);
+  });
+
+  it("serves cache-stale instead of 404 when probing fails but rows exist", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const body = await first.json() as { projects: Array<{ id: string }> };
+    const id = body.projects[0]!.id;
+
+    const hidden = join(master, ".git.hidden",);
+    await rename(join(master, ".git",), hidden,);
+    try {
+      const res = await hit("admin", `/api/v1/projects/${id}/worktrees`,);
+      expect(res.status,).toBe(200,);
+      const summary = await res.json() as { freshness: string };
+      expect(summary.freshness,).toBe("cache-stale",);
+    } finally {
+      await rename(hidden, join(master, ".git",),);
+    }
   });
 });

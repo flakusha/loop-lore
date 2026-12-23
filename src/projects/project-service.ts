@@ -12,20 +12,33 @@
  */
 import type { Kysely, } from "kysely";
 import { execFileSync, } from "node:child_process";
-import { createHash, } from "node:crypto";
-import { basename, dirname, relative, resolve, sep, } from "node:path";
+import { createHash, randomUUID, } from "node:crypto";
+import { closeSync, fstatSync, openSync, readSync, } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep, } from "node:path";
 import type { DB, } from "../db/schema";
 import { scrubEnv, } from "../integrations/harness/env-scrub";
 import {
   parseWorktreePorcelain,
   type PorcelainWorktree,
+  readConfiguredTreeDir,
   worktreeBasename,
 } from "../integrations/harness/repo-access/worktree-roots";
+import { jsonParseOr, } from "../utils";
 import { parseIntOr, } from "../utils/parse-number";
 
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_MAX_BUFFER = 256 * 1024;
 const SHA_SHORT_LEN = 12;
+
+/** Summary tier: probed this request, served from cache, or stale cache. */
+export type ProjectFreshness = "live" | "cached" | "cache-stale";
+
+/** One bounded git fact: a recent commit (subject capped, never fetched). */
+export interface ProjectCommitFact {
+  sha: string;
+  subject: string;
+  date: string;
+}
 
 /** One worktree in a project summary; `shaShort` is the short HEAD sha. */
 export interface ProjectWorktreeSummary {
@@ -41,17 +54,20 @@ export interface ProjectWorktreeSummary {
   ahead: number | null;
   behind: number | null;
   ownerLane: string | null;
-  freshness: "live" | "cached";
+  recentCommits: ProjectCommitFact[];
+  diffShortstat: string | null;
+  freshness: ProjectFreshness;
   probedAt: string | null;
 }
 
 /** A project with its worktrees and a computed roll-up. */
 export interface ProjectSummary {
   id: string;
+  identityKey: string;
   displayName: string;
   root: string;
   commonDir: string;
-  freshness: "live" | "cached";
+  freshness: ProjectFreshness;
   probedAt: string | null;
   rollup: { worktrees: number; dirty: number; unpushedCommits: number; locked: number };
   worktrees: ProjectWorktreeSummary[];
@@ -69,9 +85,61 @@ function probeGit(args: string[], cwd: string,): string {
   },).trim();
 }
 
-/** Deterministic cache id for a common dir (per-machine path hash). */
+/** Deterministic identity key for a common dir (per-machine path hash). */
 function projectIdFor(commonDir: string,): string {
   return `prj_${createHash("sha256",).update(commonDir,).digest("hex",).slice(0, 16,)}`;
+}
+
+/**
+ * Stable project id (A§1.1): read `loop-lore.projectId` from the common
+ * dir git config; mint + store a UUID once when absent (best-effort — a
+ * failed store falls back to the hash id and never fails the sync).
+ * RESIDUAL: a fresh clone has a new common dir, so it mints a different
+ * UUID — the id is stable per local common dir, not across machines. The
+ * hash `identityKey` is likewise machine-local (common-dir path). A
+ * cross-machine identity needs the remote lane (sibling worktree).
+ */
+function resolveProjectId(commonDir: string, cwd: string,): { id: string; identityKey: string } {
+  const identityKey = projectIdFor(commonDir,);
+  const configFile = join(commonDir, "config",);
+  try {
+    const stored = probeGit(["config", "--file", configFile, "--get", "loop-lore.projectId",], cwd,).trim();
+    if (stored !== "" && stored.length <= 128 && !/\s/.test(stored,)) { return { id: stored, identityKey, }; }
+  } catch {
+    // Absent/unreadable: fall through to minting.
+  }
+
+  const minted = randomUUID();
+  try {
+    probeGit(["config", "--file", configFile, "loop-lore.projectId", minted,], cwd,);
+    return { id: minted, identityKey, };
+  } catch {
+    return { id: identityKey, identityKey, };
+  }
+}
+
+/** Last 5 commits, argv-only and buffer-capped; empty on any failure. */
+function probeRecentCommits(absPath: string,): ProjectCommitFact[] {
+  try {
+    const out = probeGit(["log", "-5", "--format=%h%x09%s%x09%ad", "--date=short",], absPath,);
+    if (out === "") { return []; }
+    return out.split("\n",).slice(0, 5,).map((line,) => {
+      const [sha = "", subject = "", date = "",] = line.split("\t",);
+      return { sha, subject: subject.slice(0, 200,), date, };
+    },);
+  } catch {
+    return [];
+  }
+}
+
+/** `git diff --shortstat HEAD` (staged+unstaged vs HEAD); null on failure. */
+function probeDiffShortstat(absPath: string,): string | null {
+  try {
+    const out = probeGit(["diff", "--shortstat", "HEAD",], absPath,);
+    return out === "" ? null : out.slice(0, 200,);
+  } catch {
+    return null;
+  }
 }
 
 /** Dirty state + capped file count for one worktree; unknown on probe failure. */
@@ -129,6 +197,7 @@ export function probeProject(
   const commonDir = resolve(master.path, commonRaw,);
   const projectRoot = dirname(master.path,);
   const probedAt = new Date().toISOString();
+  const resolved = resolveProjectId(commonDir, master.path,);
   const worktrees: ProjectWorktreeSummary[] = entries.map((entry: PorcelainWorktree,) => {
     const rel = relative(projectRoot, entry.path,);
     const relPath = rel.startsWith("..",) ? entry.path : rel.split(sep,).join("/",);
@@ -147,14 +216,17 @@ export function probeProject(
       dirtyFiles: dirty.dirtyFiles,
       ahead: ab.ahead,
       behind: ab.behind,
-      ownerLane: ownerLaneFor?.(ref,) ?? null,
-      freshness: "live",
+      ownerLane: (entry.branch !== null ? ownerLaneFor?.(entry.branch,) : undefined) ?? ownerLaneFor?.(ref,) ?? null,
+      recentCommits: entry.bare ? [] : probeRecentCommits(entry.path,),
+      diffShortstat: entry.bare ? null : probeDiffShortstat(entry.path,),
+      freshness: "live" as const,
       probedAt,
     };
   },);
 
   return {
-    id: projectIdFor(commonDir,),
+    id: resolved.id,
+    identityKey: resolved.identityKey,
     displayName: basename(master.path,),
     root: projectRoot,
     commonDir,
@@ -168,6 +240,21 @@ export function probeProject(
 /** Upsert the probed project + worktrees into the registry cache (idempotent). */
 async function upsertCache(database: Kysely<DB>, summary: ProjectSummary,): Promise<void> {
   const now = summary.probedAt ?? new Date().toISOString();
+  // One-time rekey: rows written under the old hash id (or a stale UUID)
+  // for this same common dir are replaced, never duplicated. The live
+  // probe below re-inserts fresh worktree rows under the canonical id.
+  const stale = await database
+    .selectFrom("projects",)
+    .select(["id",],)
+    .where("common_dir", "=", summary.commonDir,)
+    .where("id", "!=", summary.id,)
+    .execute();
+
+  for (const row of stale) {
+    await database.deleteFrom("project_worktrees",).where("project_id", "=", row.id,).execute();
+    await database.deleteFrom("projects",).where("id", "=", row.id,).execute();
+  }
+
   await database
     .insertInto("projects",)
     .values({
@@ -243,6 +330,68 @@ export async function syncProject(
   return summary;
 }
 
+/** Structural project row as read from the registry cache. */
+interface ProjectRowShape {
+  id: string;
+  display_name: string;
+  root: string;
+  common_dir: string;
+  probed_at: string | null;
+}
+
+/** Structural worktree row as read from the registry cache. */
+interface WorktreeRowShape {
+  abs_path: string;
+  branch: string | null;
+  head: string | null;
+  is_master: number;
+  locked: number;
+  dirty_state: string;
+  ahead: number | null;
+  behind: number | null;
+  owner_lane: string | null;
+  rel_path: string;
+  probed_at: string | null;
+}
+
+/** Build a non-live summary from cache rows (facts are probe-only: empty). */
+function summaryFromRows(
+  project: ProjectRowShape,
+  rows: WorktreeRowShape[],
+  freshness: ProjectFreshness,
+): ProjectSummary {
+  const worktrees: ProjectWorktreeSummary[] = rows.map((row,) => ({
+    ref: basename(row.abs_path,),
+    relPath: row.rel_path,
+    absPath: row.abs_path,
+    branch: row.branch,
+    shaShort: row.head,
+    isMaster: row.is_master === 1,
+    locked: row.locked === 1,
+    dirtyState: row.dirty_state === "dirty" || row.dirty_state === "clean" ? row.dirty_state : "unknown",
+    dirtyFiles: null,
+    ahead: row.ahead,
+    behind: row.behind,
+    ownerLane: row.owner_lane,
+    recentCommits: [],
+    diffShortstat: null,
+    freshness,
+    probedAt: row.probed_at,
+  }));
+
+  return {
+    id: project.id,
+    identityKey: projectIdFor(project.common_dir,),
+    displayName: project.display_name,
+    root: project.root,
+    commonDir: project.common_dir,
+    freshness,
+    probedAt: project.probed_at,
+    rollup: rollupOf(worktrees,),
+    worktrees,
+  };
+}
+
 /**
  * CACHE-tier summaries for every registered project (no probing).
  * @param database - registry cache handle
@@ -258,33 +407,7 @@ export async function listCachedProjects(database: Kysely<DB>,): Promise<Project
       .where("project_id", "=", project.id,)
       .execute();
 
-    const worktrees: ProjectWorktreeSummary[] = rows.map((row,) => ({
-      ref: basename(row.abs_path,),
-      relPath: row.rel_path,
-      absPath: row.abs_path,
-      branch: row.branch,
-      shaShort: row.head,
-      isMaster: row.is_master === 1,
-      locked: row.locked === 1,
-      dirtyState: row.dirty_state === "dirty" || row.dirty_state === "clean" ? row.dirty_state : "unknown",
-      dirtyFiles: null,
-      ahead: row.ahead,
-      behind: row.behind,
-      ownerLane: row.owner_lane,
-      freshness: "cached",
-      probedAt: row.probed_at,
-    }));
-
-    out.push({
-      id: project.id,
-      displayName: project.display_name,
-      root: project.root,
-      commonDir: project.common_dir,
-      freshness: "cached",
-      probedAt: project.probed_at,
-      rollup: rollupOf(worktrees,),
-      worktrees,
-    },);
+    out.push(summaryFromRows(project, rows, "cached",),);
   }
 
   return out;
@@ -292,29 +415,97 @@ export async function listCachedProjects(database: Kysely<DB>,): Promise<Project
 
 /**
  * LIVE summary for one registered project, re-probed from any of its cached
- * worktree paths; refreshes the cache. Null when the id is unknown.
+ * worktree paths; refreshes the cache. Accepts the stored projectId or the
+ * hash identityKey. On probe failure the cached rows are served labelled
+ * `cache-stale`; null only when nothing is cached for the id.
  * @param database - registry cache handle
- * @param projectId - registry project id
+ * @param projectId - registry project id or identityKey
  * @param ownerLaneFor - optional ledger lookup: ref -> lane label or null
- * @returns the live summary, or null for an unknown project
+ * @returns the live (or cache-stale) summary, or null for an unknown project
  */
 export async function syncProjectById(
   database: Kysely<DB>,
   projectId: string,
   ownerLaneFor?: (ref: string,) => string | null,
 ): Promise<ProjectSummary | null> {
-  const row = await database
-    .selectFrom("project_worktrees",)
-    .select(["abs_path",],)
-    .where("project_id", "=", projectId,)
-    .orderBy("is_master", "desc",)
-    .limit(1,)
+  let project = await database
+    .selectFrom("projects",)
+    .selectAll()
+    .where("id", "=", projectId,)
     .executeTakeFirst();
 
-  if (row === undefined) { return null; }
-  try {
-    return await syncProject(database, row.abs_path, ownerLaneFor,);
-  } catch {
-    return null;
+  if (project === undefined) {
+    const all = await database.selectFrom("projects",).selectAll().execute();
+    project = all.find((p,) => projectIdFor(p.common_dir,) === projectId);
   }
+
+  if (project === undefined) { return null; }
+
+  const rows = await database
+    .selectFrom("project_worktrees",)
+    .selectAll()
+    .where("project_id", "=", project.id,)
+    .orderBy("is_master", "desc",)
+    .execute();
+
+  for (const row of rows) {
+    try {
+      return await syncProject(database, row.abs_path, ownerLaneFor,);
+    } catch {
+      // Try the next cached worktree path before falling back to stale.
+    }
+  }
+
+  return summaryFromRows(project, rows, "cache-stale",);
+}
+
+const LEDGER_TAIL_BYTES = 256 * 1024;
+
+/** Parse ledger tail lines into branch -> lane (latest entry wins). */
+function parseLedgerTail(text: string, partialFirst: boolean, lanes: Map<string, string>,): void {
+  const lines = text.split("\n",);
+  if (partialFirst) { lines.shift(); }
+  for (const line of lines) {
+    if (line.trim() === "") { continue; }
+    const entry = jsonParseOr(line, null,);
+    if (entry === null || typeof entry !== "object") { continue; }
+    const record = entry as Record<string, unknown>;
+    const branch = record.branch;
+    const lane = record.lane ?? record.owner_lane ?? record.owner;
+    if (typeof branch === "string" && typeof lane === "string" && lane !== "") {
+      lanes.set(branch, lane,);
+    }
+  }
+}
+
+/**
+ * Bounded-tail owner-lane resolver over `<repoRoot>/<treeDir>/.ledger.jsonl`.
+ * Reads only the last 256 KiB, keys entries by their `branch` field, and
+ * honors a `lane`/`owner_lane`/`owner` string when present (latest wins).
+ * The real giwt ledger keys by branch but carries no lane/owner field
+ * (agent/cmd/msg only), so this resolves null there — no semantics are
+ * invented from agent pids. Missing/unreadable ledger → always null.
+ * @param repoRoot - project root holding the configured tree dir
+ * @returns ref/branch -> lane label resolver; never throws
+ */
+export function ledgerOwnerLaneFor(repoRoot: string,): (ref: string,) => string | null {
+  const lanes = new Map<string, string>();
+  try {
+    const ledgerPath = join(repoRoot, readConfiguredTreeDir(repoRoot,), ".ledger.jsonl",);
+    const fd = openSync(ledgerPath, "r",);
+    try {
+      const size = fstatSync(fd,).size;
+      const start = Math.max(0, size - LEDGER_TAIL_BYTES,);
+      const length = size - start;
+      const buffer = Buffer.alloc(length,);
+      readSync(fd, buffer, 0, length, start,);
+      parseLedgerTail(buffer.toString("utf8",), start > 0, lanes,);
+    } finally {
+      closeSync(fd,);
+    }
+  } catch {
+    return () => null;
+  }
+
+  return (ref: string,): string | null => lanes.get(ref,) ?? null;
 }

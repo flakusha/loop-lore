@@ -11,11 +11,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { execFileSync, } from "node:child_process";
-import { mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { appTmpRoot, } from "../test-utils/tmp-root";
-import { listCachedProjects, probeProject, syncProject, } from "./project-service";
+import { ledgerOwnerLaneFor, listCachedProjects, probeProject, syncProject, syncProjectById, } from "./project-service";
 
 let fixture: TestDb;
 let projectRoot: string;
@@ -95,5 +95,77 @@ describe("syncProject — registry cache", () => {
     expect(cached[0]?.worktrees,).toHaveLength(3,);
     expect(cached[0]?.worktrees.every((w,) => w.freshness === "cached"),).toBe(true,);
     expect(cached[0]?.rollup.dirty,).toBe(1,);
+  });
+});
+
+describe("stable projectId + git facts", () => {
+  it("mints once into git config and stays stable across probes", () => {
+    const first = probeProject(master,);
+    const stored = git(
+      ["config", "--file", join(master, ".git", "config",), "--get", "loop-lore.projectId",],
+      master,
+    );
+
+    expect(stored,).toBe(first.id,);
+    expect(first.identityKey.startsWith("prj_",),).toBe(true,);
+    expect(first.id,).not.toBe(first.identityKey,);
+    expect(probeProject(master,).id,).toBe(first.id,);
+  });
+
+  it("probes recent commits and diff shortstat per worktree", () => {
+    const summary = probeProject(master,);
+    const masterWt = summary.worktrees.find((w,) => w.ref === "master");
+    expect(masterWt?.recentCommits[0]?.subject,).toBe("seed",);
+    const sib = summary.worktrees.find((w,) => w.ref === "feat-sib");
+    expect(sib?.diffShortstat,).toContain("1 file changed",);
+    expect(summary.worktrees.every((w,) => Array.isArray(w.recentCommits,)),).toBe(true,);
+  });
+});
+
+describe("syncProjectById — identityKey + stale cache", () => {
+  it("accepts the identityKey and serves cache-stale when probing fails", async () => {
+    const synced = await syncProject(fixture.db, master,);
+    const byKey = await syncProjectById(fixture.db, synced.identityKey,);
+    expect(byKey?.id,).toBe(synced.id,);
+
+    const hidden = join(master, ".git.hidden",);
+    await rename(join(master, ".git",), hidden,);
+    try {
+      const stale = await syncProjectById(fixture.db, synced.id,);
+      expect(stale?.freshness,).toBe("cache-stale",);
+      expect(stale?.worktrees,).toHaveLength(3,);
+      expect(stale?.worktrees.every((w,) => w.freshness === "cache-stale"),).toBe(true,);
+    } finally {
+      await rename(hidden, join(master, ".git",),);
+    }
+
+    expect(await syncProjectById(fixture.db, "prj_missing",),).toBeNull();
+  });
+});
+
+describe("ledgerOwnerLaneFor — bounded tail resolver", () => {
+  it("returns null when the ledger is missing", () => {
+    expect(ledgerOwnerLaneFor(join(projectRoot, "nope",),)("feat-sib",),).toBeNull();
+  });
+
+  it("maps the latest lane per branch from a fixture ledger", async () => {
+    const treeDir = join(master, "tree",);
+    await mkdir(treeDir, { recursive: true, },);
+    const ledger = join(treeDir, ".ledger.jsonl",);
+    await writeFile(
+      ledger,
+      `${JSON.stringify({ branch: "feat-sib", lane: "lane-old", },)}\n` +
+        `${JSON.stringify({ branch: "feat-tree", cmd: "git", },)}\n` +
+        `${JSON.stringify({ branch: "feat-sib", owner_lane: "lane-new", },)}\n`,
+    );
+
+    try {
+      const resolveLane = ledgerOwnerLaneFor(master,);
+      expect(resolveLane("feat-sib",),).toBe("lane-new",);
+      expect(resolveLane("feat-tree",),).toBeNull();
+      expect(resolveLane("nope",),).toBeNull();
+    } finally {
+      await rm(ledger, { force: true, },);
+    }
   });
 });

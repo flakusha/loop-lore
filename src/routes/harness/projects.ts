@@ -16,6 +16,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { requirePermission, } from "../../middleware/permissions";
 import {
+  ledgerOwnerLaneFor,
   listCachedProjects,
   type ProjectSummary,
   syncProject,
@@ -43,9 +44,10 @@ export function projectRoutes(
     .guard({ beforeHandle: requirePermission("admin.system",), }, (app,) =>
       app
         .get(`${prefix}/projects`, async () => {
+          const ownerLaneFor = ledgerOwnerLaneFor(repoRoot,);
           let live: ProjectSummary | null = null;
           try {
-            live = await syncProject(database, repoRoot,);
+            live = await syncProject(database, repoRoot, ownerLaneFor,);
           } catch {
             // Not inside a git checkout: fall through to the cache tier.
           }
@@ -53,7 +55,7 @@ export function projectRoutes(
           const cached = await listCachedProjects(database,);
           const projects = live === null
             ? cached
-            : [live, ...cached.filter((p,) => p.id !== live!.id),];
+            : [live, ...cached.filter((p,) => p.id !== live!.id && p.commonDir !== live!.commonDir),];
 
           return jsonResponse({ projects, },);
         }, {
@@ -61,7 +63,7 @@ export function projectRoutes(
         },)
         .get(`${prefix}/projects/:projectId/worktrees`, async (ctx,) => {
           const { projectId, } = ctx.params as { projectId: string };
-          const summary = await syncProjectById(database, projectId,);
+          const summary = await syncProjectById(database, projectId, ledgerOwnerLaneFor(repoRoot,),);
           if (summary === null) {
             return jsonError({
               message: `Project "${projectId}" not found`,
