@@ -75,6 +75,38 @@ describe("search/token-store (encrypted rows)", () => {
     expect(matchMessageIdsByTokens(db, query, userId,),).resolves.toEqual([],);
   });
 
+  test("a failed reindex insert rolls back the delete (old tokens survive)", async () => {
+    await reindexMessageTokens(db, messageId, PLAINTEXT, USER_KEY, userId,);
+    const before = await db
+      .selectFrom("message_search_tokens",)
+      .select("term",)
+      .where("message_id", "=", messageId,)
+      .execute();
+
+    expect(before.length,).toBeGreaterThan(0,);
+
+    sqlite.query(
+      `CREATE TRIGGER token_reindex_fail BEFORE INSERT ON message_search_tokens
+       BEGIN SELECT RAISE(ABORT, 'induced reindex failure'); END`,
+    ).run();
+
+    try {
+      await expect(
+        reindexMessageTokens(db, messageId, "completely different words here", USER_KEY, userId,),
+      ).rejects.toThrow("induced reindex failure",);
+    } finally {
+      sqlite.query("DROP TRIGGER IF EXISTS token_reindex_fail",).run();
+    }
+
+    const after = await db
+      .selectFrom("message_search_tokens",)
+      .select("term",)
+      .where("message_id", "=", messageId,)
+      .execute();
+
+    expect(after.map((r,) => r.term).sort(),).toEqual(before.map((r,) => r.term).sort(),);
+  });
+
   test("empty token query short-circuits", () => {
     expect(matchMessageIdsByTokens(db, [], userId,),).resolves.toEqual([],);
   });

@@ -823,7 +823,20 @@ export function createAssetProviders(
       return rows.map((row,) => toHit(row, 1, "fuzzy",));
     }
 
-    const rows = await buildQuery().orderBy("created_at", "desc",).limit(ASSET_FUZZY_CANDIDATE_CAP,).execute();
+    // Push the substring test into SQL before the candidate cap: fuzzyScore
+    // > 0 is exactly a case-insensitive substring hit on
+    // `filename || ' ' || alt_text` (see countAssetMatches), so the cap
+    // now bounds *matching* rows newest-first instead of the newest rows
+    // overall — older matches past the newest 2000 assets stay reachable,
+    // and non-matching rows never materialise in JS. Scoring/sort below is
+    // unchanged over the filtered subset.
+    const pattern = `%${escapeLike(query.q.trim().toLowerCase(),)}%`;
+    const rows = await buildQuery()
+      .where(sql<boolean>`lower(filename || ' ' || coalesce(alt_text, '')) LIKE ${pattern} ESCAPE '\\'`,)
+      .orderBy("created_at", "desc",)
+      .limit(ASSET_FUZZY_CANDIDATE_CAP,)
+      .execute();
+
     const entries = rows
       .map((row,) => ({ row, score: fuzzyScore(query.q, `${row.filename} ${row.alt_text ?? ""}`,), }))
       .filter((entry,) => entry.score > 0 && entry.score >= minScore);

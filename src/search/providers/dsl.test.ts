@@ -238,6 +238,14 @@ describe("asset DSL compile + provider", () => {
     expect(hits.map((h,) => h.id),).toContain(f.targetAssetId,);
   });
 
+  test("term pushdown reaches older matches past the 2000 newest-assets cap", async () => {
+    // No DSL filter: the 2000 newer videos fill the old newest-2000 window,
+    // so the 2020 target was unreachable. The SQL substring filter bounds
+    // the cap to matching rows instead.
+    const hits = await searchAssets(f.db, "target old", { userId: f.ownerId, },);
+    expect(hits.map((h,) => h.id),).toContain(f.targetAssetId,);
+  });
+
   test("tag scope matches global + caller own tags, not another user's tag", async () => {
     const parsed = parseDsl("tag:tavern",);
     const { filter, } = await compileAssetClauses(f.db, parsed.clauses, f.ownerId,);

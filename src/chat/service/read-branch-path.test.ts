@@ -295,4 +295,36 @@ describe("listMessages — active branch path (BUG-324a2c9)", () => {
     expect(overflow.total,).toBe(4,);
     expect(overflow.data,).toEqual([],);
   });
+
+  test("flat listing pages concatenate to the full listing (created_at ties included)", async () => {
+    const db: Kysely<DB> = tdb.db;
+    const flatChat = randomUUID();
+    await insertChats(db, "Flat paging", ownerId, { id: flatChat, type: "direct", mode: "direct", } as never,);
+    await insertChatParticipants(db, flatChat, ownerId, { role_in_chat: ChatParticipantRole.Owner, } as never,);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      ids.push(
+        await insertMessages(
+          db,
+          flatChat,
+          ownerId,
+          MessageRole.User,
+          `flat-${i}`,
+          { created_at: "2026-01-01T00:00:00.000Z", } as never,
+        ),
+      );
+    }
+
+    const full = await listMessages(db, { chatId: flatChat, page: 1, pageSize: 10, },);
+    expect(full.total,).toBe(5,);
+    const concatenated: string[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const slice = await listMessages(db, { chatId: flatChat, page, pageSize: 2, },);
+      expect(slice.total,).toBe(5,);
+      concatenated.push(...slice.data.map((m,) => m.id as string),);
+    }
+
+    expect(concatenated,).toEqual(full.data.map((m,) => m.id as string),);
+    expect(new Set(concatenated,).size,).toBe(5,);
+  });
 });

@@ -118,6 +118,16 @@ export async function getMessageWithAccess(
 }
 
 /**
+ * Page-depth bound for the OFFSET listing paths. The HTTP contract is
+ * `?page=&pageSize=` (jsonPaginated total), so keyset cursors cannot replace
+ * OFFSET without breaking clients; deep pages past this offset return the
+ * (counted) empty page instead of scanning/discarding unbounded rows.
+ * ponytail: 100k rows of index walk is the accepted ceiling — revisit only
+ * if a chat legitimately grows past it and the contract gains a cursor.
+ */
+export const MAX_MESSAGE_LIST_OFFSET = 100_000;
+
+/**
  * List messages in a chat with pagination and variant info.
  * @param database
  * @param params
@@ -165,6 +175,10 @@ export async function listMessages(
     listQuery = listQuery.where("parent_id", "=", params.parentId,);
   }
 
+  if (offset > MAX_MESSAGE_LIST_OFFSET) {
+    return { data: [], total, };
+  }
+
   const messages = await listQuery
     .orderBy("created_at", "asc",)
     .limit(pageSize,)
@@ -209,30 +223,48 @@ async function listActiveBranchPage(
   if (!branch) { return null; }
 
   const offset = (page - 1) * pageSize;
-  // The count and the page slice run in SQL over the shared recursive CTE so
-  // the full path is never loaded into JS. Depth is unique along a
-  // single-parent chain, so ORDER BY depth DESC is a total root-to-tip order.
+  // One recursive walk serves page + total: COUNT(*) OVER () rides the page
+  // slice (window evaluates before LIMIT), so the chain is walked once per
+  // request instead of twice. Depth is unique along a single-parent chain,
+  // so ORDER BY depth DESC is a total root-to-tip order. The count-only
+  // fallback runs solely for empty/overflow/deep pages, where the window
+  // yields no row to carry the total (and no page rows are fetched at all).
   const chain = messagePathChain(chatId, branch.parent_message_id, 1000,);
 
-  // Visibility filter keeps the count contract (invisible rows are hidden).
-  const countResult = await sql<{ total: number }>`
-    ${chain}
-    SELECT COUNT(*) AS total
-      FROM chain c JOIN messages m ON m.id = c.id
-     WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
-  `.execute(database,);
+  const countVisible = async (): Promise<number> => {
+    const countResult = await sql<{ total: number }>`
+      ${chain}
+      SELECT COUNT(*) AS total
+        FROM chain c JOIN messages m ON m.id = c.id
+       WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
+    `.execute(database,);
 
-  const pageRows = await sql<DB["messages"]>`
+    return Number(countResult.rows[0]?.total ?? 0,);
+  };
+
+  if (offset > MAX_MESSAGE_LIST_OFFSET) {
+    return { data: [], total: await countVisible(), };
+  }
+
+  const pageRows = await sql<DB["messages"] & { total: number }>`
     ${chain}
-    SELECT m.*
+    SELECT m.*, COUNT(*) OVER () AS total
       FROM chain c JOIN messages m ON m.id = c.id
      WHERE m.chat_id = ${chatId} AND m.visibility = 'visible'
      ORDER BY c.depth DESC
      LIMIT ${pageSize} OFFSET ${offset}
   `.execute(database,);
 
-  const enriched = await withVariantInfo(database, chatId, pageRows.rows as unknown as Record<string, unknown>[],);
-  return { data: enriched as unknown as Record<string, unknown>[], total: Number(countResult.rows[0]?.total ?? 0,), };
+  const rows = pageRows.rows.map((row,) => {
+    const copy: Record<string, unknown> = { ...row, };
+    const total = Number(copy.total ?? 0,);
+    delete copy.total;
+    return { row: copy, total, };
+  },);
+
+  const total = rows[0]?.total ?? await countVisible();
+  const enriched = await withVariantInfo(database, chatId, rows.map((r,) => r.row),);
+  return { data: enriched as unknown as Record<string, unknown>[], total, };
 }
 
 /**
@@ -254,24 +286,20 @@ async function withVariantInfo(
   const selectedByParent = new Map<string, number>();
 
   if (parentIds.length > 0) {
-    // One query per parent so each can use the parent-leading 065 index
-    // (parent_id, chat_id, visibility, swipe_index, created_at) in index
-    // order with no temp sort; an IN-list over >=2 parents cannot.
-    for (const parentId of parentIds) {
-      const siblings = await database
-        .selectFrom("messages",)
-        .select(["id", "parent_id", "swipe_index", "created_at",],)
-        .where("parent_id", "=", parentId,)
-        .where("chat_id", "=", chatId,)
-        .where("visibility", "=", "visible",)
-        .orderBy("swipe_index", "asc",)
-        .orderBy("created_at", "asc",)
-        .execute();
+    // One GROUP BY over the page parents (parent-leading 065 index) instead
+    // of materialising every sibling row per parent just to count them:
+    // same counts, O(parents) rows returned however many swipes a parent has.
+    const siblingCounts = await database
+      .selectFrom("messages",)
+      .select(["parent_id", sql<number>`count(*)`.as("n",),],)
+      .where("parent_id", "in", parentIds,)
+      .where("chat_id", "=", chatId,)
+      .where("visibility", "=", "visible",)
+      .groupBy("parent_id",)
+      .execute();
 
-      for (const s of siblings) {
-        const pid = s.parent_id!;
-        variantCounts.set(pid, (variantCounts.get(pid,) ?? 0) + 1,);
-      }
+    for (const s of siblingCounts) {
+      variantCounts.set(s.parent_id!, Number(s.n,),);
     }
 
     // Persisted selection (PATCH /messages/:id/variant, migration 061) lives
