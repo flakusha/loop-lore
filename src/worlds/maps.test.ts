@@ -22,6 +22,7 @@ import {
 } from "../test-utils/insert-helpers";
 import {
   anchorZoneToLocation,
+  containsPoint,
   createMap,
   deleteZone,
   listMaps,
@@ -30,6 +31,7 @@ import {
   resolveZoneAtPoint,
   upsertZone,
 } from "./maps";
+import type { Zone, } from "./maps-types";
 
 let db: Kysely<DB>;
 
@@ -548,5 +550,68 @@ describe("upsertZone - same-layer overlap rejection", () => {
     const vale = await seedZone();
     expect((await resolveZoneAtPoint(db, { mapId, x: 12, y: 21, z: 0, },))?.id,).toBe(vale.id,);
     expect((await resolveZoneAtPoint(db, { mapId, x: 16, y: 21, z: 0, },))?.id,).toBe(east.id,);
+  });
+});
+
+describe("containsPoint", () => {
+  /** The rectangle every case is measured against: x0=10, x1=14, y0=20, y1=23. */
+  const zone: Zone = {
+    id: "zone-contains",
+    mapId: "map-contains",
+    locationId: null,
+    name: "Vale",
+    zoneType: ZoneType.Region,
+    x: 10,
+    y: 20,
+    width: 5,
+    height: 4,
+    z: 0,
+    metadata: {},
+  };
+
+  const at = (x: number, y: number, z = 0,) => ({ x, y, z, });
+
+  test("a centre point is inside", () => {
+    expect(containsPoint(zone, at(12, 21,),),).toBe(true,);
+  });
+
+  test("all four inclusive edges hit the zone", () => {
+    expect(containsPoint(zone, at(10, 21,),),).toBe(true,);
+    expect(containsPoint(zone, at(14, 21,),),).toBe(true,);
+    expect(containsPoint(zone, at(12, 20,),),).toBe(true,);
+    expect(containsPoint(zone, at(12, 23,),),).toBe(true,);
+  });
+
+  test("the corners are inside", () => {
+    expect(containsPoint(zone, at(10, 20,),),).toBe(true,);
+    expect(containsPoint(zone, at(14, 23,),),).toBe(true,);
+  });
+
+  test("one tile past any edge is outside", () => {
+    expect(containsPoint(zone, at(9, 21,),),).toBe(false,);
+    expect(containsPoint(zone, at(15, 21,),),).toBe(false,);
+    expect(containsPoint(zone, at(12, 19,),),).toBe(false,);
+    expect(containsPoint(zone, at(12, 24,),),).toBe(false,);
+  });
+
+  test("a point on another layer never hits the zone", () => {
+    expect(containsPoint(zone, at(12, 21, 1,),),).toBe(false,);
+  });
+
+  test("fractional coordinates inside the rectangle hit it", () => {
+    expect(containsPoint(zone, at(10.5, 21.25,),),).toBe(true,);
+  });
+
+  test("a 1x1 zone contains exactly its own tile", () => {
+    const cell: Zone = { ...zone, width: 1, height: 1, };
+    expect(containsPoint(cell, at(10, 20,),),).toBe(true,);
+    expect(containsPoint(cell, at(11, 20,),),).toBe(false,);
+    expect(containsPoint(cell, at(10, 21,),),).toBe(false,);
+  });
+
+  test("a degenerate zone (width 0) contains nothing", () => {
+    const empty: Zone = { ...zone, width: 0, height: 0, };
+    expect(containsPoint(empty, at(10, 20,),),).toBe(false,);
+    expect(containsPoint(empty, at(9, 20,),),).toBe(false,);
   });
 });

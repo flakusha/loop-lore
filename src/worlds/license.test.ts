@@ -11,14 +11,18 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { UseFlag, } from "../db/enums-story";
+import { LicenseKind, } from "../db/enums-story/world-license";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import {
   applyLicenseOnImport,
   getWorldLicense,
+  isValidSpdxId,
   LicenseError,
   LicenseViolationError,
+  MIN_LICENSE_TEXT,
+  resolveLicenseKind,
   setWorldLicense,
   toLicenseManifest,
   validateImportLicense,
@@ -251,5 +255,65 @@ describe("export -> import round trip", () => {
     await expect(
       applyLicenseOnImport({ db, bundle: { worldId: "w2", license: manifest, }, },),
     ).rejects.toBeInstanceOf(LicenseError,);
+  });
+});
+
+describe("isValidSpdxId", () => {
+  test("accepts well-formed SPDX identifiers", () => {
+    expect(isValidSpdxId("MIT",),).toBe(true,);
+    expect(isValidSpdxId("CC-BY-4.0",),).toBe(true,);
+    expect(isValidSpdxId("GPL-3.0-or-later",),).toBe(true,);
+    expect(isValidSpdxId("LGPL-3.0+",),).toBe(true,);
+    expect(isValidSpdxId("GPL-2.0-only WITH Classpath-exception-2.0",),).toBe(true,);
+    expect(isValidSpdxId("  MIT  ",),).toBe(true,);
+  });
+
+  test("rejects malformed identifiers", () => {
+    expect(isValidSpdxId("",),).toBe(false,);
+    expect(isValidSpdxId("CC BY 4.0",),).toBe(false,);
+    expect(isValidSpdxId("-MIT",),).toBe(false,);
+    expect(isValidSpdxId("MIT!",),).toBe(false,);
+    expect(isValidSpdxId("MIT WITH",),).toBe(false,);
+    expect(isValidSpdxId("spdx:MIT",),).toBe(false,);
+  });
+});
+
+describe("resolveLicenseKind", () => {
+  test("returns spdx for a valid identifier", () => {
+    expect(resolveLicenseKind({ spdxId: "CC-BY-4.0", },),).toBe(LicenseKind.Spdx,);
+    expect(resolveLicenseKind({ spdxId: "  MIT  ", },),).toBe(LicenseKind.Spdx,);
+  });
+
+  test("rejects supplying both payloads", () => {
+    expect(() => resolveLicenseKind({ spdxId: "MIT", licenseText: CUSTOM_TEXT, },)).toThrow(
+      LicenseError,
+    );
+  });
+
+  test("rejects supplying neither payload", () => {
+    expect(() => resolveLicenseKind({},)).toThrow(LicenseError,);
+    expect(() => resolveLicenseKind({ spdxId: "", licenseText: "", },)).toThrow(LicenseError,);
+    expect(() => resolveLicenseKind({ spdxId: "   ", licenseText: null, },)).toThrow(LicenseError,);
+  });
+
+  test("rejects a malformed SPDX identifier", () => {
+    expect(() => resolveLicenseKind({ spdxId: "CC BY 4.0!!", },)).toThrow(LicenseError,);
+  });
+
+  test("rejects custom text shorter than the minimum", () => {
+    expect(() => resolveLicenseKind({ licenseText: "too short", },)).toThrow(LicenseError,);
+    expect(() => resolveLicenseKind({ licenseText: "a".repeat(MIN_LICENSE_TEXT - 1,), },)).toThrow(
+      LicenseError,
+    );
+
+    expect(
+      resolveLicenseKind({ licenseText: "a".repeat(MIN_LICENSE_TEXT,), },),
+    ).toBe(LicenseKind.Custom,);
+  });
+
+  test("accepts custom text at exactly the minimum", () => {
+    expect(resolveLicenseKind({ licenseText: "a".repeat(MIN_LICENSE_TEXT,), },),).toBe(
+      LicenseKind.Custom,
+    );
   });
 });
