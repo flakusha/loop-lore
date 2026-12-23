@@ -11,11 +11,14 @@
  * cannot fulfil.
  */
 
-import { describe, test, expect } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { plugin } from "./plugin";
 import { handleStart, handlePlay, handleActions } from "./routes";
 import { initBattle } from "./engine";
-import type { PluginContext, ToolDefinition } from "../../../../src/plugins/types";
+import { governanceRateLimiter } from "../../../../src/api-governance/rate-limiting/instance";
+import { dispatchPluginRoute, registry } from "../../../../src/plugins/loader";
+import type { PluginContext, RouteDefinition, ToolDefinition } from "../../../../src/plugins/types";
+import { governanceBeforeHook } from "../../../../src/routes/v1/governance";
 import type { CardBattleState } from "./types";
 
 const START_URL = "http://x/api/v1/card-battle/start";
@@ -50,6 +53,19 @@ function advertisedEnum(tool: ToolDefinition, property: string): string[] {
 async function json(res: Response | null): Promise<Record<string, unknown>> {
   if (!res) throw new Error("expected Response, got null");
   return (await res.json()) as Record<string, unknown>;
+}
+
+/** Capture the routes the plugin registers without running real hooks. */
+function collectRoutes(): RouteDefinition[] {
+  const routes: RouteDefinition[] = [];
+  const ctx = {
+    registerApiRoute: (r: RouteDefinition) => routes.push(r),
+    registerTool: () => {},
+    registerAgentRole: () => {},
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  } as unknown as PluginContext;
+  void plugin.onLoad?.(ctx);
+  return routes;
 }
 
 describe("card-battle tool copy vs route truth", () => {
@@ -189,5 +205,85 @@ describe("card-battle tool copy vs route truth", () => {
       }));
       expect(res!.status).toBe(400);
     }
+  });
+});
+
+describe("card-battle route gating", () => {
+  beforeEach(() => {
+    registry.register({
+      manifest: { name: "card-battle", version: "1", description: "d", author: "t" },
+      origin: "core",
+      directory: "test",
+    });
+    registry.setEnabled("card-battle", true);
+    registry.addRoutes("card-battle", collectRoutes());
+  });
+
+  afterEach(() => {
+    registry.unregisterAll();
+  });
+
+  test("all registrations declare requiresAuth (no anonymous access)", () => {
+    const routes = collectRoutes();
+    expect(routes).toHaveLength(3);
+    for (const r of routes) {
+      expect([
+        "/api/v1/card-battle/start",
+        "/api/v1/card-battle/play",
+        "/api/v1/card-battle/actions",
+      ]).toContain(r.path);
+      expect(r.requiresAuth).toBe(true);
+    }
+  });
+
+  test("anonymous POST /start is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(START_URL, { method: "POST", body: "{}" }),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("anonymous POST /play is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(PLAY_URL, {
+        method: "POST",
+        body: JSON.stringify({ cardIndex: 0, action: "attack", state: initBattle(100, "medium", 5) }),
+      }),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("anonymous GET /actions is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(ACTIONS_URL),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("authenticated caller reaches the handler", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(START_URL, { method: "POST", body: "{}" }),
+      caller: { userId: "u1", userRole: "user" },
+    });
+    expect(res?.status).toBe(200);
+  });
+});
+
+describe("card-battle plugin routes are rate-limited by central governance", () => {
+  afterEach(() => {
+    governanceRateLimiter.destroy();
+  });
+
+  test("governanceBeforeHook rate-limits an authenticated plugin-route path", async () => {
+    const hook = governanceBeforeHook(() => true);
+    let last: Response | undefined;
+    for (let i = 0; i < 301; i++) {
+      const ctx: { request: Request; userId: string; __governanceStart?: number; __governanceRateLimited?: boolean } = {
+        request: new Request(START_URL, { method: "POST" }),
+        userId: "card-battle-rate-user",
+      };
+      last = hook(ctx) as Response | undefined;
+    }
+    expect(last?.status).toBe(429);
   });
 });

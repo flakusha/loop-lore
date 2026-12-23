@@ -101,6 +101,27 @@ describe("nsfw-cards route gating", () => {
     expect(res?.status,).toBe(200,);
   });
 
+  test("anonymous POST /play is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request("http://localhost/api/v1/nsfw-cards/play", {
+        method: "POST",
+        body: JSON.stringify({ state: { difficulty: "easy", handSize: 3, }, cardIndex: 0, },),
+      },),
+    },);
+    expect(res?.status,).toBe(401,);
+  });
+
+  test("authenticated caller without the nsfw capability is forbidden on /play", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request("http://localhost/api/v1/nsfw-cards/play", {
+        method: "POST",
+        body: JSON.stringify({ state: { difficulty: "easy", handSize: 3, }, cardIndex: 0, },),
+      },),
+      caller: { userId: "u1", userRole: "user", },
+    },);
+    expect(res?.status,).toBe(403,);
+  });
+
   test("internal defense: handlers reject a missing caller directly", async () => {
     const req = new Request(START, { method: "POST", body: "{}", },);
     const res = await handleStart(req,);

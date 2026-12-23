@@ -11,10 +11,11 @@
  * cannot fulfil.
  */
 
-import { describe, test, expect } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { plugin } from "./plugin";
 import { handleStart, handleAnswer, handleCategories } from "./routes";
-import type { PluginContext, ToolExecutionContext, ToolDefinition } from "../../../../src/plugins/types";
+import { dispatchPluginRoute, registry } from "../../../../src/plugins/loader";
+import type { PluginContext, RouteDefinition, ToolExecutionContext, ToolDefinition } from "../../../../src/plugins/types";
 
 const START_URL = "http://x/api/v1/trivia/start";
 const ANSWER_URL = "http://x/api/v1/trivia/answer";
@@ -48,6 +49,19 @@ function advertisedEnum(tool: ToolDefinition, property: string): string[] {
 async function json(res: Response | null): Promise<Record<string, unknown>> {
   if (!res) throw new Error("expected Response, got null");
   return (await res.json()) as Record<string, unknown>;
+}
+
+/** Capture the routes the plugin registers without running real hooks. */
+function collectRoutes(): RouteDefinition[] {
+  const routes: RouteDefinition[] = [];
+  const ctx = {
+    registerApiRoute: (r: RouteDefinition) => routes.push(r),
+    registerTool: () => {},
+    registerAgentRole: () => {},
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  } as unknown as PluginContext;
+  void plugin.onLoad?.(ctx);
+  return routes;
 }
 
 describe("trivia tool copy vs route truth", () => {
@@ -206,5 +220,66 @@ describe("trivia tool copy vs route truth", () => {
       body: JSON.stringify({ sessionId: "s", answerIndex: 0.5 }),
     }));
     expect(res!.status).toBe(400);
+  });
+});
+
+describe("trivia route gating", () => {
+  beforeEach(() => {
+    registry.register({
+      manifest: { name: "trivia", version: "1", description: "d", author: "t" },
+      origin: "community",
+      directory: "test",
+    });
+    registry.setEnabled("trivia", true);
+    registry.addRoutes("trivia", collectRoutes());
+  });
+
+  afterEach(() => {
+    registry.unregisterAll();
+  });
+
+  test("all registrations declare requiresAuth (no anonymous access)", () => {
+    const routes = collectRoutes();
+    expect(routes).toHaveLength(3);
+    for (const r of routes) {
+      expect([
+        "/api/v1/trivia/start",
+        "/api/v1/trivia/answer",
+        "/api/v1/trivia/categories",
+      ]).toContain(r.path);
+      expect(r.requiresAuth).toBe(true);
+    }
+  });
+
+  test("anonymous POST /start is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(START_URL, { method: "POST", body: "{}" }),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("anonymous POST /answer is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(ANSWER_URL, {
+        method: "POST",
+        body: JSON.stringify({ sessionId: "s", answerIndex: 0 }),
+      }),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("anonymous GET /categories is denied by the registry gate", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(CATEGORIES_URL),
+    });
+    expect(res?.status).toBe(401);
+  });
+
+  test("authenticated caller reaches the handler", async () => {
+    const res = await dispatchPluginRoute({
+      request: new Request(START_URL, { method: "POST", body: "{}" }),
+      caller: { userId: "u1", userRole: "user" },
+    });
+    expect(res?.status).toBe(200);
   });
 });

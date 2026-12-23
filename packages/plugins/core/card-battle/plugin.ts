@@ -33,6 +33,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/card-battle/start",
       handler: handleStart,
       description: "Start a new card battle",
+      requiresAuth: true,
     });
 
     context.registerApiRoute({
@@ -40,6 +41,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/card-battle/play",
       handler: handlePlay,
       description: "Play a card in an ongoing battle",
+      requiresAuth: true,
     });
 
     context.registerApiRoute({
@@ -47,6 +49,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/card-battle/actions",
       handler: handleActions,
       description: "List available combat actions",
+      requiresAuth: true,
     });
 
     // Register AI tool for chat-based card combat
