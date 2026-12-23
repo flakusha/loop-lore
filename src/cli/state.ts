@@ -91,12 +91,15 @@ export function restoreStateBackup(
   const backupPath = path.isAbsolute(backup,)
     ? path.resolve(backup,)
     : path.resolve(backupsRoot, backup,);
+
   if (!path.isAbsolute(backup,) && !backupPath.startsWith(backupsRoot + path.sep,)) {
     return { ok: false, error: `backup escapes the backups dir: ${backup}`, };
   }
+
   if (backupPath.endsWith(".tmp",)) {
     return { ok: false, error: `refusing temporary backup dir: ${backupPath}`, };
   }
+
   let isDir = false;
   try {
     isDir = statSync(backupPath,).isDirectory();

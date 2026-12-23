@@ -40,6 +40,7 @@ describe("bin/lolo.ts state dispatch", () => {
         ...env,
       },
     },);
+
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), };
   }
 
