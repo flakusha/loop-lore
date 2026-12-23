@@ -590,6 +590,23 @@ interface WorktreeRowShape {
   probed_at: string | null;
 }
 
+/** Principal scope for scoped reads (D-3): a project is visible when one of
+ * its worktrees matches a granted ref (bare worktree name) or an owned
+ * absolute path. `undefined` scope means unrestricted (admin/internal-service). */
+export interface ProjectScope {
+  readonly worktreeRefs: ReadonlySet<string>;
+  readonly worktreeAbsPaths: ReadonlySet<string>;
+}
+
+/** Whether any worktree matches the scope; undefined scope admits all. */
+export function projectInScope(
+  scope: ProjectScope | undefined,
+  worktrees: readonly { ref: string; absPath: string }[],
+): boolean {
+  if (scope === undefined) { return true; }
+  return worktrees.some((w,) => scope.worktreeRefs.has(w.ref,) || scope.worktreeAbsPaths.has(w.absPath,));
+}
+
 /** Build a non-live summary from cache rows (facts are probe-only: empty). */
 function summaryFromRows(
   project: ProjectRowShape,
@@ -634,7 +651,10 @@ function summaryFromRows(
  * @param database - registry cache handle
  * @returns summaries labelled `cached` with their stored probe stamps
  */
-export async function listCachedProjects(database: Kysely<DB>,): Promise<ProjectSummary[]> {
+export async function listCachedProjects(
+  database: Kysely<DB>,
+  scope?: ProjectScope,
+): Promise<ProjectSummary[]> {
   const projects = await database.selectFrom("projects",).selectAll().execute();
   const out: ProjectSummary[] = [];
   for (const project of projects) {
@@ -644,7 +664,8 @@ export async function listCachedProjects(database: Kysely<DB>,): Promise<Project
       .where("project_id", "=", project.id,)
       .execute();
 
-    out.push(summaryFromRows(project, rows, "cached",),);
+    const summary = summaryFromRows(project, rows, "cached",);
+    if (projectInScope(scope, summary.worktrees,)) { out.push(summary,); }
   }
 
   return out;
@@ -665,6 +686,7 @@ export async function syncProjectById(
   projectId: string,
   ownerLaneFor?: (ref: string,) => string | null,
   opts?: SyncProjectOptions,
+  scope?: ProjectScope,
 ): Promise<ProjectSummary | null> {
   let project = await database
     .selectFrom("projects",)
@@ -685,6 +707,12 @@ export async function syncProjectById(
     .where("project_id", "=", project.id,)
     .orderBy("is_master", "desc",)
     .execute();
+
+  // Scoped-out projects read as missing (404), checked against cached rows
+  // before any live probe runs.
+  if (!projectInScope(scope, rows.map((row,) => ({ ref: basename(row.abs_path,), absPath: row.abs_path, })),)) {
+    return null;
+  }
 
   for (const row of rows) {
     try {

@@ -204,6 +204,14 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
   // `stripApiVersion` keeps the leading slash: "/integrations/...". Segment-
   // exact, so lookalikes like `/integrations-webhooks` never match.
   if (stripped === "/capabilities") { return true; }
+  // D-3 scoped project reads: exactly the four route shapes (list, detail,
+  // worktrees, one worktree), segment-exact — sibling/prefix paths excluded.
+  const segments = stripped.split("/",).slice(1,);
+  if (segments[0] === "projects" && segments.every((s,) => s !== "")) {
+    if (segments.length === 1 || segments.length === 2) { return true; }
+    if (segments.length <= 4 && segments[2] === "worktrees") { return true; }
+  }
+
   if (!(stripped.startsWith("/integrations/",) || stripped === "/integrations")) {
     return false;
   }

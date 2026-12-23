@@ -340,6 +340,18 @@ describe("isIntegrationAgentPath", () => {
     expect(isIntegrationAgentPath("/api/v1/capabilitiesx",),).toBe(false,);
   });
 
+  test("the four scoped project read shapes are integration-agent paths (segment-exact)", () => {
+    expect(isIntegrationAgentPath("/api/v1/projects",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/worktrees",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/worktrees/feat-sib",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/projects",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/projectsx",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/extra",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/projects/prj_1/worktrees/feat/extra",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/projects//worktrees",),).toBe(false,);
+  });
+
   test("admin token CRUD and every non-integration path are NOT", () => {
     // Tokens can never mint or revoke tokens - the CRUD surface stays JWT-admin.
     expect(isIntegrationAgentPath("/api/v1/admin/integration-tokens",),).toBe(false,);
@@ -388,6 +400,18 @@ describe("requireAuthGuard - external-agent surface confinement", () => {
     expect(guardRes("POST", "/api/v1/integrations/mcp", ISSUER, null, "external-agent",).allowed,).toBe(true,);
     // The capability manifest is admitted for a token principal too.
     expect(guardRes("GET", "/api/v1/capabilities", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    // D-3: token principals reach the scoped project reads (guard enforces scope).
+    expect(guardRes("GET", "/api/v1/projects", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    expect(guardRes("GET", "/api/v1/projects/prj_1/worktrees/feat-sib", ISSUER, null, "external-agent",).allowed,).toBe(
+      true,
+    );
+
+    expect(guardRes("GET", "/api/v1/projectsx", ISSUER, null, "external-agent",).allowed,).toBe(false,);
+  });
+
+  test("an ANONYMOUS caller is fail-closed 401 on the project reads too", () => {
+    expect(guardRes("GET", "/api/v1/projects", null, null, "user",).allowed,).toBe(false,);
+    expect(guardRes("GET", "/api/v1/projects/prj_1/worktrees", null, null, "user",).allowed,).toBe(false,);
   });
 
   test("an ANONYMOUS caller is fail-closed 401 on the capability manifest", () => {

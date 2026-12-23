@@ -3,9 +3,10 @@
 
 /**
  * Route tests for the project summary reads: the sub-plugin self-guards
- * `admin.system` (non-admin principals get the D-3 501 stub, callers with
- * no resolved principal kind keep the 403, independent of the parent
- * harness blanket guard), and an admin gets the
+ * (admin/internal-service see all; users see only projects containing
+ * their granted worktree; external agents only their own agent worktrees;
+ * callers with no resolved principal kind keep the 403, independent of
+ * the parent harness blanket guard), and an admin gets the
  * LIVE-tier local project plus its worktrees.
  *
  * Resource contract (parallel-safe): unique mkdtemp git fixture under the
@@ -14,8 +15,10 @@
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
 import { execFileSync, } from "node:child_process";
+import { randomUUID, } from "node:crypto";
 import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
+import { AgentTokenScope, } from "../../db/enums";
 import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
 import { clearProjectProbeCache, } from "../../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -27,12 +30,18 @@ let projectRoot: string;
 let master: string;
 
 /** Mount the routes on a fresh app with a fixed role (+ optional principal kind). */
-function app(role: string | null, kind?: PrincipalKindLiteral,): Elysia {
+function app(
+  role: string | null,
+  kind?: PrincipalKindLiteral,
+  userId = "u1",
+  credentialId: string | null = null,
+): Elysia {
   const built = new Elysia({},)
     .derive(() => ({
-      userId: "u1",
+      userId,
       userRole: role,
       principalKind: kind === undefined ? undefined : principalKind(kind,),
+      credentialId,
     }))
     .use(projectRoutes({ database: fixture.db, repoRoot: master, },),);
 
@@ -40,8 +49,14 @@ function app(role: string | null, kind?: PrincipalKindLiteral,): Elysia {
 }
 
 /** Hit a path on a fresh mounted app. */
-function hit(role: string | null, path: string, kind?: PrincipalKindLiteral,): Promise<Response> {
-  return app(role, kind,).handle(new Request(`http://localhost${path}`,),);
+function hit(
+  role: string | null,
+  path: string,
+  kind?: PrincipalKindLiteral,
+  userId?: string,
+  credentialId?: string,
+): Promise<Response> {
+  return app(role, kind, userId, credentialId,).handle(new Request(`http://localhost${path}`,),);
 }
 
 /** All four project routes, addressed at an id admin would 404. */
@@ -69,6 +84,30 @@ beforeAll(async () => {
   git(["commit", "-m", "seed",],);
   git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",],);
   git(["worktree", "add", join(projectRoot, "feat-sib",), "-b", "feat-sib",],);
+  for (const id of ["u-granted", "u-plain", "u-grantor",]) {
+    await fixture.db.insertInto("users",).values({ id, username: `user-${id}`, display_name: "Test", },).execute();
+  }
+
+  await fixture.db.insertInto("user_worktree_grants",).values({
+    id: randomUUID(),
+    user_id: "u-granted",
+    worktree_ref: "feat-sib",
+    granted_by: "u-grantor",
+  },).execute();
+
+  await fixture.db.insertInto("agent_tokens",).values({
+    id: "agent-token-1",
+    token_hash: "hash-1",
+    scope: AgentTokenScope.Worktree,
+    expires_at: "2999-01-01T00:00:00.000Z",
+  },).execute();
+
+  await fixture.db.insertInto("rsi_agent_worktrees",).values({
+    id: randomUUID(),
+    token_id: "agent-token-1",
+    branch: "feat-sib",
+    path: join(projectRoot, "feat-sib",),
+  },).execute();
 },);
 
 afterAll(async () => {
@@ -86,22 +125,63 @@ describe("projectRoutes — admin.system self-guard", () => {
     }
   });
 
-  it("501-stubs every non-admin principal kind on all four routes, before any data read", async () => {
-    const kinds: PrincipalKindLiteral[] = ["user", "user-worktree", "internal-service", "external-agent",];
-    for (const kind of kinds) {
-      for (const path of ALL_ROUTES) {
-        const res = await hit("member", path, kind,);
-        expect(res.status,).toBe(501,);
-        const body = await res.json() as { error?: unknown; code?: unknown; projects?: unknown };
-        expect(body.code,).toBe("NOT_IMPLEMENTED",);
-        expect(typeof body.error,).toBe("string",);
-        expect(body.projects,).toBeUndefined();
+  it("serves all projects to internal-service principals", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+    for (
+      const path of [
+        "/api/v1/projects",
+        `/api/v1/projects/${id}`,
+        `/api/v1/projects/${id}/worktrees`,
+        `/api/v1/projects/${id}/worktrees/feat-sib`,
+      ]
+    ) {
+      expect((await hit("member", path, "internal-service",)).status,).toBe(200,);
+    }
+  });
+
+  it("serves granted users only their granted project; ungranted users get empty + 404-as-missing", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+    for (const kind of ["user", "user-worktree",] as const) {
+      const list = await hit("member", "/api/v1/projects", kind, "u-granted",);
+      expect(list.status,).toBe(200,);
+      const body = await list.json() as { projects: Array<{ id: string }> };
+      expect(body.projects.map((p,) => p.id),).toEqual([id,],);
+      expect((await hit("member", `/api/v1/projects/${id}/worktrees`, kind, "u-granted",)).status,).toBe(200,);
+
+      const plainList = await hit("member", "/api/v1/projects", kind, "u-plain",);
+      expect(((await plainList.json()) as { projects: unknown[] }).projects,).toEqual([],);
+      for (
+        const path of [
+          `/api/v1/projects/${id}`,
+          `/api/v1/projects/${id}/worktrees`,
+          `/api/v1/projects/${id}/worktrees/feat-sib`,
+        ]
+      ) {
+        const res = await hit("member", path, kind, "u-plain",);
+        expect(res.status,).toBe(404,);
+        const err = await res.json() as { code?: unknown; error?: unknown };
+        expect(err.code,).toBe("NOT_FOUND",);
+        expect(String(err.error,),).toContain("not found",);
       }
     }
+  });
 
-    // Fail-before-data: the same missing id 404s for admin, so a 501 here
-    // proves the stub short-circuited before the handlers/DB ran.
-    expect((await hit("admin", "/api/v1/projects/prj_missing",)).status,).toBe(404,);
+  it("serves external agents only their own agent worktrees", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+    const ownList = await hit("member", "/api/v1/projects", "external-agent", "issuer-1", "agent-token-1",);
+    expect(ownList.status,).toBe(200,);
+    expect(((await ownList.json()) as { projects: Array<{ id: string }> }).projects.map((p,) => p.id),).toEqual([id,],);
+    expect((await hit("member", `/api/v1/projects/${id}`, "external-agent", "issuer-1", "agent-token-1",)).status,)
+      .toBe(200,);
+
+    const otherList = await hit("member", "/api/v1/projects", "external-agent", "issuer-1", "no-such-token",);
+    expect(((await otherList.json()) as { projects: unknown[] }).projects,).toEqual([],);
+    expect(
+      (await hit("member", `/api/v1/projects/${id}/worktrees`, "external-agent", "issuer-1", "no-such-token",)).status,
+    ).toBe(404,);
   });
 
   it("serves the LIVE local project to an admin", async () => {

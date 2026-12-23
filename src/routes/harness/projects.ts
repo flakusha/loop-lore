@@ -13,20 +13,26 @@
  * summary object verbatim from the project summary shape.
  *
  * Mounted OUTSIDE the harness plugin's blanket guard (like the profile
- * routes) but self-guarded on every endpoint: admins proceed, other
- * resolved principals get the D-3 501 stub before any handler runs — the
- * blanket guard does not cover sub-plugins, so nothing here relies on it.
+ * routes) but self-guarded on every endpoint: admins and internal-service
+ * see all projects; users see projects containing their granted worktree
+ * (`user_worktree_grants`); external agents see only their own agent
+ * worktrees (`rsi_agent_worktrees` by credential). Scoped-out projects
+ * read as 404, indistinguishable from missing.
  * Summaries are tier-labelled: the locally-probed project is LIVE, the
  * rest are CACHE rows with their stored probe stamps.
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { sql, } from "kysely";
+import { basename, } from "node:path";
 import type { DB, } from "../../db/schema";
 import { type PermissionCtx, requirePermission, } from "../../middleware/permissions";
 import { toPrincipalKind, } from "../../middleware/principal-kind";
 import {
   ledgerOwnerLaneFor,
   listCachedProjects,
+  projectInScope,
+  type ProjectScope,
   type ProjectSummary,
   syncProject,
   syncProjectById,
@@ -45,26 +51,88 @@ function probeForced(ctx: unknown,): boolean {
 
 const adminOnly = requirePermission("admin.system",);
 
+/** Ctx fields the guard/scope resolution reads (derive population varies by mount). */
+interface ScopedCtx extends PermissionCtx {
+  principalKind?: unknown;
+  credentialId?: string | null;
+}
+
 /**
- * D-3 non-admin stub, evaluated before any handler or DB access:
- * admin (`admin.system`) proceeds; any other caller carrying a resolved
- * principal kind (narrowed fail-closed via `toPrincipalKind`) gets an
- * explicit 501; no kind falls through to the existing 403 guard.
+ * D-3 guard: admin (`admin.system`) proceeds; any other caller carrying a
+ * resolved principal kind (narrowed fail-closed via `toPrincipalKind`)
+ * proceeds to the scoped handlers; no kind falls through to 403.
  */
-async function projectGuard(
-  ctx: PermissionCtx & { principalKind?: unknown },
-): Promise<Response | undefined> {
+async function projectGuard(ctx: ScopedCtx,): Promise<Response | undefined> {
   if (can(ctx.userRole, "admin.system",)) { return; }
   if (typeof ctx.principalKind === "string" && toPrincipalKind(ctx.principalKind,) !== null) {
-    return jsonError({
-      message: ctx.t?.("projects.principalScopeNotImplemented",) ??
-        "Principal-scoped project reads are not implemented yet",
-      status: HttpStatus.NotImplemented,
-      code: ErrorCode.NotImplemented,
-    },);
+    return;
   }
 
   return adminOnly(ctx,);
+}
+
+const EMPTY_SCOPE: ProjectScope = { worktreeRefs: new Set(), worktreeAbsPaths: new Set(), };
+
+/**
+ * Resolve the caller's project scope (undefined = unrestricted):
+ * admin/internal-service all; user/user-worktree via the active
+ * `user_worktree_grants` row (migration 028, expiry/revocation in SQL);
+ * external-agent via live `rsi_agent_worktrees` rows for its credential.
+ * No usable grant source resolves to the empty scope (deny-by-default).
+ */
+async function resolveProjectScope(
+  database: Kysely<DB>,
+  ctx: ScopedCtx,
+): Promise<ProjectScope | undefined> {
+  if (can(ctx.userRole, "admin.system",)) { return undefined; }
+  const kind = typeof ctx.principalKind === "string" ? toPrincipalKind(ctx.principalKind,) : null;
+  switch (kind) {
+    case "internal-service":
+      return undefined;
+    case "user":
+    case "user-worktree": {
+      if (!ctx.userId) { return EMPTY_SCOPE; }
+      const row = await database
+        .selectFrom("user_worktree_grants",)
+        .select("worktree_ref",)
+        .where("user_id", "=", ctx.userId,)
+        .where("revoked_at", "is", null,)
+        .where((eb,) =>
+          eb.or([
+            eb("expires_at", "is", null,),
+            eb("expires_at", ">", sql<string>`datetime('now')`,),
+          ],)
+        )
+        .executeTakeFirst();
+
+      return row === undefined
+        ? EMPTY_SCOPE
+        : { worktreeRefs: new Set([row.worktree_ref,],), worktreeAbsPaths: new Set(), };
+    }
+
+    case "external-agent": {
+      if (!ctx.credentialId) { return EMPTY_SCOPE; }
+      const rows = await database
+        .selectFrom("rsi_agent_worktrees",)
+        .select("path",)
+        .where("token_id", "=", ctx.credentialId,)
+        .where("removed_at", "is", null,)
+        .execute();
+
+      return {
+        worktreeRefs: new Set(rows.map((r,) => basename(r.path,)),),
+        worktreeAbsPaths: new Set(rows.map((r,) => r.path),),
+      };
+    }
+
+    default:
+      return EMPTY_SCOPE;
+  }
+}
+
+/** Scope for a handler ctx (handler ctx types do not carry the derive fields). */
+function scopeFor(database: Kysely<DB>, ctx: unknown,): Promise<ProjectScope | undefined> {
+  return resolveProjectScope(database, ctx as ScopedCtx,);
 }
 
 /**
@@ -83,6 +151,7 @@ export function projectRoutes(
     .guard({ beforeHandle: projectGuard, }, (app,) =>
       app
         .get(`${prefix}/projects`, async (ctx,) => {
+          const scope = await scopeFor(database, ctx,);
           const ownerLaneFor = ledgerOwnerLaneFor(repoRoot,);
           let live: ProjectSummary | null = null;
           try {
@@ -91,20 +160,22 @@ export function projectRoutes(
             // Not inside a git checkout: fall through to the cache tier.
           }
 
-          const cached = await listCachedProjects(database,);
-          const projects = live === null
+          const cached = await listCachedProjects(database, scope,);
+          const projects = (live === null
             ? cached
-            : [live, ...cached.filter((p,) => p.id !== live!.id && p.commonDir !== live!.commonDir),];
+            : [live, ...cached.filter((p,) => p.id !== live!.id && p.commonDir !== live!.commonDir),])
+            .filter((p,) => projectInScope(scope, p.worktrees,));
 
           return jsonResponse({ projects, },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 501: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId`, async (ctx,) => {
+          const scope = await scopeFor(database, ctx,);
           const { projectId, } = ctx.params as { projectId: string };
           const summary = await syncProjectById(database, projectId, ledgerOwnerLaneFor(repoRoot,), {
             forceProbe: probeForced(ctx,),
-          },);
+          }, scope,);
 
           if (summary === null) {
             return jsonError({
@@ -127,13 +198,14 @@ export function projectRoutes(
             remotes: summary.remotes,
           },);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees`, async (ctx,) => {
+          const scope = await scopeFor(database, ctx,);
           const { projectId, } = ctx.params as { projectId: string };
           const summary = await syncProjectById(database, projectId, ledgerOwnerLaneFor(repoRoot,), {
             forceProbe: probeForced(ctx,),
-          },);
+          }, scope,);
 
           if (summary === null) {
             return jsonError({
@@ -145,13 +217,14 @@ export function projectRoutes(
 
           return jsonResponse(summary,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
         },)
         .get(`${prefix}/projects/:projectId/worktrees/:ref`, async (ctx,) => {
+          const scope = await scopeFor(database, ctx,);
           const { projectId, ref, } = ctx.params as { projectId: string; ref: string };
           const summary = await syncProjectById(database, projectId, ledgerOwnerLaneFor(repoRoot,), {
             forceProbe: probeForced(ctx,),
-          },);
+          }, scope,);
 
           if (summary === null) {
             return jsonError({
@@ -172,6 +245,6 @@ export function projectRoutes(
 
           return jsonResponse(worktree,);
         }, {
-          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, 501: ErrorResponse, },
+          response: { 200: summaryBody, 403: ErrorResponse, 404: ErrorResponse, },
         },),);
 }
