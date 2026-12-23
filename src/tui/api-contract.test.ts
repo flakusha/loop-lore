@@ -143,6 +143,11 @@ beforeAll(async () => {
 
   const config = loadConfig();
   config.auth.required = false;
+  // Solo harness: requests carry no cookies/bearer, and a seeded instance
+  // env (AUTH_CSRF_SECRET/AUTH_JWT_SECRET) would switch CSRF on and 403
+  // every tokenless POST before it reaches the route under contract.
+  config.auth.jwtSecret = "";
+  config.auth.csrfSecret = "";
   config.cron.enabled = false;
   config.assets.uploadDir = ".tmp/";
   app = createApp({ database: db, config, asyncStore: stubAsyncStore(), } as never,) as unknown as Elysia;

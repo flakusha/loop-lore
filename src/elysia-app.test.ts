@@ -57,6 +57,11 @@ async function buildApp(startScheduler?: boolean, overrides: BuildOverrides = {}
   const database = await testDb();
   const config = loadConfig();
   config.auth.required = false;
+  // Solo harness: requests carry no cookies/bearer, and a seeded instance
+  // env (AUTH_CSRF_SECRET/AUTH_JWT_SECRET) would switch CSRF on and 403
+  // the tokenless upload POST before the disabled-gate responses run.
+  config.auth.jwtSecret = "";
+  config.auth.csrfSecret = "";
   if (overrides.assetsEnabled === false) { config.assets.enabled = false; }
   return createApp({
     database,

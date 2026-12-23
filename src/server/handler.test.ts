@@ -347,6 +347,11 @@ describe("createApp boot surface", () => {
   test("answers 404 for the asset upload route when the asset system is off", async () => {
     const cfg = loadConfig();
     cfg.auth.required = false;
+    // Solo harness: no cookies/bearer are sent, and a seeded instance env
+    // (AUTH_CSRF_SECRET/AUTH_JWT_SECRET) would switch CSRF on and 403 the
+    // tokenless POST before the assets-disabled gate runs.
+    cfg.auth.jwtSecret = "";
+    cfg.auth.csrfSecret = "";
     cfg.assets.enabled = false;
     const offApp = createApp({
       database: db,
