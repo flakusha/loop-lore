@@ -71,18 +71,12 @@ import {
   MAX_SCAN_DEPTH,
   passesActivationChance,
 } from "./lore-activation";
+import { type EntryAdmission, reject, windowWords, } from "./lore-budget";
 import { isLoreDisputed, passesConfidenceFloor, } from "./lore-lifecycle-gate";
 import { loadLore, } from "./lore-load";
 import { logGroupAdmissions, logLoreScanTrace, } from "./lore-logger";
 import { prefilterLoreEntries, } from "./lore-prefilter";
 import type { LoreRow, } from "./lore-types";
-
-/** Per-entry gate outcome: admitted, how many keys matched, and why. */
-interface EntryAdmission {
-  admitted: boolean;
-  matched: number;
-  reason: LoreScanReason;
-}
 
 export const loreSection: SectionBuilder = {
   name: "lore",
@@ -121,17 +115,6 @@ export const loreSection: SectionBuilder = {
       ? Array.from(params.selectiveKeys,)
       : scanned!.text.split("\n",);
 
-    // Lowercased word set from a scan window — shared by the selective
-    // activation matcher and reveal-condition keyword leaves.
-    const windowWords = (window: string,): Set<string> => {
-      const words = new Set<string>();
-      for (const w of window.toLowerCase().split(/[^a-z0-9]+/i,)) {
-        if (w) { words.add(w,); }
-      }
-
-      return words;
-    };
-
     // FTS prefilter (AC3): drop entries whose plain-key activation cannot fire
     // for this window before any regex compile or window slice. The window is
     // the full scan (a superset of each entry's scan-depth slice) and the
@@ -148,8 +131,6 @@ export const loreSection: SectionBuilder = {
       if (!passesRarityWeight(entry.rarity, ctx.randomFn,)) { return "rarity"; }
       return null;
     };
-
-    const reject = (reason: LoreScanReason,): EntryAdmission => ({ admitted: false, matched: 0, reason, });
 
     const isRelevant = (entry: LoreRow,): EntryAdmission => {
       // Audience gate first — forbidden lore is never considered for activation.
@@ -415,18 +396,4 @@ export const loreSection: SectionBuilder = {
     return loreText ? [{ role: "system", content: wrapSection("lore", loreText,), },] : [];
   },
 };
-
-/** Cap on pending steerings injected as foreshadowing per prompt. */
-export const MAX_PROMPT_STEERINGS = PROMPT_DEFAULTS.loreMaxSteerings;
-
-/** Cap on sibling-story convergent events injected per prompt. */
-export const MAX_CONVERGENT_EVENTS = PROMPT_DEFAULTS.loreMaxConvergentEvents;
-
-/**
- * Default token budget for the admitted lore section (TASK-ctx-lore-budget).
- * Constant entries are pinned inside the cap; everything else competes by
- * priority. The RUNTIME cap is `prompt.loreTokenBudget` (clamped into bounds
- * by `clampPromptBudget`); this constant is only the unconfigured default
- * and the pin the budget fixture relies on.
- */
-export const MAX_LORE_TOKENS = 1024;
+export { MAX_CONVERGENT_EVENTS, MAX_LORE_TOKENS, MAX_PROMPT_STEERINGS, } from "./lore-budget";
