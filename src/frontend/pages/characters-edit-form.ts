@@ -272,11 +272,12 @@ function errorMessage(data: unknown, fallback: string,): string {
     if (typeof rec.message === "string" && rec.message) { return rec.message; }
     if (typeof rec.error === "string" && rec.error) { return rec.error; }
   }
+
   return fallback;
 }
 
 async function fetchRig(actorId: string,): Promise<RigRefLike | null> {
-  const res = await fetch(`/api/v1/actors/${actorId}/rig`,);
+  const res = await feFetch(`/api/v1/actors/${actorId}/rig`,);
   const data: unknown = await safeResponseJson(res,);
   if (!res.ok || !data || typeof data !== "object") { throw new Error(errorMessage(data, "Failed to load rig",),); }
   const rig = (data as { rig?: unknown }).rig;
@@ -313,6 +314,7 @@ async function renderRigToCanvas(actorId: string,): Promise<{ canvas: HTMLCanvas
     const img = await loadImage(`/api/v1/assets/${encodeURIComponent(part.assetId,)}/raw`,);
     ctx.drawImage(img, part.x, part.y,);
   }
+
   canvas.style.display = "block";
   return { canvas, manifestAssetId: String(rig.manifestAssetId ?? "",), };
 }
@@ -453,15 +455,17 @@ globalThis.saveRigAsEmotionAvatar = async function(actorId: string,) {
       throw new Error(errorMessage(uploadData, "Failed to upload composed avatar",),);
     }
     const imageUrl = (uploadData as { id: string }).id;
-    const createRes = await fetch(`/api/v1/actors/${actorId}/avatars`, {
+    const createRes = await feFetch(`/api/v1/actors/${actorId}/avatars`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
-      body: JSON.stringify({ image_url: imageUrl, emotion, },),
+      body: jsonBody({ image_url: imageUrl, emotion, },),
     },);
+
     const createData: unknown = await safeResponseJson(createRes,);
     if (!createRes.ok) {
       throw new Error(errorMessage(createData, "Failed to save emotion avatar",),);
     }
+
     showToast("success", `Emotion avatar saved (${emotion}).`,);
   } catch (err) {
     showToast("error", err instanceof Error ? err.message : "Failed to save emotion avatar",);

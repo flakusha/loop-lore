@@ -14,6 +14,7 @@ import { getAsset, getAssetFilePath, linkAsset, } from "../../../assets/service"
 import type { AssetRecord, } from "../../../assets/service";
 import { AssetLinkEntity, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
+import { safeJsonParse, } from "../../../utils";
 import type { AttachedRig, RigManifestV1, } from "./types";
 import { parseRigManifest, } from "./validate";
 
@@ -39,22 +40,26 @@ async function readManifestJson(asset: AssetRecord, uploadDir: string,): Promise
       error: { code: "unsupported_asset", message: "Encrypted manifest assets are not supported", },
     };
   }
+
   const filePath = getAssetFilePath(uploadDir, asset.storage_path,);
   const file = Bun.file(filePath,);
   if (!(await file.exists())) {
     return { ok: false, error: { code: "io_error", message: "Manifest asset file is missing", }, };
   }
+
   let text: string;
   try {
     text = await file.text();
   } catch {
     return { ok: false, error: { code: "io_error", message: "Manifest asset could not be read", }, };
   }
-  try {
-    return { ok: true, value: JSON.parse(text,) as unknown, };
-  } catch {
+
+  const parsed = safeJsonParse<unknown>(text,);
+  if (!parsed.ok) {
     return { ok: false, error: { code: "invalid_manifest", message: "Manifest asset is not valid JSON", }, };
   }
+
+  return { ok: true, value: parsed.value, };
 }
 
 async function parseManifestAssetRecord(
