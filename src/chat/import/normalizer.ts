@@ -433,14 +433,16 @@ function openWebUiTimestampValue(timestamp: unknown,): number {
 }
 
 function comparePathRecordsByCreatedThenId(a: OpenWebUiPathRecord, b: OpenWebUiPathRecord,): number {
-  const d = openWebUiTimestampValue(a.timestamp,) - openWebUiTimestampValue(b.timestamp,);
-  if (d !== 0) { return d; }
+  const ta = openWebUiTimestampValue(a.timestamp,);
+  const tb = openWebUiTimestampValue(b.timestamp,);
+  if (ta !== tb) { return ta - tb; }
   return a.id.localeCompare(b.id,);
 }
 
 function comparePathRecordsByLatestThenId(a: OpenWebUiPathRecord, b: OpenWebUiPathRecord,): number {
-  const d = openWebUiTimestampValue(b.timestamp,) - openWebUiTimestampValue(a.timestamp,);
-  if (d !== 0) { return d; }
+  const ta = openWebUiTimestampValue(a.timestamp,);
+  const tb = openWebUiTimestampValue(b.timestamp,);
+  if (ta !== tb) { return tb - ta; }
   return a.id.localeCompare(b.id,);
 }
 

@@ -6,7 +6,12 @@
  * and the malformed / empty / oversized / over-count rejections.
  */
 import { describe, expect, test, } from "bun:test";
-import { MAX_IMPORT_BYTES, MAX_IMPORT_MESSAGES, normalizeChatImport, } from "./normalizer";
+import {
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_MESSAGES,
+  normalizeChatImport,
+  selectOpenWebUiActivePath,
+} from "./normalizer";
 import { formatSqliteUtc, toSqliteUtc, } from "./timestamps";
 import type { ImportedChat, ImportParseResult, } from "./types";
 
@@ -346,6 +351,23 @@ describe("normalizeChatImport — OpenWebUI parent-graph repair", () => {
     expect(imported.messages.map((m,) => [m.sourceId, m.parentId,]),).toEqual([["a", null,], ["b", "a",],],);
     expect(imported.warnings.some((w,) => w.includes("repaired",) || w.includes("duplicate",)),).toBe(false,);
     expect(imported.skipped,).toBe(0,);
+  });
+});
+
+describe("selectOpenWebUiActivePath — total timestamp ordering", () => {
+  test("two missing timestamps break the tie by id, not NaN", () => {
+    const flat = selectOpenWebUiActivePath([
+      { id: "b", parentId: null, timestamp: undefined, },
+      { id: "a", parentId: null, timestamp: undefined, },
+    ], null,);
+    expect(flat.ids,).toEqual(["a", "b",],);
+
+    const tree = selectOpenWebUiActivePath([
+      { id: "r", parentId: null, timestamp: undefined, },
+      { id: "b", parentId: "r", timestamp: undefined, },
+      { id: "a", parentId: "r", timestamp: undefined, },
+    ], null,);
+    expect(tree.ids,).toEqual(["r", "a",],);
   });
 });
 
