@@ -168,6 +168,52 @@ describe("resolveScopeRoot — per-kind matrix", () => {
     expect(r.ok === false && r.code,).toBe("agent_worktree_invalid",);
   });
 
+  it("external-agent admits a porcelain-registered sibling-placement worktree", async () => {
+    const sibling = await mkdtemp(join(appTmpRoot("harness",), "agent-sibling-",),);
+    try {
+      listerRoots.push(repoRoot,);
+      setTurnWorktreeListerForTests(() =>
+        [
+          `worktree ${repoRoot}`,
+          "HEAD abc",
+          "branch refs/heads/main-checkout",
+          "",
+          `worktree ${sibling}`,
+          "HEAD abc",
+          "branch refs/heads/agent-sibling",
+          "",
+        ].join("\n",), repoRoot,);
+
+      const r = await resolveScopeRoot({
+        kind: principalKind("external-agent",),
+        userId: "agent-sib",
+        agentWorktree: sibling,
+      },);
+
+      expect(r.ok,).toBe(true,);
+      expect(r.ok === true && r.basis,).toBe("agent-worktree",);
+      expect(r.ok === true && r.root,).toBe(await realpath(sibling,),);
+    } finally {
+      await rm(sibling, { recursive: true, force: true, },);
+    }
+  });
+
+  it("external-agent denies an unregistered absolute sibling path", async () => {
+    const sibling = await mkdtemp(join(appTmpRoot("harness",), "agent-unregistered-",),);
+    try {
+      const r = await resolveScopeRoot({
+        kind: principalKind("external-agent",),
+        userId: "agent-ghost",
+        agentWorktree: sibling,
+      },);
+
+      expect(r.ok,).toBe(false,);
+      expect(r.ok === false && r.code,).toBe("agent_worktree_invalid",);
+    } finally {
+      await rm(sibling, { recursive: true, force: true, },);
+    }
+  });
+
   it("external-agent denies an escaping worktree path", async () => {
     const r = await resolveScopeRoot({
       kind: principalKind("external-agent",),
@@ -327,11 +373,28 @@ describe("assertParamsWithinPrincipalScope — trust boundary", () => {
       expect(result.ok === false && result.code,).toBe("worktree_not_found",);
     });
 
-    it("refuses a branch whose worktree sits outside the canonical tree/", async () => {
-      const { repoRoot, } = await wireWorktreeFixture("turn-outside", { outside: true, },);
+    it("accepts a porcelain-registered worktree outside tree/ (sibling placement)", async () => {
+      const { repoRoot, worktree, } = await wireWorktreeFixture("turn-outside", { outside: true, },);
       const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-outside", repoRoot, },);
+      expect(result,).toEqual({ ok: true, root: worktree, branch: "turn-outside", },);
+    });
+
+    it("refuses a worktree path that porcelain never registered", async () => {
+      const root = await mkdtemp(join(appTmpRoot("harness",), "turn-unregistered-",),);
+      turnRepo = root;
+      await mkdir(join(root, "outside", "turn-ghost",), { recursive: true, },);
+      listerRoots.push(root,);
+      setTurnWorktreeListerForTests(() =>
+        [
+          `worktree ${root}`,
+          "HEAD abc",
+          "branch refs/heads/main-checkout",
+          "",
+        ].join("\n",), root,);
+
+      const result = await resolveTurnWorktreeRoot({ principal: service, worktreeRef: "turn-ghost", repoRoot: root, },);
       expect(result.ok,).toBe(false,);
-      expect(result.ok === false && result.code,).toBe("worktree_denied",);
+      expect(result.ok === false && result.code,).toBe("worktree_not_found",);
     });
 
     it("denies an agent crossing into another principal's worktree", async () => {

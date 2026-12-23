@@ -56,6 +56,23 @@ import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
 import { harnessTranscriptRoutes, } from "./transcripts";
 import { harnessTurnCancelRoutes, } from "./turn-cancel";
 
+import { projectRoutes, } from "./projects";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 258
+/**
+ * Harness exec-log read API + admin harness settings read/write.
+ *
+ * error text and process ids, so it is not public data. The log itself is
+ * append-only from inside the process (`harness/exec-log.ts`), never by
+ * HTTP. `/harness/settings` is the admin settings surface — read side is
+ * the store view; the write side persists the enable flag and per-profile
+ * ToS greyzone acknowledgements through the existing config save path
+ * (`saveHarnessAdminSettings` → `system_config`, round-tripped through
+ * `validateAcpProfiles`).
+ */
+
 /**
  * Build the harness route plugin.
  * @param opts - injected database handle (the settings write path persists
@@ -76,6 +93,9 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
     // Mounted outside the guard below: the sub-plugin guards itself (same
     // `admin.system` permission as every endpoint here).
     .use(profileRoutes({ database, }, prefix,),)
+    // Project summaries (P1): self-guarded `admin.system` inside the
+    // sub-plugin; mounted outside the blanket guard like profileRoutes.
+    .use(projectRoutes({ database, }, prefix,),)
     .use(harnessTranscriptRoutes({ database, }, prefix,),)
     // Direct-turn cancel (TASK-harness-turn-cancel): self-guarded like the
     // permission surface (authenticated caller; the admission cascade is

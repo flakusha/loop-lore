@@ -31,10 +31,17 @@
  *    `<repoRoot>/tree/`, and an absent/escaping path denies.
  */
 import { realpath, } from "node:fs/promises";
-import { sep, sep as pathSep, } from "node:path";
+import { isAbsolute, sep, sep as pathSep, } from "node:path";
 import { runGit, } from "../../../harness/run-context";
 import { resolveWithinScope, } from "../../../harness/scope-path";
 import { type PrincipalKind, } from "../../../middleware/principal-kind";
+import {
+  isUnderConfiguredTreeDir,
+  isValidWorktreeRoot,
+  parseWorktreePorcelain,
+  readConfiguredTreeDir,
+  worktreeBasename,
+} from "./worktree-roots";
 
 /**
  * A server-resolved principal, shaped for repo-access decisions. Minted only
@@ -132,8 +139,13 @@ function detectRepoRoot(): string {
  * @param separator - path separator to use (defaults to the platform one)
  * @returns true when `resolved` is strictly under `<root>/tree/`
  */
-export function isUnderTreeDir(root: string, resolved: string, separator: string = pathSep,): boolean {
-  return resolved.startsWith(root + separator + "tree" + separator,);
+export function isUnderTreeDir(
+  root: string,
+  resolved: string,
+  separator: string = pathSep,
+  treeDir: string = "tree",
+): boolean {
+  return isUnderConfiguredTreeDir(root, resolved, treeDir, separator,);
 }
 
 /**
@@ -210,18 +222,38 @@ export async function resolveScopeRoot(
         realRepoRoot = await realpath(repoRoot,);
         resolved = await resolveWithinScope(repoRoot, assigned,);
       } catch {
-        return {
-          ok: false,
-          code: "agent_worktree_invalid",
-          message: `assigned worktree "${assigned}" escapes the repo root`,
-        };
+        // Sibling placement: an ABSOLUTE assigned path outside the repo root
+        // may still be admitted below — but only via porcelain registration.
+        // A relative escape never reaches this fallback (cwd-relative realpath
+        // could resolve a different directory than the caller meant).
+        if (!isAbsolute(assigned,)) {
+          return {
+            ok: false,
+            code: "agent_worktree_invalid",
+            message: `assigned worktree "${assigned}" escapes the repo root`,
+          };
+        }
+
+        try {
+          realRepoRoot = await realpath(repoRoot,);
+          resolved = await realpath(assigned,);
+        } catch {
+          return {
+            ok: false,
+            code: "agent_worktree_invalid",
+            message: `assigned worktree "${assigned}" escapes the repo root`,
+          };
+        }
       }
 
-      if (!isUnderTreeDir(realRepoRoot, resolved,)) {
+      const treeDir = readConfiguredTreeDir(realRepoRoot,);
+      const registered = await isRegisteredWorktree(repoRoot, resolved,);
+      if (!isValidWorktreeRoot({ canonicalRepoRoot: realRepoRoot, root: resolved, registered, treeDir, },)) {
         return {
           ok: false,
           code: "agent_worktree_invalid",
-          message: `assigned worktree "${assigned}" is not under the repo's tree/ directory`,
+          message:
+            `assigned worktree "${assigned}" is neither under the repo's tree/ directory nor a registered worktree`,
         };
       }
 
@@ -281,6 +313,37 @@ export function setTurnWorktreeListerForTests(
   else { turnWorktreeListers.set(repoRoot, lister,); }
 }
 
+/** Porcelain listing for one repo root, via the test seam when installed. */
+function listWorktrees(repoRoot: string,): string {
+  const lister = turnWorktreeListers.get(repoRoot,);
+  return lister ? lister(repoRoot,) : runGit(["worktree", "list", "--porcelain",], repoRoot,);
+}
+
+/**
+ * True when `resolved` (already realpath'd) equals the realpath of a
+ * porcelain-registered NON-master worktree. Any probe failure is simply
+ * "not registered" — the tree-dir check remains the fallback admission.
+ */
+async function isRegisteredWorktree(repoRoot: string, resolved: string,): Promise<boolean> {
+  let entries: ReturnType<typeof parseWorktreePorcelain>;
+  try {
+    entries = parseWorktreePorcelain(listWorktrees(repoRoot,),);
+  } catch {
+    return false;
+  }
+
+  for (const entry of entries) {
+    if (entry.isMaster) { continue; }
+    try {
+      if (await realpath(entry.path,) === resolved) { return true; }
+    } catch {
+      // A prunable/broken registration cannot admit a scope root.
+    }
+  }
+
+  return false;
+}
+
 /** Single-segment ref: no `/`, no `..`, no absolute or traversal form. */
 const TURN_WORKTREE_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
@@ -300,16 +363,6 @@ function denyTurnWorktree(
   return { ok: false, code, message, };
 }
 
-/** Read one field (`worktree ` or `branch `) from a porcelain stanza. */
-function porcelainField(stanza: string, prefix: string,): string | undefined {
-  for (const line of stanza.split("\n",)) {
-    // A CRLF porcelain line must never leak its `\r` into the candidate path.
-    if (line.startsWith(prefix,)) { return line.slice(prefix.length,).replace(/\r$/, "",); }
-  }
-
-  return undefined;
-}
-
 /**
  * True when a realpath'd worktree root sits strictly under the canonical
  * `tree/` directory. Both sides are `realpath()` results, so the separator
@@ -324,8 +377,9 @@ export function isUnderCanonicalTreeDir(
   canonicalRepoRoot: string,
   root: string,
   separator: string = sep,
+  treeDir: string = "tree",
 ): boolean {
-  return root.startsWith(`${canonicalRepoRoot}${separator}tree${separator}`,);
+  return isUnderConfiguredTreeDir(canonicalRepoRoot, root, treeDir, separator,);
 }
 
 /**
@@ -352,27 +406,21 @@ export async function resolveTurnWorktreeRoot(
   let porcelain: string;
   try {
     canonicalRepoRoot = await realpath(repoRoot,);
-    const lister = turnWorktreeListers.get(repoRoot,);
-    porcelain = lister
-      ? lister(repoRoot,)
-      : runGit(["worktree", "list", "--porcelain",], repoRoot,);
+    porcelain = listWorktrees(repoRoot,);
   } catch {
     return denyTurnWorktree("repo_root_unresolved", `cannot list worktrees at repo root "${repoRoot}"`,);
   }
 
   let candidate: string | undefined;
   let branch = worktreeRef;
-  for (const stanza of porcelain.split(/\n\s*\n/,)) {
-    const path = porcelainField(stanza, "worktree ",);
-    const ref = porcelainField(stanza, "branch ",);
-    const segments = path?.split("/",) ?? [];
-    const treeBasename = segments.length >= 2 &&
-      segments[segments.length - 2] === "tree" &&
-      segments[segments.length - 1] === worktreeRef;
-
-    if (ref === `refs/heads/${worktreeRef}` || treeBasename) {
-      candidate = path;
-      if (ref?.startsWith("refs/heads/",)) { branch = ref.slice("refs/heads/".length,); }
+  // Match on branch name OR path basename (sibling placement: the dir stays a
+  // single-segment ref even where the branch is a lane-prefixed name). The
+  // master checkout still cannot resolve: isValidWorktreeRoot below refuses
+  // root === canonicalRepoRoot, exactly as the old tree/ confinement did.
+  for (const entry of parseWorktreePorcelain(porcelain,)) {
+    if (entry.branch === worktreeRef || worktreeBasename(entry.path,) === worktreeRef) {
+      candidate = entry.path;
+      if (entry.branch) { branch = entry.branch; }
       break;
     }
   }
@@ -388,8 +436,16 @@ export async function resolveTurnWorktreeRoot(
     return denyTurnWorktree("worktree_not_found", `worktree "${worktreeRef}" cannot be resolved`,);
   }
 
-  if (!isUnderCanonicalTreeDir(canonicalRepoRoot, root,)) {
-    return denyTurnWorktree("worktree_denied", `worktree "${worktreeRef}" is not under the canonical tree/ directory`,);
+  // Registered by construction (the candidate came from a non-master
+  // porcelain stanza); the tree-dir arm keeps legacy layouts admitted even
+  // if a future lister shape changes. Unregistered paths never reach here:
+  // they have no stanza to match.
+  const treeDir = readConfiguredTreeDir(canonicalRepoRoot,);
+  if (!isValidWorktreeRoot({ canonicalRepoRoot, root, registered: true, treeDir, },)) {
+    return denyTurnWorktree(
+      "worktree_denied",
+      `worktree "${worktreeRef}" is not a registered worktree under the canonical tree/ directory`,
+    );
   }
 
   // ponytail: no shareability/ownership store exists yet (worktree-scope.ts:
