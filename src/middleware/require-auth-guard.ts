@@ -179,6 +179,37 @@ function isNonApiGet(method: string, pathname: string,): boolean {
 }
 
 /**
+ * Whether a version-stripped path's segments are exactly one of the four
+ * scoped project read shapes (list, detail, worktrees, one worktree),
+ * segment-exact — sibling/prefix paths excluded. Shared by
+ * `isIntegrationAgentPath` (the external-agent surface whitelist) and the
+ * `llra_` agent-token bridge (`middleware/auth/agent-token.ts`), so the
+ * two can never drift.
+ * @param segments - the stripped path split on `/`, leading empty dropped
+ * @returns true for the four project route shapes only
+ */
+function isProjectSegments(segments: readonly string[],): boolean {
+  if (segments[0] !== "projects" || segments.some((s,) => s === "")) { return false; }
+  if (segments.length === 1 || segments.length === 2) { return true; }
+  return segments.length <= 4 && segments[2] === "worktrees";
+}
+
+/**
+ * Whether a full request pathname is one of the four scoped project read
+ * shapes (see `isProjectSegments`): the ONLY surfaces the `llra_` bridge
+ * may resolve a principal on.
+ * @param pathname - full request pathname (version prefix still on)
+ * @returns true when the version-stripped path is a scoped project shape
+ */
+export function isScopedProjectPath(pathname: string,): boolean {
+  // Ignore ONE trailing slash, exactly like `isIntegrationAgentPath`.
+  const normalized = pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+  const stripped = stripApiVersion(normalized,);
+  if (stripped === null) { return false; }
+  return isProjectSegments(stripped.split("/",).slice(1,),);
+}
+
+/**
  * Whether a request path is an integration-agent surface — the ONLY routes a
  * `principalKind: "external-agent"` principal (an integration token, ADR
  * credentials-issuer-model admin-scoped slice) may reach: the facade REST op
@@ -206,11 +237,7 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
   if (stripped === "/capabilities") { return true; }
   // D-3 scoped project reads: exactly the four route shapes (list, detail,
   // worktrees, one worktree), segment-exact — sibling/prefix paths excluded.
-  const segments = stripped.split("/",).slice(1,);
-  if (segments[0] === "projects" && segments.every((s,) => s !== "")) {
-    if (segments.length === 1 || segments.length === 2) { return true; }
-    if (segments.length <= 4 && segments[2] === "worktrees") { return true; }
-  }
+  if (isProjectSegments(stripped.split("/",).slice(1,),)) { return true; }
 
   if (!(stripped.startsWith("/integrations/",) || stripped === "/integrations")) {
     return false;

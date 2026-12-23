@@ -18,10 +18,16 @@ import { execFileSync, } from "node:child_process";
 import { randomUUID, } from "node:crypto";
 import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
+import { AGENT_TOKEN_PREFIX, mintAgentToken, } from "../../agent/api/auth";
+import type { AuthConfig, } from "../../config/schema/auth";
 import { AgentTokenScope, } from "../../db/enums";
+import { authenticateRequest, } from "../../middleware/auth/authenticate-request";
+import { mintIntegrationToken, } from "../../middleware/auth/integration-token";
 import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
+import { requireAuthGuard, } from "../../middleware/require-auth-guard";
 import { clearProjectProbeCache, } from "../../projects/project-service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { insertAgentTokens, insertIntegrationTokens, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { projectRoutes, } from "./projects";
 
@@ -345,5 +351,170 @@ describe("projectRoutes — admin.system self-guard", () => {
       await writeFile(join(master, "seed.txt",), "seed\n",);
       clearProjectProbeCache();
     }
+  });
+});
+
+/**
+ * Real-bridge end-to-end: the app wired like prod (real `authenticateRequest`
+ * derive + real `requireAuthGuard`), so a presented `llra_` bearer exercises
+ * the bridge seam instead of the injected-derive fixture above. The seeded
+ * owner token's rsi row points at the `feat-sib` worktree; every other
+ * credential gets the empty scope or a 401.
+ */
+const BRIDGE_CONFIG = {
+  required: true,
+  registrationOpen: false,
+  sessionTimeoutHours: 24,
+  maxSessionsPerUser: 5,
+  demoUsername: "demo",
+  demoAutoSetup: false,
+  jwtSecret: "test-secret-must-be-at-least-32-chars-long-aaaa",
+  legacyOpaqueTokenFallback: false,
+} as const satisfies AuthConfig;
+
+/** App wired with the REAL auth chain (bridge seam included) + the guard. */
+function bridgedApp(): Elysia {
+  const built = new Elysia({},)
+    .derive(async ({ request, },) => {
+      const result = await authenticateRequest({
+        request,
+        database: fixture.db,
+        authConfig: BRIDGE_CONFIG,
+      },);
+
+      if (result instanceof Response) {
+        return {
+          userId: null,
+          userRole: null,
+          principalKind: principalKind("user",),
+          credentialId: null,
+          credentialName: null,
+          credentialScope: null,
+        };
+      }
+
+      const rc = result.context;
+      return {
+        userId: rc.userId,
+        userRole: rc.userRole,
+        principalKind: rc.principalKind,
+        credentialId: rc.credentialId,
+        credentialName: rc.credentialName,
+        credentialScope: rc.credentialScope,
+      };
+    },)
+    .onBeforeHandle(requireAuthGuard,)
+    // A general-API route: the bridge must never mint a principal for it.
+    .get("/api/v1/chats", () => new Response("general api",),)
+    .use(projectRoutes({ database: fixture.db, repoRoot: master, },),);
+
+  return built as unknown as Elysia;
+}
+
+/** Hit the bridged app, optionally bearing a raw token. */
+function bridgedHit(path: string, raw?: string,): Promise<Response> {
+  return bridgedApp().handle(
+    new Request(`http://localhost${path}`, {
+      headers: raw === undefined ? {} : { authorization: `Bearer ${raw}`, },
+    },),
+  );
+}
+
+describe("projectRoutes — llra_ agent-token bridge (real auth chain)", () => {
+  let ownerRaw = "";
+  let strangerRaw = "";
+  let revokedRaw = "";
+  let expiredRaw = "";
+  let llriRaw = "";
+
+  beforeAll(async () => {
+    // The shared fixture already owns the feat-sib path (path is UNIQUE on
+    // rsi_agent_worktrees, and the D-3 injected-derive test keys on this
+    // token id) — retarget its stored hash at the real minted bearer.
+    const owner = mintAgentToken();
+    await fixture.db.updateTable("agent_tokens",)
+      .set({ token_hash: owner.hash, expires_at: owner.expiresAt, },)
+      .where("id", "=", "agent-token-1",)
+      .execute();
+
+    ownerRaw = owner.raw;
+
+    const stranger = mintAgentToken();
+    await insertAgentTokens(fixture.db, stranger.hash, AgentTokenScope.Worktree, {
+      expires_at: stranger.expiresAt,
+    },);
+
+    strangerRaw = stranger.raw;
+
+    const revoked = mintAgentToken();
+    await insertAgentTokens(fixture.db, revoked.hash, AgentTokenScope.Worktree, {
+      revoked_at: new Date().toISOString(),
+      expires_at: revoked.expiresAt,
+    },);
+
+    revokedRaw = revoked.raw;
+
+    const expired = mintAgentToken();
+    await insertAgentTokens(fixture.db, expired.hash, AgentTokenScope.Worktree, {
+      expires_at: "2000-01-01T00:00:00.000Z",
+    },);
+
+    expiredRaw = expired.raw;
+
+    const llri = mintIntegrationToken();
+    await insertIntegrationTokens(fixture.db, "bridge-llri", llri.hash, "read", "u-grantor", {
+      expires_at: llri.expiresAt,
+    },);
+
+    llriRaw = llri.raw;
+  },);
+
+  it("a valid llra_ token sees its own project on list, detail and worktree routes", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+
+    const list = await bridgedHit("/api/v1/projects", ownerRaw,);
+    expect(list.status,).toBe(200,);
+    expect(((await list.json()) as { projects: Array<{ id: string }> }).projects.map((p,) => p.id),).toEqual([id,],);
+
+    expect((await bridgedHit(`/api/v1/projects/${id}`, ownerRaw,)).status,).toBe(200,);
+    expect((await bridgedHit(`/api/v1/projects/${id}/worktrees`, ownerRaw,)).status,).toBe(200,);
+    expect((await bridgedHit(`/api/v1/projects/${id}/worktrees/feat-sib`, ownerRaw,)).status,).toBe(200,);
+    // Scope gates PROJECT visibility (D-3: projectInScope admits the whole
+    // summary once one owned worktree matches); the empty-scope stranger
+    // test below pins the 404 side on these same routes.
+  });
+
+  it("a valid llra_ token with no rsi rows gets the empty scope (other project 404s)", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+
+    const list = await bridgedHit("/api/v1/projects", strangerRaw,);
+    expect(list.status,).toBe(200,);
+    expect(((await list.json()) as { projects: unknown[] }).projects,).toEqual([],);
+    expect((await bridgedHit(`/api/v1/projects/${id}`, strangerRaw,)).status,).toBe(404,);
+    expect((await bridgedHit(`/api/v1/projects/${id}/worktrees`, strangerRaw,)).status,).toBe(404,);
+  });
+
+  it("revoked, expired and bogus llra_ tokens are rejected; anon stays 401", async () => {
+    for (const raw of [revokedRaw, expiredRaw, `${AGENT_TOKEN_PREFIX}deadbeef`,]) {
+      expect((await bridgedHit("/api/v1/projects", raw,)).status,).toBe(401,);
+    }
+
+    expect((await bridgedHit("/api/v1/projects",)).status,).toBe(401,);
+  });
+
+  it("an llri_ token still resolves with the empty scope (deliberately not bridged)", async () => {
+    const first = await hit("admin", "/api/v1/projects",);
+    const id = ((await first.json()) as { projects: Array<{ id: string }> }).projects[0]!.id;
+
+    const list = await bridgedHit("/api/v1/projects", llriRaw,);
+    expect(list.status,).toBe(200,);
+    expect(((await list.json()) as { projects: unknown[] }).projects,).toEqual([],);
+    expect((await bridgedHit(`/api/v1/projects/${id}`, llriRaw,)).status,).toBe(404,);
+  });
+
+  it("an llra_ token on a non-project path is unaffected (never reaches a handler)", async () => {
+    expect((await bridgedHit("/api/v1/chats", ownerRaw,)).status,).toBe(401,);
   });
 });

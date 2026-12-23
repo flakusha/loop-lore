@@ -232,9 +232,13 @@ export function createApp(deps: AppDeps,) {
         userRole: authResult.context.userRole,
         sessionId: authResult.context.sessionId,
         principalKind: authResult.context.principalKind,
-        credentialId: authResult.credential?.id ?? null,
-        credentialName: authResult.credential?.name ?? null,
-        credentialScope: authResult.credential?.scopes ?? null,
+        // Credential attribution rides on the context both token seams
+        // populate (integration id/name/scopes, agent-token id/scope);
+        // the credential object shapes differ per seam, the context's
+        // credentialId/Name/Scope do not.
+        credentialId: authResult.context.credentialId,
+        credentialName: authResult.context.credentialName,
+        credentialScope: authResult.context.credentialScope,
         ...i18n,
       };
     },)
