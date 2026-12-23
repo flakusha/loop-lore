@@ -156,7 +156,7 @@ describe("computeEffectiveLimit", () => {
     expect(computeEffectiveLimit(context,),).toBe(NSFW_MODERATE,);
   });
 
-  test("unknown policy string fails closed to NSFW_EXTREME", () => {
+  test("unknown policy string maps to NSFW_EXTREME (most permissive limit)", () => {
     const context = makeContext({ nsfwPolicy: "bogus", },);
     expect(computeEffectiveLimit(context,),).toBe(NSFW_EXTREME,);
   });

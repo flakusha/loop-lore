@@ -46,9 +46,12 @@ export function levelToRating(level: string,): NSFWContentRating {
     }
 
     default: {
-      // Fail closed: an unknown level string is treated as the strictest
-      // rating (NSFW_EXTREME), never downgraded to SFW. A classifier tag
-      // outside the known set must not bypass the gate (BUG-nsfw-leveltorating).
+      // Unknown level strings map to NSFW_EXTREME (severity 4), never to SFW
+      // (severity 0). As a content rating that is fail-closed: NSFW_EXTREME is
+      // the highest-severity tier, so unknown content is blocked unless the
+      // limit is also NSFW_EXTREME. As a permission limit, however, it is the
+      // most permissive tier (fail-open). A classifier tag outside the known
+      // set must not bypass the content gate (BUG-nsfw-leveltorating).
       return NSFWContentRating.NSFW_EXTREME;
     }
   }
