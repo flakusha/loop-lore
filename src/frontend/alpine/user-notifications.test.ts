@@ -317,10 +317,16 @@ describe("notificationsBell helpers", () => {
 });
 
 describe("notificationPrefs", () => {
-  test("types derived from TYPE_LABELS", () => {
+  test("uses the shared notification-type table (incl. blog types)", () => {
     const prefs = prefsFactory();
     expect(Array.isArray(prefs.types,),).toBe(true,);
-    expect(prefs.types.length,).toBeGreaterThan(0,);
+    const keys = prefs.types.map((row,) => row.key);
+    expect(keys,).toContain("mention",);
+    expect(keys,).toContain("blog_post",);
+    expect(keys,).toContain("blog_comment",);
+    const bell = bellFactory();
+    expect(bell.iconFor("blog_post",),).toBe("B",);
+    expect(bell.iconFor("blog_comment",),).toBe("✎",);
     expect(prefs.loaded,).toBe(false,);
   });
 

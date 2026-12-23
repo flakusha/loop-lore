@@ -32,6 +32,19 @@ const appGlobals = globalThis as unknown as {
 const getMarked = () => appGlobals.__marked;
 const getDOMPurify = () => appGlobals.__DOMPurify;
 
+/**
+ * Sanitize HTML for `x-html` / innerHTML binding through the shared allowlist.
+ * Without DOMPurify the fail-safe is canonical escaped text (five-character
+ * HTML escape), never raw markup.
+ * @param {string} html
+ * @returns {string}
+ */
+export function sanitizeHtml(html: string,): string {
+  const DOMPurify = getDOMPurify();
+  if (DOMPurify) { return DOMPurify.sanitize(html, SANITIZE_CONFIG,); }
+  return escapeHtml(html,);
+}
+
 export const chatUtilsRender: ChatUtilsRender = {
   /**
    * @param {string} content
@@ -48,13 +61,11 @@ export const chatUtilsRender: ChatUtilsRender = {
     if (!marked || !DOMPurify) {
       // Fail-safe: without the sanitizer we must not inject raw HTML —
       // escape the source text instead of rendering it.
-      const div = document.createElement("div",);
-      div.textContent = withEmoji;
-      return div.getHTML();
+      return escapeHtml(withEmoji,);
     }
 
     const html = marked.parse(withEmoji,) as string;
-    return DOMPurify.sanitize(html, SANITIZE_CONFIG,);
+    return sanitizeHtml(html,);
   },
 
   // Escapes `& < > " '` — safe in text nodes and quoted attributes.

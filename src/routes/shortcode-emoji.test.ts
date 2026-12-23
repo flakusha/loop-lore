@@ -8,6 +8,7 @@ import { describe, expect, test, } from "bun:test";
 import { formatHtml, } from "./chat-export/format";
 import { EMOJI_SHORTCODES, renderShortcodes, } from "./shortcode-emoji";
 import { renderChatListItems, } from "./views/chat-render";
+import { escapeHtml, escapeHtmlAndJsString, } from "./views/escape-html";
 
 const chat = { name: "Test", type: "roleplay", mode: "chat", } as const;
 
@@ -23,9 +24,9 @@ function message(content: string,) {
   };
 }
 
-function row(lastMessage: string,) {
+function row(lastMessage: string, id = "c1",) {
   return [{
-    id: "c1",
+    id,
     name: "Chat",
     type: "solo",
     isPinned: false,
@@ -67,5 +68,15 @@ describe("shortcode-emoji (server fallback)", () => {
   test("chat-list preview substitutes allowlisted codes", () => {
     const out = renderChatListItems(row("lit :fire:",),);
     expect(out,).toContain("lit 🔥",);
+  });
+
+  test("chat-list escapes a hostile chat id in attributes and handlers", () => {
+    const hostile = `c" onmouseover="alert(1) ';alert(2)//`;
+    const out = renderChatListItems(row("hi", hostile,),);
+    expect(out.includes(`onmouseover="alert(1)`,),).toBe(false,);
+    expect(out,).toContain(`data-testid="chat-card-${escapeHtml(hostile,)}"`,);
+    expect(out,).toContain(
+      `window.location.assign('/views/chat?chatid=${escapeHtmlAndJsString(encodeURIComponent(hostile,),)}')`,
+    );
   });
 });

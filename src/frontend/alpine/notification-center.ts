@@ -12,35 +12,9 @@
 
 import { toDate, } from "../../utils/date";
 import { formatDisplayDate, } from "./chat-utils/time";
-import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
+import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationCenterItem, NotificationCenterState, } from "./types";
-
-const TYPE_ICONS: Record<string, string> = {
-  mention: "@",
-  quest_update: "Q",
-  item_offer: "$",
-  world_event: "W",
-  chat_invite: "→",
-  character_update: "C",
-  gm_action: "G",
-  system: "i",
-  blog_post: "B",
-  blog_comment: "✎",
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  mention: t("notifications.typeMention",),
-  quest_update: t("notifications.typeQuestUpdate",),
-  item_offer: t("notifications.typeItemOffer",),
-  world_event: t("notifications.typeWorldEvent",),
-  chat_invite: t("notifications.typeChatInvite",),
-  character_update: t("notifications.typeCharacterUpdate",),
-  gm_action: t("notifications.typeGmAction",),
-  system: t("notifications.typeSystem",),
-  blog_post: t("notifications.typeBlogPost",),
-  blog_comment: t("notifications.typeBlogComment",),
-};
 
 globalThis.notificationCenter = function(): NotificationCenterState {
   return {
@@ -50,7 +24,7 @@ globalThis.notificationCenter = function(): NotificationCenterState {
     filter: "all",
     showFilters: false,
     prefs: {} as Record<string, boolean>,
-    types: Array.from(Object.keys(TYPE_LABELS,), (key,) => ({ key, label: TYPE_LABELS[key] ?? key, }),),
+    types: notificationTypeList(),
 
     /**
      * @returns {void}
@@ -195,7 +169,7 @@ globalThis.notificationCenter = function(): NotificationCenterState {
      * @returns {string}
      */
     iconFor(type: string,): string {
-      return TYPE_ICONS[type] ?? "i";
+      return NOTIFICATION_TYPE_ICONS[type] ?? "i";
     },
 
     /**

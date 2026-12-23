@@ -13,9 +13,11 @@
  */
 import { afterAll, describe, expect, test, } from "bun:test";
 import { marked, } from "marked";
+import { chatUtilsRender, } from "../chat-utils/render";
+import { SANITIZE_CONFIG, } from "../chat-utils/sanitize";
 import { renderPreviewHtml, } from "./preview";
 
-type PreviewGlobals = { __DOMPurify?: { sanitize(html: string,): string }; __marked?: unknown };
+type PreviewGlobals = { __DOMPurify?: { sanitize(html: string, config?: unknown,): string }; __marked?: unknown };
 
 const globals = globalThis as unknown as PreviewGlobals;
 const realDOMPurify = globals.__DOMPurify;
@@ -29,8 +31,16 @@ function sanitizeLikeDomPurify(html: string,): string {
     .replace(/\son\w+='[^']*'/gi, "",);
 }
 
+let sanitizeConfigs: unknown[] = [];
+
 function setSanitizer(sanitize: (html: string,) => string = sanitizeLikeDomPurify,): void {
-  globals.__DOMPurify = { sanitize, };
+  sanitizeConfigs = [];
+  globals.__DOMPurify = {
+    sanitize: (html: string, config?: unknown,) => {
+      sanitizeConfigs.push(config,);
+      return sanitize(html,);
+    },
+  };
 }
 
 function setMarkedRenderer(): void {
@@ -91,6 +101,12 @@ describe("renderPreviewHtml — no sanitizer global (escaped fallback)", () => {
     const raw = "h\u00e9llo \u{1F525} \u4e16\u754c";
     expect(renderPreviewHtml(raw,),).toBe(raw,);
   });
+
+  test("matches the shared renderer's degraded fallback byte-for-byte", () => {
+    clearPreviewGlobals();
+    const raw = `<script>alert(1)</script> & "quotes" 'single'`;
+    expect(renderPreviewHtml(raw,),).toBe(chatUtilsRender.renderMarkdown!(raw,),);
+  });
 });
 
 describe("renderPreviewHtml — sanitizer present, no marked (raw sanitize path)", () => {
@@ -104,6 +120,13 @@ describe("renderPreviewHtml — sanitizer present, no marked (raw sanitize path)
 
     expect(renderPreviewHtml("<b>raw</b>",),).toBe("SANITIZED",);
     expect(received,).toBe("<b>raw</b>",);
+  });
+
+  test("raw source is sanitized with the shared allowlist config", () => {
+    clearPreviewGlobals();
+    setSanitizer();
+    renderPreviewHtml("<b>raw</b>",);
+    expect(sanitizeConfigs,).toEqual([SANITIZE_CONFIG,],);
   });
 
   test("script input does not survive the sanitizer contract", () => {

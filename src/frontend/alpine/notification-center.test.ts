@@ -9,11 +9,13 @@ import type { NotificationCenterItem, } from "./types";
 // Import the side-effect module AFTER installing the test helper + fetch stub
 // so module-level t() calls resolve against the real catalog.
 import "./notification-center";
+import "./user-notifications";
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 const g = globalThis as unknown as {
   apiFetch?: ApiFetchMock;
   notificationCenter?: () => Record<string, unknown>;
+  notificationPrefs?: () => { types: { key: string; label: string }[] };
   location?: unknown;
 };
 
@@ -26,6 +28,7 @@ interface CenterState {
   items: NotificationCenterItem[];
   filter: string;
   prefs: Record<string, boolean>;
+  types: { key: string; label: string }[];
   refresh(): Promise<void>;
   visible(): NotificationCenterItem[];
   unreadCount(): number;
@@ -86,6 +89,13 @@ describe("notificationCenter pure helpers", () => {
     const s = fresh();
     expect(s.visible(),).toEqual([],);
     expect(s.unreadCount(),).toBe(0,);
+  });
+
+  test("bell/prefs and center share one notification-type table", () => {
+    const center = fresh();
+    const prefs = g.notificationPrefs!();
+    expect(center.types.map((row,) => row.key),).toEqual(prefs.types.map((row,) => row.key),);
+    expect(center.types.some((row,) => row.key === "blog_post"),).toBe(true,);
   });
 
   test("iconFor falls back to info for unknown types", () => {

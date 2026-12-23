@@ -4,17 +4,12 @@
 /**
  * Tests for chatUtilsRender — markdown rendering + HTML escaping.
  *
- * The fail-safe path (marked/DOMPurify absent) relies on the browser's
- * textContent → getHTML serialization, so the test installs a fake
- * createElement whose getHTML mimics browser text-node escaping
- * (& < > escaped; quotes left as-is).
- *
- * escapeHtml does NOT use that serialization — it delegates to the canonical
- * five-character escaper, so these tests pin the contract independently of
- * the fake's (deliberately weak) text-node behaviour.
+ * The fail-safe path (marked/DOMPurify absent) uses the canonical
+ * five-character escapeHtml, so degraded renders are byte-identical to the
+ * preview fallback.
  */
 
-import { afterAll, afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, } from "bun:test";
 import { chatUtilsRender, } from "./render";
 
 type VendorGlobals = { __marked?: unknown; __DOMPurify?: unknown };
@@ -26,19 +21,6 @@ type VendorGlobals = { __marked?: unknown; __DOMPurify?: unknown };
 // Snapshot at module load and restore the exact load-time state in afterAll.
 const realMarked = (globalThis as VendorGlobals).__marked;
 const realDOMPurify = (globalThis as VendorGlobals).__DOMPurify;
-
-/** Browser text-node serialization: only &, <, > are escaped in text nodes. */
-function browserEscape(text: string,): string {
-  return text.replace(/&/g, "&amp;",).replace(/</g, "&lt;",).replace(/>/g, "&gt;",);
-}
-
-type FakeDiv = { textContent: string; getHTML: () => string };
-
-const doc = globalThis.document as unknown as {
-  createElement: (tag: string,) => FakeDiv;
-};
-
-const originalCreateElement = doc.createElement;
 
 /** Record of marked.parse / DOMPurify.sanitize calls for the happy path. */
 let markedInputs: string[] = [];
@@ -67,21 +49,7 @@ function clearMarkdownLibs(): void {
   delete (globalThis as unknown as { __DOMPurify?: unknown }).__DOMPurify;
 }
 
-beforeEach(() => {
-  doc.createElement = (_tag: string,) => {
-    const div: FakeDiv = {
-      textContent: "",
-      getHTML() {
-        return browserEscape(this.textContent,);
-      },
-    };
-
-    return div;
-  };
-},);
-
 afterEach(() => {
-  doc.createElement = originalCreateElement;
   clearMarkdownLibs();
 },);
 
@@ -100,7 +68,10 @@ describe("chatUtilsRender.renderMarkdown", () => {
   it("escapes raw HTML when marked and DOMPurify are both missing (fail-safe)", () => {
     clearMarkdownLibs();
     const html = chatUtilsRender.renderMarkdown!('<script>alert(1)</script> & "quotes"',);
-    expect(html,).toBe('&lt;script&gt;alert(1)&lt;/script&gt; &amp; "quotes"',);
+    expect(html,).toBe(
+      "&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;",
+    );
+
     expect(markedInputs,).toEqual([],);
   });
 

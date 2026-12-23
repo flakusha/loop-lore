@@ -14,9 +14,10 @@
  * only entry point it has.
  *
  * Reconnect is the browser's own: an EventSource reconnects automatically and
- * the server's stream buffer replays from the buffer start (the endpoint
- * emits no `id:` lines, exactly as for the htmx consumer), and the Rust
- * reducer's replace semantics converge the replay.
+ * the server's stream buffer replays buffered frames with ascending `id:`
+ * cursors. Frames at or below the last seen cursor are dropped here so a
+ * replay cannot push duplicate tool calls into the Rust reducer (updates are
+ * idempotent replaces, tool calls are append-only).
  *
  * Bundled into `egui-bridge.js` (same single script the /egui host page
  * loads); imported by `egui-bridge.ts`, which calls `initEguiStream()`.
@@ -65,11 +66,24 @@ export function openGenerationStream(
 ): void {
   closeGenerationStream(chatId,);
   const source = new EventSourceCtor(`/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,);
+  let lastEventId: number | null = null;
+  /** Drop replayed frames whose server replay cursor was already delivered. */
+  const acceptFrame = (event: MessageEvent,): boolean => {
+    if (!event.lastEventId) { return true; }
+    const id = Number(event.lastEventId,);
+    if (!Number.isFinite(id,)) { return true; }
+    if (lastEventId !== null && id <= lastEventId) { return false; }
+    lastEventId = id;
+    return true;
+  };
+
   source.addEventListener("stream-update", (event: MessageEvent,) => {
+    if (!acceptFrame(event,)) { return; }
     streamSink()?.onUpdate(chatId, event.data,);
   },);
 
   source.addEventListener("tool_call", (event: MessageEvent,) => {
+    if (!acceptFrame(event,)) { return; }
     streamSink()?.onToolCall(chatId, event.data,);
   },);
 

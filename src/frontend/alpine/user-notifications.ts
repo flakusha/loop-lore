@@ -11,32 +11,10 @@
 
 import { safeResponseJson, } from "../../utils";
 import { NotificationsEvent, NotificationsRefresh, } from "../../validation/schemas/responses";
-import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
+import { NOTIFICATION_TYPE_ICONS, notificationTypeList, } from "./notification-types";
 import type { NotificationBellState, NotificationPrefsState, } from "./types";
 import { parseOr, } from "./validation";
-
-const TYPE_ICONS: Record<string, string> = {
-  mention: "@",
-  quest_update: "Q",
-  item_offer: "$",
-  world_event: "W",
-  chat_invite: "→",
-  character_update: "C",
-  gm_action: "G",
-  system: "i",
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  mention: t("notifications.typeMention",),
-  quest_update: t("notifications.typeQuestUpdate",),
-  item_offer: t("notifications.typeItemOffer",),
-  world_event: t("notifications.typeWorldEvent",),
-  chat_invite: t("notifications.typeChatInvite",),
-  character_update: t("notifications.typeCharacterUpdate",),
-  gm_action: t("notifications.typeGmAction",),
-  system: t("notifications.typeSystem",),
-};
 
 let bellStream: EventSource | null = null;
 
@@ -148,7 +126,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {string}
      */
     iconFor(type: string,): string {
-      return TYPE_ICONS[type] ?? "i";
+      return NOTIFICATION_TYPE_ICONS[type] ?? "i";
     },
 
     /**
@@ -225,7 +203,7 @@ globalThis.notificationPrefs = function(): NotificationPrefsState {
     saving: false,
     enabled: {},
     mutedWorlds: [] as string[],
-    types: Array.from(Object.keys(TYPE_LABELS,), (key,) => ({ key, label: TYPE_LABELS[key] ?? key, }),),
+    types: notificationTypeList(),
 
     /**
      * @returns {void}

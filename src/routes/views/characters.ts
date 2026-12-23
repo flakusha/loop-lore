@@ -14,6 +14,7 @@ import { checkActorOwnership, } from "../actor-auth";
 import { readVoiceBinding, } from "../characters/voice";
 import { type ViewsViewer, visibleCharactersTo, visibleChatsTo, } from "./access";
 import { buildEditFormHtml, } from "./character-edit-form";
+import { escapeHtmlAndJsString, } from "./escape-html";
 import { applyI18n, escapeHtml, htmlResponse, } from "./layout";
 import type { CharactersGridViewModel, } from "./view-models/characters-grid";
 import { buildCharactersGridViewModel, } from "./view-models/characters-grid";
@@ -45,13 +46,15 @@ function renderCharactersGrid(viewModel: CharactersGridViewModel,): string {
 
   return characters.map((character,) => {
     const avatar = character.avatarUrl
-      ? `<img src="${character.avatarUrl}" alt="Avatar" />`
+      ? `<img src="${escapeHtml(character.avatarUrl,)}" alt="Avatar" />`
       : "<span>👤</span>";
 
     const name = escapeHtml(character.displayName,);
     const desc = escapeHtml(character.description,);
-    const badgeLabel = character.reviewState.replace(/_/g, " ",);
-    return `<div class="character-card" x-on:click="window.selectCharacterCard('${character.id}')" data-testid="character-card-${character.id}">
+    const badgeLabel = escapeHtml(character.reviewState.replace(/_/g, " ",),);
+    const idHtml = escapeHtml(character.id,);
+    const idJs = escapeHtmlAndJsString(character.id,);
+    return `<div class="character-card" x-on:click="window.selectCharacterCard('${idJs}')" data-testid="character-card-${idHtml}">
       <div class="card-img">${avatar}</div>
       <div class="card-body">
         <div class="name">${name}</div>
@@ -148,7 +151,9 @@ async function serveCharacterEditForm(
   const mesExample = actor.mes_example ?? "";
   const postHistory = actor.post_history_instructions ?? "";
   const avatarHtml = actor.avatar_asset_id
-    ? `<img src="/api/v1/assets/${actor.avatar_asset_id}/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`
+    ? `<img src="/api/v1/assets/${
+      escapeHtml(actor.avatar_asset_id,)
+    }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`
     : "<span>👤</span>";
 
   const avatarId = actor.avatar_asset_id || "";
@@ -263,12 +268,14 @@ async function serveCharacterChatListDb(
 
   const items = Array.from(chats, (c,) => {
     const name = escapeHtml(c.name,);
+    const idHtml = escapeHtml(c.id,);
+    const idJs = escapeHtmlAndJsString(encodeURIComponent(c.id,),);
     // SQLite stores `datetime('now')` as "YYYY-MM-DD HH:MM:SS" (no zone);
     // interpret as UTC so the browser renders the user's own zone.
     // sqliteUtcToIso returns "" for empty/invalid — renders no stamp
     // instead of 500ing the fragment on one bad row.
     const iso = sqliteUtcToIso(c.updated_at ?? "",);
-    return `<div class="chat-item" x-on:click="window.location.assign('/views/chat?chatid=${c.id}')" data-testid="chat-item-${c.id}">
+    return `<div class="chat-item" x-on:click="window.location.assign('/views/chat?chatid=${idJs}')" data-testid="chat-item-${idHtml}">
       <div class="chat-info"><h4 class="chat-name">${name}</h4><p class="chat-preview">No messages yet</p></div>
       <span class="chat-time"><time datetime="${iso}" data-client-date="date">${iso}</time></span>
     </div>`;
