@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 390
+// size-allow: 490
 
 /**
  * Seeds the workflow library from `configs/workflows/*.json` on boot.
@@ -40,13 +40,20 @@ import { getLogger, } from "../../logger";
 import { jsonParseOr, jsonStringifyOr, } from "../../utils";
 import { convertWorkflow, } from "../comfyui-converter/index";
 import { loadPinnedObjectInfo, } from "../comfyui-converter/schema-authority";
-import { type ObjectInfoSnapshot, type UiWorkflow, UNREFERENCED_LIVE_CLASSES, } from "../comfyui-converter/types";
+import {
+  type ApiGraph,
+  type ObjectInfoSnapshot,
+  type UiWorkflow,
+  UNREFERENCED_LIVE_CLASSES,
+} from "../comfyui-converter/types";
+import { deriveParameters as deriveMarkedParameters, } from "../comfyui-params/derive";
 import { sniffWorkflowFormat, } from "../comfyui-params/ingest";
 import { comboErrors, runAcceptanceProbe, } from "../comfyui-params/probe";
 import type { DeriveResult, } from "../comfyui-params/types";
 import type { WorkflowPayload, } from "../template-types";
 import { configureWorkflowLoaderDirs, } from "../workflow-loader/loader";
 import { findDeadNodes, isValidWorkflow, } from "../workflow-loader/workflow-validation";
+import { applyNodeOverrides, } from "../workflow-substitutor";
 import { BINDINGS_FILE, loadWorkflowBindings, parametersForSpec, } from "./binding-config";
 import type { WorkflowBindingConfig, WorkflowBindingSpec, } from "./bindings";
 import { resolveWorkflowDirs, } from "./folder";
@@ -85,6 +92,55 @@ const AUDIO_SINK_CLASSES: ReadonlySet<string> = new Set(["SaveAudio",],);
 function categoryFor(id: string,): ImageEditCategory {
   const base = baseWorkflowId(id,);
   return CATEGORIES.includes(base as ImageEditCategory,) ? base as ImageEditCategory : "txt2img";
+}
+
+/**
+ * Workflow ids backed by a non-empty UI original in `originals/`.
+ *
+ * The API graph for such an id is a generated artifact, not a source: the
+ * seed converts the original first and only falls back to the API file when
+ * the original cannot produce a row (INSERT-IF-ABSENT then keeps the first
+ * successful row).
+ * @param scanDir - Workflow directory that may hold an `originals/` child
+ * @returns Target workflow ids (`<name>-v1`) with a non-empty original
+ */
+async function originalIds(scanDir: string,): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let entries: string[];
+  try {
+    entries = await readdir(join(scanDir, "originals",),);
+  } catch {
+    return ids;
+  }
+
+  for (const entry of entries) {
+    if (!entry.endsWith("-wf.json",)) { continue; }
+    const text = await readFile(join(scanDir, "originals", entry,), "utf8",);
+    const parsed = jsonParseOr<UiWorkflow | null>(text, null,);
+    // Image sinks only: video/audio originals keep the existing file/config
+    // path, whose library policy differs from the image-edit seed.
+    if (parsed !== null && (parsed.nodes ?? []).length > 0 && outputKindForUi(parsed,) === "image") {
+      ids.add(`${entry.slice(0, -"-wf.json".length,)}-v1`,);
+    }
+  }
+
+  return ids;
+}
+
+/**
+ * Note that a committed API graph is only a generated fallback.
+ *
+ * Transition note, not a compatibility alias: API graphs remain the runtime
+ * contract, but the file under `configs/workflows/` is regenerated from the
+ * UI original by `scripts/build-workflow-api.ts`. The log is removed with the
+ * generated corpus.
+ * @param id - Workflow id that also has a UI original
+ */
+function logDeprecatedApiSource(id: string,): void {
+  getLogger().child({ module: "workflow-library-seed", },).info(
+    "API workflow graph is a deprecated source; a UI original exists",
+    { id, },
+  );
 }
 
 /** What the seed did, for logging and for the boot caller. */
@@ -200,7 +256,7 @@ async function readUiPayload(
     return { ok: false, reason: `conversion failed: ${error instanceof Error ? error.message : String(error,)}`, };
   }
 
-  const body = { ...converted.graph, } as WorkflowPayload["body"];
+  let body = { ...converted.graph, } as WorkflowPayload["body"];
   if (Object.keys(body,).length === 0) {
     return { ok: false, reason: "converted workflow has no nodes (placeholder graph, not a workflow)", };
   }
@@ -234,6 +290,31 @@ async function readUiPayload(
   ];
 
   if (losses.length > 0) { return { ok: false, reason: losses.join("; ",), }; }
+
+  // The editor save carries [p] marks, not {{placeholders}}: derive the marks
+  // against the converted graph, inject them as whole-string placeholders,
+  // then reuse the API-file parameter derivation so a UI row and its generated
+  // API row declare the same parameters.
+  try {
+    const marked = deriveMarkedParameters({
+      workflow,
+      converted: body as ApiGraph,
+      workflowId: id,
+      snapshot,
+    },);
+
+    const overrides = new Map<string, Record<string, unknown>>();
+    for (const [nodeId, fields,] of marked.overrides) {
+      overrides.set(nodeId, { ...fields, },);
+    }
+
+    body = applyNodeOverrides(body, overrides,);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `parameter derivation failed: ${error instanceof Error ? error.message : String(error,)}`,
+    };
+  }
 
   const derived = deriveParameters(id, body,);
   const payload: WorkflowPayload = {
@@ -425,6 +506,7 @@ export async function seedWorkflowLibrary(
   };
 
   const seedDirectory = async (scanDir: string,): Promise<void> => {
+    const fromOriginals = basename(scanDir,) === "originals";
     let entries: string[];
     try {
       entries = await readdir(scanDir,);
@@ -442,10 +524,14 @@ export async function seedWorkflowLibrary(
     }
 
     const config = loaded.ok ? loaded.config : null;
+    const originals = fromOriginals ? new Set<string>() : await originalIds(scanDir,);
 
     for (const entry of entries.toSorted()) {
       if (extname(entry,) !== ".json" || entry === BINDINGS_FILE) { continue; }
-      const id = entry.replace(/\.json$/, "",);
+      if (fromOriginals && !entry.endsWith("-wf.json",)) { continue; }
+      const id = fromOriginals
+        ? `${entry.slice(0, -"-wf.json".length,)}-v1`
+        : entry.replace(/\.json$/, "",);
 
       const existing = await database
         .selectFrom("prompt_templates",)
@@ -454,6 +540,7 @@ export async function seedWorkflowLibrary(
         .executeTakeFirst();
 
       if (existing) {
+        if (originals.has(id,)) { logDeprecatedApiSource(id,); }
         // Already in the library — the DB wins, always. Not an error, unless
         // the row still has the broken shape the seed used to write: no
         // declared parameters while its body carries placeholders. That row can
@@ -482,7 +569,9 @@ export async function seedWorkflowLibrary(
 
       if (!read.ok) {
         log.warn(`skipping workflow file: ${join(scanDir, entry,)}`, { id, reason: read.reason, },);
-        outcome.skipped.push({ id, reason: read.reason, },);
+        // The originals pass is a source probe, not a catalog entry: the API
+        // pass records the canonical skip for ids it also ships.
+        if (!fromOriginals) { outcome.skipped.push({ id, reason: read.reason, },); }
         continue;
       }
 
@@ -493,7 +582,7 @@ export async function seedWorkflowLibrary(
 
       if (!validated.ok) {
         log.warn("skipping invalid workflow", { id, errors: validated.errors, },);
-        outcome.skipped.push({ id, reason: validated.errors.join("; ",), },);
+        if (!fromOriginals) { outcome.skipped.push({ id, reason: validated.errors.join("; ",), },); }
         continue;
       }
 
@@ -516,6 +605,8 @@ export async function seedWorkflowLibrary(
   };
 
   for (const scanDir of dirs) {
+    // UI originals are the source; API graphs are generated fallbacks.
+    await seedDirectory(join(scanDir, "originals",),);
     await seedDirectory(scanDir,);
   }
 

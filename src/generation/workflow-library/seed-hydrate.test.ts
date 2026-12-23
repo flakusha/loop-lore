@@ -117,9 +117,18 @@ describe("seedWorkflowLibrary", () => {
     // Operator exports with unreferenced ImageCompare / attention nodes are
     // pinned here: the loader skips them until those nodes are wired or
     // registered as live sinks. Deleting operator rule nodes is not this lane's call.
-    expect(outcome.skipped,).toEqual(
-      Object.entries(SHIPPED_SKIP_REASONS,).map(([id, reason,],) => ({ id, reason, })),
+    // API graphs with a UI original are superseded rows now, so their pinned
+    // reason can give way to "already in library"; API-only exports keep it.
+    const originalIds = new Set(
+      (await readdir(join(SHIPPED_DIR, "originals",),))
+        .filter((entry,) => entry.endsWith("-wf.json",))
+        .map((entry,) => `${entry.slice(0, -"-wf.json".length,)}-v1`),
     );
+
+    for (const [id, reason,] of Object.entries(SHIPPED_SKIP_REASONS,)) {
+      if (originalIds.has(id,)) { continue; }
+      expect(outcome.skipped,).toContainEqual({ id, reason, },);
+    }
 
     const row = await workflowRowById("txt2img-v1",);
     expect(row.owner_id,).toBe("admin-1",);
@@ -328,6 +337,68 @@ describe("seedWorkflowLibrary", () => {
       expect(uiPayload.category,).toBe(apiPayload.category,);
       expect(uiPayload.parameters,).toEqual(apiPayload.parameters,);
       expect(uiPayload.requiredNodes,).toEqual(apiPayload.requiredNodes,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("seeds the UI original before its generated API graph", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-original-",),);
+    try {
+      await writeFile(
+        join(dir, "demo-v1.json",),
+        JSON.stringify({
+          "1": { class_type: "CLIPTextEncode", inputs: { text: "from-api", }, },
+          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], filename_prefix: "out", }, },
+        },),
+      );
+
+      await mkdir(join(dir, "originals",), { recursive: true, },);
+      await writeFile(
+        join(dir, "originals", "demo-wf.json",),
+        JSON.stringify({
+          nodes: [
+            { id: 1, type: "CLIPTextEncode", widgets_values_named: { text: "from-original", }, },
+            {
+              id: 2,
+              type: "SaveImage",
+              inputs: [{ name: "images", type: "IMAGE", link: 10, },],
+              widgets_values_named: { filename_prefix: "out", },
+            },
+          ],
+          links: [[10, 1, 0, 2, 0, "IMAGE",],],
+        },),
+      );
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual(["demo-v1",],);
+      const payload = JSON.parse((await workflowRowById("demo-v1",)).payload,) as WorkflowPayload;
+      expect(inputsOf(payload.body as ComfyUIWorkflow, "CLIPTextEncode",).text,).toBe("from-original",);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  it("falls back to the API graph when the UI original is empty", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-seed-fallback-",),);
+    try {
+      await writeFile(
+        join(dir, "empty-v1.json",),
+        JSON.stringify({
+          "1": { class_type: "CLIPTextEncode", inputs: { text: "from-api", }, },
+          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], filename_prefix: "out", }, },
+        },),
+      );
+
+      await mkdir(join(dir, "originals",), { recursive: true, },);
+      await writeFile(join(dir, "originals", "empty-wf.json",), JSON.stringify({ nodes: [], links: [], },),);
+
+      const outcome = await seedWorkflowLibrary(db, dir,);
+      expect(outcome.imported,).toEqual(["empty-v1",],);
+      const payload = JSON.parse((await workflowRowById("empty-v1",)).payload,) as WorkflowPayload;
+      expect(inputsOf(payload.body as ComfyUIWorkflow, "CLIPTextEncode",).text,).toBe("from-api",);
     } finally {
       await rm(dir, { recursive: true, force: true, },);
     }
@@ -603,11 +674,20 @@ describe("seedWorkflowLibrary idempotence", () => {
       .filter((entry,) => entry.endsWith(".json",) && entry !== BINDINGS_FILE)
       .toSorted();
 
-    expect(outcome.skipped.map((s,) => [s.id, s.reason,]),).toEqual(
-      shipped.map((entry,) => {
-        const id = entry.replace(/\.json$/, "",);
-        return [id, SHIPPED_SKIP_REASONS[id] ?? "already in library",];
-      },),
+    const originalIds = new Set(
+      (await readdir(join(SHIPPED_DIR, "originals",),))
+        .filter((entry,) => entry.endsWith("-wf.json",))
+        .map((entry,) => `${entry.slice(0, -"-wf.json".length,)}-v1`),
+    );
+
+    const apiOnly = shipped
+      .map((entry,) => entry.replace(/\.json$/, "",))
+      .filter((id,) => !originalIds.has(id,));
+
+    // Originals-backed ids are covered by the precedence tests; the API-only
+    // catalog contract stays exact.
+    expect(outcome.skipped.filter((s,) => apiOnly.includes(s.id,)).map((s,) => [s.id, s.reason,]),).toEqual(
+      apiOnly.map((id,) => [id, SHIPPED_SKIP_REASONS[id] ?? "already in library",]),
     );
   });
 });

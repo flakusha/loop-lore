@@ -157,6 +157,19 @@ A workflow-library row's `TemplateParameter[]` derives from `[p]`-marked node ti
 - **Injection:** whole-string `{{name}}` tokens written at the marked inputs of the converted API graph via `applyNodeOverrides` (unchanged), so `substituteWorkflow` preserves types and `uploadImageParams` keeps working. Linked or vanished inputs are skipped.
 - **Idempotency:** re-derivation is INSERT-IF-CHANGED — pass the row's current parameters as `existing` and operator labels/descriptions win unless the sidecar touches that parameter. Fresh marks are added, vanished marks dropped.
 
+## ComfyUI Workflow Preparation
+
+Two files can describe one workflow: the UI save the operator edits and the API graph ComfyUI executes. `/prompt` accepts API format only, so the API graph is the runtime contract; it is a build artifact, never hand-edited.
+
+- **Source:** `configs/workflows/originals/<id>-wf.json` (UI save) is the only hand-authored input. `configs/workflows/<id>-v1.json` is generated.
+- **Cross-reference sync:** conversion validates classes against the pinned `/object_info` fixture. Refresh it from the running ComfyUI with `bun run comfyui:snapshot` after node-pack changes; catalog-only classes go in `configs/workflow-object-info/object-info.catalog-overlay.json`.
+- **Build:** `bun run workflows:build` converts every non-empty original, restores `[p]`-marked placeholders and writes the API graphs.
+- **Drift check:** `bun run workflows:check` rebuilds in memory and exits non-zero on a missing, stale or orphaned `<id>-v1.json`. The colocated test runs the same comparison in the check pipeline.
+- **Seed precedence:** on boot, `originals/` is scanned before the top-level corpus. A non-empty original seeds its `<id>-v1` row first; the matching API file is then an INSERT-IF-ABSENT no-op logged as a deprecated source. If the original cannot produce a row, the API file still seeds as fallback.
+- **Substitution:** runtime substitution always targets the API graph (`substituteWorkflow` after `assertPlaceholdersResolved`). A UI file is converted before submission, never posted.
+- **honkbox:** not in this path. `ComfyUIClient` posts to its own `baseUrl`; honkbox's ComfyUI jobs take template slots, not raw graphs.
+- **Migration:** the generated corpus stays committed until the drift check, seed precedence and operator folders are proven; no removal is scheduled.
+
 ## Config
 
 Env vars: `SDCPP_BASE_URL`, `SDCPP_API_FAMILY`, `SDCPP_DEFAULT_WIDTH/HEIGHT/STEPS/CFG`, `SDCPP_TIMEOUT`, `SDCPP_GENERATION_TIMEOUT`, `SDCPP_RETRIES`.

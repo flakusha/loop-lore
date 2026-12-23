@@ -17,6 +17,7 @@ import { collectPlaceholders, } from "../src/generation/workflow-substitutor";
 import {
   buildAll,
   buildWorkflowGraph,
+  checkCommitted,
   DEFAULT_OVERLAY,
   EMPTY_GRAPH_POLICY,
   loadSnapshot,
@@ -95,5 +96,27 @@ describe("build-workflow-api", () => {
     expect(built.parameters.length,).toBeGreaterThan(0,);
     expect(built.graph["6"]?._meta?.title,).toBe("Load VAE",);
     expect(collectPlaceholders(built.graph,).has("load_vae",),).toBe(true,);
+  });
+
+  it("reports missing, stale and extra graphs without writing", () => {
+    const out = scratch();
+    const result = buildAll({ originalsDir: ORIGINALS_DIR, outDir: out, overlayPath: DEFAULT_OVERLAY, },);
+    expect(checkCommitted(result, out,),).toEqual(
+      result.built.map(({ id, },) => ({ id: `${id}-v1.json`, kind: "missing", })),
+    );
+
+    const first = result.built[0];
+    expect(first,).toBeDefined();
+    if (!first) { return; }
+    writeFileSync(join(out, `${first.id}-v1.json`,), JSON.stringify(first.graph,), "utf8",);
+    expect(checkCommitted(result, out,),).toEqual(
+      result.built.slice(1,).map(({ id, },) => ({ id: `${id}-v1.json`, kind: "missing", })),
+    );
+
+    writeFileSync(join(out, `${first.id}-v1.json`,), JSON.stringify({ ...first.graph, tampered: {}, },), "utf8",);
+    writeFileSync(join(out, "qwen-edit-v1.json",), "{}", "utf8",);
+    const drift = checkCommitted(result, out,);
+    expect(drift,).toContainEqual({ id: `${first.id}-v1.json`, kind: "stale", },);
+    expect(drift,).toContainEqual({ id: "qwen-edit-v1.json", kind: "extra", },);
   });
 });

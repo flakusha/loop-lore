@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
 
 /**
  * Offline build: operator UI saves → shipped API-format graphs.
@@ -13,9 +14,9 @@
  *
  * @module scripts/build-workflow-api
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { object, option, runScript, string, withDefault, } from "../src/cli/parser";
+import { flag, object, option, runScript, string, withDefault, } from "../src/cli/parser";
 import {
   type ApiGraph,
   convertWorkflow,
@@ -106,6 +107,63 @@ export interface BuiltWorkflow {
 export interface BuildResult {
   readonly built: readonly BuiltWorkflow[];
   readonly excluded: readonly { readonly id: string; readonly reason: string }[];
+}
+
+/** One drifted workflow file, by its generated name. */
+export interface DriftEntry {
+  readonly id: string;
+  readonly kind: "missing" | "stale" | "extra";
+}
+
+/**
+ * Compare a fresh build against the committed corpus without writing.
+ *
+ * `stale` means the committed graph differs from the rebuild; `missing`
+ * means no file; `extra` means a `<id>-v1.json` whose UI original no longer
+ * produces a graph (an empty original). Operator-added API exports are not
+ * flagged.
+ * @param result - Fresh in-memory build
+ * @param outDir - Directory holding the committed graphs
+ * @param originalsDir - UI saves directory the build read
+ * @returns Every drifted file (empty when in sync)
+ */
+export function checkCommitted(
+  result: BuildResult,
+  outDir: string,
+  originalsDir: string = ORIGINALS_DIR,
+): DriftEntry[] {
+  const drift: DriftEntry[] = [];
+  const expected = new Map<string, ApiGraph>(
+    result.built.map(({ id, graph, },) => [`${id}-v1.json`, graph,] as const),
+  );
+  for (const [name, graph,] of expected) {
+    const path = join(outDir, name,);
+    if (!existsSync(path,)) {
+      drift.push({ id: name, kind: "missing", },);
+      continue;
+    }
+    const committed = JSON.parse(readFileSync(path, "utf8",),) as unknown;
+    if (JSON.stringify(committed,) !== JSON.stringify(graph,)) {
+      drift.push({ id: name, kind: "stale", },);
+    }
+  }
+
+  if (!existsSync(originalsDir,)) { return drift; }
+  const originalIds = new Set(
+    readdirSync(originalsDir,)
+      .filter((name,) => name.endsWith("-wf.json",))
+      .map((name,) => name.slice(0, -"-wf.json".length,)),
+  );
+  if (existsSync(outDir,)) {
+    for (const name of readdirSync(outDir,)) {
+      if (!name.endsWith("-v1.json",) || expected.has(name,)) { continue; }
+      if (originalIds.has(name.slice(0, -"-v1.json".length,),)) {
+        drift.push({ id: name, kind: "extra", },);
+      }
+    }
+  }
+
+  return drift;
 }
 
 /** Load the pinned snapshot plus the catalog class overlay (both read-only). */
@@ -224,8 +282,9 @@ export function buildAll(options: BuildOptions,): BuildResult {
 
 /** CLI entry point; `argv` override keeps the helper tests off runner argv. */
 export function main(argv: readonly string[] = process.argv.slice(2,),): void {
-  const { outDir, overlayPath, } = runScript(
+  const { check, outDir, overlayPath, } = runScript(
     object({
+      check: withDefault(flag("--check",), false,),
       outDir: withDefault(option("--out", string(),), DEFAULT_OUT_DIR,),
       overlayPath: withDefault(option("--snapshot", string(),), DEFAULT_OVERLAY,),
     },),
@@ -242,6 +301,17 @@ export function main(argv: readonly string[] = process.argv.slice(2,),): void {
     outDir,
     overlayPath,
   },);
+  if (check) {
+    const drift = checkCommitted(result, outDir,);
+    if (drift.length === 0) {
+      console.log(`workflow catalog in sync (${result.built.length} graphs)`,);
+      return;
+    }
+    for (const { id, kind, } of drift) { console.error(`${kind.toUpperCase()} ${id}`,); }
+    process.exitCode = 1;
+    return;
+  }
+
   mkdirSync(outDir, { recursive: true, },);
   for (const { id, graph, } of result.built) {
     writeFileSync(join(outDir, `${id}-v1.json`,), `${JSON.stringify(graph, null, 2,)}\n`,);

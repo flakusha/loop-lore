@@ -122,6 +122,8 @@
     "db:sync-manifest": "bun run scripts/generate-schema-manifest.ts",
     "db:growth": "bun run scripts/db-growth-report.ts",
     "comfyui:snapshot": "bun run scripts/comfyui-snapshot.ts",
+    "workflows:build": "bun run scripts/build-workflow-api.ts",
+    "workflows:check": "bun run scripts/build-workflow-api.ts --check",
     "byok:rotate": "bun run scripts/byok-rotate.ts",
     "seed:users": "bun run scripts/seed-users.ts",
     "migrate:character:legacy": "bun run src/scripts/migrate-character-legacy.ts",
