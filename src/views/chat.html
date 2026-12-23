@@ -43,9 +43,13 @@
         :data-location-mood="locationAmbience.mood"
         :style="{ '--ambience-accent': locationAmbience.accent, '--ambience-glow': locationAmbience.glow }"
       >
-        <!-- Stored chat background: non-interactive backdrop behind bubbles / VN scene. -->
+        <!--
+          Stored chat background: non-interactive backdrop behind bubbles / VN scene.
+          Swaps crossfade via chat-background-backdrop-fading (reduced-motion aware).
+        -->
         <div
           class="chat-background-backdrop"
+          :class="{ 'chat-background-backdrop-fading': _backgroundFading }"
           :style="backgroundImageUrl() ? { backgroundImage: 'url(' + backgroundImageUrl() + ')' } : {}"
           :data-bg-type="backgroundType()"
           aria-hidden="true"

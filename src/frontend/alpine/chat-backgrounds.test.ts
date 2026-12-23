@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, describe, expect, mock, test as bunTest, } from "bun:test";
+import { afterEach, describe, expect, mock, test as bunTest, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
-import { type ChatBackgroundRow, chatBackgrounds, } from "./chat-backgrounds";
+import {
+  type ChatBackgroundBackdropState,
+  type ChatBackgroundRow,
+  chatBackgrounds,
+} from "./chat-backgrounds";
 import { IMAGE_GEN_OPTION_DEFAULTS, } from "./image-gen-options";
 import type { ChatState, } from "./types";
 
@@ -24,9 +28,61 @@ if (ISOLATED) {
   }),);
 }
 
+type BackdropCtx = ChatState & ChatBackgroundBackdropState;
+
+const originalImage = globalThis.Image;
+const originalMatchMedia = globalThis.matchMedia;
+let matchMediaStubbed = false;
+let reducedMotion = false;
+
+/** Controllable Image stand-in: preloadImage attaches load/error listeners. */
+class FakeImage {
+  static instances: FakeImage[] = [];
+  src = "";
+  private readonly handlers = new Map<string, Array<() => void>>();
+
+  constructor() {
+    FakeImage.instances.push(this,);
+  }
+
+  addEventListener(type: string, handler: () => void,): void {
+    this.handlers.set(type, [...this.handlers.get(type,) ?? [], handler,],);
+  }
+
+  dispatch(type: string,): void {
+    for (const handler of this.handlers.get(type,) ?? []) { handler(); }
+  }
+}
+
+/** Stub Image + matchMedia so preload ordering and reduced-motion are deterministic. */
+function stubBackdropEnvironment(reduced: boolean,): void {
+  FakeImage.instances = [];
+  globalThis.Image = FakeImage as unknown as typeof Image;
+  reducedMotion = reduced;
+  matchMediaStubbed = true;
+  globalThis.matchMedia = ((query: string,) => ({
+    matches: query.includes("(prefers-reduced-motion: reduce)",) && reducedMotion,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof globalThis.matchMedia;
+}
+
 afterEach(() => {
   calls = [];
   handler = async () => Response.json({},);
+  globalThis.Image = originalImage;
+  if (matchMediaStubbed) {
+    globalThis.matchMedia = originalMatchMedia;
+    matchMediaStubbed = false;
+  }
+
+  reducedMotion = false;
+  vi.useRealTimers();
 },);
 
 const row = (id: string, assetId: string | null,): ChatBackgroundRow => ({
@@ -39,17 +95,23 @@ const row = (id: string, assetId: string | null,): ChatBackgroundRow => ({
   priority: 0,
 });
 
-const buildCtx = (activeChat: string | null,): ChatState =>
+const buildCtx = (activeChat: string | null,): BackdropCtx =>
   ({
     ...chatBackgrounds,
     activeChat,
     _background: null,
+    _backgroundFading: false,
     _backgrounds: [],
     _backgroundsLoading: false,
     _backgroundsOpen: false,
     _backgroundPrompt: "",
     _backgroundGenerating: false,
-  }) as unknown as ChatState;
+  }) as unknown as BackdropCtx;
+
+/** Drain pending microtasks (fetch mock -> json body -> preload -> swap). */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) { await Promise.resolve(); }
+};
 
 const okJson = (data: unknown,): Response => Response.json({ data, },);
 
@@ -197,6 +259,85 @@ describeOrSkip("chatBackgrounds.loadBackground", () => {
 
     expect(calls,).toHaveLength(0,);
     expect(ctx._background,).toBeNull();
+  });
+},);
+
+describeOrSkip("chatBackgrounds backdrop preload + crossfade", () => {
+  test("preloads the next image before applying the new URL", async () => {
+    vi.useFakeTimers();
+    stubBackdropEnvironment(false,);
+    handler = async () => okJson(row("bg-new", "asset-preload-order",),);
+    const ctx = buildCtx("chat-1",);
+    ctx._background = row("bg-old", "asset-old-order",);
+
+    const pending = chatBackgrounds.loadBackground!.call(ctx,);
+    await settle();
+
+    expect(FakeImage.instances,).toHaveLength(1,);
+    expect(FakeImage.instances[0]!.src,).toBe("/api/v1/assets/asset-preload-order/raw",);
+    expect(ctx._background?.id,).toBe("bg-old",);
+
+    FakeImage.instances[0]!.dispatch("load",);
+    await settle();
+    vi.advanceTimersByTime(200,);
+    await pending;
+
+    expect(ctx._background?.id,).toBe("bg-new",);
+  });
+
+  test("fades the backdrop during a swap and clears the class afterwards", async () => {
+    vi.useFakeTimers();
+    stubBackdropEnvironment(false,);
+    handler = async () => okJson(row("bg-b", "asset-fade-b",),);
+    const ctx = buildCtx("chat-1",);
+    ctx._background = row("bg-a", "asset-fade-a",);
+
+    const pending = chatBackgrounds.loadBackground!.call(ctx,);
+    await settle();
+    FakeImage.instances[0]!.dispatch("load",);
+    await settle();
+
+    expect(ctx._backgroundFading,).toBe(true,);
+    expect(ctx._background?.asset_id,).toBe("asset-fade-a",);
+
+    vi.advanceTimersByTime(200,);
+    await pending;
+
+    expect(ctx._backgroundFading,).toBe(false,);
+    expect(ctx._background?.asset_id,).toBe("asset-fade-b",);
+  });
+
+  test("reduced motion swaps instantly without the crossfade class", async () => {
+    vi.useFakeTimers();
+    stubBackdropEnvironment(true,);
+    handler = async () => okJson(row("bg-b", "asset-reduced-b",),);
+    const ctx = buildCtx("chat-1",);
+    ctx._background = row("bg-a", "asset-reduced-a",);
+
+    const pending = chatBackgrounds.loadBackground!.call(ctx,);
+    await settle();
+    FakeImage.instances[0]!.dispatch("load",);
+    await pending;
+
+    expect(ctx._backgroundFading,).toBe(false,);
+    expect(ctx._background?.asset_id,).toBe("asset-reduced-b",);
+  });
+
+  test("applies the new background even when the preload errors", async () => {
+    vi.useFakeTimers();
+    stubBackdropEnvironment(false,);
+    handler = async () => okJson(row("bg-err", "asset-preload-error",),);
+    const ctx = buildCtx("chat-1",);
+    ctx._background = row("bg-old", "asset-old-error",);
+
+    const pending = chatBackgrounds.loadBackground!.call(ctx,);
+    await settle();
+    FakeImage.instances[0]!.dispatch("error",);
+    await settle();
+    vi.advanceTimersByTime(200,);
+    await pending;
+
+    expect(ctx._background?.asset_id,).toBe("asset-preload-error",);
   });
 },);
 
@@ -358,7 +499,10 @@ describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
 
   test("merges the selected image options into the request", async () => {
     handler = async () => okJson([],);
-    const ctx = buildCtx("chat-1",) as ChatState & { _imageGenOptions: Record<string, unknown> };
+    const ctx = buildCtx("chat-1",) as unknown as ChatState & {
+      _imageGenOptions: Record<string, unknown>;
+    };
+
     ctx._backgroundPrompt = "a misty forest";
     ctx._imageGenOptions = { ...IMAGE_GEN_OPTION_DEFAULTS, width: 512, steps: 12, };
 

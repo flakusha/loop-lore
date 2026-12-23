@@ -750,6 +750,7 @@ body {
 /* --- Message Bubbles --- */
 .message {
   display: flex;
+
   /* Per-chat avatar/bubble spacing; falls back to the previous 12px gap. */
   gap: var(--avatar-bubble-gap, var(--space-3));
   max-width: min(75%, 650px);
@@ -2724,6 +2725,18 @@ body {
   opacity: 0.18;
   filter: blur(2px);
   pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+/* Crossfade: loadBackground dims the backdrop before swapping the preloaded URL. */
+.chat-background-backdrop-fading {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-background-backdrop {
+    transition: none;
+  }
 }
 
 /* Type hints are styling only — no motion, autoplay, or particle effects.

@@ -8,6 +8,8 @@
 // chat's `current_location_id` changes (location→background resolution), so
 // calling loadBackground() after a location change reflects the switch.
 import { safeResponseJson, } from "../../utils";
+import { prefersReducedMotion, } from "../effects/text-fx";
+import { preloadImage, } from "../vn/image-preloader";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { type ImageGenOptionsState, mergeImageGenOptions, } from "./image-gen-options";
@@ -16,6 +18,9 @@ import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
 
 const log = rootLog.child({ module: "chat-backgrounds", },);
+
+/** Fade-out duration before the preloaded URL is swapped in; matches app.css. */
+const BACKGROUND_FADE_MS = 200;
 
 /** Types the backend knows (src/routes/chat-backgrounds/shared.ts); anything else falls back to static styling. */
 const KNOWN_BACKGROUND_TYPES: Record<string, true> = {
@@ -37,11 +42,70 @@ export interface ChatBackgroundRow {
   priority: number;
 }
 
+/** Transient crossfade flag bound by `.chat-background-backdrop-fading`. */
+export interface ChatBackgroundBackdropState {
+  _backgroundFading: boolean;
+}
+
+/**
+ * Raw-asset URL for a background row, or null when no asset is assigned.
+ * @param row
+ * @returns raw-asset URL or null
+ */
+function backgroundAssetUrl(row: ChatBackgroundRow | null,): string | null {
+  const assetId = row?.asset_id ?? null;
+  return assetId ? `/api/v1/assets/${assetId}/raw` : null;
+}
+
+/**
+ * Preload the next background image (error tolerant), then apply it. Swapping
+ * one image for another fades the backdrop out and back in; reduced motion
+ * swaps instantly. Bails out when `stillCurrent` turns false mid-wait.
+ * @param ctx
+ * @param next
+ * @param stillCurrent
+ */
+async function swapBackground(
+  ctx: ChatState & ChatBackgroundBackdropState,
+  next: ChatBackgroundRow | null,
+  stillCurrent: () => boolean,
+): Promise<void> {
+  const nextUrl = backgroundAssetUrl(next,);
+  const currentUrl = ctx.backgroundImageUrl();
+  if (nextUrl && nextUrl !== currentUrl) {
+    // preloadImage resolves on load, error, or timeout — the swap still applies.
+    await preloadImage(nextUrl,);
+    if (!stillCurrent()) { return; }
+  }
+
+  const crossfade = nextUrl !== null && currentUrl !== null && nextUrl !== currentUrl &&
+    !prefersReducedMotion();
+
+  if (!crossfade) {
+    ctx._background = next;
+    return;
+  }
+
+  ctx._backgroundFading = true;
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  globalThis.setTimeout(resolve, BACKGROUND_FADE_MS,);
+  await promise;
+  if (!stillCurrent()) {
+    ctx._backgroundFading = false;
+    return;
+  }
+
+  ctx._background = next;
+  ctx._backgroundFading = false;
+}
+
 export const chatBackgrounds:
   & Partial<ChatState>
-  & ThisType<ChatState>
+  & ThisType<ChatState & ChatBackgroundBackdropState>
+  & ChatBackgroundBackdropState
   & { backgroundType(): string | null } = {
     _background: null as ChatBackgroundRow | null,
+    _backgroundFading: false,
     _backgrounds: [] as ChatBackgroundRow[],
     _backgroundsLoading: false,
     _backgroundsOpen: false,
@@ -55,8 +119,7 @@ export const chatBackgrounds:
      * @returns {string | null}
      */
     backgroundImageUrl() {
-      const assetId = this._background?.asset_id ?? null;
-      return assetId ? `/api/v1/assets/${assetId}/raw` : null;
+      return backgroundAssetUrl(this._background,);
     },
 
     /**
@@ -93,7 +156,11 @@ export const chatBackgrounds:
         if (body === null) { throw new Error("Malformed JSON response",); }
         // Stale-response guard: the user switched chats while this fetch was in flight.
         if (this.activeChat !== chatId) { return; }
-        this._background = (body.data as ChatBackgroundRow | null) ?? null;
+        await swapBackground(
+          this,
+          (body.data as ChatBackgroundRow | null) ?? null,
+          () => this.activeChat === chatId,
+        );
       } catch (error) {
         if (this.activeChat !== chatId) { return; }
         log.warn("loadBackground failed", { error: String(error,), },);
@@ -134,9 +201,10 @@ export const chatBackgrounds:
      * @returns {Promise<void>}
      */
     async setBackground(backgroundId: string,) {
-      if (!this.activeChat) { return; }
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
       try {
-        const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`, {
+        const res = await apiFetch(`/api/v1/chats/${chatId}/background`, {
           method: "POST",
           headers: { "Content-Type": "application/json", },
           body: jsonBody({ backgroundId, },),
@@ -145,7 +213,11 @@ export const chatBackgrounds:
         if (res.ok) {
           const body = await safeResponseJson(res,) as any;
           if (body === null) { throw new Error("Malformed JSON response",); }
-          this._background = (body.data as ChatBackgroundRow | null) ?? null;
+          await swapBackground(
+            this,
+            (body.data as ChatBackgroundRow | null) ?? null,
+            () => this.activeChat === chatId,
+          );
         }
       } catch (error) {
         log.warn("setBackground failed", { error: String(error,), },);
