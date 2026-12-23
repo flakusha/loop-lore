@@ -152,6 +152,10 @@ describe("tracked-file project identity (D-4)", () => {
   const TRACKED = "11111111-2222-4333-8444-555555555555";
   const OTHER = "66666666-7777-4888-8999-000000000000";
   const CACHED = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const v1File = (id: string, extra: Record<string, unknown> = {},): string =>
+    `${JSON.stringify({ v: 1, id, createdAt: "2026-01-01T00:00:00.000Z", ...extra, },)}\n`;
+
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
   async function scratchRepo(files: Record<string, string>,): Promise<{ root: string; repo: string }> {
     const root = await mkdtemp(join(appTmpRoot("projects",), "identity-",),);
@@ -172,8 +176,21 @@ describe("tracked-file project identity (D-4)", () => {
     return git(["config", "--file", join(repo, ".git", "config",), "--get", "loop-lore.projectId",], repo,);
   }
 
-  it("tracked file wins over a differing cached id and refreshes the cache", async () => {
+  it("legacy bare-UUID tracked file wins over a differing cached id, refreshes cache, and is not rewritten", async () => {
     const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": `${TRACKED}\n`, },);
+    try {
+      git(["config", "loop-lore.projectId", OTHER,], repo,);
+      expect(probeProject(repo,).id,).toBe(TRACKED,);
+      expect(cachedId(repo,),).toBe(TRACKED,);
+      expect((await readFile(join(repo, ".loop-lore-project",), "utf8",)).trim(),).toBe(TRACKED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("JSON v1 file (unknown fields ignored, createdAt optional) wins over differing cache and refreshes it", async () => {
+    const noCreatedAt = `${JSON.stringify({ v: 1, id: TRACKED, futureField: true, },)}\n`;
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": noCreatedAt, },);
     try {
       git(["config", "loop-lore.projectId", OTHER,], repo,);
       expect(probeProject(repo,).id,).toBe(TRACKED,);
@@ -188,8 +205,15 @@ describe("tracked-file project identity (D-4)", () => {
     try {
       git(["config", "loop-lore.projectId", CACHED,], repo,);
       expect(probeProject(repo,).id,).toBe(CACHED,);
-      const backfilled = await readFile(join(repo, ".loop-lore-project",), "utf8",);
-      expect(backfilled.trim(),).toBe(CACHED,);
+      const backfilled = JSON.parse(await readFile(join(repo, ".loop-lore-project",), "utf8",),) as {
+        v: unknown;
+        id: unknown;
+        createdAt: unknown;
+      };
+
+      expect(backfilled.v,).toBe(1,);
+      expect(backfilled.id,).toBe(CACHED,);
+      expect(backfilled.createdAt,).toMatch(ISO_RE,);
     } finally {
       await rm(root, { recursive: true, force: true, },);
     }
@@ -200,7 +224,13 @@ describe("tracked-file project identity (D-4)", () => {
     try {
       const summary = probeProject(repo,);
       expect(summary.id,).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,);
-      expect((await readFile(join(repo, ".loop-lore-project",), "utf8",)).trim(),).toBe(summary.id,);
+      const mintedText = await readFile(join(repo, ".loop-lore-project",), "utf8",);
+      expect(mintedText.endsWith("\n",),).toBe(true,);
+      expect(mintedText.trim().includes("\n",),).toBe(false,);
+      const minted = JSON.parse(mintedText,) as { v: unknown; id: unknown; createdAt: unknown };
+      expect(minted.v,).toBe(1,);
+      expect(minted.id,).toBe(summary.id,);
+      expect(minted.createdAt,).toMatch(ISO_RE,);
       expect(cachedId(repo,),).toBe(summary.id,);
     } finally {
       await rm(root, { recursive: true, force: true, },);
@@ -217,8 +247,27 @@ describe("tracked-file project identity (D-4)", () => {
     }
   });
 
-  it("two clones sharing the tracked file agree on the id (cross-machine)", async () => {
-    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": `${TRACKED}\n`, },);
+  it("garbage JSON, wrong-shape JSON, and v=2 tracked files fall through to the cached id", async () => {
+    const cases = [
+      "{not json\n",
+      `${JSON.stringify({ v: 1, id: "not-a-uuid", },)}\n`,
+      `${JSON.stringify({ id: TRACKED, },)}\n`,
+      `${JSON.stringify({ v: 2, id: TRACKED, createdAt: "2026-01-01T00:00:00.000Z", },)}\n`,
+    ];
+
+    for (const content of cases) {
+      const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": content, },);
+      try {
+        git(["config", "loop-lore.projectId", CACHED,], repo,);
+        expect(probeProject(repo,).id,).toBe(CACHED,);
+      } finally {
+        await rm(root, { recursive: true, force: true, },);
+      }
+    }
+  });
+
+  it("two clones sharing the JSON v1 tracked file agree on the id (cross-machine)", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": v1File(TRACKED,), },);
     try {
       const cloneA = join(root, "clone-a",);
       const cloneB = join(root, "clone-b",);

@@ -24,7 +24,7 @@ import {
   readConfiguredTreeDir,
   worktreeBasename,
 } from "../integrations/harness/repo-access/worktree-roots";
-import { jsonParseOr, } from "../utils";
+import { isRecord, jsonParseOr, safeJsonStringify, } from "../utils";
 import { parseExpiryMs, } from "../utils/date";
 import { parseIntOr, } from "../utils/parse-number";
 
@@ -107,7 +107,9 @@ function projectIdFor(commonDir: string,): string {
 export const PROJECT_ID_FILE = ".loop-lore-project";
 
 const PROJECT_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PROJECT_ID_FILE_MAX_BYTES = 256;
+// Fits one-line JSON v1 ({v,id,createdAt}) plus unknown-field headroom.
+const PROJECT_ID_FILE_MAX_BYTES = 1024;
+const PROJECT_ID_FILE_VERSION = 1;
 
 /** Repo toplevel for `cwd`, or null (bare repo / not a checkout). */
 function repoToplevel(cwd: string,): string | null {
@@ -119,7 +121,7 @@ function repoToplevel(cwd: string,): string | null {
   }
 }
 
-/** Bounded read of the tracked id file; garbage/oversize reads as absent. */
+/** Bounded read: legacy bare UUID or JSON v1 ({v:1,id}); other versions/garbage read as absent. */
 function readTrackedProjectId(toplevel: string,): string | null {
   let fd: number | undefined;
   try {
@@ -128,7 +130,10 @@ function readTrackedProjectId(toplevel: string,): string | null {
     const buf = Buffer.alloc(PROJECT_ID_FILE_MAX_BYTES,);
     const read = readSync(fd, buf, 0, PROJECT_ID_FILE_MAX_BYTES, 0,);
     const text = buf.toString("utf8", 0, read,).trim();
-    return PROJECT_ID_UUID_RE.test(text,) ? text : null;
+    if (PROJECT_ID_UUID_RE.test(text,)) { return text; }
+    const parsed: unknown = jsonParseOr<unknown>(text, null,);
+    if (!isRecord(parsed,) || parsed.v !== PROJECT_ID_FILE_VERSION) { return null; }
+    return typeof parsed.id === "string" && PROJECT_ID_UUID_RE.test(parsed.id,) ? parsed.id : null;
   } catch {
     return null;
   } finally {
@@ -139,7 +144,9 @@ function readTrackedProjectId(toplevel: string,): string | null {
 /** Best-effort tracked id write; false when the checkout is unwritable. */
 function writeTrackedProjectId(toplevel: string, id: string,): boolean {
   try {
-    writeFileSync(join(toplevel, PROJECT_ID_FILE,), `${id}\n`, "utf8",);
+    const body = safeJsonStringify({ v: PROJECT_ID_FILE_VERSION, id, createdAt: new Date().toISOString(), },);
+    if (!body.ok) { return false; }
+    writeFileSync(join(toplevel, PROJECT_ID_FILE,), `${body.value}\n`, "utf8",);
     return true;
   } catch {
     return false;
@@ -153,7 +160,8 @@ function writeTrackedProjectId(toplevel: string, id: string,): boolean {
  * common dir) > mint a UUID into BOTH > hash `identityKey` fallback.
  * Every store is best-effort and never fails the sync; a bare repo (no
  * toplevel) skips the tracked file and uses config/hash only. The hash
- * `identityKey` remains machine-local (common-dir path).
+ * `identityKey` remains machine-local (common-dir path). Writes emit
+ * JSON v1; legacy bare-UUID files still read as their id.
  */
 function resolveProjectId(commonDir: string, cwd: string,): { id: string; identityKey: string } {
   const identityKey = projectIdFor(commonDir,);
