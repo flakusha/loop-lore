@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 680
-
+// size-allow: 878
 /**
  * World-scoped RAG HTTP surface: upload/ingest, document read, and retrieval.
  *

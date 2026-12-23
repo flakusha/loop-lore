@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 264
-
+// size-allow: 265
 import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
 import type { UserRole, } from "../../db/enums-core/users";

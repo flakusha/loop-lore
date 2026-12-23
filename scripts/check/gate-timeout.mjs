@@ -76,16 +76,15 @@ export async function runGateWithTimeout({ name, command, timeoutMs, cwd, },) {
     scriptPath = join(scriptDir, "cmd.sh",);
   try {
     await writeFile(scriptPath, command, { mode: 0o700, },);
-    const
-      // `setsid` execs rather than forks (it only forks when it is already a
-      // process-group leader, which a freshly spawned child is not), so
-      // `proc.pid` stays the group leader and `proc.exited` still tracks the
-      // gate itself.
-      proc = Bun.spawn([...(SETSID_BIN ? [SETSID_BIN,] : []), "bash", scriptPath,], {
-        cwd,
-        stdout: "pipe",
-        stderr: "pipe",
-      },),
+    const // `setsid` execs rather than forks (it only forks when it is already a
+    // process-group leader, which a freshly spawned child is not), so
+    // `proc.pid` stays the group leader and `proc.exited` still tracks the
+    // gate itself.
+    proc = Bun.spawn([...(SETSID_BIN ? [SETSID_BIN,] : []), "bash", scriptPath,], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+    },),
       // Both pipes are drained concurrently with the exit wait: awaiting
       // `exited` first lets a chatty child fill the 64 KiB pipe buffer and
       // deadlock.

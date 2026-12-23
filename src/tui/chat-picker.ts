@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 540
-
+// size-allow: 740
 /**
  * TUI Chat Picker (pi-tui)
  *

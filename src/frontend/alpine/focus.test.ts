@@ -865,7 +865,7 @@ describe("focus.ts logic (fake DOM)", () => {
     });
 
     it("adopted and method-close modal templates expose dialog a11y attrs", () => {
-      const files = new Set([...ADOPTED, ...METHOD_CLOSE,].map(({ file, },) => file,),);
+      const files = new Set([...ADOPTED, ...METHOD_CLOSE,].map(({ file, },) => file),);
       for (const file of files) {
         const html = read(file,);
         expect(html,).toContain('role="dialog"',);

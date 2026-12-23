@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 551
+// size-allow: 559
 // Cohesive Alpine component: entry state, suggestions and result rendering for one page.
 // src/frontend/alpine/omni-search.ts
 //

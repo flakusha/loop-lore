@@ -76,7 +76,7 @@ test("output is still captured when a gate times out", async () => {
 test("a command longer than MAX_ARG_STRLEN runs instead of failing with E2BIG", async () => {
   // Linux caps one argv element at 131,072 bytes; the unit chunk gate string is
   // already over that. A script-file spawn must swallow it whole.
-  const command = `# ${"x".repeat(140_000)}\necho long-command-ok`;
+  const command = `# ${"x".repeat(140_000,)}\necho long-command-ok`;
   expect(Buffer.byteLength(command,),).toBeGreaterThan(131_072,);
 
   const gate = await run({ command, timeoutMs: 10_000, },);

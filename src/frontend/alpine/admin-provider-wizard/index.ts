@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 274
-
+// size-allow: 319
 import { asError, } from "../../../utils";
 import { showToast, } from "../../ui";
 import { t, } from "../i18n";

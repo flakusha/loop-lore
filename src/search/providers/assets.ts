@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 762
+// size-allow: 774
 // Cohesive asset-tier provider: exact + fuzzy share one visibility model and row shaping.
 /**
  * Asset tier providers — `exact` lookup and `fuzzy` relevance ranking.

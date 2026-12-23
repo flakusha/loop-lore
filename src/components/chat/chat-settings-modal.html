@@ -13,7 +13,13 @@
   @click.self="$store.ui.showChatSettings = false"
   data-testid="chat-settings-modal"
 >
-  <div class="modal" style="max-width: 420px" role="dialog" aria-modal="true" aria-labelledby="chat-settings-modal-title">
+  <div
+    class="modal"
+    style="max-width: 420px"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="chat-settings-modal-title"
+  >
     <div class="modal-header">
       <span class="title" id="chat-settings-modal-title">Chat Settings</span>
       <button class="btn-icon" @click="$store.ui.showChatSettings = false" x-bind:aria-label="t('common.close')">

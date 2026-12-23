@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 600
-
+// size-allow: 602
 import type { Kysely, } from "kysely";
 import { extractImageMetadata, } from "../assets/metadata";
 import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";

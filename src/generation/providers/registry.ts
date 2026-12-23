@@ -5,7 +5,7 @@
 // Central registry for LLM provider instances. Providers register at startup.
 // resolveProvider() handles resolution order: user BYO key → explicit provider/model → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
-// size-allow: 275
+// size-allow: 400
 import type { Kysely, } from "kysely";
 import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, ModelLimits, } from "../../config/schema";

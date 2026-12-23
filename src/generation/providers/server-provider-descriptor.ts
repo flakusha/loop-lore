@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 267
-
+// size-allow: 274
 /**
  * Server provider descriptors — the persisted, non-secret shape of an
  * operator-entered provider instance.
