@@ -75,7 +75,14 @@ export function createRequestHandler(
       return safeModeResponse();
     }
 
-    let response = await app.fetch(taggedRequest,);
+    let response: Response;
+    try {
+      response = await app.fetch(taggedRequest,);
+    } catch {
+      // Elysia converts hook/handler failures into a Response, but a throwing
+      // onError (or any fetch rejection) would bypass policy/logging (G-07).
+      response = new Response("Internal Server Error", { status: 500, },);
+    }
     response = await policy.apply(taggedRequest, response, requestId,);
 
     // Access logging is best-effort; never let its rejection (e.g. the

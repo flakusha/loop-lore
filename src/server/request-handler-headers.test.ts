@@ -242,3 +242,18 @@ describe("createRequestHandler — HSTS follows the config both ways", () => {
     expect(out.headers.get("Strict-Transport-Security",),).toBeNull();
   });
 });
+
+describe("createRequestHandler — app.fetch rejection", () => {
+  test("rejection passes through policy instead of bypassing wrapper (G-07)", async () => {
+    const app = { fetch: () => Promise.reject(new Error("hook boom",),), };
+    const handle = createRequestHandler(app, handlerConfig(headersConfig(),), logger,);
+    const out = await handle(
+      new Request("https://localhost/api/v1/ping", { headers: { "x-request-id": "rid-reject", }, },),
+    );
+    if (out === undefined) { throw new Error("expected a response",); }
+    expect(out.status,).toBe(500,);
+    expect(out.headers.get("X-Request-Id",),).toBe("rid-reject",);
+    expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(out.headers.get("Content-Security-Policy",),).toBeNull();
+  });
+});
