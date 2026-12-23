@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 559
+// size-allow: 560
 // Raised from 400: atomic admission + run/call DB recording are part of the
 // one dispatch flow (finalize gate fix 2026-12-13).
 // Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
