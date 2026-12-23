@@ -171,6 +171,25 @@ describe("chatUtilsRender.renderMarkdown", () => {
     expect(markedInputs,).toEqual(["<img src=x onerror=alert(1)>",],);
     expect(sanitizeInputs[0]?.html,).toBe("<p><img src=x onerror=alert(1)></p>",);
   });
+
+  it("labels body cells of a rendered markdown table with data-label", () => {
+    installMarkdownLibs();
+    const tableHtml = "<table><thead><tr><th>Name</th><th>Score</th></tr></thead>" +
+      "<tbody><tr><td>Alice</td><td>7</td></tr></tbody></table>";
+
+    (globalThis as unknown as { __marked?: unknown }).__marked = {
+      parse: () => tableHtml,
+    };
+
+    (globalThis as unknown as { __DOMPurify?: unknown }).__DOMPurify = {
+      sanitize: (html: string,) => html,
+    };
+
+    const out = chatUtilsRender.renderMarkdown!("| Name | Score |\n| --- | --- |\n| Alice | 7 |",);
+
+    expect(out,).toMatch(/<td[^>]*data-label="Name"[^>]*>Alice/,);
+    expect(out,).toMatch(/<td[^>]*data-label="Score"[^>]*>7/,);
+  });
 });
 
 describe("chatUtilsRender.escapeHtml", () => {

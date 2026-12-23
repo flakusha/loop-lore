@@ -42,7 +42,14 @@ import {
 
 import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
 
+import { addTableCardLabels, } from "./chat-utils/table-cards";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 496
+
 const log = rootLog.child({ module: "chat", },);
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 // Bounded reconnect for a hard-closed EventSource: 500ms, 1s, 2s, 4s, 5s cap.
@@ -553,8 +560,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
     const html = `${statusHtml}${this._streamToolCalls.join("",)}${this._streamContent}`;
     if (DOMPurify) {
-      // eslint-disable-next-line no-restricted-syntax -- sanitized pattern: DOMPurify.sanitize(html, SANITIZE_CONFIG); text-only fallback below when sanitizer is unavailable
-      container.innerHTML = DOMPurify.sanitize(html, SANITIZE_CONFIG,);
+      // eslint-disable-next-line no-restricted-syntax -- sanitized pattern: DOMPurify.sanitize(html, SANITIZE_CONFIG) + addTableCardLabels; text-only fallback below when sanitizer is unavailable
+      container.innerHTML = addTableCardLabels(DOMPurify.sanitize(html, SANITIZE_CONFIG,),);
       return;
     }
 

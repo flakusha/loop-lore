@@ -5,6 +5,7 @@ import { escapeHtml, } from "../../html-escape";
 import type { ChatState, } from "../types";
 import { renderShortcodes, } from "./emoji";
 import { SANITIZE_CONFIG, } from "./sanitize";
+import { addTableCardLabels, } from "./table-cards";
 
 /** */
 export type ChatUtilsRender = Partial<ChatState> & ThisType<ChatState>;
@@ -65,7 +66,7 @@ export const chatUtilsRender: ChatUtilsRender = {
     }
 
     const html = marked.parse(withEmoji,) as string;
-    return sanitizeHtml(html,);
+    return addTableCardLabels(sanitizeHtml(html,),);
   },
 
   // Escapes `& < > " '` — safe in text nodes and quoted attributes.
