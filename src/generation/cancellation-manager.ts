@@ -40,6 +40,7 @@ export {
   cancelGenerationByChat,
   GenerationCancelledError,
   getAbortSignal,
+  hasGenerationWithIdempotencyKey,
   hasInFlightGeneration,
   listSideEffectJobs,
   processStreamingChunk,

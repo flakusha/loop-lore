@@ -485,10 +485,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("quota-exhausted resource returns 429 without a provider call", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-quota", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -525,7 +522,7 @@ describe("handleGenerate — provisioned resource", () => {
 
     try {
       const config = makeConfig();
-      const body = makeRequest({ chatId, resourceId: "res-prov-exhausted", },);
+      const body = makeRequest({ chatId, parentMessageId, resourceId: "res-prov-exhausted", },);
       const res = await handleGenerate({ body, database: testDb, config, userId: "user-1", },);
       expect(res.status,).toBe(429,);
       expect(calls,).toBe(0,);
@@ -538,10 +535,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("fresh provisioned resource routes to the provider", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-fresh", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -560,6 +554,7 @@ describe("handleGenerate — provisioned resource", () => {
     const config = makeConfig();
     const body = makeRequest({
       chatId,
+      parentMessageId,
       resourceId: "res-prov-fresh",
       prompt: [{ role: "user" as const, content: "Hi", },],
     },);
@@ -574,13 +569,10 @@ describe("handleGenerate — provisioned resource", () => {
   test("unknown provisioned resource returns 422, not 500", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-unknown", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     const config = makeConfig();
-    const body = makeRequest({ chatId, resourceId: "res-prov-nope", },);
+    const body = makeRequest({ chatId, parentMessageId, resourceId: "res-prov-nope", },);
     const res = await handleGenerate({ body, database: testDb, config, userId: "user-1", },);
     expect(res.status,).toBe(422,);
     const data = (await res.json()) as Record<string, unknown>;
@@ -604,10 +596,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("clamps the requested maxTokens to the model capability ceiling", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-clamp", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -638,6 +627,7 @@ describe("handleGenerate — provisioned resource", () => {
     try {
       const body = makeRequest({
         chatId,
+        parentMessageId,
         resourceId: "res-prov-clamp",
         prompt: [{ role: "user" as const, content: "Hi", },],
         maxTokens: 999_999_999,
@@ -687,10 +677,7 @@ describe("handleGenerate — provisioned resource", () => {
   test("two concurrent same-key resource requests dispatch once and reject the duplicate", async () => {
     const chatId = await seedChat(testDb, { id: "chat-prov-concurrent", },);
     await seedActor(testDb, { id: "actor-1", },);
-    await testDb
-      .insertInto("chat_participants",)
-      .values({ chat_id: chatId, actor_id: "actor-1", },)
-      .execute();
+    const parentMessageId = await seedMessage(testDb, chatId, "actor-1",);
 
     await testDb
       .insertInto("resource_records",)
@@ -724,6 +711,7 @@ describe("handleGenerate — provisioned resource", () => {
     try {
       const body = makeRequest({
         chatId,
+        parentMessageId,
         resourceId: "res-prov-concurrent",
         idempotencyKey: key,
         prompt: [{ role: "user" as const, content: "Hi", },],
@@ -1153,6 +1141,9 @@ describeReal("handleGenerate — D5 prognosis over assembled prompt", () => {
           chatId,
           actorId,
           parentMessageId: msgId,
+          // Distinct key: completed keys are single-use (the control
+          // call above consumed the default "idemp-1").
+          idempotencyKey: `d5-assembled-${randomUUID()}`,
           stream: false,
         },),
         database: testDb,

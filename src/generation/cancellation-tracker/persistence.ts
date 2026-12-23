@@ -70,20 +70,25 @@ export async function insertAttempt(
 }
 
 /**
+ * CAS status write: the UPDATE only lands while the row is still in a
+ * non-terminal status, so two racing terminal writers (complete vs
+ * cancel vs fail) cannot flip each other's result — first writer wins,
+ * later writers update 0 rows. Returns the number of rows updated so
+ * callers can skip completion events when they lost the race.
  * @param root0
  * @param root0.db
  * @param root0.attemptId
  * @param root0.status
  * @param root0.extra
  * @internal
- * @returns {Promise<void>}
+ * @returns {Promise<number>} rows updated (0 = row already terminal or gone)
  */
 export async function updateAttemptStatus({
   db,
   attemptId,
   status,
   extra,
-}: UpdateAttemptStatusOpts,): Promise<void> {
+}: UpdateAttemptStatusOpts,): Promise<number> {
   const update: Record<string, unknown> = {
     status,
     updated_at: new Date().toISOString(),
@@ -97,5 +102,20 @@ export async function updateAttemptStatus({
     }
   }
 
-  await db.updateTable("generation_attempts",).set(update,).where("id", "=", attemptId,).execute();
+  const result = await db
+    .updateTable("generation_attempts",)
+    .set(update,)
+    .where("id", "=", attemptId,)
+    .where("status", "in", [
+      GenerationStatus.Pending,
+      GenerationStatus.Processing,
+      GenerationStatus.Streaming,
+    ],)
+    .execute();
+
+  // ponytail: chain-mock DBs resolve execute() to undefined; real Kysely
+  // returns UpdateResult[]. Treat a missing result as won so mock-DB
+  // callers keep their existing contract.
+  const rows = Array.isArray(result,) ? result : [result,];
+  return Number((rows[0] as { numUpdatedRows?: bigint | number } | undefined)?.numUpdatedRows ?? 1,);
 }

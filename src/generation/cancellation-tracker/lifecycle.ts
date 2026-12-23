@@ -8,6 +8,7 @@ import { CancelReason, GenerationStatus, } from "../../db/enums";
 import { getLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { storePartialContent, } from "../continuation";
+import { ConcurrencyLimitError, gateConcurrency, limitForScope, } from "../flow-control";
 import { StreamingRepetitionDetector, } from "../repetition-detector";
 import { DEFAULT_POLICY_DETECTION, DEFAULT_REPETITION_DETECTION, DEFAULT_RESPONSE_LIMIT, } from "../types";
 import { insertAttempt, updateAttemptStatus, } from "./persistence";
@@ -43,7 +44,9 @@ export class IdempotencyKeyConflictError extends Error {
  * @throws {Error}
  * @returns {Promise<{ attemptId: string; abortSignal: AbortSignal; }>}
  */
-export async function startGenerationTracking({ options, db, events, }: StartGenerationTrackingOpts,): Promise<{
+export async function startGenerationTracking(
+  { options, db, events, limits, userId, }: StartGenerationTrackingOpts,
+): Promise<{
   attemptId: string;
   abortSignal: AbortSignal;
 }> {
@@ -110,6 +113,17 @@ export async function startGenerationTracking({ options, db, events, }: StartGen
   // This prevents orphaned generations and the race where an old error handler
   // deletes the new chatToAttempt entry.
   const oldAttemptId = chatToAttempt.get(options.chatId,);
+
+  // Claim-time concurrency re-check: validate ran many awaits ago, so its
+  // verdict is stale. This section is synchronous up to the map insert
+  // below, making check+register atomic against concurrent claims.
+  if (limits) {
+    const contended = gateConcurrency(options.chatId, limits, userId, oldAttemptId,);
+    if (contended !== null) {
+      throw new ConcurrencyLimitError(contended, limitForScope(contended, limits,),);
+    }
+  }
+
   if (oldAttemptId) {
     const old = activeGenerations.get(oldAttemptId,);
     if (old) {
@@ -122,23 +136,25 @@ export async function startGenerationTracking({ options, db, events, }: StartGen
   activeGenerations.set(attemptId, active,);
   chatToAttempt.set(options.chatId, attemptId,);
 
-  // Persist to DB — await critical writes to prevent in-memory/DB drift
+  // Persist before spending provider calls: an untracked attempt is
+  // invisible to restart-reconcile and billing. Fail loud and roll back
+  // the in-memory registration instead of running with only a warn line.
   try {
     await insertAttempt(db, options, attemptId, abortSignalId,);
+    const claimed = await updateAttemptStatus({ db, attemptId, status: GenerationStatus.Processing, },);
+    if (claimed === 0) {
+      throw new Error(`attempt ${attemptId} vanished before the processing transition`,);
+    }
   } catch (error: unknown) {
-    getLogger()
-      .child({ module: "generation", },)
-      .warn("Failed to persist attempt", { error: String(error,), },);
+    activeGenerations.delete(attemptId,);
+    if (chatToAttempt.get(options.chatId,) === attemptId) {
+      chatToAttempt.delete(options.chatId,);
+    }
+
+    throw error;
   }
 
   events?.onStart?.(attemptId,);
-  try {
-    await updateAttemptStatus({ db, attemptId, status: GenerationStatus.Processing, },);
-  } catch (error: unknown) {
-    getLogger()
-      .child({ module: "generation", },)
-      .warn("Status update failed", { error: String(error,), },);
-  }
 
   return { attemptId, abortSignal: abortController.signal, };
 }
@@ -170,10 +186,18 @@ export async function completeGeneration({ attemptId, result, db, }: CompleteGen
 
   const status: GenerationStatus = result.cancelled ? GenerationStatus.Cancelled : GenerationStatus.Completed;
 
+  // Claim in-memory terminal ownership synchronously, before the awaited
+  // DB write: a racing cancel/fail/complete then sees no tracked attempt
+  // and backs off instead of double-writing and double-firing events.
+  activeGenerations.delete(attemptId,);
+  if (chatToAttempt.get(active.chatId,) === attemptId) {
+    chatToAttempt.delete(active.chatId,);
+  }
+
   // DB write must NEVER block in-memory cleanup: same rationale as
   // failGeneration — chat must not stay "generating" if DB is down.
   try {
-    await updateAttemptStatus({
+    const updated = await updateAttemptStatus({
       db,
       attemptId,
       status,
@@ -211,6 +235,13 @@ export async function completeGeneration({ attemptId, result, db, }: CompleteGen
         }),
       },
     },);
+
+    if (updated === 0) {
+      // Lost the DB CAS: another terminal writer already persisted this
+      // attempt. Maps were claimed above; skip events so they fire once.
+      getLogger().warn("completeGeneration: attempt already terminal in DB; skipping events", { attemptId, status, },);
+      return;
+    }
   } catch (dbError: unknown) {
     getLogger().error(
       "completeGeneration: DB update failed; cleaning in-memory state anyway",
@@ -220,14 +251,6 @@ export async function completeGeneration({ attemptId, result, db, }: CompleteGen
   }
 
   active.events?.onComplete?.(attemptId, result,);
-
-  // Clean up tracking. Only drop the chat mapping when it still points at this
-  // attempt: a replacement generation may have registered for the same chat
-  // while the DB write above was in flight.
-  activeGenerations.delete(attemptId,);
-  if (chatToAttempt.get(active.chatId,) === attemptId) {
-    chatToAttempt.delete(active.chatId,);
-  }
 }
 
 // ── Error handling ────────────────────────────────────────
@@ -253,6 +276,13 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
     storePartialContent(attemptId, partialContent,);
   }
 
+  // Claim in-memory terminal ownership synchronously (see
+  // completeGeneration) so a racing terminal call backs off.
+  activeGenerations.delete(attemptId,);
+  if (chatToAttempt.get(active.chatId,) === attemptId) {
+    chatToAttempt.delete(active.chatId,);
+  }
+
   // DB write must NEVER block in-memory cleanup: if the DB is down, the
   // chat would otherwise remain "generating" forever (isChatGenerating(chatId)
   // returns true, status endpoint lies, client retries all rejected). Log the
@@ -260,7 +290,7 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
   // authoritative truth for live generations; the persisted row will be
   // reconciled on the next startGenerationTracking for this chat.
   try {
-    await updateAttemptStatus({
+    const updated = await updateAttemptStatus({
       db,
       attemptId,
       status: GenerationStatus.Failed,
@@ -272,6 +302,16 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
         last_rendered_chunk_index: active.lastRenderedChunkIndex,
       },
     },);
+
+    if (updated === 0) {
+      // Lost the DB CAS: already terminal in DB — skip onError (see
+      // completeGeneration).
+      getLogger().warn("failGeneration: attempt already terminal in DB; skipping events", {
+        attemptId,
+        originalError: error.message,
+      },);
+      return;
+    }
   } catch (dbError: unknown) {
     getLogger().error(
       "failGeneration: DB update failed; cleaning in-memory state anyway",
@@ -281,9 +321,4 @@ export async function failGeneration({ attemptId, error, db, }: FailGenerationOp
   }
 
   active.events?.onError?.(attemptId, error,);
-
-  activeGenerations.delete(attemptId,);
-  if (chatToAttempt.get(active.chatId,) === attemptId) {
-    chatToAttempt.delete(active.chatId,);
-  }
 }

@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { GenerationStatus, PolicyType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { LimitsPolicy, } from "../flow-control";
 import type { StreamingRepetitionDetector, } from "../repetition-detector";
 import type { GenerationEvents, GenerationOptions, GenerationResult, } from "../types";
 
@@ -85,6 +86,13 @@ export interface StartGenerationTrackingOpts {
   options: GenerationOptions;
   db: Kysely<DB>;
   events?: GenerationEvents;
+  /**
+   * Concurrency caps re-checked synchronously at claim time (closes the
+   * validate→register check-then-act window). Omit to skip the re-check.
+   */
+  limits?: LimitsPolicy;
+  /** Caller for the per-user cap tier; pairs with `limits`. */
+  userId?: string;
 }
 
 /** */

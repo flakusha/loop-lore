@@ -75,6 +75,38 @@ export function resolveFlowPolicy(config?: Config,): FlowControlPolicy {
 export type ContendedScope = "global" | "chat" | "user";
 
 /**
+ * Thrown by `startGenerationTracking` when the synchronous claim-time
+ * concurrency re-check finds the house full. Carries the contended scope
+ * and its cap so the route can render the standard 409 rejection.
+ */
+export class ConcurrencyLimitError extends Error {
+  constructor(
+    public readonly scope: ContendedScope,
+    public readonly limit: number,
+  ) {
+    super(`Generation concurrency limit reached (${scope})`,);
+    this.name = "ConcurrencyLimitError";
+  }
+}
+
+/**
+ * Configured cap for one scope.
+ * @param scope
+ * @param policy
+ * @returns the cap (0 = unbounded)
+ */
+export function limitForScope(scope: ContendedScope, policy: FlowControlPolicy,): number {
+  switch (scope) {
+    case "global":
+      return policy.maxConcurrentGlobal;
+    case "chat":
+      return policy.maxConcurrentPerChat ?? 0;
+    case "user":
+      return policy.maxConcurrentPerUser ?? 0;
+  }
+}
+
+/**
  * Concurrency gate off the live tracker maps. Zero/negative caps pass;
  * otherwise a full house refuses with the contended scope for the message.
  * @param chatId
@@ -86,17 +118,22 @@ export function gateConcurrency(
   chatId: string,
   policy: FlowControlPolicy,
   userId?: string,
+  excludeAttemptId?: string,
 ): ContendedScope | null {
-  if (policy.maxConcurrentGlobal > 0 && activeGenerations.size >= policy.maxConcurrentGlobal) {
+  const excluded = excludeAttemptId !== undefined && activeGenerations.has(excludeAttemptId,) ? 1 : 0;
+  if (policy.maxConcurrentGlobal > 0 && activeGenerations.size - excluded >= policy.maxConcurrentGlobal) {
     return "global";
   }
 
-  if ((policy.maxConcurrentPerChat ?? 0) > 0 && countInChat(chatId,) >= (policy.maxConcurrentPerChat ?? 0)) {
+  if (
+    (policy.maxConcurrentPerChat ?? 0) > 0 &&
+    countInChat(chatId, excludeAttemptId,) >= (policy.maxConcurrentPerChat ?? 0)
+  ) {
     return "chat";
   }
 
   const perUser = policy.maxConcurrentPerUser ?? 0;
-  if (userId !== undefined && perUser > 0 && countForUser(userId,) >= perUser) {
+  if (userId !== undefined && perUser > 0 && countForUser(userId, excludeAttemptId,) >= perUser) {
     return "user";
   }
 
@@ -108,9 +145,10 @@ export function gateConcurrency(
  * @param chatId
  * @returns the in-chat active count
  */
-function countInChat(chatId: string,): number {
+function countInChat(chatId: string, excludeAttemptId?: string,): number {
   let inChat = 0;
   for (const attemptId of chatToAttempt.values()) {
+    if (attemptId === excludeAttemptId) { continue; }
     if (activeGenerations.has(attemptId,)) {
       const entry = activeGenerations.get(attemptId,);
       if (entry?.chatId === chatId) { inChat += 1; }
@@ -125,9 +163,10 @@ function countInChat(chatId: string,): number {
  * @param userId
  * @returns the caller-owned active count
  */
-function countForUser(userId: string,): number {
+function countForUser(userId: string, excludeAttemptId?: string,): number {
   let inUser = 0;
   for (const entry of activeGenerations.values()) {
+    if (entry.attemptId === excludeAttemptId) { continue; }
     if (entry.actorId === userId) { inUser += 1; }
   }
 

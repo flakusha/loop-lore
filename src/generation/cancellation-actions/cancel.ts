@@ -96,9 +96,13 @@ export function cancelGeneration({ attemptId, reason, source, detail, }: CancelG
   // owns the canonical DB write so we never race two writes for the same
   // attempt row).
 
-  // Clean tracking
+  // Clean tracking. Only drop the chat mapping when it still points at
+  // this attempt: a reentrant callback above may have registered a
+  // replacement generation for the same chat.
   activeGenerations.delete(attemptId,);
-  chatToAttempt.delete(active.chatId,);
+  if (chatToAttempt.get(active.chatId,) === attemptId) {
+    chatToAttempt.delete(active.chatId,);
+  }
 
   return true;
 }

@@ -26,3 +26,22 @@ export async function hasInFlightGeneration(db: Kysely<DB>, idempotencyKey: stri
 
   return existing !== undefined;
 }
+
+/**
+ * Check if ANY generation attempt row exists with the given idempotency
+ * key, including terminal ones. A completed key must not be reusable:
+ * retrying after a lost response would re-run (and re-bill) the provider
+ * call instead of surfacing the original outcome as a conflict.
+ * @param db
+ * @param idempotencyKey
+ * @returns {Promise<boolean>}
+ */
+export async function hasGenerationWithIdempotencyKey(db: Kysely<DB>, idempotencyKey: string,): Promise<boolean> {
+  const existing = await db
+    .selectFrom("generation_attempts",)
+    .select("id",)
+    .where("idempotency_key", "=", idempotencyKey,)
+    .executeTakeFirst();
+
+  return existing !== undefined;
+}

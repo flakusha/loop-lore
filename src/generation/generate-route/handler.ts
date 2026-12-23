@@ -23,10 +23,11 @@ import { errorMessage, HttpStatus, jsonError, jsonResponse, } from "../../routes
 import {
   completeGeneration,
   failGeneration,
-  hasInFlightGeneration,
+  hasGenerationWithIdempotencyKey,
   IdempotencyKeyConflictError,
   startGenerationTracking,
 } from "../cancellation-manager";
+import { ConcurrencyLimitError, concurrencyRejection, resolveLimitsPolicy, } from "../flow-control";
 import { applyChatFormat, } from "../generate-format";
 import { clampMaxTokens, MAX_OUTPUT_TOKENS_CEILING, } from "../max-tokens";
 import { harnessContext, } from "../providers/harness-context";
@@ -90,9 +91,16 @@ export async function handleGenerate({
 
   // Idempotency guard (DB pre-check) runs before BOTH dispatch paths; the
   // in-memory TOCTOU backstop lives in startGenerationTracking.
-  if (await hasInFlightGeneration(database, input.idempotencyKey,)) {
-    return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+  // Any prior row with this key — in-flight OR terminal — conflicts: a
+  // retry after a lost response must not re-run (and re-bill) the call.
+  if (await hasGenerationWithIdempotencyKey(database, input.idempotencyKey,)) {
+    return jsonError({ message: "A generation with this idempotencyKey was already submitted", status: 409, },);
   }
+
+  // Resolved once here so both dispatch paths re-check the caps
+  // synchronously at claim time in startGenerationTracking (validate's
+  // early gate is stale by the time the slot is claimed).
+  const limits = resolveLimitsPolicy(cfg,);
 
   // ── Provisioned-resource path ───────────────────────
   // Quota is enforced pre-provider-call through the resource facade;
@@ -126,10 +134,16 @@ export async function handleGenerate({
           responseLimit: input.responseLimit,
         },
         db: database,
+        limits,
+        userId,
       },));
     } catch (err) {
       if (err instanceof IdempotencyKeyConflictError) {
         return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+      }
+
+      if (err instanceof ConcurrencyLimitError) {
+        return concurrencyRejection(err.scope, err.limit,);
       }
 
       throw err;
@@ -293,10 +307,19 @@ export async function handleGenerate({
   // In-memory TOCTOU backstop; the DB pre-check ran before either dispatch path.
   let attemptId: string, abortSignal: AbortSignal;
   try {
-    ({ attemptId, abortSignal, } = await startGenerationTracking({ options: genOptions, db: database, },));
+    ({ attemptId, abortSignal, } = await startGenerationTracking({
+      options: genOptions,
+      db: database,
+      limits,
+      userId,
+    },));
   } catch (err) {
     if (err instanceof IdempotencyKeyConflictError) {
       return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+    }
+
+    if (err instanceof ConcurrencyLimitError) {
+      return concurrencyRejection(err.scope, err.limit,);
     }
 
     throw err;
@@ -305,27 +328,41 @@ export async function handleGenerate({
   // ── Zero-shot effort classification (flag-gated, default off) ──
   // With the flag off this resolves null without any decision call and the
   // provider request is byte-identical to the ungated path.
-  const effortOverride = cfg.generation?.effortClassifier?.enabled === true
-    ? await resolveEffortOverride({ config: cfg, messages, maxTokens, requestedEffort: input.reasoningEffort, },)
-    : null;
+  // Post-claim prep: any throw here must free the attempt slot (mirror
+  // the resource path) instead of leaking it for the process lifetime.
+  let effortOverride: Awaited<ReturnType<typeof resolveEffortOverride>>;
+  let providerReq: Awaited<ReturnType<typeof buildProviderRequest>>;
+  try {
+    effortOverride = cfg.generation?.effortClassifier?.enabled === true
+      ? await resolveEffortOverride({ config: cfg, messages, maxTokens, requestedEffort: input.reasoningEffort, },)
+      : null;
 
-  // ── Build provider request ────────────────────────────
-  const providerReq = await buildProviderRequest({
-    input: {
-      ...input,
-      temperature,
-      maxTokens,
-      ...(effortOverride === null ? {} : {
-        reasoningEffort: effortOverride.reasoningEffort,
-        reasoningBudget: effortOverride.reasoningBudget,
-      }),
-    },
-    resolved,
-    messages,
-    database,
-    abortSignal,
-    stream: resolvedStream,
-  },);
+    // ── Build provider request ────────────────────────────
+    providerReq = await buildProviderRequest({
+      input: {
+        ...input,
+        temperature,
+        maxTokens,
+        ...(effortOverride === null ? {} : {
+          reasoningEffort: effortOverride.reasoningEffort,
+          reasoningBudget: effortOverride.reasoningBudget,
+        }),
+      },
+      resolved,
+      messages,
+      database,
+      abortSignal,
+      stream: resolvedStream,
+    },);
+  } catch (error) {
+    await failGeneration({
+      attemptId,
+      error: error instanceof Error ? error : new Error(String(error,),),
+      db: database,
+    },);
+
+    return jsonError({ message: `Provider request preparation failed: ${errorMessage(error,)}`, status: 422, },);
+  }
 
   // The exec-log context is built ONCE per request and spread into every tool
   // round's provider call, so stamping it with the attempt id here is what
