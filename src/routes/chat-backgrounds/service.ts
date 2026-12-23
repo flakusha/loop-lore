@@ -88,12 +88,35 @@ export async function setAssetAsChatBackground({
  * @param locationId
  * @returns {Promise<{ id: string; name: string; priority: number; created_at: string; config: string | null; type: string; location_id: string | null; asset_id: string | null; } | null>}
  */
-export async function autoSyncChatBackground(
+async function locationWorldId(database: Kysely<DB>, locationId: string,): Promise<string | null> {
+  const row = await database
+    .selectFrom("locations",)
+    .select("world_id",)
+    .where("id", "=", locationId,)
+    .executeTakeFirst();
+
+  return row?.world_id ?? null;
+}
+
+export type ChatBackgroundResolvedFrom = "location" | "world" | "global";
+
+export async function resolveChatBackground(
   database: Kysely<DB>,
-  chatId: string,
   locationId: string,
-) {
-  const match = await database
+): Promise<
+  ({
+    id: string;
+    name: string;
+    priority: number;
+    created_at: string;
+    config: string | null;
+    type: string;
+    location_id: string | null;
+    asset_id: string | null;
+    resolved_from: ChatBackgroundResolvedFrom;
+  }) | null
+> {
+  let match = await database
     .selectFrom("chat_backgrounds",)
     .selectAll()
     .where("location_id", "=", locationId,)
@@ -101,11 +124,70 @@ export async function autoSyncChatBackground(
     .orderBy("created_at", "asc",)
     .executeTakeFirst();
 
-  if (match) {
-    await setChatBackground(database, chatId, match.id,);
+  let resolved_from: ChatBackgroundResolvedFrom = "location";
+
+  if (!match) {
+    const worldId = await locationWorldId(database, locationId,);
+    if (worldId) {
+      const worldLocs = await database
+        .selectFrom("locations",)
+        .select("id",)
+        .where("world_id", "=", worldId,)
+        .execute();
+
+      const ids = worldLocs.map((r,) => r.id);
+      if (ids.length > 0) {
+        match = await database
+          .selectFrom("chat_backgrounds",)
+          .selectAll()
+          .where("location_id", "in", ids,)
+          .orderBy("priority", "asc",)
+          .orderBy("created_at", "asc",)
+          .executeTakeFirst();
+
+        resolved_from = "world";
+      }
+    }
   }
 
-  return match ?? null;
+  if (!match) {
+    match = await database
+      .selectFrom("chat_backgrounds",)
+      .selectAll()
+      .where("location_id", "is", null,)
+      .orderBy("priority", "asc",)
+      .orderBy("created_at", "asc",)
+      .executeTakeFirst();
+
+    resolved_from = "global";
+  }
+
+  if (!match) {
+    match = await database
+      .selectFrom("chat_backgrounds",)
+      .selectAll()
+      .orderBy("priority", "asc",)
+      .orderBy("created_at", "asc",)
+      .executeTakeFirst();
+
+    resolved_from = "global";
+  }
+
+  if (!match) { return null; }
+  return { ...match, resolved_from, };
+}
+
+export async function autoSyncChatBackground(
+  database: Kysely<DB>,
+  chatId: string,
+  locationId: string,
+) {
+  const resolved = await resolveChatBackground(database, locationId,);
+  if (resolved) {
+    await setChatBackground(database, chatId, resolved.id,);
+  }
+
+  return resolved;
 }
 
 /**
@@ -125,5 +207,35 @@ export async function getChatBackground(
     .where("chat_background_assignments.chat_id", "=", chatId,)
     .executeTakeFirst();
 
-  return row ?? null;
+  if (row) {
+    const chat = await database
+      .selectFrom("chats",)
+      .select("current_location_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    const locId = chat?.current_location_id ?? null;
+    let resolved_from: ChatBackgroundResolvedFrom = "global";
+    if (locId && row.location_id === locId) {
+      resolved_from = "location";
+    } else if (row.location_id === null) {
+      resolved_from = "world";
+    } else {
+      resolved_from = "world";
+    }
+
+    return { ...row, resolved_from, };
+  }
+
+  const chat = await database
+    .selectFrom("chats",)
+    .select("current_location_id",)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  if (chat?.current_location_id) {
+    return await resolveChatBackground(database, chat.current_location_id,);
+  }
+
+  return null;
 }

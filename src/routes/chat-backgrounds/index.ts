@@ -16,7 +16,8 @@ import { assignmentRoutes, } from "./assignment";
 import { catalogRoutes, } from "./catalog";
 import type { HandlerOpts, } from "./types";
 
-export { autoSyncChatBackground, getChatBackground, setChatBackground, } from "./service";
+export { autoSyncChatBackground, getChatBackground, resolveChatBackground, setChatBackground, } from "./service";
+
 export type { HandlerOpts, } from "./types";
 
 /**

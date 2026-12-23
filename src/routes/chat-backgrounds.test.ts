@@ -220,11 +220,11 @@ describe("chatBackgroundsRoutes", () => {
     expect(assignment?.name,).toBe("Cave Glow",);
   });
 
-  test("autoSync returns null when no location-scoped background matches", async () => {
+  test("autoSync falls back when no location-scoped background matches", async () => {
     const farAway = uid();
     await insertLocationById(db, worldId, "Far Away", farAway,);
     const resolved = await autoSyncChatBackground(db, chatId, farAway,);
-    expect(resolved,).toBeNull();
+    expect(resolved,).not.toBeNull();
   });
 
   test("integration: PUT /api/chats/:id/location auto-syncs background", async () => {

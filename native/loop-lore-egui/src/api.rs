@@ -658,6 +658,58 @@ pub fn gallery_attach_body(chat_id: &str) -> String {
   serde_json::json!({ "entityType": "chat", "entityId": chat_id }).to_string()
 }
 
+/// A chat's resolved background row (`GET /api/v1/chats/:id/background`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatBackground {
+  pub id: String,
+  pub name: String,
+  pub r#type: String,
+  pub bg_type: String,
+  pub location_id: Option<String>,
+  pub asset_id: Option<String>,
+  pub config: Option<String>,
+  pub priority: i64,
+  pub created_at: String,
+}
+
+impl ChatBackground {
+  pub fn asset_url(&self) -> Option<String> {
+    self.asset_id.as_ref().map(|id| format!("/api/v1/assets/{}/raw", encode_url_component(id)))
+  }
+}
+
+pub fn chat_background_url(chat_id: &str) -> String {
+  format!("/api/v1/chats/{}/background", encode_url_component(chat_id))
+}
+
+pub fn parse_chat_background(raw: &str) -> Result<Option<ChatBackground>, String> {
+  let value: serde_json::Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+  let data = value.get("data").cloned().unwrap_or(serde_json::Value::Null);
+  if data.is_null() {
+    return Ok(None);
+  }
+  let row = data.as_object().ok_or("background data is not an object")?;
+  let id = row.get("id").and_then(serde_json::Value::as_str).ok_or("id missing")?.to_string();
+  let name = row.get("name").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+  let ty = row.get("type").and_then(serde_json::Value::as_str).unwrap_or("static").to_string();
+  let location_id = row.get("location_id").and_then(serde_json::Value::as_str).map(str::to_string);
+  let asset_id = row.get("asset_id").and_then(serde_json::Value::as_str).map(str::to_string);
+  let config = row.get("config").and_then(serde_json::Value::as_str).map(str::to_string);
+  let priority = row.get("priority").and_then(serde_json::Value::as_i64).unwrap_or(0);
+  let created_at = row.get("created_at").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+  Ok(Some(ChatBackground {
+    id,
+    name,
+    r#type: ty.clone(),
+    bg_type: ty,
+    location_id,
+    asset_id,
+    config,
+    priority,
+    created_at,
+  }))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
