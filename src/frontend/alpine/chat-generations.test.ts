@@ -287,6 +287,7 @@ interface GenHost {
   _generationEventSource: FakeEventSource | null;
   _streamContent: string;
   _streamToolCalls: string[];
+  _jobStatusLine: string;
   pendingMessage: { askId: string; question: string; createdAt: string } | null;
   pendingMessageAnswer: string;
   applyPendingMessageState(raw: string,): void;
@@ -309,6 +310,7 @@ function genHost(): GenHost {
     _generationEventSource: null,
     _streamContent: "",
     _streamToolCalls: [],
+    _jobStatusLine: "",
     pendingMessage: null,
     pendingMessageAnswer: "",
     applyPendingMessageState: chatPendingMessage.applyPendingMessageState!,
