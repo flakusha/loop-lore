@@ -359,7 +359,8 @@
     "backupConfirmRequired": "Recovery requires explicit confirmation.",
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
-    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
+    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
+    "tablesAsCards": "Tables as cards"
   },
   "admin": {
     "configurationTitle": "設定",
@@ -2230,11 +2231,11 @@
     "sort": "Sort"
   },
   "toasts": {
-    "voiceMustBeAudio": "ボイスサンプルは音声ファイルである必要があります",
-    "voiceUploadFailed": "ボイスサンプルのアップロードに失敗しました",
+    "voiceMustBeAudio": "Voice sample must be an audio file",
+    "voiceUploadFailed": "Voice sample upload failed",
     "voiceSelectedApply": "選択",
-    "voiceUploadedApply": " {name} — 保存時に添付されます",
-    "voiceRemovedApply": "ボイスサンプルをアップロードしました — 保存して適用してください",
+    "voiceUploadedApply": "Voice sample uploaded — save to apply",
+    "voiceRemovedApply": "Voice sample removed — save to apply",
     "chooseFromGallery": "ボイスサンプルを削除しました — 保存して適用してください:ギャラリーから選択",
     "authorNoteSaved": "作者ノートを保存しました",
     "authorNoteCleared": "作者ノートをクリアしました",
@@ -2518,10 +2519,6 @@
     "avatarUploadFailed": "Avatar upload failed",
     "avatarUploadedApply": "Avatar uploaded — save to apply",
     "avatarClearedApply": "Avatar cleared — save to apply",
-    "voiceMustBeAudio": "Voice sample must be an audio file",
-    "voiceUploadFailed": "Voice sample upload failed",
-    "voiceUploadedApply": "Voice sample uploaded — save to apply",
-    "voiceRemovedApply": "Voice sample removed — save to apply",
     "voiceSelected": "Selected: {name} — attach on save",
     "assetUnlinked": "Asset unlinked",
     "failedUnlinkAsset": "Failed to unlink asset",
@@ -3560,12 +3557,10 @@
     "history": "History",
     "noHistory": "No query history is stored."
   },
-
   "config": {
     "saved": "Saved",
     "loading": "Loading configuration..."
   },
-
   "ivss": {
     "title": "IVSS Authoring",
     "working": "Working…",

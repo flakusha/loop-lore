@@ -56,6 +56,7 @@ export interface ChatCoreChatThreadState {
     avatar_asset_id?: string;
   } | null;
   detailLevel: "Immersion" | "Basic" | "Detailed";
+  tablesAsCards: boolean;
   impersonationActive: boolean;
   impersonatingActorId: string | null;
   editingMessageId: string | null;

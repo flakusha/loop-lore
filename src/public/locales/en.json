@@ -355,6 +355,7 @@
     "enterToSend": "Enter to send",
     "autoScroll": "Auto-scroll to bottom",
     "inlinePreview": "Inline image preview",
+    "tablesAsCards": "Tables as cards",
     "localInference": "Browser-side inference (opt-in)",
     "detailLevel": "Message detail level",
     "immersion": "Immersion",

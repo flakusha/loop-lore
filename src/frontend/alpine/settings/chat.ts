@@ -10,6 +10,7 @@ export interface ChatPreferenceFlags {
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
+  tablesAsCards: boolean;
   detailLevel: string;
 }
 
@@ -22,6 +23,7 @@ export function writeChatPreferenceLocals(flags: ChatPreferenceFlags,): void {
   storageSet("local", "chat-auto-scroll", flags.autoScroll ? "1" : "0",);
   storageSet("local", "chat-inline-preview", flags.inlinePreview ? "1" : "0",);
   storageSet("local", "chat-detail-level", flags.detailLevel,);
+  storageSet("local", "chat-tables-as-cards", flags.tablesAsCards ? "1" : "0",);
 }
 
 /**
@@ -34,6 +36,7 @@ export function chatPreferencePayload(flags: ChatPreferenceFlags,): Record<strin
     enterToSend: flags.enterToSend,
     autoScroll: flags.autoScroll,
     inlinePreview: flags.inlinePreview,
+    tablesAsCards: flags.tablesAsCards,
     detailLevel: flags.detailLevel,
   };
 }
@@ -51,6 +54,7 @@ export function chat(): Partial<SettingsState> & ThisType<SettingsState> {
         enterToSend: this.enterToSend,
         autoScroll: this.autoScroll,
         inlinePreview: this.inlinePreview,
+        tablesAsCards: this.tablesAsCards,
         detailLevel: this.detailLevel,
       };
 

@@ -27,6 +27,13 @@
       </label>
     </div>
     <div class="form-group">
+      <label class="form-label" for="tables-as-cards">{{{t("settings.tablesAsCards")}}}</label>
+      <label class="toggle">
+        <input type="checkbox" id="tables-as-cards" x-model="tablesAsCards" @change="saveChat()" />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    <div class="form-group">
       <span class="form-label">{{{t("settings.localInference")}}}</span>
       <label class="toggle">
         <input type="checkbox" id="local-inference" x-model="localInferenceOptIn" @change="saveChat()" />

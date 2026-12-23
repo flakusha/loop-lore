@@ -119,6 +119,9 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
     attemptId?: string;
   } | null,
   detailLevel: "Immersion",
+  // ── Tables as cards preference (default OFF — lifecycle.init() reads the
+  // localStorage mirror written by the settings save path). ──
+  tablesAsCards: false,
   /** Per-chat thinking visibility: hidden | collapsed | visible */
   get thinkingVisibility(): string {
     const chat = this.chats.find((c: { id: string; thinking_visibility?: string },) => c.id === this.activeChat);

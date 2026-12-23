@@ -26,7 +26,7 @@ function explicitLocale(value: unknown,): string | null {
 /** The settings fields restored from device storage for an anonymous session. */
 type DevicePreferences = Pick<
   SettingsState,
-  "theme" | "locale" | "enterToSend" | "autoScroll" | "inlinePreview" | "detailLevel"
+  "theme" | "locale" | "enterToSend" | "autoScroll" | "inlinePreview" | "tablesAsCards" | "detailLevel"
 >;
 
 /**
@@ -45,6 +45,8 @@ function restoreDevicePreferences(target: DevicePreferences,): void {
   if (scroll !== null) { target.autoScroll = scroll === "1"; }
   const preview = storageGet("local", "chat-inline-preview",);
   if (preview !== null) { target.inlinePreview = preview === "1"; }
+  const tables = storageGet("local", "chat-tables-as-cards",);
+  if (tables !== null) { target.tablesAsCards = tables === "1"; }
   const detail = storageGet("local", "chat-detail-level",);
   if (detail) { target.detailLevel = detail; }
 }
@@ -62,7 +64,7 @@ const STRING_SETTING_KEYS = [
 ] as const;
 
 /** Boolean chat preferences; `false` is a stored choice, not a missing key. */
-const BOOLEAN_SETTING_KEYS = ["enterToSend", "autoScroll", "inlinePreview",] as const;
+const BOOLEAN_SETTING_KEYS = ["enterToSend", "autoScroll", "inlinePreview", "tablesAsCards",] as const;
 
 /**
  * Copy the string-valued settings the server actually returned.

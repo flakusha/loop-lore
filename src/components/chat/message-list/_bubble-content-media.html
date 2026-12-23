@@ -7,7 +7,8 @@
     <small style="color: var(--text-secondary)">
       🌐 <span x-text="translationFor(msg.id)?.locale"></span>
     </small>
-    <div x-html="renderMarkdown(translationFor(msg.id)?.content ?? '')"></div>
+    <div :class="{ 'tables-as-cards': tablesAsCards }" x-html="renderMarkdown(translationFor(msg.id)?.content ?? '')">
+    </div>
   </div>
 </template>
 <template x-if="editingMessageId === msg.id">

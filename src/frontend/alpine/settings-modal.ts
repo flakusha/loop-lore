@@ -16,6 +16,7 @@ settingsModal = function() {
     enterToSend: readLocal("chat-enter-to-send",) !== "0",
     autoScroll: readLocal("chat-auto-scroll",) !== "0",
     inlinePreview: readLocal("chat-inline-preview",) !== "0",
+    tablesAsCards: readLocal("chat-tables-as-cards",) === "1",
     detailLevel: readLocal("chat-detail-level",) || "Immersion",
     provider: "OpenAI",
     model: "",
@@ -48,6 +49,7 @@ settingsModal = function() {
           if (typeof s.enterToSend === "boolean") { this.enterToSend = s.enterToSend; }
           if (typeof s.autoScroll === "boolean") { this.autoScroll = s.autoScroll; }
           if (typeof s.inlinePreview === "boolean") { this.inlinePreview = s.inlinePreview; }
+          if (typeof s.tablesAsCards === "boolean") { this.tablesAsCards = s.tablesAsCards; }
           if (typeof s.customInstructions === "string") { this.customInstructions = s.customInstructions; }
         }
       } catch {
@@ -125,6 +127,7 @@ settingsModal = function() {
           enterToSend: this.enterToSend,
           autoScroll: this.autoScroll,
           inlinePreview: this.inlinePreview,
+          tablesAsCards: this.tablesAsCards,
           detailLevel: this.detailLevel,
         };
 

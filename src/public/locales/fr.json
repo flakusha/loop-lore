@@ -359,7 +359,8 @@
     "backupConfirmRequired": "Recovery requires explicit confirmation.",
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
-    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
+    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
+    "tablesAsCards": "Tables as cards"
   },
   "admin": {
     "configurationTitle": "Configuration",
@@ -2230,11 +2231,11 @@
     "sort": "Sort"
   },
   "toasts": {
-    "voiceMustBeAudio": "L’échantillon vocal doit être un fichier audio",
-    "voiceUploadFailed": "Échec de l’envoi de l’échantillon vocal",
+    "voiceMustBeAudio": "Voice sample must be an audio file",
+    "voiceUploadFailed": "Voice sample upload failed",
     "voiceSelectedApply": "Sélectionné ",
-    "voiceUploadedApply": " {name} — joignez-le à l’enregistrement",
-    "voiceRemovedApply": "Échantillon vocal envoyé — enregistrez pour appliquer",
+    "voiceUploadedApply": "Voice sample uploaded — save to apply",
+    "voiceRemovedApply": "Voice sample removed — save to apply",
     "chooseFromGallery": "Échantillon vocal supprimé — enregistrez pour appliquer:Choisir dans la galerie",
     "authorNoteSaved": "Note de l'auteur enregistrée",
     "authorNoteCleared": "Note de l'auteur effacée",
@@ -2518,10 +2519,6 @@
     "avatarUploadFailed": "Avatar upload failed",
     "avatarUploadedApply": "Avatar uploaded — save to apply",
     "avatarClearedApply": "Avatar cleared — save to apply",
-    "voiceMustBeAudio": "Voice sample must be an audio file",
-    "voiceUploadFailed": "Voice sample upload failed",
-    "voiceUploadedApply": "Voice sample uploaded — save to apply",
-    "voiceRemovedApply": "Voice sample removed — save to apply",
     "voiceSelected": "Selected: {name} — attach on save",
     "assetUnlinked": "Asset unlinked",
     "failedUnlinkAsset": "Failed to unlink asset",
@@ -3560,12 +3557,10 @@
     "history": "History",
     "noHistory": "No query history is stored."
   },
-
   "config": {
     "saved": "Saved",
     "loading": "Loading configuration..."
   },
-
   "ivss": {
     "title": "IVSS Authoring",
     "working": "Working…",

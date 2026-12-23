@@ -82,6 +82,7 @@ const registry = [
   { key: "enterToSend", type: "boolean", default: true, surface: "ui", },
   { key: "autoScroll", type: "boolean", default: true, surface: "ui", },
   { key: "inlinePreview", type: "boolean", default: true, surface: "ui", },
+  { key: "tablesAsCards", type: "boolean", default: false, surface: "ui", },
 ] as const satisfies readonly UserSettingDescriptor[];
 
 export const USER_SETTINGS: readonly UserSettingDescriptor[] = registry;

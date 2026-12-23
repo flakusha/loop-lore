@@ -71,6 +71,7 @@ export interface SettingsState {
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
+  tablesAsCards: boolean;
   localInferenceOptIn: boolean;
   detailLevel: string;
   provider: string;

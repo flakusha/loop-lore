@@ -1,2 +1,9 @@
 <!-- Stream container for SSE streaming generation -->
-<div id="stream-container" x-show="isGenerating" x-cloak data-testid="stream-container"></div>
+<div
+  id="stream-container"
+  x-show="isGenerating"
+  x-cloak
+  :class="{ 'tables-as-cards': tablesAsCards }"
+  data-testid="stream-container"
+>
+</div>

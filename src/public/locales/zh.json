@@ -359,7 +359,8 @@
     "backupConfirmRequired": "Recovery requires explicit confirmation.",
     "workflows": "Workflows",
     "comfyuiModels": "ComfyUI video models",
-    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow."
+    "nsfwMaxRatingHint": "This is your own ceiling. Each character content rating still caps what can be shown, so raising it here never unlocks content that character does not allow.",
+    "tablesAsCards": "Tables as cards"
   },
   "admin": {
     "configurationTitle": "配置",
@@ -2230,11 +2231,11 @@
     "sort": "Sort"
   },
   "toasts": {
-    "voiceMustBeAudio": "语音示例必须是音频文件",
-    "voiceUploadFailed": "语音示例上传失败",
+    "voiceMustBeAudio": "Voice sample must be an audio file",
+    "voiceUploadFailed": "Voice sample upload failed",
     "voiceSelectedApply": "已选择",
-    "voiceUploadedApply": "语音示例已上传 — 保存后生效",
-    "voiceRemovedApply": "语音示例已移除 — 保存后生效",
+    "voiceUploadedApply": "Voice sample uploaded — save to apply",
+    "voiceRemovedApply": "Voice sample removed — save to apply",
     "chooseFromGallery": "从图库选择",
     "authorNoteSaved": "作者注已保存",
     "authorNoteCleared": "作者注已清除",
@@ -2518,10 +2519,6 @@
     "avatarUploadFailed": "Avatar upload failed",
     "avatarUploadedApply": "Avatar uploaded — save to apply",
     "avatarClearedApply": "Avatar cleared — save to apply",
-    "voiceMustBeAudio": "Voice sample must be an audio file",
-    "voiceUploadFailed": "Voice sample upload failed",
-    "voiceUploadedApply": "Voice sample uploaded — save to apply",
-    "voiceRemovedApply": "Voice sample removed — save to apply",
     "voiceSelected": "Selected: {name} — attach on save",
     "assetUnlinked": "Asset unlinked",
     "failedUnlinkAsset": "Failed to unlink asset",
@@ -3560,12 +3557,10 @@
     "history": "History",
     "noHistory": "No query history is stored."
   },
-
   "config": {
     "saved": "Saved",
     "loading": "Loading configuration..."
   },
-
   "ivss": {
     "title": "IVSS Authoring",
     "working": "Working…",

@@ -2,12 +2,14 @@
 <template x-if="msg.thinking && thinkingVisibility === 'collapsed'">
   <details class="thinking-block" data-testid="thinking-block">
     <summary>{{{t("chats.thinkingProcess")}}}</summary>
-    <div class="thinking-content" x-html="renderMarkdown(msg.thinking)"></div>
+    <div class="thinking-content" :class="{ 'tables-as-cards': tablesAsCards }" x-html="renderMarkdown(msg.thinking)">
+    </div>
   </details>
 </template>
 <template x-if="msg.thinking && thinkingVisibility === 'visible'">
   <div class="thinking-block thinking-visible" data-testid="thinking-block-visible">
-    <div class="thinking-content" x-html="renderMarkdown(msg.thinking)"></div>
+    <div class="thinking-content" :class="{ 'tables-as-cards': tablesAsCards }" x-html="renderMarkdown(msg.thinking)">
+    </div>
   </div>
 </template>
 <!-- Tool calls the assistant invoked (function-calling display) -->
@@ -40,5 +42,5 @@
   </details>
 </template>
 <template x-if="editingMessageId !== msg.id && msg.content_type !== 'tool_result'">
-  <div class="content" x-html="renderMarkdown(msg.content)"></div>
+  <div class="content" :class="{ 'tables-as-cards': tablesAsCards }" x-html="renderMarkdown(msg.content)"></div>
 </template>
