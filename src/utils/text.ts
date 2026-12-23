@@ -9,6 +9,7 @@
  * @returns the string unchanged when short enough, else a prefix plus "…"
  */
 export function truncateWithEllipsis(s: string, maxLen: number,): string {
+  if (maxLen <= 0) { return ""; }
   if (s.length <= maxLen) { return s; }
   return `${s.slice(0, maxLen - 1,)}…`;
 }

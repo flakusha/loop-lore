@@ -18,10 +18,10 @@ describe("truncateWithEllipsis", () => {
     expect(truncateWithEllipsis("", 5,),).toBe("",);
   });
 
-  test("maxLen 0 returns a prefix plus the ellipsis (longer than the limit)", () => {
-    // Quirk: negative slice index. slice(0, -1) keeps everything but the last
-    // char, so the result can exceed maxLen for maxLen <= 0. Current behaviour.
-    expect(truncateWithEllipsis("abc", 0,),).toBe("ab…",);
+  test("maxLen 0 or negative returns the empty string", () => {
+    expect(truncateWithEllipsis("abc", 0,),).toBe("",);
+    expect(truncateWithEllipsis("abc", -1,),).toBe("",);
+    expect(truncateWithEllipsis("abc", -5,),).toBe("",);
   });
 
   test("maxLen 1 is just the ellipsis", () => {
