@@ -82,7 +82,8 @@ import {
   requireUserId,
 } from "./http-utils";
 import { type ConfigHandlerOpts, requestAuth, } from "./http-utils/handler-context";
-import { applyGalleryAssetFilters, inheritedHiddenAssetIds, } from "./views/gallery";
+import { inheritedHiddenAssetIds, } from "./views/gallery";
+import { applyGalleryAssetFilters, } from "./views/gallery-query";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
