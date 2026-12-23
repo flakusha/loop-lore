@@ -1048,7 +1048,6 @@ describe("GameMasterService — executeTurn NPC movement tick", () => {
 
   test("patrol NPC movement emits a LocationChange world event", async () => {
     const worldId = await seedWorld(testDb,);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
     // Patrol fail-closes on unreachable waypoints: seed the two stops as
     // mutually connected so the tick can actually step locA -> locB.
     const locA = randomUUID();

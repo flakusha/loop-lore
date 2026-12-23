@@ -343,6 +343,7 @@ describeOrSkip("openAssetPreview", () => {
 
     expect(fallback,).not.toContain("<script",);
   });
+
   test("renders audio, video, and generic files with distinct markup", async () => {
     serveAsset(IMAGE,);
     for (
