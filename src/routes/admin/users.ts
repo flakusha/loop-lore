@@ -3,7 +3,6 @@
 // size-allow: 265
 import { Elysia, t, } from "elysia";
 import { sql, } from "kysely";
-import type { UserRole, } from "../../db/enums-core/users";
 import { logEntryEnvelope, } from "../../db/log-entries";
 import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
@@ -33,6 +32,13 @@ import type { AdminRouteOpts, } from "./types";
 import { requestAuth, } from "../http-utils/handler-context";
 import { wouldRemoveLastAdmin, } from "./last-admin";
 
+export { wouldRemoveLastAdmin, };
+
+import { isRole, } from "./users-route-helpers";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
 export { wouldRemoveLastAdmin, };
 
 /**
@@ -175,7 +181,6 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             // Schema is a plain string (see AdminRoleUpdateBody); enforce the
             // role set here so an out-of-enum value is a 400, never a write.
-            const isRole = (r: string,): r is UserRole => (ADMIN_ROLES as readonly string[]).includes(r,);
             if (!isRole(role,)) {
               return badRequestResponse(`role must be one of: ${ADMIN_ROLES.join(", ",)}`,);
             }
