@@ -210,6 +210,7 @@ describe("plugin route resolution", () => {
     expect(source,).toContain(
       "Play a card-battle round. Start a battle, then play cards",
     );
+
     expect(source,).toContain('path: "/api/v1/card-battle/start"',);
     expect(source,).toContain('path: "/api/v1/card-battle/play"',);
   });
