@@ -165,10 +165,9 @@ describe("ChatUpdateBody — additional field edge cases", () => {
     expect(Value.Check(ChatUpdateBody, body({ name: "", },),),).toBe(false,);
   });
 
-  test("name_source accepts arbitrary string (no constraint)", () => {
-    // Pin: t.Optional(t.String()) without minLength/maxLength/format means
-    // this is effectively a free-form string field. Pin the contract so a
-    // future tightening is explicit, not silent.
+  test("name_source accepts a normal string and rejects over the 128 cap", () => {
+    // Pin: t.Optional(t.String({ maxLength: 128 })) — bounded by the request
+    // string bounds pass (see ./chat.bounds.test.ts, ChatRenameBody.name_source).
     //
     // Checked against ChatRenameBody, NOT ChatUpdateBody: `name_source` is a
     // ChatRenameBody field. Asserting it against ChatUpdateBody was vacuous —
@@ -182,7 +181,7 @@ describe("ChatUpdateBody — additional field edge cases", () => {
 
     expect(
       Value.Check(ChatRenameBody, body({ name: "New Name", name_source: "x".repeat(10_000,), },),),
-    ).toBe(true,);
+    ).toBe(false,);
   });
 },);
 
