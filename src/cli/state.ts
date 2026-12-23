@@ -7,7 +7,7 @@
  */
 
 import { restore, snapshot, } from "@loop-lore/core/config/state-backup";
-import { existsSync, readdirSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 import { resolveInstanceSlug, resolveStateRoot, sanitizeInstanceSlug, } from "../config/state-dir";
 import type { HeadlessResult, } from "./headless";
@@ -31,9 +31,9 @@ export function resolveStateTarget(instance?: string,): StateTarget {
 }
 
 function isNonEmptyDir(dir: string,): boolean {
-  if (!existsSync(dir,)) { return false; }
+  if (!fs.existsSync(dir,)) { return false; }
   try {
-    return readdirSync(dir,).length > 0;
+    return fs.readdirSync(dir,).length > 0;
   } catch {
     return false;
   }
@@ -102,7 +102,7 @@ export function restoreStateBackup(
 
   let isDir = false;
   try {
-    isDir = statSync(backupPath,).isDirectory();
+    isDir = fs.statSync(backupPath,).isDirectory();
   } catch {
     return { ok: false, error: `backup not found: ${backupPath}`, };
   }
