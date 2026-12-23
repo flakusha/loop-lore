@@ -165,6 +165,20 @@ const REPORT = {
   last_seen: "2026-12-11T12:00:01Z",
 };
 
+/** One project, enough to make the read-only projects pane observable. */
+const PROJECT: import("./api").ProjectSummary = {
+  id: "prj-1",
+  identityKey: "prj_abc",
+  displayName: "loop-lore",
+  root: "/repo",
+  commonDir: "/repo/.git",
+  freshness: "live",
+  probedAt: null,
+  rollup: { worktrees: 0, dirty: 0, unpushedCommits: 0, locked: 0, lastActivityAt: null, },
+  worktrees: [],
+  remotes: [],
+};
+
 /** One sandbox row, enough to make the read-only pane observable. */
 const FILES: SandboxFilesView = {
   root: "tree/harness-tui-1207/.harness/r-1",
@@ -217,6 +231,7 @@ function route(
       if (url.includes("/settings",)) { return ok(settings as T,); }
       if (url.includes("/ledger",)) { return ok({ items: ledger, } as T,); }
       if (url.includes("/reports",)) { return ok({ items: reports, total: reports.length, } as T,); }
+      if (url.includes("/api/v1/projects",)) { return ok({ projects: [PROJECT,], } as T,); }
       if (url.includes("/files",)) {
         fileCalls.push(url,);
         return ok(files as T,);
@@ -693,7 +708,7 @@ describe("HarnessView", () => {
     expect(posts,).toEqual([],);
 
     view.handleInput("\t",);
-    expect(stripRows(view.render(80,),).join("\n",),).toContain("Runs ←",);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Projects ←",);
   });
 
   it("f in another pane never opens the sandbox or changes focus", async () => {
@@ -1096,13 +1111,13 @@ describe("HarnessView", () => {
     await tick(2,);
 
     const focused: string[] = [];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const rendered = view.render(80,);
       expect(rendered.length,).toBeLessThanOrEqual(viewport,);
       const stripped = stripRows(rendered,);
       const rows = stripped.join("\n",);
       const label = rows.match(
-        /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Sandbox files) ←/,
+        /(Runs|Pending requests|Turn queue|Escalations|Models|Harness settings|Ledger|Reports|Sandbox files|Projects) ←/,
       );
 
       expect(label,).not.toBeNull();
@@ -1117,8 +1132,9 @@ describe("HarnessView", () => {
 
     expect(focused,).toEqual([
       PANE_LABELS.files,
+      PANE_LABELS.projects,
       ...PANE_ORDER
-        .filter((pane,) => pane !== "files" && pane !== "tail")
+        .filter((pane,) => pane !== "files" && pane !== "tail" && pane !== "projects")
         .map((pane,) => PANE_LABELS[pane]),
     ],);
   });

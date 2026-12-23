@@ -54,6 +54,7 @@ import { HarnessSettings, } from "./harness-settings";
 import { HarnessTail, } from "./harness-tail";
 import { PANE_HINTS, PANE_LABELS, PANE_ORDER, type PaneFocus, } from "./panes";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
+import { HarnessProjects, } from "./projects";
 import { CANCEL_KEY, ENQUEUE_KEY, INTERRUPT_KEY, PRIORITY_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
 
@@ -70,6 +71,7 @@ export {
   loadLedger,
   loadModels,
   loadPendingPermissions,
+  loadProjects,
   loadQueue,
   loadReports,
   loadRunDetail,
@@ -157,6 +159,8 @@ export class HarnessView implements Component, Focusable {
   private readonly tail: HarnessTail;
   /** Read-only one-level sandbox listing of the selected run. */
   private readonly files: HarnessFiles;
+  /** Read-only scoped project summaries. */
+  private readonly projects: HarnessProjects;
   /** Which list owns the Up/Down cursor. */
   private focus: PaneFocus = "runs";
   private visibleFlag = false;
@@ -189,6 +193,7 @@ export class HarnessView implements Component, Focusable {
     this.reports = new HarnessReports(() => this.requestRender());
     this.tail = new HarnessTail(() => this.requestRender());
     this.files = new HarnessFiles(() => this.requestRender());
+    this.projects = new HarnessProjects();
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -266,6 +271,9 @@ export class HarnessView implements Component, Focusable {
         return this.tail.hasContent();
       case "files":
         return this.files.hasView() || (!this.failure && this.files.loadError() !== null);
+      case "projects":
+        return this.projects.hasItems() || this.projects.isUnavailable() ||
+          (!this.failure && this.projects.loadError() !== null);
     }
   }
 
@@ -378,6 +386,16 @@ export class HarnessView implements Component, Focusable {
         const err = this.failure ? null : this.files.loadError();
         if (err !== null) {
           lines.push(`{red-fg}Sandbox files unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
+        }
+
+        break;
+      }
+
+      case "projects": {
+        lines.push(...this.projects.render(inner, true,),);
+        const err = this.failure ? null : this.projects.loadError();
+        if (err !== null) {
+          lines.push(`{red-fg}Projects unavailable: ${escapeMarkup(err,)}{/red-fg}`,);
         }
 
         break;
@@ -533,6 +551,10 @@ export class HarnessView implements Component, Focusable {
       if (this.files.hasView()) {
         this.files.handleInput(data,);
       }
+    } else if (this.focus === "projects") {
+      if (this.projects.hasItems() || this.projects.isUnavailable()) {
+        this.projects.handleInput(data,);
+      }
     } else if (this.focus === "runs") {
       const run = this.runs[this.menu.getCursor()];
       if (data === "/") {
@@ -623,6 +645,9 @@ export class HarnessView implements Component, Focusable {
     await this.reports.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.projects.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     await this.tail.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) {
       this.tail.stop();
@@ -711,6 +736,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the selected run's current sandbox listing, or null */
   getFilesView(): SandboxFilesView | null {
     return this.files.getView();
+  }
+
+  /** @returns the loaded scoped project summaries */
+  getProjects(): readonly import("./api").ProjectSummary[] {
+    return this.projects.getItems();
   }
 
   /** @returns the highlighted row index */

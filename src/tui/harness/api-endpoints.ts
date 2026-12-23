@@ -12,6 +12,7 @@ import type {
   LedgerView,
   ModelsView,
   PendingPermissionsResponse,
+  ProjectsView,
   QueueView,
   ReportsView,
   SandboxFileReadView,
@@ -85,6 +86,17 @@ export async function loadLedger(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<LedgerView>> {
   return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
+}
+
+/**
+ * Load scoped project summaries (worktrees/rollup/remotes embedded).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the project list
+ */
+export async function loadProjects(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ProjectsView>> {
+  return doFetch(`${API_BASE}/api/v1/projects`, sessionToken,);
 }
 
 /** Server-side report filters/pagination the reports route accepts. */

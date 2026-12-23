@@ -11,7 +11,8 @@ export type PaneFocus =
   | "ledger"
   | "reports"
   | "tail"
-  | "files";
+  | "files"
+  | "projects";
 
 export const PANE_ORDER: readonly PaneFocus[] = [
   "runs",
@@ -24,6 +25,7 @@ export const PANE_ORDER: readonly PaneFocus[] = [
   "reports",
   "tail",
   "files",
+  "projects",
 ];
 
 export const PANE_LABELS: Record<PaneFocus, string> = {
@@ -37,6 +39,7 @@ export const PANE_LABELS: Record<PaneFocus, string> = {
   reports: "Reports",
   tail: "Tail",
   files: "Sandbox files",
+  projects: "Projects",
 };
 
 export const PANE_HINTS: Record<PaneFocus, string> = {
@@ -51,4 +54,5 @@ export const PANE_HINTS: Record<PaneFocus, string> = {
   reports: "[Tab] next",
   tail: "[Tab] next",
   files: "[Enter] open  [Backspace] up  [Tab] next",
+  projects: "[Tab] next",
 };

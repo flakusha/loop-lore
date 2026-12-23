@@ -28,6 +28,7 @@ import type {
   HarnessSandboxFilesSchema,
   HarnessSettingsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
+import type { ProjectSummary, } from "../../projects/project-service";
 
 /**
  * The permission wire shapes are derived from the server's schemas (the same
@@ -83,6 +84,12 @@ export type SettingsProfile = SettingsView["profiles"][number];
 /** Ledger wire shapes, derived from the canonical admin schema. */
 export type LedgerRow = Static<typeof HarnessLedgerRowSchema>;
 export type LedgerView = Static<typeof HarnessLedgerResponse>;
+
+/** Scoped project wire shapes, derived from the canonical service types. */
+export type { ProjectSummary, };
+export interface ProjectsView {
+  projects: ProjectSummary[];
+}
 
 /** Tooling report wire shapes, derived from the canonical admin schema. */
 export type ReportRow = Static<typeof HarnessReportRowSchema>;
