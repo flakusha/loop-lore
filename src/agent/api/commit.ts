@@ -25,8 +25,6 @@ import { redactRemoteUrl, } from "./remote-redact";
 import { scanPatchForSecrets, } from "./secret-scan";
 import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 270
 // Cohesive agent commit route: guard, patch scan, giwt runner, handler.
 /**
