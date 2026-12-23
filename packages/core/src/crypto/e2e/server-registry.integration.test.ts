@@ -39,7 +39,9 @@ function buildMigrationProvider() {
         // readdirSync. A static import would require hardcoding every
         // migration filename — unmaintainable as the count grows.
         const mod = await import(path.join(migrationDir, f,));
-        migrations[f.endsWith(".ts",) ? f.slice(0, -3,) : f] = mod.default !== undefined ? mod.default : mod;
+        const candidate = mod.default !== undefined ? mod.default : mod;
+        if (typeof candidate?.up !== "function") { continue; }
+        migrations[f.endsWith(".ts",) ? f.slice(0, -3,) : f] = candidate;
       }
 
       return migrations;

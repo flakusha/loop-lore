@@ -1592,6 +1592,12 @@
     },
     {
       "type": "index",
+      "name": "idx_npc_action_events_world_created",
+      "tbl_name": "npc_action_events",
+      "sql": "CREATE INDEX idx_npc_action_events_world_created on npc_action_events (world_id, created_at DESC, tick_index DESC, id DESC)"
+    },
+    {
+      "type": "index",
       "name": "idx_npc_memories_expires_at",
       "tbl_name": "npc_memories",
       "sql": "CREATE INDEX idx_npc_memories_expires_at on npc_memories (expires_at)"
@@ -1703,6 +1709,12 @@
       "name": "idx_plan_items_owner",
       "tbl_name": "plan_items",
       "sql": "CREATE INDEX idx_plan_items_owner ON plan_items (owner_id, state)"
+    },
+    {
+      "type": "index",
+      "name": "idx_plan_items_owner_due",
+      "tbl_name": "plan_items",
+      "sql": "CREATE INDEX idx_plan_items_owner_due ON plan_items (owner_id, due_at)"
     },
     {
       "type": "index",
@@ -1952,15 +1964,15 @@
     },
     {
       "type": "index",
-      "name": "idx_scheduled_messages_due",
-      "tbl_name": "scheduled_messages",
-      "sql": "CREATE INDEX idx_scheduled_messages_due ON scheduled_messages (status, send_at)"
-    },
-    {
-      "type": "index",
       "name": "idx_scheduled_messages_chat_send",
       "tbl_name": "scheduled_messages",
       "sql": "CREATE INDEX idx_scheduled_messages_chat_send ON scheduled_messages (chat_id, send_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_scheduled_messages_due",
+      "tbl_name": "scheduled_messages",
+      "sql": "CREATE INDEX idx_scheduled_messages_due ON scheduled_messages (status, send_at)"
     },
     {
       "type": "index",
@@ -3770,6 +3782,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_npc_action_events_1",
+      "tbl_name": "npc_action_events",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_npc_memories_1",
       "tbl_name": "npc_memories",
       "sql": ""
@@ -4559,6 +4577,12 @@
       "name": "uq_user_api_keys_user_provider",
       "tbl_name": "user_api_keys",
       "sql": "CREATE UNIQUE INDEX uq_user_api_keys_user_provider ON user_api_keys (user_id, provider_name)"
+    },
+    {
+      "type": "index",
+      "name": "uq_users_email",
+      "tbl_name": "users",
+      "sql": "CREATE UNIQUE INDEX uq_users_email ON users (email) WHERE email IS NOT NULL"
     },
     {
       "type": "index",
@@ -5804,6 +5828,12 @@
     },
     {
       "type": "table",
+      "name": "npc_action_events",
+      "tbl_name": "npc_action_events",
+      "sql": "CREATE TABLE npc_action_events (id text primary key, world_id text not null references worlds (id) on delete cascade, chat_id text, tick_index integer not null, kind text not null, actor_ref text, subject_ref text, summary text not null, created_at integer not null)"
+    },
+    {
+      "type": "table",
       "name": "npc_memories",
       "tbl_name": "npc_memories",
       "sql": "CREATE TABLE npc_memories (id text default (lower(hex(randomblob(16)))) primary key, world_id text not null references worlds (id) on delete cascade, npc_id text not null references actors (id) on delete cascade, memory_type text default 'episodic' not null, content text not null, importance integer default 50 not null, emotional_impact integer default 0 not null, participants text default '[]' not null, location_id text references locations (id) on delete set null, decay_rate real default 0.01 not null, shared integer default 0 not null, created_at text default (datetime('now')) not null, last_reinforced_at text default (datetime('now')) not null, expires_at text, constraint ck_npc_memories_importance check (importance BETWEEN 0 AND 100), constraint ck_npc_memories_emotional_impact check (emotional_impact BETWEEN -100 AND 100), constraint ck_npc_memories_shared check (shared IN (0, 1)), constraint ck_npc_memories_decay_rate check (decay_rate >= 0))"
@@ -5860,7 +5890,7 @@
       "type": "table",
       "name": "plan_items",
       "tbl_name": "plan_items",
-      "sql": "CREATE TABLE plan_items (id text primary key, owner_id text not null references users (id) on delete cascade, chat_id text references chats (id) on delete cascade, title text not null, state text default 'todo' not null, kind text default 'step' not null, position integer default 0 not null, parent_id text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
+      "sql": "CREATE TABLE plan_items (id text primary key, owner_id text not null references users (id) on delete cascade, chat_id text references chats (id) on delete cascade, title text not null, state text default 'todo' not null, kind text default 'step' not null, position integer default 0 not null, parent_id text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, due_at text, priority integer default 0 not null, recurrence_unit text check (recurrence_unit IN ('day', 'week', 'month')), recurrence_interval integer check (recurrence_interval IS NULL OR recurrence_interval > 0), quest_id text references quests (id) on delete set null)"
     },
     {
       "type": "table",
@@ -6563,24 +6593,6 @@
       "name": "world_lore_entries_fts_au",
       "tbl_name": "world_lore_entries",
       "sql": "CREATE TRIGGER world_lore_entries_fts_au AFTER UPDATE OF keys, key_groups ON world_lore_entries BEGIN DELETE FROM lore_fts WHERE entry_id = old.id AND source = 'world'; INSERT INTO lore_fts(entry_id, source, keys) VALUES (new.id, 'world', coalesce(new.keys, '') || ' ' || coalesce(new.key_groups, '')); END"
-    },
-    {
-      "type": "index",
-      "name": "idx_npc_action_events_world_tick",
-      "tbl_name": "npc_action_events",
-      "sql": "CREATE INDEX idx_npc_action_events_world_tick on npc_action_events (world_id, tick_index, created_at)"
-    },
-    {
-      "type": "index",
-      "name": "sqlite_autoindex_npc_action_events_1",
-      "tbl_name": "npc_action_events",
-      "sql": ""
-    },
-    {
-      "type": "table",
-      "name": "npc_action_events",
-      "tbl_name": "npc_action_events",
-      "sql": "CREATE TABLE npc_action_events (id text primary key, world_id text not null references worlds (id) on delete cascade, chat_id text, tick_index integer not null, kind text not null, actor_ref text, subject_ref text, summary text not null, created_at integer not null)"
     }
   ],
   "tables": {
@@ -27646,11 +27658,61 @@
           "notnull": 1,
           "dflt_value": "datetime('now')",
           "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "due_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "priority",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "recurrence_unit",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "recurrence_interval",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "quest_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
         {
           "id": 0,
+          "seq": 0,
+          "table": "quests",
+          "from": "quest_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "SET NULL",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
           "seq": 0,
           "table": "chats",
           "from": "chat_id",
@@ -27660,7 +27722,7 @@
           "match": "NONE"
         },
         {
-          "id": 1,
+          "id": 2,
           "seq": 0,
           "table": "users",
           "from": "owner_id",

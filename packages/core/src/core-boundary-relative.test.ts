@@ -47,6 +47,7 @@ src/config/schema/seeding.ts -> ../../../../../src/db/enums-core/users
 src/config/schema/seeding.ts -> ../../../../../src/db/enums-story/items
 src/config/schema/seeding.ts -> ../../../../../src/db/enums-story/quests
 src/config/sections/age-gate.ts -> ../../../../../src/db/enums
+src/config/sections/characters/types.ts -> ../../../../../../src/characters/spec/growth
 src/config/sections/characters/types.ts -> ../../../../../../src/db/enums
 src/config/sections/database.ts -> ../../../../../src/db/enums
 src/config/sections/dynamic-response.ts -> ../../../../../src/db/enums

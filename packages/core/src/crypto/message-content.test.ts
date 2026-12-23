@@ -39,7 +39,9 @@ function buildMigrationProvider() {
       const migrations: Record<string, Migration> = {};
       for (const file of files) {
         const mod = await import(path.join(dir, file,));
-        migrations[file.replace(/\.ts$/, "",)] = mod.default ?? mod;
+        const candidate = mod.default ?? mod;
+        if (typeof candidate?.up !== "function") { continue; }
+        migrations[file.replace(/\.ts$/, "",)] = candidate;
       }
 
       return migrations;

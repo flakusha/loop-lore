@@ -92,6 +92,7 @@ function buildMigrationProvider() {
           | Migration;
 
         const candidate = "default" in mod && mod.default ? mod.default : (mod as Migration);
+        if (typeof candidate?.up !== "function") { continue; }
         const key = f.endsWith(".ts",) ? f.slice(0, -3,) : f;
         migrations[key] = candidate;
       }

@@ -254,7 +254,9 @@ describeReal("model-roles", () => {
         value: 0.8,
         basis: "measured",
         source: "loop-lore",
-        observedAt: "2026-11-01T00:00:00.000Z",
+        // Fresh relative date: measured rows older than the 30d routing
+        // window are inadmissible, so a fixed calendar date would time-bomb.
+        observedAt: new Date(Date.now() - 60_000,).toISOString(),
         meta: { published: true, std_error: 0.02, messages: 40, reacted_messages: 8, },
       },);
 
