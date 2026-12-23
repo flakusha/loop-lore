@@ -6,7 +6,7 @@
  * or network; paths come from the shared state-dir resolvers.
  */
 
-import { backupStateDir, restoreStateDir, } from "@loop-lore/core/config/state-backup";
+import { restore, snapshot, } from "@loop-lore/core/config/state-backup";
 import { existsSync, readdirSync, statSync, } from "node:fs";
 import path from "node:path";
 import { resolveInstanceSlug, resolveStateRoot, sanitizeInstanceSlug, } from "../config/state-dir";
@@ -56,7 +56,7 @@ export function backupInstanceState(
 
   let backup: string | null;
   try {
-    backup = backupStateDir(target.instanceDir, target.stateRoot, target.slug,);
+    backup = snapshot(target.instanceDir, target.stateRoot, target.slug,);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error,);
     return { ok: false, error: `backup failed for ${target.instanceDir}: ${message}`, };
@@ -106,7 +106,7 @@ export function restoreStateBackup(
     };
   }
 
-  const restored = restoreStateDir(backupPath, target.instanceDir, { force: options.force ?? false, },);
+  const restored = restore(backupPath, target.instanceDir, { force: options.force ?? false, },);
   if (!restored) {
     return {
       ok: false,
