@@ -177,14 +177,21 @@ before the runtime switches to a new location.
   files are excluded. Snapshots are written to a temporary dir and atomically
   renamed into place so a crash cannot leave a torn snapshot.
 - **Concurrency claim:** before copying, a snapshot takes
-  `$STATE/backups/.<slug>.claim` with `O_EXCL` (mode `0600`). A concurrent
-  snapshot that loses the claim skips immediately with a warning naming the
-  claim (`state backup for <slug> skipped: another instance holds the backup
-  claim; continuing`), creates no backup, and returns `null` — it never blocks
-  boot or waits. The claim is removed in a `finally` block. A stale claim
-  older than `BACKUP_STALE_CLAIM_MS` (5000 ms) that is a zero-byte regular file
-  (not a symlink) is unlinked and the acquisition is retried once. Claims can
-  therefore never produce duplicate snapshots for the same slug.
+  `$STATE/backups/.<slug>.claim` with `O_EXCL` (mode `0600`) and writes its
+  owner pid into it. A concurrent snapshot that loses the claim skips
+  immediately with a warning naming the claim (`state backup for <slug>
+  skipped: another instance holds the backup claim; continuing`), creates no
+  backup, and returns `null` — it never blocks boot or waits. A claim naming
+  a live pid is never reclaimed, however old it is (a copy can legitimately
+  run past `BACKUP_STALE_CLAIM_MS`); a claim naming a dead pid, or a legacy
+  zero-byte regular-file (not a symlink) claim older than
+  `BACKUP_STALE_CLAIM_MS` (5000 ms), is unlinked and the acquisition is
+  retried once. The claim is removed in a `finally` block, and only when it
+  still names the removing process's pid. While a snapshot owner is alive,
+  a second snapshot for the same slug therefore cannot also proceed; the
+  fail-safe opposite (an unrelated process later recycling a dead owner's
+  pid) blocks snapshots with the skip warning until that process exits,
+  rather than producing duplicates.
 - **Retention:** the last 3 backups per instance slug are kept by default
   (`keep` option overrides, clamped to at least 1); the oldest is rotated out
   on each new snapshot. Retention runs after the new snapshot is in place and
@@ -214,8 +221,9 @@ dispatch.
   `$STATE/backups/` and prints the backup path.
 - `lolo state restore <backup> [--force] [--instance <slug>] [--json]` copies
   a backup into the target instance dir. `<backup>` may be an absolute path or
-  a backup directory name resolved under `$STATE/backups/`; the backup must
-  exist and be a directory. The target defaults to the resolved instance dir
+  a backup directory name resolved under `$STATE/backups/` (a relative name
+  that escapes that dir, or any `.tmp`-suffixed partial snapshot, is
+  refused); the backup must exist and be a directory. The target defaults to the resolved instance dir
   (`--instance` applied globally, else `LOOP_LORE_INSTANCE`, else the
   port/host-derived slug) and `--instance` overrides it.
 - A non-empty target is refused unless `--force` is passed; the refusal

@@ -18,9 +18,10 @@ export interface BackupOptions {
 export const BACKUP_STALE_CLAIM_MS = 5_000;
 
 /**
- * Unlink an abandoned zero-byte backup claim so O_EXCL can be retried.
- * Fresh claims (a live snapshot in progress) and non-empty files are left
- * untouched.
+ * Unlink an abandoned claim so O_EXCL can be retried. A claim naming a live
+ * pid is never reclaimed, however old it is (the copy can legitimately run
+ * past BACKUP_STALE_CLAIM_MS); a claim naming a dead pid, or a legacy
+ * zero-byte claim older than BACKUP_STALE_CLAIM_MS, is unlinked.
  * @param claimPath - Claim file path inside the backups root.
  */
 function reclaimStaleClaim(claimPath: string,): void {
@@ -30,11 +31,29 @@ function reclaimStaleClaim(claimPath: string,): void {
   } catch {
     return;
   }
-  if (stat.isSymbolicLink() || stat.size !== 0) { return; }
+  if (stat.isSymbolicLink()) { return; }
+  let content = "";
+  try {
+    content = fs.readFileSync(claimPath, "utf8",).trim();
+  } catch {
+    return;
+  }
+  const pid = Number(content,);
+  if (Number.isInteger(pid,) && pid > 0 && String(pid,) === content) {
+    try {
+      process.kill(pid, 0,);
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") { return; }
+    }
+    fs.unlinkSync(claimPath,);
+    return;
+  }
+  if (content !== "") { return; }
   if (Date.now() - stat.mtimeMs <= BACKUP_STALE_CLAIM_MS) { return; }
-  // ponytail: lstat/unlink is racy, but only a stub older than the threshold
-  // (so no live snapshot owns it) qualifies; add a dev/ino guard if a
-  // suspended snapshot ever proves realistic.
+  // ponytail: lstat/unlink is racy, but only a legacy stub older than the
+  // threshold qualifies; add a dev/ino guard if a suspended snapshot ever
+  // proves realistic.
   fs.unlinkSync(claimPath,);
 }
 
@@ -46,7 +65,12 @@ function acquireClaim(claimPath: string,): boolean {
       return false;
     }
     try {
-      fs.closeSync(fs.openSync(claimPath, "wx", 0o600,),);
+      const fd = fs.openSync(claimPath, "wx", 0o600,);
+      try {
+        fs.writeFileSync(fd, `${process.pid}\n`,);
+      } finally {
+        fs.closeSync(fd,);
+      }
       return true;
     } catch (error) {
       const contention = error instanceof Error && "code" in error && error.code === "EEXIST";
@@ -170,7 +194,10 @@ export function snapshot(
     return dest;
   } finally {
     try {
-      fs.unlinkSync(claimPath,);
+      // Unlink only our own claim: a successor may already hold it.
+      if (fs.readFileSync(claimPath, "utf8",).trim() === String(process.pid,)) {
+        fs.unlinkSync(claimPath,);
+      }
     } catch {}
   }
 }

@@ -87,9 +87,16 @@ export function restoreStateBackup(
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
   }
 
+  const backupsRoot = path.resolve(target.stateRoot, "backups",);
   const backupPath = path.isAbsolute(backup,)
-    ? backup
-    : path.join(target.stateRoot, "backups", backup,);
+    ? path.resolve(backup,)
+    : path.resolve(backupsRoot, backup,);
+  if (!path.isAbsolute(backup,) && !backupPath.startsWith(backupsRoot + path.sep,)) {
+    return { ok: false, error: `backup escapes the backups dir: ${backup}`, };
+  }
+  if (backupPath.endsWith(".tmp",)) {
+    return { ok: false, error: `refusing temporary backup dir: ${backupPath}`, };
+  }
   let isDir = false;
   try {
     isDir = statSync(backupPath,).isDirectory();

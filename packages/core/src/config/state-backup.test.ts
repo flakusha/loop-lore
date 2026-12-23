@@ -203,6 +203,27 @@ describe("snapshot", () => {
     expect(fs.existsSync(claim,),).toBe(false,);
   });
 
+  test("a live claim aged past the stale threshold is not stolen", () => {
+    const root = tempRoot();
+    const instanceDir = path.join(root, "alpha",);
+    writeFixture(instanceDir,);
+    const backups = path.join(root, "backups",);
+    fs.mkdirSync(backups, { recursive: true, },);
+    const claim = path.join(backups, ".alpha.claim",);
+    fs.writeFileSync(claim, `${process.pid}\n`, { mode: 0o600, },);
+    const stale = new Date(Date.now() - BACKUP_STALE_CLAIM_MS - 60_000,);
+    fs.utimesSync(claim, stale, stale,);
+    const warn = spyOn(console, "warn",).mockImplementation(() => {},);
+    try {
+      const dest = snapshot(instanceDir, root, "alpha",);
+      expect(dest,).toBeNull();
+      expect(backupNames(root,),).toEqual([],);
+      expect(fs.readFileSync(claim, "utf8",).trim(),).toBe(String(process.pid,),);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("retention failure leaves the new snapshot intact and does not throw", () => {
     const root = tempRoot();
     const instanceDir = path.join(root, "alpha",);
