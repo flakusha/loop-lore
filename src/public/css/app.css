@@ -843,6 +843,104 @@ body {
   margin-bottom: 0;
 }
 
+/* Chat message tables (markdown/HTML): the table scrolls inside the bubble
+   instead of widening the page. Admin/keynav tables are scoped out. */
+.message-content table,
+.system-message table,
+.thinking-content table,
+[id="stream-container"] table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: var(--space-2) 0;
+}
+
+.message-content table th,
+.message-content table td,
+.system-message table th,
+.system-message table td,
+.thinking-content table th,
+.thinking-content table td,
+[id="stream-container"] table th,
+[id="stream-container"] table td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  text-align: left;
+  vertical-align: top;
+}
+
+.message-content table th,
+.system-message table th,
+.thinking-content table th,
+[id="stream-container"] table th {
+  font-weight: 600;
+}
+
+/* Table card mode (explicit user switch): one card per body row. The hook
+   class lives on the message content container; the `<thead>` is visually
+   hidden but stays in the accessibility tree, and each body cell supplies
+   its label via data-label. */
+.tables-as-cards table,
+.tables-as-cards thead,
+.tables-as-cards tbody,
+.tables-as-cards tr,
+.tables-as-cards td,
+.tables-as-cards th {
+  display: block;
+}
+
+.tables-as-cards table {
+  overflow-x: visible;
+}
+
+.tables-as-cards thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tables-as-cards table tr {
+  margin: 0 0 var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.tables-as-cards table tr:last-child {
+  margin-bottom: 0;
+}
+
+.tables-as-cards table td,
+.tables-as-cards table th {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  text-align: left;
+}
+
+.tables-as-cards table tr > :last-child {
+  border-bottom: 0;
+}
+
+/* Only emit a label when the cell actually carries a non-empty data-label,
+   so label-less cells/tables render their value with no blank line. */
+.tables-as-cards table td[data-label]:not([data-label=""])::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  opacity: 0.75;
+}
+
 /* Harness job-status journal rows: compact muted machine one-liner (not italic prose) */
 .system-message .job-status-row {
   display: flex;
