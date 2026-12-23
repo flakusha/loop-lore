@@ -161,7 +161,10 @@ if (!(globalThis as Record<string, unknown>)[SMK_GUARD_KEY]) {
 if (!(globalThis as Record<string, unknown>)[GUARD_KEY]) {
   try {
     getLogger();
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith("Logger not initialized",)) {
+      throw error;
+    }
     setGlobalLogger(createLogger({ level: "error", },),);
   }
 }
