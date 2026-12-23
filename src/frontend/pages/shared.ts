@@ -132,6 +132,25 @@ export async function getErrorMessage(res: Response, fallback: string,): Promise
   }
 }
 
+/**
+ * Fetch JSON from an endpoint, throwing on non-OK status or malformed JSON.
+ * @param fetchFn
+ * @param url
+ * @param label
+ * @returns {Promise<T>}
+ */
+export async function fetchOkJson<T,>(
+  fetchFn: typeof feFetch,
+  url: string,
+  label: string,
+): Promise<T> {
+  const res = await fetchFn(url,);
+  if (!res.ok) { throw new Error(`${label} request failed: ${res.status}`,); }
+  const data = (await safeResponseJson(res,)) as T | null;
+  if (data === null) { throw new Error("Malformed JSON response",); }
+  return data;
+}
+
 // ── Filter Bar Alpine Component ──────────────────────────────
 // Used by filter-bar.html. Manages search query, type/sort/tag filters.
 // Triggers HTMX request via data attributes on parent:

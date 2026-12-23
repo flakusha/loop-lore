@@ -9,9 +9,9 @@
  * Silently skips modals that predate the journey slot.
  */
 
-import { safeResponseJson, } from "../../utils";
 import type { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
+import { fetchOkJson, } from "./shared";
 
 // Shared feFetch — caller passes it in to avoid circular import
 let _feFetch: typeof feFetch;
@@ -40,13 +40,9 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
   journeySeqs.set(container, seq,);
   const current = () => journeySeqs.get(container,) === seq;
   try {
-    const arcRes = await _feFetch(`/api/v1/character-growth/arc?actorId=${encodeURIComponent(id,)}`,);
-    if (!arcRes.ok) { throw new Error(`arc request failed: ${arcRes.status}`,); }
-    const arc = await safeResponseJson(arcRes,) as {
+    const arc = await fetchOkJson<{
       arc: { currentStage: string; stageDescription: string | null } | null;
-    };
-
-    if (arc === null) { throw new Error("Malformed JSON response",); }
+    }>(_feFetch, `/api/v1/character-growth/arc?actorId=${encodeURIComponent(id,)}`, "arc",);
 
     if (!current()) { return; }
     if (!arc.arc) {
@@ -55,17 +51,13 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
       return;
     }
 
-    const logRes = await _feFetch(
-      `/api/v1/character-growth/growth-log?actorId=${encodeURIComponent(id,)}&limit=3`,
-    );
-
-    if (!logRes.ok) { throw new Error(`growth-log request failed: ${logRes.status}`,); }
-
-    const log = await safeResponseJson(logRes,) as {
+    const log = await fetchOkJson<{
       entries?: Array<{ axis: string; eventType: string; reason: string | null; recordedAt: string }>;
-    };
-
-    if (log === null) { throw new Error("Malformed JSON response",); }
+    }>(
+      _feFetch,
+      `/api/v1/character-growth/growth-log?actorId=${encodeURIComponent(id,)}&limit=3`,
+      "growth-log",
+    );
 
     const entries = Array.isArray(log.entries,) ? log.entries : [];
     const items = entries.map((e,) =>

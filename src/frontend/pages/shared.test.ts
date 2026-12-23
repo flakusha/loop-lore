@@ -175,6 +175,30 @@ describeOrSkip("getErrorMessage", () => {
   });
 },);
 
+describeOrSkip("fetchOkJson", () => {
+  test("returns parsed JSON on ok response", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => jsonResponse({ ok: true, name: "x", },)) as unknown as FetchFn;
+    const data = await fetchOkJson<{ ok: boolean; name: string }>(fetchFn, "/api/test", "test",);
+    expect(data,).toEqual({ ok: true, name: "x", },);
+  });
+
+  test("throws with label and status on non-ok response", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => new Response("{}", { status: 503, },)) as unknown as FetchFn;
+    await expect(fetchOkJson(fetchFn, "/api/test", "arc",),).rejects.toThrow("arc request failed: 503",);
+  });
+
+  test("throws on malformed JSON body", async () => {
+    const { fetchOkJson, } = await import("./shared");
+    type FetchFn = Parameters<typeof fetchOkJson>[0];
+    const fetchFn = (async () => new Response("not json", { status: 200, },)) as unknown as FetchFn;
+    await expect(fetchOkJson(fetchFn, "/api/test", "arc",),).rejects.toThrow("Malformed JSON response",);
+  });
+},);
+
 describeOrSkip("fetchPartial", () => {
   test("returns text on success and null on failure", async () => {
     const { fetchPartial, } = await import("./shared");

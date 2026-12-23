@@ -9,11 +9,11 @@
  * (DELETE the asset link, then refresh the same tab).
  */
 
-import { safeResponseJson, } from "../../utils";
 import { $, eventTarget, } from "../dom";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
+import { fetchOkJson, } from "./shared";
 
 /** Gallery containers already wired with the delegated unlink listener. */
 const wiredContainers = new WeakSet<HTMLElement>();
@@ -76,10 +76,11 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
   }
 
   try {
-    const resp = await feFetch(`/api/v1/actors/${encodeURIComponent(id,)}/avatars`,);
-    if (!resp.ok) { throw new Error(`avatars request failed: ${resp.status}`,); }
-    const avatars = (await safeResponseJson(resp,)) as (Array<{ id: string; assetId: string; label: string }>) | null;
-    if (avatars === null) { throw new Error("Malformed JSON response",); }
+    const avatars = await fetchOkJson<Array<{ id: string; assetId: string; label: string }>>(
+      feFetch,
+      `/api/v1/actors/${encodeURIComponent(id,)}/avatars`,
+      "avatars",
+    );
 
     if (!current()) { return; }
     if (!Array.isArray(avatars,) || avatars.length === 0) {
