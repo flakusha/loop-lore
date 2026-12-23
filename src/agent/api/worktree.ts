@@ -25,6 +25,7 @@ import { safeJsonStringify, } from "../../utils";
 import { probeAnnexAdvisory, } from "./annex-advisory";
 import { requireAgentScope, } from "./auth";
 import { type WorktreeSlotOutcome, worktreeSlotQueue, } from "./queue";
+import { redactRemoteUrl, } from "./remote-redact";
 import { MAX_WORKTREE_BYTES, measureDirectoryBytes, } from "./sandbox";
 import type { AgentRouteOpts, RemoveArgs, SpawnArgs, SpawnResult, } from "./types";
 
@@ -98,14 +99,15 @@ async function firstRemote(cwd: string,): Promise<string | undefined> {
 /**
  * Resolve-check the base ref, fetch the repo's configured remote once on a
  * miss, then retry resolution once. Fetch failures are never masked — their
- * detail rides on the actionable error — and there is no retry beyond the
+ * detail (remote credentials redacted) rides on the actionable error — and
+ * there is no retry beyond the
  * single fetch. Runs before `worktree add`, so this path never leaves a
  * partial worktree behind.
  * @param cwd - repo toplevel
  * @param base - base ref to make locally resolvable
  * @throws {AgentWorktreeError} 404 `base_unresolvable` when the ref still does
  * not resolve after the fetch, carrying the remote name, the base ref and any
- * fetch failure detail verbatim.
+ * fetch failure detail with remote credentials redacted.
  */
 async function ensureBaseResolvable(cwd: string, base: string,): Promise<void> {
   if (await resolveBase(cwd, base,)) { return; }
@@ -122,7 +124,7 @@ async function ensureBaseResolvable(cwd: string, base: string,): Promise<void> {
 
   const fetchNote = fetch.code === 0
     ? ""
-    : ` (fetch exited ${fetch.code}: ${fetch.detail})`;
+    : ` (fetch exited ${fetch.code}: ${redactRemoteUrl(fetch.detail,)})`;
 
   throw new AgentWorktreeError(
     `base ${base} does not resolve locally and ${remoteNote} could not provide it${fetchNote}`,
@@ -156,7 +158,11 @@ export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): 
       );
     }
 
-    throw new AgentWorktreeError(detail || `git worktree add exited ${code}`, 409, "worktree_spawn_failed",);
+    throw new AgentWorktreeError(
+      redactRemoteUrl(detail,) || `git worktree add exited ${code}`,
+      409,
+      "worktree_spawn_failed",
+    );
   }
 
   // Advisory only: the probe reports, it never fails the spawn.
@@ -266,7 +272,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           }, 201,);
         } catch (error) {
           if (error instanceof AgentWorktreeError) {
-            return jsonEnvelope({ error: error.code, message: error.message, }, {
+            return jsonEnvelope({ error: error.code, message: redactRemoteUrl(error.message,), }, {
               status: error.status,
               headers: { "content-type": "application/json", },
             },);
@@ -274,7 +280,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
 
           return internalErrorResponse(
             "worktree spawn failed",
-            error instanceof Error ? { message: error.message, } : undefined,
+            error instanceof Error ? { message: redactRemoteUrl(error.message,), } : undefined,
           );
         }
       },

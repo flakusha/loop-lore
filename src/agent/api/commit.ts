@@ -21,6 +21,7 @@ import {
 } from "../../routes/http-utils";
 import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
 import { prepareCommit, } from "./commit-credentials";
+import { redactRemoteUrl, } from "./remote-redact";
 import { scanPatchForSecrets, } from "./secret-scan";
 import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
 
@@ -141,7 +142,7 @@ export function giwtBlockedBySigning(result: GiwtResult,): boolean {
  * @param result - failed giwt outcome
  * @returns 503 with an unlock hint for signing blocks and a bounded output tail */
 export function giwtFailure(action: "commit" | "finalize", result: GiwtResult,): Response {
-  const detail = `${result.stdout}\n${result.stderr}`.trim().slice(-2_000,);
+  const detail = redactRemoteUrl(`${result.stdout}\n${result.stderr}`.trim(),).slice(-2_000,);
   const blocked = giwtBlockedBySigning(result,);
   return jsonError({
     message: blocked
@@ -273,7 +274,7 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         return jsonError({
           message: "giwt commit-wt returned no commit hash — refusing to report success",
           status: HttpStatus.ServiceUnavailable,
-          data: { detail: result.stdout.trim().slice(-2_000,), },
+          data: { detail: redactRemoteUrl(result.stdout.trim(),).slice(-2_000,), },
         },);
       }
 

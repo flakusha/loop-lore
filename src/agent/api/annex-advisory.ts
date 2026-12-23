@@ -17,6 +17,7 @@
  */
 import fs from "node:fs";
 import { join, resolve, } from "node:path";
+import { redactRemoteUrl, } from "./remote-redact";
 
 /** Sample paths reported alongside the count. */
 export const ANNEX_SAMPLE_LIMIT = 5;
@@ -109,7 +110,7 @@ export async function probeAnnexAdvisory(
       return {
         dropped: 0,
         sample: [],
-        note: `git annex find failed (exit ${code})${detail === "" ? "" : `: ${detail}`}`,
+        note: `git annex find failed (exit ${code})${detail === "" ? "" : `: ${redactRemoteUrl(detail,)}`}`,
       };
     }
 

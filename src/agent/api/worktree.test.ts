@@ -341,7 +341,7 @@ async function makeFakeGitRepo(): Promise<{ bin: string; repo: string; log: stri
       '    count=$((count + 1)); echo "$count" > "$seen"',
       '    [ "$count" -gt "${REVPARSE_MAX_FAILS:-0}" ] && exit 0',
       "    exit 1 ;;",
-      '  fetch) exit "${FETCH_CODE:-0}" ;;',
+      '  fetch) [ -n "$FETCH_STDERR" ] && echo "$FETCH_STDERR" >&2; exit "${FETCH_CODE:-0}" ;;',
       '  remote) echo "${FAKE_REMOTE:-origin}" ;;',
       "  *) exit 0 ;;",
       "esac",
@@ -434,6 +434,38 @@ describe("explicit fetch before agent worktree spawn", () => {
       const calls = await readGitLog(log,);
       expect(calls.filter((c,) => c.startsWith("worktree",)),).toEqual([],);
       expect(await stat(join(repo, "wt",),).then(() => true, () => false,),).toBe(false,);
+    } finally {
+      restore();
+      await rm(bin, { recursive: true, force: true, },);
+      await rm(repo, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+
+  test("credential-bearing fetch failure surfaces redacted", async () => {
+    const { bin, repo, log, } = await makeFakeGitRepo();
+    take("FETCH_STDERR",);
+    take("GIT_LOG",);
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.GIT_LOG = log;
+    process.env.REVPARSE_MAX_FAILS = "999";
+    process.env.FETCH_CODE = "128";
+    process.env.FETCH_STDERR =
+      "fatal: unable to access 'https://user:hunter2@github.example/o/r.git?token=abc123': failed";
+
+    try {
+      let error: unknown;
+      try {
+        await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "origin/main", path: join(repo, "wt",), },);
+      } catch (e) {
+        error = e;
+      }
+
+      expect(error instanceof AgentWorktreeError,).toBe(true,);
+      const err = error as AgentWorktreeError;
+      expect(err.message,).toContain("https://github.example/o/r.git",);
+      expect(err.message,).not.toContain("hunter2",);
+      expect(err.message,).not.toContain("token=abc123",);
+      expect(err.message,).not.toContain("user:",);
     } finally {
       restore();
       await rm(bin, { recursive: true, force: true, },);

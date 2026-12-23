@@ -21,6 +21,7 @@ import {
 } from "../../routes/http-utils";
 import { requireAgentScope, } from "./auth";
 import { agentTokenOf, giwtBlockedBySigning, giwtFailure, runPinnedGiwt, } from "./commit";
+import { redactRemoteUrl, } from "./remote-redact";
 import type { AgentRouteOpts, GiwtResult, } from "./types";
 
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
@@ -104,7 +105,7 @@ export function finalizeRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
         );
       } catch (error) {
         return jsonError({
-          message: error instanceof Error ? error.message : "giwt finalize failed to start",
+          message: error instanceof Error ? redactRemoteUrl(error.message,) : "giwt finalize failed to start",
           status: HttpStatus.ServiceUnavailable,
         },);
       }
