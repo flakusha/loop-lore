@@ -32,6 +32,7 @@
 
 import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { redactRemoteUrl, } from "../../agent/api/remote-redact";
 import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
 import { providerLimitFailure, type ProviderLimitLedger, SessionBudget, } from "../../assistant/session-budget";
 import type { DB, } from "../../db/schema";
@@ -184,10 +185,11 @@ export class HarnessDispatchError<
 
   /**
    * @param code - why the dispatch was refused
-   * @param message - human-readable detail
+   * @param message - human-readable detail (remote credentials redacted:
+   *   this text reaches the exec log, run rows and HTTP responses)
    */
   constructor(code: Code, message: string,) {
-    super(message,);
+    super(redactRemoteUrl(message,),);
     this.name = "HarnessDispatchError";
     this.code = code;
   }

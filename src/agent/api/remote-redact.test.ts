@@ -54,4 +54,73 @@ describe("redactRemoteUrl", () => {
     expect(() => redactRemoteUrl("https://[::1",)).not.toThrow();
     expect(redactRemoteUrl("https://[::1",),).toBe("https://[::1",);
   });
+
+  test("strips userinfo from git+ssh, ssh+git and ftp bare URLs", () => {
+    expect(redactRemoteUrl("git+ssh://git@github.com/o/r.git",),).toBe("git+ssh://github.com/o/r.git",);
+    expect(redactRemoteUrl("ssh+git://user:hunter2@github.com/o/r.git",),).toBe("ssh+git://github.com/o/r.git",);
+    expect(redactRemoteUrl("ftp://user:hunter2@ftp.example.com/r.git",),).toBe("ftp://ftp.example.com/r.git",);
+  });
+
+  test("strips userinfo from git+ssh, ssh+git and ftp URLs embedded in text", () => {
+    expect(redactRemoteUrl("fatal: git+ssh://user:hunter2@github.com/o/r.git failed",),).toBe(
+      "fatal: git+ssh://github.com/o/r.git failed",
+    );
+
+    expect(redactRemoteUrl("fatal: ssh+git://user:hunter2@github.com/o/r.git failed",),).toBe(
+      "fatal: ssh+git://github.com/o/r.git failed",
+    );
+
+    const out = redactRemoteUrl("fatal: unable to access 'ftp://user:hunter2@ftp.example.com/r.git': failed",);
+    expect(out,).toBe("fatal: unable to access 'ftp://ftp.example.com/r.git': failed",);
+    expect(out,).not.toContain("hunter2",);
+  });
+
+  test("strips percent-encoded userinfo (user%3Aname:pass@host)", () => {
+    expect(redactRemoteUrl("https://user%3Aname:hunter2@github.com/o/r.git",),).toBe(
+      "https://github.com/o/r.git",
+    );
+
+    expect(redactRemoteUrl("fatal: https://user%3Aname:hunter2@github.com/o/r.git failed",),).toBe(
+      "fatal: https://github.com/o/r.git failed",
+    );
+  });
+
+  test("strips credential params after other params and repeated params", () => {
+    expect(redactRemoteUrl("https://github.com/o/r.git?keep=1&token=abc&x=2",),).toBe(
+      "https://github.com/o/r.git?keep=1&x=2",
+    );
+
+    expect(redactRemoteUrl("https://github.com/o/r.git?token=a&token=b&keep=1",),).toBe(
+      "https://github.com/o/r.git?keep=1",
+    );
+  });
+
+  test("does not strip innocent params that merely contain a weak credential word", () => {
+    expect(redactRemoteUrl("https://github.com/o/r.git?author=me",),).toBe(
+      "https://github.com/o/r.git?author=me",
+    );
+
+    expect(redactRemoteUrl("https://github.com/o/r.git?author=me&auth=xyz&monkey=1&keep=1",),).toBe(
+      "https://github.com/o/r.git?author=me&monkey=1&keep=1",
+    );
+
+    expect(redactRemoteUrl("fatal: https://github.com/o/r.git?author=me&token=abc failed",),).toBe(
+      "fatal: https://github.com/o/r.git?author=me failed",
+    );
+  });
+
+  test("still strips exact-segment auth and camelCase authToken params", () => {
+    expect(redactRemoteUrl("https://github.com/o/r.git?auth=xyz&keep=1",),).toBe(
+      "https://github.com/o/r.git?keep=1",
+    );
+
+    expect(redactRemoteUrl("https://github.com/o/r.git?authToken=abc&x=1",),).toBe(
+      "https://github.com/o/r.git?x=1",
+    );
+  });
+
+  test("malformed non-https scheme URLs lose userinfo textually, not wholesale", () => {
+    expect(redactRemoteUrl("ftp://user:hunter2@[::1/r.git",),).toBe("ftp://[::1/r.git",);
+    expect(redactRemoteUrl("git+ssh://user:hunter2@[::1/r.git",),).toBe("git+ssh://[::1/r.git",);
+  });
 });

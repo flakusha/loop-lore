@@ -8,6 +8,7 @@
  * result shaping. Tool definitions stay in external-tools.ts, which
  * re-exports this module's public surface so existing importers keep working.
  */
+import { redactRemoteUrl, } from "../agent/api/remote-redact";
 import { scrubEnv, } from "../integrations/harness/env-scrub";
 import type { ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
@@ -235,14 +236,18 @@ export async function runExternal(
 export function toResult(label: string, run: ExternalRun,): ToolResult {
   if (run.errorMessage) {
     return {
-      content: jsonStringifyOr({ error: run.errorMessage, stdout: run.stdout, stderr: run.stderr, },),
+      content: jsonStringifyOr({
+        error: redactRemoteUrl(run.errorMessage,),
+        stdout: run.stdout,
+        stderr: redactRemoteUrl(run.stderr,),
+      },),
       isError: true,
       metadata: { tool: label, bytes: run.stdout.length, truncated: run.truncated, },
     };
   }
 
   if (run.code !== 0) {
-    return errorResult(`${label} exited ${run.code}: ${run.stderr.slice(0, 2000,)}`,);
+    return errorResult(`${label} exited ${run.code}: ${redactRemoteUrl(run.stderr,).slice(0, 2000,)}`,);
   }
 
   return {

@@ -503,6 +503,26 @@ describe("spawn module", () => {
     expect(result.content,).toContain("exited 3",);
   });
 
+  it("redacts credential remotes from subprocess stderr in error results", () => {
+    const cred = "fatal: unable to access 'https://user:hunter2@github.com/o/r.git?token=abc': failed";
+
+    const exited = toResult("rtk", { code: 3, stdout: "", stderr: cred, truncated: false, },);
+    expect(exited.content,).toContain("https://github.com/o/r.git",);
+    expect(exited.content,).not.toContain("hunter2",);
+    expect(exited.content,).not.toContain("token=abc",);
+
+    const timedOut = toResult("rtk", {
+      code: -1,
+      stdout: "",
+      stderr: cred,
+      truncated: false,
+      errorMessage: `external tool timed out: ${cred}`,
+    },);
+
+    expect(timedOut.content,).not.toContain("hunter2",);
+    expect(timedOut.content,).toContain("https://github.com/o/r.git",);
+  });
+
   it("passes clean runs through with byte metadata", () => {
     const result = toResult("rtk", { code: 0, stdout: "hi", stderr: "", truncated: false, },);
     expect(result.isError,).toBeUndefined();

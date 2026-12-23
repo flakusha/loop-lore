@@ -1,12 +1,36 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/** Query-parameter names (case-insensitive substring, plus bare `key`) that carry credentials. */
-const CREDENTIAL_PARAM_RE =
-  /token|password|passwd|secret|auth|credential|api[-_]?key|access[-_]?key|private[-_]?key|(^|[-_])key([-_]|$)/i;
+/** Strong credential words matched inside a name segment (case-insensitive). */
+const STRONG_CREDENTIAL_RE = /token|password|passwd|secret|credential/i;
+
+/**
+ * Whether a query-param name carries credentials. Segment-based so innocent
+ * names that merely contain a weak word as a prefix (`author`, `authority`,
+ * `monkey`) survive, while `auth`, `auth_token`/`authToken`, `api_key`/
+ * `apikey`, and any segment containing a strong word are stripped.
+ */
+function isCredentialParam(name: string,): boolean {
+  const segments = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2",)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/,)
+    .filter((seg,) => seg.length > 0);
+
+  for (const seg of segments) {
+    if (
+      seg === "auth" || seg === "key" || STRONG_CREDENTIAL_RE.test(seg,) ||
+      /(^|api|access|private)key$/.test(seg,)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 /** URL-ish token inside free text (git stderr): scheme URL or scp-style `user@host:path`. */
-const EMBEDDED_URL_RE = /(?:https?|ssh|git):\/\/[^\s'"`)\]]+|\b[^\s'"`\/@:]+@[^\s'"`\/@:]+:[^\s'"`)\]]+/g;
+const EMBEDDED_URL_RE = /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s'"`)\]]+|\b[^\s'"`\/@:]+@[^\s'"`\/@:]+:[^\s'"`)\]]+/g;
 
 /** Strip credential-ish query params + fragment from a parsed URL, in place. */
 function scrubUrl(url: URL,): string {
@@ -14,7 +38,7 @@ function scrubUrl(url: URL,): string {
   url.password = "";
   url.hash = "";
   for (const name of [...url.searchParams.keys(),]) {
-    if (CREDENTIAL_PARAM_RE.test(name,)) { url.searchParams.delete(name,); }
+    if (isCredentialParam(name,)) { url.searchParams.delete(name,); }
   }
 
   return url.href;
@@ -29,14 +53,12 @@ function redactToken(token: string,): string {
       // Best-effort textual strip (userinfo, credential query, fragment).
       // Generic placeholder only if a credential-bearing shape survives:
       // a half-redacted credential is worse than a lost URL.
-      let out = token.replace(/^(https?|ssh|git):\/\/[^\/@\s]*@/, "$1://",);
+      let out = token.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/[^\/@\s]*@/, "$1://",);
       out = out.split("#",)[0] ?? out;
       const q = out.indexOf("?",);
       if (q !== -1) {
         const head = out.slice(0, q,);
-        const kept = out.slice(q + 1,).split("&",).filter((pair,) =>
-          !CREDENTIAL_PARAM_RE.test(pair.split("=",)[0] ?? "",)
-        );
+        const kept = out.slice(q + 1,).split("&",).filter((pair,) => !isCredentialParam(pair.split("=",)[0] ?? "",));
 
         out = kept.length === 0 ? head : `${head}?${kept.join("&",)}`;
       }
@@ -44,7 +66,9 @@ function redactToken(token: string,): string {
       const afterScheme = out.slice(out.indexOf("://",) + 3,);
       const authority = afterScheme.split("/",)[0] ?? "";
       const hasUserinfo = authority.includes("@",);
-      const hasCredentialQuery = out.includes("?",) && CREDENTIAL_PARAM_RE.test(out.slice(out.indexOf("?",) + 1,),);
+      const hasCredentialQuery = out.includes("?",) &&
+        out.slice(out.indexOf("?",) + 1,).split("&",).some((pair,) => isCredentialParam(pair.split("=",)[0] ?? "",));
+
       return hasUserinfo || hasCredentialQuery ? "[redacted-remote]" : out;
     }
   }

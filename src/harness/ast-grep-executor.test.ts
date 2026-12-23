@@ -156,6 +156,22 @@ describe("ast-grep executor", () => {
     expect(fake.calls(),).toHaveLength(1,);
   });
 
+  test("redacts credential remotes from spawn fault messages", async () => {
+    const fake = fakeSpawn({
+      spawnError: new Error(
+        "spawn failed for https://user:hunter2@github.com/o/r.git?token=abc",
+      ),
+    },);
+
+    const execute = createAstGrepExecutor({ spawn: fake.spawn, deadline: fakeDeadline([],), },);
+    const result = await execute({ argv, cwd: "/repo", timeoutMs: 10, },);
+
+    expect(result.exitCode,).toBe(-1,);
+    expect(result.stderr,).toContain("https://github.com/o/r.git",);
+    expect(result.stderr,).not.toContain("hunter2",);
+    expect(result.stderr,).not.toContain("token=abc",);
+  });
+
   test("never spawns a different binary", async () => {
     const fake = fakeSpawn();
     const execute = createAstGrepExecutor({ spawn: fake.spawn, deadline: fakeDeadline([],), },);

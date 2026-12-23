@@ -37,7 +37,8 @@ import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "./admin-settings";
-import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
+import { dispatchHarnessTurn, HarnessDispatchError, toHarnessDispatchError, } from "./dispatch";
+
 import { fakeFactory, } from "./fakes";
 import { resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { saveHarnessProfile, } from "./profile-crud";
@@ -46,6 +47,18 @@ import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-
 import { HARNESS_SECRET_MOUNT_ENV, threadSecretMountDir, } from "./thread-secret-mount";
 
 import { setTurnWorktreeListerForTests, } from "./repo-access/principal-scope";
+
+describe("dispatch error remote redaction", () => {
+  it("redacts credential remotes from the error message at construction", () => {
+    const cred = "fatal: unable to access 'https://user:hunter2@github.com/o/r.git?token=abc': failed";
+
+    const direct = new HarnessDispatchError("turn_failed", cred,);
+    expect(direct.message,).toBe("fatal: unable to access 'https://github.com/o/r.git': failed",);
+    expect(direct.message,).not.toContain("hunter2",);
+
+    expect(toHarnessDispatchError(new Error(cred,),).message,).toBe(direct.message,);
+  });
+});
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors

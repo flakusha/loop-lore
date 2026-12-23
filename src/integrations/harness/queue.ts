@@ -40,6 +40,7 @@
  */
 import { type Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { redactRemoteUrl, } from "../../agent/api/remote-redact";
 import {
   createInFlightEntry,
   type InFlightEntry,
@@ -524,9 +525,11 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         : HarnessQueueErrorCode.TurnFailed;
 
       if (!cancelled.has(row.id,)) {
+        // Redacted once: this text is persisted on the queue row and logged.
+        const message = redactRemoteUrl(asError(error,).message,);
         const failed = await failQueuedTurn(options.database, row.id, {
           errorCode: code,
-          errorMessage: asError(error,).message,
+          errorMessage: message,
           finishedAt: new Date().toISOString(),
         },);
 
@@ -544,7 +547,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
           batchId: row.batch_id,
           profile: row.profile,
           code,
-          error: asError(error,).message,
+          error: message,
         },);
       }
     } finally {

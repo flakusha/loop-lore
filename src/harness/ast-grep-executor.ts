@@ -7,6 +7,7 @@
  * Reuses the repo's ExternalSpawn contract and scrubbed env; no shell, no
  * network and no dependency. The timer is injectable so tests create none.
  */
+import { redactRemoteUrl, } from "../agent/api/remote-redact";
 import { scrubEnv, } from "../integrations/harness/env-scrub";
 import type { AstGrepExecutionResult, AstGrepExecutor, } from "./ast-grep-cli";
 import {
@@ -49,7 +50,7 @@ export async function readCapped(stream: ReadableStream<Uint8Array>, limit: numb
 
 function boundedMessage(error: unknown,): string {
   const text = error instanceof Error ? error.message : String(error,);
-  return text.slice(0, 2_000,);
+  return redactRemoteUrl(text,).slice(0, 2_000,);
 }
 
 function failure(stderr: string,): AstGrepExecutionResult {
