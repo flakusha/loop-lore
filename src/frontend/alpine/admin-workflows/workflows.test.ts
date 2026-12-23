@@ -335,6 +335,7 @@ describe("adminWorkflows folder pointer", () => {
           seed: {
             imported: ["folder-ui",],
             repaired: [],
+            refreshed: [],
             skipped: [{ id: "folder-bad", reason: "dead node(s) not linked into the graph: 9", },],
           },
         },)

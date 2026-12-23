@@ -57,7 +57,14 @@ import { applyNodeOverrides, } from "../workflow-substitutor";
 import { BINDINGS_FILE, loadWorkflowBindings, parametersForSpec, } from "./binding-config";
 import type { WorkflowBindingConfig, WorkflowBindingSpec, } from "./bindings";
 import { resolveWorkflowDirs, } from "./folder";
-import { baseWorkflowId, deriveParameters, repairParameters, } from "./seed-parameters";
+import { invalidateWorkflowRegistry, } from "./hydrate";
+import {
+  baseWorkflowId,
+  deriveParameters,
+  hasUnboundPromptInput,
+  refreshStalePromptBindings,
+  repairParameters,
+} from "./seed-parameters";
 import { CATEGORIES, validateWorkflowPayload, } from "./validate";
 
 /**
@@ -148,6 +155,8 @@ export interface SeedOutcome {
   imported: string[];
   /** Rows whose missing parameters were derived and written back. */
   repaired: string[];
+  /** Seeded rows whose empty prompt inputs were re-bound from the disk source. */
+  refreshed: string[];
   skipped: { id: string; reason: string }[];
 }
 
@@ -483,7 +492,7 @@ export async function seedWorkflowLibrary(
   dir?: string,
 ): Promise<SeedOutcome> {
   const log = getLogger().child({ module: "workflow-library-seed", },);
-  const outcome: SeedOutcome = { imported: [], repaired: [], skipped: [], };
+  const outcome: SeedOutcome = { imported: [], repaired: [], refreshed: [], skipped: [], };
 
   const dirs = await resolveWorkflowDirs(database, dir === undefined ? {} : { explicit: dir, },);
   // The resolved scan also points the file loader at the same dirs, so the
@@ -555,6 +564,37 @@ export async function seedWorkflowLibrary(
           continue;
         }
 
+        // No-restart update path: a row seeded from an older disk source may
+        // carry empty prompt inputs the current source binds (the qwen
+        // TextEncodeQwenImage21 case). Re-reading the source for such rows
+        // only, re-bind exactly those inputs from it — the rest of the
+        // stored payload (operator edits included) is preserved. This runs
+        // on boot seed and on the admin Seed Now re-seed alike, so deploying
+        // replaced workflow files needs no restart, only a Seed Now.
+        // Precedence is unchanged: this pass scans UI originals first, then
+        // the API graph, so a UI original wins when present and the accepted
+        // API-format graph remains the fallback source.
+        if (hasUnboundPromptInput(existing.payload,)) {
+          const fresh = await readPayload(
+            join(scanDir, entry,),
+            id,
+            config?.workflows[id],
+            config?.bindingPolicy ?? "augment",
+            loadSnapshot,
+          );
+
+          if (
+            fresh.ok &&
+            await refreshStalePromptBindings(database, existing, id, fresh.payload.body, {
+              unreferencedLive: [...converted, ...(fresh.unreferencedLive ?? []),],
+            },)
+          ) {
+            outcome.refreshed.push(id,);
+            log.info("refreshed stale workflow prompt bindings from disk source", { id, },);
+            continue;
+          }
+        }
+
         outcome.skipped.push({ id, reason: "already in library", },);
         continue;
       }
@@ -608,6 +648,13 @@ export async function seedWorkflowLibrary(
     // UI originals are the source; API graphs are generated fallbacks.
     await seedDirectory(join(scanDir, "originals",),);
     await seedDirectory(scanDir,);
+  }
+
+  // Pick up imported/repaired/refreshed rows without a restart: the next
+  // registry hydration re-reads the library instead of serving the memoized
+  // copy. (The file loader needs no equivalent — it re-stats files by mtime.)
+  if (outcome.imported.length > 0 || outcome.repaired.length > 0 || outcome.refreshed.length > 0) {
+    invalidateWorkflowRegistry();
   }
 
   return outcome;

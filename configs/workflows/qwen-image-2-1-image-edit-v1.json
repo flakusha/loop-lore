@@ -170,8 +170,8 @@
   },
   "517": {
     "inputs": {
-      "prompt": "",
-      "negative_prompt": "",
+      "prompt": "{{prompt}}",
+      "negative_prompt": "{{negative_prompt}}",
       "resolution": 0,
       "clip": [
         "520",

@@ -98,6 +98,24 @@ describe("build-workflow-api", () => {
     expect(collectPlaceholders(built.graph,).has("load_vae",),).toBe(true,);
   });
 
+  it("binds prompt placeholders on every built graph", () => {
+    const result = buildAll({ originalsDir: ORIGINALS_DIR, outDir: scratch(), overlayPath: DEFAULT_OVERLAY, },);
+    for (const { id, graph, } of result.built) {
+      const placeholders = collectPlaceholders(graph,);
+      expect(placeholders.has("prompt",), `${id} must bind {{prompt}}`,).toBe(true,);
+      for (const node of Object.values(graph,)) {
+        const inputs = node.inputs as Record<string, unknown>;
+        // Link-fed inputs (arrays) are bound at the source node, not here.
+        if (typeof inputs.prompt === "string") {
+          expect(inputs.prompt, `${id} prompt input`,).toBe("{{prompt}}",);
+        }
+        if (typeof inputs.negative_prompt === "string") {
+          expect(inputs.negative_prompt, `${id} negative_prompt input`,).toBe("{{negative_prompt}}",);
+        }
+      }
+    }
+  });
+
   it("reports missing, stale and extra graphs without writing", () => {
     const out = scratch();
     const result = buildAll({ originalsDir: ORIGINALS_DIR, outDir: out, overlayPath: DEFAULT_OVERLAY, },);

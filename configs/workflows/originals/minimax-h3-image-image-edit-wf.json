@@ -367,12 +367,12 @@
         "Node name for S&R": "MiniMaxH3ImageConditioning"
       },
       "widgets_values": [
-        "",
+        "{{prompt}}",
         3104,
         3104
       ],
       "widgets_values_named": {
-        "prompt": "",
+        "prompt": "{{prompt}}",
         "width": 3104,
         "height": 3104
       }

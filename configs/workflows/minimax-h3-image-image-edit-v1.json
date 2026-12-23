@@ -44,7 +44,7 @@
   },
   "32": {
     "inputs": {
-      "prompt": "",
+      "prompt": "{{prompt}}",
       "clip": [
         "30",
         0

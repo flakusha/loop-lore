@@ -28,8 +28,8 @@
   },
   "485": {
     "inputs": {
-      "prompt": "",
-      "negative_prompt": "",
+      "prompt": "{{prompt}}",
+      "negative_prompt": "{{negative_prompt}}",
       "resolution": 1024,
       "clip": [
         "498",

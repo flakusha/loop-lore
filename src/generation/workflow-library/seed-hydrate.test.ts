@@ -788,6 +788,60 @@ describe("seeded workflow parameters", () => {
     const kept = rowToPayload(await workflowRowById("txt2img-v1",),)!;
     expect(kept.parameters,).toEqual(edited.parameters,);
   });
+
+  it("refreshes a stale seeded row from the changed disk source, in the same process, without clobbering operator edits", async () => {
+    await mkdir(".tmp", { recursive: true, },);
+    const dir = await mkdtemp(join(".tmp", "wf-stale-",),);
+    const id = "stale-prompt-test";
+    const graph = (prompt: string, negative: string,) => ({
+      "1": { class_type: "TextEncodeQwenImage21", inputs: { prompt, negative_prompt: negative, }, },
+      "2": { class_type: "KSampler", inputs: { positive: ["1", 0,], latent: ["1", 2,], }, },
+      "3": { class_type: "VAEDecode", inputs: { samples: ["2", 0,], }, },
+      "4": { class_type: "SaveImage", inputs: { images: ["3", 0,], }, },
+    });
+
+    const writeGraph = async (prompt: string, negative: string,) => {
+      await writeFile(join(dir, `${id}.json`,), JSON.stringify(graph(prompt, negative,),),);
+    };
+
+    try {
+      // Seed the stale (unbound) API-format graph, as a pre-fix deploy did.
+      await writeGraph("", "",);
+      const first = await seedWorkflowLibrary(db, dir,);
+      expect(first.imported,).toContain(id,);
+
+      // Same process, unchanged file: nothing to refresh.
+      const unchanged = await seedWorkflowLibrary(db, dir,);
+      expect(unchanged.refreshed,).not.toContain(id,);
+
+      // The deployed fix replaces the file on disk; Seed Now (a second seed
+      // call, no restart) re-binds the empty prompt inputs from it.
+      await writeGraph("{{prompt}}", "{{negative_prompt}}",);
+      const refreshed = await seedWorkflowLibrary(db, dir,);
+      expect(refreshed.refreshed,).toContain(id,);
+      const row = await db.selectFrom("prompt_templates",).selectAll().where("id", "=", id,).executeTakeFirstOrThrow();
+      const payload = rowToPayload(row,)!;
+      expect(payload.body["1"]?.inputs?.prompt,).toBe("{{prompt}}",);
+      expect(payload.body["1"]?.inputs?.negative_prompt,).toBe("{{negative_prompt}}",);
+      expect(payload.parameters.map((parameter,) => parameter.name),).toEqual(
+        expect.arrayContaining(["prompt", "negative_prompt",],),
+      );
+
+      // An operator edit (custom literal prompt) is never overwritten.
+      const editedBody = structuredClone(payload.body,);
+      (editedBody["1"]!.inputs as Record<string, unknown>).prompt = "operator custom prompt";
+      await db.updateTable("prompt_templates",).set({ payload: jsonStringifyOr({ ...payload, body: editedBody, },), },)
+        .where("id", "=", id,).execute();
+
+      const afterEdit = await seedWorkflowLibrary(db, dir,);
+      expect(afterEdit.refreshed,).not.toContain(id,);
+      const kept = rowToPayload(await workflowRowById(id,),)!;
+      expect(kept.body["1"]?.inputs?.prompt,).toBe("operator custom prompt",);
+    } finally {
+      await db.deleteFrom("prompt_templates",).where("id", "=", id,).execute();
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
 });
 
 describe("rowToTemplate", () => {

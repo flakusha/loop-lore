@@ -254,13 +254,13 @@
         "Node name for S&R": "TextEncodeQwenImage21"
       },
       "widgets_values": [
-        "",
-        "",
+        "{{prompt}}",
+        "{{negative_prompt}}",
         1024
       ],
       "widgets_values_named": {
-        "prompt": "",
-        "negative_prompt": "",
+        "prompt": "{{prompt}}",
+        "negative_prompt": "{{negative_prompt}}",
         "resolution": 1024
       },
       "title": "Text Encode Qwen Image 2.1"

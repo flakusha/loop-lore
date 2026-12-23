@@ -51,6 +51,7 @@ export const PendingWorkflowSchema = Type.Object({
 export const SeedOutcomeSchema = Type.Object({
   imported: Type.Array(Type.String(),),
   repaired: Type.Array(Type.String(),),
+  refreshed: Type.Array(Type.String(),),
   skipped: Type.Array(Type.Object({
     id: Type.String(),
     reason: Type.String(),
