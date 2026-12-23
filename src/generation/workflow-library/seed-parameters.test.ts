@@ -18,7 +18,13 @@ import { insertUsers, } from "../../test-utils/insert-helpers";
 import { jsonStringifyOr, } from "../../utils";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import type { WorkflowPayload, } from "../template-types";
-import { deriveParameters, repairParameters, } from "./seed-parameters";
+import {
+  deriveParameters,
+  hasLiteralBatchSizeInput,
+  hasUnboundPromptInput,
+  refreshStalePromptBindings,
+  repairParameters,
+} from "./seed-parameters";
 import { validateWorkflowPayload, } from "./validate";
 
 let db: Kysely<DB>;
@@ -103,6 +109,45 @@ describe("deriveParameters", () => {
     );
 
     expect(parameters,).toEqual([],);
+  });
+});
+
+/** A stale stored body: literal batch_size plus a prompt input. */
+function staleBody(batch: unknown, prompt: string,): ComfyUIWorkflow {
+  return {
+    "1": { class_type: "EmptyLatentImage", inputs: { width: 512, height: 512, batch_size: batch, prompt, }, },
+    "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
+  } as unknown as ComfyUIWorkflow;
+}
+
+describe("stale seed binding predicates and refresh", () => {
+  it("detects a literal batch_size 1 and an empty prompt input", () => {
+    expect(hasLiteralBatchSizeInput(payloadText(staleBody(1, "x",), [],),),).toBe(true,);
+    expect(hasLiteralBatchSizeInput(payloadText(staleBody(2, "x",), [],),),).toBe(false,);
+    expect(hasUnboundPromptInput(payloadText(staleBody(2, "",), [],),),).toBe(true,);
+    expect(hasUnboundPromptInput(payloadText(staleBody(2, "{{prompt}}",), [],),),).toBe(false,);
+  });
+
+  it("re-binds literal batch_size 1 and empty prompt from the fresh body", async () => {
+    const id = "refresh-stale-batch-test";
+    const stored = payloadText(staleBody(1, "",), [],);
+    await insertRow(id, stored,);
+    try {
+      const refreshed = await refreshStalePromptBindings(
+        db,
+        { payload: stored, },
+        id,
+        staleBody("{{batch_size}}", "{{prompt}}",),
+      );
+
+      expect(refreshed,).toBe(true,);
+      const after = await storedPayload(id,);
+      expect(after.body["1"]?.inputs?.batch_size,).toBe("{{batch_size}}",);
+      expect(after.body["1"]?.inputs?.prompt,).toBe("{{prompt}}",);
+      expect(after.parameters.map((parameter,) => parameter.name),).toContain("batch_size",);
+    } finally {
+      await db.deleteFrom("prompt_templates",).where("id", "=", id,).execute();
+    }
   });
 });
 
