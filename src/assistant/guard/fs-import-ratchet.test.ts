@@ -96,7 +96,6 @@ const BASELINE = [
   // and the warning fires from getDatabase() during startup. No tool can
   // steer it, so the interception-proof named binding is harmless here.
   "src/db/legacy-backup-pool.ts",
-  "src/db/migrate.ts",
   "src/db/reinit-archive.ts",
   "src/db/reinit.ts",
   "src/federation/storage-quota.ts",

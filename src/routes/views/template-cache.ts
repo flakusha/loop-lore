@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { readFileSync, statSync, } from "node:fs";
+import fs from "node:fs";
 
 /**
  * Template files keyed by path and mtime: a render reuses the cached markup
@@ -15,12 +15,12 @@ const templateCache = new Map<string, { mtimeMs: number; content: string }>();
  * @returns its contents, or null when it does not exist
  */
 export function readCachedTemplate(filePath: string,): string | null {
-  const stat = statSync(filePath, { throwIfNoEntry: false, },);
+  const stat = fs.statSync(filePath, { throwIfNoEntry: false, },);
   if (!stat) { return null; }
   const cached = templateCache.get(filePath,);
   if (cached?.mtimeMs === stat.mtimeMs) { return cached.content; }
 
-  const content = readFileSync(filePath, "utf8",);
+  const content = fs.readFileSync(filePath, "utf8",);
   templateCache.set(filePath, { mtimeMs: stat.mtimeMs, content, },);
   return content;
 }

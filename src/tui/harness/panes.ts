@@ -46,7 +46,7 @@ export const PANE_HINTS: Record<PaneFocus, string> = {
   escalations: "[a] approve  [d] deny  [Tab] next",
   models: "[Tab] next",
   settings:
-    "[e] enable  [r] repo access  [space] ack  [n] nonprog  [a] add  [E] edit  [d] delete  [t] profile on/off  [m] metrics  [s] save  [Tab] next",
+    "[e] enable  [r] repo access  [space] ack  [n] nonprog  [[]/[]] use  [a] add  [E] edit  [d] delete  [t] profile on/off  [m] metrics  [s] save  [Tab] next",
   ledger: "[Tab] next",
   reports: "[Tab] next",
   tail: "[Tab] next",

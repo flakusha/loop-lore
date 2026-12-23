@@ -78,6 +78,8 @@ describe("settings pane hint", () => {
       "r",
       "space",
       "n",
+      "[",
+      "]",
       "a",
       "E",
       "d",

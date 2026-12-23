@@ -204,9 +204,14 @@ describe("plugin route resolution", () => {
       "utf8",
     );
 
+    // The tool implements start/play itself (83ed93ea2): its description
+    // advertises the tool actions, and both HTTP routes it mirrors are
+    // registered at the resolving paths.
     expect(source,).toContain(
-      "use the /api/v1/card-battle/start and /api/v1/card-battle/play endpoints",
+      "Play a card-battle round. Start a battle, then play cards",
     );
+    expect(source,).toContain('path: "/api/v1/card-battle/start"',);
+    expect(source,).toContain('path: "/api/v1/card-battle/play"',);
   });
 });
 

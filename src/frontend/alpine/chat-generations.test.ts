@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import type { TranslationMap, } from "../i18n";
 import { chatActions, } from "./chat-actions";
+import { chatGenerationPolling, } from "./chat-generation-polling";
 import { chatGenerations, } from "./chat-generations";
 import { chatPendingMessage, } from "./chat-pending-message";
 import { createLogger, } from "./logger";
@@ -148,14 +149,14 @@ function buildPreferredModeHost(stream: boolean,) {
 describeOrSkip("sendWithPreferredMode", () => {
   test("streaming on connects SSE without polling", async () => {
     const host = buildPreferredModeHost(true,);
-    await chatGenerations.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1",);
+    await chatGenerationPolling.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1",);
     expect(host.calls,).toEqual(["sse:chat-1",],);
   });
 
   test("streaming off polls status then reloads without EventSource", async () => {
     const host = buildPreferredModeHost(false,);
     let done = false;
-    await chatGenerations.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
+    await chatGenerationPolling.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
       done = true;
     },);
 
@@ -187,7 +188,7 @@ describeOrSkip("sendWithPreferredMode", () => {
       };
 
       let done = false;
-      const pending = chatGenerations.sendWithPreferredMode!.call(
+      const pending = chatGenerationPolling.sendWithPreferredMode!.call(
         asState(host,),
         "chat-1",
         () => {
@@ -316,7 +317,7 @@ function genHost(): GenHost {
     applyPendingMessageState: chatPendingMessage.applyPendingMessageState!,
     toasts: [],
     loads: [],
-    checkGenerationStatus: chatGenerations.checkGenerationStatus!,
+    checkGenerationStatus: chatGenerationPolling.checkGenerationStatus!,
     $dispatch(_event: string, detail: unknown,) {
       host.toasts.push(detail,);
     },
@@ -1016,7 +1017,7 @@ describeOrSkip("checkGenerationStatus", () => {
       },);
 
     const host = genHost();
-    await chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    await chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     expect(host.isGenerating,).toBe(true,);
     expect(host.activeAttemptId,).toBe("a1",);
     expect(host.generationLabel,).toContain("Generating",);
@@ -1026,7 +1027,7 @@ describeOrSkip("checkGenerationStatus", () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ isActive: true, attemptId: "a2", },);
     const host = genHost();
-    await chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    await chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     expect(host.isGenerating,).toBe(true,);
     expect(host.generationDetail,).toBeNull();
   });
@@ -1036,7 +1037,7 @@ describeOrSkip("checkGenerationStatus", () => {
     genHandler = () => jsonRes({ isActive: false, },);
     const host = genHost();
     host.activeAttemptId = "a1";
-    await chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    await chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     expect(host.isGenerating,).toBe(false,);
     expect(host.loads,).toEqual(["messages",],);
   });
@@ -1045,7 +1046,7 @@ describeOrSkip("checkGenerationStatus", () => {
     stubGlobals(null,);
     genHandler = () => jsonRes({ isActive: false, },);
     const host = genHost();
-    await chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    await chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     expect(host.activeAttemptId,).toBeNull();
     expect(host.loads,).toEqual([],);
   });
@@ -1057,7 +1058,7 @@ describeOrSkip("checkGenerationStatus", () => {
     };
 
     const host = genHost();
-    await chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    await chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     expect(host.isGenerating,).toBe(false,);
   });
 },);
@@ -1371,7 +1372,7 @@ describeOrSkip("generation poll chat-switch guard", () => {
       },);
 
     const host = genHost();
-    const pending = chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    const pending = chatGenerationPolling.checkGenerationStatus!.call(asState(host,), "chat-1",);
     host.activeChat = "chat-2";
     await pending;
     expect(host.isGenerating,).toBe(false,);
@@ -1389,7 +1390,7 @@ describeOrSkip("generation poll chat-switch guard", () => {
       host.activeChat = "chat-2";
     };
 
-    await chatGenerations.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
+    await chatGenerationPolling.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
       done = true;
     },);
 

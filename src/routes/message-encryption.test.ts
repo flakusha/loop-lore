@@ -47,6 +47,8 @@ function buildMigrationProvider(): { getMigrations: () => Promise<Record<string,
           | Migration;
 
         const candidate = "default" in mod && mod.default ? mod.default : (mod as Migration);
+        // registry.ts exports the migration map, not a Migration itself.
+        if (typeof candidate.up !== "function") { continue; }
         const key = f.endsWith(".ts",) ? f.slice(0, -3,) : f;
         migrations[key] = candidate;
       }

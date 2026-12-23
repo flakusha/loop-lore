@@ -11,7 +11,7 @@
  * advisory (RD-9). Operator pairs land in `operator-questions.jsonl` next to
  * the bundled known-answer fixtures; until then the dataset is synthetic.
  */
-import { existsSync, readFileSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { loadKnownAnswerFixtures, parseJsonl, toGoldenSuite, } from "./known-answer";
 
@@ -133,8 +133,8 @@ export function loadEvalDataset(
   }));
 
   const operatorPath = join(dir, "operator-questions.jsonl",);
-  if (existsSync(operatorPath,)) {
-    const rows = parseJsonl<EvalQuery>(readFileSync(operatorPath, "utf8",), "operator-questions.jsonl",);
+  if (fs.existsSync(operatorPath,)) {
+    const rows = parseJsonl<EvalQuery>(fs.readFileSync(operatorPath, "utf8",), "operator-questions.jsonl",);
     for (const row of rows) {
       assertQuery(row, "operator-questions.jsonl",);
       queries.push({ ...row, provenance: { origin: "operator", ...(row.provenance ?? {}), }, },);

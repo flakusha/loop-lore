@@ -109,7 +109,7 @@ beforeEach(() => {
   assignedUrls = [];
   host.document = {
     querySelector: (sel: string,) => (sel.startsWith("#",) ? els.get(sel.slice(1,),) ?? null : null),
-    querySelectorAll: (sel: string,) => (sel === "[data-alt-greeting]" ? altGreetingEls : []),
+    querySelectorAll: (sel: string,) => (sel === ".alt-greeting-input" ? altGreetingEls : []),
     createElement: () => makeEl(),
   } as unknown as Document;
 
@@ -188,7 +188,7 @@ describeOrSkip("saveCharacterEdit", () => {
     seedForm({
       "edit-name": "Aria",
       "char-data-version": "2",
-      "edit-alt-greeting-list": "",
+      "edit-alt-greeting-rows": "",
     },);
 
     altGreetingEls = [makeEl("First",), makeEl("Second",),];
@@ -206,7 +206,7 @@ describeOrSkip("saveCharacterEdit", () => {
     seedForm({
       "edit-name": "Aria",
       "char-data-version": "2",
-      "edit-alt-greeting-list": "",
+      "edit-alt-greeting-rows": "",
     },);
 
     altGreetingEls = [];

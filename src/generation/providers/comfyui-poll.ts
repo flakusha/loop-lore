@@ -240,7 +240,7 @@ export async function waitForComfyFiles(
 
   while (Date.now() < deadline) {
     if (opts.signal?.aborted || opts.isCancelled?.()) {
-      throw new Error("ComfyUI execution cancelled",);
+      throw new DOMException("ComfyUI execution cancelled", "AbortError",);
     }
 
     const result = await pollComfyResult(baseUrl, promptId, opts.apiKey,);
@@ -257,7 +257,7 @@ export async function waitForComfyFiles(
   }
 
   if (opts.signal?.aborted || opts.isCancelled?.()) {
-    throw new Error("ComfyUI execution cancelled",);
+    throw new DOMException("ComfyUI execution cancelled", "AbortError",);
   }
 
   throw new Error("ComfyUI execution timed out",);

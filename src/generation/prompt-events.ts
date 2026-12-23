@@ -32,6 +32,6 @@ export async function emitPromptAssembled(
     actorId: turn.actorId,
     task: turn.task ?? null,
     tokenCount: prompt.tokenCount,
-    sectionNames: prompt.sections.map((section,) => section.name),
+    sectionNames: prompt.sections?.map((section,) => section.name) ?? [],
   },);
 }

@@ -64,7 +64,7 @@ const USE_CASES: readonly WorkflowUseCase[] = [
  * Legacy image workflow ids still sent by chat routes; the ComfyUI image
  * engine normalizes them to their shipped -v1 catalog names.
  */
-const LEGACY_IMAGE_WORKFLOWS: readonly string[] = ["txt2img", "img2img",];
+export const LEGACY_IMAGE_WORKFLOWS: readonly string[] = ["txt2img", "img2img",];
 
 /** Human-readable label for an id ("minimax-h3-image" -> "Minimax H3 Image"). */
 function labelFor(id: string,): string {

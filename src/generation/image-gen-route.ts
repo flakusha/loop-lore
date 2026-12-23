@@ -42,7 +42,7 @@ import { type ImageTemplatePayload, parseTemplatePayload, } from "./template-typ
 
 import { setAssetAsChatBackground, } from "../routes/chat-backgrounds/service";
 
-import { getWorkflowDefaults, resolveWorkflowForUseCase, } from "./workflow-selection";
+import { getWorkflowDefaults, LEGACY_IMAGE_WORKFLOWS, resolveWorkflowForUseCase, } from "./workflow-selection";
 
 import { validateImageGenNumericBody, } from "./image-gen-body";
 import { draftImagePrompt, } from "./image-prompt-draft";
@@ -575,6 +575,8 @@ export async function handleImageGeneration(
   if (req.workflow !== undefined) {
     const allowed = new Set([
       ...getWorkflowDefaults()["image.generate"].supported,
+      ...getWorkflowDefaults()["image.edit"].supported,
+      ...LEGACY_IMAGE_WORKFLOWS,
       ...configuredSd.map((provider,) => provider.workflow).filter(
         (id,): id is string => typeof id === "string" && id.length > 0,
       ),

@@ -229,8 +229,12 @@ if (ISOLATED) {
   }),);
 
   mock.module("./workflow-selection", () => ({
+    LEGACY_IMAGE_WORKFLOWS: ["txt2img", "img2img",],
     getWorkflowDefaults: () => ({
-      "image.generate": { supported: ["explicit-image-wf",], default: "", },
+      "image.generate": { supported: ["explicit-image-wf", "stored-image-wf",], default: "", },
+      "image.edit": { supported: ["explicit-image-edit-wf",], default: "", },
+      "video.generate": { supported: [], default: "", },
+      "audio.generate": { supported: [], default: "", },
     }),
     resolveWorkflowForUseCase: async (opts: Record<string, unknown>,) => {
       workflowResolverCalls.push(opts,);

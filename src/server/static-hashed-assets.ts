@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { readdirSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
 
 interface HashedDirIndex {
@@ -15,7 +15,7 @@ const hashedDirIndexCache = new Map<string, HashedDirIndex>();
 
 function statMtimeMs(path: string,): number | undefined {
   try {
-    return statSync(path,).mtimeMs;
+    return fs.statSync(path,).mtimeMs;
   } catch {
     return undefined;
   }
@@ -24,7 +24,7 @@ function statMtimeMs(path: string,): number | undefined {
 function readHashedDir(dir: string,): Map<string, number> | null {
   const entries = new Map<string, number>();
   try {
-    for (const entry of readdirSync(dir,)) {
+    for (const entry of fs.readdirSync(dir,)) {
       const mtimeMs = statMtimeMs(`${dir}/${entry}`,);
       // best-effort: a file that vanished is not a candidate
       if (mtimeMs !== undefined) { entries.set(entry, mtimeMs,); }

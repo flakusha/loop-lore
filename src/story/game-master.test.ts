@@ -1048,8 +1048,12 @@ describe("GameMasterService — executeTurn NPC movement tick", () => {
 
   test("patrol NPC movement emits a LocationChange world event", async () => {
     const worldId = await seedWorld(testDb,);
-    const locA = await seedLocation(testDb, worldId,);
-    const locB = await seedLocation(testDb, worldId, { name: "Gate", },);
+    // Patrol fail-closes on unreachable waypoints: seed the two stops as
+    // mutually connected so the tick can actually step locA -> locB.
+    const locA = randomUUID();
+    const locB = randomUUID();
+    await seedLocation(testDb, worldId, { id: locA, connections: JSON.stringify([locB,],), },);
+    await seedLocation(testDb, worldId, { id: locB, name: "Gate", connections: JSON.stringify([locA,],), },);
     const chatId = await seedChat(testDb, { world_id: worldId, current_location_id: locA, },);
     const actorId = await seedActor(testDb,);
     await seedParticipant(testDb, chatId, actorId,);
@@ -1189,8 +1193,12 @@ describe("GameMasterService — executeTurn NPC movement tick", () => {
 
   test("mixed fleet: only the patrolling NPC emits a movement event", async () => {
     const worldId = await seedWorld(testDb,);
-    const locA = await seedLocation(testDb, worldId,);
-    const locB = await seedLocation(testDb, worldId, { name: "Gate", },);
+    // Patrol fail-closes on unreachable waypoints: seed the two stops as
+    // mutually connected so the tick can actually step locA -> locB.
+    const locA = randomUUID();
+    const locB = randomUUID();
+    await seedLocation(testDb, worldId, { id: locA, connections: JSON.stringify([locB,],), },);
+    await seedLocation(testDb, worldId, { id: locB, name: "Gate", connections: JSON.stringify([locA,],), },);
     const chatId = await seedChat(testDb, { world_id: worldId, current_location_id: locA, },);
     const actorId = await seedActor(testDb,);
     await seedParticipant(testDb, chatId, actorId,);
