@@ -64,7 +64,8 @@ beforeAll(async () => {
   git(["config", "user.email", "probe@example.invalid",],);
   git(["config", "user.name", "Probe",],);
   await writeFile(join(master, "seed.txt",), "seed\n",);
-  git(["add", "seed.txt",],);
+  await writeFile(join(master, ".loop-lore-project",), "11111111-2222-4333-8444-555555555555\n",);
+  git(["add", "seed.txt", ".loop-lore-project",],);
   git(["commit", "-m", "seed",],);
   git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",],);
   git(["worktree", "add", join(projectRoot, "feat-sib",), "-b", "feat-sib",],);

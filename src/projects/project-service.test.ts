@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { execFileSync, } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, writeFile, } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { appTmpRoot, } from "../test-utils/tmp-root";
@@ -41,7 +41,8 @@ async function buildFixture(): Promise<void> {
   git(["config", "user.name", "Probe",], master,);
   await writeFile(join(master, "seed.txt",), "seed\n",);
   await writeFile(join(master, ".gitignore",), "/tree/\n",);
-  git(["add", "seed.txt", ".gitignore",], master,);
+  await writeFile(join(master, ".loop-lore-project",), "11111111-2222-4333-8444-555555555555\n",);
+  git(["add", "seed.txt", ".gitignore", ".loop-lore-project",], master,);
   git(["commit", "-m", "seed",], master,);
   git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",], master,);
   git(
@@ -124,7 +125,7 @@ describe("syncProject — registry cache", () => {
 });
 
 describe("stable projectId + git facts", () => {
-  it("mints once into git config and stays stable across probes", () => {
+  it("caches the tracked id locally and stays stable across probes", () => {
     const first = probeProject(master,);
     const stored = git(
       ["config", "--file", join(master, ".git", "config",), "--get", "loop-lore.projectId",],
@@ -144,6 +145,103 @@ describe("stable projectId + git facts", () => {
     const sib = summary.worktrees.find((w,) => w.ref === "feat-sib");
     expect(sib?.diffShortstat,).toContain("1 file changed",);
     expect(summary.worktrees.every((w,) => Array.isArray(w.recentCommits,)),).toBe(true,);
+  });
+});
+
+describe("tracked-file project identity (D-4)", () => {
+  const TRACKED = "11111111-2222-4333-8444-555555555555";
+  const OTHER = "66666666-7777-4888-8999-000000000000";
+  const CACHED = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+  async function scratchRepo(files: Record<string, string>,): Promise<{ root: string; repo: string }> {
+    const root = await mkdtemp(join(appTmpRoot("projects",), "identity-",),);
+    const repo = join(root, "repo",);
+    execFileSync("git", ["init", "-b", "main", repo,], { encoding: "utf8", },);
+    git(["config", "user.email", "probe@example.invalid",], repo,);
+    git(["config", "user.name", "Probe",], repo,);
+    for (const [name, content,] of Object.entries(files,)) {
+      await writeFile(join(repo, name,), content,);
+    }
+
+    git(["add", "-A",], repo,);
+    git(["commit", "-m", "seed",], repo,);
+    return { root, repo, };
+  }
+
+  function cachedId(repo: string,): string {
+    return git(["config", "--file", join(repo, ".git", "config",), "--get", "loop-lore.projectId",], repo,);
+  }
+
+  it("tracked file wins over a differing cached id and refreshes the cache", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": `${TRACKED}\n`, },);
+    try {
+      git(["config", "loop-lore.projectId", OTHER,], repo,);
+      expect(probeProject(repo,).id,).toBe(TRACKED,);
+      expect(cachedId(repo,),).toBe(TRACKED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("cached id wins when the tracked file is absent and is backfilled", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", },);
+    try {
+      git(["config", "loop-lore.projectId", CACHED,], repo,);
+      expect(probeProject(repo,).id,).toBe(CACHED,);
+      const backfilled = await readFile(join(repo, ".loop-lore-project",), "utf8",);
+      expect(backfilled.trim(),).toBe(CACHED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("minting writes both the tracked file and the local cache", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", },);
+    try {
+      const summary = probeProject(repo,);
+      expect(summary.id,).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,);
+      expect((await readFile(join(repo, ".loop-lore-project",), "utf8",)).trim(),).toBe(summary.id,);
+      expect(cachedId(repo,),).toBe(summary.id,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("a garbage tracked file falls through to the cached id", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": "not a uuid\n", },);
+    try {
+      git(["config", "loop-lore.projectId", CACHED,], repo,);
+      expect(probeProject(repo,).id,).toBe(CACHED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("two clones sharing the tracked file agree on the id (cross-machine)", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", ".loop-lore-project": `${TRACKED}\n`, },);
+    try {
+      const cloneA = join(root, "clone-a",);
+      const cloneB = join(root, "clone-b",);
+      execFileSync("git", ["clone", "-q", repo, cloneA,], { encoding: "utf8", },);
+      execFileSync("git", ["clone", "-q", repo, cloneB,], { encoding: "utf8", },);
+      expect(probeProject(cloneA,).id,).toBe(TRACKED,);
+      expect(probeProject(cloneB,).id,).toBe(TRACKED,);
+      expect(cachedId(cloneB,),).toBe(TRACKED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("bare repo falls back to the cache/hash path without throwing", async () => {
+    const { root, repo, } = await scratchRepo({ "seed.txt": "seed\n", },);
+    try {
+      const bare = join(root, "bare.git",);
+      execFileSync("git", ["clone", "-q", "--bare", repo, bare,], { encoding: "utf8", },);
+      git(["config", "--file", join(bare, "config",), "loop-lore.projectId", CACHED,], bare,);
+      expect(probeProject(bare,).id,).toBe(CACHED,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
   });
 });
 
