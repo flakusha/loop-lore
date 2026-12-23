@@ -36,17 +36,43 @@ function makeApp(db: Kysely<DB>, config: Config, userId?: string, userRole?: str
     .use(characterRigRoutes({ database: db, config, }, prefix,),);
 }
 
-const VALID_MANIFEST = {
-  version: "rig-manifest/v1",
-  name: "test-rig",
-  baseSize: { w: 512, h: 512, },
-  parts: [
-    { id: "body", assetId: "part-body", z: 0, x: 0, y: 0, anchorX: 0.5, anchorY: 1.0, enabled: true, },
-    { id: "head", assetId: "part-head", z: 10, x: 10, y: -20, anchorX: 0.5, anchorY: 0.9, },
-  ],
-  poses: { idle: { enabled: { body: true, head: true, }, }, },
-  expressions: { happy: { head: { assetId: "part-head-happy", }, }, },
-};
+function validManifest(bodyAssetId: string, headAssetId: string,) {
+  return {
+    version: "rig-manifest/v1",
+    name: "test-rig",
+    baseSize: { w: 512, h: 512, },
+    parts: [
+      { id: "body", assetId: bodyAssetId, z: 0, x: 0, y: 0, anchorX: 0.5, anchorY: 1.0, enabled: true, },
+      { id: "head", assetId: headAssetId, z: 10, x: 10, y: -20, anchorX: 0.5, anchorY: 0.9, },
+    ],
+    poses: { idle: { enabled: { body: true, head: true, }, }, },
+    expressions: { happy: { head: { assetId: headAssetId, }, }, },
+  };
+}
+
+async function makeImageAsset(
+  db: Kysely<DB>,
+  uploadDir: string,
+  ownerId: string,
+  filename: string,
+) {
+  const buf = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10,],);
+  const created = await createAsset({
+    database: db,
+    uploadDir,
+    input: {
+      ownerId,
+      filename,
+      mimeType: "image/png",
+      assetType: AssetType.Image,
+      sizeBytes: buf.length,
+      buffer: buf,
+      dedupe: false,
+    },
+  },);
+
+  return created.asset;
+}
 
 describe("characterRigRoutes", () => {
   let db: Kysely<DB>;
@@ -56,6 +82,8 @@ describe("characterRigRoutes", () => {
   let manifestAssetId: string;
   let badManifestAssetId: string;
   let otherUserAssetId: string;
+  let bodyAssetId: string;
+  let headAssetId: string;
 
   beforeAll(async () => {
     createLogger({ level: "warn", },);
@@ -72,7 +100,10 @@ describe("characterRigRoutes", () => {
       user_id: OWNER_USER,
     },);
 
-    const goodBuf = Buffer.from(JSON.stringify(VALID_MANIFEST,), "utf8",);
+    bodyAssetId = (await makeImageAsset(db, uploadDir, OWNER_USER, "body.png",)).id;
+    headAssetId = (await makeImageAsset(db, uploadDir, OWNER_USER, "head.png",)).id;
+
+    const goodBuf = Buffer.from(JSON.stringify(validManifest(bodyAssetId, headAssetId,),), "utf8",);
     const good = await createAsset({
       database: db,
       uploadDir,
@@ -104,7 +135,11 @@ describe("characterRigRoutes", () => {
 
     badManifestAssetId = bad.asset.id;
 
-    const otherBuf = Buffer.from(JSON.stringify(VALID_MANIFEST,), "utf8",);
+    const otherBuf = Buffer.from(
+      JSON.stringify(validManifest("part-body", "part-head",),),
+      "utf8",
+    );
+
     const other = await createAsset({
       database: db,
       uploadDir,
@@ -178,7 +213,11 @@ describe("characterRigRoutes", () => {
 
   test("PUT rejects encrypted manifest asset", async () => {
     const app = makeApp(db, config, OWNER_USER, "user",);
-    const encBuf = Buffer.from(JSON.stringify({ ...VALID_MANIFEST, name: "encrypted-rig", },), "utf8",);
+    const encBuf = Buffer.from(
+      JSON.stringify({ ...validManifest(bodyAssetId, headAssetId,), name: "encrypted-rig", },),
+      "utf8",
+    );
+
     const enc = await createAsset({
       database: db,
       uploadDir,
@@ -207,6 +246,116 @@ describe("characterRigRoutes", () => {
     expect(res.status,).toBe(400,);
     const body = await res.json() as { error?: string };
     expect(body.error ?? "",).toContain("Encrypted",);
+  });
+
+  test("PUT rejects when a referenced part asset is missing", async () => {
+    const app = makeApp(db, config, OWNER_USER, "user",);
+    const buf = Buffer.from(
+      JSON.stringify(validManifest("00000000-0000-4000-8000-000000000099", headAssetId,),),
+      "utf8",
+    );
+
+    const manifest = await createAsset({
+      database: db,
+      uploadDir,
+      input: {
+        ownerId: OWNER_USER,
+        filename: "rig-missing-part.json",
+        mimeType: "application/json",
+        assetType: AssetType.Other,
+        sizeBytes: buf.length,
+        buffer: buf,
+        dedupe: false,
+      },
+    },);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/rig`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ manifestAssetId: manifest.asset.id, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error?: string };
+    expect(body.error ?? "",).toContain("missing asset",);
+  });
+
+  test("PUT rejects when referenced part asset is non-image", async () => {
+    const app = makeApp(db, config, OWNER_USER, "user",);
+    const notImageBuf = Buffer.from(JSON.stringify({ nope: true, },), "utf8",);
+    const notImage = await createAsset({
+      database: db,
+      uploadDir,
+      input: {
+        ownerId: OWNER_USER,
+        filename: "not-image.json",
+        mimeType: "application/json",
+        assetType: AssetType.Other,
+        sizeBytes: notImageBuf.length,
+        buffer: notImageBuf,
+        dedupe: false,
+      },
+    },);
+
+    const buf = Buffer.from(JSON.stringify(validManifest(notImage.asset.id, headAssetId,),), "utf8",);
+    const manifest = await createAsset({
+      database: db,
+      uploadDir,
+      input: {
+        ownerId: OWNER_USER,
+        filename: "rig-non-image-part.json",
+        mimeType: "application/json",
+        assetType: AssetType.Other,
+        sizeBytes: buf.length,
+        buffer: buf,
+        dedupe: false,
+      },
+    },);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/rig`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ manifestAssetId: manifest.asset.id, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error?: string };
+    expect(body.error ?? "",).toContain("non-image",);
+  });
+
+  test("PUT rejects when referenced part asset belongs to another owner", async () => {
+    const app = makeApp(db, config, OWNER_USER, "user",);
+    const foreign = await makeImageAsset(db, uploadDir, OTHER_USER, "foreign.png",);
+    const buf = Buffer.from(JSON.stringify(validManifest(foreign.id, headAssetId,),), "utf8",);
+    const manifest = await createAsset({
+      database: db,
+      uploadDir,
+      input: {
+        ownerId: OWNER_USER,
+        filename: "rig-foreign-part.json",
+        mimeType: "application/json",
+        assetType: AssetType.Other,
+        sizeBytes: buf.length,
+        buffer: buf,
+        dedupe: false,
+      },
+    },);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${OWNER}/rig`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ manifestAssetId: manifest.asset.id, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error?: string };
+    expect(body.error ?? "",).toContain("another user",);
   });
 
   test("PUT attaches valid manifest for owned actor", async () => {
@@ -256,7 +405,7 @@ describe("characterRigRoutes", () => {
     expect(body.rig,).toBeNull();
   });
 
-  test("PUT replaces previously attached manifest", async () => {
+  test("PUT rejects previously attached manifest when content is invalid", async () => {
     const app = makeApp(db, config, OWNER_USER, "user",);
     const first = await app.handle(
       new Request(`http://localhost/api/actors/${OWNER}/rig`, {
@@ -367,7 +516,11 @@ describe("characterRigRoutes", () => {
 
   test("PUT replacement leaves a single effective manifest link", async () => {
     const app = makeApp(db, config, OWNER_USER, "user",);
-    const altBuf = Buffer.from(JSON.stringify({ ...VALID_MANIFEST, name: "alt-rig", },), "utf8",);
+    const altBuf = Buffer.from(
+      JSON.stringify({ ...validManifest(bodyAssetId, headAssetId,), name: "alt-rig", },),
+      "utf8",
+    );
+
     const alt = await createAsset({
       database: db,
       uploadDir,

@@ -21,17 +21,19 @@ import { createTestDb, destroyTestDb, } from "../../../test-utils/create-test-db
 import { createTestActors, } from "../test-helpers";
 import { attachRigManifest, detachRigManifest, getAttachedRigManifest, getAttachedRigStatus, } from "./service";
 
-const VALID_MANIFEST = {
-  version: "rig-manifest/v1",
-  name: "test-rig",
-  baseSize: { w: 512, h: 512, },
-  parts: [
-    { id: "body", assetId: "part-body", z: 0, x: 0, y: 0, anchorX: 0.5, anchorY: 1, enabled: true, },
-    { id: "head", assetId: "part-head", z: 10, x: 10, y: -20, anchorX: 0.5, anchorY: 0.9, },
-  ],
-  poses: { idle: { enabled: { body: true, head: true, }, }, },
-  expressions: { happy: { head: { assetId: "part-head-happy", }, }, },
-};
+function validManifest(bodyAssetId: string, headAssetId: string,) {
+  return {
+    version: "rig-manifest/v1",
+    name: "test-rig",
+    baseSize: { w: 512, h: 512, },
+    parts: [
+      { id: "body", assetId: bodyAssetId, z: 0, x: 0, y: 0, anchorX: 0.5, anchorY: 1, enabled: true, },
+      { id: "head", assetId: headAssetId, z: 10, x: 10, y: -20, anchorX: 0.5, anchorY: 0.9, },
+    ],
+    poses: { idle: { enabled: { body: true, head: true, }, }, },
+    expressions: { happy: { head: { assetId: headAssetId, }, }, },
+  };
+}
 
 async function makeManifestAsset(
   db: Kysely<DB>,
@@ -58,12 +60,38 @@ async function makeManifestAsset(
   return created.asset;
 }
 
+async function makeImageAsset(
+  db: Kysely<DB>,
+  uploadDir: string,
+  ownerId: string,
+  filename: string,
+) {
+  const buf = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10,],);
+  const created = await createAsset({
+    database: db,
+    uploadDir,
+    input: {
+      ownerId,
+      filename,
+      mimeType: "image/png",
+      assetType: AssetType.Image,
+      sizeBytes: buf.length,
+      buffer: buf,
+      dedupe: false,
+    },
+  },);
+
+  return created.asset;
+}
+
 describe("rig manifest service", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
   let uploadDir: string;
   let actorId: string;
   let ownerId: string;
+  let bodyAssetId: string;
+  let headAssetId: string;
 
   beforeAll(async () => {
     ({ db, sqlite, } = await createTestDb());
@@ -74,6 +102,9 @@ describe("rig manifest service", () => {
     const actors = await createTestActors(db, "rig-actor-001",);
     actorId = actors.actorId;
     ownerId = actors.userId;
+
+    bodyAssetId = (await makeImageAsset(db, uploadDir, ownerId, "body.png",)).id;
+    headAssetId = (await makeImageAsset(db, uploadDir, ownerId, "head.png",)).id;
   },);
 
   afterAll(async () => {
@@ -82,7 +113,13 @@ describe("rig manifest service", () => {
   },);
 
   test("attach stores link and get returns manifest", async () => {
-    const asset = await makeManifestAsset(db, uploadDir, ownerId, VALID_MANIFEST, "rig-good.json",);
+    const asset = await makeManifestAsset(
+      db,
+      uploadDir,
+      ownerId,
+      validManifest(bodyAssetId, headAssetId,),
+      "rig-good.json",
+    );
 
     const attached = await attachRigManifest(db, actorId, asset, uploadDir,);
     expect(attached.ok,).toBe(true,);
@@ -103,7 +140,7 @@ describe("rig manifest service", () => {
       db,
       uploadDir,
       ownerId,
-      VALID_MANIFEST,
+      validManifest(bodyAssetId, headAssetId,),
       "rig-encrypted.json",
     );
 
@@ -146,12 +183,81 @@ describe("rig manifest service", () => {
     expect(badContentResult.error.code,).toBe("invalid_manifest",);
   });
 
+  test("attach rejects when a referenced part asset is missing", async () => {
+    const asset = await makeManifestAsset(
+      db,
+      uploadDir,
+      ownerId,
+      validManifest("00000000-0000-4000-8000-000000000099", headAssetId,),
+      "rig-missing-part.json",
+    );
+
+    const result = await attachRigManifest(db, actorId, asset, uploadDir,);
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { throw new Error("expected failure",); }
+    expect(result.error.code,).toBe("invalid_manifest",);
+    expect(result.error.message,).toContain("body",);
+    expect(result.error.message,).toContain("missing asset",);
+  });
+
+  test("attach rejects when referenced part asset is non-image", async () => {
+    const other = await makeManifestAsset(
+      db,
+      uploadDir,
+      ownerId,
+      { not: "an-image", },
+      "not-image.json",
+    );
+
+    const asset = await makeManifestAsset(
+      db,
+      uploadDir,
+      ownerId,
+      validManifest(other.id, headAssetId,),
+      "rig-non-image-part.json",
+    );
+
+    const result = await attachRigManifest(db, actorId, asset, uploadDir,);
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { throw new Error("expected failure",); }
+    expect(result.error.code,).toBe("invalid_manifest",);
+    expect(result.error.message,).toContain("non-image",);
+  });
+
+  test("attach rejects when referenced part asset belongs to another owner", async () => {
+    const otherUserId = "rig-other-user-001";
+    await db.insertInto("users",).values({
+      id: otherUserId,
+      username: "rigother",
+      display_name: "Rig Other",
+      secret_hash: "hash",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    const foreign = await makeImageAsset(db, uploadDir, otherUserId, "foreign.png",);
+    const asset = await makeManifestAsset(
+      db,
+      uploadDir,
+      ownerId,
+      validManifest(foreign.id, headAssetId,),
+      "rig-foreign-part.json",
+    );
+
+    const result = await attachRigManifest(db, actorId, asset, uploadDir,);
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { throw new Error("expected failure",); }
+    expect(result.error.code,).toBe("invalid_manifest",);
+    expect(result.error.message,).toContain("another user",);
+  });
+
   test("get returns null when manifest file missing/invalid (fail-safe)", async () => {
     const asset = await makeManifestAsset(
       db,
       uploadDir,
       ownerId,
-      { ...VALID_MANIFEST, name: "fragile", },
+      { ...validManifest(bodyAssetId, headAssetId,), name: "fragile", },
       "rig-fragile.json",
     );
 
@@ -179,11 +285,13 @@ describe("rig manifest service", () => {
 
   test("status reports invalid manifest with reason and manifestAssetId", async () => {
     const actor = await createTestActors(db, "rig-actor-invalid-status",);
+    const partA = await makeImageAsset(db, uploadDir, actor.userId, "status-a.png",);
+    const partB = await makeImageAsset(db, uploadDir, actor.userId, "status-b.png",);
     const asset = await makeManifestAsset(
       db,
       uploadDir,
       actor.userId,
-      { ...VALID_MANIFEST, name: "broken-status", },
+      { ...validManifest(partA.id, partB.id,), name: "broken-status", },
       "rig-broken-status.json",
     );
 
@@ -239,11 +347,13 @@ describe("rig manifest service", () => {
     const actor = await createTestActors(db, "rig-actor-detach",);
     expect(await detachRigManifest(db, actor.actorId,),).toBe(false,);
 
+    const partA = await makeImageAsset(db, uploadDir, actor.userId, "detach-a.png",);
+    const partB = await makeImageAsset(db, uploadDir, actor.userId, "detach-b.png",);
     const asset = await makeManifestAsset(
       db,
       uploadDir,
       actor.userId,
-      VALID_MANIFEST,
+      validManifest(partA.id, partB.id,),
       "rig-detach.json",
     );
 
@@ -257,11 +367,13 @@ describe("rig manifest service", () => {
 
   test("attach replaces previous rig link for actor (single effective)", async () => {
     const actor = await createTestActors(db, "rig-actor-replace",);
+    const partA = await makeImageAsset(db, uploadDir, actor.userId, "replace-a.png",);
+    const partB = await makeImageAsset(db, uploadDir, actor.userId, "replace-b.png",);
     const first = await makeManifestAsset(
       db,
       uploadDir,
       actor.userId,
-      { ...VALID_MANIFEST, name: "first", },
+      { ...validManifest(partA.id, partB.id,), name: "first", },
       "rig-first.json",
     );
 
@@ -269,7 +381,7 @@ describe("rig manifest service", () => {
       db,
       uploadDir,
       actor.userId,
-      { ...VALID_MANIFEST, name: "second", },
+      { ...validManifest(partA.id, partB.id,), name: "second", },
       "rig-second.json",
     );
 

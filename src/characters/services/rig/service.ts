@@ -12,7 +12,7 @@
 import type { Kysely, } from "kysely";
 import { getAsset, getAssetFilePath, linkAsset, } from "../../../assets/service";
 import type { AssetRecord, } from "../../../assets/service";
-import { AssetLinkEntity, } from "../../../db/enums-content";
+import { AssetLinkEntity, AssetType, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
 import { safeJsonParse, } from "../../../utils";
 import type { AttachedRig, AttachedRigStatus, RigManifestV1, } from "./types";
@@ -164,6 +164,65 @@ export async function attachRigManifest(
 ): Promise<RigServiceResult<AttachedRig>> {
   const parsed = await parseManifestAssetRecord(manifestAsset, uploadDir,);
   if (!parsed.ok) { return parsed; }
+
+  const seen = new Map<string, (AssetRecord & { archived_at?: string | null }) | null>();
+  for (const part of parsed.value.parts) {
+    let ref = seen.get(part.assetId,);
+    if (ref === undefined) {
+      ref = (await getAsset(database, part.assetId,)) as (AssetRecord & { archived_at?: string | null }) | null;
+      seen.set(part.assetId, ref,);
+    }
+
+    if (!ref) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_manifest",
+          message: `Rig part ${part.id} references missing asset ${part.assetId}`,
+        },
+      };
+    }
+
+    if (ref.owner_id !== manifestAsset.owner_id) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_manifest",
+          message: `Rig part ${part.id} references asset owned by another user (${part.assetId})`,
+        },
+      };
+    }
+
+    if (ref.asset_type !== AssetType.Image) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_manifest",
+          message: `Rig part ${part.id} references non-image asset (${part.assetId})`,
+        },
+      };
+    }
+
+    if (ref.archived_at != null) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_manifest",
+          message: `Rig part ${part.id} references archived asset (${part.assetId})`,
+        },
+      };
+    }
+
+    if (isEncryptedAssetLike(ref,)) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_manifest",
+          message: `Rig part ${part.id} references encrypted asset (${part.assetId})`,
+        },
+      };
+    }
+  }
 
   // Replace existing manifest link for this actor.
   await database
