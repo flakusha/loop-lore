@@ -240,6 +240,35 @@ describe("authPublicRoutes login + demo-login", () => {
     expect(row?.email,).toBe("bob@example.com",);
   });
 
+  test("register with a duplicate email is rejected deterministically", async () => {
+    const first = await publicApp().handle(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", },
+        body: "username=carol&password=secret123&email=carol@example.com",
+      },),
+    );
+
+    expect(first.status,).toBe(200,);
+
+    const second = await publicApp().handle(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", },
+        body: "username=carol2&password=secret123&email=carol@example.com",
+      },),
+    );
+
+    expect(await second.text(),).toContain("Email already in use.",);
+    const rows = await db
+      .selectFrom("users",)
+      .select("id",)
+      .where("email", "=", "carol@example.com",)
+      .execute();
+
+    expect(rows.length,).toBe(1,);
+  });
+
   test("demo-login mints a solo session through the route", async () => {
     const res = await publicApp().handle(
       new Request("http://localhost/api/demo-login", { method: "POST", },),

@@ -266,6 +266,16 @@ async function handleRegister(
   } catch (error) {
     // Transactional rollback must not cost the IP a budget slot.
     limiter.refund(ip,);
+    // The email unique index (067) is the arbiter for duplicate emails:
+    // surface it as a clean conflict instead of an uncaught 500.
+    if (
+      email &&
+      error instanceof Error &&
+      /uq_users_email|users\.email/i.test(error.message,)
+    ) {
+      return errorResponse(request, HttpStatus.Conflict, "auth.emailTaken", t, "Email already in use.",);
+    }
+
     throw error;
   }
 

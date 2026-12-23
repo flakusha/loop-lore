@@ -69,6 +69,7 @@ import * as m62 from "./063_selected_swipe_index";
 import * as m63 from "./064_npc_action_events";
 import * as m64 from "./065_hot_path_queue_and_message_indexes";
 import * as m65 from "./066_plan_item_due_priority_recurrence";
+import * as m66 from "./067_user_email_unique";
 
 /** Migration name (filename without .ts) -> module, in declared order. Static list so compiled bundles need no directory scan. Add entries when adding migration files. */
 export const schemaMigrations: Record<string, Migration> = {
@@ -138,4 +139,5 @@ export const schemaMigrations: Record<string, Migration> = {
   "064_npc_action_events": m63,
   "065_hot_path_queue_and_message_indexes": m64,
   "066_plan_item_due_priority_recurrence": m65,
+  "067_user_email_unique": m66,
 };
