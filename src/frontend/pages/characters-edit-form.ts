@@ -265,7 +265,14 @@ const focalDirty = new Set<string>();
 
 type RigManifestLike = { baseSize?: { w?: number; h?: number }; parts?: unknown };
 type RigRefLike = { manifestAssetId?: string; manifest?: RigManifestLike };
+type RigStatusLike = "ok" | "missing" | "invalid";
 
+type RigGetLike = {
+  rig?: RigRefLike | null;
+  rigStatus?: RigStatusLike;
+  manifestAssetId?: string;
+  rigError?: string;
+};
 function errorMessage(data: unknown, fallback: string,): string {
   if (data && typeof data === "object") {
     const rec = data as Record<string, unknown>;
@@ -276,13 +283,35 @@ function errorMessage(data: unknown, fallback: string,): string {
   return fallback;
 }
 
-async function fetchRig(actorId: string,): Promise<RigRefLike | null> {
+function rigStatusText(data: RigGetLike | null,): string {
+  if (!data) { return "Manifest: None"; }
+  if (data.rigStatus === "invalid") {
+    const reason = typeof data.rigError === "string" && data.rigError ? data.rigError : "Unknown error";
+    const id = typeof data.manifestAssetId === "string" && data.manifestAssetId ? data.manifestAssetId : "";
+    return id ? `Rig manifest invalid: ${reason} (${id})` : `Rig manifest invalid: ${reason}`;
+  }
+
+  if (data.rigStatus === "ok" && data.rig && typeof data.rig === "object") {
+    const id = typeof data.rig.manifestAssetId === "string" ? data.rig.manifestAssetId : "";
+    const name = typeof (data.rig.manifest as { name?: unknown } | undefined)?.name === "string"
+      ? String((data.rig.manifest as { name?: string }).name,)
+      : "";
+
+    if (id) { return `Manifest: ${name || id} (${id})`; }
+  }
+
+  return "Manifest: None";
+}
+
+function setRigStatusText(text: string,): void {
+  const status = document.getElementById("char-rig-status",);
+  if (status) { status.textContent = text; }
+}
+async function fetchRig(actorId: string,): Promise<RigGetLike> {
   const res = await feFetch(`/api/v1/actors/${actorId}/rig`,);
   const data: unknown = await safeResponseJson(res,);
   if (!res.ok || !data || typeof data !== "object") { throw new Error(errorMessage(data, "Failed to load rig",),); }
-  const rig = (data as { rig?: unknown }).rig;
-  if (!rig || typeof rig !== "object") { return null; }
-  return rig as RigRefLike;
+  return data as RigGetLike;
 }
 
 function loadImage(url: string,): Promise<HTMLImageElement> {
@@ -295,7 +324,14 @@ function loadImage(url: string,): Promise<HTMLImageElement> {
 }
 
 async function renderRigToCanvas(actorId: string,): Promise<{ canvas: HTMLCanvasElement; manifestAssetId: string }> {
-  const rig = await fetchRig(actorId,);
+  const data = await fetchRig(actorId,);
+  if (data.rigStatus === "invalid") {
+    const reason = typeof data.rigError === "string" && data.rigError ? data.rigError : "Unknown error";
+    setRigStatusText(rigStatusText(data,),);
+    throw new Error(`Rig manifest invalid: ${reason}`,);
+  }
+
+  const rig = data.rig;
   const manifest = rig?.manifest;
   if (!manifest) { throw new Error("No rig manifest attached",); }
   const validManifest = manifest as RigManifestV1; // server-validated on attach
@@ -316,6 +352,7 @@ async function renderRigToCanvas(actorId: string,): Promise<{ canvas: HTMLCanvas
   }
 
   canvas.style.display = "block";
+  setRigStatusText(rigStatusText(data,),);
   return { canvas, manifestAssetId: String(rig.manifestAssetId ?? "",), };
 }
 

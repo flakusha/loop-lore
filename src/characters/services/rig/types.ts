@@ -61,3 +61,8 @@ export interface AttachedRig {
   manifestAssetId: string;
   manifest: RigManifestV1;
 }
+
+export type AttachedRigStatus =
+  | { status: "ok"; rig: AttachedRig }
+  | { status: "missing"; rig: null }
+  | { status: "invalid"; rig: null; manifestAssetId: string; error: string };

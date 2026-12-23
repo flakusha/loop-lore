@@ -64,13 +64,25 @@ async function loadCharacterRig(modal: HTMLElement, actorId: string,): Promise<v
   try {
     const resp = await feFetch(`/api/v1/actors/${encodeURIComponent(actorId,)}/rig`,);
     const data = await safeResponseJson(resp,) as
-      | { rig?: { manifestAssetId?: string; manifest?: { name?: string } | null } | null }
+      | {
+        rig?: { manifestAssetId?: string; manifest?: { name?: string } | null } | null;
+        rigStatus?: "ok" | "missing" | "invalid";
+        rigError?: string;
+      }
       | null;
+
+    if (data?.rigStatus === "invalid") {
+      const reason = typeof data.rigError === "string" && data.rigError ? data.rigError : "invalid manifest";
+      summary.textContent = `Rig: invalid manifest (${reason})`;
+      return;
+    }
+
     const rig = data?.rig ?? null;
     if (!rig) {
       summary.textContent = "No rig attached";
       return;
     }
+
     const name = (typeof rig.manifest?.name === "string" && rig.manifest.name) || rig.manifestAssetId;
     summary.textContent = name ? `Rig: ${name}` : "Rig attached";
   } catch {

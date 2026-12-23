@@ -12,7 +12,7 @@ import { requireAssetOwner, } from "../assets/controller";
 import {
   attachRigManifest,
   detachRigManifest,
-  getAttachedRigManifest,
+  getAttachedRigStatus,
   type RigServiceError,
 } from "../characters/services/rig";
 import { ActorIdParams, ErrorResponse, } from "../validation/schemas";
@@ -31,6 +31,9 @@ const RigManifestRef = t.Object({
 
 const RigGetResponse = t.Object({
   rig: t.Union([RigManifestRef, t.Null(),],),
+  rigStatus: t.Union([t.Literal("ok",), t.Literal("missing",), t.Literal("invalid",),],),
+  manifestAssetId: t.Optional(t.String(),),
+  rigError: t.Optional(t.String(),),
 },);
 
 function rigErrorResponse(err: RigServiceError,): Response {
@@ -39,6 +42,7 @@ function rigErrorResponse(err: RigServiceError,): Response {
     : err.code === "io_error"
     ? HttpStatus.InternalServerError
     : HttpStatus.BadRequest;
+
   return jsonError({ message: err.message, status, },);
 }
 
@@ -60,8 +64,21 @@ export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
         const userId = await requireActorAccess(ctx, database,);
         if (userId instanceof Response) { return userId; }
 
-        const rig = await getAttachedRigManifest(database, ctx.params.actorId, uploadDir,);
-        return jsonResponse({ rig, },);
+        const status = await getAttachedRigStatus(database, ctx.params.actorId, uploadDir,);
+        if (status.status === "ok") {
+          return jsonResponse({ rig: status.rig, rigStatus: "ok", manifestAssetId: status.rig.manifestAssetId, },);
+        }
+
+        if (status.status === "invalid") {
+          return jsonResponse({
+            rig: null,
+            rigStatus: "invalid",
+            manifestAssetId: status.manifestAssetId,
+            rigError: status.error,
+          },);
+        }
+
+        return jsonResponse({ rig: null, rigStatus: "missing", },);
       },
       {
         params: ActorIdParams,
@@ -90,7 +107,11 @@ export function characterRigRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
         const attached = await attachRigManifest(database, ctx.params.actorId, ownedAsset, uploadDir,);
         if (!attached.ok) { return rigErrorResponse(attached.error,); }
 
-        return jsonResponse({ rig: attached.value, },);
+        return jsonResponse({
+          rig: attached.value,
+          rigStatus: "ok",
+          manifestAssetId: attached.value.manifestAssetId,
+        },);
       },
       {
         params: ActorIdParams,

@@ -15,7 +15,7 @@ import type { AssetRecord, } from "../../../assets/service";
 import { AssetLinkEntity, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
 import { safeJsonParse, } from "../../../utils";
-import type { AttachedRig, RigManifestV1, } from "./types";
+import type { AttachedRig, AttachedRigStatus, RigManifestV1, } from "./types";
 import { parseRigManifest, } from "./validate";
 
 export const RIG_MANIFEST_LABEL = "rig_manifest";
@@ -84,6 +84,48 @@ async function parseManifestAssetById(
 }
 
 /**
+ * Read the attached rig manifest status for an actor.
+ *
+ * Invalid/missing manifest data is reported explicitly so callers can
+ * distinguish "no rig" from "rig link exists but manifest is broken".
+ *
+ * @param database - Database handle
+ * @param actorId - Actor id
+ * @param uploadDir - Asset upload directory
+ * @returns Attached rig status
+ */
+export async function getAttachedRigStatus(
+  database: Kysely<DB>,
+  actorId: string,
+  uploadDir: string,
+): Promise<AttachedRigStatus> {
+  const link = await database
+    .selectFrom("asset_links",)
+    .select(["asset_id",],)
+    .where("entity_type", "=", AssetLinkEntity.Actor,)
+    .where("entity_id", "=", actorId,)
+    .where("label", "=", RIG_MANIFEST_LABEL,)
+    .where("archived_at", "is", null,)
+    .orderBy("sort_order", "asc",)
+    .orderBy("created_at", "asc",)
+    .executeTakeFirst();
+
+  if (!link) { return { status: "missing", rig: null, }; }
+
+  const parsed = await parseManifestAssetById(database, link.asset_id, uploadDir,);
+  if (!parsed.ok) {
+    return {
+      status: "invalid",
+      rig: null,
+      manifestAssetId: link.asset_id,
+      error: parsed.error.message,
+    };
+  }
+
+  return { status: "ok", rig: { manifestAssetId: link.asset_id, manifest: parsed.value, }, };
+}
+
+/**
  * Read the attached rig manifest for an actor.
  *
  * Invalid/missing manifest data fails safe to null.
@@ -98,23 +140,8 @@ export async function getAttachedRigManifest(
   actorId: string,
   uploadDir: string,
 ): Promise<AttachedRig | null> {
-  const link = await database
-    .selectFrom("asset_links",)
-    .select(["asset_id",],)
-    .where("entity_type", "=", AssetLinkEntity.Actor,)
-    .where("entity_id", "=", actorId,)
-    .where("label", "=", RIG_MANIFEST_LABEL,)
-    .where("archived_at", "is", null,)
-    .orderBy("sort_order", "asc",)
-    .orderBy("created_at", "asc",)
-    .executeTakeFirst();
-
-  if (!link) { return null; }
-
-  const parsed = await parseManifestAssetById(database, link.asset_id, uploadDir,);
-  if (!parsed.ok) { return null; }
-
-  return { manifestAssetId: link.asset_id, manifest: parsed.value, };
+  const status = await getAttachedRigStatus(database, actorId, uploadDir,);
+  return status.status === "ok" ? status.rig : null;
 }
 
 /**

@@ -19,7 +19,7 @@ import { AssetType, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
 import { createTestDb, destroyTestDb, } from "../../../test-utils/create-test-db";
 import { createTestActors, } from "../test-helpers";
-import { attachRigManifest, detachRigManifest, getAttachedRigManifest, } from "./service";
+import { attachRigManifest, detachRigManifest, getAttachedRigManifest, getAttachedRigStatus, } from "./service";
 
 const VALID_MANIFEST = {
   version: "rig-manifest/v1",
@@ -175,6 +175,64 @@ describe("rig manifest service", () => {
 
     // restore so we don't leave a missing-file asset behind in shared state
     await Bun.write(filePath, original,);
+  });
+
+  test("status reports invalid manifest with reason and manifestAssetId", async () => {
+    const actor = await createTestActors(db, "rig-actor-invalid-status",);
+    const asset = await makeManifestAsset(
+      db,
+      uploadDir,
+      actor.userId,
+      { ...VALID_MANIFEST, name: "broken-status", },
+      "rig-broken-status.json",
+    );
+
+    const attached = await attachRigManifest(db, actor.actorId, asset, uploadDir,);
+    expect(attached.ok,).toBe(true,);
+
+    const row = await db
+      .selectFrom("assets",)
+      .select(["storage_path",],)
+      .where("id", "=", asset.id,)
+      .executeTakeFirstOrThrow();
+
+    const filePath = join(uploadDir, row.storage_path,);
+    const original = await Bun.file(filePath,).text();
+
+    await Bun.write(filePath, "{broken",);
+    const invalidJson = await getAttachedRigStatus(db, actor.actorId, uploadDir,);
+    expect(invalidJson,).toEqual({
+      status: "invalid",
+      rig: null,
+      manifestAssetId: asset.id,
+      error: "Manifest asset is not valid JSON",
+    },);
+
+    await Bun.write(filePath, JSON.stringify({ version: "rig-manifest/v2", parts: [], },),);
+    const invalidSchema = await getAttachedRigStatus(db, actor.actorId, uploadDir,);
+    expect(invalidSchema.status,).toBe("invalid",);
+    if (invalidSchema.status !== "invalid") { throw new Error("expected invalid",); }
+    expect(invalidSchema.manifestAssetId,).toBe(asset.id,);
+    expect(invalidSchema.error,).toContain("version",);
+
+    rmSync(filePath, { force: true, },);
+    const missingFile = await getAttachedRigStatus(db, actor.actorId, uploadDir,);
+    expect(missingFile,).toEqual({
+      status: "invalid",
+      rig: null,
+      manifestAssetId: asset.id,
+      error: "Manifest asset file is missing",
+    },);
+
+    await Bun.write(filePath, original,);
+  });
+
+  test("status reports missing when no rig attached", async () => {
+    const actor = await createTestActors(db, "rig-actor-missing-status",);
+    expect(await getAttachedRigStatus(db, actor.actorId, uploadDir,),).toEqual({
+      status: "missing",
+      rig: null,
+    },);
   });
 
   test("detach removes link / returns false when absent", async () => {

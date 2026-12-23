@@ -85,6 +85,7 @@ describe("characterRigRoutes", () => {
         buffer: goodBuf,
       },
     },);
+
     manifestAssetId = good.asset.id;
 
     const badBuf = Buffer.from(JSON.stringify({ version: "rig-manifest/v2", parts: [], },), "utf8",);
@@ -100,6 +101,7 @@ describe("characterRigRoutes", () => {
         buffer: badBuf,
       },
     },);
+
     badManifestAssetId = bad.asset.id;
 
     const otherBuf = Buffer.from(JSON.stringify(VALID_MANIFEST,), "utf8",);
@@ -115,6 +117,7 @@ describe("characterRigRoutes", () => {
         buffer: otherBuf,
       },
     },);
+
     otherUserAssetId = other.asset.id;
   },);
 
@@ -128,8 +131,9 @@ describe("characterRigRoutes", () => {
     const app = makeApp(db, config, OWNER_USER, "user",);
     const res = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/rig`,),);
     expect(res.status,).toBe(200,);
-    const body = await res.json() as { rig: null };
+    const body = await res.json() as { rig: null; rigStatus: string };
     expect(body.rig,).toBeNull();
+    expect(body.rigStatus,).toBe("missing",);
   });
 
   test("GET returns 401 without auth", async () => {
@@ -153,6 +157,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId: badManifestAssetId, },),
       },),
     );
+
     expect(res.status,).toBe(400,);
     const body = await res.json() as { error?: string };
     expect(body.error ?? "",).toContain("version",);
@@ -167,6 +172,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId: otherUserAssetId, },),
       },),
     );
+
     expect(res.status,).toBe(404,);
   });
 
@@ -186,6 +192,7 @@ describe("characterRigRoutes", () => {
         dedupe: false,
       },
     },);
+
     await db.updateTable("assets",).set({ encryption_tier: "chat", encrypted_key_id: "test-key-1", },)
       .where("id", "=", enc.asset.id,).execute();
 
@@ -196,6 +203,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId: enc.asset.id, },),
       },),
     );
+
     expect(res.status,).toBe(400,);
     const body = await res.json() as { error?: string };
     expect(body.error ?? "",).toContain("Encrypted",);
@@ -210,6 +218,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(res.status,).toBe(200,);
     const body = await res.json() as { rig: { manifestAssetId: string; manifest: { version: string; name?: string } } };
     expect(body.rig.manifestAssetId,).toBe(manifestAssetId,);
@@ -221,9 +230,16 @@ describe("characterRigRoutes", () => {
     const app = makeApp(db, config, OWNER_USER, "user",);
     const res = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/rig`,),);
     expect(res.status,).toBe(200,);
-    const body = await res.json() as { rig: { manifestAssetId: string; manifest: { parts: unknown[] } } | null };
+    const body = await res.json() as {
+      rig: { manifestAssetId: string; manifest: { parts: unknown[] } } | null;
+      rigStatus: string;
+      manifestAssetId?: string;
+    };
+
     expect(body.rig?.manifestAssetId,).toBe(manifestAssetId,);
     expect(body.rig?.manifest.parts,).toHaveLength(2,);
+    expect(body.rigStatus,).toBe("ok",);
+    expect(body.manifestAssetId,).toBe(manifestAssetId,);
   });
 
   test("DELETE detaches rig", async () => {
@@ -249,6 +265,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId: badManifestAssetId, },),
       },),
     );
+
     // bad manifest should not replace anything
     expect(first.status,).toBe(400,);
 
@@ -259,6 +276,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(attach.status,).toBe(200,);
 
     // attach same again (idempotent replace)
@@ -269,6 +287,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(attach2.status,).toBe(200,);
     const body = await attach2.json() as { rig: { manifestAssetId: string } };
     expect(body.rig.manifestAssetId,).toBe(manifestAssetId,);
@@ -291,10 +310,12 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(attach.status,).toBe(200,);
 
     const row = await db.selectFrom("assets",).select(["storage_path",],).where("id", "=", manifestAssetId,)
       .executeTakeFirst();
+
     expect(row?.storage_path,).toBeTruthy();
     const filePath = join(uploadDir, row!.storage_path,);
     const original = await Bun.file(filePath,).text();
@@ -302,8 +323,11 @@ describe("characterRigRoutes", () => {
 
     const res = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/rig`,),);
     expect(res.status,).toBe(200,);
-    const body = await res.json() as { rig: null };
+    const body = await res.json() as { rig: null; rigStatus: string; manifestAssetId?: string; rigError?: string };
     expect(body.rig,).toBeNull();
+    expect(body.rigStatus,).toBe("invalid",);
+    expect(body.manifestAssetId,).toBe(manifestAssetId,);
+    expect(body.rigError,).toContain("not valid JSON",);
 
     await Bun.write(filePath, original,);
   });
@@ -317,10 +341,12 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(attach.status,).toBe(200,);
 
     const row = await db.selectFrom("assets",).select(["storage_path",],).where("id", "=", manifestAssetId,)
       .executeTakeFirst();
+
     expect(row?.storage_path,).toBeTruthy();
     const filePath = join(uploadDir, row!.storage_path,);
     const original = await Bun.file(filePath,).text();
@@ -329,8 +355,11 @@ describe("characterRigRoutes", () => {
     try {
       const res = await app.handle(new Request(`http://localhost/api/actors/${OWNER}/rig`,),);
       expect(res.status,).toBe(200,);
-      const body = await res.json() as { rig: null };
+      const body = await res.json() as { rig: null; rigStatus: string; manifestAssetId?: string; rigError?: string };
       expect(body.rig,).toBeNull();
+      expect(body.rigStatus,).toBe("invalid",);
+      expect(body.manifestAssetId,).toBe(manifestAssetId,);
+      expect(body.rigError,).toContain("missing",);
     } finally {
       await Bun.write(filePath, original,);
     }
@@ -360,6 +389,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId, },),
       },),
     );
+
     expect(attachFirst.status,).toBe(200,);
 
     const attachAlt = await app.handle(
@@ -369,6 +399,7 @@ describe("characterRigRoutes", () => {
         body: JSON.stringify({ manifestAssetId: alt.asset.id, },),
       },),
     );
+
     expect(attachAlt.status,).toBe(200,);
 
     const links = await db
@@ -379,6 +410,7 @@ describe("characterRigRoutes", () => {
       .where("label", "=", "rig_manifest",)
       .where("archived_at", "is", null,)
       .execute();
+
     expect(links,).toHaveLength(1,);
     expect(links[0]?.asset_id,).toBe(alt.asset.id,);
 

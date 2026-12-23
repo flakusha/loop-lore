@@ -126,6 +126,10 @@ export interface EditFormValues {
   rigManifestAssetId: string;
   /** Display name for attached rig manifest, or empty. */
   rigManifestName: string;
+  /** Attached rig status for initial render (defaults to missing/ok by presence). */
+  rigStatus?: "ok" | "missing" | "invalid";
+  /** Human-readable invalid-rig reason for initial render. */
+  rigError?: string;
   /** 5-tier NSFW content rating (sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme). */
   contentRating: string;
   /** Natural-language voice direction stored in actors.settings. */
@@ -177,10 +181,16 @@ ${avatarFocusSection(v,)}
     escapeAttr(v.rigManifestAssetId,)
   }" style="border:1px solid var(--border-default);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-4)">
           <label class="form-label">Rig (experimental)</label>
-          <p class="form-hint" id="char-rig-status">Manifest: ${
-    v.rigManifestAssetId
-      ? `${escapeHtml(v.rigManifestName || v.rigManifestAssetId,)} (${escapeHtml(v.rigManifestAssetId,)})`
-      : "None"
+          <p class="form-hint" id="char-rig-status">${
+    v.rigStatus === "invalid"
+      ? `Rig manifest invalid: ${escapeHtml(v.rigError || "Unknown error",)}${
+        v.rigManifestAssetId ? ` (${escapeHtml(v.rigManifestAssetId,)})` : ""
+      }`
+      : `Manifest: ${
+        v.rigManifestAssetId
+          ? `${escapeHtml(v.rigManifestName || v.rigManifestAssetId,)} (${escapeHtml(v.rigManifestAssetId,)})`
+          : "None"
+      }`
   }</p>
           <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2)">
             <button type="button" class="btn btn-secondary btn-sm" data-testid="rig-attach-btn" x-on:click="window.attachRigManifest('${
@@ -319,6 +329,9 @@ ${panelsSection(v.characterId, loadPanelBody, escapeAttr,)}
     escapeAttr(v.characterId,)
   }'); }
           if (typeof globalThis.loadProactiveConfig === 'function') { await globalThis.loadProactiveConfig('${
+    escapeAttr(v.characterId,)
+  }'); }
+          if (typeof globalThis.refreshRigStatus === 'function') { await globalThis.refreshRigStatus('${
     escapeAttr(v.characterId,)
   }'); }
         })();
