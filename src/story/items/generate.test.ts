@@ -15,13 +15,13 @@ import { insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import { validateItemPower, } from "./balance";
 import {
-  createSeededRng,
   generateAndPersistItems,
   generateItemDefinitions,
   ItemGenerationError,
   ItemTemplateNotFoundError,
   ItemTemplateWorldMismatchError,
 } from "./generate";
+import { createSeededRng, } from "./generation-rules";
 import type { ItemState, } from "./types";
 
 const POOL: ItemTemplate[] = [

@@ -49,7 +49,6 @@ export type { ItemPowerBudget, ItemPowerResult, } from "./balance";
 export { InvalidItemEffectsError, } from "./effects";
 export type { ItemEffect, } from "./effects";
 export {
-  createSeededRng,
   generateAndPersistItems,
   generateItemDefinitions,
   ItemGenerationError,
@@ -57,6 +56,7 @@ export {
   ItemTemplateWorldMismatchError,
 } from "./generate";
 export type { GeneratedItem, GeneratedItemMeta, GenerateItemsInput, } from "./generate";
+export { createSeededRng, } from "./generation-rules";
 export { DuplicateItemDefinitionError, ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
 
 export type {
