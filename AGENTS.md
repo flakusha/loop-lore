@@ -98,6 +98,8 @@ See `.agents/references/recommendations.md` and `.agents/references/banned-patte
 - All mutating work happens in an isolated worktree under `tree/` and flows through `giwt` (`giwt new`, `giwt commit-wt`, `giwt rebase`, `giwt finalize`, etc.). Use the pinned giwt entrypoints (`bun run ...` or `bun node_modules/giwt/src/cli.ts ...`) when version pin matters.
 - If a `giwt`/tooling command fails, **stop and report the failure**. Do not bypass with raw git.
 - **GPG signing is required.** Never disable/bypass signing (`commit.gpgsign=false`, no-sign flags, etc.). If signing/pinentry fails, stop and report; warm the agent with `giwt gpg-unlock` when appropriate.
+- **`ctx_patch`/`ctx_read` paths must be ABSOLUTE when working in a worktree.** The lean-ctx server resolves relative paths against its own root (the dev checkout) and a bash `cd` never changes that root — relative paths silently edit dev. Shell- or hook-expanded paths (`~`, `$PWD`) are NOT absolute; type the full `tree/<name>/...` path.
+- After your first edit in a session, run `git status --short` in the dev checkout; if it lists your files, you leaked: restore dev byte-identical, redo the edit with absolute paths, and report the incident.
 
 ## Verification Before "Done"
 
