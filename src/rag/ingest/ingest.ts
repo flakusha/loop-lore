@@ -9,9 +9,11 @@
  * 2. Short-circuit when the stored hash already matches (no writes at all).
  * 3. Chunk and embed OUTSIDE the transaction, so a failed embedding call
  *    leaves the previous stored version untouched.
- * 4. In one transaction: upsert the document, delete its old chunks
+ * 4. In short transactions (one upsert, then chunk batches, then the
+ *    ready flip): upsert the document as `indexing`, delete its old chunks
  *    (cascading embeddings and FTS rows), insert the new chunks and their
- *    vectors, then record counts.
+ *    vectors in batches, then flip the document to `ready`. Retrieval only
+ *    sees `ready` documents, so a failed batch never exposes partial chunks.
  *
  * Document ids derive from source identity and chunk ids from document +
  * index + content hash, so reruns are deterministic and idempotent.
@@ -30,6 +32,9 @@ const encoder = new TextEncoder();
 
 // ponytail: 2000-chunk/doc budget constant (RQ-5); move to the F4 `rag` config section when it lands.
 export const MAX_INGEST_CHUNKS_PER_DOC = 2000;
+
+/** Chunks per write transaction during ingest (multi-row inserts). */
+export const INGEST_TXN_BATCH = 256;
 
 /**
  * @param reason
@@ -113,91 +118,126 @@ export async function ingestRagDocument(
 
   const now = Math.floor(Date.now() / 1000,);
   const tokenCount = chunks.reduce((sum, chunk,) => sum + chunk.tokenEstimate, 0,);
-  const embeddingIds: string[] = [];
+  const byteSize = encoder.encode(text,).length;
 
-  await db.transaction().execute(async (trx,) => {
-    await trx
-      .insertInto("rag_documents",)
-      .values({
-        id: documentId,
-        source_kind: input.sourceKind,
-        source_id: sourceId,
-        source_uri: input.sourceUri ?? null,
-        title: input.title ?? null,
-        content_hash: contentHash,
-        mime_type: input.mimeType ?? null,
-        byte_size: encoder.encode(text,).length,
-        scope_user_id: input.scope?.userId ?? null,
-        scope_world_id: input.scope?.worldId ?? null,
-        scope_chat_id: input.scope?.chatId ?? null,
-        status: "ready",
-        chunk_count: chunks.length,
-        token_count: tokenCount,
-        meta_json: jsonStringifyOr(input.meta ?? {},),
+  // Prebuild every row (validating every vector) before opening a write
+  // transaction, so a bad embedding never leaves a half-replaced document.
+  const chunkRows = chunks.map((chunk,) => {
+    const chunkHash = hashText(chunk.content,);
+    return {
+      id: `ragchunk_${hashText(`${documentId}\u0000${chunk.index}\u0000${chunkHash}`,)}`,
+      document_id: documentId,
+      chunk_index: chunk.index,
+      content: chunk.content,
+      content_hash: chunkHash,
+      token_estimate: chunk.tokenEstimate,
+      start_offset: chunk.startOffset,
+      end_offset: chunk.endOffset,
+      created_at: now,
+    };
+  },);
+
+  const embeddingRows = storeEmbeddings
+    ? chunks.map((chunk, i,) => {
+      const vector = vectors[chunk.index];
+      if (!vector) { throw new Error(`Missing embedding for chunk ${chunk.index}.`,); }
+      const sized = safeFromUint8Array(new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength,),);
+      if (!sized.ok) { throw sized.error; }
+      return {
+        chunk_id: chunkRows[i]!.id,
+        model,
+        dimensions: vector.length,
+        vector_blob: sized.buffer,
         created_at: now,
-        updated_at: now,
-      },)
-      .onConflict((oc,) =>
-        oc.column("id",).doUpdateSet({
-          source_uri: input.sourceUri ?? null,
-          title: input.title ?? null,
-          content_hash: contentHash,
-          mime_type: input.mimeType ?? null,
-          byte_size: encoder.encode(text,).length,
-          scope_user_id: input.scope?.userId ?? null,
-          scope_world_id: input.scope?.worldId ?? null,
-          scope_chat_id: input.scope?.chatId ?? null,
-          status: "ready",
-          chunk_count: chunks.length,
-          token_count: tokenCount,
-          meta_json: jsonStringifyOr(input.meta ?? {},),
-          updated_at: now,
-        },)
-      )
-      .execute();
+      };
+    },)
+    : [];
 
-    // Drop the previous version first: the cascade clears its embeddings and
-    // the FTS delete trigger clears its index rows.
-    await trx.deleteFrom("rag_chunks",).where("document_id", "=", documentId,).execute();
+  const embeddingIds = storeEmbeddings ? chunkRows.map((row,) => row.id) : [];
 
-    for (const chunk of chunks) {
-      const chunkHash = hashText(chunk.content,);
-      const chunkId = `ragchunk_${hashText(`${documentId}\u0000${chunk.index}\u0000${chunkHash}`,)}`;
+  const documentValues = {
+    id: documentId,
+    source_kind: input.sourceKind,
+    source_id: sourceId,
+    source_uri: input.sourceUri ?? null,
+    title: input.title ?? null,
+    content_hash: contentHash,
+    mime_type: input.mimeType ?? null,
+    byte_size: byteSize,
+    scope_user_id: input.scope?.userId ?? null,
+    scope_world_id: input.scope?.worldId ?? null,
+    scope_chat_id: input.scope?.chatId ?? null,
+    // Invisible to retrieval until the final flip below.
+    status: "indexing",
+    chunk_count: 0,
+    token_count: null,
+    meta_json: jsonStringifyOr(input.meta ?? {},),
+    created_at: now,
+    updated_at: now,
+  };
+
+  try {
+    await db.transaction().execute(async (trx,) => {
       await trx
-        .insertInto("rag_chunks",)
-        .values({
-          id: chunkId,
-          document_id: documentId,
-          chunk_index: chunk.index,
-          content: chunk.content,
-          content_hash: chunkHash,
-          token_estimate: chunk.tokenEstimate,
-          start_offset: chunk.startOffset,
-          end_offset: chunk.endOffset,
-          created_at: now,
-        },)
+        .insertInto("rag_documents",)
+        .values(documentValues,)
+        .onConflict((oc,) =>
+          oc.column("id",).doUpdateSet({
+            source_uri: documentValues.source_uri,
+            title: documentValues.title,
+            content_hash: contentHash,
+            mime_type: documentValues.mime_type,
+            byte_size: byteSize,
+            scope_user_id: documentValues.scope_user_id,
+            scope_world_id: documentValues.scope_world_id,
+            scope_chat_id: documentValues.scope_chat_id,
+            status: "indexing",
+            chunk_count: 0,
+            token_count: null,
+            meta_json: documentValues.meta_json,
+            updated_at: now,
+          },)
+        )
         .execute();
 
-      if (storeEmbeddings) {
-        const vector = vectors[chunk.index];
-        if (!vector) { throw new Error(`Missing embedding for chunk ${chunk.index}.`,); }
-        const sized = safeFromUint8Array(new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength,),);
-        if (!sized.ok) { throw sized.error; }
-        await trx
-          .insertInto("rag_chunk_embeddings",)
-          .values({
-            chunk_id: chunkId,
-            model,
-            dimensions: vector.length,
-            vector_blob: sized.buffer,
-            created_at: now,
-          },)
-          .execute();
+      // Drop the previous version first: the cascade clears its embeddings and
+      // the FTS delete trigger clears its index rows.
+      await trx.deleteFrom("rag_chunks",).where("document_id", "=", documentId,).execute();
+    },);
 
-        embeddingIds.push(chunkId,);
-      }
+    for (let start = 0; start < chunkRows.length; start += INGEST_TXN_BATCH) {
+      const batchChunks = chunkRows.slice(start, start + INGEST_TXN_BATCH,);
+      const batchEmbeddings = embeddingRows.slice(start, start + INGEST_TXN_BATCH,);
+      await db.transaction().execute(async (trx,) => {
+        await trx.insertInto("rag_chunks",).values(batchChunks,).execute();
+        if (batchEmbeddings.length > 0) {
+          await trx.insertInto("rag_chunk_embeddings",).values(batchEmbeddings,).execute();
+        }
+      },);
     }
-  },);
+
+    await db.transaction().execute(async (trx,) => {
+      await trx
+        .updateTable("rag_documents",)
+        .set({ status: "ready", chunk_count: chunks.length, token_count: tokenCount, updated_at: now, },)
+        .where("id", "=", documentId,)
+        .execute();
+    },);
+  } catch (error) {
+    // ponytail: chunked transactions can leave partial chunks behind; the
+    // document never reaches "ready", and the next ingest of this source
+    // replaces it wholesale. Mark it failed (best effort) for visibility.
+    try {
+      await db.updateTable("rag_documents",)
+        .set({ status: "failed", updated_at: now, },)
+        .where("id", "=", documentId,)
+        .execute();
+    } catch {
+      // No document row to mark (the upsert itself failed) - nothing to do.
+    }
+
+    throw error;
+  }
 
   recordRagIngest(chunks.length,);
   return { documentId, status: "ingested", chunks: chunks.length, embeddingIds, };

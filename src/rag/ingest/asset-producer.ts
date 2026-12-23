@@ -20,7 +20,7 @@
  * public must not widen who can retrieve its text. Failures never propagate -
  * a run reports counts and the next sweep retries.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, type SqlBool, } from "kysely";
 import type { DB, } from "../../db";
 import { AssetLinkEntity, } from "../../db/enums-content";
 import { getLogger, } from "../../logger";
@@ -100,6 +100,36 @@ export function assetScope(
   return scope;
 }
 
+interface AssetPageRow {
+  id: string;
+  owner_id: string;
+  filename: string;
+  alt_text: string | null;
+  created_at: string;
+}
+
+/** One keyset page of assets after `cursor` on (created_at, id). */
+async function fetchAssetPage(
+  db: Kysely<DB>,
+  batchSize: number,
+  cursor: { createdAt: string; id: string } | null,
+): Promise<AssetPageRow[]> {
+  return db
+    .selectFrom("assets",)
+    .select(["id", "owner_id", "filename", "alt_text", "created_at",],)
+    .where((eb,) =>
+      cursor === null
+        ? eb.val(true,)
+        : sql<
+          SqlBool
+        >`("assets"."created_at" > ${cursor.createdAt} or ("assets"."created_at" = ${cursor.createdAt} and "assets"."id" > ${cursor.id}))`
+    )
+    .orderBy("created_at", "asc",)
+    .orderBy("id", "asc",)
+    .limit(batchSize,)
+    .execute();
+}
+
 /**
  * Reconcile `asset_text` RAG documents with the asset table.
  * @param db - Kysely handle
@@ -113,34 +143,33 @@ export async function syncAssetTexts(
   const summary: RagAssetSyncSummary = { indexed: 0, unchanged: 0, removed: 0, failed: 0, };
   const logger = getLogger();
 
-  const assetIds = (await db.selectFrom("assets",).select("id",).execute()).map((row,) => row.id);
-  const known = new Set(assetIds,);
+  const batchSize = Math.max(1, Math.floor(opts.limit ?? RAG_ASSET_SYNC_BATCH,),);
 
-  const documents = await db
+  // Anti-join in SQL: only true orphans come back, however large the
+  // asset/document tables grow (no whole-table loads into JS).
+  const orphanIds = (await db
     .selectFrom("rag_documents",)
-    .select(["id", "source_id",],)
-    .where("source_kind", "=", ASSET_TEXT_SOURCE_KIND,)
-    .execute();
+    .select("rag_documents.id",)
+    .leftJoin("assets", "assets.id", "rag_documents.source_id",)
+    .where("rag_documents.source_kind", "=", ASSET_TEXT_SOURCE_KIND,)
+    .where("assets.id", "is", null,)
+    .execute()).map((row,) => row.id);
 
-  const orphans = documents.filter((doc,) => !known.has(doc.source_id,)).map((doc,) => doc.id);
-  if (orphans.length > 0) {
-    await db.deleteFrom("rag_documents",).where("id", "in", orphans,).execute();
-    summary.removed = orphans.length;
+  for (let start = 0; start < orphanIds.length; start += batchSize) {
+    await db.deleteFrom("rag_documents",)
+      .where("id", "in", orphanIds.slice(start, start + batchSize,),)
+      .execute();
   }
 
-  // Page through every asset: a bare LIMIT would re-scan only the oldest
-  // batch on every run and newer assets would never be indexed. The
-  // content-hash short-circuit in ingest keeps unchanged assets cheap.
-  const batchSize = Math.max(1, Math.floor(opts.limit ?? RAG_ASSET_SYNC_BATCH,),);
-  for (let offset = 0;; offset += batchSize) {
-    const assets = await db
-      .selectFrom("assets",)
-      .select(["id", "owner_id", "filename", "alt_text",],)
-      .orderBy("created_at", "asc",)
-      .orderBy("id", "asc",)
-      .limit(batchSize,)
-      .offset(offset,)
-      .execute();
+  summary.removed = orphanIds.length;
+
+  // Keyset-page through every asset on (created_at, id): a bare LIMIT would
+  // re-scan only the oldest batch on every run and newer assets would never
+  // be indexed. The content-hash short-circuit in ingest keeps unchanged
+  // assets cheap.
+  let cursor: { createdAt: string; id: string } | null = null;
+  for (;;) {
+    const assets = await fetchAssetPage(db, batchSize, cursor,);
 
     if (assets.length === 0) { break; }
 
@@ -204,6 +233,8 @@ export async function syncAssetTexts(
       }
     }
 
+    const last = assets[assets.length - 1]!;
+    cursor = { createdAt: last.created_at, id: last.id, };
     if (assets.length < batchSize) { break; }
   }
 

@@ -7,6 +7,8 @@ import { ingestRagDocument, } from "../ingest/ingest";
 import type { EmbedFn, RagScope, } from "../ingest/types";
 import { createRagService, } from "../service";
 import { retrieveRagContext, } from "./retrieve";
+import { normalizeRetrieveScope, } from "./types";
+import { scanVectorCandidates, } from "./vector";
 
 const MODEL = "fake-embed";
 const SCOPE = { userId: "user-1", };
@@ -391,6 +393,37 @@ describe("retrieveRagContext", () => {
     const chunks = await service.retrieve("alpha", { scope: SCOPE, },);
     expect(chunks,).toHaveLength(1,);
     expect(chunks[0]!.sourceId,).toBe("svc-1",);
+  });
+
+  test("bounds the vector scan window via maxScanRows", async () => {
+    const scope = normalizeRetrieveScope(SCOPE,);
+    expect(scope,).not.toBeNull();
+    const chunkIds: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const { chunkId, } = await ingestDoc({
+        sourceId: `bound-${i}`,
+        text: `bound doc ${i} lore`,
+        vector: [1, i / 10,],
+      },);
+
+      chunkIds.push(chunkId,);
+    }
+
+    const bounded = await scanVectorCandidates(fixture.db, scope!, new Float32Array([1, 0,],), {
+      model: MODEL,
+      limit: 10,
+      maxScanRows: 2,
+      batchSize: 1,
+    },);
+
+    expect(bounded.length,).toBeLessThanOrEqual(2,);
+
+    const unbounded = await scanVectorCandidates(fixture.db, scope!, new Float32Array([1, 0,],), {
+      model: MODEL,
+      limit: 10,
+    },);
+
+    expect(unbounded.map((candidate,) => candidate.chunkId).sort(),).toEqual([...chunkIds,].sort(),);
   });
 });
 

@@ -23,6 +23,15 @@ import {
 export const DEFAULT_VECTOR_SCAN_BATCH = 512;
 
 /**
+ * Default ceiling on rows scored per vector scan.
+ *
+ * ponytail: exact scan capped at 20k rows (chunk-id order is hash-derived,
+ * so the window is an arbitrary-but-stable subset); raise the cap or add an
+ * ANN index when corpora outgrow it.
+ */
+export const DEFAULT_VECTOR_MAX_SCAN_ROWS = 20_000;
+
+/**
  * Decode a stored Float32 embedding BLOB.
  * @param blob - raw SQLite BLOB
  * @param dimensions - stored dimension count (truncates to the byte length)
@@ -71,6 +80,8 @@ export interface VectorScanOptions {
   minScore?: number;
   /** Rows per keyset page. */
   batchSize?: number;
+  /** Hard cap on rows scored per call (default {@link DEFAULT_VECTOR_MAX_SCAN_ROWS}). */
+  maxScanRows?: number;
 }
 
 /**
@@ -96,14 +107,19 @@ export async function scanVectorCandidates(
 
   const limit = Math.max(0, Math.floor(options.limit ?? 20,),);
   if (limit === 0) { return []; }
+  const maxScanRows = Math.floor(options.maxScanRows ?? DEFAULT_VECTOR_MAX_SCAN_ROWS,);
+  if (!(maxScanRows > 0)) { return []; }
   const minScore = options.minScore ?? Number.NEGATIVE_INFINITY;
   const batchSize = Math.max(1, Math.floor(options.batchSize ?? DEFAULT_VECTOR_SCAN_BATCH,),);
   const model = options.model?.trim();
 
   const scored: VectorCandidate[] = [];
   let lastId: string | null = null;
+  let scanned = 0;
 
   for (;;) {
+    const pageSize = Math.min(batchSize, maxScanRows - scanned,);
+    if (pageSize <= 0) { break; }
     const rows = await db
       .selectFrom("rag_chunk_embeddings",)
       .innerJoin("rag_chunks", "rag_chunks.id", "rag_chunk_embeddings.chunk_id",)
@@ -119,10 +135,11 @@ export async function scanVectorCandidates(
       .where((eb,) => model ? eb("rag_chunk_embeddings.model", "=", model,) : eb.val(true,))
       .where((eb,) => lastId === null ? eb.val(true,) : eb("rag_chunk_embeddings.chunk_id", ">", lastId,))
       .orderBy("rag_chunk_embeddings.chunk_id",)
-      .limit(batchSize,)
+      .limit(pageSize,)
       .execute();
 
     if (rows.length === 0) { break; }
+    scanned += rows.length;
 
     for (const row of rows) {
       const vector = decodeEmbeddingBlob(row.vector_blob, row.dimensions,);
@@ -131,8 +148,16 @@ export async function scanVectorCandidates(
       if (score >= minScore) { scored.push({ chunkId: row.chunk_id, score, },); }
     }
 
+    // Bound the candidate set before the next page: keep only the current
+    // top `limit`, so memory stays O(limit + batchSize) however wide the
+    // scan window is.
+    if (scored.length > limit) {
+      scored.sort((a, b,) => b.score - a.score || compareChunkId(a.chunkId, b.chunkId,));
+      scored.length = limit;
+    }
+
     lastId = rows[rows.length - 1]!.chunk_id;
-    if (rows.length < batchSize) { break; }
+    if (rows.length < pageSize) { break; }
   }
 
   scored.sort((a, b,) => b.score - a.score || compareChunkId(a.chunkId, b.chunkId,));

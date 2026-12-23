@@ -7,12 +7,13 @@
  * network, no module mocking.
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import { Kysely, } from "kysely";
 import type { DB, } from "../../db";
+import { createSqliteDialect, } from "../../db/index";
 import { ragCounterSamples, resetRagCounters, } from "../../observability/rag-counters";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { chunkText, } from "./chunk";
-import { ingestRagDocument, } from "./ingest";
+import { INGEST_TXN_BATCH, ingestRagDocument, } from "./ingest";
 import type { EmbedFn, RagDocumentInput, } from "./types";
 
 let fixture: TestDb;
@@ -280,6 +281,36 @@ describe("ingestRagDocument", () => {
       .executeTakeFirst();
 
     expect(row,).toBeUndefined();
+  });
+
+  test("batches chunk inserts instead of one statement per chunk", async () => {
+    const statements: string[] = [];
+    const countingDb = new Kysely<DB>({
+      dialect: createSqliteDialect(fixture.sqlite,),
+      log: (event,) => {
+        if (event.level === "query") { statements.push(event.query.sql,); }
+      },
+    },);
+
+    try {
+      const text = Array.from({ length: 4000, }, (_, i,) => `word${i} lore filler text`,).join(" ",);
+      const result = await ingestRagDocument(countingDb, fakeEmbed, doc({ text, },), {
+        maxChunkChars: 200,
+        overlapChars: 0,
+      },);
+
+      expect(result.status,).toBe("ingested",);
+      expect(result.chunks,).toBeGreaterThan(INGEST_TXN_BATCH,);
+
+      const chunkInserts = statements.filter((sql,) => sql.toLowerCase().includes('insert into "rag_chunks"',));
+      expect(chunkInserts.length,).toBeGreaterThan(0,);
+      expect(chunkInserts.length,).toBeLessThanOrEqual(Math.ceil(result.chunks / INGEST_TXN_BATCH,),);
+      // Stored rows still match one-per-chunk after batching.
+      expect(await chunkIds(result.documentId,),).toHaveLength(result.chunks,);
+    } finally {
+      // ponytail: no countingDb.destroy() - its dialect closes the shared
+      // fixture connection later tests in this file still use.
+    }
   });
 });
 
