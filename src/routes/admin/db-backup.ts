@@ -4,6 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { randomUUID, } from "node:crypto";
 import fs from "node:fs";
+import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { Readable, } from "node:stream";
 import { ASSETS_DEFAULTS, } from "../../config/sections/assets";
@@ -234,7 +235,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           // the fstat inode match below even where no no-follow flag exists.
           let before: fs.Stats;
           try {
-            before = fs.lstatSync(resolved,);
+            before = await fsPromises.lstat(resolved,);
           } catch (error) {
             log().error("Database backup download stat failed", asError(error,),);
 
@@ -362,7 +363,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           const target = path.join(dir, name,);
           const tmp = path.join(dir, `.upload-${randomUUID()}.tmp`,);
           try {
-            fs.mkdirSync(dir, { recursive: true, },);
+            await fsPromises.mkdir(dir, { recursive: true, },);
             await Bun.write(tmp, file,);
             if (!hasSqliteHeader(tmp,)) {
               return jsonError({
@@ -374,7 +375,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             validateSqliteSnapshot(tmp,);
             try {
-              fs.linkSync(tmp, target,);
+              await fsPromises.link(tmp, target,);
             } catch (error) {
               if ((error as NodeJS.ErrnoException).code === "EEXIST") {
                 return jsonError({
@@ -387,8 +388,8 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               throw error;
             }
 
-            fs.unlinkSync(tmp,);
-            const sizeBytes = fs.statSync(target,).size;
+            await fsPromises.unlink(tmp,);
+            const sizeBytes = (await fsPromises.stat(target,)).size;
             log().info("Admin uploaded database backup", { userId: auth.userId, name, sizeBytes, },);
             return jsonResponse({ backup: { name, sizeBytes, }, }, HttpStatus.Created,);
           } catch (error) {
@@ -408,11 +409,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               code: ErrorCode.ServerError,
             },);
           } finally {
-            if (fs.existsSync(tmp,)) {
-              try {
-                fs.unlinkSync(tmp,);
-              } catch { /* best-effort temp cleanup */ }
-            }
+            await fsPromises.unlink(tmp,).catch(() => {/* best-effort temp cleanup */},);
           }
         },);
       }, {

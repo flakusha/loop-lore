@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test, } from 
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
+import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { resolveInstanceSlug, } from "../../config/state-dir";
@@ -402,11 +403,10 @@ describe("admin db backup routes", () => {
     const bytes = readFileSync(path.join(backupDir, backup.name,),);
 
     // Test-only stub: force the generic catch with a path-bearing raw error.
-    const fsHolder = fs as unknown as { linkSync: typeof fs.linkSync };
-    const realLinkSync = fs.linkSync;
-    fsHolder.linkSync = () => {
+    const realLink = fsPromises.link;
+    (fsPromises as unknown as { link: typeof fsPromises.link }).link = (async () => {
       throw new Error(`EACCES: cannot link '/tmp/private/${backup.name}'`,);
-    };
+    }) as typeof fsPromises.link;
 
     try {
       const res = await upload(app, new File([bytes,], `fail500-${Date.now()}.db`,),);
@@ -417,7 +417,7 @@ describe("admin db backup routes", () => {
       expect(body.error,).not.toContain(backupDir,);
       expect(readdirSync(backupDir,).some((name,) => name.endsWith(".tmp",)),).toBe(false,);
     } finally {
-      fsHolder.linkSync = realLinkSync;
+      (fsPromises as unknown as { link: typeof fsPromises.link }).link = realLink;
     }
   });
 
