@@ -15,6 +15,7 @@ import { execFileSync, } from "node:child_process";
 import { createHash, randomUUID, } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep, } from "node:path";
+import { redactRemoteUrl, } from "../agent/api/remote-redact";
 import type { DB, } from "../db/schema";
 import { scrubEnv, } from "../integrations/harness/env-scrub";
 import {
@@ -29,6 +30,9 @@ import { parseIntOr, } from "../utils/parse-number";
 const PROBE_TIMEOUT_MS = 5_000;
 const PROBE_MAX_BUFFER = 256 * 1024;
 const SHA_SHORT_LEN = 12;
+const REMOTE_MAX_COUNT = 16;
+const REMOTE_URL_MAX_LEN = 512;
+const REMOTE_URL_TRUNCATION_MARKER = "…[truncated]";
 
 /** Summary tier: probed this request, served from cache, or stale cache. */
 export type ProjectFreshness = "live" | "cached" | "cache-stale";
@@ -60,6 +64,13 @@ export interface ProjectWorktreeSummary {
   probedAt: string | null;
 }
 
+/** One git remote (project-level, common-dir config); URLs credential-redacted. */
+export interface ProjectRemoteFact {
+  name: string;
+  fetchUrl: string | null;
+  pushUrl: string | null;
+}
+
 /** A project with its worktrees and a computed roll-up. */
 export interface ProjectSummary {
   id: string;
@@ -71,6 +82,7 @@ export interface ProjectSummary {
   probedAt: string | null;
   rollup: { worktrees: number; dirty: number; unpushedCommits: number; locked: number };
   worktrees: ProjectWorktreeSummary[];
+  remotes: ProjectRemoteFact[];
 }
 
 /** Run one bounded, network-free git probe; throws on any failure. */
@@ -139,6 +151,49 @@ function probeDiffShortstat(absPath: string,): string | null {
     return out === "" ? null : out.slice(0, 200,);
   } catch {
     return null;
+  }
+}
+
+/** Cap a (already redacted) remote URL: 512 chars plus a truncation marker. */
+function capRemoteUrl(url: string,): string {
+  const redacted = redactRemoteUrl(url,);
+  return redacted.length > REMOTE_URL_MAX_LEN
+    ? `${redacted.slice(0, REMOTE_URL_MAX_LEN,)}${REMOTE_URL_TRUNCATION_MARKER}`
+    : redacted;
+}
+
+/**
+ * `git remote -v` on the master worktree (remotes live in the common-dir
+ * config, so this is a project-level fact). Every URL passes through
+ * `redactRemoteUrl` before it can leave the probe. Capped at 16 remotes;
+ * URLs truncated at 512 chars with `…[truncated]`. Empty on any failure.
+ */
+function probeRemotes(absPath: string,): ProjectRemoteFact[] {
+  try {
+    const out = probeGit(["remote", "-v",], absPath,);
+    if (out === "") { return []; }
+    const byName = new Map<string, ProjectRemoteFact>();
+    for (const line of out.split("\n",)) {
+      const match = /^(\S+)\s+(\S+)\s+\((fetch|push)\)$/.exec(line.trim(),);
+      if (match === null) { continue; }
+      const nameRaw = match[1]!;
+      const urlRaw = match[2]!;
+      const kind = match[3]!;
+      let remote = byName.get(nameRaw,);
+      if (remote === undefined) {
+        if (byName.size >= REMOTE_MAX_COUNT) { continue; }
+        remote = { name: nameRaw.slice(0, 64,), fetchUrl: null, pushUrl: null, };
+        byName.set(nameRaw, remote,);
+      }
+
+      const capped = capRemoteUrl(urlRaw,);
+      if (kind === "push") { remote.pushUrl = capped; }
+      else { remote.fetchUrl = capped; }
+    }
+
+    return [...byName.values(),];
+  } catch {
+    return [];
   }
 }
 
@@ -234,6 +289,7 @@ export function probeProject(
     probedAt,
     rollup: rollupOf(worktrees,),
     worktrees,
+    remotes: probeRemotes(master.path,),
   };
 }
 
@@ -389,6 +445,7 @@ function summaryFromRows(
     probedAt: project.probed_at,
     rollup: rollupOf(worktrees,),
     worktrees,
+    remotes: [],
   };
 }
 

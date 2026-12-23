@@ -36,6 +36,14 @@ async function buildFixture(): Promise<void> {
   await writeFile(join(master, ".gitignore",), "/tree/\n",);
   git(["add", "seed.txt", ".gitignore",], master,);
   git(["commit", "-m", "seed",], master,);
+  git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",], master,);
+  git(
+    ["remote", "set-url", "--push", "cred", "https://user:SECRET_TOKEN@github.example/o/push.git?token=SECRET2",],
+    master,
+  );
+
+  git(["remote", "add", "scp", "git@github.example:o/r.git",], master,);
+  git(["remote", "add", "local", "/srv/remotes/local.git",], master,);
   git(["worktree", "add", join(master, "tree", "feat-tree",), "-b", "feat-tree",], master,);
   git(["worktree", "add", join(projectRoot, "feat-sib",), "-b", "feat-sib",], master,);
   await writeFile(join(projectRoot, "feat-sib", "seed.txt",), "dirty\n",);
@@ -95,6 +103,7 @@ describe("syncProject — registry cache", () => {
     expect(cached[0]?.worktrees,).toHaveLength(3,);
     expect(cached[0]?.worktrees.every((w,) => w.freshness === "cached"),).toBe(true,);
     expect(cached[0]?.rollup.dirty,).toBe(1,);
+    expect(cached[0]?.remotes,).toEqual([],);
   });
 });
 
@@ -135,11 +144,42 @@ describe("syncProjectById — identityKey + stale cache", () => {
       expect(stale?.freshness,).toBe("cache-stale",);
       expect(stale?.worktrees,).toHaveLength(3,);
       expect(stale?.worktrees.every((w,) => w.freshness === "cache-stale"),).toBe(true,);
+      expect(stale?.remotes,).toEqual([],);
     } finally {
       await rename(hidden, join(master, ".git",),);
     }
 
     expect(await syncProjectById(fixture.db, "prj_missing",),).toBeNull();
+  });
+});
+
+describe("probeProject — remotes facts (credential-redacted)", () => {
+  it("redacts credential remotes on every surface string and keeps scp/local shapes", () => {
+    const summary = probeProject(master,);
+    const byName = new Map(summary.remotes.map((r,) => [r.name, r,] as const),);
+    expect(summary.remotes,).toHaveLength(3,);
+    expect(byName.get("cred",),).toEqual({
+      name: "cred",
+      fetchUrl: "https://github.example/o/r.git",
+      pushUrl: "https://github.example/o/push.git",
+    },);
+
+    expect(byName.get("scp",)?.fetchUrl,).toBe("github.example:o/r.git",);
+    expect(byName.get("local",)?.fetchUrl,).toBe("/srv/remotes/local.git",);
+    const serialized = JSON.stringify(summary,);
+    expect(serialized,).not.toContain("SECRET_TOKEN",);
+    expect(serialized,).not.toContain("SECRET2",);
+  });
+
+  it("returns [] for an empty-remotes repo without throwing", async () => {
+    const emptyRoot = await mkdtemp(join(appTmpRoot("projects",), "empty-",),);
+    try {
+      const repo = join(emptyRoot, "repo",);
+      execFileSync("git", ["init", "-b", "main", repo,], { encoding: "utf8", },);
+      expect(probeProject(repo,).remotes,).toEqual([],);
+    } finally {
+      await rm(emptyRoot, { recursive: true, force: true, },);
+    }
   });
 });
 

@@ -48,6 +48,7 @@ async function buildRepo(label: string,): Promise<string> {
   await writeFile(join(repo, "seed.txt",), "seed\n",);
   git(["add", "seed.txt",],);
   git(["commit", "-m", "seed",],);
+  git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",],);
   git(["worktree", "add", join(projectRoot, "feat",), "-b", "feat",],);
   return repo;
 }
@@ -71,13 +72,32 @@ describe("project tools — bound root", () => {
 
     const listed = await list.handler({}, ctx(),);
     expect(listed.isError,).not.toBe(true,);
-    const body = JSON.parse(listed.content,) as { projects: Array<{ id: string; worktrees: unknown[] }> };
+    const body = JSON.parse(listed.content,) as {
+      projects: Array<
+        {
+          id: string;
+          worktrees: unknown[];
+          remotes: Array<{ name: string; fetchUrl: string | null; pushUrl: string | null }>;
+        }
+      >;
+    };
+
     expect(body.projects[0]?.worktrees,).toHaveLength(2,);
+    expect(body.projects[0]?.remotes,).toEqual([{
+      name: "cred",
+      fetchUrl: "https://github.example/o/r.git",
+      pushUrl: "https://github.example/o/r.git",
+    },],);
+
+    expect(listed.content,).not.toContain("SECRET_TOKEN",);
+    expect(listed.content,).not.toContain("SECRET2",);
 
     const detail = await worktrees.handler({ projectId: body.projects[0]!.id, }, ctx(),);
     expect(detail.isError,).not.toBe(true,);
     const summary = JSON.parse(detail.content,) as { id: string };
     expect(summary.id,).toBe(body.projects[0]!.id,);
+    expect(detail.content,).not.toContain("SECRET_TOKEN",);
+    expect(detail.content,).not.toContain("SECRET2",);
   });
 
   it("refuses unknown ids, missing ids, and foreign projects", async () => {

@@ -51,6 +51,7 @@ beforeAll(async () => {
   await writeFile(join(master, "seed.txt",), "seed\n",);
   git(["add", "seed.txt",],);
   git(["commit", "-m", "seed",],);
+  git(["remote", "add", "cred", "https://user:SECRET_TOKEN@github.example/o/r.git?token=SECRET2",],);
   git(["worktree", "add", join(projectRoot, "feat-sib",), "-b", "feat-sib",],);
 },);
 
@@ -83,6 +84,28 @@ describe("projectRoutes — admin.system self-guard", () => {
     const summary = await detail.json() as { id: string; freshness: string };
     expect(summary.id,).toBe(id,);
     expect(summary.freshness,).toBe("live",);
+  });
+
+  it("serves credential-redacted remotes and never leaks secrets on either route", async () => {
+    const res = await hit("admin", "/api/v1/projects",);
+    const text = await res.text();
+    expect(text,).not.toContain("SECRET_TOKEN",);
+    expect(text,).not.toContain("SECRET2",);
+    const body = JSON.parse(text,) as {
+      projects: Array<{ remotes: Array<{ name: string; fetchUrl: string | null; pushUrl: string | null }> }>;
+    };
+
+    expect(body.projects[0]?.remotes,).toEqual([{
+      name: "cred",
+      fetchUrl: "https://github.example/o/r.git",
+      pushUrl: "https://github.example/o/r.git",
+    },],);
+
+    const id = (JSON.parse(text,) as { projects: Array<{ id: string }> }).projects[0]!.id;
+    const detail = await hit("admin", `/api/v1/projects/${id}/worktrees`,);
+    const detailText = await detail.text();
+    expect(detailText,).not.toContain("SECRET_TOKEN",);
+    expect(detailText,).not.toContain("SECRET2",);
   });
 
   it("404s an unknown project id (no existence detail beyond the id)", async () => {
