@@ -28,6 +28,7 @@ import {
 } from "./telemetry";
 
 import { safeResponseJson, } from "../../utils";
+import { jsonParseOr, } from "./json";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -40,6 +41,12 @@ import { safeResponseJson, } from "../../utils";
  */
 
 const log = rootLog.child({ module: "chat", },);
+
+/** Parse one harness frame body; malformed data yields an empty payload. */
+export function harnessPayload(raw: string,): Record<string, unknown> {
+  const parsed = jsonParseOr<unknown>(raw, null,);
+  return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+}
 
 export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
   /**

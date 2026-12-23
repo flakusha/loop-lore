@@ -40,23 +40,10 @@ import {
   trackTelemetry,
 } from "./telemetry";
 
-import {
-  chatGenerationPolling,
-} from "./chat-generation-polling";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 495
+import { chatGenerationPolling, harnessPayload, } from "./chat-generation-polling";
 
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
-const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
-
-/** Parse one harness frame body; malformed data yields an empty payload. */
-function harnessPayload(raw: string,): Record<string, unknown> {
-  const parsed = jsonParseOr<unknown>(raw, null,);
-  return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
-}
 
 // Bounded reconnect for a hard-closed EventSource: 500ms, 1s, 2s, 4s, 5s cap.
 const SSE_RECONNECT_BASE_MS = 500;
