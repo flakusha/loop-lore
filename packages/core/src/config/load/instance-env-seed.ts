@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveInstanceSlugOrNull, resolveStateRoot, type ServerBind, type StateEnv, } from "../state-dir";
 import { INSTANCE_ENV_FILE, parseInstanceEnvContent, } from "./instance-env";
+import { coerceValue, } from "./parse";
 
 export interface SeedOptions {
   skipFirstBootPromotion?: boolean;
@@ -32,8 +33,8 @@ export function seedInstanceEnvFile(
   if (slug === null) { return []; }
   const root = resolveStateRoot(env,);
   const instanceDir = path.join(root, slug,);
-  const authRequired = env.AUTH_REQUIRED === "true" || config?.auth?.required === true;
-  const encryptionEnabled = env.ENCRYPTION_REQUIRED === "true" || config?.encryption?.required === true ||
+  const authRequired = envFlag(env, "AUTH_REQUIRED",) || config?.auth?.required === true;
+  const encryptionEnabled = envFlag(env, "ENCRYPTION_REQUIRED",) || config?.encryption?.required === true ||
     config?.encryption?.enabled === true;
 
   const required: string[] = [];
@@ -179,4 +180,11 @@ function configValue(config: SeedOptions["config"], key: string,): string | unde
   if (key === "AUTH_ADMIN_PASSWORD") { return config.auth?.adminPassword; }
   if (key === "SERVER_ENCRYPTION_KEY") { return config.encryption?.serverEncryptionKey; }
   return undefined;
+}
+
+// Same boolean spellings the config env overrides accept (true/1/on/yes).
+function envFlag(env: StateEnv, key: string,): boolean {
+  const value = env[key];
+  if (value === undefined || value.trim() === "") { return false; }
+  return coerceValue(value, "boolean",) === true;
 }

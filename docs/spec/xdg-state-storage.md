@@ -131,9 +131,10 @@ the instance `env` file > defaults. Seeding only fills gaps:
   admin credentials or JWT secret.
 - Ephemeral port-0 (no stable instance slug) and read-only callers
   (`skipFirstBootPromotion=true`) skip seeding entirely.
-- The file must not pin `LOOP_LORE_INSTANCE`: the instance slug is resolved
-  before this file is loaded, so such a value has no effect. Pin the instance
-  via process env or `--instance` instead.
+- The file is loaded into `process.env` before runtime path resolution, so a
+  `LOOP_LORE_INSTANCE` entry there can change the instance used for later path
+  resolution. Do not pin the instance in this file (the seeder never writes
+  it); pin it via process env or `--instance`.
 
 ## State folder backups
 

@@ -251,6 +251,18 @@ test("SERVER_ENCRYPTION_KEY seeded only when encryption is enabled", () => {
   expect(viaConfig["AUTH_JWT_SECRET"],).toBeUndefined();
 });
 
+test("AUTH_REQUIRED=1 seeds the required auth secrets", () => {
+  const env: Record<string, string | undefined> = { ...baseEnv(), AUTH_REQUIRED: "1", };
+  const seeded = seedInstanceEnvFile(env, SERVER,);
+
+  expect(seeded,).toEqual([
+    "AUTH_JWT_SECRET",
+    "AUTH_CSRF_SECRET",
+    "AUTH_ADMIN_USERNAME",
+    "AUTH_ADMIN_PASSWORD",
+  ],);
+});
+
 test("configured server encryption key is never regenerated", () => {
   const env: Record<string, string | undefined> = { ...baseEnv(), ENCRYPTION_REQUIRED: "true", };
   const config = { encryption: { required: true, serverEncryptionKey: "operator-encryption-key", }, };
