@@ -23,8 +23,6 @@ import {
   isHonkboxFeatureEnabled,
 } from "../integrations/honkbox/capabilities";
 import {
-  type HonkboxEndpoint,
-  resolveHonkboxEndpoint,
 } from "../integrations/honkbox/endpoint";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
@@ -58,30 +56,17 @@ import {
   type VideoJob,
 } from "./video-jobs";
 
+import { honkboxEndpointForVideo, } from "./video-settle-honkbox";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 286
+// Cohesive settle continuation: dispatch-gate admission, failover, persistence and terminal marks are one sequence.
 /**
- * Honkbox endpoint for video settle: config-file first (stored provider
- * second) via the shared resolver, env as fallback. Resolver failures
- * (e.g. no database in a test process) degrade to the env read.
- * @param opts - injectable config + database; omitted reads the globals
- * @returns the resolved endpoint, or undefined when none is configured
+ * persistence, and terminal job marks. Split from video-gen-route.ts to keep
+ * the size gate green; behavior unchanged.
  */
-export async function honkboxEndpointForVideo(
-  opts?: Parameters<typeof resolveHonkboxEndpoint>[0],
-): Promise<HonkboxEndpoint | undefined> {
-  try {
-    const resolved = await resolveHonkboxEndpoint(
-      opts ?? { config: loadConfig(), database: getDatabase(), },
-    );
-
-    if (resolved) { return resolved; }
-  } catch {
-    // fall through to the env read below
-  }
-
-  const baseUrl = process.env.HONKBOX_BASE_URL;
-  if (!baseUrl) { return undefined; }
-  return { baseUrl, apiKey: process.env.HONKBOX_API_KEY, };
-}
+export { honkboxEndpointForVideo, };
 
 /**
  * Read the probed honkbox queue verdict for a local render. The probe is the
